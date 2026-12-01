@@ -24,12 +24,9 @@ const compare = (left, right) => {
   return 0
 }
 
-// `upperInclusive` false makes `upper` exclusive, matching an npm range like `<8.0.0`.
-const inRange = (version, lower, upper, upperInclusive) => {
-  if (compare(version, lower) < 0) return false
-  const againstUpper = compare(version, upper)
-  return upperInclusive ? againstUpper <= 0 : againstUpper < 0
-}
+const atLeast = (version, lower) => compare(version, lower) >= 0
+const atMost = (version, upper) => compare(version, upper) <= 0
+const below = (version, upper) => compare(version, upper) < 0
 
 describe('package-lock.json', () => {
   it('carries the same version as package.json in both root fields', () => {
@@ -86,37 +83,36 @@ describe('package-lock.json', () => {
   })
 
   it('locks ws outside GHSA-37g9-w4hg-h9qr', () => {
-    // Vulnerable below 8.23.0. The direct range and every locked copy stay on the fix.
     expect(manifest.dependencies.ws).toBe('^8.23.0')
     const copies = lockedCopies('ws')
     expect(copies.length).toBeGreaterThan(0)
     for (const copy of copies) {
-      expect(compare(copy.version, '8.23.0'), copy.path).toBeGreaterThanOrEqual(0)
+      expect(atLeast(copy.version, '8.23.0'), copy.path).toBe(true)
     }
   })
 
   it('locks minimatch outside GHSA-cf2h-pxjq-68xw and GHSA-c859-jr93-m5j4', () => {
-    // 11.0.0 through 11.0.6 is the high advisory. 7.4.0 through 11.0.7 is the
-    // moderate one. 11.0.8 is the first release outside both.
-    expect(compare(manifest.overrides.minimatch, '11.0.8')).toBeGreaterThanOrEqual(0)
+    expect(atLeast(manifest.overrides.minimatch, '11.0.8')).toBe(true)
     const copies = lockedCopies('minimatch')
     expect(copies.length).toBeGreaterThan(0)
     for (const copy of copies) {
-      expect(inRange(copy.version, '11.0.0', '11.0.6', true), copy.path).toBe(false)
-      expect(inRange(copy.version, '7.4.0', '11.0.7', true), copy.path).toBe(false)
+      expect(atLeast(copy.version, '11.0.0') && atMost(copy.version, '11.0.6'), copy.path).toBe(
+        false
+      )
+      expect(atLeast(copy.version, '7.4.0') && atMost(copy.version, '11.0.7'), copy.path).toBe(
+        false
+      )
       expect(copy.version).toBe(manifest.overrides.minimatch)
     }
   })
 
   it('locks tar outside GHSA-25mm-r35j-6hgm', () => {
-    // 7.5.22 through 7.5.24 are still inside `>=7.5.22 <8.0.0`. 8.0.0 is the
-    // first fixed release.
-    expect(compare(manifest.overrides.tar, '8.0.0')).toBeGreaterThanOrEqual(0)
+    expect(atLeast(manifest.overrides.tar, '8.0.0')).toBe(true)
     const copies = lockedCopies('tar')
     expect(copies.length).toBeGreaterThan(0)
     for (const copy of copies) {
-      expect(inRange(copy.version, '7.5.22', '8.0.0', false), copy.path).toBe(false)
-      expect(compare(copy.version, '8.0.0'), copy.path).toBeGreaterThanOrEqual(0)
+      expect(atLeast(copy.version, '7.5.22') && below(copy.version, '8.0.0'), copy.path).toBe(false)
+      expect(atLeast(copy.version, '8.0.0'), copy.path).toBe(true)
       expect(copy.version).toBe(manifest.overrides.tar)
     }
   })
