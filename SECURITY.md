@@ -85,11 +85,14 @@ parent package hasn't moved to that release yet. Each pin stays only until
 every parent asks for a fixed release itself; then remove it.
 
 - **`undici`** under `@electron/get` and `node-gyp`.
-- **`minimatch`** everywhere, and **`glob`** for the affected range only. A
-  global `glob` pin would break the callback API that `@electron/asar` 3 and
-  `rimraf` 2 still use, so older `glob` 7 stays. These are build and lint
-  tools, and the packaging path VRX uses doesn't call the patterns that newer
-  `minimatch` rejects. Check packaging still works when you change them.
+- **`minimatch`** everywhere, and **`glob`** 14.0.6 when a dependency asks
+  for 9.0.0 through 14.0.1. A dependency that already asks for `glob` 14.0.2
+  or newer keeps its own range. A global `glob` pin would break the callback
+  API that `@electron/asar` 3 and `rimraf` 2 still use, so older `glob` 7
+  stays.
+  These are build and lint tools, and the packaging path VRX uses doesn't
+  call the patterns that newer `minimatch` rejects. Check packaging still
+  works when you change them.
 
 ## Audit policy
 
