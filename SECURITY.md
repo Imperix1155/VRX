@@ -85,12 +85,23 @@ parent package hasn't moved to that release yet. Each pin stays only until
 every parent asks for a fixed release itself; then remove it.
 
 - **`undici`** under `@electron/get` and `node-gyp`.
-- **`minimatch`** everywhere, and **`glob`** for the affected range only
-  (`>=9.0.0 <=14.0.5`, pinned to `14.0.6`). A global `glob` pin would break
-  the callback API that `@electron/asar` 3 and `rimraf` 2 still use, so older
-  `glob` 7.2.3 stays. These are build and lint tools, and the packaging path
-  VRX uses doesn't call the patterns that newer `minimatch` rejects. Check
-  packaging still works when you change them.
+- **`minimatch`** everywhere, pinned to `11.0.10`, and **`glob`** for the
+  affected range only (`>=9.0.0 <=14.0.5`, pinned to `14.0.6`). A global
+  `glob` pin would break the callback API that `@electron/asar` 3 and
+  `rimraf` 2 still use, so older `glob` 7.2.3 stays. These are build and lint
+  tools, and the packaging path VRX uses doesn't call the patterns that newer
+  `minimatch` rejects. Check packaging still works when you change them.
+- **`tar`** everywhere, pinned to `8.0.4`. `app-builder-lib` and `node-gyp`
+  still request `tar` 7. `tar` 8 `create({ file })` and `extract({ file })`
+  are what `app-builder-lib` calls, and both work. `node-gyp` 12 downloads
+  headers by piping the response into `tar.extract()`, and `tar` 8 does not
+  return a stream from that call. It reads `file` or `input`.
+  [`scripts/patch-node-gyp-tar.mjs`](scripts/patch-node-gyp-tar.mjs) collects
+  the hashed download and passes it as `input`. `npm ci` applies that patch,
+  and every build checks it. Remove the patch when `node-gyp` calls the `tar`
+  8 API itself. `cacache` is not in this tree. `tar` is a build tool and is
+  not part of the installed app. Check packaging still works when you change
+  it.
 
 ## Audit policy
 
