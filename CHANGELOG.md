@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.2] - 2026-12-01
+
+### Security
+
+- Security hardening for the live socket library: `ws` 8.23.1. This package
+  is part of the installed app.
+- Security hardening for build tooling: `minimatch` 11.0.10 and `tar` 8.0.4.
+  Neither package is part of the installed app.
+
 ## [1.5.1] - 2026-12-01
 
 ### Security

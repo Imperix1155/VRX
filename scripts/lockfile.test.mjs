@@ -36,11 +36,15 @@ describe('package-lock.json', () => {
 
 const replacedGlob = '>=9.0.0 <=14.0.5'
 const crossSpawnAdvisory = '>=7.0.0 <7.1.0 || <6.0.7'
+const wsAdvisory = '>=8.0.0 <8.23.0'
+const minimatchCompileAdvisory = '>=11.0.0 <=11.0.6'
+const minimatchEscapeAdvisory = '>=7.4.0 <=11.0.7'
+const tarAdvisory = '>=7.5.22 <8.0.0'
 
 function copies(name) {
   return Object.entries(lock.packages)
     .filter(([path]) => path === `node_modules/${name}` || path.endsWith(`/node_modules/${name}`))
-    .map(([path, entry]) => ({ path, version: entry.version }))
+    .map(([path, entry]) => ({ path, version: entry.version, dev: entry.dev === true }))
 }
 
 describe('advisory resolutions', () => {
@@ -75,6 +79,49 @@ describe('advisory resolutions', () => {
       expect(satisfies(copy.version, crossSpawnAdvisory), `${copy.path}@${copy.version}`).toBe(
         false
       )
+    }
+  })
+
+  it('keeps production ws outside GHSA-37g9-w4hg-h9qr', () => {
+    const installed = copies('ws')
+    expect(installed.length).toBeGreaterThan(0)
+    expect(installed.find((copy) => copy.path === 'node_modules/ws')?.dev).toBe(false)
+    for (const copy of installed) {
+      expect(satisfies(copy.version, wsAdvisory), `${copy.path}@${copy.version}`).toBe(false)
+      expect(gte(copy.version, '8.23.0'), `${copy.path}@${copy.version}`).toBe(true)
+    }
+    expect(satisfies('8.22.2', manifest.dependencies.ws)).toBe(false)
+    expect(satisfies('8.23.0', manifest.dependencies.ws)).toBe(true)
+  })
+
+  it('keeps dev minimatch outside GHSA-cf2h-pxjq-68xw and GHSA-c859-jr93-m5j4', () => {
+    const installed = copies('minimatch')
+    expect(installed.length).toBeGreaterThan(0)
+    const pin = manifest.overrides.minimatch
+    expect(valid(pin)).toBe(pin)
+    expect(gte(pin, '11.0.8')).toBe(true)
+    expect(satisfies(pin, minimatchCompileAdvisory)).toBe(false)
+    expect(satisfies(pin, minimatchEscapeAdvisory)).toBe(false)
+    for (const copy of installed) {
+      expect(copy.dev, copy.path).toBe(true)
+      expect(copy.version, copy.path).toBe(pin)
+      expect(satisfies(copy.version, minimatchCompileAdvisory), copy.path).toBe(false)
+      expect(satisfies(copy.version, minimatchEscapeAdvisory), copy.path).toBe(false)
+    }
+  })
+
+  it('keeps dev tar outside GHSA-25mm-r35j-6hgm', () => {
+    const installed = copies('tar')
+    expect(installed.length).toBeGreaterThan(0)
+    const pin = manifest.overrides.tar
+    expect(valid(pin)).toBe(pin)
+    expect(gte(pin, '8.0.0')).toBe(true)
+    expect(satisfies(pin, tarAdvisory)).toBe(false)
+    for (const copy of installed) {
+      expect(copy.dev, copy.path).toBe(true)
+      expect(copy.version, copy.path).toBe(pin)
+      expect(gte(copy.version, '8.0.0'), `${copy.path}@${copy.version}`).toBe(true)
+      expect(satisfies(copy.version, tarAdvisory), `${copy.path}@${copy.version}`).toBe(false)
     }
   })
 })

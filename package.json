@@ -2,7 +2,7 @@
   "name": "vrx",
   "private": true,
   "desktopName": "com.imperix.vrx",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "description": "VRX — Social VR companion for VRChat + ChilloutVR",
   "main": "./out/main/index.js",
   "author": "Imperix1155",
@@ -33,7 +33,7 @@
     "start": "electron-vite preview",
     "dev": "electron-vite dev",
     "build": "npm run typecheck && electron-vite build && node scripts/assert-entry-chunk.mjs",
-    "postinstall": "node scripts/patch-http-cache.mjs && electron-builder install-app-deps",
+    "postinstall": "node scripts/patch-http-cache.mjs && node scripts/patch-node-gyp-tar.mjs && electron-builder install-app-deps",
     "prepare": "git config core.hooksPath scripts/git-hooks || true",
     "build:unpack": "npm run build && electron-builder --dir",
     "build:win": "npm run build && electron-builder --win",
@@ -48,7 +48,7 @@
     "docs:links": "node scripts/check-doc-links.mjs",
     "secrets:check": "node scripts/check-secrets.mjs",
     "test:credential-persistence-local": "sh -c 'if [ \"$#\" -ne 1 ]; then printf \"%s\\n\" ASSERT_ARGUMENTS >&2; exit 1; fi; if ! npm --silent run build:credential-persistence-probe >/dev/null 2>&1; then printf \"%s\\n\" ASSERT_PROBE_BUILD >&2; exit 1; fi; if ! env VRX_CREDENTIAL_PROBE_STORAGE=local ./node_modules/.bin/electron --password-store=basic out/credential-probe/index.js write \"$1\" >/dev/null; then if [ ! -f \"$1/.vrx-credential-persistence-probe\" ]; then printf \"%s\\n\" ASSERT_PROBE_EXECUTION >&2; else printf \"%s\\n\" ASSERT_PROBE_WRITE >&2; fi; exit 1; fi; if ! env VRX_CREDENTIAL_PROBE_STORAGE=local ./node_modules/.bin/electron --password-store=basic out/credential-probe/index.js read \"$1\" >/dev/null; then printf \"%s\\n\" ASSERT_PROBE_READ >&2; exit 1; fi' --",
-    "prebuild": "node scripts/patch-http-cache.mjs --check",
+    "prebuild": "node scripts/patch-http-cache.mjs --check && node scripts/patch-node-gyp-tar.mjs --check",
     "icons:generate": "node scripts/generate-app-icons.mjs",
     "icons:check": "node scripts/generate-app-icons.mjs --check"
   },
@@ -64,7 +64,7 @@
     "i18next": "^27.1.1",
     "react-i18next": "^18.0.1",
     "saxes": "6.0.0",
-    "ws": "^8.22.2",
+    "ws": "^8.23.0",
     "zod": "^4.6.7",
     "zustand": "^5.1.0"
   },
@@ -117,7 +117,8 @@
     "node-gyp": {
       "undici": "6.29.1"
     },
-    "minimatch": "11.0.1",
+    "minimatch": "11.0.10",
+    "tar": "8.0.4",
     "glob@>=9.0.0 <=14.0.5": "14.0.6"
   }
 }

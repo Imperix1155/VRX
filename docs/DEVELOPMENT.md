@@ -31,8 +31,10 @@ own `node_modules`; a symlink to another checkout can leave production modules
 out of the packaged app.
 
 `npm ci` also runs [`scripts/patch-http-cache.mjs`](../scripts/patch-http-cache.mjs)
-(see [SECURITY.md](../SECURITY.md#development-only-http-cache-patch)); every
-build verifies it first. If you installed with lifecycle scripts disabled, run
+(see [SECURITY.md](../SECURITY.md#development-only-http-cache-patch)) and
+[`scripts/patch-node-gyp-tar.mjs`](../scripts/patch-node-gyp-tar.mjs) (see
+[SECURITY.md](../SECURITY.md#dependency-overrides)); every build verifies both
+first. If you installed with lifecycle scripts disabled, run
 `npm run postinstall` before building.
 
 The development app can sign in to real accounts. When you only need to check
