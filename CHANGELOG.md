@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Build tooling uses minimatch 11.0.10 (GHSA-cf2h-pxjq-68xw,
+  GHSA-c859-jr93-m5j4) and tar 8.0.4 (GHSA-25mm-r35j-6hgm). Neither package
+  is part of the installed app.
+
 ## [1.6.0-dev.5] - 2026-12-01
 
 ### Security

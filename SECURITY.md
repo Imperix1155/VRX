@@ -85,14 +85,24 @@ parent package hasn't moved to that release yet. Each pin stays only until
 every parent asks for a fixed release itself; then remove it.
 
 - **`undici`** under `@electron/get` and `node-gyp`.
-- **`minimatch`** everywhere, and **`glob`** 14.0.6 when a dependency asks
-  for 9.0.0 through 14.0.1. A dependency that already asks for `glob` 14.0.2
-  or newer keeps its own range. A global `glob` pin would break the callback
-  API that `@electron/asar` 3 and `rimraf` 2 still use, so older `glob` 7
-  stays.
-  These are build and lint tools, and the packaging path VRX uses doesn't
-  call the patterns that newer `minimatch` rejects. Check packaging still
-  works when you change them.
+- **`minimatch`** 11.0.10 everywhere, and **`glob`** for the affected range
+  only (`>=9.0.0 <=14.0.5`, pinned to `14.0.6`). A global `glob` pin would
+  break the callback API that `@electron/asar` 3 and `rimraf` 2 still use, so
+  older `glob` 7.2.3 stays. These are build and lint tools, and the packaging
+  path VRX uses doesn't call the patterns that newer `minimatch` rejects.
+  Check packaging still works when you change them.
+- **`tar`** 8.0.4. `node-gyp` 12.4.0 and `app-builder-lib` still ask for tar 7. There is no tar 7 release outside the current advisory.
+  `app-builder-lib` creates archives with
+  `tar.create({ file, portable, cwd, prefix })` and extracts toolset archives
+  with `tar.extract({ file, cwd, strip })`. Both accept tar 8. `node-gyp`
+  extracts a header archive from a file the same way. Its download path pipes
+  the response into the value `tar.extract()` returns. tar 8 returns a
+  promise and reads `input` or `file`, so that pipe does not run.
+  [`scripts/patch-node-gyp-tar.mjs`](scripts/patch-node-gyp-tar.mjs) rewrites
+  that one call to pass the download as `input`. `npm ci` applies the patch
+  and every build checks it. An unexpected `node-gyp` or tar version fails
+  closed. `cacache` is not in this tree. Remove the override and the patch
+  when `node-gyp` asks for tar 8 itself.
 
 ## Audit policy
 

@@ -4,6 +4,30 @@ import { describe, expect, it } from 'vitest'
 const manifest = JSON.parse(readFileSync('package.json', 'utf8'))
 const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'))
 
+const lockedCopies = (name) =>
+  Object.entries(lock.packages)
+    .filter(([path]) => path === `node_modules/${name}` || path.endsWith(`/node_modules/${name}`))
+    .map(([path, entry]) => ({ path, version: entry.version }))
+
+const parts = (version) => {
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version)
+  if (!match) throw new Error(`Unexpected version ${version}`)
+  return match.slice(1).map(Number)
+}
+
+const compare = (left, right) => {
+  const a = parts(left)
+  const b = parts(right)
+  for (let index = 0; index < a.length; index += 1) {
+    if (a[index] !== b[index]) return a[index] - b[index]
+  }
+  return 0
+}
+
+const atLeast = (version, lower) => compare(version, lower) >= 0
+const atMost = (version, upper) => compare(version, upper) <= 0
+const below = (version, upper) => compare(version, upper) < 0
+
 describe('package-lock.json', () => {
   it('carries the same version as package.json in both root fields', () => {
     // `npm version X.Y.Z --no-git-tag-version` keeps the three in step. A
@@ -56,5 +80,46 @@ describe('package-lock.json', () => {
       expect(name).toMatch(/linux/)
       expect(entry.libc, name).toEqual([/musl/.test(name) ? 'musl' : 'glibc'])
     }
+  })
+
+  it('locks ws outside GHSA-37g9-w4hg-h9qr', () => {
+    expect(manifest.dependencies.ws).toBe('^8.23.0')
+    const copies = lockedCopies('ws')
+    expect(copies.length).toBeGreaterThan(0)
+    for (const copy of copies) {
+      expect(atLeast(copy.version, '8.23.0'), copy.path).toBe(true)
+    }
+  })
+
+  it('locks minimatch outside GHSA-cf2h-pxjq-68xw and GHSA-c859-jr93-m5j4', () => {
+    expect(atLeast(manifest.overrides.minimatch, '11.0.8')).toBe(true)
+    const copies = lockedCopies('minimatch')
+    expect(copies.length).toBeGreaterThan(0)
+    for (const copy of copies) {
+      expect(atLeast(copy.version, '11.0.0') && atMost(copy.version, '11.0.6'), copy.path).toBe(
+        false
+      )
+      expect(atLeast(copy.version, '7.4.0') && atMost(copy.version, '11.0.7'), copy.path).toBe(
+        false
+      )
+      expect(copy.version).toBe(manifest.overrides.minimatch)
+    }
+  })
+
+  it('locks tar outside GHSA-25mm-r35j-6hgm', () => {
+    expect(atLeast(manifest.overrides.tar, '8.0.0')).toBe(true)
+    const copies = lockedCopies('tar')
+    expect(copies.length).toBeGreaterThan(0)
+    for (const copy of copies) {
+      expect(atLeast(copy.version, '7.5.22') && below(copy.version, '8.0.0'), copy.path).toBe(false)
+      expect(atLeast(copy.version, '8.0.0'), copy.path).toBe(true)
+      expect(copy.version).toBe(manifest.overrides.tar)
+    }
+  })
+
+  it('overrides glob 9 through 14.0.5 and keeps glob 7.2.3', () => {
+    expect(manifest.overrides['glob@>=9.0.0 <=14.0.5']).toBe('14.0.6')
+    expect(manifest.overrides['glob@>=9.0.0 <=14.0.1']).toBeUndefined()
+    expect(lock.packages['node_modules/glob'].version).toBe('7.2.3')
   })
 })
