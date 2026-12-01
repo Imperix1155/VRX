@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-01
+
 ### Security
 
 - Build and lint tooling pins `glob` 14.0.6 for requests from 9.0.0 through
