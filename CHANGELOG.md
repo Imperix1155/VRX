@@ -9,10 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- Build and lint tooling pins `glob` 14.0.6 for the moderate advisory that
-  covers 9.0.0 through 14.0.5, and updates `cross-spawn` to 7.1.2 for the
-  critical Windows batch-file advisory. `glob` 7.2.3 stays. The running app
-  does not ship these packages.
+- Build and lint tooling pins `glob` 14.0.6 for requests from 9.0.0 through
+  14.0.5, and updates `cross-spawn` to 7.1.2 for the critical Windows
+  batch-file advisory. `glob` 7.2.3 stays. The running app does not ship
+  these packages.
 
 ## [1.5.0] - 2026-11-19
 
