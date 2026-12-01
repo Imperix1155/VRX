@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.0-dev.6] - 2026-12-01
+
 ### Security
 
 - Build tooling uses minimatch 11.0.10 (GHSA-cf2h-pxjq-68xw,
