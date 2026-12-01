@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.0-dev.5] - 2026-12-01
+
+### Security
+
+- Build and lint tooling uses fixed releases of cross-spawn
+  (GHSA-ghv9-86vm-4v8m, CVE-2026-137199) and glob (GHSA-qxr8-q827-836c,
+  CVE-2026-137196). Neither package is part of the installed app.
+
 ## [1.6.0-dev.4] - 2026-11-25
 
 ### Changed
