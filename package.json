@@ -2,7 +2,7 @@
   "name": "vrx",
   "private": true,
   "desktopName": "com.imperix.vrx",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "VRX — Social VR companion for VRChat + ChilloutVR",
   "main": "./out/main/index.js",
   "author": "Imperix1155",
@@ -118,6 +118,6 @@
       "undici": "6.29.1"
     },
     "minimatch": "11.0.1",
-    "glob@>=9.0.0 <=14.0.1": "14.0.2"
+    "glob@>=9.0.0 <=14.0.5": "14.0.6"
   }
 }
