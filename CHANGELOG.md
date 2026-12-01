@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Build and lint tooling pins `glob` 14.0.6 for requests from 9.0.0 through
+  14.0.5, and updates `cross-spawn` to 7.1.2 for the critical Windows
+  batch-file advisory. `glob` 7.2.3 stays. The running app does not ship
+  these packages.
+
 ## [1.5.0] - 2026-11-19
 
 Saved history, quick reorder and quick launch, on top of 1.4.5.
