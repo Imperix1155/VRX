@@ -8,9 +8,7 @@ import {
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { PassThrough, Transform } from 'node:stream'
-import { pipeline } from 'node:stream/promises'
+import { basename, join } from 'node:path'
 import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
 import { patchedSource, patchNodeGypTar } from './patch-node-gyp-tar.mjs'
@@ -26,49 +24,47 @@ describe('node-gyp tar 8 header extract', () => {
     expect(() => patchedSource(`${installed}\n`)).toThrow(/Unexpected node-gyp install source/)
   })
 
-  it('extracts a filtered header archive from a download stream', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'vrx-node-gyp-tar-'))
-    try {
-      const source = join(root, 'src', 'node-v1')
-      const archive = join(root, 'headers.tar.gz')
-      const output = join(root, 'out')
-      mkdirSync(join(source, 'include'), { recursive: true })
-      writeFileSync(join(source, 'include', 'node.h'), 'int x;\n')
-      writeFileSync(join(source, 'README.md'), 'skip\n')
-      await tar.create({ file: archive, gzip: true, cwd: join(root, 'src'), portable: true }, [
-        'node-v1'
-      ])
-      mkdirSync(output)
-      const download = new PassThrough()
-      let checksum = ''
-      class ShaSum extends Transform {
-        constructor() {
-          super()
-          this.digest = createHash('sha256')
-        }
-        _transform(chunk, _encoding, callback) {
-          this.digest.update(chunk)
-          callback(null, chunk)
-        }
-        _flush(callback) {
-          checksum = this.digest.digest('hex')
-          callback()
-        }
+  it('extracts headers through the patched installer download', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'vrx-node-gyp-install-'))
+    const downloadPath = require.resolve('node-gyp/lib/download.js')
+    const installPath = require.resolve('node-gyp/lib/install.js')
+    const processRelease = require('node-gyp/lib/process-release')
+    const downloadModule = require(downloadPath)
+    const originalDownload = downloadModule.download
+    const gyp = {
+      opts: { 'dist-url': 'https://example.test/dist' },
+      devDir: join(root, 'dev'),
+      package: { installVersion: 11 },
+      version: '12.4.0'
+    }
+    const release = processRelease([], gyp, process.version, process.release)
+    const filename = basename(new URL(release.tarballUrl).pathname)
+    const archive = join(root, filename)
+    const packed = join(root, 'src', 'node-v1')
+    mkdirSync(join(packed, 'include'), { recursive: true })
+    writeFileSync(join(packed, 'include', 'node.h'), 'int x;\n')
+    writeFileSync(join(packed, 'README.md'), 'skip\n')
+    await tar.create({ file: archive, gzip: true, cwd: join(root, 'src'), portable: true }, [
+      'node-v1'
+    ])
+    const checksum = createHash('sha256').update(readFileSync(archive)).digest('hex')
+    downloadModule.download = async (_gyp, url) => {
+      if (String(url).endsWith('SHASUMS256.txt')) {
+        return { status: 200, text: async () => `${checksum}  ${filename}\n` }
       }
-      await Promise.all([
-        pipeline(createReadStream(archive), new ShaSum(), download),
-        tar.extract({
-          input: download,
-          strip: 1,
-          cwd: output,
-          filter: (file) => file.endsWith('.h'),
-          onwarn: () => {}
-        })
-      ])
-      expect(readFileSync(join(output, 'include', 'node.h'), 'utf8')).toBe('int x;\n')
-      expect(() => readFileSync(join(output, 'README.md'))).toThrow()
-      expect(checksum).toMatch(/^[a-f0-9]{64}$/)
+      return { status: 200, body: createReadStream(archive) }
+    }
+    delete require.cache[installPath]
+    try {
+      const install = require(installPath)
+      await install(gyp, [])
+      const installed = join(gyp.devDir, release.versionDir)
+      expect(readFileSync(join(installed, 'include', 'node.h'), 'utf8')).toBe('int x;\n')
+      expect(() => readFileSync(join(installed, 'README.md'))).toThrow()
+      expect(readFileSync(join(installed, 'installVersion'), 'utf8')).toBe('11\n')
     } finally {
+      downloadModule.download = originalDownload
+      delete require.cache[installPath]
       rmSync(root, { recursive: true, force: true })
     }
   })
