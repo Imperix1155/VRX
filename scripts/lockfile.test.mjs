@@ -28,7 +28,32 @@ const atLeast = (version, lower) => compare(version, lower) >= 0
 const atMost = (version, upper) => compare(version, upper) <= 0
 const below = (version, upper) => compare(version, upper) < 0
 
+// The lowest version a manifest range can install. `^8.23.1` and `8.23.1`
+// both start at 8.23.1. Anything this cannot read fails closed: a range with
+// an alternative below the floor must not look safe.
+const rangeMinimum = (range) => {
+  if (typeof range !== 'string' || range.includes('||') || range.includes('-')) {
+    throw new Error(`Unexpected range ${range}`)
+  }
+  const match = /^(?:\^|~|>=)?(\d+\.\d+\.\d+)(?:\s+<\d+\.\d+\.\d+)?$/.exec(range)
+  if (!match) throw new Error(`Unexpected range ${range}`)
+  return match[1]
+}
+
 describe('package-lock.json', () => {
+  it('reads a range minimum and rejects a range it cannot prove', () => {
+    expect(rangeMinimum('^8.23.1')).toBe('8.23.1')
+    expect(rangeMinimum('~8.23.0')).toBe('8.23.0')
+    expect(rangeMinimum('>=8.23.0')).toBe('8.23.0')
+    expect(rangeMinimum('8.23.0')).toBe('8.23.0')
+    expect(rangeMinimum('>=8.23.0 <9.0.0')).toBe('8.23.0')
+    expect(atLeast(rangeMinimum('^8.23.1'), '8.23.0')).toBe(true)
+    expect(atLeast(rangeMinimum('^8.22.0'), '8.23.0')).toBe(false)
+    expect(() => rangeMinimum('^8.23.1 || 8.0.0')).toThrow(/Unexpected range/)
+    expect(() => rangeMinimum('>=7.1.0-dev.1')).toThrow(/Unexpected range/)
+    expect(() => rangeMinimum('*')).toThrow(/Unexpected range/)
+  })
+
   it('carries the same version as package.json in both root fields', () => {
     // `npm version X.Y.Z --no-git-tag-version` keeps the three in step. A
     // hand edit of package.json alone publishes a build whose lockfile lies.
@@ -42,15 +67,22 @@ describe('package-lock.json', () => {
   })
 
   it('resolves @typescript/native to stable TypeScript 7, never a nightly', () => {
-    // typescript-eslint 8.73 peers on @typescript/native at a TypeScript 7.1
+    // typescript-eslint peers on @typescript/native at a TypeScript 7.1
     // nightly range. The direct dependency is the stable 7.0 alias `tsc` uses.
-    // The override forces that optional peer onto the same alias. Without it,
-    // npm nests today's nightly and `npm ci` reports the lockfile out of sync.
-    const spec = 'npm:typescript@^7.0.2'
-    expect(manifest.devDependencies['@typescript/native']).toBe(spec)
+    // The override forces that optional peer onto the same alias. A later 7.0
+    // patch is still that alias: the two declarations have to match, and the
+    // declared minimum has to stay on 7.0, at least 7.0.2. Without the
+    // override, npm nests today's nightly and `npm ci` reports the lockfile
+    // out of sync.
+    const spec = manifest.devDependencies['@typescript/native']
     expect(manifest.overrides['@typescript-eslint/typescript-estree']).toEqual({
       '@typescript/native': spec
     })
+    const alias = /^npm:typescript@([^@]+)$/.exec(typeof spec === 'string' ? spec : '')
+    expect(alias, spec).not.toBeNull()
+    const minimum = rangeMinimum(alias ? alias[1] : '')
+    expect(atLeast(minimum, '7.0.2'), spec).toBe(true)
+    expect(below(minimum, '7.1.0'), spec).toBe(true)
 
     const native = lock.packages['node_modules/@typescript/native']
     expect(native).toMatchObject({
@@ -83,7 +115,9 @@ describe('package-lock.json', () => {
   })
 
   it('locks ws outside GHSA-37g9-w4hg-h9qr', () => {
-    expect(manifest.dependencies.ws).toBe('^8.23.0')
+    // A later patch (`^8.23.1`) is still outside the advisory. The check is
+    // the range's minimum, and every locked copy has to meet the same floor.
+    expect(atLeast(rangeMinimum(manifest.dependencies.ws), '8.23.0')).toBe(true)
     const copies = lockedCopies('ws')
     expect(copies.length).toBeGreaterThan(0)
     for (const copy of copies) {
@@ -118,8 +152,16 @@ describe('package-lock.json', () => {
   })
 
   it('overrides glob 9 through 14.0.5 and keeps glob 7.2.3', () => {
-    expect(manifest.overrides['glob@>=9.0.0 <=14.0.5']).toBe('14.0.6')
+    // 14.0.6 is the first replacement outside that selector. A later
+    // replacement still qualifies. The hoisted copy stays at 7.2.3 exactly:
+    // a newer glob drops the callback API that old packaging tools still use.
+    const replacement = manifest.overrides['glob@>=9.0.0 <=14.0.5']
+    expect(atLeast(rangeMinimum(replacement), '14.0.6')).toBe(true)
     expect(manifest.overrides['glob@>=9.0.0 <=14.0.1']).toBeUndefined()
     expect(lock.packages['node_modules/glob'].version).toBe('7.2.3')
+    for (const copy of lockedCopies('glob')) {
+      if (below(copy.version, '9.0.0')) continue
+      expect(atLeast(copy.version, '14.0.6'), copy.path).toBe(true)
+    }
   })
 })
