@@ -27,6 +27,8 @@ const SCENE_VARIANTS: Record<string, string[]> = {
     'hot-first',
     'reordered',
     'reorder',
+    'three-across',
+    'empty',
     'needs-code',
     'pictures-loading',
     'launch-failed'

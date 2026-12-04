@@ -1115,9 +1115,16 @@ Top to bottom:
    padding 16 px by 18 px: "Friends online", "In game right now" and, while
    Hot Instances is on, "Hot instances". Each is a VT323 38 px number over a
    12.5 px label. Three cards are 184 x 95 px each at the minimum window.
-2. **Sections**, in the order set in Settings → Dashboard → Sections. The
-   five sections are "Quick launch", "Wearing now", "Latest invites",
-   "Popular now" and "Hot Instances". Each can be turned off.
+   These three cards are the dashboard's columns. With Hot Instances off,
+   the two that remain share the row equally.
+2. **Sections**, on that same column grid, in the order and spans saved in
+   Settings. The five sections are "Quick launch", "Wearing now", "Latest
+   invites", "Popular now" and "Hot Instances". Each can be turned off, and
+   each asks for 1, 2 or 3 columns. A row fills left to right and grows so
+   it still reaches the right edge: two 1-column neighbours become equal
+   halves, and a section on its own becomes full width. A section with
+   nothing to show is left out before the row is packed, so it does not
+   leave a hole. Below 520 px of the content pane everything stacks.
 3. A quiet "Settings" button at the bottom right. It opens Settings →
    Dashboard.
 
@@ -1125,28 +1132,30 @@ Top to bottom:
 "Reorder" menu as the sidebar (§8). The whole page answers, down to the
 bottom of the window, so the empty space under a short Dashboard does too.
 While reorder mode is on, the sections
-give way to a short list under the numbers
+give way to a preview of the same grid under the numbers
 ([`DashboardReorderList.tsx`](../src/renderer/src/components/DashboardReorderList.tsx)):
 a "REORDER SECTIONS" heading with one line of help, "Reset order" and "Done"
-at its right, then one `.glass.glass-layer` tile per section, 8 px apart,
-with the section's name and a six-dot grip. A section that is switched off
-shows a neutral "Off" chip and can still be moved, and so can one that is
-empty. Tiles drag and take the arrow keys as in the sidebar. The order is
-the same one Settings → Dashboard → Sections changes. The sections stay
-mounted but hidden, so leaving the mode loads nothing again; an open sheet
-closes when the mode starts.
+at its right, then one `.glass.glass-layer` cell per section, as wide as
+that section will be, with its name, the width it asked for ("1 column",
+"2 columns" or "Full width") and a six-dot grip. A section that is switched
+off shows a neutral "Off" chip and can still be moved. Cells drag. Up and
+down move a section; left and right change how many columns it uses. The
+order is the same one Settings → Dashboard → Sections changes. The sections
+stay mounted but hidden, so leaving the mode loads nothing again; an open
+sheet closes when the mode starts.
 
 A section heading is VT323 18 px, uppercase, 2 px letter spacing,
 `--text-dim`, with 24 px above it and 12 px below. Any button for the
 section sits on the same line at the right.
 
-**Quick launch** is one slim row with no visible heading (its heading is
-for screen readers): one `.platform-row` button per platform, equal widths,
-14 px apart, 44 px tall, 26 px above the next section. Each reads "Launch
+**Quick launch** is one cell with no visible heading (its heading is
+for screen readers): one `.platform-row` button per platform, on the same
+column lines as the rest of the dashboard, 14 px apart, 44 px tall. Two
+buttons in a full-width cell are equal halves. Each reads "Launch
 VRChat" or "Launch ChilloutVR" (14 px / 600, centered) after a 16 px
 outlined play triangle; the platform's name is the word beside its tint, so
 there is no pill. A platform shows once VRX knows an account for it, and the
-row follows the platform filter; one button fills the row. A press starts
+cell follows the platform filter; one button fills the cell. A press starts
 the game through Steam, exactly as Play there does, and joins nobody. The
 button then reads "Starting VRChat…" for 8 seconds, without the triangle,
 and takes no second press; a game that is already open reads "VRChat is
@@ -1155,10 +1164,13 @@ already open" for 10 seconds and is left alone. A start that fails puts one
 through Steam, so check that Steam and the game are installed."), which
 clears itself after 10 seconds or at the next try.
 
-**Wearing now** and **Latest invites** are the two glance sections. When
-they are neighbors in the order they share one row, two equal columns
-14 px apart; under 520 px of content width they stack. A lone glance
-section fills the row and lays its two platform rows side by side.
+**Wearing now** and **Latest invites** are the two glance sections. Each is
+its own cell. In the default layout they are neighbours that ask for one
+column each, so they share a row as equal halves, on the same lines as the
+launch buttons and a two-card Popular now row. A lone glance section fills
+the row, and its platform rows sit side by side on those same lines. Inside
+a half-width or one-column cell the platform rows stack. Under 520 px of
+content width every section stacks.
 
 - Wearing now: one `.platform-row` per platform, 78 px tall: a 60 x 45 px
   avatar picture (radius 8 px), the avatar name (14 px / 600) and the

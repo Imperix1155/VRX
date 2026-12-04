@@ -3,7 +3,15 @@
  * its neighbours step aside, and that it never leaves the list.
  */
 import { describe, expect, it } from 'vitest'
-import { clampDrag, dropIndex, moveItem, rowGap, rowShift, type RowBox } from './reorder'
+import {
+  clampDrag,
+  dragPreview,
+  dropIndex,
+  moveItem,
+  rowGap,
+  rowShift,
+  type RowBox
+} from './reorder'
 
 /** Four 40 px rows, 3 px apart: tops 0, 43, 86, 129. */
 const ROWS: RowBox[] = [0, 43, 86, 129].map((top) => ({ top, height: 40 }))
@@ -80,5 +88,18 @@ describe('moveItem', () => {
     expect(moveItem(items, 0, 0)).toEqual(items)
     expect(moveItem(items, 0, 2)).toEqual(items)
     expect(moveItem(items, -1, 0)).toEqual(items)
+  })
+})
+
+describe('dragPreview', () => {
+  const idOf = (item: string): string => item
+
+  it('moves from the order at the press, and keeps that preview when the pointer is on the dragged item', () => {
+    const origin = ['quick-launch', 'popular', 'hot']
+    const overHot = dragPreview(origin, 'popular', 'hot', origin, idOf)
+    expect(overHot).toEqual(['quick-launch', 'hot', 'popular'])
+    // The cell that moved under the pointer is the one being dragged.
+    expect(dragPreview(origin, 'popular', 'popular', overHot, idOf)).toEqual(overHot)
+    expect(dragPreview(origin, 'popular', null, overHot, idOf)).toEqual(overHot)
   })
 })

@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Dashboard sections share one column grid with the number cards. Wearing
+  now, Popular now and the launch buttons keep the same edges when a latest
+  invite is present and when it is not.
+
+### Added
+
+- Reorder sections shows the dashboard's real columns. A section can take
+  one, two or three of them, so Quick launch, Wearing now and Latest invites
+  can sit in one row. A saved order is unchanged until someone moves it.
+
 ## [1.6.0-dev.6] - 2026-12-01
 
 ### Security

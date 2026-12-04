@@ -4,30 +4,35 @@
  * the small right-click menu that starts it, and "Reset order".
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  dashboardLayoutPatch,
+  dashboardLayoutsEqual,
+  defaultDashboardLayout,
+  resolveDashboardLayout
+} from '@shared/dashboardLayout'
 import type { Settings } from '@shared/settings'
-import { DASHBOARD_SECTIONS, SIDEBAR_PAGES, dashboardSectionOrderOf } from '@shared/types'
+import { SIDEBAR_PAGES } from '@shared/types'
 import { useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
 
 /** The settings that put the sidebar and the Dashboard back in their original order. */
 export function defaultOrderSettings(): Pick<
   Settings,
-  'sidebarOrder' | 'dashboardSections' | 'dashboardSectionOrder'
+  'sidebarOrder' | 'dashboardLayout' | 'dashboardSections' | 'dashboardSectionOrder'
 > {
   return {
     sidebarOrder: [...SIDEBAR_PAGES],
-    dashboardSections: [...DASHBOARD_SECTIONS],
-    dashboardSectionOrder: dashboardSectionOrderOf(DASHBOARD_SECTIONS)
+    ...dashboardLayoutPatch(defaultDashboardLayout())
   }
 }
 
 /** Whether the sidebar and the Dashboard are both in their original order. */
 export function isDefaultOrder(
-  settings: Pick<Settings, 'sidebarOrder' | 'dashboardSections'>
+  settings: Pick<Settings, 'sidebarOrder' | 'dashboardSections' | 'dashboardLayout'>
 ): boolean {
   return (
     settings.sidebarOrder.every((page, index) => page === SIDEBAR_PAGES[index]) &&
-    settings.dashboardSections.every((section, index) => section === DASHBOARD_SECTIONS[index])
+    dashboardLayoutsEqual(resolveDashboardLayout(settings), defaultDashboardLayout())
   )
 }
 

@@ -1,3 +1,4 @@
+import { layoutFromSections, type DashboardCell } from '@shared/dashboardLayout'
 import {
   dashboardSectionOrderOf,
   dashboardSectionsFromOrder,
@@ -67,12 +68,30 @@ export function alertScopeFor(variant: string): 'everyone' | 'picked' {
 export function guideDashboardSections(variant: string | null): {
   dashboardSections: DashboardSection[]
   dashboardSectionOrder: 'popular-first' | 'hot-first'
+  dashboardLayout: DashboardCell[]
 } {
   const sections: DashboardSection[] =
     variant === 'reordered'
       ? ['popular', 'quick-launch', 'wearing-now', 'hot', 'invites']
       : dashboardSectionsFromOrder(variant === 'hot-first' ? 'hot-first' : 'popular-first')
-  return { dashboardSections: sections, dashboardSectionOrder: dashboardSectionOrderOf(sections) }
+  const dashboardLayout: DashboardCell[] =
+    variant === 'three-across'
+      ? [
+          { section: 'quick-launch', span: 1 },
+          { section: 'wearing-now', span: 1 },
+          { section: 'invites', span: 1 },
+          { section: 'popular', span: 3 },
+          { section: 'hot', span: 3 }
+        ]
+      : layoutFromSections(sections)
+  return {
+    dashboardSections:
+      variant === 'three-across' ? dashboardLayout.map((cell) => cell.section) : sections,
+    dashboardSectionOrder: dashboardSectionOrderOf(
+      variant === 'three-across' ? dashboardLayout.map((cell) => cell.section) : sections
+    ),
+    dashboardLayout
+  }
 }
 
 /** Friends roster states (issue 368): one platform fails while the other stays usable. */

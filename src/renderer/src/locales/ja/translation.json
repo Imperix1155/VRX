@@ -115,7 +115,13 @@
     "sidebarHint": "ドラッグで移動。設定は一番下のまま。",
     "keysHint": "ドラッグするか、上下の矢印キーで移動できます。",
     "dashboardHeading": "セクションの並べ替え",
-    "dashboardHint": "ドラッグか上下の矢印キーで移動できます。",
+    "dashboardHint": "ドラッグで移動。上下で順番、左右で幅を変えます。",
+    "width": {
+      "1": "1列",
+      "2": "2列",
+      "3": "全幅"
+    },
+    "widthChanged": "{{name}}、{{width}}",
     "sectionOff": "オフ",
     "moved": "{{name}}は{{count}}個中{{position}}番目になりました",
     "setting": {

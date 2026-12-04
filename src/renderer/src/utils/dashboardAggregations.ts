@@ -304,26 +304,5 @@ export function pickOnePerPlatform<T extends { platform: Platform }>(
   return sorted.filter((item) => picked.has(item))
 }
 
-/** The small Dashboard sections that share a glance row. */
+/** The small Dashboard sections that each take a cell of their own. */
 export type GlanceSection = Extract<DashboardSection, 'wearing-now' | 'invites'>
-
-/** A Dashboard section that always takes a row of its own. */
-export type SoloSection = Exclude<DashboardSection, GlanceSection>
-
-/** The Dashboard's blocks in order: Quick launch, Popular now and Hot Instances
- *  alone, and each run of neighbouring glance sections as one shared row. */
-export function dashboardBlocks(
-  sections: readonly DashboardSection[]
-): Array<SoloSection | GlanceSection[]> {
-  const blocks: Array<SoloSection | GlanceSection[]> = []
-  for (const section of sections) {
-    if (section !== 'wearing-now' && section !== 'invites') {
-      blocks.push(section)
-      continue
-    }
-    const last = blocks.at(-1)
-    if (Array.isArray(last)) last.push(section)
-    else blocks.push([section])
-  }
-  return blocks
-}

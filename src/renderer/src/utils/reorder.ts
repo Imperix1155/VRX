@@ -57,6 +57,26 @@ export function rowShift(rows: readonly RowBox[], from: number, to: number, inde
   return 0
 }
 
+/**
+ * The order while a drag is over `hitId`. The preview is always taken from
+ * the order at the press, so a later hit does not compound. A hit on the
+ * dragged item, or a miss, keeps the last preview: the cell that just moved
+ * under the pointer must not snap back to where it started.
+ */
+export function dragPreview<T>(
+  origin: readonly T[],
+  draggedId: string,
+  hitId: string | null,
+  previous: readonly T[],
+  idOf: (item: T) => string
+): T[] {
+  if (hitId === null || hitId === draggedId) return [...previous]
+  const from = origin.findIndex((item) => idOf(item) === draggedId)
+  const to = origin.findIndex((item) => idOf(item) === hitId)
+  if (from < 0 || to < 0) return [...previous]
+  return moveItem(origin, from, to)
+}
+
 /** `items` with the entry at `from` moved to `to`. Out-of-range moves change nothing. */
 export function moveItem<T>(items: readonly T[], from: number, to: number): T[] {
   const next = [...items]

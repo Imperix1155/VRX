@@ -10,9 +10,11 @@
  * Instances in the same order. Edge buttons stay focusable (`aria-disabled`)
  * so a move to the top or bottom never drops keyboard focus.
  */
-import { useId, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { dashboardSectionOrderOf, type DashboardSection } from '@shared/types'
+import { dashboardLayoutPatch, resolveDashboardLayout } from '@shared/dashboardLayout'
+import type { DashboardSection } from '@shared/types'
+import { moveItem } from '../utils/reorder'
 import { useSettingsStore } from '../stores/settings'
 import { SECTION_SETTINGS } from '../utils/dashboardSections'
 import Toggle from './Toggle'
@@ -20,22 +22,22 @@ import Toggle from './Toggle'
 export default function DashboardSectionsCard(): React.JSX.Element {
   const { t } = useTranslation()
   const headingId = useId()
-  const sections = useSettingsStore((s) => s.settings.dashboardSections)
+  const dashboardLayout = useSettingsStore((s) => s.settings.dashboardLayout)
+  const dashboardSections = useSettingsStore((s) => s.settings.dashboardSections)
+  const sections = useMemo(
+    () => resolveDashboardLayout({ dashboardLayout, dashboardSections }),
+    [dashboardLayout, dashboardSections]
+  )
   const settings = useSettingsStore((s) => s.settings)
   const updateSettings = useSettingsStore((s) => s.updateSettings)
   const [announcement, setAnnouncement] = useState('')
 
   const move = (section: DashboardSection, by: -1 | 1): void => {
-    const from = sections.indexOf(section)
+    const from = sections.findIndex((cell) => cell.section === section)
     const to = from + by
     if (from < 0 || to < 0 || to >= sections.length) return
-    const next = [...sections]
-    next.splice(from, 1)
-    next.splice(to, 0, section)
-    updateSettings({
-      dashboardSections: next,
-      dashboardSectionOrder: dashboardSectionOrderOf(next)
-    })
+    const next = moveItem(sections, from, to)
+    updateSettings(dashboardLayoutPatch(next))
     setAnnouncement(
       t('settings.dashboard.sections.moved', {
         name: t(SECTION_SETTINGS[section].labelKey),
@@ -58,7 +60,8 @@ export default function DashboardSectionsCard(): React.JSX.Element {
       {/* Five rows: a tighter gap than other child lists keeps the whole
           page inside the 900x670 window. */}
       <ol aria-labelledby={headingId} className="setting-children gap-[var(--space-0-5)]">
-        {sections.map((section, index) => {
+        {sections.map((cell, index) => {
+          const section = cell.section
           const { labelKey, setting } = SECTION_SETTINGS[section]
           const name = t(labelKey)
           return (

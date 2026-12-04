@@ -247,6 +247,24 @@ describe('VRX smoke test', () => {
     await openPage('Dashboard')
     const nav = page.getByRole('navigation', { name: 'Main navigation' })
     const pages = () => nav.getByRole('button').allInnerTexts()
+    const reorderList = page.locator('[data-dashboard-reorder]')
+    // A retry keeps this profile, and a failed attempt can still be inside
+    // reorder mode (its menu then says Done, not Reorder). Leave that mode,
+    // put both lists back, and leave again, so this attempt starts at the default.
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Escape')
+    if (await reorderList.count()) {
+      await page.keyboard.press('Escape')
+      await reorderList.waitFor({ state: 'detached' })
+    }
+    await nav.getByRole('button', { name: 'Dashboard', exact: true }).click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Reorder' }).click()
+    const reset = reorderList.getByRole('button', { name: 'Reset order' })
+    // aria-disabled stays focusable and Playwright will not click it. Nothing
+    // to reset is already the default this test wants.
+    if ((await reset.getAttribute('aria-disabled')) !== 'true') await reset.click()
+    await page.keyboard.press('Escape')
+    await reorderList.waitFor({ state: 'detached' })
     expect((await pages()).slice(0, 3)).toEqual(['Dashboard', 'Friends', 'Hot Instances'])
 
     // A right-click offers the one-item menu; picking it starts reorder mode.
@@ -269,19 +287,32 @@ describe('VRX smoke test', () => {
     expect((await pages()).at(-1)).toBe('Settings')
     expect(await page.locator('h1').first().innerText()).toBe('Dashboard')
 
-    // The Dashboard shows its sections as a short list; move the last one up
-    // with the keyboard.
+    // Section identity is the data attribute. The visible label also names the
+    // span ("Full width", "1 column"), which is not the section's name.
+    const rows = page.locator('[data-dashboard-reorder] [data-reorder-section]')
     const sections = page.locator('[data-dashboard-reorder] [data-reorder-item]')
-    expect(await sections.allInnerTexts()).toEqual([
-      'Quick launch',
-      'Wearing now',
-      'Latest invites',
-      'Popular now',
-      'Hot Instances'
-    ])
+    const sectionIds = () =>
+      rows.evaluateAll((els) => els.map((el) => el.getAttribute('data-reorder-section')))
+    const sectionSpans = () =>
+      rows.evaluateAll((els) => els.map((el) => el.getAttribute('data-span')))
+    const sectionTracks = () =>
+      rows.evaluateAll((els) => els.map((el) => el.getAttribute('data-tracks')))
+    // Default: full-width sections, and the two glance sections sharing a row
+    // (span 1 each, grown to equal halves of the six-track grid).
+    expect(await sectionIds()).toEqual(['quick-launch', 'wearing-now', 'invites', 'popular', 'hot'])
+    expect(await sectionSpans()).toEqual(['3', '1', '1', '3', '3'])
+    expect(await sectionTracks()).toEqual(['6', '3', '3', '6', '6'])
     await sections.nth(4).focus()
     await page.keyboard.press('ArrowUp')
-    await expect.poll(async () => (await sections.allInnerTexts()).at(3)).toBe('Hot Instances')
+    await expect
+      .poll(sectionIds)
+      .toEqual(['quick-launch', 'wearing-now', 'invites', 'hot', 'popular'])
+    // Right grows Wearing now from one column to two. It then shares its row
+    // with Latest invites as two tracks of the three columns (4 and 2).
+    await sections.nth(1).focus()
+    await page.keyboard.press('ArrowRight')
+    await expect.poll(sectionSpans).toEqual(['3', '2', '1', '3', '3'])
+    await expect.poll(sectionTracks).toEqual(['6', '4', '2', '6', '6'])
 
     // The whole page answers a right-click, the empty space under this short
     // list included: there it offers the way out. Esc folds the menu only.

@@ -154,13 +154,14 @@ or launch authority.
 - Quick launch (`DashboardQuickLaunch`) sends `launchGame` a platform and
   nothing else, once per press; main decides what opens.
 - Quick reorder: `reorderMode` (session-only, `useReorderMode`) lets the
-  sidebar pages and the Dashboard's `DashboardReorderList` be dragged with
-  `useDragReorder` or moved with the arrow keys. A sidebar move writes
-  `sidebarOrder` through `mergeShownOrder`; a Dashboard move writes
-  `dashboardSections` and `dashboardSectionOrder` together. The right-click
-  menu is absolute inside a positioned parent, never fixed, and is offered
-  only while `quickReorder` is on. The Dashboard sections stay mounted while
-  the list shows.
+  sidebar pages be dragged with `useDragReorder` or moved with the arrow
+  keys, and the Dashboard's `DashboardReorderList` be dragged on its column
+  grid or moved with the arrow keys (left and right change a section's
+  span). A sidebar move writes `sidebarOrder` through `mergeShownOrder`; a
+  Dashboard move writes `dashboardLayout`, `dashboardSections` and
+  `dashboardSectionOrder` together. The right-click menu is absolute inside
+  a positioned parent, never fixed, and is offered only while `quickReorder`
+  is on. The Dashboard sections stay mounted while the list shows.
 - Settings change through `@shared/settings`. A collapsed parent card keeps
   its child values (Allow joining keeps Confirm join and launch mode).
   Stable, Beta, and Dev sit in the Automatic updates card on About, beside
