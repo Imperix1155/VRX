@@ -116,7 +116,13 @@
     "sidebarHint": "Drag to move. Settings stays last.",
     "keysHint": "Drag it, or press the up and down arrow keys to move it.",
     "dashboardHeading": "Reorder sections",
-    "dashboardHint": "Drag a section, or use the up and down arrow keys.",
+    "dashboardHint": "Drag a section. Up and down move it. Left and right change its width.",
+    "width": {
+      "1": "1 column",
+      "2": "2 columns",
+      "3": "Full width"
+    },
+    "widthChanged": "{{name}}, {{width}}",
     "sectionOff": "Off",
     "moved": "{{name}}: {{position}} of {{count}}",
     "setting": {

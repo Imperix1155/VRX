@@ -20,6 +20,12 @@ import type { AvatarItem, AvatarLibraryFailure } from '@shared/avatarLibrary'
 import type { InboxItem } from '@shared/inbox'
 import type { Friend, Platform } from '@shared/types'
 import { asTranslate } from '../i18n/translate'
+import {
+  cellGridColumn,
+  DASHBOARD_TRACKS,
+  innerTracks,
+  itemGridStyle
+} from '@shared/dashboardLayout'
 import type { GlanceSection } from '../utils/dashboardAggregations'
 import { useWornAvatar, type WornAvatarState } from '../queries/currentAvatar'
 import { useAvatarAccount } from '../queries/avatarLibrary'
@@ -63,12 +69,18 @@ const BOTH: readonly GlanceSection[] = ['wearing-now', 'invites']
 
 export default function DashboardGlance({
   platforms,
-  sections = BOTH
+  sections = BOTH,
+  tracks = DASHBOARD_TRACKS,
+  narrow = false
 }: {
   /** The platforms in the global filter's scope. */
   platforms: readonly Platform[]
   /** Which small sections this row holds, in Dashboard order. */
   sections?: readonly GlanceSection[]
+  /** Tracks this section occupies on the dashboard grid. */
+  tracks?: number
+  /** The pane is too narrow for columns, so the rows stack. */
+  narrow?: boolean
 }): React.JSX.Element | null {
   const showWorn =
     useSettingsStore((s) => s.settings.dashboardWearingNow) && sections.includes('wearing-now')
@@ -100,20 +112,26 @@ export default function DashboardGlance({
   const invitesVisible = showInvites && !(hideEmpty && invites.latest.length === 0)
 
   if (!wornVisible && !invitesVisible) return null
+  // One cell per section, so each one sits on the dashboard's column grid.
+  // A fragment keeps those cells as the grid's own items.
   return (
-    <div className="glancewrap">
-      <div className="glance-grid">
-        {sections.map((section) =>
-          section === 'wearing-now' ? (
-            wornVisible ? (
-              <WornAvatars key={section} rows={wornRows} />
-            ) : null
-          ) : invitesVisible ? (
-            <LatestInvites key={section} latest={invites.latest} total={invites.total} />
+    <>
+      {sections.map((section) =>
+        section === 'wearing-now' ? (
+          wornVisible ? (
+            <WornAvatars key={section} rows={wornRows} tracks={tracks} narrow={narrow} />
           ) : null
-        )}
-      </div>
-    </div>
+        ) : invitesVisible ? (
+          <LatestInvites
+            key={section}
+            latest={invites.latest}
+            total={invites.total}
+            tracks={tracks}
+            narrow={narrow}
+          />
+        ) : null
+      )}
+    </>
   )
 }
 
@@ -127,7 +145,7 @@ function GlanceHeading({
   action: React.ReactNode
 }): React.JSX.Element {
   return (
-    <div className="mx-[2px] mb-[10px] flex min-h-[28px] items-center justify-between gap-[var(--space-3)]">
+    <div className="mx-[2px] flex min-h-[28px] items-center justify-between gap-[var(--space-3)]">
       <h2
         id={id}
         className="canvas-text truncate font-[family-name:var(--font-mono)] text-[18px] font-normal tracking-[2px] uppercase text-[var(--text-dim)]"
@@ -142,32 +160,49 @@ function GlanceHeading({
 // ─── Wearing now ──────────────────────────────────────────────────────────────
 
 function WornAvatars({
-  rows
+  rows,
+  tracks,
+  narrow
 }: {
   rows: { platform: Platform; state: WornAvatarState }[]
+  tracks: number
+  narrow: boolean
 }): React.JSX.Element {
   const { t } = useTranslation()
   const headingId = useId()
   const openAvatars = (): void => useUiStore.getState().setActiveTab('avatars')
+  const itemTracks = innerTracks(tracks, narrow)
   return (
-    <section aria-labelledby={headingId} className="min-w-0">
-      <GlanceHeading
-        id={headingId}
-        label={t('avatars.wearingNow')}
-        action={
-          <button
-            type="button"
-            onClick={openAvatars}
-            aria-label={t('dashboard.glance.openAvatarsAria')}
-            className={HEADER_BUTTON}
+    <section
+      aria-labelledby={headingId}
+      className="dashboard-cell"
+      data-section="wearing-now"
+      data-tracks={tracks}
+      style={{ gridColumn: cellGridColumn(tracks, narrow) }}
+    >
+      <div style={{ gridColumn: '1 / -1' }}>
+        <GlanceHeading
+          id={headingId}
+          label={t('avatars.wearingNow')}
+          action={
+            <button
+              type="button"
+              onClick={openAvatars}
+              aria-label={t('dashboard.glance.openAvatarsAria')}
+              className={HEADER_BUTTON}
+            >
+              {t('shell.nav.avatars')}
+            </button>
+          }
+        />
+      </div>
+      <ul style={{ display: 'contents' }}>
+        {rows.map(({ platform, state }, index) => (
+          <li
+            key={platform}
+            className={`platform-row platform-row--${platform}`}
+            style={itemGridStyle(rows.length, index, itemTracks, 2)}
           >
-            {t('shell.nav.avatars')}
-          </button>
-        }
-      />
-      <ul className="glance-list">
-        {rows.map(({ platform, state }) => (
-          <li key={platform} className={`platform-row platform-row--${platform}`}>
             <WornRow platform={platform} state={state} onOpen={openAvatars} />
           </li>
         ))}
@@ -288,10 +323,14 @@ function WornPicture({ url }: { url: string | null }): React.JSX.Element {
 
 function LatestInvites({
   latest,
-  total
+  total,
+  tracks,
+  narrow
 }: {
   latest: readonly InboxItem[]
   total: number
+  tracks: number
+  narrow: boolean
 }): React.JSX.Element {
   const { t, i18n } = useTranslation()
   const translate = asTranslate(t)
@@ -316,27 +355,37 @@ function LatestInvites({
 
   const openInbox = (): void => useUiStore.getState().setActiveTab('inbox')
 
+  const itemTracks = innerTracks(tracks, narrow)
+  const rowCount = hasRows ? latest.length : 1
   return (
-    <section aria-labelledby={headingId} className="min-w-0">
-      <GlanceHeading
-        id={headingId}
-        label={t('dashboard.glance.invites')}
-        action={
-          showInboxPage && total > 0 ? (
-            <button
-              type="button"
-              onClick={openInbox}
-              aria-label={t('dashboard.glance.seeAllInvitesAria', { count: total })}
-              className={HEADER_BUTTON}
-            >
-              {t('dashboard.seeAll', { count: total })}
-            </button>
-          ) : null
-        }
-      />
-      <ul className="glance-list">
+    <section
+      aria-labelledby={headingId}
+      className="dashboard-cell"
+      data-section="invites"
+      data-tracks={tracks}
+      style={{ gridColumn: cellGridColumn(tracks, narrow) }}
+    >
+      <div style={{ gridColumn: '1 / -1' }}>
+        <GlanceHeading
+          id={headingId}
+          label={t('dashboard.glance.invites')}
+          action={
+            showInboxPage && total > 0 ? (
+              <button
+                type="button"
+                onClick={openInbox}
+                aria-label={t('dashboard.glance.seeAllInvitesAria', { count: total })}
+                className={HEADER_BUTTON}
+              >
+                {t('dashboard.seeAll', { count: total })}
+              </button>
+            ) : null
+          }
+        />
+      </div>
+      <ul style={{ display: 'contents' }}>
         {hasRows ? (
-          latest.map((item) => {
+          latest.map((item, index) => {
             const friend = friendsById[item.platform].get(item.senderId)
             const name = friend?.displayName ?? item.senderName ?? t('inbox.someone')
             const action = inboxActionText(item, translate)
@@ -376,6 +425,7 @@ function LatestInvites({
               <li
                 key={`${item.platform}:${item.id}`}
                 className={`platform-row platform-row--${item.platform}`}
+                style={itemGridStyle(rowCount, index, itemTracks, 2)}
               >
                 {showInboxPage ? (
                   <button
@@ -398,7 +448,10 @@ function LatestInvites({
             )
           })
         ) : (
-          <li className={`platform-row platform-row--none ${ROW}`}>
+          <li
+            className={`platform-row platform-row--none ${ROW}`}
+            style={itemGridStyle(1, 0, itemTracks, 2)}
+          >
             <p className="text-sm text-[var(--text-dim)]">{t('dashboard.glance.noInvites')}</p>
           </li>
         )}

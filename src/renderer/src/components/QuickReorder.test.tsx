@@ -247,12 +247,13 @@ describe('Dashboard reorder list', () => {
   it('lists every section in order, marking one that is switched off', () => {
     withSettings({ dashboardInvites: false })
     render(<DashboardReorderList />)
+    const width = (span: 1 | 2 | 3): string => t(`reorder.width.${span}`)
     expect(rows()).toEqual([
-      t('settings.dashboard.quickLaunch.label'),
-      t('settings.dashboard.wearingNow.label'),
-      t('settings.dashboard.invites.label') + t('reorder.sectionOff'),
-      t('settings.dashboard.popular.label'),
-      t('settings.dashboard.hot.label')
+      t('settings.dashboard.quickLaunch.label') + width(3),
+      t('settings.dashboard.wearingNow.label') + width(1),
+      t('settings.dashboard.invites.label') + width(1) + t('reorder.sectionOff'),
+      t('settings.dashboard.popular.label') + width(3),
+      t('settings.dashboard.hot.label') + width(3)
     ])
   })
 
@@ -273,6 +274,24 @@ describe('Dashboard reorder list', () => {
         t('reorder.moved', { name: t('settings.dashboard.hot.label'), position: 4, count: 5 })
       )
     ).toBeTruthy()
+  })
+
+  it('puts three sections on one row when each asks for one column', () => {
+    render(<DashboardReorderList />)
+    const launch = screen.getByRole('button', { name: t('settings.dashboard.quickLaunch.label') })
+    fireEvent.keyDown(launch, { key: 'ArrowLeft' })
+    fireEvent.keyDown(launch, { key: 'ArrowLeft' })
+    const cells = within(screen.getByRole('list')).getAllByRole('listitem')
+    expect(cells.slice(0, 3).map((cell) => cell.getAttribute('data-tracks'))).toEqual([
+      '2',
+      '2',
+      '2'
+    ])
+    expect(
+      settings()
+        .dashboardLayout.slice(0, 3)
+        .map((cell) => cell.span)
+    ).toEqual([1, 1, 1])
   })
 
   it('ends reorder mode with Done', () => {

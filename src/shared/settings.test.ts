@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { RECONCILE_INTERVAL_MS } from './constants'
+import { defaultDashboardLayout } from './dashboardLayout'
 import {
   DASHBOARD_SECTIONS,
   dashboardSectionOrderOf,
@@ -30,6 +31,7 @@ describe('settings schema', () => {
       dashboardPopularNow: true,
       dashboardSectionOrder: 'popular-first',
       dashboardSections: ['quick-launch', 'wearing-now', 'invites', 'popular', 'hot'],
+      dashboardLayout: defaultDashboardLayout(),
       dashboardQuickLaunch: true,
       dashboardWearingNow: true,
       dashboardInvites: true,
@@ -369,6 +371,7 @@ describe('migration runner', () => {
       dashboardPopularNow: true,
       dashboardSectionOrder: 'popular-first',
       dashboardSections: ['quick-launch', 'wearing-now', 'invites', 'popular', 'hot'],
+      dashboardLayout: defaultDashboardLayout(),
       dashboardQuickLaunch: true,
       dashboardWearingNow: true,
       dashboardInvites: true,
@@ -443,6 +446,7 @@ describe('migration runner', () => {
       dashboardPopularNow: true,
       dashboardSectionOrder: 'popular-first',
       dashboardSections: ['quick-launch', 'wearing-now', 'invites', 'popular', 'hot'],
+      dashboardLayout: defaultDashboardLayout(),
       dashboardQuickLaunch: true,
       dashboardWearingNow: true,
       dashboardInvites: true,
@@ -518,6 +522,7 @@ describe('migration runner', () => {
       dashboardPopularNow: true,
       dashboardSectionOrder: 'popular-first',
       dashboardSections: ['quick-launch', 'wearing-now', 'invites', 'popular', 'hot'],
+      dashboardLayout: defaultDashboardLayout(),
       dashboardQuickLaunch: true,
       dashboardWearingNow: true,
       dashboardInvites: true,
@@ -595,6 +600,7 @@ describe('migration runner', () => {
       dashboardPopularNow: true,
       dashboardSectionOrder: 'popular-first',
       dashboardSections: ['quick-launch', 'wearing-now', 'invites', 'popular', 'hot'],
+      dashboardLayout: defaultDashboardLayout(),
       dashboardQuickLaunch: true,
       dashboardWearingNow: true,
       dashboardInvites: true,
@@ -670,6 +676,7 @@ describe('migration runner', () => {
       dashboardPopularNow: true,
       dashboardSectionOrder: 'popular-first',
       dashboardSections: ['quick-launch', 'wearing-now', 'invites', 'popular', 'hot'],
+      dashboardLayout: defaultDashboardLayout(),
       dashboardQuickLaunch: true,
       dashboardWearingNow: true,
       dashboardInvites: true,
@@ -746,6 +753,7 @@ describe('migration runner', () => {
       dashboardPopularNow: true,
       dashboardSectionOrder: 'popular-first',
       dashboardSections: ['quick-launch', 'wearing-now', 'invites', 'popular', 'hot'],
+      dashboardLayout: defaultDashboardLayout(),
       dashboardQuickLaunch: true,
       dashboardWearingNow: true,
       dashboardInvites: true,
@@ -1296,6 +1304,27 @@ describe('Dashboard sections', () => {
     ])
     expect(withDashboardSectionOrder(sections, 'popular-first')).toEqual(sections)
     expect(dashboardSectionOrderOf(sections)).toBe('popular-first')
+  })
+
+  it('keeps a saved section list on the same rows when it gains column spans', () => {
+    const parsed = parseSettings({
+      version: 34,
+      dashboardSections: ['hot', 'invites', 'wearing-now', 'popular']
+    })
+    expect(parsed.dashboardSections).toEqual([
+      'hot',
+      'invites',
+      'wearing-now',
+      'popular',
+      'quick-launch'
+    ])
+    expect(parsed.dashboardLayout.map((cell) => [cell.section, cell.span])).toEqual([
+      ['hot', 3],
+      ['invites', 1],
+      ['wearing-now', 1],
+      ['popular', 3],
+      ['quick-launch', 3]
+    ])
   })
 })
 

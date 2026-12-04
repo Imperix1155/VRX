@@ -5,12 +5,7 @@ import {
   type FriendAlert,
   type HotInstanceAlert
 } from '../../../main/services/friendAlerts'
-import {
-  dashboardBlocks,
-  getDashboardStats,
-  getHotInstances,
-  pickOnePerPlatform
-} from './dashboardAggregations'
+import { getDashboardStats, getHotInstances, pickOnePerPlatform } from './dashboardAggregations'
 
 // ─── Shared fixtures ──────────────────────────────────────────────────────────
 
@@ -804,42 +799,5 @@ describe('getHotInstances world art backfill', () => {
       2
     )
     expect(hot).toMatchObject({ worldName: 'Art World', thumbnailUrl: 'https://img/x.png' })
-  })
-})
-
-describe('dashboardBlocks', () => {
-  it('keeps big sections alone and joins neighbouring glance sections into one row', () => {
-    expect(dashboardBlocks(['wearing-now', 'invites', 'popular', 'hot'])).toEqual([
-      ['wearing-now', 'invites'],
-      'popular',
-      'hot'
-    ])
-    expect(dashboardBlocks(['popular', 'wearing-now', 'hot', 'invites'])).toEqual([
-      'popular',
-      ['wearing-now'],
-      'hot',
-      ['invites']
-    ])
-    expect(dashboardBlocks(['hot', 'invites', 'wearing-now', 'popular'])).toEqual([
-      'hot',
-      ['invites', 'wearing-now'],
-      'popular'
-    ])
-  })
-
-  it('gives Quick launch a row of its own, splitting a glance row it sits inside', () => {
-    expect(dashboardBlocks(['quick-launch', 'wearing-now', 'invites', 'popular', 'hot'])).toEqual([
-      'quick-launch',
-      ['wearing-now', 'invites'],
-      'popular',
-      'hot'
-    ])
-    expect(dashboardBlocks(['wearing-now', 'quick-launch', 'invites', 'popular', 'hot'])).toEqual([
-      ['wearing-now'],
-      'quick-launch',
-      ['invites'],
-      'popular',
-      'hot'
-    ])
   })
 })

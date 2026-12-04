@@ -28,3 +28,26 @@ export function usePictureColumns(): number {
   }, [])
   return columns
 }
+
+/** The dashboard stacks its columns once the content pane is this narrow. */
+export const DASHBOARD_NARROW_PX = 520
+
+/**
+ * True when the content pane is too narrow for a row of dashboard columns.
+ * Unknown width (tests, first paint) stays wide, which is the minimum window.
+ */
+export function useDashboardNarrow(): boolean {
+  const [narrow, setNarrow] = useState(false)
+  useEffect(() => {
+    if (typeof document === 'undefined' || typeof ResizeObserver === 'undefined') return
+    const main = document.querySelector('main')
+    if (main === null) return
+    const observer = new ResizeObserver((entries) => {
+      const width = entries[entries.length - 1]?.contentRect.width ?? 0
+      setNarrow(width > 0 && width < DASHBOARD_NARROW_PX)
+    })
+    observer.observe(main)
+    return () => observer.disconnect()
+  }, [])
+  return narrow
+}

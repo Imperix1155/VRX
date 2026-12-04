@@ -48,15 +48,20 @@ vi.mock('../hooks/useAvatar', () => ({ useAvatar: () => avatarData.current }))
 vi.mock('./DashboardGlance', () => ({
   default: ({
     platforms,
-    sections
+    sections,
+    tracks
   }: {
     platforms: readonly string[]
     sections: readonly string[]
+    tracks?: number
   }) => (
-    <div data-testid="dashboard-glance" data-sections={sections.join(',')}>
+    <div data-testid="dashboard-glance" data-sections={sections.join(',')} data-tracks={tracks}>
       {platforms.join(',')}
     </div>
   )
+}))
+vi.mock('../hooks/useGlanceVisibility', () => ({
+  useGlanceVisibility: () => ({ wearing: true, invites: true })
 }))
 vi.mock('../queries/auth', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../queries/auth')>()),
@@ -1694,7 +1699,7 @@ describe('Dashboard hide empty sections', () => {
     )
     useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, dashboardPopularNow: false } })
     const { container, unmount } = render(<DashboardView />)
-    expect(container.querySelector('.hot-grid--picture')).not.toBeNull()
+    expect(container.querySelector('[data-hot-card-layout="picture"]')).not.toBeNull()
     unmount()
 
     // With empty sections shown, the order setting alone decides, as before.
@@ -1702,8 +1707,8 @@ describe('Dashboard hide empty sections', () => {
       settings: { ...DEFAULT_SETTINGS, dashboardPopularNow: false, dashboardHideEmpty: false }
     })
     const again = render(<DashboardView />)
-    expect(again.container.querySelector('.hot-grid')).not.toBeNull()
-    expect(again.container.querySelector('.hot-grid--picture')).toBeNull()
+    expect(again.container.querySelector('[data-hot-card-layout="bar"]')).not.toBeNull()
+    expect(again.container.querySelector('[data-hot-card-layout="picture"]')).toBeNull()
   })
 })
 
@@ -1716,9 +1721,11 @@ describe('Dashboard glance row', () => {
     useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS } })
     useFriendsStore.setState({ platformFilter: 'vrchat' })
     render(<DashboardView />)
-    const glance = screen.getByTestId('dashboard-glance')
+    const glances = screen.getAllByTestId('dashboard-glance')
+    expect(glances.map((glance) => glance.dataset.sections)).toEqual(['wearing-now', 'invites'])
+    expect(glances.map((glance) => glance.dataset.tracks)).toEqual(['3', '3'])
+    const glance = glances[0]!
     expect(glance.textContent).toBe('vrchat')
-    expect(glance.dataset.sections).toBe('wearing-now,invites')
     const hot = screen.getByRole('region', { name: msg('dashboard.sectionHotInstances') })
     expect(glance.compareDocumentPosition(hot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     const stat = screen.getByText(msg('dashboard.statOnlineLabel'))
@@ -1790,7 +1797,8 @@ describe('Dashboard section positions (owner, 2026-10-27)', () => {
     })
     render(<DashboardView />)
     const glances = screen.getAllByTestId('dashboard-glance')
-    expect(glances.map((glance) => glance.dataset.sections)).toEqual(['invites,wearing-now'])
+    expect(glances.map((glance) => glance.dataset.sections)).toEqual(['invites', 'wearing-now'])
+    expect(glances.map((glance) => glance.dataset.tracks)).toEqual(['3', '3'])
   })
 })
 

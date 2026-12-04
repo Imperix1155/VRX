@@ -74,9 +74,10 @@ through `@shared`.
   (anything else is `stable`). `confirmJoin` and `joinMode` keep their values
   while `allowJoinInstances` is off. Dashboard section switches and the page
   switches (`show*Page`) only hide things and change no other preference;
-  `showActivityPage` also stops main keeping activity. `dashboardSections`
-  owns the Dashboard order, and every order change writes both it and
-  `dashboardSectionOrder`. A missing or invalid `setupPending` is `false`, so
+  `showActivityPage` also stops main keeping activity. `dashboardLayout` owns
+  where each Dashboard section sits (a span of 1, 2 or 3 columns). Every
+  layout change writes it together with `dashboardSections` and
+  `dashboardSectionOrder`, which older builds still read. A missing or invalid `setupPending` is `false`, so
   only `freshInstallSettings` (a brand-new install) starts the welcome setup.
   `cvrSessionImportChoice` has no reader but stays in the schema so older
   builds keep their saved answer. The migration chain in `settings.ts` is the

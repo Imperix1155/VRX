@@ -1,12 +1,12 @@
-import { forwardRef } from 'react'
+import { forwardRef, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AuthState, BackgroundGlow, LabelScheme, Platform, Theme } from '@shared/types'
+import { BACKGROUND_GLOWS, DASHBOARD_SECTION_ORDERS, LABEL_SCHEMES } from '@shared/types'
 import {
-  BACKGROUND_GLOWS,
-  DASHBOARD_SECTION_ORDERS,
-  LABEL_SCHEMES,
-  withDashboardSectionOrder
-} from '@shared/types'
+  dashboardLayoutPatch,
+  resolveDashboardLayout,
+  withDashboardLayoutOrder
+} from '@shared/dashboardLayout'
 import type { Settings } from '@shared/settings'
 import { useSettingsStore } from '../../stores/settings'
 import { SECTION_SETTINGS } from '../../utils/dashboardSections'
@@ -303,7 +303,12 @@ export const DashboardStep = forwardRef<HTMLHeadingElement>(function DashboardSt
   const popular = useSettingsStore((s) => s.settings.dashboardPopularNow)
   const hot = useSettingsStore((s) => s.settings.hotInstancesEnabled)
   const order = useSettingsStore((s) => s.settings.dashboardSectionOrder)
-  const sections = useSettingsStore((s) => s.settings.dashboardSections)
+  const dashboardLayout = useSettingsStore((s) => s.settings.dashboardLayout)
+  const dashboardSections = useSettingsStore((s) => s.settings.dashboardSections)
+  const layout = useMemo(
+    () => resolveDashboardLayout({ dashboardLayout, dashboardSections }),
+    [dashboardLayout, dashboardSections]
+  )
   const update = useSettingsStore((s) => s.updateSettings)
   return (
     <div className="flex flex-col gap-[var(--space-3)]">
@@ -341,10 +346,7 @@ export const DashboardStep = forwardRef<HTMLHeadingElement>(function DashboardSt
               ariaLabel={t('setup.dashboard.order.label')}
               // The full section list owns the order; swap the two in it too.
               onChange={(value) =>
-                update({
-                  dashboardSectionOrder: value,
-                  dashboardSections: withDashboardSectionOrder(sections, value)
-                })
+                update(dashboardLayoutPatch(withDashboardLayoutOrder(layout, value)))
               }
             />
           </Row>

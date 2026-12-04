@@ -1,5 +1,5 @@
 import type { Settings } from '@shared/settings'
-import type { DashboardSection } from '@shared/types'
+import type { DashboardSection, Platform } from '@shared/types'
 
 type ShowSetting = keyof Pick<
   Settings,
@@ -26,4 +26,15 @@ export const SECTION_SETTINGS: Readonly<
   invites: { labelKey: 'settings.dashboard.invites.label', setting: 'dashboardInvites' },
   popular: { labelKey: 'settings.dashboard.popular.label', setting: 'dashboardPopularNow' },
   hot: { labelKey: 'settings.dashboard.hot.label', setting: 'hotInstancesEnabled' }
+}
+
+/** Platforms that get a launch button: signed in, or a check that is failing. */
+export function quickLaunchPlatforms(
+  platforms: readonly Platform[],
+  auth: Readonly<Record<Platform, string | undefined>>
+): Platform[] {
+  return platforms.filter((platform) => {
+    const state = auth[platform]
+    return state === 'authenticated' || state === 'error'
+  })
 }

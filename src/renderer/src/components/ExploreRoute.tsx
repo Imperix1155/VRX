@@ -291,7 +291,9 @@ export function ExploreDashboardPreviewRoute({
   onSheetOpen,
   dismissSignal = 0,
   cardLayout = 'card',
-  onShownChange
+  onShownChange,
+  tracks,
+  narrow = false
 }: {
   onSheetOpen?: () => void
   dismissSignal?: number
@@ -299,6 +301,9 @@ export function ExploreDashboardPreviewRoute({
   cardLayout?: 'card' | 'bar'
   /** Told whether the section shows, so the Dashboard can give its space away. */
   onShownChange?: (shown: boolean) => void
+  /** Tracks this section occupies on the dashboard column grid. */
+  tracks?: number
+  narrow?: boolean
 } = {}): React.JSX.Element | null {
   const platformFilter = useFriendsStore((state) => state.platformFilter)
   const vrc = useExploreCachedSnapshot('vrchat')
@@ -311,7 +316,7 @@ export function ExploreDashboardPreviewRoute({
     shownUnderFilter(platformFilter, vrcSource, vrcAuth) ? vrcSource : undefined,
     shownUnderFilter(platformFilter, cvrSource, cvrAuth) ? cvrSource : undefined
   ].filter((value) => value !== undefined)
-  // Picture cards fill one row on wide windows; bars stay two across.
+  // Picture cards fill one row of the dashboard's three columns; bars stay two across.
   const columns = usePictureColumns()
   const worlds = selectExploreWorlds({
     lists: {
@@ -319,7 +324,7 @@ export function ExploreDashboardPreviewRoute({
       chilloutvr: rankExploreWorlds('chilloutvr', cvr?.worlds ?? [])
     },
     filter: platformFilter,
-    total: cardLayout === 'card' ? Math.max(2, columns) : 2,
+    total: cardLayout === 'card' ? Math.min(3, Math.max(2, columns)) : 2,
     listSeeds: EXPLORE_SESSION_SEEDS
   })
   const { isJoining, joinExplore, joinExploreFailureFor, pendingConfirm } = useJoinInstance()
@@ -364,6 +369,8 @@ export function ExploreDashboardPreviewRoute({
       platformSnapshots={snapshots}
       hasCards={worlds.length > 0}
       cardLayout={cardLayout}
+      tracks={tracks}
+      narrow={narrow}
       // A failure lands back in the snapshot, which shows it again.
       onRetry={(platform) => void requestExplore(platform, 'manual').catch(() => undefined)}
       cards={worlds.map((world) => (

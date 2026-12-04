@@ -115,12 +115,18 @@ import {
   AUTO_BACKUP_KEEP_MIN
 } from './autoBackup'
 import { DO_NOT_DISTURB_CHOICES } from './doNotDisturb'
+import {
+  defaultDashboardLayout,
+  layoutFromUnknownSections,
+  normalizeDashboardLayout,
+  dashboardSectionsFromLayout
+} from './dashboardLayout'
 
 /** Additive-at-the-same-version fields can be silently stripped and rewritten by
  *  an older build during a downgrade round-trip. Versioning the addition makes
  *  that older build refuse persistence via shouldPersistSettings, preserving the
  *  user's newer choice even though the migration itself is identity-only. */
-export const SETTINGS_VERSION = 34 as const
+export const SETTINGS_VERSION = 35 as const
 
 const SettingsSchema = z.object({
   /** Global platform selection and the approved discovery world total. */
@@ -145,6 +151,16 @@ const SettingsSchema = z.object({
     .max(16)
     .transform(normalizeDashboardSections)
     .catch([...DASHBOARD_SECTIONS]),
+  /**
+   * Where each Dashboard section sits. `dashboardSections` is the same order
+   * without spans, kept so an older build still shows that order. A file
+   * without this field is built from that list (see `parseSettings`).
+   */
+  dashboardLayout: z
+    .array(z.unknown())
+    .max(16)
+    .transform(normalizeDashboardLayout)
+    .catch(defaultDashboardLayout()),
   /** Sections with nothing to show (no invites, no hot instances) step aside and
    *  the first shown section takes the picture cards. Off shows their empty states. */
   dashboardHideEmpty: z.boolean().catch(true),
@@ -409,7 +425,15 @@ const SETTINGS_MIGRATIONS: Readonly<Record<number, SettingsMigration>> = {
   32: (prev) => ({ ...prev }),
   // v33 → v34: `showSidebarDoNotDisturb` is additive. The version boundary
   // stops an older build from stripping a user's Off and showing the button again.
-  33: (prev) => ({ ...prev })
+  33: (prev) => ({ ...prev }),
+  // v34 → v35: `dashboardLayout` is the section order plus a column span.
+  // Built from the saved list so the dashboard a person already has does not move.
+  34: (prev) => {
+    if (Array.isArray(prev.dashboardLayout) || !Array.isArray(prev.dashboardSections)) {
+      return { ...prev }
+    }
+    return { ...prev, dashboardLayout: layoutFromUnknownSections(prev.dashboardSections) }
+  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -477,10 +501,18 @@ export function parseSettings(raw: unknown): Settings {
   const sections = Array.isArray(migrated.dashboardSections)
     ? parsed.dashboardSections
     : dashboardSectionsFromOrder(parsed.dashboardSectionOrder)
+  // The layout owns the order once it has been saved. A file from before it
+  // existed (or a migration that could not see a section list) takes its spans
+  // from the list, which is how that list was shown.
+  const layout = Array.isArray(migrated.dashboardLayout)
+    ? parsed.dashboardLayout
+    : layoutFromUnknownSections(sections)
+  const ordered = dashboardSectionsFromLayout(layout)
   return {
     ...parsed,
-    dashboardSections: sections,
-    dashboardSectionOrder: dashboardSectionOrderOf(sections)
+    dashboardLayout: layout,
+    dashboardSections: ordered,
+    dashboardSectionOrder: dashboardSectionOrderOf(ordered)
   }
 }
 

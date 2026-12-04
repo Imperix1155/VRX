@@ -1435,45 +1435,30 @@ body::after {
 }
 
 /**
- * Dashboard glance row (owner, 2026-10-27): "Wearing now" and "Latest invites"
- * side by side under the numbers, one column on a narrow pane. A lone section
- * fills the row. The wrapper is the query container, like `.hotwrap`.
+ * Dashboard column grid. Six tracks, two per column, so a third (one number
+ * card) and a half (two sections sharing a row, or two launch buttons) share
+ * edges. 14px is the stat-card gap. Below 520px of the pane everything stacks.
+ * A section cell uses subgrid so its cards sit on those same tracks.
  */
-.glancewrap {
-  container-type: inline-size;
-}
-
-.glance-grid {
+.dashboard-grid {
   display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  column-gap: 14px;
+  row-gap: 26px;
+  align-items: stretch;
+}
+
+.dashboard-grid[data-narrow] {
   grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
-  align-items: start;
-  margin-bottom: 26px;
 }
 
-@container (min-width: 520px) {
-  .glance-grid {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-}
-
-.glance-grid > :only-child {
-  grid-column: 1 / -1;
-}
-
-/* Each section's rows: stacked with a divider, or, when the section has the
-   row to itself (the other one is off or empty), its two platform rows side
-   by side so the width is used instead of left blank. */
-.glance-list {
+.dashboard-cell {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
-}
-
-@container (min-width: 520px) {
-  .glance-grid > :only-child .glance-list {
-    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
-  }
+  grid-template-columns: subgrid;
+  grid-auto-rows: auto;
+  row-gap: 12px;
+  align-content: start;
+  min-width: 0;
 }
 
 /**

@@ -25,15 +25,26 @@ import { useTranslation } from 'react-i18next'
 import { useFriendSummary } from '../hooks/useFriendSummary'
 import { useHotInstanceSheet } from '../hooks/useHotInstanceSheet'
 import { useHotGridFocus } from '../hooks/useFocusFollowsList'
-import { dashboardSectionOrderOf, type Platform } from '@shared/types'
 import {
-  dashboardBlocks,
+  cellGridColumn,
+  DASHBOARD_TRACKS,
+  innerTracks,
+  itemGridStyle,
+  packDashboardRows,
+  packTracks,
+  resolveDashboardLayout
+} from '@shared/dashboardLayout'
+import { dashboardSectionOrderOf, type DashboardSection, type Platform } from '@shared/types'
+import {
   getDashboardStats,
   getHotInstances,
   pickOnePerPlatform,
   DASHBOARD_SECTION_CARDS
 } from '../utils/dashboardAggregations'
-import { usePictureColumns } from '../hooks/usePictureColumns'
+import { useDashboardNarrow, usePictureColumns } from '../hooks/usePictureColumns'
+import { useGlanceVisibility } from '../hooks/useGlanceVisibility'
+import { useAuthStatus } from '../queries/auth'
+import { quickLaunchPlatforms } from '../utils/dashboardSections'
 import { useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
 import FriendsSourceNotice from './FriendsSourceNotice'
@@ -53,6 +64,7 @@ import { useReorderMenu, useReorderMode } from '../hooks/useReorderMode'
 interface StatCardProps {
   value: number
   labelKey: string
+  style?: React.CSSProperties
 }
 
 /**
@@ -61,10 +73,10 @@ interface StatCardProps {
  * neutral. "Friends online" counts in-game and active friends together, so
  * neither presence color would be honest, and the label says what it is.
  */
-function StatCard({ value, labelKey }: StatCardProps): React.JSX.Element {
+function StatCard({ value, labelKey, style }: StatCardProps): React.JSX.Element {
   const { t, i18n } = useTranslation()
   return (
-    <div className="glass glass-layer min-w-0 p-[16px_18px]">
+    <div className="glass glass-layer min-w-0 p-[16px_18px]" style={style}>
       <div className="font-[family-name:var(--font-mono)] text-[38px] leading-none tabular-nums text-[var(--text)]">
         {new Intl.NumberFormat(i18n.language).format(value)}
       </div>
@@ -120,7 +132,13 @@ function DashboardContent(): React.JSX.Element {
   // useSettingsPersistence (VRX-184).
   const popularNow = useSettingsStore((s) => s.settings.dashboardPopularNow)
   const hotEnabled = useSettingsStore((s) => s.settings.hotInstancesEnabled)
-  const sections = useSettingsStore((s) => s.settings.dashboardSections)
+  const quickLaunch = useSettingsStore((s) => s.settings.dashboardQuickLaunch)
+  const dashboardLayout = useSettingsStore((s) => s.settings.dashboardLayout)
+  const dashboardSections = useSettingsStore((s) => s.settings.dashboardSections)
+  const layout = useMemo(
+    () => resolveDashboardLayout({ dashboardLayout, dashboardSections }),
+    [dashboardLayout, dashboardSections]
+  )
   const hotThreshold = useSettingsStore((s) => s.settings.hotInstanceThreshold)
   // "See all" leads to the Hot Instances page, so it goes when that page is off.
   const showHotInstancesPage = useSettingsStore((s) => s.settings.showHotInstancesPage)
@@ -128,7 +146,7 @@ function DashboardContent(): React.JSX.Element {
   const [exploreDismissSignal, setExploreDismissSignal] = useState(0)
   // Popular now hides itself when it has nothing; it reports that here.
   const [popularHasContent, setPopularHasContent] = useState(true)
-  const hotFirst = dashboardSectionOrderOf(sections) === 'hot-first'
+  const hotFirst = dashboardSectionOrderOf(layout.map((cell) => cell.section)) === 'hot-first'
 
   // The Dashboard is a social surface, so it honors the global platform filter
   // (VRX-66): the stats + hot instances reflect only the selected platform(s).
@@ -149,6 +167,14 @@ function DashboardContent(): React.JSX.Element {
     (): Platform[] => (platformFilter === 'all' ? ['vrchat', 'chilloutvr'] : [platformFilter]),
     [platformFilter]
   )
+  const narrow = useDashboardNarrow()
+  const glance = useGlanceVisibility(scopedPlatforms)
+  const vrcAuth = useAuthStatus('vrchat').data?.state
+  const cvrAuth = useAuthStatus('chilloutvr').data?.state
+  const launchPlatforms = quickLaunchPlatforms(scopedPlatforms, {
+    vrchat: vrcAuth,
+    chilloutvr: cvrAuth
+  })
   // Compute hot instances BEFORE any early return so the sheet hook runs on
   // every render without breaking hook order. The sheet derives from the full
   // uncapped list (the page's list), so an open sheet stays put even if its
@@ -167,7 +193,7 @@ function DashboardContent(): React.JSX.Element {
   const hotPictures = hideEmpty ? hotShown && (hotFirst || !popularShown) : hotFirst
   const shownHot = pickOnePerPlatform(
     hotInstances,
-    hotPictures ? Math.max(DASHBOARD_SECTION_CARDS, columns) : DASHBOARD_SECTION_CARDS
+    hotPictures ? Math.min(3, Math.max(DASHBOARD_SECTION_CARDS, columns)) : DASHBOARD_SECTION_CARDS
   )
   const popularLayout = (hideEmpty ? hotFirst && hotShown : hotFirst) ? 'bar' : 'card'
 
@@ -208,28 +234,133 @@ function DashboardContent(): React.JSX.Element {
     )
   }
   // Every branch below keeps Popular now in the same slot, a keyed child of
-  // the array inside the sections <div> (always the second child of the root
-  // <div>), so React reuses it when friends finish loading: an Explore sheet
-  // opened during the load stays open. Quick launch is keyed the same way.
-  const popularSection = popularNow ? (
-    <ExploreDashboardPreviewRoute
-      key="popular"
-      onSheetOpen={clearSelection}
-      dismissSignal={exploreDismissSignal}
-      cardLayout={popularLayout}
-      onShownChange={setPopularHasContent}
-    />
-  ) : null
-
-  // Quick launch needs no friends data either, so it shows in every state
-  // below, in its place relative to Popular now.
-  const quickLaunchSection = <DashboardQuickLaunch key="quick-launch" platforms={scopedPlatforms} />
-  const sectionsWithoutFriends = sections.flatMap((section) =>
-    section === 'popular'
-      ? [popularSection]
-      : section === 'quick-launch'
-        ? [quickLaunchSection]
-        : []
+  // the sections grid (always the second child of the root <div>), so React
+  // reuses it when friends finish loading: an Explore sheet opened during the
+  // load stays open. Quick launch is keyed the same way.
+  const sectionVisible = (section: DashboardSection, friendsReady: boolean): boolean => {
+    if (!friendsReady && section !== 'quick-launch' && section !== 'popular') return false
+    switch (section) {
+      case 'quick-launch':
+        return quickLaunch && launchPlatforms.length > 0
+      case 'wearing-now':
+        return glance.wearing
+      case 'invites':
+        return glance.invites
+      case 'popular':
+        return popularShown
+      case 'hot':
+        return hotShown
+    }
+  }
+  const renderCell = (cell: {
+    section: DashboardSection
+    tracks: number
+  }): React.JSX.Element | null => {
+    const { section, tracks } = cell
+    switch (section) {
+      case 'quick-launch':
+        return (
+          <DashboardQuickLaunch
+            key="quick-launch"
+            platforms={scopedPlatforms}
+            tracks={tracks}
+            narrow={narrow}
+          />
+        )
+      case 'wearing-now':
+      case 'invites':
+        return (
+          <DashboardGlance
+            key={section}
+            platforms={scopedPlatforms}
+            sections={[section]}
+            tracks={tracks}
+            narrow={narrow}
+          />
+        )
+      case 'popular':
+        return (
+          <ExploreDashboardPreviewRoute
+            key="popular"
+            onSheetOpen={clearSelection}
+            dismissSignal={exploreDismissSignal}
+            cardLayout={popularLayout}
+            onShownChange={setPopularHasContent}
+            tracks={tracks}
+            narrow={narrow}
+          />
+        )
+      case 'hot':
+        return (
+          <section
+            key="hot"
+            aria-labelledby="dashboard-hot-heading"
+            className="dashboard-cell"
+            data-section="hot"
+            data-tracks={tracks}
+            style={{ gridColumn: cellGridColumn(tracks, narrow) }}
+            ref={attachHotGrid}
+            onFocus={onHotGridFocus}
+            onBlur={onHotGridBlur}
+          >
+            <div style={{ gridColumn: '1 / -1' }}>
+              <HotInstancesHeader
+                ref={fallbackFocusRef}
+                heading={
+                  <SectionHeading
+                    labelKey="dashboard.sectionHotInstances"
+                    id="dashboard-hot-heading"
+                    first
+                  />
+                }
+                extra={
+                  allHotCount > 0 && showHotInstancesPage ? (
+                    <button
+                      type="button"
+                      aria-label={t('dashboard.seeAllAria', { count: allHotCount })}
+                      onClick={() => useUiStore.getState().setActiveTab('hot')}
+                      className="rounded-control bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-2)] text-xs text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)]"
+                    >
+                      {t('dashboard.seeAll', { count: allHotCount })}
+                    </button>
+                  ) : null
+                }
+              />
+            </div>
+            {shownHot.length === 0 ? (
+              <div style={{ gridColumn: '1 / -1' }}>
+                <HotInstancesEmpty threshold={hotThreshold} />
+              </div>
+            ) : (
+              shownHot.map((inst, index) => (
+                <div
+                  key={inst.groupKey}
+                  className="min-w-0"
+                  style={itemGridStyle(shownHot.length, index, innerTracks(tracks, narrow), 2)}
+                >
+                  <HotInstanceCard
+                    instance={inst}
+                    layout={hotPictures ? 'picture' : 'bar'}
+                    onOpen={openSheet}
+                  />
+                </div>
+              ))
+            )}
+          </section>
+        )
+    }
+  }
+  const sectionGrid = (friendsReady: boolean, hidden = false): React.JSX.Element => (
+    <div
+      className="dashboard-grid"
+      hidden={hidden}
+      data-dashboard-sections=""
+      data-narrow={narrow ? '' : undefined}
+    >
+      {packDashboardRows(layout, (section) => sectionVisible(section, friendsReady), narrow ? 1 : 3)
+        .flatMap((row) => row.cells)
+        .map((cell) => renderCell(cell))}
+    </div>
   )
 
   if (!hasData) {
@@ -240,7 +371,7 @@ function DashboardContent(): React.JSX.Element {
       return (
         <div>
           <p className="text-sm text-[var(--text-dim)]">{t('dashboard.loading')}</p>
-          <div data-dashboard-sections="">{sectionsWithoutFriends}</div>
+          {sectionGrid(false)}
         </div>
       )
     }
@@ -258,110 +389,50 @@ function DashboardContent(): React.JSX.Element {
             {t('dashboard.retry')}
           </button>
         </div>
-        <div data-dashboard-sections="">{sectionsWithoutFriends}</div>
+        {sectionGrid(false)}
       </div>
     )
   }
 
-  // Hot instances section — a labelled landmark (audit W5).
-  const hotSection = hotShown ? (
-    <section key="hot" aria-labelledby="dashboard-hot-heading">
-      {/* Header row: heading + "See all" + the quick-access threshold stepper
-          (VRX-78) + help. The stepper is the sheet's focus fallback. */}
-      <HotInstancesHeader
-        ref={fallbackFocusRef}
-        heading={
-          <SectionHeading
-            labelKey="dashboard.sectionHotInstances"
-            id="dashboard-hot-heading"
-            first={hotPictures}
-          />
-        }
-        extra={
-          allHotCount > 0 && showHotInstancesPage ? (
-            <button
-              type="button"
-              aria-label={t('dashboard.seeAllAria', { count: allHotCount })}
-              onClick={() => useUiStore.getState().setActiveTab('hot')}
-              className="rounded-control bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-2)] text-xs text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)]"
-            >
-              {t('dashboard.seeAll', { count: allHotCount })}
-            </button>
-          ) : null
-        }
-      />
-
-      {shownHot.length === 0 ? (
-        // Same gap below as the card grid, so a following Popular now heading
-        // (Hot Instances first) never touches the empty card.
-        <div className="mb-[26px]">
-          <HotInstancesEmpty threshold={hotThreshold} />
-        </div>
-      ) : (
-        // `.hotwrap` = the container-query context (grid-only, so its `contain:
-        // layout` never touches the heading/stepper); `.hot-grid` = max 2 columns
-        // that fill the row → 1 column on a narrow pane, a lone card full-width.
-        // Rules live in main.css (inline styles can't do @container/:only-child). (VRX-199)
-        <div className="hotwrap">
-          <div
-            ref={attachHotGrid}
-            className={hotPictures ? 'hot-grid hot-grid--picture' : 'hot-grid'}
-            onFocus={onHotGridFocus}
-            onBlur={onHotGridBlur}
-          >
-            {shownHot.map((inst) => (
-              <HotInstanceCard
-                key={inst.groupKey}
-                instance={inst}
-                layout={hotPictures ? 'picture' : 'bar'}
-                onOpen={openSheet}
-              />
-            ))}
-          </div>
-        </div>
-      )}
-    </section>
-  ) : null
+  const statsRow = hotEnabled
+    ? [
+        { value: stats.onlineCount, labelKey: 'dashboard.statOnlineLabel' },
+        { value: stats.inGameCount, labelKey: 'dashboard.statInGameLabel' },
+        { value: stats.hotCount, labelKey: 'dashboard.statHotLabel' }
+      ]
+    : [
+        { value: stats.onlineCount, labelKey: 'dashboard.statOnlineLabel' },
+        { value: stats.inGameCount, labelKey: 'dashboard.statInGameLabel' }
+      ]
+  const statSpans = packTracks(statsRow.length, DASHBOARD_TRACKS)[0] ?? []
 
   return (
     <div className="relative">
-      {/* Stat cards row. Player counts live in the top bar (owner, 2026-11-01).
-          The source line sits inside it so Popular now keeps its slot. */}
-      <div style={{ marginBottom: '26px' }}>
+      {/* Stat cards are the first row of the same six-track grid the sections
+          use, so a column below lines up with a number card. The source line
+          sits above the grid so Popular now keeps its slot. */}
+      <div>
         <FriendsSourceNotice failures={sourceFailures} wording="summary" />
         <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: `repeat(${hotEnabled ? 3 : 2}, minmax(0, 1fr))`,
-            gap: '14px'
-          }}
+          className="dashboard-grid"
+          data-narrow={narrow ? '' : undefined}
+          style={{ marginBottom: '26px' }}
         >
-          <StatCard value={stats.onlineCount} labelKey="dashboard.statOnlineLabel" />
-          <StatCard value={stats.inGameCount} labelKey="dashboard.statInGameLabel" />
-          {hotEnabled && <StatCard value={stats.hotCount} labelKey="dashboard.statHotLabel" />}
+          {statsRow.map((stat, index) => (
+            <StatCard
+              key={stat.labelKey}
+              value={stat.value}
+              labelKey={stat.labelKey}
+              style={{ gridColumn: narrow ? '1 / -1' : `span ${statSpans[index] ?? 2}` }}
+            />
+          ))}
         </div>
       </div>
 
-      {/* Every section joins one keyed array in the user's order, so Popular
-          now keeps its slot. Neighbouring glance sections share one row.
-          Reorder mode hides them without unmounting them. */}
-      <div hidden={reorderOn} data-dashboard-sections="">
-        {dashboardBlocks(sections).map((block) =>
-          block === 'popular' ? (
-            popularSection
-          ) : block === 'hot' ? (
-            hotSection
-          ) : block === 'quick-launch' ? (
-            quickLaunchSection
-          ) : (
-            <DashboardGlance
-              key={`glance-${block[0]}`}
-              platforms={scopedPlatforms}
-              sections={block}
-            />
-          )
-        )}
-      </div>
+      {/* Sections stay mounted but hidden in reorder mode, so nothing loads again.
+          This node stays the second child of the root so Popular now is reused
+          when friends finish loading. */}
+      {sectionGrid(true, reorderOn)}
       {reorderOn ? <DashboardReorderList /> : null}
 
       <HotInstanceSheet instance={selectedInstance} onClose={closeSheet} />

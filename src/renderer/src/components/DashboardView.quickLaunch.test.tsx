@@ -25,6 +25,9 @@ vi.mock('../hooks/useAvatar', () => ({ useAvatar: () => null }))
 vi.mock('./DashboardGlance', () => ({
   default: () => <div data-testid="dashboard-glance" />
 }))
+vi.mock('../hooks/useGlanceVisibility', () => ({
+  useGlanceVisibility: () => ({ wearing: true, invites: true })
+}))
 vi.mock('../queries/auth', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../queries/auth')>()),
   useAuthStatus: (platform: 'vrchat' | 'chilloutvr') => ({
@@ -62,7 +65,7 @@ describe('Dashboard Quick launch placement', () => {
     render(<DashboardView />)
     expect(buttonNames()).toEqual([launchLabel('Vrc'), launchLabel('Cvr')])
     expect(follows(screen.getByText(msg('dashboard.statOnlineLabel')), launchRow())).toBe(true)
-    expect(follows(launchRow(), screen.getByTestId('dashboard-glance'))).toBe(true)
+    expect(follows(launchRow(), screen.getAllByTestId('dashboard-glance')[0]!)).toBe(true)
   })
 
   it('goes wherever the section order puts it', () => {
@@ -74,7 +77,7 @@ describe('Dashboard Quick launch placement', () => {
       }
     })
     render(<DashboardView />)
-    expect(follows(screen.getByTestId('dashboard-glance'), launchRow())).toBe(true)
+    expect(follows(screen.getAllByTestId('dashboard-glance')[0]!, launchRow())).toBe(true)
   })
 
   it('follows the platform filter and hides with its switch', () => {
