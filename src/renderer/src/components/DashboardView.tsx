@@ -362,6 +362,22 @@ function DashboardContent(): React.JSX.Element {
         .map((cell) => renderCell(cell))}
     </div>
   )
+  // Popular now reports its own emptiness. Unmounting it when it is empty
+  // would leave nothing to notice when worlds arrive or the filter changes,
+  // so the observer stays mounted outside the packed grid.
+  const popularObserver =
+    popularNow && !popularShown ? (
+      <div hidden>
+        <ExploreDashboardPreviewRoute
+          onSheetOpen={clearSelection}
+          dismissSignal={exploreDismissSignal}
+          cardLayout={popularLayout}
+          onShownChange={setPopularHasContent}
+          tracks={DASHBOARD_TRACKS}
+          narrow={narrow}
+        />
+      </div>
+    ) : null
 
   if (!hasData) {
     // Loading while ANY scoped query is still pending or holds a placeholder
@@ -372,6 +388,7 @@ function DashboardContent(): React.JSX.Element {
         <div>
           <p className="text-sm text-[var(--text-dim)]">{t('dashboard.loading')}</p>
           {sectionGrid(false)}
+          {popularObserver}
         </div>
       )
     }
@@ -390,6 +407,7 @@ function DashboardContent(): React.JSX.Element {
           </button>
         </div>
         {sectionGrid(false)}
+        {popularObserver}
       </div>
     )
   }
@@ -433,6 +451,7 @@ function DashboardContent(): React.JSX.Element {
           This node stays the second child of the root so Popular now is reused
           when friends finish loading. */}
       {sectionGrid(true, reorderOn)}
+      {popularObserver}
       {reorderOn ? <DashboardReorderList /> : null}
 
       <HotInstanceSheet instance={selectedInstance} onClose={closeSheet} />

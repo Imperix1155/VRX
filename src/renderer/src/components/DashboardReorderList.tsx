@@ -16,7 +16,7 @@ import {
   type DashboardSpan
 } from '@shared/dashboardLayout'
 import type { DashboardSection } from '@shared/types'
-import { moveItem } from '../utils/reorder'
+import { dragPreview, moveItem } from '../utils/reorder'
 import { useDashboardNarrow } from '../hooks/usePictureColumns'
 import { useSettingsStore } from '../stores/settings'
 import { SECTION_SETTINGS } from '../utils/dashboardSections'
@@ -189,13 +189,24 @@ export default function DashboardReorderList(): React.JSX.Element {
                     ?.closest('[data-reorder-section]')
                     ?.getAttribute('data-reorder-section')
                   const base = origin.current
-                  if (base === null || target === null || target === undefined) return
-                  if (!base.some((item) => item.section === target)) return
-                  const from = base.findIndex((item) => item.section === current.section)
-                  const to = base.findIndex((item) => item.section === target)
-                  const next = moveItem(base, from, to)
+                  if (base === null) return
+                  const next = dragPreview(
+                    base,
+                    current.section,
+                    target ?? null,
+                    previewRef.current ?? base,
+                    (item) => item.section
+                  )
+                  const held = previewRef.current
+                  const same =
+                    held !== null &&
+                    held.length === next.length &&
+                    held.every(
+                      (cell, index) =>
+                        cell.section === next[index]?.section && cell.span === next[index]?.span
+                    )
                   previewRef.current = next
-                  setPreview(next)
+                  if (!same) setPreview(next)
                 }}
                 onPointerUp={(event) => {
                   if (press.current?.pointerId !== event.pointerId) return
