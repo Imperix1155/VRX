@@ -56,6 +56,7 @@ export default function DashboardReorderList(): React.JSX.Element {
     x: number
     y: number
     active: boolean
+    mode: 'move' | 'resize'
   } | null>(null)
   const focusSection = useRef<DashboardSection | null>(null)
   const buttons = useRef(new Map<DashboardSection, HTMLButtonElement>())
@@ -194,14 +195,15 @@ export default function DashboardReorderList(): React.JSX.Element {
                     pointerId: event.pointerId,
                     x: event.clientX,
                     y: event.clientY,
-                    active: false
+                    active: false,
+                    mode: 'move'
                   }
                   event.currentTarget.setPointerCapture?.(event.pointerId)
                 }}
                 onPointerMove={(event) => {
                   const current = press.current
                   if (current === null || current.pointerId !== event.pointerId) return
-                  if (current.section !== cell.section) return
+                  if (current.section !== cell.section || current.mode === 'resize') return
                   const distance = Math.hypot(event.clientX - current.x, event.clientY - current.y)
                   if (!current.active && distance < DRAG_SLOP_PX) return
                   if (!current.active) setDraggingSection(current.section)
@@ -269,14 +271,16 @@ export default function DashboardReorderList(): React.JSX.Element {
                       pointerId: event.pointerId,
                       x: event.clientX,
                       y: event.clientY,
-                      active: true
+                      active: true,
+                      mode: 'resize'
                     }
-                    event.currentTarget.setPointerCapture(event.pointerId)
+                    event.currentTarget.setPointerCapture?.(event.pointerId)
                   }}
                   onPointerMove={(event) => {
+                    event.stopPropagation()
                     const current = press.current
                     if (current === null || current.pointerId !== event.pointerId) return
-                    if (current.section !== cell.section) return
+                    if (current.section !== cell.section || current.mode !== 'resize') return
                     const li = event.currentTarget.closest('li')
                     const base = origin.current
                     if (li === null || base === null) return
@@ -296,11 +300,15 @@ export default function DashboardReorderList(): React.JSX.Element {
                     if (!same) setPreview(next)
                   }}
                   onPointerUp={(event) => {
+                    event.stopPropagation()
                     if (press.current?.pointerId !== event.pointerId) return
-                    event.currentTarget.releasePointerCapture(event.pointerId)
+                    event.currentTarget.releasePointerCapture?.(event.pointerId)
                     endDrag(true)
                   }}
-                  onPointerCancel={() => endDrag(false)}
+                  onPointerCancel={(event) => {
+                    event.stopPropagation()
+                    endDrag(false)
+                  }}
                 />
                 <span className="min-w-0 truncate">{name}</span>
                 <span className="shrink-0 text-xs font-normal text-[var(--text-dim)]">

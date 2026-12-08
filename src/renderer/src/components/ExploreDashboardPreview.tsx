@@ -116,6 +116,7 @@ export default function ExploreDashboardPreview({
       platformSnapshots={platformSnapshots}
       hasCards={worlds.length > 0}
       cardLayout={cardLayout}
+      span={3}
       cards={worlds.slice(0, 2).map((world) => (
         <ExploreWorldCard
           key={`${world.platform}:${world.worldId}`}

@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   size, instead of stretching with the window or staying a fixed thumbnail.
   Wearing now and Latest invites span the full width, with their two
   platform rows as halves. Hot Instances comes before Popular now.
+- Dragging a section's right edge in reorder mode changes its width and
+  leaves the order where it was.
 
 ### Added
 

@@ -276,6 +276,45 @@ describe('Dashboard reorder list', () => {
     ).toBeTruthy()
   })
 
+  it('widens from the right edge without moving the section', () => {
+    render(<DashboardReorderList />)
+    const button = screen.getByRole('button', { name: t('settings.dashboard.wearingNow.label') })
+    const handle = button.querySelector('[data-resize-handle]')
+    expect(handle).toBeInstanceOf(HTMLElement)
+    const list = screen.getByRole('list')
+    const box = {
+      width: 900,
+      height: 48,
+      top: 0,
+      left: 0,
+      right: 900,
+      bottom: 48,
+      x: 0,
+      y: 0,
+      toJSON: () => ({})
+    } as DOMRect
+    vi.spyOn(list, 'getBoundingClientRect').mockReturnValue(box)
+    const item = button.closest('li')
+    expect(item).toBeInstanceOf(HTMLElement)
+    vi.spyOn(item as HTMLElement, 'getBoundingClientRect').mockReturnValue(box)
+    const invites = screen
+      .getByRole('button', { name: t('settings.dashboard.invites.label') })
+      .closest('li')
+    document.elementFromPoint = () => invites
+    fireEvent.pointerDown(handle as HTMLElement, {
+      button: 0,
+      pointerId: 1,
+      clientX: 880,
+      clientY: 20
+    })
+    // Far enough left for two columns, and far enough down that a leaked
+    // move would treat this as a reorder.
+    fireEvent.pointerMove(handle as HTMLElement, { pointerId: 1, clientX: 500, clientY: 240 })
+    fireEvent.pointerUp(handle as HTMLElement, { pointerId: 1, clientX: 500, clientY: 240 })
+    expect(settings().dashboardLayout.map((cell) => cell.section)).toEqual([...DASHBOARD_SECTIONS])
+    expect(settings().dashboardLayout.find((cell) => cell.section === 'wearing-now')?.span).toBe(2)
+  })
+
   it('puts three sections on one row when each asks for one column', () => {
     render(<DashboardReorderList />)
     const labels = [

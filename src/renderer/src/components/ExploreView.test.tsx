@@ -1085,6 +1085,7 @@ describe('ExploreDashboardPreview', () => {
     const worlds = [world('vrchat', '1'), world('chilloutvr', '2'), world('vrchat', '3')]
     render(<ExploreDashboardPreview worlds={worlds} platformSnapshots={[]} onOpenWorld={vi.fn()} />)
     expect(screen.getAllByRole('button', { name: /view rooms$/i })).toHaveLength(2)
+    expect(document.querySelector('.dashboard-cards-grid')).not.toBeNull()
   })
 
   it('keeps refresh copy quiet for cards and retains it for empty loading/error/unavailable previews', () => {
