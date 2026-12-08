@@ -14,13 +14,7 @@
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  cellGridColumn,
-  DASHBOARD_TRACKS,
-  innerTracks,
-  itemGridStyle,
-  packTracks
-} from '@shared/dashboardLayout'
+import { cellGridColumn, type DashboardSpan } from '@shared/dashboardLayout'
 import type { Platform } from '@shared/types'
 import { useAuthStatus } from '../queries/auth'
 import { useSettingsStore } from '../stores/settings'
@@ -69,14 +63,14 @@ function PlayIcon(): React.JSX.Element {
 
 export default function DashboardQuickLaunch({
   platforms,
-  tracks = DASHBOARD_TRACKS,
+  span = 3,
   narrow = false
 }: {
   /** The platforms in the global filter's scope. */
   platforms: readonly Platform[]
-  /** Tracks this section occupies on the dashboard grid. */
-  tracks?: number
-  /** The pane is too narrow for columns, so the buttons stack. */
+  /** Columns this section occupies. */
+  span?: DashboardSpan
+  /** The pane is too narrow for columns, so the section is full width. */
   narrow?: boolean
 }): React.JSX.Element | null {
   const { t } = useTranslation()
@@ -141,20 +135,18 @@ export default function DashboardQuickLaunch({
 
   const buttons = quickLaunchPlatforms(platforms, { vrchat: vrcAuth, chilloutvr: cvrAuth })
   if (!shown || buttons.length === 0) return null
-  const itemTracks = innerTracks(tracks, narrow)
-  const sharesRow = tracks < DASHBOARD_TRACKS && !narrow
-  const firstRow = sharesRow ? 2 : 1
+  const sharesRow = span < 3 && !narrow
   const statusText = (platform: Platform): string =>
     t(STATUS_KEYS[status[platform]], { platform: t(PLATFORM_NAME_KEYS[platform]) })
 
   return (
     <section
       aria-labelledby={headingId}
-      className="dashboard-cell"
+      className="dashboard-section"
       data-quick-launch=""
       data-section="quick-launch"
-      data-tracks={tracks}
-      style={{ gridColumn: cellGridColumn(tracks, narrow) }}
+      data-span={span}
+      style={{ gridColumn: cellGridColumn(span, narrow) }}
     >
       <h2 id={headingId} className="sr-only">
         {t('dashboard.quickLaunch.heading')}
@@ -162,18 +154,15 @@ export default function DashboardQuickLaunch({
       {/* A shared row's other cells have a heading. Hold the same space so
           the buttons line up with those cells' rows. A full-width launch
           row has no heading, so it does not. */}
-      {sharesRow ? (
-        <div aria-hidden="true" className="min-h-[28px]" style={{ gridColumn: '1 / -1' }} />
-      ) : null}
-      <ul style={{ display: 'contents' }}>
-        {buttons.map((platform, index) => {
+      {sharesRow ? <div aria-hidden="true" className="min-h-[28px]" /> : null}
+      <ul
+        className="grid gap-[14px]"
+        style={{ gridTemplateColumns: `repeat(${buttons.length}, minmax(0, 1fr))` }}
+      >
+        {buttons.map((platform) => {
           const busy = status[platform] !== 'idle'
           return (
-            <li
-              key={platform}
-              className={`platform-row platform-row--${platform}`}
-              style={itemGridStyle(buttons.length, index, itemTracks, firstRow)}
-            >
+            <li key={platform} className={`platform-row platform-row--${platform}`}>
               <button
                 type="button"
                 aria-disabled={busy || undefined}
@@ -203,11 +192,7 @@ export default function DashboardQuickLaunch({
       {failure === null ? null : (
         <p
           role="alert"
-          className="canvas-text mx-[2px] text-xs text-[var(--error)]"
-          style={{
-            gridColumn: '1 / -1',
-            gridRow: firstRow + packTracks(buttons.length, itemTracks).length
-          }}
+          className="canvas-text mx-[2px] mt-[var(--space-2)] text-xs text-[var(--error)]"
         >
           {t(FAILURE_KEYS[failure.kind], { platform: t(PLATFORM_NAME_KEYS[failure.platform]) })}
         </p>

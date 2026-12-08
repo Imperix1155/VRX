@@ -1003,8 +1003,8 @@ describe('Settings dependency cards', () => {
       msg('settings.dashboard.quickLaunch.label'),
       msg('settings.dashboard.wearingNow.label'),
       msg('settings.dashboard.invites.label'),
-      msg('settings.dashboard.popular.label'),
-      msg('settings.dashboard.hot.label')
+      msg('settings.dashboard.hot.label'),
+      msg('settings.dashboard.popular.label')
     ])
     const hot = msg('settings.dashboard.hot.label')
     const up = screen.getByRole('button', {
@@ -1012,12 +1012,12 @@ describe('Settings dependency cards', () => {
     })
     fireEvent.click(up)
     expect(useSettingsStore.getState().settings).toMatchObject({
-      dashboardSections: ['quick-launch', 'wearing-now', 'invites', 'hot', 'popular'],
+      dashboardSections: ['quick-launch', 'wearing-now', 'hot', 'invites', 'popular'],
       dashboardSectionOrder: 'hot-first'
     })
     expect(
       screen.getByText(
-        i18n.t('settings.dashboard.sections.moved', { name: hot, position: 4, count: 5 })
+        i18n.t('settings.dashboard.sections.moved', { name: hot, position: 3, count: 5 })
       )
     ).toBeTruthy()
     fireEvent.click(up)

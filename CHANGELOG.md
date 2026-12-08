@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Dashboard cards grow to share a row and stop near the previous ultrawide
+  size, instead of stretching with the window or staying a fixed thumbnail.
+  Wearing now and Latest invites span the full width, with their two
+  platform rows as halves. Hot Instances comes before Popular now.
+- Dragging a section's right edge in reorder mode changes its width and
+  leaves the order where it was.
+
+### Added
+
+- Any dashboard section can sit beside any other at one column, two
+  columns or full width. Drag a section to move it, or its right edge to
+  change the width. Arrow keys do both.
+
 ## [1.6.0-dev.7] - 2026-12-03
 
 ### Fixed

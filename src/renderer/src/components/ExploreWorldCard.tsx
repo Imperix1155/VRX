@@ -79,7 +79,7 @@ export default function ExploreWorldCard({
           style={{
             display: 'grid',
             gridTemplateColumns: 'minmax(0,1fr) minmax(78px, max-content)',
-            gridTemplateRows: 'auto 1fr',
+            gridTemplateRows: 'auto auto',
             columnGap: '12px',
             rowGap: '16px',
             minHeight: '96px'
@@ -124,9 +124,9 @@ export default function ExploreWorldCard({
       onClick={(event) => onOpen(world, event.currentTarget)}
       aria-label={t('explore.openWorldAria', { world: world.name, platform: platformLabel })}
       aria-describedby={peopleId}
-      className={`glass glass-layer ${isVrc ? 'tint-vrc' : 'tint-cvr'} glass-hover group relative flex h-full w-full min-w-0 flex-col p-0 text-left focus:outline-none focus:ring-2 focus:ring-[var(--text-dim)]`}
+      className={`glass glass-layer ${isVrc ? 'tint-vrc' : 'tint-cvr'} glass-hover group relative flex w-full min-w-0 flex-col p-0 text-left focus:outline-none focus:ring-2 focus:ring-[var(--text-dim)]`}
     >
-      <div className="glass-clip-top relative aspect-[16/7] overflow-hidden bg-[var(--surface-hover)]">
+      <div className="dashboard-picture glass-clip-top relative aspect-[16/7] overflow-hidden bg-[var(--surface-hover)]">
         {image && failedImage !== image ? (
           <img
             src={image}

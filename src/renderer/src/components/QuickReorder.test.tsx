@@ -228,7 +228,7 @@ describe('Sidebar reorder mode', () => {
     fireEvent.click(reset)
     expect(settings().sidebarOrder).toEqual([...SIDEBAR_PAGES])
     expect(settings().dashboardSections).toEqual([...DASHBOARD_SECTIONS])
-    expect(settings().dashboardSectionOrder).toBe('popular-first')
+    expect(settings().dashboardSectionOrder).toBe('hot-first')
     expect(screen.getByText(t('reorder.resetDone'))).toBeTruthy()
     // Nothing left to reset: the button stays focusable but does nothing.
     expect(reset.getAttribute('aria-disabled')).toBe('true')
@@ -250,10 +250,10 @@ describe('Dashboard reorder list', () => {
     const width = (span: 1 | 2 | 3): string => t(`reorder.width.${span}`)
     expect(rows()).toEqual([
       t('settings.dashboard.quickLaunch.label') + width(3),
-      t('settings.dashboard.wearingNow.label') + width(1),
-      t('settings.dashboard.invites.label') + width(1) + t('reorder.sectionOff'),
-      t('settings.dashboard.popular.label') + width(3),
-      t('settings.dashboard.hot.label') + width(3)
+      t('settings.dashboard.wearingNow.label') + width(3),
+      t('settings.dashboard.invites.label') + width(3) + t('reorder.sectionOff'),
+      t('settings.dashboard.hot.label') + width(3),
+      t('settings.dashboard.popular.label') + width(3)
     ])
   })
 
@@ -264,29 +264,71 @@ describe('Dashboard reorder list', () => {
     expect(settings().dashboardSections).toEqual([
       'quick-launch',
       'wearing-now',
-      'invites',
       'hot',
+      'invites',
       'popular'
     ])
     expect(settings().dashboardSectionOrder).toBe('hot-first')
     expect(
       screen.getByText(
-        t('reorder.moved', { name: t('settings.dashboard.hot.label'), position: 4, count: 5 })
+        t('reorder.moved', { name: t('settings.dashboard.hot.label'), position: 3, count: 5 })
       )
     ).toBeTruthy()
   })
 
+  it('widens from the right edge without moving the section', () => {
+    render(<DashboardReorderList />)
+    const button = screen.getByRole('button', { name: t('settings.dashboard.wearingNow.label') })
+    const handle = button.querySelector('[data-resize-handle]')
+    expect(handle).toBeInstanceOf(HTMLElement)
+    const list = screen.getByRole('list')
+    const box = {
+      width: 900,
+      height: 48,
+      top: 0,
+      left: 0,
+      right: 900,
+      bottom: 48,
+      x: 0,
+      y: 0,
+      toJSON: () => ({})
+    } as DOMRect
+    vi.spyOn(list, 'getBoundingClientRect').mockReturnValue(box)
+    const item = button.closest('li')
+    expect(item).toBeInstanceOf(HTMLElement)
+    vi.spyOn(item as HTMLElement, 'getBoundingClientRect').mockReturnValue(box)
+    const invites = screen
+      .getByRole('button', { name: t('settings.dashboard.invites.label') })
+      .closest('li')
+    document.elementFromPoint = () => invites
+    fireEvent.pointerDown(handle as HTMLElement, {
+      button: 0,
+      pointerId: 1,
+      clientX: 880,
+      clientY: 20
+    })
+    // Far enough left for two columns, and far enough down that a leaked
+    // move would treat this as a reorder.
+    fireEvent.pointerMove(handle as HTMLElement, { pointerId: 1, clientX: 500, clientY: 240 })
+    fireEvent.pointerUp(handle as HTMLElement, { pointerId: 1, clientX: 500, clientY: 240 })
+    expect(settings().dashboardLayout.map((cell) => cell.section)).toEqual([...DASHBOARD_SECTIONS])
+    expect(settings().dashboardLayout.find((cell) => cell.section === 'wearing-now')?.span).toBe(2)
+  })
+
   it('puts three sections on one row when each asks for one column', () => {
     render(<DashboardReorderList />)
-    const launch = screen.getByRole('button', { name: t('settings.dashboard.quickLaunch.label') })
-    fireEvent.keyDown(launch, { key: 'ArrowLeft' })
-    fireEvent.keyDown(launch, { key: 'ArrowLeft' })
+    const labels = [
+      t('settings.dashboard.quickLaunch.label'),
+      t('settings.dashboard.wearingNow.label'),
+      t('settings.dashboard.invites.label')
+    ]
+    for (const label of labels) {
+      const button = screen.getByRole('button', { name: label })
+      fireEvent.keyDown(button, { key: 'ArrowLeft' })
+      fireEvent.keyDown(button, { key: 'ArrowLeft' })
+    }
     const cells = within(screen.getByRole('list')).getAllByRole('listitem')
-    expect(cells.slice(0, 3).map((cell) => cell.getAttribute('data-tracks'))).toEqual([
-      '2',
-      '2',
-      '2'
-    ])
+    expect(cells.slice(0, 3).map((cell) => cell.getAttribute('data-span'))).toEqual(['1', '1', '1'])
     expect(
       settings()
         .dashboardLayout.slice(0, 3)

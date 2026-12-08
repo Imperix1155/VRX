@@ -136,7 +136,7 @@ const SettingsSchema = z.object({
   dashboardPopularNow: z.boolean().catch(true),
   hotInstancesEnabled: z.boolean().catch(true),
   /** Dashboard section order; the first section shows picture cards. */
-  dashboardSectionOrder: z.enum(DASHBOARD_SECTION_ORDERS).catch('popular-first'),
+  dashboardSectionOrder: z.enum(DASHBOARD_SECTION_ORDERS).catch('hot-first'),
   /** The worn avatar per platform, and the latest invite per platform, under the
    *  Dashboard numbers. Hiding either keeps the Avatars and Inbox pages. */
   dashboardWearingNow: z.boolean().catch(true),

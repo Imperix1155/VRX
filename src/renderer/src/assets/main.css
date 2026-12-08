@@ -1435,30 +1435,91 @@ body::after {
 }
 
 /**
- * Dashboard column grid. Six tracks, two per column, so a third (one number
- * card) and a half (two sections sharing a row, or two launch buttons) share
- * edges. 14px is the stat-card gap. Below 520px of the pane everything stacks.
- * A section cell uses subgrid so its cards sit on those same tracks.
+ * Dashboard column grid. Three columns, the same edges as three number cards.
+ * A section takes 1, 2 or 3 of them and does not grow into the leftover.
+ * 14px is the stat-card gap. Below 520px of the pane everything stacks.
+ * `align-items: start` keeps a short section from stretching to a tall neighbour.
  */
 .dashboard-grid {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   column-gap: 14px;
   row-gap: 26px;
-  align-items: stretch;
+  align-items: start;
 }
 
 .dashboard-grid[data-narrow] {
   grid-template-columns: minmax(0, 1fr);
 }
 
-.dashboard-cell {
-  display: grid;
-  grid-template-columns: subgrid;
-  grid-auto-rows: auto;
-  row-gap: 12px;
-  align-content: start;
+.dashboard-section {
   min-width: 0;
+  align-self: start;
+  /* One row of capped cards, the heading and the help text fit. A picture
+     that ignores its own cap cannot grow the page without limit. */
+  max-height: min(36rem, 70dvh);
+  overflow: clip;
+}
+
+/**
+ * Cards inside a dashboard section. A new column is added once another card
+ * fits at 20rem. The cards already on the row grow to share the free space,
+ * and stop at 38rem (about the pre-#677 ultrawide column). `auto-fit` drops
+ * empty tracks so one card uses that room instead of staying a thumbnail.
+ * The picture follows 16:7 until 16.75rem, and a short window shrinks it more.
+ */
+.dashboard-cards {
+  width: 100%;
+}
+
+.dashboard-cards-grid {
+  display: grid;
+  /* One track per card on this row. Each track grows with the row and stops
+     at 38rem, so the cards sit together and the spare width stays empty. */
+  grid-template-columns: repeat(var(--dashboard-card-columns, 1), minmax(0, 38rem));
+  gap: var(--space-4);
+  justify-content: start;
+  align-items: start;
+}
+
+.dashboard-cards-grid > * {
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  align-self: start;
+}
+
+.dashboard-cards .dashboard-picture {
+  width: 100%;
+  aspect-ratio: 16 / 7;
+  max-height: min(16.75rem, 18dvh);
+}
+
+.dashboard-cards [data-hot-card-layout='bar'],
+.dashboard-cards [data-explore-card-layout='bar'] {
+  max-height: 10rem;
+}
+
+/* Glance rows stack, and sit side by side once the section is wide enough.
+   Their height is the row, not an aspect ratio. The container is the list,
+   not the section, so a sheet inside the section is not contained. */
+.glance-rows {
+  container-type: inline-size;
+}
+
+.glance-rows > ul {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@container (min-width: 28rem) {
+  .glance-rows > ul {
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  }
 }
 
 /**

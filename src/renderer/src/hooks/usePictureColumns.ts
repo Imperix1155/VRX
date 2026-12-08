@@ -29,6 +29,22 @@ export function usePictureColumns(): number {
   return columns
 }
 
+/** The content pane's width, 0 until it has been measured. */
+export function useContentWidth(): number {
+  const [width, setWidth] = useState(0)
+  useEffect(() => {
+    if (typeof document === 'undefined' || typeof ResizeObserver === 'undefined') return
+    const main = document.querySelector('main')
+    if (main === null) return
+    const observer = new ResizeObserver((entries) => {
+      setWidth(entries[entries.length - 1]?.contentRect.width ?? 0)
+    })
+    observer.observe(main)
+    return () => observer.disconnect()
+  }, [])
+  return width
+}
+
 /** The dashboard stacks its columns once the content pane is this narrow. */
 export const DASHBOARD_NARROW_PX = 520
 

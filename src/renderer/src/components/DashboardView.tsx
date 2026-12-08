@@ -27,12 +27,10 @@ import { useHotInstanceSheet } from '../hooks/useHotInstanceSheet'
 import { useHotGridFocus } from '../hooks/useFocusFollowsList'
 import {
   cellGridColumn,
-  DASHBOARD_TRACKS,
-  innerTracks,
-  itemGridStyle,
+  dashboardSectionWidth,
   packDashboardRows,
-  packTracks,
-  resolveDashboardLayout
+  resolveDashboardLayout,
+  type DashboardSpan
 } from '@shared/dashboardLayout'
 import { dashboardSectionOrderOf, type DashboardSection, type Platform } from '@shared/types'
 import {
@@ -41,7 +39,8 @@ import {
   pickOnePerPlatform,
   DASHBOARD_SECTION_CARDS
 } from '../utils/dashboardAggregations'
-import { useDashboardNarrow, usePictureColumns } from '../hooks/usePictureColumns'
+import { useContentWidth, useDashboardNarrow } from '../hooks/usePictureColumns'
+import { dashboardCardColumns } from '../utils/pictureColumns'
 import { useGlanceVisibility } from '../hooks/useGlanceVisibility'
 import { useAuthStatus } from '../queries/auth'
 import { quickLaunchPlatforms } from '../utils/dashboardSections'
@@ -181,8 +180,8 @@ function DashboardContent(): React.JSX.Element {
   // card drops out of the two shown.
   const hotInstances = hotEnabled ? getHotInstances(friends, hotThreshold, Infinity) : []
   const allHotCount = hotInstances.length
-  // Picture cards fill one row on wide windows; bars stay two across.
-  const columns = usePictureColumns()
+  // One row of bounded cards. A wider section fits more; bars stay at two.
+  const paneWidth = useContentWidth()
   const stats = getDashboardStats(friends, allHotCount)
   // "Hide empty sections" (owner, 2026-10-27): a Hot Instances section with
   // nothing hot steps aside, and the first section actually shown takes the
@@ -191,9 +190,12 @@ function DashboardContent(): React.JSX.Element {
   const hotShown = hotEnabled && !(hideEmpty && allHotCount === 0)
   const popularShown = popularNow && popularHasContent
   const hotPictures = hideEmpty ? hotShown && (hotFirst || !popularShown) : hotFirst
+  const spanOf = (section: DashboardSection): DashboardSpan =>
+    layout.find((cell) => cell.section === section)?.span ?? 3
+  const hotColumns = dashboardCardColumns(dashboardSectionWidth(paneWidth, spanOf('hot'), narrow))
   const shownHot = pickOnePerPlatform(
     hotInstances,
-    hotPictures ? Math.min(3, Math.max(DASHBOARD_SECTION_CARDS, columns)) : DASHBOARD_SECTION_CARDS
+    hotPictures ? hotColumns : Math.min(DASHBOARD_SECTION_CARDS, hotColumns)
   )
   const popularLayout = (hideEmpty ? hotFirst && hotShown : hotFirst) ? 'bar' : 'card'
 
@@ -254,16 +256,16 @@ function DashboardContent(): React.JSX.Element {
   }
   const renderCell = (cell: {
     section: DashboardSection
-    tracks: number
+    span: DashboardSpan
   }): React.JSX.Element | null => {
-    const { section, tracks } = cell
+    const { section, span } = cell
     switch (section) {
       case 'quick-launch':
         return (
           <DashboardQuickLaunch
             key="quick-launch"
             platforms={scopedPlatforms}
-            tracks={tracks}
+            span={span}
             narrow={narrow}
           />
         )
@@ -274,7 +276,7 @@ function DashboardContent(): React.JSX.Element {
             key={section}
             platforms={scopedPlatforms}
             sections={[section]}
-            tracks={tracks}
+            span={span}
             narrow={narrow}
           />
         )
@@ -286,7 +288,7 @@ function DashboardContent(): React.JSX.Element {
             dismissSignal={exploreDismissSignal}
             cardLayout={popularLayout}
             onShownChange={setPopularHasContent}
-            tracks={tracks}
+            span={span}
             narrow={narrow}
           />
         )
@@ -295,57 +297,57 @@ function DashboardContent(): React.JSX.Element {
           <section
             key="hot"
             aria-labelledby="dashboard-hot-heading"
-            className="dashboard-cell"
+            className="dashboard-section"
             data-section="hot"
-            data-tracks={tracks}
-            style={{ gridColumn: cellGridColumn(tracks, narrow) }}
-            ref={attachHotGrid}
-            onFocus={onHotGridFocus}
-            onBlur={onHotGridBlur}
+            data-span={span}
+            style={{ gridColumn: cellGridColumn(span, narrow) }}
           >
-            <div style={{ gridColumn: '1 / -1' }}>
-              <HotInstancesHeader
-                ref={fallbackFocusRef}
-                heading={
-                  <SectionHeading
-                    labelKey="dashboard.sectionHotInstances"
-                    id="dashboard-hot-heading"
-                    first
-                  />
-                }
-                extra={
-                  allHotCount > 0 && showHotInstancesPage ? (
-                    <button
-                      type="button"
-                      aria-label={t('dashboard.seeAllAria', { count: allHotCount })}
-                      onClick={() => useUiStore.getState().setActiveTab('hot')}
-                      className="rounded-control bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-2)] text-xs text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)]"
-                    >
-                      {t('dashboard.seeAll', { count: allHotCount })}
-                    </button>
-                  ) : null
-                }
-              />
-            </div>
-            {shownHot.length === 0 ? (
-              <div style={{ gridColumn: '1 / -1' }}>
-                <HotInstancesEmpty threshold={hotThreshold} />
+            <HotInstancesHeader
+              ref={fallbackFocusRef}
+              heading={
+                <SectionHeading
+                  labelKey="dashboard.sectionHotInstances"
+                  id="dashboard-hot-heading"
+                  first
+                />
+              }
+              extra={
+                allHotCount > 0 && showHotInstancesPage ? (
+                  <button
+                    type="button"
+                    aria-label={t('dashboard.seeAllAria', { count: allHotCount })}
+                    onClick={() => useUiStore.getState().setActiveTab('hot')}
+                    className="rounded-control bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-2)] text-xs text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)]"
+                  >
+                    {t('dashboard.seeAll', { count: allHotCount })}
+                  </button>
+                ) : null
+              }
+            />
+            <div className="dashboard-cards">
+              <div
+                className="dashboard-cards-grid"
+                style={{
+                  ['--dashboard-card-columns' as string]: String(Math.max(shownHot.length, 1))
+                }}
+                ref={attachHotGrid}
+                onFocus={onHotGridFocus}
+                onBlur={onHotGridBlur}
+              >
+                {shownHot.length === 0 ? (
+                  <HotInstancesEmpty threshold={hotThreshold} />
+                ) : (
+                  shownHot.map((inst) => (
+                    <HotInstanceCard
+                      key={inst.groupKey}
+                      instance={inst}
+                      layout={hotPictures ? 'picture' : 'bar'}
+                      onOpen={openSheet}
+                    />
+                  ))
+                )}
               </div>
-            ) : (
-              shownHot.map((inst, index) => (
-                <div
-                  key={inst.groupKey}
-                  className="min-w-0"
-                  style={itemGridStyle(shownHot.length, index, innerTracks(tracks, narrow), 2)}
-                >
-                  <HotInstanceCard
-                    instance={inst}
-                    layout={hotPictures ? 'picture' : 'bar'}
-                    onOpen={openSheet}
-                  />
-                </div>
-              ))
-            )}
+            </div>
           </section>
         )
     }
@@ -373,7 +375,7 @@ function DashboardContent(): React.JSX.Element {
           dismissSignal={exploreDismissSignal}
           cardLayout={popularLayout}
           onShownChange={setPopularHasContent}
-          tracks={DASHBOARD_TRACKS}
+          span={3}
           narrow={narrow}
         />
       </div>
@@ -422,27 +424,24 @@ function DashboardContent(): React.JSX.Element {
         { value: stats.onlineCount, labelKey: 'dashboard.statOnlineLabel' },
         { value: stats.inGameCount, labelKey: 'dashboard.statInGameLabel' }
       ]
-  const statSpans = packTracks(statsRow.length, DASHBOARD_TRACKS)[0] ?? []
-
   return (
     <div className="relative">
-      {/* Stat cards are the first row of the same six-track grid the sections
-          use, so a column below lines up with a number card. The source line
-          sits above the grid so Popular now keeps its slot. */}
+      {/* Number cards share one row equally (two or three). Three of them line
+          up with the section columns below. The source line sits above the
+          grid so Popular now keeps its slot. */}
       <div>
         <FriendsSourceNotice failures={sourceFailures} wording="summary" />
         <div
-          className="dashboard-grid"
-          data-narrow={narrow ? '' : undefined}
-          style={{ marginBottom: '26px' }}
+          className="grid gap-[14px]"
+          style={{
+            gridTemplateColumns: narrow
+              ? 'minmax(0, 1fr)'
+              : `repeat(${statsRow.length}, minmax(0, 1fr))`,
+            marginBottom: '26px'
+          }}
         >
-          {statsRow.map((stat, index) => (
-            <StatCard
-              key={stat.labelKey}
-              value={stat.value}
-              labelKey={stat.labelKey}
-              style={{ gridColumn: narrow ? '1 / -1' : `span ${statSpans[index] ?? 2}` }}
-            />
+          {statsRow.map((stat) => (
+            <StatCard key={stat.labelKey} value={stat.value} labelKey={stat.labelKey} />
           ))}
         </div>
       </div>
