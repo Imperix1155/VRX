@@ -276,8 +276,8 @@ export const DASHBOARD_SECTIONS = [
   'quick-launch',
   'wearing-now',
   'invites',
-  'popular',
-  'hot'
+  'hot',
+  'popular'
 ] as const
 export type DashboardSection = (typeof DASHBOARD_SECTIONS)[number]
 

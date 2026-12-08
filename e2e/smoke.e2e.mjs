@@ -295,20 +295,19 @@ describe('VRX smoke test', () => {
       rows.evaluateAll((els) => els.map((el) => el.getAttribute('data-reorder-section')))
     const sectionSpans = () =>
       rows.evaluateAll((els) => els.map((el) => el.getAttribute('data-span')))
-    // Default: full-width sections, and the two glance sections sharing a row
-    // at one column each. The third column of that row stays empty.
-    expect(await sectionIds()).toEqual(['quick-launch', 'wearing-now', 'invites', 'popular', 'hot'])
-    expect(await sectionSpans()).toEqual(['3', '1', '1', '3', '3'])
+    // Default: every section full width, Hot Instances above Popular now.
+    expect(await sectionIds()).toEqual(['quick-launch', 'wearing-now', 'invites', 'hot', 'popular'])
+    expect(await sectionSpans()).toEqual(['3', '3', '3', '3', '3'])
     await sections.nth(4).focus()
     await page.keyboard.press('ArrowUp')
     await expect
       .poll(sectionIds)
-      .toEqual(['quick-launch', 'wearing-now', 'invites', 'hot', 'popular'])
-    // Right grows Wearing now from one column to two. It shares the row with
-    // Latest invites as two columns and one, with nothing stretched.
+      .toEqual(['quick-launch', 'wearing-now', 'invites', 'popular', 'hot'])
+    // Left narrows Wearing now from full width to two columns. The span stays
+    // what was asked, with no stretch.
     await sections.nth(1).focus()
-    await page.keyboard.press('ArrowRight')
-    await expect.poll(sectionSpans).toEqual(['3', '2', '1', '3', '3'])
+    await page.keyboard.press('ArrowLeft')
+    await expect.poll(sectionSpans).toEqual(['3', '2', '3', '3', '3'])
 
     // The whole page answers a right-click, the empty space under this short
     // list included: there it offers the way out. Esc folds the menu only.

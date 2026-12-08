@@ -1125,10 +1125,9 @@ Top to bottom:
    columns empty: a 1-column section stays one column. A section with
    nothing to show is left out before the row is packed, so it does not
    leave a hole. Below 520 px of the content pane everything stacks.
-   Cards inside a section do not grow with the section. A track is 16 to
-   20 rem wide, a wider section shows more cards, and a picture is at most
-   `min(8.5rem, 16dvh)` tall so the page stays readable without making
-   cards larger.
+   Cards inside a section share the free space. A new column is added once
+   another card fits at 20 rem, and a card stops growing at 38 rem. A
+   picture is 16:7 until 16.75 rem, and a short window shrinks it further.
 3. A quiet "Settings" button at the bottom right. It opens Settings →
    Dashboard.
 
@@ -1170,11 +1169,12 @@ through Steam, so check that Steam and the game are installed."), which
 clears itself after 10 seconds or at the next try.
 
 **Wearing now** and **Latest invites** are the two glance sections. Each is
-its own cell. In the default layout they are neighbours that take one
-column each, so they share a row and the third column stays empty. A lone
-glance section stays one column. Platform rows stack, and sit side by side
-once the cell is at least 28 rem wide. Under 520 px of content width every
-section stacks.
+its own cell. In the default layout each one is full width, and its two
+platform rows sit side by side as halves (VRChat beside ChilloutVR). A
+person can still give a section one or two columns. Platform rows stack
+once the cell is under 28 rem. Under 520 px of content width every section
+stacks. Hot Instances comes before Popular now, so a short window still
+reaches Hot Instances.
 
 - Wearing now: one `.platform-row` per platform, 78 px tall: a 60 x 45 px
   avatar picture (radius 8 px), the avatar name (14 px / 600) and the

@@ -44,17 +44,19 @@ describe('dashboard card tracks', () => {
         expect(track).toBeGreaterThanOrEqual(Math.min(width, DASHBOARD_CARD_MIN_PX))
     }
     expect(dashboardCardColumns(3200)).toBeGreaterThan(dashboardCardColumns(700))
-    expect(dashboardCardTrack(500)).toBe(DASHBOARD_CARD_MAX_PX)
+    expect(dashboardCardTrack(3119, 1)).toBe(DASHBOARD_CARD_MAX_PX)
+    expect(dashboardCardTrack(3119, 2)).toBe(DASHBOARD_CARD_MAX_PX)
+    expect(dashboardCardTrack(3119, 3)).toBeLessThanOrEqual(DASHBOARD_CARD_MAX_PX)
+    expect(dashboardCardTrack(3119, 3)).toBeGreaterThanOrEqual(DASHBOARD_CARD_MIN_PX)
+    expect(dashboardCardTrack(3119, 1)).toBeGreaterThanOrEqual(dashboardCardTrack(3119, 3))
     expect(dashboardCardTrack(200)).toBe(200)
   })
 
   it('matches the dashboard card grid in main.css', () => {
     const css = readFileSync(join(__dirname, '../assets/main.css'), 'utf8')
-    expect(css).toContain(
-      `minmax(${DASHBOARD_CARD_MIN_PX / 16}rem, ${DASHBOARD_CARD_MAX_PX / 16}rem)`
-    )
-    expect(css).toContain('auto-fill')
-    expect(css).toContain('max-height: min(8.5rem, 16dvh)')
+    expect(css).toContain(`minmax(0, ${DASHBOARD_CARD_MAX_PX / 16}rem)`)
+    expect(css).toContain('--dashboard-card-columns')
+    expect(css).toContain('max-height: min(16.75rem, 18dvh)')
     expect(css).toContain('max-height: min(36rem, 70dvh)')
     expect(css).not.toContain('align-items: stretch')
   })

@@ -29,8 +29,8 @@ describe('settings schema', () => {
       platformFilter: 'all',
       exploreWorldsShown: 4,
       dashboardPopularNow: true,
-      dashboardSectionOrder: 'popular-first',
-      dashboardSections: ['quick-launch', 'wearing-now', 'invites', 'popular', 'hot'],
+      dashboardSectionOrder: 'hot-first',
+      dashboardSections: ['quick-launch', 'wearing-now', 'invites', 'hot', 'popular'],
       dashboardLayout: defaultDashboardLayout(),
       dashboardQuickLaunch: true,
       dashboardWearingNow: true,
@@ -369,8 +369,8 @@ describe('migration runner', () => {
       platformFilter: 'all',
       exploreWorldsShown: 4,
       dashboardPopularNow: true,
-      dashboardSectionOrder: 'popular-first',
-      dashboardSections: ['quick-launch', 'wearing-now', 'invites', 'popular', 'hot'],
+      dashboardSectionOrder: 'hot-first',
+      dashboardSections: ['quick-launch', 'wearing-now', 'invites', 'hot', 'popular'],
       dashboardLayout: defaultDashboardLayout(),
       dashboardQuickLaunch: true,
       dashboardWearingNow: true,
@@ -444,8 +444,8 @@ describe('migration runner', () => {
       platformFilter: 'all',
       exploreWorldsShown: 4,
       dashboardPopularNow: true,
-      dashboardSectionOrder: 'popular-first',
-      dashboardSections: ['quick-launch', 'wearing-now', 'invites', 'popular', 'hot'],
+      dashboardSectionOrder: 'hot-first',
+      dashboardSections: ['quick-launch', 'wearing-now', 'invites', 'hot', 'popular'],
       dashboardLayout: defaultDashboardLayout(),
       dashboardQuickLaunch: true,
       dashboardWearingNow: true,
@@ -520,8 +520,8 @@ describe('migration runner', () => {
       platformFilter: 'all',
       exploreWorldsShown: 4,
       dashboardPopularNow: true,
-      dashboardSectionOrder: 'popular-first',
-      dashboardSections: ['quick-launch', 'wearing-now', 'invites', 'popular', 'hot'],
+      dashboardSectionOrder: 'hot-first',
+      dashboardSections: ['quick-launch', 'wearing-now', 'invites', 'hot', 'popular'],
       dashboardLayout: defaultDashboardLayout(),
       dashboardQuickLaunch: true,
       dashboardWearingNow: true,
@@ -598,8 +598,8 @@ describe('migration runner', () => {
       platformFilter: 'all',
       exploreWorldsShown: 4,
       dashboardPopularNow: true,
-      dashboardSectionOrder: 'popular-first',
-      dashboardSections: ['quick-launch', 'wearing-now', 'invites', 'popular', 'hot'],
+      dashboardSectionOrder: 'hot-first',
+      dashboardSections: ['quick-launch', 'wearing-now', 'invites', 'hot', 'popular'],
       dashboardLayout: defaultDashboardLayout(),
       dashboardQuickLaunch: true,
       dashboardWearingNow: true,
@@ -674,8 +674,8 @@ describe('migration runner', () => {
       platformFilter: 'all',
       exploreWorldsShown: 4,
       dashboardPopularNow: true,
-      dashboardSectionOrder: 'popular-first',
-      dashboardSections: ['quick-launch', 'wearing-now', 'invites', 'popular', 'hot'],
+      dashboardSectionOrder: 'hot-first',
+      dashboardSections: ['quick-launch', 'wearing-now', 'invites', 'hot', 'popular'],
       dashboardLayout: defaultDashboardLayout(),
       dashboardQuickLaunch: true,
       dashboardWearingNow: true,
@@ -751,8 +751,8 @@ describe('migration runner', () => {
       platformFilter: 'all',
       exploreWorldsShown: 4,
       dashboardPopularNow: true,
-      dashboardSectionOrder: 'popular-first',
-      dashboardSections: ['quick-launch', 'wearing-now', 'invites', 'popular', 'hot'],
+      dashboardSectionOrder: 'hot-first',
+      dashboardSections: ['quick-launch', 'wearing-now', 'invites', 'hot', 'popular'],
       dashboardLayout: defaultDashboardLayout(),
       dashboardQuickLaunch: true,
       dashboardWearingNow: true,
@@ -1320,8 +1320,8 @@ describe('Dashboard sections', () => {
     ])
     expect(parsed.dashboardLayout.map((cell) => [cell.section, cell.span])).toEqual([
       ['hot', 3],
-      ['invites', 1],
-      ['wearing-now', 1],
+      ['invites', 3],
+      ['wearing-now', 3],
       ['popular', 3],
       ['quick-launch', 3]
     ])
@@ -1414,10 +1414,10 @@ describe('CVR external session consent', () => {
 })
 
 describe('Dashboard section order', () => {
-  it('migrates v11 to Popular now first and protects the choice on downgrade', () => {
+  it('gives a v11 file the current Hot Instances first default', () => {
     expect(parseSettings({ version: 11 })).toMatchObject({
       version: SETTINGS_VERSION,
-      dashboardSectionOrder: 'popular-first'
+      dashboardSectionOrder: 'hot-first'
     })
     expect(shouldPersistSettings({ version: 12, dashboardSectionOrder: 'hot-first' }, 11)).toBe(
       false
@@ -1429,7 +1429,7 @@ describe('Dashboard section order', () => {
     }
     for (const order of [true, 'hot', null, undefined]) {
       expect(parseSettings({ dashboardSectionOrder: order }).dashboardSectionOrder).toBe(
-        'popular-first'
+        'hot-first'
       )
     }
   })

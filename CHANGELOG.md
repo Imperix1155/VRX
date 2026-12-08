@@ -9,9 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Dashboard cards keep a bounded size. A wider window shows more cards in
-  a row instead of stretching the ones already there, and a short section
-  row stays at the width it asked for.
+- Dashboard cards grow to share a row and stop near the previous ultrawide
+  size, instead of stretching with the window or staying a fixed thumbnail.
+  Wearing now and Latest invites span the full width, with their two
+  platform rows as halves. Hot Instances comes before Popular now.
 
 ### Added
 

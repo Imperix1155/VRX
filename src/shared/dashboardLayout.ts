@@ -38,30 +38,17 @@ export interface DashboardRow {
   cells: DashboardCell[]
 }
 
-const GLANCE: ReadonlySet<DashboardSection> = new Set(['wearing-now', 'invites'])
-
 export function isDashboardSpan(value: unknown): value is DashboardSpan {
   return value === 1 || value === 2 || value === 3
 }
 
-function isGlance(section: DashboardSection): boolean {
-  return GLANCE.has(section)
-}
-
 /**
- * The layout a flat section list shows: every section full width, except
- * neighbouring Wearing now and Latest invites, which each take one column
- * and share a row. The third column stays empty.
+ * The layout a flat section list shows. Every section is full width, so
+ * Wearing now and Latest invites each span the row and their two platform
+ * rows sit side by side as halves. A person can still narrow a section.
  */
 export function layoutFromSections(sections: readonly DashboardSection[]): DashboardCell[] {
-  return sections.map((section, index) => {
-    const prev = sections[index - 1]
-    const next = sections[index + 1]
-    const besideGlance =
-      (prev !== undefined && isGlance(prev)) || (next !== undefined && isGlance(next))
-    const span: DashboardSpan = isGlance(section) && besideGlance ? 1 : 3
-    return { section, span }
-  })
+  return sections.map((section) => ({ section, span: 3 }))
 }
 
 /** The layout a new install shows, and the one Reset order restores. */

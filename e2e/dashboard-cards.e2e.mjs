@@ -79,6 +79,11 @@ function placeFriends(count) {
       status: shown ? 'join me' : 'offline'
     })
   })
+  // One ChilloutVR friend is in a public instance. At a minimum of 1 that
+  // is another hot card, so the count under test would not be the VRChat count.
+  const state = fake.state()
+  for (const friend of state.cvr.friends) friend.online = false
+  fake.cvrEvent(10, [])
 }
 
 async function pictureCards() {
@@ -98,7 +103,7 @@ async function pictureCards() {
 }
 
 describe('dashboard card size', () => {
-  it('keeps one, two and three hot pictures the same size at every window', async () => {
+  it('keeps one, two and three hot pictures inside the size range at every window', async () => {
     const { page } = vrx
     await signIn()
 
@@ -112,35 +117,18 @@ describe('dashboard card size', () => {
     if ((await reset.getAttribute('aria-disabled')) !== 'true') await reset.click()
     await page.keyboard.press('Escape')
     await page.locator('[data-dashboard-reorder]').waitFor({ state: 'detached' })
-    await page.getByRole('radio', { name: 'VRC', exact: true }).click()
-    const popular = page.locator('[data-section="popular"]')
-    await popular.waitFor()
-    const top = await popular.evaluate((el) => el.getBoundingClientRect().top)
-    const viewportHeight = await page.evaluate(() => window.innerHeight)
-    expect(top).toBeGreaterThan(0)
-    expect(top).toBeLessThan(viewportHeight)
-
-    // Two friends in one instance make Hot Instances show at the default
-    // minimum of 2. Home on the stepper sets that minimum to 1.
+    // Hot Instances is above Popular now. Two friends in one instance make
+    // the section show, and its start has to be on screen at 1024×680.
     placeTogether()
     await page.locator('[data-section="hot"]').waitFor()
+    const hotTop = await page
+      .locator('[data-section="hot"]')
+      .evaluate((el) => el.getBoundingClientRect().top)
+    const viewportHeight = await page.evaluate(() => window.innerHeight)
+    expect(hotTop).toBeGreaterThan(0)
+    expect(hotTop).toBeLessThan(viewportHeight)
     await page.getByRole('spinbutton', { name: 'Min. friends for a hot instance' }).press('Home')
-
-    // Hot Instances is second by default, so it draws bars. Move it above
-    // Popular now and the pictures are the ones that used to grow.
-    await page.keyboard.press('Escape')
-    await page.locator('[data-dashboard-page]').click({ button: 'right' })
-    await page.getByRole('menuitem', { name: 'Reorder' }).click()
-    const order = () =>
-      page
-        .locator('[data-reorder-section]')
-        .evaluateAll((els) => els.map((el) => el.getAttribute('data-reorder-section')))
-    if ((await order()).indexOf('hot') > (await order()).indexOf('popular')) {
-      await page.locator('[data-reorder-section="hot"] [data-reorder-item]').focus()
-      await page.keyboard.press('ArrowUp')
-    }
-    await page.keyboard.press('Escape')
-    await page.locator('[data-dashboard-reorder]').waitFor({ state: 'detached' })
+    await page.getByRole('radio', { name: 'VRC', exact: true }).click()
 
     /** @type {Record<string, { width: number, height: number, pictureHeight: number }>} */
     const first = {}
@@ -161,7 +149,7 @@ describe('dashboard card size', () => {
               width:
                 document.querySelector('[data-section="hot"] .dashboard-cards')?.clientWidth ?? -1
             }))
-            const columns = Math.max(1, Math.floor((debug.width + 16) / (256 + 16)))
+            const columns = Math.max(1, Math.floor((debug.width + 16) / (320 + 16)))
             const expected = Math.min(count, columns)
             return boxes.length === expected
               ? 'ok'
@@ -172,17 +160,15 @@ describe('dashboard card size', () => {
         expect(boxes.length).toBeLessThanOrEqual(count)
         const [sample] = boxes
         for (const box of boxes) {
-          expect(Math.abs(box.width - sample.width)).toBeLessThanOrEqual(2)
-          expect(Math.abs(box.height - sample.height)).toBeLessThanOrEqual(2)
-          expect(box.width).toBeLessThanOrEqual(360)
+          expect(Math.abs(box.width - sample.width)).toBeLessThanOrEqual(4)
+          expect(box.width).toBeGreaterThanOrEqual(300)
+          expect(box.width).toBeLessThanOrEqual(620)
           expect(box.pictureHeight).toBeGreaterThan(40)
-          expect(box.pictureHeight).toBeLessThanOrEqual(140)
+          expect(box.pictureHeight).toBeLessThanOrEqual(280)
         }
+        if (viewport.width >= 3000 && count === 1) expect(sample.width).toBeGreaterThan(500)
         if (count === 1) first[viewport.name] = sample
-        else {
-          expect(Math.abs(sample.width - first[viewport.name].width)).toBeLessThanOrEqual(2)
-          expect(Math.abs(sample.height - first[viewport.name].height)).toBeLessThanOrEqual(2)
-        }
+        else expect(sample.width).toBeLessThanOrEqual(first[viewport.name].width + 4)
       }
     }
   })

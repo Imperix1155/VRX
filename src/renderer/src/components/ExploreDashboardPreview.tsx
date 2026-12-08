@@ -80,7 +80,12 @@ export function PopularNowSection({
       {notice}
       {!hasCards ? null : (
         <div className="dashboard-cards">
-          <div className="dashboard-cards-grid">{cardList}</div>
+          <div
+            className="dashboard-cards-grid"
+            style={{ ['--dashboard-card-columns' as string]: String(Math.max(cardList.length, 1)) }}
+          >
+            {cardList}
+          </div>
         </div>
       )}
       {children}

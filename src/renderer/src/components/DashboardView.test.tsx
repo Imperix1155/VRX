@@ -1702,13 +1702,14 @@ describe('Dashboard hide empty sections', () => {
     expect(container.querySelector('[data-hot-card-layout="picture"]')).not.toBeNull()
     unmount()
 
-    // With empty sections shown, the order setting alone decides, as before.
+    // With empty sections shown, the order setting alone decides. Hot Instances
+    // is first, so it keeps the picture cards.
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, dashboardPopularNow: false, dashboardHideEmpty: false }
     })
     const again = render(<DashboardView />)
-    expect(again.container.querySelector('[data-hot-card-layout="bar"]')).not.toBeNull()
-    expect(again.container.querySelector('[data-hot-card-layout="picture"]')).toBeNull()
+    expect(again.container.querySelector('[data-hot-card-layout="picture"]')).not.toBeNull()
+    expect(again.container.querySelector('[data-hot-card-layout="bar"]')).toBeNull()
   })
 })
 
@@ -1723,7 +1724,7 @@ describe('Dashboard glance row', () => {
     render(<DashboardView />)
     const glances = screen.getAllByTestId('dashboard-glance')
     expect(glances.map((glance) => glance.dataset.sections)).toEqual(['wearing-now', 'invites'])
-    expect(glances.map((glance) => glance.dataset.span)).toEqual(['1', '1'])
+    expect(glances.map((glance) => glance.dataset.span)).toEqual(['3', '3'])
     const glance = glances[0]!
     expect(glance.textContent).toBe('vrchat')
     const hot = screen.getByRole('region', { name: msg('dashboard.sectionHotInstances') })
@@ -1798,7 +1799,7 @@ describe('Dashboard section positions (owner, 2026-10-27)', () => {
     render(<DashboardView />)
     const glances = screen.getAllByTestId('dashboard-glance')
     expect(glances.map((glance) => glance.dataset.sections)).toEqual(['invites', 'wearing-now'])
-    expect(glances.map((glance) => glance.dataset.span)).toEqual(['1', '1'])
+    expect(glances.map((glance) => glance.dataset.span)).toEqual(['3', '3'])
   })
 })
 

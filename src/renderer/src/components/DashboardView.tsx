@@ -327,6 +327,9 @@ function DashboardContent(): React.JSX.Element {
             <div className="dashboard-cards">
               <div
                 className="dashboard-cards-grid"
+                style={{
+                  ['--dashboard-card-columns' as string]: String(Math.max(shownHot.length, 1))
+                }}
                 ref={attachHotGrid}
                 onFocus={onHotGridFocus}
                 onBlur={onHotGridBlur}

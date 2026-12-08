@@ -24,19 +24,18 @@ describe('dashboard layout', () => {
     const rows = packDashboardRows(defaultDashboardLayout())
     expect(sectionsOf(rows)).toEqual([
       ['quick-launch'],
-      ['wearing-now', 'invites'],
-      ['popular'],
-      ['hot']
+      ['wearing-now'],
+      ['invites'],
+      ['hot'],
+      ['popular']
     ])
-    expect(spansOf(rows)).toEqual([[3], [1, 1], [3], [3]])
-    // A short row stays short. The two glance sections do not grow into halves.
-    expect(spansOf(rows)[1]?.reduce((sum, span) => sum + span, 0)).toBe(2)
+    expect(spansOf(rows)).toEqual([[3], [3], [3], [3], [3]])
   })
 
-  it('leaves a lone 1-column section at one column when its neighbour is hidden', () => {
+  it('keeps a hidden invite from opening a hole, and the rest stay full width', () => {
     const rows = packDashboardRows(defaultDashboardLayout(), (section) => section !== 'invites')
-    expect(sectionsOf(rows)).toEqual([['quick-launch'], ['wearing-now'], ['popular'], ['hot']])
-    expect(spansOf(rows)).toEqual([[3], [1], [3], [3]])
+    expect(sectionsOf(rows)).toEqual([['quick-launch'], ['wearing-now'], ['hot'], ['popular']])
+    expect(spansOf(rows)).toEqual([[3], [3], [3], [3]])
   })
 
   it('puts three 1-column sections on one row and stacks full-width ones', () => {

@@ -1462,35 +1462,28 @@ body::after {
 }
 
 /**
- * Cards inside a dashboard section. A track is at least 16rem and at most
- * 22rem (`dashboardCardColumns` uses the same 256 and 352). `auto-fill` keeps
- * the empty tracks, so one card is the same size as each card in a full row.
- * A wider section adds columns. The picture stays 16:7 until the compact cap,
- * which gets shorter on a short window.
+ * Cards inside a dashboard section. A new column is added once another card
+ * fits at 20rem. The cards already on the row grow to share the free space,
+ * and stop at 38rem (about the pre-#677 ultrawide column). `auto-fit` drops
+ * empty tracks so one card uses that room instead of staying a thumbnail.
+ * The picture follows 16:7 until 16.75rem, and a short window shrinks it more.
  */
 .dashboard-cards {
   width: 100%;
-  container-type: inline-size;
 }
 
 .dashboard-cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(16rem, 20rem));
+  /* One track per card on this row. Each track grows with the row and stops
+     at 38rem, so the cards sit together and the spare width stays empty. */
+  grid-template-columns: repeat(var(--dashboard-card-columns, 1), minmax(0, 38rem));
   gap: var(--space-4);
   justify-content: start;
   align-items: start;
 }
 
-/* A section narrower than one card uses the section's width. */
-@container (max-width: 16rem) {
-  .dashboard-cards-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 .dashboard-cards-grid > * {
   width: 100%;
-  max-width: 20rem;
   min-width: 0;
   height: auto;
   align-self: start;
@@ -1499,7 +1492,7 @@ body::after {
 .dashboard-cards .dashboard-picture {
   width: 100%;
   aspect-ratio: 16 / 7;
-  max-height: min(8.5rem, 16dvh);
+  max-height: min(16.75rem, 18dvh);
 }
 
 .dashboard-cards [data-hot-card-layout='bar'],
