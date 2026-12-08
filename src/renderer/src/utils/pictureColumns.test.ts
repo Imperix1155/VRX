@@ -1,7 +1,15 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { PICTURE_COLUMN_STEPS, fillRows, pictureColumns } from './pictureColumns'
+import {
+  DASHBOARD_CARD_MAX_PX,
+  DASHBOARD_CARD_MIN_PX,
+  dashboardCardColumns,
+  dashboardCardTrack,
+  fillRows,
+  PICTURE_COLUMN_STEPS,
+  pictureColumns
+} from './pictureColumns'
 
 describe('pictureColumns', () => {
   it('matches the picture grid steps', () => {
@@ -20,6 +28,35 @@ describe('pictureColumns', () => {
       (match) => Number(match[1])
     )
     expect(steps).toEqual([...PICTURE_COLUMN_STEPS])
+  })
+})
+
+describe('dashboard card tracks', () => {
+  it('stays the same width for one card as for a full row, and never passes the max', () => {
+    for (const width of [700, 1024, 1600, 1920, 3200]) {
+      const track = dashboardCardTrack(width)
+      expect(track).toBeGreaterThan(0)
+      expect(track).toBeLessThanOrEqual(DASHBOARD_CARD_MAX_PX)
+      expect(track).toBe(dashboardCardTrack(width))
+      const columns = dashboardCardColumns(width)
+      expect(columns).toBeGreaterThanOrEqual(1)
+      if (width >= DASHBOARD_CARD_MIN_PX)
+        expect(track).toBeGreaterThanOrEqual(Math.min(width, DASHBOARD_CARD_MIN_PX))
+    }
+    expect(dashboardCardColumns(3200)).toBeGreaterThan(dashboardCardColumns(700))
+    expect(dashboardCardTrack(500)).toBe(DASHBOARD_CARD_MAX_PX)
+    expect(dashboardCardTrack(200)).toBe(200)
+  })
+
+  it('matches the dashboard card grid in main.css', () => {
+    const css = readFileSync(join(__dirname, '../assets/main.css'), 'utf8')
+    expect(css).toContain(
+      `minmax(${DASHBOARD_CARD_MIN_PX / 16}rem, ${DASHBOARD_CARD_MAX_PX / 16}rem)`
+    )
+    expect(css).toContain('auto-fill')
+    expect(css).toContain('max-height: min(8.5rem, 16dvh)')
+    expect(css).toContain('max-height: min(36rem, 70dvh)')
+    expect(css).not.toContain('align-items: stretch')
   })
 })
 

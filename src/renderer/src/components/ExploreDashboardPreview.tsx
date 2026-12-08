@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import type { ExplorePlatformSnapshot, ExploreWorld } from '@shared/explore'
-import { cellGridColumn, innerTracks, itemGridStyle } from '@shared/dashboardLayout'
+import { cellGridColumn, type DashboardSpan } from '@shared/dashboardLayout'
 import type { Platform } from '@shared/types'
 import ExploreWorldCard from './ExploreWorldCard'
 import ExploreSourceState from './ExploreSourceState'
@@ -19,7 +19,7 @@ export function PopularNowSection({
   cardLayout,
   cards,
   onRetry,
-  tracks,
+  span,
   narrow = false,
   children
 }: {
@@ -30,7 +30,7 @@ export function PopularNowSection({
   /** Asks a failed platform for its worlds again. */
   onRetry?: (platform: Platform) => void
   /** Set when this section is a cell of the dashboard column grid. */
-  tracks?: number
+  span?: DashboardSpan
   narrow?: boolean
   /** Rendered after the grid (the app's world sheet). */
   children?: React.ReactNode
@@ -47,7 +47,7 @@ export function PopularNowSection({
   const notice = (
     <ExploreSourceState sources={platformSnapshots} hasUsableCards={hasCards} onRetry={onRetry} />
   )
-  if (tracks === undefined) {
+  if (span === undefined) {
     return (
       <section className="mb-[var(--space-6)]" aria-labelledby="dashboard-popular-heading">
         {heading}
@@ -68,30 +68,21 @@ export function PopularNowSection({
     )
   }
   const cardList = Array.isArray(cards) ? cards : [cards]
-  const itemTracks = innerTracks(tracks, narrow)
   return (
     <section
-      className="dashboard-cell"
+      className="dashboard-section"
       aria-labelledby="dashboard-popular-heading"
       data-section="popular"
-      data-tracks={tracks}
-      style={{ gridColumn: cellGridColumn(tracks, narrow) }}
+      data-span={span}
+      style={{ gridColumn: cellGridColumn(span, narrow) }}
     >
-      <div style={{ gridColumn: '1 / -1' }}>
-        {heading}
-        {notice}
-      </div>
-      {!hasCards
-        ? null
-        : cardList.map((card, index) => (
-            <div
-              key={index}
-              className="min-w-0"
-              style={itemGridStyle(cardList.length, index, itemTracks, 2)}
-            >
-              {card}
-            </div>
-          ))}
+      {heading}
+      {notice}
+      {!hasCards ? null : (
+        <div className="dashboard-cards">
+          <div className="dashboard-cards-grid">{cardList}</div>
+        </div>
+      )}
       {children}
     </section>
   )

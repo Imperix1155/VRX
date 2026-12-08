@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { QueryState } from '@tanstack/react-query'
 import type { ExplorePlatformSnapshot, ExploreRoom, ExploreWorld } from '@shared/explore'
 import type { AuthStatus, Platform } from '@shared/types'
+import { dashboardSectionWidth, type DashboardSpan } from '@shared/dashboardLayout'
 import { DEFAULT_EXPLORE_WORLD_TOTAL } from '@shared/explore'
 import { rankExploreWorlds, selectExploreWorlds } from '@shared/exploreRanking'
 import { useSettingsStore } from '../stores/settings'
@@ -16,8 +17,8 @@ import { isNotConnectedAuth } from '../hooks/useNotConnectedGate'
 import { useUiStore } from '../stores/ui'
 import { NOT_CONNECTED_KEY } from '../utils/notConnectedKeys'
 import { EXPLORE_SESSION_SEEDS } from '../utils/exploreSeeds'
-import { fillRows } from '../utils/pictureColumns'
-import { usePictureColumns } from '../hooks/usePictureColumns'
+import { dashboardCardColumns, fillRows } from '../utils/pictureColumns'
+import { useContentWidth, usePictureColumns } from '../hooks/usePictureColumns'
 import ExploreView from './ExploreView'
 import { ResolvedCard } from './WorldResults'
 import ExploreListPanel from './ExploreLists'
@@ -292,7 +293,7 @@ export function ExploreDashboardPreviewRoute({
   dismissSignal = 0,
   cardLayout = 'card',
   onShownChange,
-  tracks,
+  span = 3,
   narrow = false
 }: {
   onSheetOpen?: () => void
@@ -301,8 +302,8 @@ export function ExploreDashboardPreviewRoute({
   cardLayout?: 'card' | 'bar'
   /** Told whether the section shows, so the Dashboard can give its space away. */
   onShownChange?: (shown: boolean) => void
-  /** Tracks this section occupies on the dashboard column grid. */
-  tracks?: number
+  /** Columns this section occupies. Cards fill one row of that width. */
+  span?: DashboardSpan
   narrow?: boolean
 } = {}): React.JSX.Element | null {
   const platformFilter = useFriendsStore((state) => state.platformFilter)
@@ -316,15 +317,16 @@ export function ExploreDashboardPreviewRoute({
     shownUnderFilter(platformFilter, vrcSource, vrcAuth) ? vrcSource : undefined,
     shownUnderFilter(platformFilter, cvrSource, cvrAuth) ? cvrSource : undefined
   ].filter((value) => value !== undefined)
-  // Picture cards fill one row of the dashboard's three columns; bars stay two across.
-  const columns = usePictureColumns()
+  // One row of bounded cards inside this section. Bars stay at two.
+  const paneWidth = useContentWidth()
+  const columns = dashboardCardColumns(dashboardSectionWidth(paneWidth, span, narrow))
   const worlds = selectExploreWorlds({
     lists: {
       vrchat: rankExploreWorlds('vrchat', vrc?.worlds ?? []),
       chilloutvr: rankExploreWorlds('chilloutvr', cvr?.worlds ?? [])
     },
     filter: platformFilter,
-    total: cardLayout === 'card' ? Math.min(3, Math.max(2, columns)) : 2,
+    total: cardLayout === 'card' ? columns : Math.min(2, columns),
     listSeeds: EXPLORE_SESSION_SEEDS
   })
   const { isJoining, joinExplore, joinExploreFailureFor, pendingConfirm } = useJoinInstance()
@@ -369,7 +371,7 @@ export function ExploreDashboardPreviewRoute({
       platformSnapshots={snapshots}
       hasCards={worlds.length > 0}
       cardLayout={cardLayout}
-      tracks={tracks}
+      span={span}
       narrow={narrow}
       // A failure lands back in the snapshot, which shows it again.
       onRetry={(platform) => void requestExplore(platform, 'manual').catch(() => undefined)}

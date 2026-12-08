@@ -20,12 +20,7 @@ import type { AvatarItem, AvatarLibraryFailure } from '@shared/avatarLibrary'
 import type { InboxItem } from '@shared/inbox'
 import type { Friend, Platform } from '@shared/types'
 import { asTranslate } from '../i18n/translate'
-import {
-  cellGridColumn,
-  DASHBOARD_TRACKS,
-  innerTracks,
-  itemGridStyle
-} from '@shared/dashboardLayout'
+import { cellGridColumn, type DashboardSpan } from '@shared/dashboardLayout'
 import type { GlanceSection } from '../utils/dashboardAggregations'
 import { useWornAvatar, type WornAvatarState } from '../queries/currentAvatar'
 import { useAvatarAccount } from '../queries/avatarLibrary'
@@ -70,16 +65,16 @@ const BOTH: readonly GlanceSection[] = ['wearing-now', 'invites']
 export default function DashboardGlance({
   platforms,
   sections = BOTH,
-  tracks = DASHBOARD_TRACKS,
+  span = 3,
   narrow = false
 }: {
   /** The platforms in the global filter's scope. */
   platforms: readonly Platform[]
   /** Which small sections this row holds, in Dashboard order. */
   sections?: readonly GlanceSection[]
-  /** Tracks this section occupies on the dashboard grid. */
-  tracks?: number
-  /** The pane is too narrow for columns, so the rows stack. */
+  /** Columns this section occupies. Each section is its own cell. */
+  span?: DashboardSpan
+  /** The pane is too narrow for columns, so the section is full width. */
   narrow?: boolean
 }): React.JSX.Element | null {
   const showWorn =
@@ -119,14 +114,14 @@ export default function DashboardGlance({
       {sections.map((section) =>
         section === 'wearing-now' ? (
           wornVisible ? (
-            <WornAvatars key={section} rows={wornRows} tracks={tracks} narrow={narrow} />
+            <WornAvatars key={section} rows={wornRows} span={span} narrow={narrow} />
           ) : null
         ) : invitesVisible ? (
           <LatestInvites
             key={section}
             latest={invites.latest}
             total={invites.total}
-            tracks={tracks}
+            span={span}
             narrow={narrow}
           />
         ) : null
@@ -161,52 +156,47 @@ function GlanceHeading({
 
 function WornAvatars({
   rows,
-  tracks,
+  span,
   narrow
 }: {
   rows: { platform: Platform; state: WornAvatarState }[]
-  tracks: number
+  span: DashboardSpan
   narrow: boolean
 }): React.JSX.Element {
   const { t } = useTranslation()
   const headingId = useId()
   const openAvatars = (): void => useUiStore.getState().setActiveTab('avatars')
-  const itemTracks = innerTracks(tracks, narrow)
   return (
     <section
       aria-labelledby={headingId}
-      className="dashboard-cell"
+      className="dashboard-section"
       data-section="wearing-now"
-      data-tracks={tracks}
-      style={{ gridColumn: cellGridColumn(tracks, narrow) }}
+      data-span={span}
+      style={{ gridColumn: cellGridColumn(span, narrow) }}
     >
-      <div style={{ gridColumn: '1 / -1' }}>
-        <GlanceHeading
-          id={headingId}
-          label={t('avatars.wearingNow')}
-          action={
-            <button
-              type="button"
-              onClick={openAvatars}
-              aria-label={t('dashboard.glance.openAvatarsAria')}
-              className={HEADER_BUTTON}
-            >
-              {t('shell.nav.avatars')}
-            </button>
-          }
-        />
-      </div>
-      <ul style={{ display: 'contents' }}>
-        {rows.map(({ platform, state }, index) => (
-          <li
-            key={platform}
-            className={`platform-row platform-row--${platform}`}
-            style={itemGridStyle(rows.length, index, itemTracks, 2)}
+      <GlanceHeading
+        id={headingId}
+        label={t('avatars.wearingNow')}
+        action={
+          <button
+            type="button"
+            onClick={openAvatars}
+            aria-label={t('dashboard.glance.openAvatarsAria')}
+            className={HEADER_BUTTON}
           >
-            <WornRow platform={platform} state={state} onOpen={openAvatars} />
-          </li>
-        ))}
-      </ul>
+            {t('shell.nav.avatars')}
+          </button>
+        }
+      />
+      <div className="glance-rows">
+        <ul>
+          {rows.map(({ platform, state }) => (
+            <li key={platform} className={`platform-row platform-row--${platform}`}>
+              <WornRow platform={platform} state={state} onOpen={openAvatars} />
+            </li>
+          ))}
+        </ul>
+      </div>
     </section>
   )
 }
@@ -324,12 +314,12 @@ function WornPicture({ url }: { url: string | null }): React.JSX.Element {
 function LatestInvites({
   latest,
   total,
-  tracks,
+  span,
   narrow
 }: {
   latest: readonly InboxItem[]
   total: number
-  tracks: number
+  span: DashboardSpan
   narrow: boolean
 }): React.JSX.Element {
   const { t, i18n } = useTranslation()
@@ -355,107 +345,102 @@ function LatestInvites({
 
   const openInbox = (): void => useUiStore.getState().setActiveTab('inbox')
 
-  const itemTracks = innerTracks(tracks, narrow)
-  const rowCount = hasRows ? latest.length : 1
   return (
     <section
       aria-labelledby={headingId}
-      className="dashboard-cell"
+      className="dashboard-section"
       data-section="invites"
-      data-tracks={tracks}
-      style={{ gridColumn: cellGridColumn(tracks, narrow) }}
+      data-span={span}
+      style={{ gridColumn: cellGridColumn(span, narrow) }}
     >
-      <div style={{ gridColumn: '1 / -1' }}>
-        <GlanceHeading
-          id={headingId}
-          label={t('dashboard.glance.invites')}
-          action={
-            showInboxPage && total > 0 ? (
-              <button
-                type="button"
-                onClick={openInbox}
-                aria-label={t('dashboard.glance.seeAllInvitesAria', { count: total })}
-                className={HEADER_BUTTON}
-              >
-                {t('dashboard.seeAll', { count: total })}
-              </button>
-            ) : null
-          }
-        />
+      <GlanceHeading
+        id={headingId}
+        label={t('dashboard.glance.invites')}
+        action={
+          showInboxPage && total > 0 ? (
+            <button
+              type="button"
+              onClick={openInbox}
+              aria-label={t('dashboard.glance.seeAllInvitesAria', { count: total })}
+              className={HEADER_BUTTON}
+            >
+              {t('dashboard.seeAll', { count: total })}
+            </button>
+          ) : null
+        }
+      />
+      <div className="glance-rows">
+        <ul>
+          {hasRows ? (
+            latest.map((item) => {
+              const friend = friendsById[item.platform].get(item.senderId)
+              const name = friend?.displayName ?? item.senderName ?? t('inbox.someone')
+              const action = inboxActionText(item, translate)
+              const age =
+                relativeInboxTime(item.receivedAt, now, i18n.language) ?? t('inbox.justNow')
+              const body = (
+                <>
+                  <InboxAvatar name={name} friend={friend} />
+                  <span className="flex min-w-0 flex-1 flex-col gap-[var(--space-0-5)]">
+                    <span className="flex min-w-0 items-center gap-[var(--space-2)]">
+                      <span
+                        className="truncate text-sm font-semibold text-[var(--text)]"
+                        title={name}
+                      >
+                        {name}
+                      </span>
+                      <PlatformPill platform={item.platform} className="shrink-0" />
+                    </span>
+                    {/* The words give way first, so a narrow window still shows when. */}
+                    <span className="flex min-w-0 text-xs text-[var(--text-dim)]">
+                      <span className="truncate" title={action}>
+                        {action}
+                      </span>
+                      <span aria-hidden="true" className="shrink-0 whitespace-pre">
+                        {' · '}
+                      </span>
+                      <time
+                        className="shrink-0 whitespace-nowrap"
+                        dateTime={new Date(item.receivedAt).toISOString()}
+                      >
+                        {age}
+                      </time>
+                    </span>
+                  </span>
+                </>
+              )
+              return (
+                <li
+                  key={`${item.platform}:${item.id}`}
+                  className={`platform-row platform-row--${item.platform}`}
+                >
+                  {showInboxPage ? (
+                    <button
+                      type="button"
+                      onClick={openInbox}
+                      aria-label={t('dashboard.glance.inviteAria', {
+                        name,
+                        action,
+                        platform: platformName(item.platform, t),
+                        age
+                      })}
+                      className={ROW_BUTTON}
+                    >
+                      {body}
+                    </button>
+                  ) : (
+                    <div className={ROW}>{body}</div>
+                  )}
+                </li>
+              )
+            })
+          ) : (
+            <li className={`platform-row platform-row--none ${ROW}`}>
+              <p className="text-sm text-[var(--text-dim)]">{t('dashboard.glance.noInvites')}</p>
+            </li>
+          )}
+        </ul>
       </div>
-      <ul style={{ display: 'contents' }}>
-        {hasRows ? (
-          latest.map((item, index) => {
-            const friend = friendsById[item.platform].get(item.senderId)
-            const name = friend?.displayName ?? item.senderName ?? t('inbox.someone')
-            const action = inboxActionText(item, translate)
-            const age = relativeInboxTime(item.receivedAt, now, i18n.language) ?? t('inbox.justNow')
-            const body = (
-              <>
-                <InboxAvatar name={name} friend={friend} />
-                <span className="flex min-w-0 flex-1 flex-col gap-[var(--space-0-5)]">
-                  <span className="flex min-w-0 items-center gap-[var(--space-2)]">
-                    <span
-                      className="truncate text-sm font-semibold text-[var(--text)]"
-                      title={name}
-                    >
-                      {name}
-                    </span>
-                    <PlatformPill platform={item.platform} className="shrink-0" />
-                  </span>
-                  {/* The words give way first, so a narrow window still shows when. */}
-                  <span className="flex min-w-0 text-xs text-[var(--text-dim)]">
-                    <span className="truncate" title={action}>
-                      {action}
-                    </span>
-                    <span aria-hidden="true" className="shrink-0 whitespace-pre">
-                      {' · '}
-                    </span>
-                    <time
-                      className="shrink-0 whitespace-nowrap"
-                      dateTime={new Date(item.receivedAt).toISOString()}
-                    >
-                      {age}
-                    </time>
-                  </span>
-                </span>
-              </>
-            )
-            return (
-              <li
-                key={`${item.platform}:${item.id}`}
-                className={`platform-row platform-row--${item.platform}`}
-                style={itemGridStyle(rowCount, index, itemTracks, 2)}
-              >
-                {showInboxPage ? (
-                  <button
-                    type="button"
-                    onClick={openInbox}
-                    aria-label={t('dashboard.glance.inviteAria', {
-                      name,
-                      action,
-                      platform: platformName(item.platform, t),
-                      age
-                    })}
-                    className={ROW_BUTTON}
-                  >
-                    {body}
-                  </button>
-                ) : (
-                  <div className={ROW}>{body}</div>
-                )}
-              </li>
-            )
-          })
-        ) : (
-          <li
-            className={`platform-row platform-row--none ${ROW}`}
-            style={itemGridStyle(1, 0, itemTracks, 2)}
-          >
-            <p className="text-sm text-[var(--text-dim)]">{t('dashboard.glance.noInvites')}</p>
-          </li>
-        )}
-      </ul>
     </section>
   )
 }

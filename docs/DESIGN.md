@@ -1117,14 +1117,18 @@ Top to bottom:
    12.5 px label. Three cards are 184 x 95 px each at the minimum window.
    These three cards are the dashboard's columns. With Hot Instances off,
    the two that remain share the row equally.
-2. **Sections**, on that same column grid, in the order and spans saved in
-   Settings. The five sections are "Quick launch", "Wearing now", "Latest
-   invites", "Popular now" and "Hot Instances". Each can be turned off, and
-   each asks for 1, 2 or 3 columns. A row fills left to right and grows so
-   it still reaches the right edge: two 1-column neighbours become equal
-   halves, and a section on its own becomes full width. A section with
+2. **Sections**, on that same three-column grid, in the order and spans
+   saved in Settings. The five sections are "Quick launch", "Wearing now",
+   "Latest invites", "Popular now" and "Hot Instances". Each can be turned
+   off, and each takes 1, 2 or 3 columns. Any section can sit beside any
+   other. A row packs left to right and a short row leaves the remaining
+   columns empty: a 1-column section stays one column. A section with
    nothing to show is left out before the row is packed, so it does not
    leave a hole. Below 520 px of the content pane everything stacks.
+   Cards inside a section do not grow with the section. A track is 16 to
+   20 rem wide, a wider section shows more cards, and a picture is at most
+   `min(8.5rem, 16dvh)` tall so the page stays readable without making
+   cards larger.
 3. A quiet "Settings" button at the bottom right. It opens Settings →
    Dashboard.
 
@@ -1138,20 +1142,21 @@ a "REORDER SECTIONS" heading with one line of help, "Reset order" and "Done"
 at its right, then one `.glass.glass-layer` cell per section, as wide as
 that section will be, with its name, the width it asked for ("1 column",
 "2 columns" or "Full width") and a six-dot grip. A section that is switched
-off shows a neutral "Off" chip and can still be moved. Cells drag. Up and
-down move a section; left and right change how many columns it uses. The
-order is the same one Settings → Dashboard → Sections changes. The sections
-stay mounted but hidden, so leaving the mode loads nothing again; an open
-sheet closes when the mode starts.
+off shows a neutral "Off" chip and can still be moved. Drag a cell to move
+it, or its right edge to set the width. Up and down move a section; left
+and right change how many columns it uses. The preview and the dashboard
+both use `packDashboardRows`. The order is the same one Settings →
+Dashboard → Sections changes. The sections stay mounted but hidden, so
+leaving the mode loads nothing again; an open sheet closes when the mode
+starts.
 
 A section heading is VT323 18 px, uppercase, 2 px letter spacing,
 `--text-dim`, with 24 px above it and 12 px below. Any button for the
 section sits on the same line at the right.
 
 **Quick launch** is one cell with no visible heading (its heading is
-for screen readers): one `.platform-row` button per platform, on the same
-column lines as the rest of the dashboard, 14 px apart, 44 px tall. Two
-buttons in a full-width cell are equal halves. Each reads "Launch
+for screen readers): one `.platform-row` button per platform, 14 px apart,
+44 px tall, sharing the cell's width. Each reads "Launch
 VRChat" or "Launch ChilloutVR" (14 px / 600, centered) after a 16 px
 outlined play triangle; the platform's name is the word beside its tint, so
 there is no pill. A platform shows once VRX knows an account for it, and the
@@ -1165,12 +1170,11 @@ through Steam, so check that Steam and the game are installed."), which
 clears itself after 10 seconds or at the next try.
 
 **Wearing now** and **Latest invites** are the two glance sections. Each is
-its own cell. In the default layout they are neighbours that ask for one
-column each, so they share a row as equal halves, on the same lines as the
-launch buttons and a two-card Popular now row. A lone glance section fills
-the row, and its platform rows sit side by side on those same lines. Inside
-a half-width or one-column cell the platform rows stack. Under 520 px of
-content width every section stacks.
+its own cell. In the default layout they are neighbours that take one
+column each, so they share a row and the third column stays empty. A lone
+glance section stays one column. Platform rows stack, and sit side by side
+once the cell is at least 28 rem wide. Under 520 px of content width every
+section stacks.
 
 - Wearing now: one `.platform-row` per platform, 78 px tall: a 60 x 45 px
   avatar picture (radius 8 px), the avatar name (14 px / 600) and the
@@ -1190,8 +1194,8 @@ content width every section stacks.
   the other shows **bar cards**. With "Hide empty sections" on, if the first
   has nothing to show, the other takes the picture cards.
 - Count (Locked rule 7): a bar-card section shows two cards. A picture-card
-  section shows two, or one whole row when the window is wide enough for
-  three or more columns.
+  section shows one row of however many bounded columns fit in that
+  section (two until the pane's width is known). "See all" opens the rest.
 - Hot Instances picks one instance per platform first, so both platforms
   appear when both have one.
 - The Hot Instances heading line holds "See all 4" (when the Hot Instances

@@ -75,7 +75,8 @@ through `@shared`.
   while `allowJoinInstances` is off. Dashboard section switches and the page
   switches (`show*Page`) only hide things and change no other preference;
   `showActivityPage` also stops main keeping activity. `dashboardLayout` owns
-  where each Dashboard section sits (a span of 1, 2 or 3 columns). Every
+  where each Dashboard section sits (a span of 1, 2 or 3 columns, kept
+  exact when a row is short). Every
   layout change writes it together with `dashboardSections` and
   `dashboardSectionOrder`, which older builds still read. A missing or invalid `setupPending` is `false`, so
   only `freshInstallSettings` (a brand-new install) starts the welcome setup.

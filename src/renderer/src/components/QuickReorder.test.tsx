@@ -282,11 +282,7 @@ describe('Dashboard reorder list', () => {
     fireEvent.keyDown(launch, { key: 'ArrowLeft' })
     fireEvent.keyDown(launch, { key: 'ArrowLeft' })
     const cells = within(screen.getByRole('list')).getAllByRole('listitem')
-    expect(cells.slice(0, 3).map((cell) => cell.getAttribute('data-tracks'))).toEqual([
-      '2',
-      '2',
-      '2'
-    ])
+    expect(cells.slice(0, 3).map((cell) => cell.getAttribute('data-span'))).toEqual(['1', '1', '1'])
     expect(
       settings()
         .dashboardLayout.slice(0, 3)

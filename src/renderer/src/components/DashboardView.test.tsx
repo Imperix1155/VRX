@@ -49,13 +49,13 @@ vi.mock('./DashboardGlance', () => ({
   default: ({
     platforms,
     sections,
-    tracks
+    span
   }: {
     platforms: readonly string[]
     sections: readonly string[]
-    tracks?: number
+    span?: number
   }) => (
-    <div data-testid="dashboard-glance" data-sections={sections.join(',')} data-tracks={tracks}>
+    <div data-testid="dashboard-glance" data-sections={sections.join(',')} data-span={span}>
       {platforms.join(',')}
     </div>
   )
@@ -1723,7 +1723,7 @@ describe('Dashboard glance row', () => {
     render(<DashboardView />)
     const glances = screen.getAllByTestId('dashboard-glance')
     expect(glances.map((glance) => glance.dataset.sections)).toEqual(['wearing-now', 'invites'])
-    expect(glances.map((glance) => glance.dataset.tracks)).toEqual(['3', '3'])
+    expect(glances.map((glance) => glance.dataset.span)).toEqual(['1', '1'])
     const glance = glances[0]!
     expect(glance.textContent).toBe('vrchat')
     const hot = screen.getByRole('region', { name: msg('dashboard.sectionHotInstances') })
@@ -1798,7 +1798,7 @@ describe('Dashboard section positions (owner, 2026-10-27)', () => {
     render(<DashboardView />)
     const glances = screen.getAllByTestId('dashboard-glance')
     expect(glances.map((glance) => glance.dataset.sections)).toEqual(['invites', 'wearing-now'])
-    expect(glances.map((glance) => glance.dataset.tracks)).toEqual(['3', '3'])
+    expect(glances.map((glance) => glance.dataset.span)).toEqual(['1', '1'])
   })
 })
 

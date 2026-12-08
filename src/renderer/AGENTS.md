@@ -156,8 +156,8 @@ or launch authority.
 - Quick reorder: `reorderMode` (session-only, `useReorderMode`) lets the
   sidebar pages be dragged with `useDragReorder` or moved with the arrow
   keys, and the Dashboard's `DashboardReorderList` be dragged on its column
-  grid or moved with the arrow keys (left and right change a section's
-  span). A sidebar move writes `sidebarOrder` through `mergeShownOrder`; a
+  grid or moved with the arrow keys (left and right, or a drag on the
+  cell's right edge, change a section's span). A sidebar move writes `sidebarOrder` through `mergeShownOrder`; a
   Dashboard move writes `dashboardLayout`, `dashboardSections` and
   `dashboardSectionOrder` together. The right-click menu is absolute inside
   a positioned parent, never fixed, and is offered only while `quickReorder`

@@ -249,11 +249,11 @@ export default function HotInstanceCard({
     return (
       <div
         {...cardProps}
-        className={`glass glass-layer ${tintClass} glass-hover relative flex h-full w-full min-w-0 cursor-pointer flex-col ${focusRing}`}
+        className={`glass glass-layer ${tintClass} glass-hover relative flex w-full min-w-0 cursor-pointer flex-col ${focusRing}`}
       >
         {description}
         {/* Picture area — same frame, placeholder and badge as ExploreWorldCard. */}
-        <div className="glass-clip-top relative aspect-[16/7] overflow-hidden bg-[var(--surface-hover)]">
+        <div className="dashboard-picture glass-clip-top relative aspect-[16/7] overflow-hidden bg-[var(--surface-hover)]">
           {image !== null ? (
             <img
               src={image}
@@ -309,7 +309,7 @@ export default function HotInstanceCard({
           gridTemplateColumns: 'minmax(0,1fr) minmax(78px, max-content)',
           // The middle row is the Join message's line: 0px while empty, so the
           // bottom row's 16px top margin keeps the old 16px row gap.
-          gridTemplateRows: 'auto auto 1fr',
+          gridTemplateRows: 'auto auto auto',
           columnGap: '12px',
           minHeight: '96px'
         }}

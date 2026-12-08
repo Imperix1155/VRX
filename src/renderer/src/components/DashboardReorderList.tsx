@@ -1,15 +1,17 @@
 /**
  * The Dashboard while reorder mode is on (owner, 2026-11-15; column layout
  * 2026-12). The list is the dashboard grid: each section is a cell as wide as
- * it will be on the dashboard, so the preview is the layout itself. Up and
- * down move a section; left and right change how many columns it uses. A
- * section that is switched off can still be moved.
+ * it will be on the dashboard, so the preview is the layout itself. Drag a
+ * section to move it, or its right edge to set the width. Up and down move
+ * it; left and right change how many columns it uses. A section that is
+ * switched off can still be moved.
  */
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   cellGridColumn,
   dashboardLayoutPatch,
+  isDashboardSpan,
   packDashboardRows,
   resolveDashboardLayout,
   type DashboardCell,
@@ -57,9 +59,20 @@ export default function DashboardReorderList(): React.JSX.Element {
   } | null>(null)
   const focusSection = useRef<DashboardSection | null>(null)
   const buttons = useRef(new Map<DashboardSection, HTMLButtonElement>())
+  const gridRef = useRef<HTMLOListElement>(null)
 
   const shown = preview ?? layout
   const cells = packDashboardRows(shown, () => true, narrow ? 1 : 3).flatMap((row) => row.cells)
+
+  const spanAt = (clientX: number, left: number): DashboardSpan => {
+    const grid = gridRef.current
+    const width = grid?.getBoundingClientRect().width ?? 0
+    const gap = 14
+    const column = width > 0 ? (width - gap * 2) / 3 : 1
+    const taken = clientX - left
+    const raw = Math.min(3, Math.max(1, Math.round((taken + gap) / (column + gap))))
+    return isDashboardSpan(raw) ? raw : 1
+  }
 
   useLayoutEffect(() => {
     const section = focusSection.current
@@ -110,6 +123,7 @@ export default function DashboardReorderList(): React.JSX.Element {
     setDraggingSection(null)
     if (commitPreview && next !== null && started !== null) {
       const moved = next.find((cell, index) => cell.section !== started[index]?.section)
+      const resized = next.find((cell, index) => cell.span !== started[index]?.span)
       if (moved !== undefined) {
         const index = next.findIndex((cell) => cell.section === moved.section)
         commit(next)
@@ -118,6 +132,14 @@ export default function DashboardReorderList(): React.JSX.Element {
             name: t(SECTION_SETTINGS[moved.section].labelKey),
             position: index + 1,
             count: next.length
+          })
+        )
+      } else if (resized !== undefined) {
+        commit(next)
+        setAnnouncement(
+          t('reorder.widthChanged', {
+            name: t(SECTION_SETTINGS[resized.section].labelKey),
+            width: t(WIDTH_KEYS[resized.span])
           })
         )
       }
@@ -140,7 +162,7 @@ export default function DashboardReorderList(): React.JSX.Element {
         </div>
         <ReorderActions />
       </div>
-      <ol className="dashboard-grid list-none" data-narrow={narrow ? '' : undefined}>
+      <ol ref={gridRef} className="dashboard-grid list-none" data-narrow={narrow ? '' : undefined}>
         {cells.map((cell) => {
           const { labelKey, setting } = SECTION_SETTINGS[cell.section]
           const name = t(labelKey)
@@ -150,9 +172,8 @@ export default function DashboardReorderList(): React.JSX.Element {
               key={cell.section}
               data-reorder-section={cell.section}
               data-span={cell.span}
-              data-tracks={cell.tracks}
               className="min-w-0"
-              style={{ gridColumn: cellGridColumn(cell.tracks, narrow) }}
+              style={{ gridColumn: cellGridColumn(cell.span, narrow) }}
             >
               <button
                 type="button"
@@ -166,6 +187,7 @@ export default function DashboardReorderList(): React.JSX.Element {
                 data-dragging={dragging ? 'true' : undefined}
                 onPointerDown={(event) => {
                   if (event.button !== 0 || press.current !== null) return
+                  if ((event.target as HTMLElement).closest('[data-resize-handle]')) return
                   origin.current = shown.map((item) => ({ ...item }))
                   press.current = {
                     section: cell.section,
@@ -231,8 +253,55 @@ export default function DashboardReorderList(): React.JSX.Element {
                     endDrag(false)
                   }
                 }}
-                className="glass glass-layer reorder-item relative flex h-full w-full items-center gap-[var(--space-3)] px-[var(--space-4)] py-[var(--space-3)] text-left text-sm font-medium text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)]"
+                className="glass glass-layer reorder-item relative flex w-full items-center gap-[var(--space-3)] px-[var(--space-4)] py-[var(--space-3)] pr-[var(--space-6)] text-left text-sm font-medium text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)]"
               >
+                <span
+                  data-resize-handle=""
+                  aria-hidden="true"
+                  className="absolute inset-y-0 right-0 w-3 cursor-ew-resize"
+                  onPointerDown={(event) => {
+                    if (event.button !== 0 || press.current !== null) return
+                    event.stopPropagation()
+                    event.preventDefault()
+                    origin.current = shown.map((item) => ({ ...item }))
+                    press.current = {
+                      section: cell.section,
+                      pointerId: event.pointerId,
+                      x: event.clientX,
+                      y: event.clientY,
+                      active: true
+                    }
+                    event.currentTarget.setPointerCapture(event.pointerId)
+                  }}
+                  onPointerMove={(event) => {
+                    const current = press.current
+                    if (current === null || current.pointerId !== event.pointerId) return
+                    if (current.section !== cell.section) return
+                    const li = event.currentTarget.closest('li')
+                    const base = origin.current
+                    if (li === null || base === null) return
+                    const span = spanAt(event.clientX, li.getBoundingClientRect().left)
+                    const next = base.map((item) =>
+                      item.section === current.section ? { ...item, span } : item
+                    )
+                    const held = previewRef.current
+                    const same =
+                      held !== null &&
+                      held.length === next.length &&
+                      held.every(
+                        (item, index) =>
+                          item.section === next[index]?.section && item.span === next[index]?.span
+                      )
+                    previewRef.current = next
+                    if (!same) setPreview(next)
+                  }}
+                  onPointerUp={(event) => {
+                    if (press.current?.pointerId !== event.pointerId) return
+                    event.currentTarget.releasePointerCapture(event.pointerId)
+                    endDrag(true)
+                  }}
+                  onPointerCancel={() => endDrag(false)}
+                />
                 <span className="min-w-0 truncate">{name}</span>
                 <span className="shrink-0 text-xs font-normal text-[var(--text-dim)]">
                   {t(WIDTH_KEYS[cell.span])}

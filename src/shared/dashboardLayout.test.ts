@@ -1,20 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { DASHBOARD_SECTIONS, type DashboardSection } from './types'
 import {
-  DASHBOARD_TRACKS,
   dashboardLayoutsEqual,
+  dashboardSectionWidth,
   defaultDashboardLayout,
-  itemGridStyle,
   layoutFromSections,
   normalizeDashboardLayout,
   packDashboardRows,
-  packTracks,
   resolveDashboardLayout,
   type DashboardCell
 } from './dashboardLayout'
 
-function tracksOf(rows: ReturnType<typeof packDashboardRows>): number[][] {
-  return rows.map((row) => row.cells.map((cell) => cell.tracks))
+function spansOf(rows: ReturnType<typeof packDashboardRows>): number[][] {
+  return rows.map((row) => row.cells.map((cell) => cell.span))
 }
 
 function sectionsOf(rows: ReturnType<typeof packDashboardRows>): DashboardSection[][] {
@@ -30,25 +28,15 @@ describe('dashboard layout', () => {
       ['popular'],
       ['hot']
     ])
-    expect(tracksOf(rows)).toEqual([
-      [DASHBOARD_TRACKS],
-      [3, 3],
-      [DASHBOARD_TRACKS],
-      [DASHBOARD_TRACKS]
-    ])
-    for (const row of tracksOf(rows)) {
-      expect(row.reduce((sum, tracks) => sum + tracks, 0)).toBe(DASHBOARD_TRACKS)
-    }
+    expect(spansOf(rows)).toEqual([[3], [1, 1], [3], [3]])
+    // A short row stays short. The two glance sections do not grow into halves.
+    expect(spansOf(rows)[1]?.reduce((sum, span) => sum + span, 0)).toBe(2)
   })
 
-  it('gives a lone glance section the whole row when its neighbour is hidden', () => {
+  it('leaves a lone 1-column section at one column when its neighbour is hidden', () => {
     const rows = packDashboardRows(defaultDashboardLayout(), (section) => section !== 'invites')
     expect(sectionsOf(rows)).toEqual([['quick-launch'], ['wearing-now'], ['popular'], ['hot']])
-    expect(
-      tracksOf(rows).every(
-        (row) => row.reduce((sum, tracks) => sum + tracks, 0) === DASHBOARD_TRACKS
-      )
-    ).toBe(true)
+    expect(spansOf(rows)).toEqual([[3], [1], [3], [3]])
   })
 
   it('puts three 1-column sections on one row and stacks full-width ones', () => {
@@ -65,25 +53,25 @@ describe('dashboard layout', () => {
       ['popular'],
       ['hot']
     ])
-    expect(tracksOf(rows)[0]).toEqual([2, 2, 2])
+    expect(spansOf(rows)[0]).toEqual([1, 1, 1])
   })
 
-  it('lines launch buttons, a glance pair and two cards up on the same edges', () => {
-    const pair = packDashboardRows([
-      { section: 'wearing-now', span: 1 },
-      { section: 'invites', span: 1 }
-    ])
-    // Two items in a full-width cell (the launch buttons, or two Popular now
-    // cards) take the same tracks as the two glance sections beside each other.
-    expect(packTracks(2, DASHBOARD_TRACKS)).toEqual([pair[0]?.cells.map((cell) => cell.tracks)])
-    expect(itemGridStyle(2, 0, DASHBOARD_TRACKS).gridColumn).toBe('1 / span 3')
-    expect(itemGridStyle(2, 1, DASHBOARD_TRACKS).gridColumn).toBe('4 / span 3')
+  it('keeps a saved dev.7 span exact, including a short row', () => {
+    const saved: DashboardCell[] = [
+      { section: 'hot', span: 1 },
+      { section: 'popular', span: 1 },
+      { section: 'quick-launch', span: 2 },
+      { section: 'invites', span: 3 },
+      { section: 'wearing-now', span: 1 }
+    ]
+    expect(spansOf(packDashboardRows(saved))).toEqual([[1, 1], [2], [3], [1]])
   })
 
-  it('stacks items inside a half-width cell and thirds inside a 1-column cell', () => {
-    expect(packTracks(2, 3)).toEqual([[3], [3]])
-    expect(packTracks(2, 2)).toEqual([[2], [2]])
-    expect(packTracks(3, DASHBOARD_TRACKS)).toEqual([[2, 2, 2]])
+  it('measures a section as an exact share of the pane', () => {
+    expect(dashboardSectionWidth(0, 3, false)).toBe(0)
+    expect(dashboardSectionWidth(900, 3, true)).toBe(900)
+    expect(dashboardSectionWidth(1600, 1, false)).toBeCloseTo((1600 - 28) / 3)
+    expect(dashboardSectionWidth(1600, 3, false)).toBe(1600)
   })
 
   it('rebuilds spans from a section list when the saved layout is a different order', () => {

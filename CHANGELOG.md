@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Dashboard cards keep a bounded size. A wider window shows more cards in
+  a row instead of stretching the ones already there, and a short section
+  row stays at the width it asked for.
+
+### Added
+
+- Any dashboard section can sit beside any other at one column, two
+  columns or full width. Drag a section to move it, or its right edge to
+  change the width. Arrow keys do both.
+
 ## [1.6.0-dev.7] - 2026-12-03
 
 ### Fixed
