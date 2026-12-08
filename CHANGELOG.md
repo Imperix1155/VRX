@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.0-dev.8] - 2026-12-08
+
 ### Fixed
 
 - Dashboard cards grow to share a row and stop near the previous ultrawide
