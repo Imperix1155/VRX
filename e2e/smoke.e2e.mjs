@@ -312,12 +312,12 @@ describe('VRX smoke test', () => {
     await expect
       .poll(sectionIds)
       .toEqual(['stats', 'quick-launch', 'wearing-now', 'invites', 'popular', 'hot'])
-    // Left narrows Wearing now from full width to two thirds. Alone, it still
-    // fills the row, so the painted span stays 6 and the asked width is 4.
+    // Left narrows Wearing now from full width to two thirds. Edit mode draws
+    // the asked width, so the painted span and the label agree.
     await sections.nth(2).focus()
     await page.keyboard.press('ArrowLeft')
     await expect.poll(sectionAsked).toEqual(['6', '6', '4', '6', '6', '6'])
-    await expect.poll(sectionSpans).toEqual(['6', '6', '6', '6', '6', '6'])
+    await expect.poll(sectionSpans).toEqual(['6', '6', '4', '6', '6', '6'])
 
     // The whole page answers a right-click, the empty space under this short
     // list included: there it offers the way out. Esc folds the menu only.

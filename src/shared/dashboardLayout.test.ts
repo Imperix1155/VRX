@@ -10,6 +10,7 @@ import {
   migrateV35Layout,
   normalizeDashboardLayout,
   packDashboardRows,
+  packEditRows,
   resolveDashboardLayout,
   spanFromGridX,
   type DashboardCell
@@ -84,6 +85,19 @@ describe('dashboard layout', () => {
   it('gives leftover columns to the section that expands, not the one that keeps its width', () => {
     const rows = packDashboardRows([cell('invites', 2, 'keep'), cell('hot', 2)])
     expect(placedOf(rows)).toEqual([[2, 4]])
+  })
+
+  it('draws a lone half block at half width and marks the rest as fill', () => {
+    const rows = packEditRows([cell('popular', 3)])
+    expect(rows[0]?.cells[0]).toMatchObject({ requested: 3, hatch: 3, span: 3 })
+  })
+
+  it('splits leftover fill across a shared row without changing the asked widths', () => {
+    const rows = packEditRows([cell('hot', 2), cell('popular', 2)])
+    expect(rows[0]?.cells.map((item) => [item.requested, item.hatch])).toEqual([
+      [2, 1],
+      [2, 1]
+    ])
   })
 
   it('stacks every block when the pane is narrow', () => {

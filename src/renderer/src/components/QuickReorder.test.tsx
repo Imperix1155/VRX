@@ -377,6 +377,86 @@ describe('Dashboard reorder list', () => {
     expect(settings().dashboardLayout.map((cell) => cell.section)).toEqual(before)
   })
 
+  it('grows the right-hand block when its edge is dragged past the row', () => {
+    withSettings({
+      dashboardLayout: settings().dashboardLayout.map((cell) =>
+        cell.section === 'hot'
+          ? { ...cell, span: 4 }
+          : cell.section === 'popular'
+            ? { ...cell, span: 2 }
+            : cell
+      )
+    })
+    render(<DashboardReorderList />)
+    const popular = screen.getByRole('button', { name: t('settings.dashboard.popular.label') })
+    const handle = popular.querySelector('[data-resize-handle]')
+    expect(handle).toBeInstanceOf(HTMLElement)
+    const list = screen.getByRole('list')
+    const gridWidth = 900
+    const column = (gridWidth - 14 * 5) / 6
+    const blockLeft = 4 * (column + 14)
+    const grid = {
+      width: gridWidth,
+      height: 200,
+      top: 0,
+      left: 0,
+      right: gridWidth,
+      bottom: 200,
+      x: 0,
+      y: 0,
+      toJSON: () => ({})
+    } as DOMRect
+    vi.spyOn(list, 'getBoundingClientRect').mockReturnValue(grid)
+    const item = popular.closest('li')
+    expect(item).toBeInstanceOf(HTMLElement)
+    vi.spyOn(item as HTMLElement, 'getBoundingClientRect').mockReturnValue({
+      ...grid,
+      left: blockLeft,
+      x: blockLeft,
+      width: gridWidth - blockLeft
+    })
+    const grown = blockLeft + 4 * column + 3 * 14
+    fireEvent.pointerDown(handle as HTMLElement, {
+      button: 0,
+      pointerId: 1,
+      clientX: gridWidth - 4,
+      clientY: 20
+    })
+    fireEvent.pointerMove(handle as HTMLElement, { pointerId: 1, clientX: grown, clientY: 20 })
+    fireEvent.pointerUp(handle as HTMLElement, { pointerId: 1, clientX: grown, clientY: 20 })
+    expect(settings().dashboardLayout.find((cell) => cell.section === 'popular')?.span).toBe(4)
+  })
+
+  it('draws a lone half block at half width and says Half', () => {
+    withSettings({
+      dashboardLayout: settings().dashboardLayout.map((cell) =>
+        cell.section === 'popular' ? { ...cell, span: 3, alone: 'fill' as const } : cell
+      )
+    })
+    render(<DashboardReorderList />)
+    const popular = screen.getByRole('button', { name: t('settings.dashboard.popular.label') })
+    const item = popular.closest('li')
+    expect(item).toBeInstanceOf(HTMLElement)
+    expect(item?.getAttribute('data-span')).toBe('3')
+    expect(item?.style.gridColumn).toContain('span 3')
+    expect(popular.textContent).toContain(t('reorder.width.3'))
+    expect(document.querySelector('[data-auto-fill="popular"]')).not.toBeNull()
+  })
+
+  it('changes width from the keyboard after the block is pressed', () => {
+    withSettings({
+      dashboardLayout: settings().dashboardLayout.map((cell) =>
+        cell.section === 'popular' ? { ...cell, span: 2 } : cell
+      )
+    })
+    render(<DashboardReorderList />)
+    const popular = screen.getByRole('button', { name: t('settings.dashboard.popular.label') })
+    fireEvent.pointerDown(popular, { button: 0, pointerId: 4, clientX: 24, clientY: 24 })
+    expect(document.activeElement).toBe(popular)
+    fireEvent.keyDown(popular, { key: 'ArrowRight' })
+    expect(settings().dashboardLayout.find((cell) => cell.section === 'popular')?.span).toBe(3)
+  })
+
   it('puts three sections on one row when each asks for one column', () => {
     render(<DashboardReorderList />)
     const labels = [

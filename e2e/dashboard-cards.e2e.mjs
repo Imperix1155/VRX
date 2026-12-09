@@ -265,35 +265,37 @@ describe('dashboard card size', () => {
     await page.mouse.down()
     await page.mouse.up()
     expect(await wornTile.getAttribute('data-asked')).toBe('3')
-    const hotTile = page.locator('[data-reorder-section="hot"]')
-    const tile = await hotTile.boundingBox()
-    await page.mouse.move((tile?.x ?? 0) + 30, (tile?.y ?? 0) + (tile?.height ?? 0) / 2)
-    await page.mouse.down()
-    const pointerX = (tile?.x ?? 0) + 30
-    const pointerY = (tile?.y ?? 0) + (tile?.height ?? 0) + 140
-    await page.mouse.move(pointerX, pointerY, { steps: 10 })
-    const ghost = await page.locator('[data-reorder-ghost]').boundingBox()
-    expect(Math.abs((ghost?.x ?? 0) - pointerX)).toBeLessThan(2)
-    expect(Math.abs((ghost?.y ?? 0) - pointerY)).toBeLessThan(2)
-    await page.screenshot({ path: `${ARTIFACTS}/reorder-drag.png` })
-    await page.keyboard.press('Escape')
-    await page.mouse.up()
-    const edge = await page.locator('[data-reorder-section="wearing-now"]').boundingBox()
-    await page.mouse.move(
-      (edge?.x ?? 0) + (edge?.width ?? 0) - 6,
-      (edge?.y ?? 0) + (edge?.height ?? 0) / 2
-    )
-    await page.mouse.down()
-    await page.mouse.move(
-      (edge?.x ?? 0) + (edge?.width ?? 0) * 0.45,
-      (edge?.y ?? 0) + (edge?.height ?? 0) / 2,
-      {
-        steps: 10
-      }
-    )
-    await page.screenshot({ path: `${ARTIFACTS}/reorder-resize.png` })
-    await page.keyboard.press('Escape')
-    await page.mouse.up()
+    for (const viewport of [
+      { width: 1920, height: 1080, name: '1920' },
+      { width: 3440, height: 1440, name: '3440' }
+    ]) {
+      await page.setViewportSize(viewport)
+      const hotTile = page.locator('[data-reorder-section="hot"]')
+      const tile = await hotTile.boundingBox()
+      const grabX = 40
+      const grabY = (tile?.height ?? 0) / 2
+      const pointerX = (tile?.x ?? 0) + grabX
+      const pointerY = (tile?.y ?? 0) + grabY + 180
+      await page.mouse.move((tile?.x ?? 0) + grabX, (tile?.y ?? 0) + grabY)
+      await page.mouse.down()
+      await page.mouse.move(pointerX, pointerY, { steps: 12 })
+      const ghost = await page.locator('[data-reorder-ghost]').boundingBox()
+      expect(Math.abs((ghost?.x ?? 0) + grabX - pointerX)).toBeLessThan(4)
+      expect(Math.abs((ghost?.y ?? 0) + grabY - pointerY)).toBeLessThan(4)
+      await page.screenshot({ path: `${ARTIFACTS}/reorder-drag-${viewport.name}.png` })
+      await page.keyboard.press('Escape')
+      await page.mouse.up()
+      const edge = await page.locator('[data-reorder-section="popular"]').boundingBox()
+      const startX = (edge?.x ?? 0) + (edge?.width ?? 0) - 8
+      const startY = (edge?.y ?? 0) + (edge?.height ?? 0) / 2
+      await page.mouse.move(startX, startY)
+      await page.mouse.down()
+      await page.mouse.move((edge?.x ?? 0) + (edge?.width ?? 0) * 0.55, startY, { steps: 12 })
+      expect(await page.locator('[data-snap-preview]').count()).toBeGreaterThan(0)
+      await page.screenshot({ path: `${ARTIFACTS}/reorder-resize-${viewport.name}.png` })
+      await page.keyboard.press('Escape')
+      await page.mouse.up()
+    }
     await page.getByRole('main').getByRole('button', { name: 'Done' }).click()
     await page.locator('[data-dashboard-reorder]').waitFor({ state: 'detached' })
 

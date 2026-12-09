@@ -245,6 +245,62 @@ function placeRow(row: readonly DashboardCell[], columns: number): PackedCell[] 
   }))
 }
 
+/** One block as Reorder draws it: the width it asked for, plus the columns Expand to fill would add beside it. */
+export interface EditBlock {
+  section: DashboardBlock
+  span: DashboardSpan
+  alone: DashboardAlone
+  /** Columns the block itself is drawn at. */
+  requested: number
+  /** Columns beside it that Expand to fill would take on the dashboard. */
+  hatch: number
+}
+
+/**
+ * The edit-mode grid. Blocks keep the width they asked for, so a label and
+ * the shape agree and a right-hand edge can still be dragged outward. The
+ * hatch is the space Expand to fill would take; the dashboard applies that
+ * hatch when Reorder closes.
+ */
+export function packEditRows(
+  layout: readonly DashboardCell[],
+  columns: number = DASHBOARD_COLUMNS
+): { cells: EditBlock[] }[] {
+  const aloneOf = new Map(layout.map((cell) => [cell.section, cell.alone]))
+  const rows = packDashboardRows(
+    layout.map((cell) => ({ ...cell, alone: 'keep' })),
+    () => true,
+    columns
+  )
+  return rows.map((row) => {
+    const requested = row.cells.map((cell) => cell.placed)
+    const hatch = requested.map(() => 0)
+    if (columns > 1) {
+      let leftover = columns - requested.reduce((sum, span) => sum + span, 0)
+      const growers = row.cells
+        .map((cell, index) => (aloneOf.get(cell.section) === 'fill' ? index : -1))
+        .filter((index) => index >= 0)
+      let turn = 0
+      while (leftover > 0 && growers.length > 0) {
+        const index = growers[turn % growers.length]
+        if (index === undefined) break
+        hatch[index] = (hatch[index] ?? 0) + 1
+        leftover -= 1
+        turn += 1
+      }
+    }
+    return {
+      cells: row.cells.map((cell, index) => ({
+        section: cell.section,
+        span: cell.span,
+        alone: aloneOf.get(cell.section) ?? 'fill',
+        requested: requested[index] ?? cell.span,
+        hatch: hatch[index] ?? 0
+      }))
+    }
+  })
+}
+
 /**
  * Place the visible cells. `columns` is 6 across the dashboard and 1 when
  * the pane is too narrow for a row (everything stacks). A cell that expands

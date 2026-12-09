@@ -1140,22 +1140,21 @@ and "Reorder". Empty space on the page still opens the one-item "Reorder"
 menu, the same one the sidebar uses (§8), including the empty space under a
 short Dashboard. "Quick reorder" off leaves the right-click alone.
 
-**Quick reorder.** While reorder mode is on, the sections give way to the
-same grid
-([`DashboardReorderList.tsx`](../src/renderer/src/components/DashboardReorderList.tsx)):
-a "REORDER SECTIONS" heading with one line of help, "Reset order" and "Done"
-at its right, then one `.glass.glass-layer` cell per block, as wide as that
-block will be, with its name, the width it asked for ("One third", "Half",
-"Two thirds" or "Full width") and a six-dot grip. A section that is switched
-off shows a neutral "Off" chip and can still be moved. Dragging a cell lifts
-it: a ghost follows the pointer and the other cells move into the gap.
-Dragging the right edge (a wide hit area, resize cursor) follows the pointer
-and snaps to the nearest width, with the snapped cell outlined. Up and down
-move a block; left and right change its width. The preview and the dashboard
-both use `packDashboardRows`. The order of the five sections is the same one
-Settings → Dashboard → Sections changes. The sections stay mounted but
-hidden, so leaving the mode loads nothing again; an open sheet closes when
-the mode starts.
+**Quick reorder.** While reorder mode is on, the sections give way to an
+edit grid of the same columns
+([`DashboardReorderList.tsx`](../src/renderer/src/components/DashboardReorderList.tsx),
+`packEditRows`): a "REORDER SECTIONS" heading, "Reset order" and "Done",
+then one block per section drawn at the width it asked for, with a skeleton
+of that section, its name and a width chip. A hatched area beside a block is
+the space Expand to fill adds on the dashboard. A section that is switched
+off shows a neutral "Off" chip. Pressing a block focuses it. Dragging keeps
+the grabbed point under the pointer, and a bar shows whether the block will
+join a row or start a new one. Dragging the right edge follows the pointer,
+with a translucent box of the snapped width (a third, a half, two thirds or
+full) and the chip updating as it snaps. Up and down move a block; left and
+right change its width. Escape cancels a drag. Done returns to the dashboard,
+which fills short rows. The sections stay mounted but hidden, so leaving the
+mode loads nothing again; an open sheet closes when the mode starts.
 
 A section heading is VT323 18 px, uppercase, 2 px letter spacing,
 `--text-dim`, with 24 px above it and 12 px below. Any button for the
