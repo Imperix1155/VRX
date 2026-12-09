@@ -118,6 +118,7 @@ import { DO_NOT_DISTURB_CHOICES } from './doNotDisturb'
 import {
   defaultDashboardLayout,
   layoutFromUnknownSections,
+  migrateV35Layout,
   normalizeDashboardLayout,
   dashboardSectionsFromLayout
 } from './dashboardLayout'
@@ -126,7 +127,7 @@ import {
  *  an older build during a downgrade round-trip. Versioning the addition makes
  *  that older build refuse persistence via shouldPersistSettings, preserving the
  *  user's newer choice even though the migration itself is identity-only. */
-export const SETTINGS_VERSION = 35 as const
+export const SETTINGS_VERSION = 36 as const
 
 const SettingsSchema = z.object({
   /** Global platform selection and the approved discovery world total. */
@@ -152,9 +153,10 @@ const SettingsSchema = z.object({
     .transform(normalizeDashboardSections)
     .catch([...DASHBOARD_SECTIONS]),
   /**
-   * Where each Dashboard section sits. `dashboardSections` is the same order
-   * without spans, kept so an older build still shows that order. A file
-   * without this field is built from that list (see `parseSettings`).
+   * Where each Dashboard block sits. `dashboardSections` is the same order
+   * without the number row or the widths, kept so an older build still shows
+   * that order. A file without this field is built from that list (see
+   * `parseSettings`). A span is a count of sixths (2, 3, 4 or 6).
    */
   dashboardLayout: z
     .array(z.unknown())
@@ -433,7 +435,12 @@ const SETTINGS_MIGRATIONS: Readonly<Record<number, SettingsMigration>> = {
       return { ...prev }
     }
     return { ...prev, dashboardLayout: layoutFromUnknownSections(prev.dashboardSections) }
-  }
+  },
+  // v35 → v36: spans are sixths of the row, and each cell says whether a
+  // short row expands. A saved 1, 2 or 3 of the old three columns becomes a
+  // third, two thirds or full. The order is unchanged. The version boundary
+  // stops an older build from rewriting those sixths as the old spans.
+  35: (prev) => ({ ...prev, dashboardLayout: migrateV35Layout(prev.dashboardLayout) })
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

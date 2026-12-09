@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
-  DASHBOARD_CARD_MAX_PX,
+  DASHBOARD_CARD_GAP_PX,
   DASHBOARD_CARD_MIN_PX,
   dashboardCardColumns,
   dashboardCardTrack,
@@ -32,33 +32,31 @@ describe('pictureColumns', () => {
 })
 
 describe('dashboard card tracks', () => {
-  it('stays the same width for one card as for a full row, and never passes the max', () => {
+  it('fills the section with one card or with a row, and adds columns as the section grows', () => {
     for (const width of [700, 1024, 1600, 1920, 3200]) {
-      const track = dashboardCardTrack(width)
-      expect(track).toBeGreaterThan(0)
-      expect(track).toBeLessThanOrEqual(DASHBOARD_CARD_MAX_PX)
-      expect(track).toBe(dashboardCardTrack(width))
       const columns = dashboardCardColumns(width)
       expect(columns).toBeGreaterThanOrEqual(1)
-      if (width >= DASHBOARD_CARD_MIN_PX)
-        expect(track).toBeGreaterThanOrEqual(Math.min(width, DASHBOARD_CARD_MIN_PX))
+      const one = dashboardCardTrack(width, 1)
+      expect(one).toBeCloseTo(width)
+      const row = dashboardCardTrack(width, columns)
+      const sum = row * columns + DASHBOARD_CARD_GAP_PX * (columns - 1)
+      expect(sum).toBeCloseTo(width)
+      expect(row).toBeGreaterThanOrEqual(Math.min(width, DASHBOARD_CARD_MIN_PX) - 1)
     }
     expect(dashboardCardColumns(3200)).toBeGreaterThan(dashboardCardColumns(700))
-    expect(dashboardCardTrack(3119, 1)).toBe(DASHBOARD_CARD_MAX_PX)
-    expect(dashboardCardTrack(3119, 2)).toBe(DASHBOARD_CARD_MAX_PX)
-    expect(dashboardCardTrack(3119, 3)).toBeLessThanOrEqual(DASHBOARD_CARD_MAX_PX)
-    expect(dashboardCardTrack(3119, 3)).toBeGreaterThanOrEqual(DASHBOARD_CARD_MIN_PX)
-    expect(dashboardCardTrack(3119, 1)).toBeGreaterThanOrEqual(dashboardCardTrack(3119, 3))
+    expect(dashboardCardTrack(3119, 1)).toBeGreaterThan(dashboardCardTrack(3119, 3))
     expect(dashboardCardTrack(200)).toBe(200)
   })
 
   it('matches the dashboard card grid in main.css', () => {
     const css = readFileSync(join(__dirname, '../assets/main.css'), 'utf8')
-    expect(css).toContain(`minmax(0, ${DASHBOARD_CARD_MAX_PX / 16}rem)`)
+    expect(css).toContain('repeat(var(--dashboard-card-columns, 1), minmax(0, 1fr))')
     expect(css).toContain('--dashboard-card-columns')
+    expect(css).toContain('height: min(16.75rem, 18dvh, calc(100cqw * 7 / 16))')
     expect(css).toContain('max-height: min(16.75rem, 18dvh)')
     expect(css).toContain('max-height: min(36rem, 70dvh)')
     expect(css).not.toContain('align-items: stretch')
+    expect(css).not.toContain('minmax(0, 38rem)')
   })
 })
 

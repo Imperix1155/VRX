@@ -116,11 +116,22 @@
     "keysHint": "ドラッグするか、上下の矢印キーで移動できます。",
     "dashboardHeading": "セクションの並べ替え",
     "dashboardHint": "ドラッグで移動。右端をドラッグすると幅。上下で順番、左右で幅を変えます。",
+    "widthLabel": "幅",
     "width": {
-      "1": "1列",
-      "2": "2列",
-      "3": "全幅"
+      "2": "3分の1",
+      "3": "半分",
+      "4": "3分の2",
+      "6": "全幅"
     },
+    "alone": {
+      "label": "行に空きがあるとき",
+      "fill": "広げて埋める",
+      "keep": "この幅のまま"
+    },
+    "moveUp": "上へ移動",
+    "moveDown": "下へ移動",
+    "stats": "数字",
+    "sectionMenu": "{{name}}の配置",
     "widthChanged": "{{name}}、{{width}}",
     "sectionOff": "オフ",
     "moved": "{{name}}は{{count}}個中{{position}}番目になりました",

@@ -116,12 +116,23 @@
     "sidebarHint": "Drag to move. Settings stays last.",
     "keysHint": "Drag it, or press the up and down arrow keys to move it.",
     "dashboardHeading": "Reorder sections",
-    "dashboardHint": "Drag a section to move it, or its right edge to set the width. Up and down move it. Left and right change its width.",
+    "dashboardHint": "Drag a section to move it. Drag its right edge to set the width. Up and down move it. Left and right change its width.",
+    "widthLabel": "Width",
     "width": {
-      "1": "1 column",
-      "2": "2 columns",
-      "3": "Full width"
+      "2": "One third",
+      "3": "Half",
+      "4": "Two thirds",
+      "6": "Full width"
     },
+    "alone": {
+      "label": "When this row has room",
+      "fill": "Expand to fill",
+      "keep": "Keep my width"
+    },
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "stats": "Numbers",
+    "sectionMenu": "{{name}} layout",
     "widthChanged": "{{name}}, {{width}}",
     "sectionOff": "Off",
     "moved": "{{name}}: {{position}} of {{count}}",

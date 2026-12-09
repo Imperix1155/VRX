@@ -1724,7 +1724,7 @@ describe('Dashboard glance row', () => {
     render(<DashboardView />)
     const glances = screen.getAllByTestId('dashboard-glance')
     expect(glances.map((glance) => glance.dataset.sections)).toEqual(['wearing-now', 'invites'])
-    expect(glances.map((glance) => glance.dataset.span)).toEqual(['3', '3'])
+    expect(glances.map((glance) => glance.dataset.span)).toEqual(['6', '6'])
     const glance = glances[0]!
     expect(glance.textContent).toBe('vrchat')
     const hot = screen.getByRole('region', { name: msg('dashboard.sectionHotInstances') })
@@ -1799,7 +1799,7 @@ describe('Dashboard section positions (owner, 2026-10-27)', () => {
     render(<DashboardView />)
     const glances = screen.getAllByTestId('dashboard-glance')
     expect(glances.map((glance) => glance.dataset.sections)).toEqual(['invites', 'wearing-now'])
-    expect(glances.map((glance) => glance.dataset.span)).toEqual(['3', '3'])
+    expect(glances.map((glance) => glance.dataset.span)).toEqual(['6', '6'])
   })
 })
 
@@ -2020,12 +2020,34 @@ describe('Dashboard quick reorder (owner, 2026-11-15)', () => {
     expect(container.querySelector<HTMLElement>('[data-dashboard-sections]')).toBe(sections)
     expect(sections?.hidden).toBe(true)
     expect(container.querySelector('[data-dashboard-reorder]')).not.toBeNull()
-    // The numbers stay.
-    expect(screen.getByText(msg('dashboard.statOnlineLabel'))).toBeTruthy()
+    // The number row is a block in the reorder grid.
+    expect(screen.getByRole('button', { name: msg('reorder.stats') })).toBeTruthy()
 
     act(() => useUiStore.getState().setReorderMode(false))
     expect(sections?.hidden).toBe(false)
     expect(container.querySelector('[data-dashboard-reorder]')).toBeNull()
+  })
+
+  it('sets a block to half width from its own menu and leaves the other settings', () => {
+    renderReady()
+    fireEvent.contextMenu(screen.getByText(msg('dashboard.statOnlineLabel')), {
+      clientX: 40,
+      clientY: 40
+    })
+    fireEvent.click(screen.getByRole('menuitemradio', { name: msg('reorder.width.3') }))
+    const stats = useSettingsStore
+      .getState()
+      .settings.dashboardLayout.find((cell) => cell.section === 'stats')
+    expect(stats?.span).toBe(3)
+    expect(stats?.alone).toBe('fill')
+    expect(useSettingsStore.getState().settings.dashboardHideEmpty).toBe(true)
+    expect(useSettingsStore.getState().settings.dashboardSections).toEqual([
+      'quick-launch',
+      'wearing-now',
+      'invites',
+      'hot',
+      'popular'
+    ])
   })
 
   it('offers no menu while Quick reorder is off', () => {

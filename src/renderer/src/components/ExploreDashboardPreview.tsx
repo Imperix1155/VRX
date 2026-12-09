@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import type { ExplorePlatformSnapshot, ExploreWorld } from '@shared/explore'
-import { cellGridColumn, type DashboardSpan } from '@shared/dashboardLayout'
+import { cellGridColumn } from '@shared/dashboardLayout'
 import type { Platform } from '@shared/types'
 import ExploreWorldCard from './ExploreWorldCard'
 import ExploreSourceState from './ExploreSourceState'
@@ -29,8 +29,8 @@ export function PopularNowSection({
   cards: React.ReactNode
   /** Asks a failed platform for its worlds again. */
   onRetry?: (platform: Platform) => void
-  /** Set when this section is a cell of the dashboard column grid. */
-  span?: DashboardSpan
+  /** Columns this section occupies after packing. */
+  span?: number
   narrow?: boolean
   /** Rendered after the grid (the app's world sheet). */
   children?: React.ReactNode
@@ -116,7 +116,7 @@ export default function ExploreDashboardPreview({
       platformSnapshots={platformSnapshots}
       hasCards={worlds.length > 0}
       cardLayout={cardLayout}
-      span={3}
+      span={6}
       cards={worlds.slice(0, 2).map((world) => (
         <ExploreWorldCard
           key={`${world.platform}:${world.worldId}`}

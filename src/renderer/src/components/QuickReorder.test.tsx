@@ -247,13 +247,14 @@ describe('Dashboard reorder list', () => {
   it('lists every section in order, marking one that is switched off', () => {
     withSettings({ dashboardInvites: false })
     render(<DashboardReorderList />)
-    const width = (span: 1 | 2 | 3): string => t(`reorder.width.${span}`)
+    const width = (span: 2 | 3 | 4 | 6): string => t(`reorder.width.${span}`)
     expect(rows()).toEqual([
-      t('settings.dashboard.quickLaunch.label') + width(3),
-      t('settings.dashboard.wearingNow.label') + width(3),
-      t('settings.dashboard.invites.label') + width(3) + t('reorder.sectionOff'),
-      t('settings.dashboard.hot.label') + width(3),
-      t('settings.dashboard.popular.label') + width(3)
+      t('reorder.stats') + width(6),
+      t('settings.dashboard.quickLaunch.label') + width(6),
+      t('settings.dashboard.wearingNow.label') + width(6),
+      t('settings.dashboard.invites.label') + width(6) + t('reorder.sectionOff'),
+      t('settings.dashboard.hot.label') + width(6),
+      t('settings.dashboard.popular.label') + width(6)
     ])
   })
 
@@ -271,7 +272,7 @@ describe('Dashboard reorder list', () => {
     expect(settings().dashboardSectionOrder).toBe('hot-first')
     expect(
       screen.getByText(
-        t('reorder.moved', { name: t('settings.dashboard.hot.label'), position: 3, count: 5 })
+        t('reorder.moved', { name: t('settings.dashboard.hot.label'), position: 4, count: 6 })
       )
     ).toBeTruthy()
   })
@@ -309,9 +310,12 @@ describe('Dashboard reorder list', () => {
     })
     // Far enough left for two columns, and far enough down that a leaked
     // move would treat this as a reorder.
-    fireEvent.pointerMove(handle as HTMLElement, { pointerId: 1, clientX: 500, clientY: 240 })
-    fireEvent.pointerUp(handle as HTMLElement, { pointerId: 1, clientX: 500, clientY: 240 })
-    expect(settings().dashboardLayout.map((cell) => cell.section)).toEqual([...DASHBOARD_SECTIONS])
+    fireEvent.pointerMove(handle as HTMLElement, { pointerId: 1, clientX: 300, clientY: 240 })
+    fireEvent.pointerUp(handle as HTMLElement, { pointerId: 1, clientX: 300, clientY: 240 })
+    expect(settings().dashboardLayout.map((cell) => cell.section)).toEqual([
+      'stats',
+      ...DASHBOARD_SECTIONS
+    ])
     expect(settings().dashboardLayout.find((cell) => cell.section === 'wearing-now')?.span).toBe(2)
   })
 
@@ -326,14 +330,15 @@ describe('Dashboard reorder list', () => {
       const button = screen.getByRole('button', { name: label })
       fireEvent.keyDown(button, { key: 'ArrowLeft' })
       fireEvent.keyDown(button, { key: 'ArrowLeft' })
+      fireEvent.keyDown(button, { key: 'ArrowLeft' })
     }
     const cells = within(screen.getByRole('list')).getAllByRole('listitem')
-    expect(cells.slice(0, 3).map((cell) => cell.getAttribute('data-span'))).toEqual(['1', '1', '1'])
+    expect(cells.slice(1, 4).map((cell) => cell.getAttribute('data-span'))).toEqual(['2', '2', '2'])
     expect(
       settings()
-        .dashboardLayout.slice(0, 3)
+        .dashboardLayout.slice(1, 4)
         .map((cell) => cell.span)
-    ).toEqual([1, 1, 1])
+    ).toEqual([2, 2, 2])
   })
 
   it('ends reorder mode with Done', () => {

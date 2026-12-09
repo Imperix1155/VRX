@@ -1,15 +1,18 @@
 /**
- * Dashboard column layout (the three number cards are the columns).
+ * Dashboard column layout.
  *
- * A layout is an ordered list of cells. Each cell is one section and the
- * number of columns it takes (1, 2 or 3). Rows pack left to right. A short
- * row keeps those widths and leaves the rest empty: a 1-column section stays
- * one column, even when it is alone. Hidden sections are left out before
- * packing, so a missing invite does not leave a hole.
+ * A layout is an ordered list of cells. Each cell is one block (the number
+ * row, or a section) and the width it asks for, in sixths of the row:
+ * 2 one third, 3 half, 4 two thirds, 6 full. Rows pack left to right.
+ * A short row gives its spare columns to cells that expand (`alone: 'fill'`,
+ * the default). A cell set to `keep` stays at the width it asked for.
+ * Hidden blocks are left out before packing, so a missing invite does not
+ * leave a hole and its partner can expand into the space.
  *
- * Cards inside a section are not this grid. They have their own bounded
- * columns (`dashboardCardColumns`), so a wider section shows more cards
- * instead of stretching the ones it has.
+ * Cards inside a section are not this grid. They share the section's width,
+ * and a wider section shows more of them (`dashboardCardColumns`). Picture
+ * height is capped in CSS, so a card that fills a wide section does not
+ * grow taller.
  */
 import {
   DASHBOARD_SECTIONS,
@@ -19,84 +22,189 @@ import {
   normalizeDashboardSections
 } from './types'
 
-/** Columns, matching the Friends online / In game / Hot instances cards. */
-export const DASHBOARD_COLUMNS = 3 as const
+/** Columns. Sixths, so a third, a half and two thirds all land on a column. */
+export const DASHBOARD_COLUMNS = 6 as const
 
 /** Gap between dashboard columns, matching `.dashboard-grid`. */
 export const DASHBOARD_COLUMN_GAP_PX = 14
 
-export const DASHBOARD_SPANS = [1, 2, 3] as const
+/** The number row. It is part of the layout, not a Settings section. */
+export const DASHBOARD_STATS = 'stats' as const
+
+export const DASHBOARD_SPANS = [2, 3, 4, 6] as const
 export type DashboardSpan = (typeof DASHBOARD_SPANS)[number]
 
-/** One section and how many of the three columns it asks for. */
+export const DASHBOARD_ALONE = ['fill', 'keep'] as const
+export type DashboardAlone = (typeof DASHBOARD_ALONE)[number]
+
+/** A section, or the number row. */
+export type DashboardBlock = DashboardSection | typeof DASHBOARD_STATS
+
+/** One block, the width it asks for, and what it does with a short row. */
 export interface DashboardCell {
-  section: DashboardSection
+  section: DashboardBlock
   span: DashboardSpan
+  alone: DashboardAlone
+}
+
+/** A cell after packing. `placed` is the columns it actually occupies. */
+export interface PackedCell extends DashboardCell {
+  placed: number
 }
 
 export interface DashboardRow {
-  cells: DashboardCell[]
+  cells: PackedCell[]
 }
 
 export function isDashboardSpan(value: unknown): value is DashboardSpan {
-  return value === 1 || value === 2 || value === 3
+  return value === 2 || value === 3 || value === 4 || value === 6
+}
+
+export function isDashboardAlone(value: unknown): value is DashboardAlone {
+  return value === 'fill' || value === 'keep'
+}
+
+export function isDashboardBlock(value: unknown): value is DashboardBlock {
+  return (
+    value === DASHBOARD_STATS || (DASHBOARD_SECTIONS as readonly string[]).includes(String(value))
+  )
+}
+
+/** The next width in `DASHBOARD_SPANS`, or the same width at either end. */
+export function cycleDashboardSpan(span: DashboardSpan, direction: -1 | 1): DashboardSpan {
+  const index = DASHBOARD_SPANS.indexOf(span)
+  const next = DASHBOARD_SPANS[index + direction]
+  return next ?? span
 }
 
 /**
- * The layout a flat section list shows. Every section is full width, so
- * Wearing now and Latest invites each span the row and their two platform
- * rows sit side by side as halves. A person can still narrow a section.
+ * The width a pointer has reached, measured across the whole grid.
+ * Snaps to the nearest allowed span.
  */
+export function spanFromGridX(clientX: number, gridLeft: number, gridWidth: number): DashboardSpan {
+  if (gridWidth <= 0) return 6
+  const gap = DASHBOARD_COLUMN_GAP_PX
+  const column = (gridWidth - gap * (DASHBOARD_COLUMNS - 1)) / DASHBOARD_COLUMNS
+  const raw = (clientX - gridLeft + gap) / (column + gap)
+  let best: DashboardSpan = 6
+  let distance = Infinity
+  for (const span of DASHBOARD_SPANS) {
+    const next = Math.abs(span - raw)
+    if (next < distance) {
+      distance = next
+      best = span
+    }
+  }
+  return best
+}
+
+/**
+ * A v35 span (1, 2 or 3 of three columns) as sixths. 1 becomes a third,
+ * 2 becomes two thirds, 3 becomes full. Anything else stays for the
+ * normalizer, which treats an unknown span as full.
+ */
+export function migrateV35Layout(value: unknown): unknown {
+  if (!Array.isArray(value)) return value
+  const items: readonly unknown[] = value
+  const cells = items.map((item): unknown => {
+    if (typeof item !== 'object' || item === null || Array.isArray(item)) return item
+    const raw = item as { section?: unknown; span?: unknown; alone?: unknown }
+    const span = raw.span === 1 ? 2 : raw.span === 2 ? 4 : raw.span === 3 ? 6 : raw.span
+    const alone = raw.alone === 'keep' ? 'keep' : 'fill'
+    return { section: raw.section, span, alone }
+  })
+  const hasStats = cells.some(
+    (item) =>
+      typeof item === 'object' &&
+      item !== null &&
+      (item as { section?: unknown }).section === DASHBOARD_STATS
+  )
+  return hasStats ? cells : [{ section: DASHBOARD_STATS, span: 6, alone: 'fill' }, ...cells]
+}
+
+/** Every section full width, expanding when it has the row to itself. */
 export function layoutFromSections(sections: readonly DashboardSection[]): DashboardCell[] {
-  return sections.map((section) => ({ section, span: 3 }))
+  return sections.map((section) => ({ section, span: 6, alone: 'fill' }))
 }
 
 /** The layout a new install shows, and the one Reset order restores. */
 export function defaultDashboardLayout(): DashboardCell[] {
-  return layoutFromSections(DASHBOARD_SECTIONS)
+  return [
+    { section: DASHBOARD_STATS, span: 6, alone: 'fill' },
+    ...layoutFromSections(DASHBOARD_SECTIONS)
+  ]
 }
 
-/** Known sections once, in the given order. A bad span becomes full width. Missing sections are appended. */
+function cellFromRaw(raw: {
+  section?: unknown
+  span?: unknown
+  alone?: unknown
+}): DashboardCell | null {
+  if (!isDashboardBlock(raw.section)) return null
+  return {
+    section: raw.section,
+    span: isDashboardSpan(raw.span) ? raw.span : 6,
+    alone: isDashboardAlone(raw.alone) ? raw.alone : 'fill'
+  }
+}
+
+/** Known blocks once, in the given order. A bad span becomes full width. The number row is inserted first when it is missing. */
 export function normalizeDashboardLayout(value: readonly unknown[]): DashboardCell[] {
   const cells: DashboardCell[] = []
-  const seen = new Set<DashboardSection>()
+  const seen = new Set<DashboardBlock>()
   for (const item of value) {
     if (typeof item !== 'object' || item === null) continue
-    const raw = item as { section?: unknown; span?: unknown }
-    if (typeof raw.section !== 'string') continue
-    if (!(DASHBOARD_SECTIONS as readonly string[]).includes(raw.section)) continue
-    const section = raw.section as DashboardSection
-    if (seen.has(section)) continue
-    seen.add(section)
-    cells.push({ section, span: isDashboardSpan(raw.span) ? raw.span : 3 })
+    const cell = cellFromRaw(item)
+    if (cell === null || seen.has(cell.section)) continue
+    seen.add(cell.section)
+    cells.push(cell)
+  }
+  if (!seen.has(DASHBOARD_STATS)) {
+    cells.unshift({ section: DASHBOARD_STATS, span: 6, alone: 'fill' })
+    seen.add(DASHBOARD_STATS)
   }
   for (const section of DASHBOARD_SECTIONS) {
-    if (!seen.has(section)) cells.push({ section, span: 3 })
+    if (!seen.has(section)) cells.push({ section, span: 6, alone: 'fill' })
   }
   return cells
 }
 
-/** The section order a layout stores, for older builds that only know the list. */
+/** The section order a layout stores, for older builds that only know the list. The number row is not one of them. */
 export function dashboardSectionsFromLayout(layout: readonly DashboardCell[]): DashboardSection[] {
-  return layout.map((cell) => cell.section)
+  return layout
+    .map((cell) => cell.section)
+    .filter((section): section is DashboardSection => section !== DASHBOARD_STATS)
 }
 
 /**
- * Use the saved spans when they describe the same order as `dashboardSections`.
- * When they don't (a list written by an older caller), rebuild the spans the
- * way that list lays out today.
+ * Use the saved cells when their sections are in the same order as
+ * `dashboardSections`. The number row is kept where it was. When the
+ * orders differ, rebuild the sections the way that list lays out today
+ * and put the number row back.
  */
 export function resolveDashboardLayout(settings: {
   dashboardLayout: readonly DashboardCell[]
   dashboardSections: readonly DashboardSection[]
 }): DashboardCell[] {
-  const laidOut = settings.dashboardLayout.map((cell) => cell.section)
+  const layout = settings.dashboardLayout.map((cell) => ({ ...cell }))
+  const content = layout.filter((cell) => cell.section !== DASHBOARD_STATS)
   const sections = settings.dashboardSections
   const sameOrder =
-    laidOut.length === sections.length &&
-    laidOut.every((section, index) => section === sections[index])
-  if (sameOrder) return settings.dashboardLayout.map((cell) => ({ ...cell }))
-  return layoutFromSections(sections)
+    content.length === sections.length &&
+    content.every((cell, index) => cell.section === sections[index])
+  if (sameOrder) {
+    if (layout.some((cell) => cell.section === DASHBOARD_STATS)) return layout
+    return [{ section: DASHBOARD_STATS, span: 6, alone: 'fill' }, ...layout]
+  }
+  const rebuilt = layoutFromSections(sections)
+  const stats = layout.find((cell) => cell.section === DASHBOARD_STATS) ?? {
+    section: DASHBOARD_STATS,
+    span: 6 as const,
+    alone: 'fill' as const
+  }
+  const statsAt = layout.findIndex((cell) => cell.section === DASHBOARD_STATS)
+  rebuilt.splice(statsAt < 0 ? 0 : Math.min(statsAt, rebuilt.length), 0, { ...stats })
+  return rebuilt
 }
 
 export function dashboardLayoutsEqual(
@@ -106,35 +214,63 @@ export function dashboardLayoutsEqual(
   return (
     left.length === right.length &&
     left.every(
-      (cell, index) => cell.section === right[index]?.section && cell.span === right[index]?.span
+      (cell, index) =>
+        cell.section === right[index]?.section &&
+        cell.span === right[index]?.span &&
+        cell.alone === right[index]?.alone
     )
   )
 }
 
+function placeRow(row: readonly DashboardCell[], columns: number): PackedCell[] {
+  const requested = row.map((cell) => Math.min(columns, cell.span))
+  let leftover = columns - requested.reduce((sum, span) => sum + span, 0)
+  const growers = row
+    .map((cell, index) => (cell.alone === 'fill' ? index : -1))
+    .filter((index) => index >= 0)
+  const extra = requested.map(() => 0)
+  if (leftover > 0 && growers.length > 0) {
+    let turn = 0
+    while (leftover > 0) {
+      const index = growers[turn % growers.length]
+      if (index === undefined) break
+      extra[index] = (extra[index] ?? 0) + 1
+      leftover -= 1
+      turn += 1
+    }
+  }
+  return row.map((cell, index) => ({
+    ...cell,
+    placed: (requested[index] ?? cell.span) + (extra[index] ?? 0)
+  }))
+}
+
 /**
- * Place the visible cells. `columns` is 3 across the dashboard and 1 when
- * the pane is too narrow for a row of columns (everything stacks). A cell
- * keeps the span it asked for. A row that does not add up to 3 leaves the
- * remaining columns empty.
+ * Place the visible cells. `columns` is 6 across the dashboard and 1 when
+ * the pane is too narrow for a row (everything stacks). A cell that expands
+ * takes the spare columns on its row. A cell that keeps its width does not.
  */
 export function packDashboardRows(
   layout: readonly DashboardCell[],
-  visible: (section: DashboardSection) => boolean = () => true,
+  visible: (section: DashboardBlock) => boolean = () => true,
   columns: number = DASHBOARD_COLUMNS
 ): DashboardRow[] {
   const visibleCells = layout.filter((cell) => visible(cell.section))
-  if (columns <= 1) return visibleCells.map((cell) => ({ cells: [{ ...cell }] }))
+  if (columns <= 1) {
+    return visibleCells.map((cell) => ({ cells: [{ ...cell, placed: 1 }] }))
+  }
   const groups: DashboardCell[][] = []
   let group: DashboardCell[] = []
   let used = 0
   for (const cell of visibleCells) {
-    if (group.length > 0 && used + cell.span > columns) {
+    const span = Math.min(columns, cell.span)
+    if (group.length > 0 && used + span > columns) {
       groups.push(group)
       group = []
       used = 0
     }
     group.push({ ...cell })
-    used += cell.span
+    used += span
     if (used >= columns) {
       groups.push(group)
       group = []
@@ -142,30 +278,37 @@ export function packDashboardRows(
     }
   }
   if (group.length > 0) groups.push(group)
-  return groups.map((row) => ({ cells: row }))
+  return groups.map((row) => ({ cells: placeRow(row, columns) }))
 }
 
 /**
- * How wide one section is inside a pane of `paneWidth`. A narrow pane gives
- * the section the whole pane. Otherwise the span is an exact share of the
- * three columns, gaps included.
+ * How wide one block is inside a pane of `paneWidth`. A narrow pane gives
+ * the block the whole pane. Otherwise `placed` is an exact share of the
+ * six columns, gaps included.
  */
-export function dashboardSectionWidth(paneWidth: number, span: number, narrow: boolean): number {
+export function dashboardSectionWidth(paneWidth: number, placed: number, narrow: boolean): number {
   if (paneWidth <= 0) return 0
   if (narrow) return paneWidth
-  const used = Math.min(DASHBOARD_COLUMNS, Math.max(1, span))
+  const used = Math.min(DASHBOARD_COLUMNS, Math.max(1, placed))
   const column = (paneWidth - DASHBOARD_COLUMN_GAP_PX * (DASHBOARD_COLUMNS - 1)) / DASHBOARD_COLUMNS
   return column * used + DASHBOARD_COLUMN_GAP_PX * (used - 1)
 }
 
 /** Column span for a cell. A narrow pane stacks every cell. */
-export function cellGridColumn(span: number, narrow: boolean): string {
-  return narrow ? '1 / -1' : `span ${span}`
+export function cellGridColumn(placed: number, narrow: boolean): string {
+  return narrow ? '1 / -1' : `span ${placed}`
 }
 
-/** A saved list that has not been turned into cells yet. */
+/** A saved list that has not been turned into cells yet. The number row leads. */
 export function layoutFromUnknownSections(value: unknown): DashboardCell[] {
-  return layoutFromSections(normalizeDashboardSections(Array.isArray(value) ? value : []))
+  return withStats(
+    layoutFromSections(normalizeDashboardSections(Array.isArray(value) ? value : []))
+  )
+}
+
+function withStats(sections: readonly DashboardCell[]): DashboardCell[] {
+  if (sections.some((cell) => cell.section === DASHBOARD_STATS)) return [...sections]
+  return [{ section: DASHBOARD_STATS, span: 6, alone: 'fill' }, ...sections]
 }
 
 /** The settings fields that have to move together: the layout, and the flat list older builds read. */
@@ -176,7 +319,11 @@ export function dashboardLayoutPatch(layout: readonly DashboardCell[]): {
 } {
   const dashboardSections = dashboardSectionsFromLayout(layout)
   return {
-    dashboardLayout: layout.map((cell) => ({ section: cell.section, span: cell.span })),
+    dashboardLayout: layout.map((cell) => ({
+      section: cell.section,
+      span: cell.span,
+      alone: cell.alone
+    })),
     dashboardSections,
     dashboardSectionOrder: dashboardSectionOrderOf(dashboardSections)
   }

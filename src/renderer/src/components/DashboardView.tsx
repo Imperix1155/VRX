@@ -26,13 +26,17 @@ import { useFriendSummary } from '../hooks/useFriendSummary'
 import { useHotInstanceSheet } from '../hooks/useHotInstanceSheet'
 import { useHotGridFocus } from '../hooks/useFocusFollowsList'
 import {
+  DASHBOARD_COLUMNS,
   cellGridColumn,
   dashboardSectionWidth,
+  isDashboardBlock,
+  dashboardSectionsFromLayout,
   packDashboardRows,
   resolveDashboardLayout,
-  type DashboardSpan
+  type DashboardBlock,
+  type PackedCell
 } from '@shared/dashboardLayout'
-import { dashboardSectionOrderOf, type DashboardSection, type Platform } from '@shared/types'
+import { dashboardSectionOrderOf, type Platform } from '@shared/types'
 import {
   getDashboardStats,
   getHotInstances,
@@ -55,8 +59,9 @@ import DashboardGlance from './DashboardGlance'
 import DashboardQuickLaunch from './DashboardQuickLaunch'
 import NotConnectedCard from './NotConnectedCard'
 import DashboardReorderList from './DashboardReorderList'
+import { DashboardSectionMenu } from './DashboardSectionMenu'
 import { ReorderMenu } from './ReorderControls'
-import { useReorderMenu, useReorderMode } from '../hooks/useReorderMode'
+import { useReorderMode, type MenuPoint } from '../hooks/useReorderMode'
 
 // ─── StatCard ─────────────────────────────────────────────────────────────────
 
@@ -145,7 +150,7 @@ function DashboardContent(): React.JSX.Element {
   const [exploreDismissSignal, setExploreDismissSignal] = useState(0)
   // Popular now hides itself when it has nothing; it reports that here.
   const [popularHasContent, setPopularHasContent] = useState(true)
-  const hotFirst = dashboardSectionOrderOf(layout.map((cell) => cell.section)) === 'hot-first'
+  const hotFirst = dashboardSectionOrderOf(dashboardSectionsFromLayout(layout)) === 'hot-first'
 
   // The Dashboard is a social surface, so it honors the global platform filter
   // (VRX-66): the stats + hot instances reflect only the selected platform(s).
@@ -190,9 +195,35 @@ function DashboardContent(): React.JSX.Element {
   const hotShown = hotEnabled && !(hideEmpty && allHotCount === 0)
   const popularShown = popularNow && popularHasContent
   const hotPictures = hideEmpty ? hotShown && (hotFirst || !popularShown) : hotFirst
-  const spanOf = (section: DashboardSection): DashboardSpan =>
-    layout.find((cell) => cell.section === section)?.span ?? 3
-  const hotColumns = dashboardCardColumns(dashboardSectionWidth(paneWidth, spanOf('hot'), narrow))
+  const sectionVisible = (section: DashboardBlock, friendsReady: boolean): boolean => {
+    if (section === 'stats') return friendsReady
+    if (!friendsReady && section !== 'quick-launch' && section !== 'popular') return false
+    switch (section) {
+      case 'quick-launch':
+        return quickLaunch && launchPlatforms.length > 0
+      case 'wearing-now':
+        return glance.wearing
+      case 'invites':
+        return glance.invites
+      case 'popular':
+        return popularShown
+      case 'hot':
+        return hotShown
+    }
+  }
+  const placedOf = (section: DashboardBlock): number => {
+    const rows = packDashboardRows(
+      layout,
+      (item) => sectionVisible(item, hasData),
+      narrow ? 1 : DASHBOARD_COLUMNS
+    )
+    for (const row of rows) {
+      const found = row.cells.find((cell) => cell.section === section)
+      if (found) return found.placed
+    }
+    return DASHBOARD_COLUMNS
+  }
+  const hotColumns = dashboardCardColumns(dashboardSectionWidth(paneWidth, placedOf('hot'), narrow))
   const shownHot = pickOnePerPlatform(
     hotInstances,
     hotPictures ? hotColumns : Math.min(DASHBOARD_SECTION_CARDS, hotColumns)
@@ -239,27 +270,37 @@ function DashboardContent(): React.JSX.Element {
   // the sections grid (always the second child of the root <div>), so React
   // reuses it when friends finish loading: an Explore sheet opened during the
   // load stays open. Quick launch is keyed the same way.
-  const sectionVisible = (section: DashboardSection, friendsReady: boolean): boolean => {
-    if (!friendsReady && section !== 'quick-launch' && section !== 'popular') return false
+  const renderCell = (cell: PackedCell): React.JSX.Element | null => {
+    const { section } = cell
+    const span = cell.placed
     switch (section) {
-      case 'quick-launch':
-        return quickLaunch && launchPlatforms.length > 0
-      case 'wearing-now':
-        return glance.wearing
-      case 'invites':
-        return glance.invites
-      case 'popular':
-        return popularShown
-      case 'hot':
-        return hotShown
-    }
-  }
-  const renderCell = (cell: {
-    section: DashboardSection
-    span: DashboardSpan
-  }): React.JSX.Element | null => {
-    const { section, span } = cell
-    switch (section) {
+      case 'stats':
+        return (
+          <div
+            key="stats"
+            data-section="stats"
+            data-span={span}
+            data-asked={cell.span}
+            data-alone={cell.alone}
+            className="min-w-0"
+            style={{ gridColumn: cellGridColumn(span, narrow) }}
+          >
+            <div
+              className="grid gap-[14px]"
+              style={{
+                gridTemplateColumns: narrow
+                  ? 'minmax(0, 1fr)'
+                  : `repeat(${hotEnabled ? 3 : 2}, minmax(0, 1fr))`
+              }}
+            >
+              <StatCard value={stats.onlineCount} labelKey="dashboard.statOnlineLabel" />
+              <StatCard value={stats.inGameCount} labelKey="dashboard.statInGameLabel" />
+              {hotEnabled ? (
+                <StatCard value={stats.hotCount} labelKey="dashboard.statHotLabel" />
+              ) : null}
+            </div>
+          </div>
+        )
       case 'quick-launch':
         return (
           <DashboardQuickLaunch
@@ -300,6 +341,8 @@ function DashboardContent(): React.JSX.Element {
             className="dashboard-section"
             data-section="hot"
             data-span={span}
+            data-asked={cell.span}
+            data-alone={cell.alone}
             style={{ gridColumn: cellGridColumn(span, narrow) }}
           >
             <HotInstancesHeader
@@ -359,7 +402,11 @@ function DashboardContent(): React.JSX.Element {
       data-dashboard-sections=""
       data-narrow={narrow ? '' : undefined}
     >
-      {packDashboardRows(layout, (section) => sectionVisible(section, friendsReady), narrow ? 1 : 3)
+      {packDashboardRows(
+        layout,
+        (section) => sectionVisible(section, friendsReady),
+        narrow ? 1 : DASHBOARD_COLUMNS
+      )
         .flatMap((row) => row.cells)
         .map((cell) => renderCell(cell))}
     </div>
@@ -375,7 +422,7 @@ function DashboardContent(): React.JSX.Element {
           dismissSignal={exploreDismissSignal}
           cardLayout={popularLayout}
           onShownChange={setPopularHasContent}
-          span={3}
+          span={6}
           narrow={narrow}
         />
       </div>
@@ -414,36 +461,12 @@ function DashboardContent(): React.JSX.Element {
     )
   }
 
-  const statsRow = hotEnabled
-    ? [
-        { value: stats.onlineCount, labelKey: 'dashboard.statOnlineLabel' },
-        { value: stats.inGameCount, labelKey: 'dashboard.statInGameLabel' },
-        { value: stats.hotCount, labelKey: 'dashboard.statHotLabel' }
-      ]
-    : [
-        { value: stats.onlineCount, labelKey: 'dashboard.statOnlineLabel' },
-        { value: stats.inGameCount, labelKey: 'dashboard.statInGameLabel' }
-      ]
   return (
     <div className="relative">
-      {/* Number cards share one row equally (two or three). Three of them line
-          up with the section columns below. The source line sits above the
-          grid so Popular now keeps its slot. */}
+      {/* The source line sits above the grid so Popular now keeps its slot.
+          The number cards are the grid's first block. */}
       <div>
         <FriendsSourceNotice failures={sourceFailures} wording="summary" />
-        <div
-          className="grid gap-[14px]"
-          style={{
-            gridTemplateColumns: narrow
-              ? 'minmax(0, 1fr)'
-              : `repeat(${statsRow.length}, minmax(0, 1fr))`,
-            marginBottom: '26px'
-          }}
-        >
-          {statsRow.map((stat) => (
-            <StatCard key={stat.labelKey} value={stat.value} labelKey={stat.labelKey} />
-          ))}
-        </div>
       </div>
 
       {/* Sections stay mounted but hidden in reorder mode, so nothing loads again.
@@ -469,13 +492,46 @@ function DashboardContent(): React.JSX.Element {
 export default function DashboardView(): React.JSX.Element {
   const { t } = useTranslation()
   const pageRef = useRef<HTMLDivElement>(null)
-  const menu = useReorderMenu(pageRef)
+  const opener = useRef<HTMLElement | null>(null)
+  const quickReorder = useSettingsStore((s) => s.settings.quickReorder)
+  const reorderOn = useReorderMode().on
+  const [menu, setMenu] = useState<{ point: MenuPoint; section: DashboardBlock | null } | null>(
+    null
+  )
+  if (!quickReorder && menu !== null) setMenu(null)
+  const close = (restoreFocus = false): void => {
+    setMenu(null)
+    if (restoreFocus) opener.current?.focus()
+    opener.current = null
+  }
   return (
     <div
       ref={pageRef}
       className="relative flex-1"
       data-dashboard-page=""
-      onContextMenu={menu.onContextMenu}
+      onContextMenu={
+        quickReorder
+          ? (event) => {
+              const container = pageRef.current
+              if (!container) return
+              event.preventDefault()
+              const box = container.getBoundingClientRect()
+              const fromKeyboard = event.clientX === 0 && event.clientY === 0
+              const target = event.target instanceof HTMLElement ? event.target : container
+              const anchor = fromKeyboard ? target.getBoundingClientRect() : null
+              opener.current =
+                document.activeElement instanceof HTMLElement ? document.activeElement : null
+              const raw = target.closest('[data-section]')?.getAttribute('data-section')
+              setMenu({
+                point: {
+                  x: (anchor ? anchor.left + 24 : event.clientX) - box.left,
+                  y: (anchor ? anchor.bottom : event.clientY) - box.top
+                },
+                section: !reorderOn && isDashboardBlock(raw) ? raw : null
+              })
+            }
+          : undefined
+      }
     >
       <DashboardContent />
       <div className="mt-[var(--space-4)] flex justify-end">
@@ -491,7 +547,11 @@ export default function DashboardView(): React.JSX.Element {
           {t('settings.dashboard.shortcut')}
         </button>
       </div>
-      <ReorderMenu point={menu.point} onClose={menu.close} />
+      {menu?.section != null ? (
+        <DashboardSectionMenu section={menu.section} point={menu.point} onClose={close} />
+      ) : (
+        <ReorderMenu point={menu?.point ?? null} onClose={close} />
+      )}
     </div>
   )
 }

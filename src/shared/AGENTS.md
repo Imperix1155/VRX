@@ -75,10 +75,11 @@ through `@shared`.
   while `allowJoinInstances` is off. Dashboard section switches and the page
   switches (`show*Page`) only hide things and change no other preference;
   `showActivityPage` also stops main keeping activity. `dashboardLayout` owns
-  where each Dashboard section sits (a span of 1, 2 or 3 columns, kept
-  exact when a row is short). Every
-  layout change writes it together with `dashboardSections` and
-  `dashboardSectionOrder`, which older builds still read. A missing or invalid `setupPending` is `false`, so
+  where each Dashboard block sits: a span of 2, 3, 4 or 6 columns, and
+  whether a short row expands. The number row is a block in that list, not
+  one of the five sections. Every layout change writes it together with
+  `dashboardSections` and `dashboardSectionOrder`, which older builds still
+  read. A missing or invalid `setupPending` is `false`, so
   only `freshInstallSettings` (a brand-new install) starts the welcome setup.
   `cvrSessionImportChoice` has no reader but stays in the schema so older
   builds keep their saved answer. The migration chain in `settings.ts` is the

@@ -14,7 +14,7 @@
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { cellGridColumn, type DashboardSpan } from '@shared/dashboardLayout'
+import { cellGridColumn } from '@shared/dashboardLayout'
 import type { Platform } from '@shared/types'
 import { useAuthStatus } from '../queries/auth'
 import { useSettingsStore } from '../stores/settings'
@@ -63,13 +63,13 @@ function PlayIcon(): React.JSX.Element {
 
 export default function DashboardQuickLaunch({
   platforms,
-  span = 3,
+  span = 6,
   narrow = false
 }: {
   /** The platforms in the global filter's scope. */
   platforms: readonly Platform[]
-  /** Columns this section occupies. */
-  span?: DashboardSpan
+  /** Columns this section occupies after packing. */
+  span?: number
   /** The pane is too narrow for columns, so the section is full width. */
   narrow?: boolean
 }): React.JSX.Element | null {
@@ -135,7 +135,7 @@ export default function DashboardQuickLaunch({
 
   const buttons = quickLaunchPlatforms(platforms, { vrchat: vrcAuth, chilloutvr: cvrAuth })
   if (!shown || buttons.length === 0) return null
-  const sharesRow = span < 3 && !narrow
+  const sharesRow = span < 6 && !narrow
   const statusText = (platform: Platform): string =>
     t(STATUS_KEYS[status[platform]], { platform: t(PLATFORM_NAME_KEYS[platform]) })
 

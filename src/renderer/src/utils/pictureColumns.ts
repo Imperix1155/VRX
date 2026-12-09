@@ -5,18 +5,18 @@
  * time a column would pass about 730 px, up to eight.
  *
  * The Dashboard does not use these steps. Its cards are `.dashboard-cards`:
- * a track stays between {@link DASHBOARD_CARD_MIN_PX} and
- * {@link DASHBOARD_CARD_MAX_PX}, and a wider section adds tracks.
+ * the cards on the row share the section, and a wider section adds a column
+ * once another card fits at {@link DASHBOARD_CARD_MIN_PX}. Picture height is
+ * capped in CSS, so filling the width does not make a card taller.
  */
 export const PICTURE_COLUMN_STEPS = [440, 1480, 2200, 2920, 3640, 4360, 5080] as const
 
 /**
  * Dashboard card track, matching `.dashboard-cards-grid`. A column is added
- * once another card fits at the minimum. Fewer cards share the free space
- * and stop at the maximum (about the pre-#677 ultrawide column).
+ * once another card fits at the minimum. The cards on the row share the
+ * section's width. Height is not part of this: CSS caps the picture.
  */
 export const DASHBOARD_CARD_MIN_PX = 320
-export const DASHBOARD_CARD_MAX_PX = 608
 export const DASHBOARD_CARD_GAP_PX = 16
 
 /**
@@ -31,15 +31,15 @@ export function dashboardCardColumns(sectionWidth: number): number {
 }
 
 /**
- * The width of one card when `count` cards share the section. Never past the
- * max. A section narrower than the minimum uses its own width.
+ * The width of one card when `count` cards share the section. They split the
+ * section. A wider section adds columns, up to how many cards there are, so
+ * one card fills the section and a row of cards does too.
  */
 export function dashboardCardTrack(sectionWidth: number, count = 1): number {
   if (sectionWidth <= 0 || count <= 0) return 0
-  if (sectionWidth <= DASHBOARD_CARD_MAX_PX) return sectionWidth
   const columns = Math.min(count, dashboardCardColumns(sectionWidth))
-  const share = (sectionWidth - DASHBOARD_CARD_GAP_PX * (columns - 1)) / columns
-  return Math.min(DASHBOARD_CARD_MAX_PX, Math.max(DASHBOARD_CARD_MIN_PX, share))
+  if (columns <= 1) return sectionWidth
+  return (sectionWidth - DASHBOARD_CARD_GAP_PX * (columns - 1)) / columns
 }
 
 export function pictureColumns(width: number): number {

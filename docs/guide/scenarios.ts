@@ -74,22 +74,21 @@ export function guideDashboardSections(variant: string | null): {
     variant === 'reordered'
       ? ['popular', 'quick-launch', 'wearing-now', 'hot', 'invites']
       : dashboardSectionsFromOrder(variant === 'hot-first' ? 'hot-first' : 'popular-first')
+  const across: DashboardSection[] = ['quick-launch', 'wearing-now', 'invites', 'popular', 'hot']
   const dashboardLayout: DashboardCell[] =
     variant === 'three-across'
       ? [
-          { section: 'quick-launch', span: 1 },
-          { section: 'wearing-now', span: 1 },
-          { section: 'invites', span: 1 },
-          { section: 'popular', span: 3 },
-          { section: 'hot', span: 3 }
+          { section: 'quick-launch', span: 2, alone: 'fill' },
+          { section: 'wearing-now', span: 2, alone: 'fill' },
+          { section: 'invites', span: 2, alone: 'fill' },
+          { section: 'popular', span: 6, alone: 'fill' },
+          { section: 'hot', span: 6, alone: 'fill' }
         ]
       : layoutFromSections(sections)
+  const shown = variant === 'three-across' ? across : sections
   return {
-    dashboardSections:
-      variant === 'three-across' ? dashboardLayout.map((cell) => cell.section) : sections,
-    dashboardSectionOrder: dashboardSectionOrderOf(
-      variant === 'three-across' ? dashboardLayout.map((cell) => cell.section) : sections
-    ),
+    dashboardSections: shown,
+    dashboardSectionOrder: dashboardSectionOrderOf(shown),
     dashboardLayout
   }
 }

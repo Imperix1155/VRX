@@ -1435,14 +1435,15 @@ body::after {
 }
 
 /**
- * Dashboard column grid. Three columns, the same edges as three number cards.
- * A section takes 1, 2 or 3 of them and does not grow into the leftover.
- * 14px is the stat-card gap. Below 520px of the pane everything stacks.
- * `align-items: start` keeps a short section from stretching to a tall neighbour.
+ * Dashboard column grid. Six columns, so a section can take a third, a half,
+ * two thirds or the row. Packing decides the span, including when a short
+ * row expands. 14px is the stat-card gap. Below 520px of the pane everything
+ * stacks. `align-items: start` keeps a short section from stretching to a
+ * tall neighbour.
  */
 .dashboard-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   column-gap: 14px;
   row-gap: 26px;
   align-items: start;
@@ -1462,11 +1463,11 @@ body::after {
 }
 
 /**
- * Cards inside a dashboard section. A new column is added once another card
- * fits at 20rem. The cards already on the row grow to share the free space,
- * and stop at 38rem (about the pre-#677 ultrawide column). `auto-fit` drops
- * empty tracks so one card uses that room instead of staying a thumbnail.
- * The picture follows 16:7 until 16.75rem, and a short window shrinks it more.
+ * Cards inside a dashboard section. One track per card on this row, and the
+ * tracks share the section. A wider section adds a card once another fits at
+ * 20rem (`dashboardCardColumns`), so one card is not left as a thumbnail and
+ * a full-width card is not left huge: the picture follows 16:7 until
+ * 16.75rem, then the height stops and the picture crops.
  */
 .dashboard-cards {
   width: 100%;
@@ -1474,11 +1475,8 @@ body::after {
 
 .dashboard-cards-grid {
   display: grid;
-  /* One track per card on this row. Each track grows with the row and stops
-     at 38rem, so the cards sit together and the spare width stays empty. */
-  grid-template-columns: repeat(var(--dashboard-card-columns, 1), minmax(0, 38rem));
+  grid-template-columns: repeat(var(--dashboard-card-columns, 1), minmax(0, 1fr));
   gap: var(--space-4);
-  justify-content: start;
   align-items: start;
 }
 
@@ -1487,11 +1485,13 @@ body::after {
   min-width: 0;
   height: auto;
   align-self: start;
+  container-type: inline-size;
 }
 
 .dashboard-cards .dashboard-picture {
   width: 100%;
-  aspect-ratio: 16 / 7;
+  aspect-ratio: auto;
+  height: min(16.75rem, 18dvh, calc(100cqw * 7 / 16));
   max-height: min(16.75rem, 18dvh);
 }
 
