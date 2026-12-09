@@ -368,7 +368,7 @@ export default function DashboardReorderList(): React.JSX.Element {
           <div
             data-reorder-ghost=""
             className="glass glass-information pointer-events-none absolute z-30 min-w-[160px] rounded-control px-[var(--space-4)] py-[var(--space-3)] text-sm font-medium text-[var(--text)] opacity-80 shadow-[var(--seg-bubble-shadow)]"
-            style={{ left: pointer.x - gridOrigin.left + 12, top: pointer.y - gridOrigin.top + 12 }}
+            style={{ left: pointer.x - gridOrigin.left, top: pointer.y - gridOrigin.top }}
           >
             {sectionName(dragging, translate)}
           </div>

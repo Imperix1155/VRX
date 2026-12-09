@@ -254,13 +254,27 @@ describe('dashboard card size', () => {
     }
     await focusWidth('invites', 2)
     await focusWidth('hot', 2)
+    // Wearing now is the right half. Pressing its edge and letting go
+    // without moving must leave the saved width at half.
+    const wornTile = page.locator('[data-reorder-section="wearing-now"]')
+    expect(await wornTile.getAttribute('data-asked')).toBe('3')
+    const wornBox = await wornTile.boundingBox()
+    const edgeX = (wornBox?.x ?? 0) + (wornBox?.width ?? 0) - 4
+    const edgeY = (wornBox?.y ?? 0) + (wornBox?.height ?? 0) / 2
+    await page.mouse.move(edgeX, edgeY)
+    await page.mouse.down()
+    await page.mouse.up()
+    expect(await wornTile.getAttribute('data-asked')).toBe('3')
     const hotTile = page.locator('[data-reorder-section="hot"]')
     const tile = await hotTile.boundingBox()
     await page.mouse.move((tile?.x ?? 0) + 30, (tile?.y ?? 0) + (tile?.height ?? 0) / 2)
     await page.mouse.down()
-    await page.mouse.move((tile?.x ?? 0) + 30, (tile?.y ?? 0) + (tile?.height ?? 0) + 140, {
-      steps: 10
-    })
+    const pointerX = (tile?.x ?? 0) + 30
+    const pointerY = (tile?.y ?? 0) + (tile?.height ?? 0) + 140
+    await page.mouse.move(pointerX, pointerY, { steps: 10 })
+    const ghost = await page.locator('[data-reorder-ghost]').boundingBox()
+    expect(Math.abs((ghost?.x ?? 0) - pointerX)).toBeLessThan(2)
+    expect(Math.abs((ghost?.y ?? 0) - pointerY)).toBeLessThan(2)
     await page.screenshot({ path: `${ARTIFACTS}/reorder-drag.png` })
     await page.keyboard.press('Escape')
     await page.mouse.up()

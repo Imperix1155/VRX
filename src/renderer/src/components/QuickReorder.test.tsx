@@ -319,6 +319,64 @@ describe('Dashboard reorder list', () => {
     expect(settings().dashboardLayout.find((cell) => cell.section === 'wearing-now')?.span).toBe(2)
   })
 
+  it('keeps the second block in a row when its edge is pressed and released', () => {
+    withSettings({
+      dashboardLayout: settings().dashboardLayout.map((cell) =>
+        cell.section === 'quick-launch' || cell.section === 'wearing-now'
+          ? { ...cell, span: 3 }
+          : cell
+      )
+    })
+    render(<DashboardReorderList />)
+    const wearing = screen.getByRole('button', { name: t('settings.dashboard.wearingNow.label') })
+    const handle = wearing.querySelector('[data-resize-handle]')
+    expect(handle).toBeInstanceOf(HTMLElement)
+    const list = screen.getByRole('list')
+    const grid = {
+      width: 900,
+      height: 200,
+      top: 0,
+      left: 0,
+      right: 900,
+      bottom: 200,
+      x: 0,
+      y: 0,
+      toJSON: () => ({})
+    } as DOMRect
+    vi.spyOn(list, 'getBoundingClientRect').mockReturnValue(grid)
+    const item = wearing.closest('li')
+    expect(item).toBeInstanceOf(HTMLElement)
+    // Wearing now is the right half. Its right edge is the grid's right edge.
+    vi.spyOn(item as HTMLElement, 'getBoundingClientRect').mockReturnValue({
+      ...grid,
+      left: 450,
+      x: 450,
+      width: 450
+    })
+    fireEvent.pointerDown(handle as HTMLElement, {
+      button: 0,
+      pointerId: 1,
+      clientX: 890,
+      clientY: 24
+    })
+    fireEvent.pointerUp(handle as HTMLElement, { pointerId: 1, clientX: 890, clientY: 24 })
+    expect(settings().dashboardLayout.find((cell) => cell.section === 'wearing-now')?.span).toBe(3)
+  })
+
+  it('discards a drag when the pointer is cancelled', () => {
+    render(<DashboardReorderList />)
+    const before = settings().dashboardLayout.map((cell) => cell.section)
+    const hot = screen.getByRole('button', { name: t('settings.dashboard.hot.label') })
+    const popular = screen
+      .getByRole('button', { name: t('settings.dashboard.popular.label') })
+      .closest('li')
+    document.elementFromPoint = () => popular
+    fireEvent.pointerDown(hot, { button: 0, pointerId: 1, clientX: 40, clientY: 20 })
+    fireEvent.pointerMove(hot, { pointerId: 1, clientX: 40, clientY: 80 })
+    fireEvent.pointerCancel(hot, { pointerId: 1, clientX: 40, clientY: 80 })
+    expect(settings().dashboardLayout.map((cell) => cell.section)).toEqual(before)
+  })
+
   it('puts three sections on one row when each asks for one column', () => {
     render(<DashboardReorderList />)
     const labels = [
