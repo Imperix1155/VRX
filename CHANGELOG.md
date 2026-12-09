@@ -18,8 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Right-click a dashboard block to set its width (a third, a half, two thirds
   or full), whether it expands when the row has room, or to move it. Reorder
-  shows that same grid: the block follows the pointer, the others move aside,
-  and the right edge snaps to a width.
+  shows that same grid: blocks pack to the left, the spare space sits at the
+  end of the row, a block can be dropped on either side of another, and
+  either edge snaps to a width.
 
 ## [1.6.0-dev.8] - 2026-12-08
 

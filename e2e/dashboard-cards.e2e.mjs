@@ -374,4 +374,100 @@ describe('dashboard card size', () => {
     await page.screenshot({ path: `${ARTIFACTS}/filter-vrc.png` })
     await page.getByRole('radio', { name: 'ALL', exact: true }).click()
   })
+
+  it('grows a right-hand third into a half and drops a block beside another', async () => {
+    const { page } = vrx
+    await signIn()
+    mkdirSync(ARTIFACTS, { recursive: true })
+    if ((await page.locator('[data-dashboard-reorder]').count()) > 0) {
+      await page.getByRole('main').getByRole('button', { name: 'Done' }).click()
+      await page.locator('[data-dashboard-reorder]').waitFor({ state: 'detached' })
+    }
+    await page.locator('[data-dashboard-page]').click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Reorder' }).click()
+    await page.locator('[data-dashboard-reorder]').waitFor()
+    const reset = page.getByRole('main').getByRole('button', { name: 'Reset order' })
+    if ((await reset.getAttribute('aria-disabled')) !== 'true') await reset.click()
+
+    const focusItem = (section) =>
+      page.locator(`[data-reorder-section="${section}"] [data-reorder-item]`).focus()
+    await focusItem('hot')
+    await page.keyboard.press('ArrowUp')
+    await page.keyboard.press('ArrowUp')
+    await focusItem('quick-launch')
+    await page.keyboard.press('ArrowLeft')
+    await page.keyboard.press('ArrowLeft')
+    await focusItem('hot')
+    await page.keyboard.press('ArrowLeft')
+    await page.keyboard.press('ArrowLeft')
+    await page.keyboard.press('ArrowLeft')
+    expect(
+      await page.locator('[data-reorder-section="quick-launch"]').getAttribute('data-asked')
+    ).toBe('3')
+    expect(await page.locator('[data-reorder-section="hot"]').getAttribute('data-asked')).toBe('2')
+
+    for (const viewport of [
+      { width: 1920, height: 1080, name: '1920' },
+      { width: 3440, height: 1440, name: '3440' }
+    ]) {
+      await page.setViewportSize(viewport)
+      const hotTile = page.locator('[data-reorder-section="hot"]')
+      const fill = page.locator('[data-auto-fill="hot"]')
+      await hotTile.scrollIntoViewIfNeeded()
+      const hot = await hotTile.boundingBox()
+      const hatch = await fill.boundingBox()
+      const grid = await page.locator('[data-dashboard-reorder] .dashboard-grid').boundingBox()
+      expect(hatch?.x ?? 0).toBeGreaterThan((hot?.x ?? 0) + (hot?.width ?? 0) - 8)
+      expect((hot?.x ?? 0) + (hot?.width ?? 0)).toBeLessThan(
+        (grid?.x ?? 0) + (grid?.width ?? 0) - 40
+      )
+      const y = (hot?.y ?? 0) + (hot?.height ?? 0) / 2
+      await page.mouse.move((hot?.x ?? 0) + (hot?.width ?? 0) - 6, y)
+      await page.mouse.down()
+      await page.mouse.move((grid?.x ?? 0) + (grid?.width ?? 0) - 8, y, { steps: 14 })
+      expect(await hotTile.innerText()).toContain('Half')
+      await page.screenshot({ path: `${ARTIFACTS}/reorder-grow-half-${viewport.name}.png` })
+      await page.mouse.up()
+      expect(await hotTile.getAttribute('data-asked')).toBe('3')
+      if (viewport.name !== '3440') {
+        await focusItem('hot')
+        await page.keyboard.press('ArrowLeft')
+        expect(await hotTile.getAttribute('data-asked')).toBe('2')
+      }
+    }
+
+    if ((await reset.getAttribute('aria-disabled')) !== 'true') await reset.click()
+    for (const viewport of [
+      { width: 1920, height: 1080, name: '1920' },
+      { width: 3440, height: 1440, name: '3440' }
+    ]) {
+      await page.setViewportSize(viewport)
+      const quickTile = page.locator('[data-reorder-section="quick-launch"]')
+      const hotTile = page.locator('[data-reorder-section="hot"]')
+      await quickTile.scrollIntoViewIfNeeded()
+      const quick = await quickTile.boundingBox()
+      const hot = await hotTile.boundingBox()
+      const startX = (hot?.x ?? 0) + 48
+      const startY = (hot?.y ?? 0) + (hot?.height ?? 0) / 2
+      const dropX = (quick?.x ?? 0) + (quick?.width ?? 0) * 0.85
+      const dropY = (quick?.y ?? 0) + (quick?.height ?? 0) / 2
+      await page.mouse.move(startX, startY)
+      await page.mouse.down()
+      await page.mouse.move(dropX, dropY, { steps: 16 })
+      expect(await quickTile.getAttribute('data-drop-side')).toBe('right')
+      expect(await page.locator('[data-drop-marker]').count()).toBe(1)
+      await page.screenshot({ path: `${ARTIFACTS}/reorder-beside-${viewport.name}.png` })
+      await page.mouse.up()
+      const sharedQuick = await quickTile.boundingBox()
+      const sharedHot = await hotTile.boundingBox()
+      expect(Math.abs((sharedQuick?.y ?? 0) - (sharedHot?.y ?? 0))).toBeLessThan(12)
+      expect(await quickTile.getAttribute('data-asked')).toBe('3')
+      expect(await hotTile.getAttribute('data-asked')).toBe('3')
+      if (viewport.name !== '3440' && (await reset.getAttribute('aria-disabled')) !== 'true') {
+        await reset.click()
+      }
+    }
+    await page.getByRole('main').getByRole('button', { name: 'Done' }).click()
+    await page.locator('[data-dashboard-reorder]').waitFor({ state: 'detached' })
+  })
 })

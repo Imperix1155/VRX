@@ -11,6 +11,7 @@ import {
   normalizeDashboardLayout,
   packDashboardRows,
   packEditRows,
+  placeBeside,
   resolveDashboardLayout,
   spanFromGridX,
   type DashboardCell
@@ -92,11 +93,20 @@ describe('dashboard layout', () => {
     expect(rows[0]?.cells[0]).toMatchObject({ requested: 3, hatch: 3, span: 3 })
   })
 
-  it('splits leftover fill across a shared row without changing the asked widths', () => {
-    const rows = packEditRows([cell('hot', 2), cell('popular', 2)])
-    expect(rows[0]?.cells.map((item) => [item.requested, item.hatch])).toEqual([
-      [2, 1],
-      [2, 1]
+  it('puts a full block beside another by making both half', () => {
+    const layout = [cell('quick-launch', 6), cell('wearing-now', 6), cell('hot', 6)]
+    const next = placeBeside(layout, 'hot', 'quick-launch', 'right')
+    expect(next.map((item) => item.section)).toEqual(['quick-launch', 'hot', 'wearing-now'])
+    expect(next.find((item) => item.section === 'quick-launch')?.span).toBe(3)
+    expect(next.find((item) => item.section === 'hot')?.span).toBe(3)
+  })
+
+  it('packs blocks to the left and leaves the fill after the last one', () => {
+    const rows = packEditRows([cell('quick-launch', 3), cell('hot', 2)])
+    expect(rows).toHaveLength(1)
+    expect(rows[0]?.cells.map((item) => [item.section, item.requested, item.hatch])).toEqual([
+      ['quick-launch', 3, 0],
+      ['hot', 2, 1]
     ])
   })
 

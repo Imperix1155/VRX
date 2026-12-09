@@ -116,7 +116,7 @@
     "sidebarHint": "Drag to move. Settings stays last.",
     "keysHint": "Drag it, or press the up and down arrow keys to move it.",
     "dashboardHeading": "Reorder sections",
-    "dashboardHint": "Each block is the width it asked for. The hatched area is what Expand to fill adds. Drag a block to move it, or its right edge to set the width.",
+    "dashboardHint": "Each block is the width it asked for. The hatched area at the end of the row is what Expand to fill adds. Drag a block onto either side of another to share the row, or drag an edge to set the width.",
     "autoFills": "Fills the row",
     "widthLabel": "Width",
     "width": {

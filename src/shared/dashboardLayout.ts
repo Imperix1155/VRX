@@ -275,19 +275,12 @@ export function packEditRows(
   return rows.map((row) => {
     const requested = row.cells.map((cell) => cell.placed)
     const hatch = requested.map(() => 0)
-    if (columns > 1) {
-      let leftover = columns - requested.reduce((sum, span) => sum + span, 0)
-      const growers = row.cells
-        .map((cell, index) => (aloneOf.get(cell.section) === 'fill' ? index : -1))
-        .filter((index) => index >= 0)
-      let turn = 0
-      while (leftover > 0 && growers.length > 0) {
-        const index = growers[turn % growers.length]
-        if (index === undefined) break
-        hatch[index] = (hatch[index] ?? 0) + 1
-        leftover -= 1
-        turn += 1
-      }
+    // One fill region after the last block. A hatch between blocks pins the
+    // right-hand edge to the row boundary, so it cannot be dragged outward.
+    const anyoneFills = row.cells.some((cell) => aloneOf.get(cell.section) === 'fill')
+    if (columns > 1 && anyoneFills && hatch.length > 0) {
+      const leftover = columns - requested.reduce((sum, span) => sum + span, 0)
+      if (leftover > 0) hatch[hatch.length - 1] = leftover
     }
     return {
       cells: row.cells.map((cell, index) => ({
@@ -383,6 +376,32 @@ export function dashboardLayoutPatch(layout: readonly DashboardCell[]): {
     dashboardSections,
     dashboardSectionOrder: dashboardSectionOrderOf(dashboardSections)
   }
+}
+
+/**
+ * Put `dragged` on `anchor`'s side. When the two widths do not fit on one
+ * row, both become half so the drop can share the row.
+ */
+export function placeBeside(
+  layout: readonly DashboardCell[],
+  dragged: DashboardBlock,
+  anchor: DashboardBlock,
+  side: 'left' | 'right'
+): DashboardCell[] {
+  const moving = layout.find((cell) => cell.section === dragged)
+  if (moving === undefined || dragged === anchor) return layout.map((cell) => ({ ...cell }))
+  const rest = layout.filter((cell) => cell.section !== dragged).map((cell) => ({ ...cell }))
+  const anchorIndex = rest.findIndex((cell) => cell.section === anchor)
+  if (anchorIndex < 0) return layout.map((cell) => ({ ...cell }))
+  const at = side === 'left' ? anchorIndex : anchorIndex + 1
+  const next = [...rest.slice(0, at), { ...moving }, ...rest.slice(at)]
+  const dropped = next.find((cell) => cell.section === dragged)
+  const host = next.find((cell) => cell.section === anchor)
+  if (dropped !== undefined && host !== undefined && dropped.span + host.span > DASHBOARD_COLUMNS) {
+    dropped.span = 3
+    host.span = 3
+  }
+  return next
 }
 
 /** Swap Popular now and Hot Instances inside the layout, keeping each cell's span. */

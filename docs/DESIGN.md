@@ -1145,14 +1145,18 @@ edit grid of the same columns
 ([`DashboardReorderList.tsx`](../src/renderer/src/components/DashboardReorderList.tsx),
 `packEditRows`): a "REORDER SECTIONS" heading, "Reset order" and "Done",
 then one block per section drawn at the width it asked for, with a skeleton
-of that section, its name and a width chip. A hatched area beside a block is
-the space Expand to fill adds on the dashboard. A section that is switched
-off shows a neutral "Off" chip. Pressing a block focuses it. Dragging keeps
-the grabbed point under the pointer, and a bar shows whether the block will
-join a row or start a new one. Dragging the right edge follows the pointer,
-with a translucent box of the snapped width (a third, a half, two thirds or
-full) and the chip updating as it snaps. Up and down move a block; left and
-right change its width. Escape cancels a drag. Done returns to the dashboard,
+of that section, its name and a width chip. Blocks pack to the left. A
+hatched area after the last block is the space Expand to fill adds on the
+dashboard, so a right-hand edge is inset from the row boundary. A section
+that is switched off shows a neutral "Off" chip. Pressing a block focuses
+it. Dragging keeps the grabbed point under the pointer. The outer quarter of
+another block is a side drop, marked by a vertical bar; dropping there
+shares that row, and when the two widths do not fit both become half. The
+gap between rows is a horizontal bar for a new row. Dragging either edge
+follows the pointer, with a translucent box of the snapped width (a third, a
+half, two thirds or full) and the chip updating as it snaps. Up and down
+move a block; left and right change its width. Escape cancels a drag. Done
+returns to the dashboard,
 which fills short rows. The sections stay mounted but hidden, so leaving the
 mode loads nothing again; an open sheet closes when the mode starts.
 

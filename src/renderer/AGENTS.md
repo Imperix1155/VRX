@@ -156,8 +156,10 @@ or launch authority.
 - Quick reorder: `reorderMode` (session-only, `useReorderMode`) lets the
   sidebar pages be dragged with `useDragReorder` or moved with the arrow
   keys. The Dashboard's `DashboardReorderList` is the same `packDashboardRows`
-  grid as the dashboard. A drag lifts a block and the others move aside; the
-  right edge snaps to a width; left and right do that from the keyboard. A
+  grid as the dashboard. Blocks pack left, with the fill after the last one.
+  A drag lifts a block and drops it on either side of another, or into the
+  gap for a new row; either edge snaps to a width; left and right do that
+  from the keyboard. A
   sidebar move writes `sidebarOrder` through `mergeShownOrder`; a Dashboard
   move writes `dashboardLayout`, `dashboardSections` and `dashboardSectionOrder`
   together. A right-click on a block sets its width and whether a short row

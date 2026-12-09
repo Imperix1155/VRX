@@ -1331,7 +1331,7 @@ body::after {
   position: absolute;
   top: 8px;
   bottom: 8px;
-  width: 4px;
+  width: 6px;
   border-radius: 2px;
   background: var(--text);
 }
