@@ -155,13 +155,17 @@ or launch authority.
   nothing else, once per press; main decides what opens.
 - Quick reorder: `reorderMode` (session-only, `useReorderMode`) lets the
   sidebar pages be dragged with `useDragReorder` or moved with the arrow
-  keys, and the Dashboard's `DashboardReorderList` be dragged on its column
-  grid or moved with the arrow keys (left and right, or a drag on the
-  cell's right edge, change a section's span). A sidebar move writes `sidebarOrder` through `mergeShownOrder`; a
-  Dashboard move writes `dashboardLayout`, `dashboardSections` and
-  `dashboardSectionOrder` together. The right-click menu is absolute inside
-  a positioned parent, never fixed, and is offered only while `quickReorder`
-  is on. The Dashboard sections stay mounted while the list shows.
+  keys. The Dashboard's `DashboardReorderList` is the same `packDashboardRows`
+  grid as the dashboard. Blocks pack left, with the fill after the last one.
+  A drag lifts a block and drops it on either side of another, or into the
+  gap for a new row; either edge snaps to a width; left and right do that
+  from the keyboard. A
+  sidebar move writes `sidebarOrder` through `mergeShownOrder`; a Dashboard
+  move writes `dashboardLayout`, `dashboardSections` and `dashboardSectionOrder`
+  together. A right-click on a block sets its width and whether a short row
+  expands, without opening reorder mode. The menu is absolute inside a
+  positioned parent, never fixed, and is offered only while `quickReorder`
+  is on. The Dashboard sections stay mounted while the grid shows.
 - Settings change through `@shared/settings`. A collapsed parent card keeps
   its child values (Allow joining keeps Confirm join and launch mode).
   Stable, Beta, and Dev sit in the Automatic updates card on About, beside

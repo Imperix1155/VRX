@@ -12,7 +12,11 @@
  */
 import { useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { dashboardLayoutPatch, resolveDashboardLayout } from '@shared/dashboardLayout'
+import {
+  dashboardLayoutPatch,
+  resolveDashboardLayout,
+  type DashboardCell
+} from '@shared/dashboardLayout'
 import type { DashboardSection } from '@shared/types'
 import { moveItem } from '../utils/reorder'
 import { useSettingsStore } from '../stores/settings'
@@ -32,17 +36,26 @@ export default function DashboardSectionsCard(): React.JSX.Element {
   const updateSettings = useSettingsStore((s) => s.updateSettings)
   const [announcement, setAnnouncement] = useState('')
 
+  const content = sections.filter(
+    (cell): cell is DashboardCell & { section: DashboardSection } => cell.section !== 'stats'
+  )
   const move = (section: DashboardSection, by: -1 | 1): void => {
-    const from = sections.findIndex((cell) => cell.section === section)
+    const statsAt = sections.findIndex((cell) => cell.section === 'stats')
+    const from = content.findIndex((cell) => cell.section === section)
     const to = from + by
-    if (from < 0 || to < 0 || to >= sections.length) return
-    const next = moveItem(sections, from, to)
+    if (from < 0 || to < 0 || to >= content.length) return
+    const nextContent = moveItem(content, from, to)
+    const next: DashboardCell[] = [...nextContent]
+    if (statsAt >= 0) {
+      const stats = sections[statsAt]
+      if (stats) next.splice(Math.min(statsAt, next.length), 0, stats)
+    }
     updateSettings(dashboardLayoutPatch(next))
     setAnnouncement(
       t('settings.dashboard.sections.moved', {
         name: t(SECTION_SETTINGS[section].labelKey),
         position: to + 1,
-        count: next.length
+        count: content.length
       })
     )
   }
@@ -60,7 +73,7 @@ export default function DashboardSectionsCard(): React.JSX.Element {
       {/* Five rows: a tighter gap than other child lists keeps the whole
           page inside the 900x670 window. */}
       <ol aria-labelledby={headingId} className="setting-children gap-[var(--space-0-5)]">
-        {sections.map((cell, index) => {
+        {content.map((cell, index) => {
           const section = cell.section
           const { labelKey, setting } = SECTION_SETTINGS[section]
           const name = t(labelKey)
@@ -78,7 +91,7 @@ export default function DashboardSectionsCard(): React.JSX.Element {
                   <MoveButton
                     glyph="↓"
                     label={t('settings.dashboard.sections.moveDown', { name })}
-                    atEdge={index === sections.length - 1}
+                    atEdge={index === content.length - 1}
                     onMove={() => move(section, 1)}
                   />
                 </div>

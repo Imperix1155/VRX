@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { QueryState } from '@tanstack/react-query'
 import type { ExplorePlatformSnapshot, ExploreRoom, ExploreWorld } from '@shared/explore'
 import type { AuthStatus, Platform } from '@shared/types'
-import { dashboardSectionWidth, type DashboardSpan } from '@shared/dashboardLayout'
+import { dashboardSectionWidth } from '@shared/dashboardLayout'
 import { DEFAULT_EXPLORE_WORLD_TOTAL } from '@shared/explore'
 import { rankExploreWorlds, selectExploreWorlds } from '@shared/exploreRanking'
 import { useSettingsStore } from '../stores/settings'
@@ -293,7 +293,7 @@ export function ExploreDashboardPreviewRoute({
   dismissSignal = 0,
   cardLayout = 'card',
   onShownChange,
-  span = 3,
+  span = 6,
   narrow = false
 }: {
   onSheetOpen?: () => void
@@ -302,8 +302,8 @@ export function ExploreDashboardPreviewRoute({
   cardLayout?: 'card' | 'bar'
   /** Told whether the section shows, so the Dashboard can give its space away. */
   onShownChange?: (shown: boolean) => void
-  /** Columns this section occupies. Cards fill one row of that width. */
-  span?: DashboardSpan
+  /** Columns this section occupies after packing. Cards fill one row of that width. */
+  span?: number
   narrow?: boolean
 } = {}): React.JSX.Element | null {
   const platformFilter = useFriendsStore((state) => state.platformFilter)

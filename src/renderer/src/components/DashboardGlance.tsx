@@ -20,7 +20,7 @@ import type { AvatarItem, AvatarLibraryFailure } from '@shared/avatarLibrary'
 import type { InboxItem } from '@shared/inbox'
 import type { Friend, Platform } from '@shared/types'
 import { asTranslate } from '../i18n/translate'
-import { cellGridColumn, type DashboardSpan } from '@shared/dashboardLayout'
+import { cellGridColumn } from '@shared/dashboardLayout'
 import type { GlanceSection } from '../utils/dashboardAggregations'
 import { useWornAvatar, type WornAvatarState } from '../queries/currentAvatar'
 import { useAvatarAccount } from '../queries/avatarLibrary'
@@ -65,15 +65,15 @@ const BOTH: readonly GlanceSection[] = ['wearing-now', 'invites']
 export default function DashboardGlance({
   platforms,
   sections = BOTH,
-  span = 3,
+  span = 6,
   narrow = false
 }: {
   /** The platforms in the global filter's scope. */
   platforms: readonly Platform[]
   /** Which small sections this row holds, in Dashboard order. */
   sections?: readonly GlanceSection[]
-  /** Columns this section occupies. Each section is its own cell. */
-  span?: DashboardSpan
+  /** Columns this section occupies after packing. */
+  span?: number
   /** The pane is too narrow for columns, so the section is full width. */
   narrow?: boolean
 }): React.JSX.Element | null {
@@ -160,7 +160,7 @@ function WornAvatars({
   narrow
 }: {
   rows: { platform: Platform; state: WornAvatarState }[]
-  span: DashboardSpan
+  span: number
   narrow: boolean
 }): React.JSX.Element {
   const { t } = useTranslation()
@@ -319,7 +319,7 @@ function LatestInvites({
 }: {
   latest: readonly InboxItem[]
   total: number
-  span: DashboardSpan
+  span: number
   narrow: boolean
 }): React.JSX.Element {
   const { t, i18n } = useTranslation()

@@ -1318,12 +1318,42 @@ describe('Dashboard sections', () => {
       'popular',
       'quick-launch'
     ])
-    expect(parsed.dashboardLayout.map((cell) => [cell.section, cell.span])).toEqual([
-      ['hot', 3],
-      ['invites', 3],
-      ['wearing-now', 3],
-      ['popular', 3],
-      ['quick-launch', 3]
+    expect(parsed.dashboardLayout.map((cell) => [cell.section, cell.span, cell.alone])).toEqual([
+      ['stats', 6, 'fill'],
+      ['hot', 6, 'fill'],
+      ['invites', 6, 'fill'],
+      ['wearing-now', 6, 'fill'],
+      ['popular', 6, 'fill'],
+      ['quick-launch', 6, 'fill']
+    ])
+  })
+
+  it('turns a saved three-column layout into sixths and keeps the order', () => {
+    const parsed = parseSettings({
+      version: 35,
+      dashboardSections: ['hot', 'invites', 'wearing-now', 'popular', 'quick-launch'],
+      dashboardLayout: [
+        { section: 'hot', span: 1 },
+        { section: 'invites', span: 2 },
+        { section: 'wearing-now', span: 3 },
+        { section: 'popular', span: 1 },
+        { section: 'quick-launch', span: 3 }
+      ]
+    })
+    expect(parsed.dashboardSections).toEqual([
+      'hot',
+      'invites',
+      'wearing-now',
+      'popular',
+      'quick-launch'
+    ])
+    expect(parsed.dashboardLayout.map((cell) => [cell.section, cell.span, cell.alone])).toEqual([
+      ['stats', 6, 'fill'],
+      ['hot', 2, 'fill'],
+      ['invites', 4, 'fill'],
+      ['wearing-now', 6, 'fill'],
+      ['popular', 2, 'fill'],
+      ['quick-launch', 6, 'fill']
     ])
   })
 })

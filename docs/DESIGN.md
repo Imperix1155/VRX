@@ -109,14 +109,15 @@ explicit approval.
    invite per platform), Popular now and Hot Instances, in that order by
    default. Settings → Dashboard → Sections moves each one up or down and
    turns it on or off, all on by default; off only hides the Dashboard section
-   (§9.1, §9.8). Wearing now and Latest invites share one glance row while they
-   sit next to each other. Of Popular now and Hot Instances, the first shown
+   (§9.1, §9.8). The numbers and the five sections share one six-column grid.
+   A block asks for a third, a half, two thirds or the whole row. A short row
+   gives its spare width to blocks that expand (the default); a block set to
+   keep its width stays put. Of Popular now and Hot Instances, the first shown
    uses picture cards and the second uses bars with the world picture behind
-   them. Each shows two cards: the top one per platform when both have one,
-   otherwise the top two. A picture-card section on a window wide enough for
-   three or more columns fills one whole row instead. Hide empty sections, on
-   by default, lets a section with nothing to show step aside so the others
-   take its space.
+   them. The cards share the section's width. A wider section shows more of
+   them, and a picture stops at 16.75 rem tall. Hide empty sections, on by
+   default, lets a section with nothing to show step aside so the others take
+   its space.
 8. **Hot Instances page.** The sidebar has a Hot Instances page listing every
    hot instance, most friends first. It shows by default and can be hidden in
    Settings → Appearance → Sidebar pages (§8). While it shows, the Dashboard
@@ -1115,39 +1116,49 @@ Top to bottom:
    padding 16 px by 18 px: "Friends online", "In game right now" and, while
    Hot Instances is on, "Hot instances". Each is a VT323 38 px number over a
    12.5 px label. Three cards are 184 x 95 px each at the minimum window.
-   These three cards are the dashboard's columns. With Hot Instances off,
-   the two that remain share the row equally.
-2. **Sections**, on that same three-column grid, in the order and spans
-   saved in Settings. The five sections are "Quick launch", "Wearing now",
-   "Latest invites", "Popular now" and "Hot Instances". Each can be turned
-   off, and each takes 1, 2 or 3 columns. Any section can sit beside any
-   other. A row packs left to right and a short row leaves the remaining
-   columns empty: a 1-column section stays one column. A section with
-   nothing to show is left out before the row is packed, so it does not
-   leave a hole. Below 520 px of the content pane everything stacks.
-   Cards inside a section share the free space. A new column is added once
-   another card fits at 20 rem, and a card stops growing at 38 rem. A
-   picture is 16:7 until 16.75 rem, and a short window shrinks it further.
+   With Hot Instances off, the two that remain share that block equally.
+   The block itself is the first cell of the six-column grid below, full
+   width unless a right-click gives it another width.
+2. **Sections**, on that same grid, in the saved order. The five sections are
+   "Quick launch", "Wearing now", "Latest invites", "Popular now" and "Hot
+   Instances". Each can be turned off. A right-click sets the width (a third,
+   a half, two thirds or full) and what happens when the row has room:
+   "Expand to fill" (the default) or "Keep my width". Any block can sit beside
+   any other. A row packs left to right. A section with nothing to show is
+   left out before the row is packed, so it does not leave a hole, and a
+   partner that expands takes the space. Below 520 px of the content pane
+   everything stacks. Cards inside a section share its width. A new column is
+   added once another card fits at 20 rem. A picture is 16:7 until 16.75 rem,
+   then the height stops and the picture crops.
 3. A quiet "Settings" button at the bottom right. It opens Settings →
    Dashboard.
 
-**Quick reorder.** A right-click on the Dashboard opens the same one-item
-"Reorder" menu as the sidebar (§8). The whole page answers, down to the
-bottom of the window, so the empty space under a short Dashboard does too.
-While reorder mode is on, the sections
-give way to a preview of the same grid under the numbers
-([`DashboardReorderList.tsx`](../src/renderer/src/components/DashboardReorderList.tsx)):
-a "REORDER SECTIONS" heading with one line of help, "Reset order" and "Done"
-at its right, then one `.glass.glass-layer` cell per section, as wide as
-that section will be, with its name, the width it asked for ("1 column",
-"2 columns" or "Full width") and a six-dot grip. A section that is switched
-off shows a neutral "Off" chip and can still be moved. Drag a cell to move
-it, or its right edge to set the width. Up and down move a section; left
-and right change how many columns it uses. The preview and the dashboard
-both use `packDashboardRows`. The order is the same one Settings →
-Dashboard → Sections changes. The sections stay mounted but hidden, so
-leaving the mode loads nothing again; an open sheet closes when the mode
-starts.
+**Section menu.** A right-click on a block (the numbers, Quick launch,
+Wearing now, Latest invites, Hot Instances or Popular now) opens its menu:
+the four widths, "Expand to fill" or "Keep my width", "Move up", "Move down"
+and "Reorder". Empty space on the page still opens the one-item "Reorder"
+menu, the same one the sidebar uses (§8), including the empty space under a
+short Dashboard. "Quick reorder" off leaves the right-click alone.
+
+**Quick reorder.** While reorder mode is on, the sections give way to an
+edit grid of the same columns
+([`DashboardReorderList.tsx`](../src/renderer/src/components/DashboardReorderList.tsx),
+`packEditRows`): a "REORDER SECTIONS" heading, "Reset order" and "Done",
+then one block per section drawn at the width it asked for, with a skeleton
+of that section, its name and a width chip. Blocks pack to the left. A
+hatched area after the last block is the space Expand to fill adds on the
+dashboard, so a right-hand edge is inset from the row boundary. A section
+that is switched off shows a neutral "Off" chip. Pressing a block focuses
+it. Dragging keeps the grabbed point under the pointer. The outer quarter of
+another block is a side drop, marked by a vertical bar; dropping there
+shares that row, and when the two widths do not fit both become half. The
+gap between rows is a horizontal bar for a new row. Dragging either edge
+follows the pointer, with a translucent box of the snapped width (a third, a
+half, two thirds or full) and the chip updating as it snaps. Up and down
+move a block; left and right change its width. Escape cancels a drag. Done
+returns to the dashboard,
+which fills short rows. The sections stay mounted but hidden, so leaving the
+mode loads nothing again; an open sheet closes when the mode starts.
 
 A section heading is VT323 18 px, uppercase, 2 px letter spacing,
 `--text-dim`, with 24 px above it and 12 px below. Any button for the

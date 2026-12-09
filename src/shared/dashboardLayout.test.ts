@@ -1,76 +1,142 @@
 import { describe, expect, it } from 'vitest'
 import { DASHBOARD_SECTIONS, type DashboardSection } from './types'
 import {
+  cycleDashboardSpan,
   dashboardLayoutsEqual,
   dashboardSectionWidth,
+  dashboardSectionsFromLayout,
   defaultDashboardLayout,
   layoutFromSections,
+  migrateV35Layout,
   normalizeDashboardLayout,
   packDashboardRows,
+  packEditRows,
+  placeBeside,
   resolveDashboardLayout,
+  spanFromGridX,
   type DashboardCell
 } from './dashboardLayout'
 
-function spansOf(rows: ReturnType<typeof packDashboardRows>): number[][] {
-  return rows.map((row) => row.cells.map((cell) => cell.span))
+function placedOf(rows: ReturnType<typeof packDashboardRows>): number[][] {
+  return rows.map((row) => row.cells.map((cell) => cell.placed))
 }
 
-function sectionsOf(rows: ReturnType<typeof packDashboardRows>): DashboardSection[][] {
+function sectionsOf(rows: ReturnType<typeof packDashboardRows>): string[][] {
   return rows.map((row) => row.cells.map((cell) => cell.section))
 }
 
+function cell(
+  section: DashboardCell['section'],
+  span: DashboardCell['span'],
+  alone: DashboardCell['alone'] = 'fill'
+): DashboardCell {
+  return { section, span, alone }
+}
+
 describe('dashboard layout', () => {
-  it('keeps a saved order on the same rows the dashboard shows today', () => {
+  it('gives a new install one full-width row per block, numbers first', () => {
     const rows = packDashboardRows(defaultDashboardLayout())
     expect(sectionsOf(rows)).toEqual([
+      ['stats'],
       ['quick-launch'],
       ['wearing-now'],
       ['invites'],
       ['hot'],
       ['popular']
     ])
-    expect(spansOf(rows)).toEqual([[3], [3], [3], [3], [3]])
+    expect(placedOf(rows)).toEqual([[6], [6], [6], [6], [6], [6]])
+    expect(dashboardSectionsFromLayout(defaultDashboardLayout())).toEqual([...DASHBOARD_SECTIONS])
   })
 
-  it('keeps a hidden invite from opening a hole, and the rest stay full width', () => {
-    const rows = packDashboardRows(defaultDashboardLayout(), (section) => section !== 'invites')
-    expect(sectionsOf(rows)).toEqual([['quick-launch'], ['wearing-now'], ['hot'], ['popular']])
-    expect(spansOf(rows)).toEqual([[3], [3], [3], [3]])
+  it('expands into the space a hidden partner left', () => {
+    const layout = [cell('invites', 3), cell('hot', 3), cell('popular', 6)]
+    const rows = packDashboardRows(layout, (section) => section !== 'invites')
+    expect(sectionsOf(rows)).toEqual([['hot'], ['popular']])
+    expect(placedOf(rows)).toEqual([[6], [6]])
   })
 
-  it('puts three 1-column sections on one row and stacks full-width ones', () => {
-    const layout: DashboardCell[] = [
-      { section: 'quick-launch', span: 1 },
-      { section: 'wearing-now', span: 1 },
-      { section: 'invites', span: 1 },
-      { section: 'popular', span: 3 },
-      { section: 'hot', span: 3 }
+  it('keeps a width when the section asked not to expand', () => {
+    const rows = packDashboardRows([cell('hot', 3, 'keep'), cell('popular', 6)])
+    expect(placedOf(rows)).toEqual([[3], [6]])
+  })
+
+  it('puts a third, a half and two thirds on rows that fill', () => {
+    const layout = [
+      cell('quick-launch', 2),
+      cell('wearing-now', 2),
+      cell('invites', 2),
+      cell('hot', 3),
+      cell('popular', 3),
+      cell('stats', 4, 'keep')
     ]
     const rows = packDashboardRows(layout)
     expect(sectionsOf(rows)).toEqual([
       ['quick-launch', 'wearing-now', 'invites'],
-      ['popular'],
-      ['hot']
+      ['hot', 'popular'],
+      ['stats']
     ])
-    expect(spansOf(rows)[0]).toEqual([1, 1, 1])
+    expect(placedOf(rows)).toEqual([[2, 2, 2], [3, 3], [4]])
   })
 
-  it('keeps a saved dev.7 span exact, including a short row', () => {
-    const saved: DashboardCell[] = [
-      { section: 'hot', span: 1 },
-      { section: 'popular', span: 1 },
-      { section: 'quick-launch', span: 2 },
-      { section: 'invites', span: 3 },
-      { section: 'wearing-now', span: 1 }
-    ]
-    expect(spansOf(packDashboardRows(saved))).toEqual([[1, 1], [2], [3], [1]])
+  it('shares leftover columns across the sections that expand', () => {
+    const rows = packDashboardRows([cell('quick-launch', 2), cell('wearing-now', 2)])
+    expect(placedOf(rows)).toEqual([[3, 3]])
   })
 
-  it('measures a section as an exact share of the pane', () => {
-    expect(dashboardSectionWidth(0, 3, false)).toBe(0)
+  it('gives leftover columns to the section that expands, not the one that keeps its width', () => {
+    const rows = packDashboardRows([cell('invites', 2, 'keep'), cell('hot', 2)])
+    expect(placedOf(rows)).toEqual([[2, 4]])
+  })
+
+  it('draws a lone half block at half width and marks the rest as fill', () => {
+    const rows = packEditRows([cell('popular', 3)])
+    expect(rows[0]?.cells[0]).toMatchObject({ requested: 3, hatch: 3, span: 3 })
+  })
+
+  it('puts a full block beside another by making both half', () => {
+    const layout = [cell('quick-launch', 6), cell('wearing-now', 6), cell('hot', 6)]
+    const next = placeBeside(layout, 'hot', 'quick-launch', 'right')
+    expect(next.map((item) => item.section)).toEqual(['quick-launch', 'hot', 'wearing-now'])
+    expect(next.find((item) => item.section === 'quick-launch')?.span).toBe(3)
+    expect(next.find((item) => item.section === 'hot')?.span).toBe(3)
+  })
+
+  it('packs blocks to the left and leaves the fill after the last one', () => {
+    const rows = packEditRows([cell('quick-launch', 3), cell('hot', 2)])
+    expect(rows).toHaveLength(1)
+    expect(rows[0]?.cells.map((item) => [item.section, item.requested, item.hatch])).toEqual([
+      ['quick-launch', 3, 0],
+      ['hot', 2, 1]
+    ])
+  })
+
+  it('stacks every block when the pane is narrow', () => {
+    const rows = packDashboardRows([cell('quick-launch', 3), cell('wearing-now', 3)], () => true, 1)
+    expect(sectionsOf(rows)).toEqual([['quick-launch'], ['wearing-now']])
+    expect(placedOf(rows)).toEqual([[1], [1]])
+  })
+
+  it('measures a block as an exact share of the pane', () => {
+    expect(dashboardSectionWidth(0, 6, false)).toBe(0)
     expect(dashboardSectionWidth(900, 3, true)).toBe(900)
-    expect(dashboardSectionWidth(1600, 1, false)).toBeCloseTo((1600 - 28) / 3)
-    expect(dashboardSectionWidth(1600, 3, false)).toBe(1600)
+    expect(dashboardSectionWidth(1600, 2, false)).toBeCloseTo(((1600 - 14 * 5) / 6) * 2 + 14)
+    expect(dashboardSectionWidth(1600, 6, false)).toBe(1600)
+  })
+
+  it('snaps a pointer to the nearest width', () => {
+    expect(spanFromGridX(300, 0, 900)).toBe(2)
+    expect(spanFromGridX(450, 0, 900)).toBe(3)
+    expect(spanFromGridX(600, 0, 900)).toBe(4)
+    expect(spanFromGridX(900, 0, 900)).toBe(6)
+    // A half-width block that starts halfway across. Its right edge is the
+    // grid's right edge, and the span is half, not the whole grid.
+    const column = (900 - 14 * 5) / 6
+    const halfway = 3 * (column + 14)
+    expect(spanFromGridX(900, halfway, 900)).toBe(3)
+    expect(cycleDashboardSpan(6, 1)).toBe(6)
+    expect(cycleDashboardSpan(6, -1)).toBe(4)
+    expect(cycleDashboardSpan(2, -1)).toBe(2)
+    expect(cycleDashboardSpan(2, 1)).toBe(3)
   })
 
   it('rebuilds spans from a section list when the saved layout is a different order', () => {
@@ -79,30 +145,46 @@ describe('dashboard layout', () => {
       dashboardLayout: defaultDashboardLayout(),
       dashboardSections: sections
     })
-    expect(resolved.map((cell) => cell.section)).toEqual(sections)
-    expect(resolved.map((cell) => cell.span)).toEqual(
-      layoutFromSections(sections).map((cell) => cell.span)
-    )
-    expect(packDashboardRows(resolved).map((row) => row.cells.map((cell) => cell.section))).toEqual(
-      [['popular'], ['wearing-now'], ['hot'], ['invites']]
+    expect(dashboardSectionsFromLayout(resolved)).toEqual(sections)
+    expect(resolved.find((item) => item.section === 'stats')?.span).toBe(6)
+    expect(resolved.filter((item) => item.section !== 'stats').map((item) => item.span)).toEqual(
+      layoutFromSections(sections).map((item) => item.span)
     )
   })
 
-  it('drops unknown cells and appends a missing section at full width', () => {
+  it('drops unknown cells, turns a bad span into full width, and keeps the number row', () => {
     expect(
       normalizeDashboardLayout([
-        { section: 'hot', span: 1 },
-        { section: 'nope', span: 1 },
-        { section: 'hot', span: 2 },
+        { section: 'hot', span: 2, alone: 'keep' },
+        { section: 'nope', span: 2 },
+        { section: 'hot', span: 4 },
         { section: 'invites', span: 9 },
         'popular'
+      ]).map((item) => [item.section, item.span, item.alone])
+    ).toEqual([
+      ['stats', 6, 'fill'],
+      ['hot', 2, 'keep'],
+      ['invites', 6, 'fill'],
+      ['quick-launch', 6, 'fill'],
+      ['wearing-now', 6, 'fill'],
+      ['popular', 6, 'fill']
+    ])
+  })
+
+  it('turns a saved three-column layout into sixths without moving sections', () => {
+    expect(
+      migrateV35Layout([
+        { section: 'hot', span: 1 },
+        { section: 'popular', span: 2 },
+        { section: 'invites', span: 3 },
+        { section: 'wearing-now', span: 1 }
       ])
     ).toEqual([
-      { section: 'hot', span: 1 },
-      { section: 'invites', span: 3 },
-      { section: 'quick-launch', span: 3 },
-      { section: 'wearing-now', span: 3 },
-      { section: 'popular', span: 3 }
+      { section: 'stats', span: 6, alone: 'fill' },
+      { section: 'hot', span: 2, alone: 'fill' },
+      { section: 'popular', span: 4, alone: 'fill' },
+      { section: 'invites', span: 6, alone: 'fill' },
+      { section: 'wearing-now', span: 2, alone: 'fill' }
     ])
   })
 
@@ -112,9 +194,15 @@ describe('dashboard layout', () => {
     expect(
       dashboardLayoutsEqual(
         layout,
-        layout.map((cell, index) => (index === 0 ? { ...cell, span: 1 } : cell))
+        layout.map((item, index) => (index === 0 ? { ...item, span: 2 } : item))
       )
     ).toBe(false)
-    expect(DASHBOARD_SECTIONS).toHaveLength(layout.length)
+    expect(
+      dashboardLayoutsEqual(
+        layout,
+        layout.map((item) => ({ ...item, alone: 'keep' }))
+      )
+    ).toBe(false)
+    expect(DASHBOARD_SECTIONS).toHaveLength(dashboardSectionsFromLayout(layout).length)
   })
 })

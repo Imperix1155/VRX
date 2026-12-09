@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Dashboard sections fill their row again, and the cards inside a section fill
+  that section. A picture stops at the previous height and crops, and a wider
+  section shows more cards, so one card cannot grow into the tall card from
+  1.6.0-dev.7.
+
+### Changed
+
+- Right-click a dashboard block to set its width (a third, a half, two thirds
+  or full), whether it expands when the row has room, or to move it. Reorder
+  shows that same grid: blocks pack to the left, the spare space sits at the
+  end of the row, a block can be dropped on either side of another, and
+  either edge snaps to a width.
+
 ## [1.6.0-dev.8] - 2026-12-08
 
 ### Fixed
