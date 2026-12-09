@@ -3,6 +3,8 @@
 // picture's height is capped, and Popular now still starts on screen at the
 // small window.
 import { mkdirSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { launchVrx, removeUserData } from './app.mjs'
 import { startFakePlatforms } from './fake-platforms.mjs'
@@ -14,7 +16,9 @@ const VIEWPORTS = [
   { width: 3440, height: 1440, name: '3440x1440' }
 ]
 
-const ARTIFACTS = '/opt/cursor/artifacts'
+// CI can write its temp directory. A local run can point this at a folder
+// it wants to keep (`VRX_E2E_ARTIFACTS`).
+const ARTIFACTS = process.env.VRX_E2E_ARTIFACTS || join(tmpdir(), 'vrx-e2e-artifacts')
 
 const uid = (n) => `usr_00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const WORLDS = [

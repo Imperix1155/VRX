@@ -104,6 +104,11 @@ describe('dashboard layout', () => {
     expect(spanFromGridX(450, 0, 900)).toBe(3)
     expect(spanFromGridX(600, 0, 900)).toBe(4)
     expect(spanFromGridX(900, 0, 900)).toBe(6)
+    // A half-width block that starts halfway across. Its right edge is the
+    // grid's right edge, and the span is half, not the whole grid.
+    const column = (900 - 14 * 5) / 6
+    const halfway = 3 * (column + 14)
+    expect(spanFromGridX(900, halfway, 900)).toBe(3)
     expect(cycleDashboardSpan(6, 1)).toBe(6)
     expect(cycleDashboardSpan(6, -1)).toBe(4)
     expect(cycleDashboardSpan(2, -1)).toBe(2)

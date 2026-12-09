@@ -15,6 +15,7 @@ import {
   type DashboardSpan
 } from '@shared/dashboardLayout'
 import type { MenuPoint } from '../hooks/useReorderMode'
+import { asTranslate, type Translate } from '../i18n/translate'
 import { useReorderMode } from '../hooks/useReorderMode'
 import { moveItem } from '../utils/reorder'
 import { useSettingsStore } from '../stores/settings'
@@ -33,7 +34,7 @@ const WIDTH_KEYS: Record<DashboardSpan, string> = {
   6: 'reorder.width.6'
 }
 
-function sectionName(section: DashboardBlock, t: (key: string) => string): string {
+function sectionName(section: DashboardBlock, t: Translate): string {
   if (section === 'stats') return t('reorder.stats')
   return t(SECTION_SETTINGS[section].labelKey)
 }
@@ -48,6 +49,7 @@ export function DashboardSectionMenu({
   onClose: (restoreFocus?: boolean) => void
 }): React.JSX.Element {
   const { t } = useTranslation()
+  const translate = asTranslate(t)
   const { start } = useReorderMode()
   const menuRef = useRef<HTMLDivElement>(null)
   const [nudge, setNudge] = useState({ x: 0, y: 0 })
@@ -57,7 +59,7 @@ export function DashboardSectionMenu({
   const layout = resolveDashboardLayout({ dashboardLayout, dashboardSections })
   const cell = layout.find((item) => item.section === section)
   const index = layout.findIndex((item) => item.section === section)
-  const name = sectionName(section, t)
+  const name = sectionName(section, translate)
 
   useLayoutEffect(() => {
     const menu = menuRef.current

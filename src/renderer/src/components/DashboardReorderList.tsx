@@ -20,6 +20,7 @@ import {
   type DashboardCell,
   type DashboardSpan
 } from '@shared/dashboardLayout'
+import { asTranslate, type Translate } from '../i18n/translate'
 import { moveItem } from '../utils/reorder'
 import { useDashboardNarrow } from '../hooks/usePictureColumns'
 import { useSettingsStore } from '../stores/settings'
@@ -35,7 +36,7 @@ const WIDTH_KEYS: Record<DashboardSpan, string> = {
   6: 'reorder.width.6'
 }
 
-function sectionName(section: DashboardBlock, t: (key: string) => string): string {
+function sectionName(section: DashboardBlock, t: Translate): string {
   if (section === 'stats') return t('reorder.stats')
   return t(SECTION_SETTINGS[section].labelKey)
 }
@@ -50,6 +51,7 @@ interface Gesture {
 
 export default function DashboardReorderList(): React.JSX.Element {
   const { t } = useTranslation()
+  const translate = asTranslate(t)
   const headingId = useId()
   const hintId = useId()
   const dashboardLayout = useSettingsStore((s) => s.settings.dashboardLayout)
@@ -119,7 +121,7 @@ export default function DashboardReorderList(): React.JSX.Element {
       commit(next)
       setAnnouncement(
         t('reorder.moved', {
-          name: sectionName(moved.section, t),
+          name: sectionName(moved.section, translate),
           position: index + 1,
           count: next.length
         })
@@ -128,7 +130,7 @@ export default function DashboardReorderList(): React.JSX.Element {
       commit(next)
       setAnnouncement(
         t('reorder.widthChanged', {
-          name: sectionName(resized.section, t),
+          name: sectionName(resized.section, translate),
           width: t(WIDTH_KEYS[resized.span])
         })
       )
@@ -143,7 +145,7 @@ export default function DashboardReorderList(): React.JSX.Element {
     commit(next)
     setAnnouncement(
       t('reorder.moved', {
-        name: sectionName(section, t),
+        name: sectionName(section, translate),
         position: toIndex + 1,
         count: next.length
       })
@@ -157,7 +159,7 @@ export default function DashboardReorderList(): React.JSX.Element {
     commit(shown.map((cell) => (cell.section === section ? { ...cell, span } : cell)))
     setAnnouncement(
       t('reorder.widthChanged', {
-        name: sectionName(section, t),
+        name: sectionName(section, translate),
         width: t(WIDTH_KEYS[span])
       })
     )
@@ -173,7 +175,13 @@ export default function DashboardReorderList(): React.JSX.Element {
     event.stopPropagation()
     const origin = shown.map((cell) => ({ ...cell }))
     let active = mode === 'resize'
-    const session = { mode, section, pointerId: event.pointerId, origin }
+    // The right edge is measured from where the block started, not from the
+    // grid. A block in the second half of a row would otherwise count the
+    // columns in front of it and snap to full width on a press with no move.
+    const blockLeft = (
+      event.currentTarget.closest('li') ?? event.currentTarget
+    ).getBoundingClientRect().left
+    const session = { mode, section, pointerId: event.pointerId, origin, blockLeft }
     setGesture({ ...session, active })
     if (mode === 'resize') setPointer({ x: event.clientX, y: event.clientY })
     const onMove = (ev: PointerEvent): void => {
@@ -189,10 +197,8 @@ export default function DashboardReorderList(): React.JSX.Element {
       if (grid !== undefined) setGridOrigin({ left: grid.left, top: grid.top })
       if (session.mode === 'resize') {
         if (grid === undefined) return
-        const li = buttons.current.get(session.section)?.closest('li')
-        const left = li?.getBoundingClientRect().left ?? grid.left
-        const span = narrow ? 6 : spanFromGridX(ev.clientX, grid.left, grid.width)
-        setLiveWidth(Math.max(48, ev.clientX - left))
+        const span = narrow ? 6 : spanFromGridX(ev.clientX, session.blockLeft, grid.width)
+        setLiveWidth(Math.max(48, ev.clientX - session.blockLeft))
         const next = session.origin.map((cell) =>
           cell.section === session.section ? { ...cell, span } : cell
         )
@@ -218,7 +224,7 @@ export default function DashboardReorderList(): React.JSX.Element {
       let next: DashboardCell[] | null = null
       if (active && session.mode === 'resize' && grid !== null) {
         const box = grid.getBoundingClientRect()
-        const span = narrow ? 6 : spanFromGridX(ev.clientX, box.left, box.width)
+        const span = narrow ? 6 : spanFromGridX(ev.clientX, session.blockLeft, box.width)
         next = session.origin.map((cell) =>
           cell.section === session.section ? { ...cell, span } : cell
         )
@@ -233,14 +239,18 @@ export default function DashboardReorderList(): React.JSX.Element {
       ev.stopPropagation()
       finish(null, session.origin, false)
     }
+    const onCancel = (ev: PointerEvent): void => {
+      if (ev.pointerId !== session.pointerId) return
+      finish(null, session.origin, false)
+    }
     document.addEventListener('pointermove', onMove)
     document.addEventListener('pointerup', onUp)
-    document.addEventListener('pointercancel', onUp)
+    document.addEventListener('pointercancel', onCancel)
     document.addEventListener('keydown', onKey, true)
     stopGesture.current = () => {
       document.removeEventListener('pointermove', onMove)
       document.removeEventListener('pointerup', onUp)
-      document.removeEventListener('pointercancel', onUp)
+      document.removeEventListener('pointercancel', onCancel)
       document.removeEventListener('keydown', onKey, true)
     }
   }
@@ -269,7 +279,7 @@ export default function DashboardReorderList(): React.JSX.Element {
         data-narrow={narrow ? '' : undefined}
       >
         {cells.map((cell) => {
-          const name = sectionName(cell.section, t)
+          const name = sectionName(cell.section, translate)
           const off = cell.section !== 'stats' && !settings[SECTION_SETTINGS[cell.section].setting]
           const resizing =
             gesture?.active === true &&
@@ -354,16 +364,16 @@ export default function DashboardReorderList(): React.JSX.Element {
             style={{ left: pointer.x - gridOrigin.left }}
           />
         ) : null}
+        {dragging !== null && pointer !== null && gridOrigin !== null ? (
+          <div
+            data-reorder-ghost=""
+            className="glass glass-information pointer-events-none absolute z-30 min-w-[160px] rounded-control px-[var(--space-4)] py-[var(--space-3)] text-sm font-medium text-[var(--text)] opacity-80 shadow-[var(--seg-bubble-shadow)]"
+            style={{ left: pointer.x - gridOrigin.left + 12, top: pointer.y - gridOrigin.top + 12 }}
+          >
+            {sectionName(dragging, translate)}
+          </div>
+        ) : null}
       </ol>
-      {dragging !== null && pointer !== null && gridOrigin !== null ? (
-        <div
-          data-reorder-ghost=""
-          className="glass glass-information pointer-events-none absolute z-30 min-w-[160px] rounded-control px-[var(--space-4)] py-[var(--space-3)] text-sm font-medium text-[var(--text)] opacity-80 shadow-[var(--seg-bubble-shadow)]"
-          style={{ left: pointer.x - gridOrigin.left + 12, top: pointer.y - gridOrigin.top + 12 }}
-        >
-          {sectionName(dragging, t)}
-        </div>
-      ) : null}
       <p aria-live="polite" className="sr-only">
         {announcement}
       </p>
