@@ -7,20 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.0-dev.9] - 2026-12-09
+
 ### Fixed
 
-- Dashboard sections fill their row again, and the cards inside a section fill
-  that section. A picture stops at the previous height and crops, and a wider
-  section shows more cards, so one card cannot grow into the tall card from
-  1.6.0-dev.7.
+- Dashboard sections and the cards inside them fill the window width again.
+  Heights stay capped at the established size.
+- An empty section hides, and the sections on its row expand to fill.
 
 ### Changed
 
-- Right-click a dashboard block to set its width (a third, a half, two thirds
-  or full), whether it expands when the row has room, or to move it. Reorder
-  shows that same grid: blocks pack to the left, the spare space sits at the
-  end of the row, a block can be dropped on either side of another, and
-  either edge snaps to a width.
+- Right-click any section to set its width to one third, half, two thirds or
+  full, and whether it expands to fill when it is alone.
+- Reorder shows the real grid at the requested widths. The spare space is a
+  hatched fill area. The drag ghost keeps the grab point. A drop on either
+  side pairs the blocks at half width. Resizing snaps as you drag. Arrow keys
+  move a block and change its width, and Escape cancels a drag.
 
 ## [1.6.0-dev.8] - 2026-12-08
 
