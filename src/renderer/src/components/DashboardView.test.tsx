@@ -1921,8 +1921,8 @@ describe('Dashboard two-card sections and order (owner, 2026-10-18)', () => {
     )
     render(<DashboardView />)
     const seeOne = screen.getByRole('button', { name: msg('dashboard.seeAllAria', { count: 1 }) })
-    expect(seeOne.textContent).toBe('See 1')
-    expect(seeOne.getAttribute('aria-label')).toContain(seeOne.textContent)
+    expect(seeOne.querySelector('.hot-header-see-all-full')?.textContent).toBe('See 1')
+    expect(seeOne.getAttribute('aria-label')).toContain('See 1')
   })
 
   it('drops See all when the Hot Instances page is turned off, keeping the section', () => {

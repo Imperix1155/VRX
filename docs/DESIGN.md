@@ -114,8 +114,8 @@ explicit approval.
    thirds or the whole row. A short row gives its spare width to blocks that
    expand (the default); a block set to keep its width stays put. Hot Instances
    and Popular now each have Compact. Off is the picture card; on is the short
-   card with the world picture behind it. The cards share the section's width. A wider section shows more of
-   them, and a picture stops at 16.75 rem tall. Hide empty sections, on by
+   card with the world picture behind it. The cards share the section's width. A full-width section shows more of
+   them as it gets wider, and a picture stops at 16.75 rem tall. A section that does not take the whole row shows at most two cards. Every section header is one 34 px line with 12 px under it, so two sections on one row start their content together. Hide empty sections, on by
    default, lets a section with nothing to show step aside so the others take
    its space.
 8. **Hot Instances page.** The sidebar has a Hot Instances page listing every
@@ -1129,7 +1129,8 @@ Top to bottom:
    partner that expands takes the space. Below 520 px of the content pane
    everything stacks. Cards inside a section share its width. A new column is
    added once another card fits at 20 rem. A picture is 16:7 until 16.75 rem,
-   then the height stops and the picture crops.
+   then the height stops and the picture crops. A section that does not occupy
+   all six columns shows at most two cards, in either card style.
 3. A quiet "Settings" button at the bottom right. It opens Settings →
    Dashboard.
 
@@ -1162,12 +1163,21 @@ returns to the dashboard,
 which fills short rows. The sections stay mounted but hidden, so leaving the
 mode loads nothing again; an open sheet closes when the mode starts.
 
-A section heading is VT323 18 px, uppercase, 2 px letter spacing,
-`--text-dim`, with 24 px above it and 12 px below. Any button for the
-section sits on the same line at the right.
+Every section header is one line, 34 px tall, with 12 px below it before
+the section's rows or cards (`.dashboard-section-header`). The heading is
+VT323 18 px, uppercase, 2 px letter spacing, `--text-dim`. Any button for
+the section sits on that same line. The grid's row gap is the space between
+sections. A heading that does not fit truncates. On a narrow Hot Instances
+header the words "Min. friends" hide, and the gaps tighten. In a
+one-third section the visible "See all" words shorten to "All N"
+(Japanese "全N"), the stepper tightens, and "?" stays 32 px, so all three
+controls stay on the line and inside the section. The stepper and "See all"
+keep their accessible names.
 
 **Quick launch** is one cell with no visible heading (its heading is
-for screen readers): one `.platform-row` button per platform, 14 px apart,
+for screen readers). When it shares a row, an invisible header of the same
+34 px and 12 px gap holds its buttons level with the neighbouring section.
+A full-width launch row has no header. One `.platform-row` button per platform, 14 px apart,
 44 px tall, sharing the cell's width. Each reads "Launch
 VRChat" or "Launch ChilloutVR" (14 px / 600, centered) after a 16 px
 outlined play triangle; the platform's name is the word beside its tint, so
@@ -1207,8 +1217,9 @@ reaches Hot Instances.
   **picture cards**. The choice is per section and is not the section order.
   Hiding an empty section does not change the other one's cards.
 - Count (Locked rule 7): a bar-card section shows two cards. A picture-card
-  section shows one row of however many bounded columns fit in that
-  section (two until the pane's width is known). "See all" opens the rest.
+  section that fills the row shows one row of however many bounded columns
+  fit (two until the pane's width is known). A picture-card section that
+  does not fill the row shows at most two as well. "See all" opens the rest.
 - Hot Instances picks one instance per platform first, so both platforms
   appear when both have one.
 - The Hot Instances heading line holds "See all 4" (when the Hot Instances
@@ -1255,8 +1266,10 @@ content width, two above; a lone card fills the row):
 
 - A 16:7 picture on top (`.glass-clip-top`), with a "VRC" or "CVR"
   `.glass-chip` badge at its top left (10 px / 700).
-- Under it, 12 px padding: the world name (18 px / 700) with the instance
-  pill on the same line, then the names line.
+- Under it, 12 px padding: a 28 px line with the world name (18 px / 700)
+  and the instance pill, then one 13.5 px line of names. Popular now's
+  picture card uses this same body: the world name, then "People" on the
+  left and "View rooms" on the right.
 
 **Hot Instances page.** The same header line without "See all", then every
 hot instance as picture cards in `.hot-grid.hot-grid--picture`. The empty
@@ -1538,8 +1551,9 @@ Explore lists public worlds from both platforms.
 **World card** ([`ExploreWorldCard.tsx`](../src/renderer/src/components/ExploreWorldCard.tsx)).
 The picture card matches the hot instance picture card: `.glass.glass-layer`
 with the platform tint and `.glass-hover`, a 16:7 picture with a "VRC" or
-"CVR" badge, the world name (18 px / 700, one line), "People: **16**" in
-12 px, and the words "View rooms". The whole card is one button named
+"CVR" badge, then the same two-line body as a hot instance picture card:
+the world name (18 px / 700) on a 28 px line, then "People: **16**" on the
+left and "View rooms" on the right of one 13.5 px line. The whole card is one button named
 "{world} on {platform}. View rooms". Focus draws a 2 px `--text-dim` ring.
 On the Dashboard, when Popular now takes bar cards, the card uses the bar
 layout: name in 25 px / 700, a neutral "View rooms" pill, the people count

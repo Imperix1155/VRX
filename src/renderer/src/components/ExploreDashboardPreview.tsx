@@ -37,12 +37,14 @@ export function PopularNowSection({
 }): React.JSX.Element {
   const { t } = useTranslation()
   const heading = (
-    <h2
-      id="dashboard-popular-heading"
-      className="canvas-text font-[family-name:var(--font-mono)] text-[18px] font-normal tracking-[2px] uppercase text-[var(--text-dim)]"
-    >
-      {t('explore.popularNow')}
-    </h2>
+    <div className="dashboard-section-header">
+      <h2
+        id="dashboard-popular-heading"
+        className="dashboard-section-heading canvas-text text-[var(--text-dim)]"
+      >
+        {t('explore.popularNow')}
+      </h2>
+    </div>
   )
   const notice = (
     <ExploreSourceState sources={platformSnapshots} hasUsableCards={hasCards} onRetry={onRetry} />

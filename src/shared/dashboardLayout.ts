@@ -10,9 +10,9 @@
  * leave a hole and its partner can expand into the space.
  *
  * Cards inside a section are not this grid. They share the section's width,
- * and a wider section shows more of them (`dashboardCardColumns`). Picture
- * height is capped in CSS, so a card that fills a wide section does not
- * grow taller.
+ * and a wider full-width section shows more of them (`dashboardCardColumns`).
+ * A section that does not take the whole row stops at two. Picture height
+ * is capped in CSS, so a card that fills a wide section does not grow taller.
  */
 import {
   DASHBOARD_SECTIONS,

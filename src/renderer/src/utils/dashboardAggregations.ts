@@ -277,7 +277,10 @@ export function getHotInstances(
 /** Platform order for the fair pick. It only matters when `count` is 1. */
 const PICK_PLATFORMS: readonly Platform[] = ['vrchat', 'chilloutvr']
 
-/** How many cards each Dashboard section shows (owner, 2026-10-18). */
+/**
+ * Cap for a compact dashboard section, and for a section that shares its row.
+ * A full-width picture section is not capped here (`dashboardSectionCards`).
+ */
 export const DASHBOARD_SECTION_CARDS = 2
 
 /**

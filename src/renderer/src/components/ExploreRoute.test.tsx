@@ -65,6 +65,12 @@ vi.mock('../queries/community', () => ({
   useWorldList: () => ({ data: undefined, isError: false, fetchStatus: 'idle', refetch: vi.fn() })
 }))
 
+const pane = vi.hoisted(() => ({ width: 0 }))
+vi.mock('../hooks/usePictureColumns', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../hooks/usePictureColumns')>()
+  return { ...actual, useContentWidth: () => pane.width }
+})
+
 vi.mock('../hooks/useJoinInstance', () => ({
   useJoinInstance: () => ({
     isJoining: false,
@@ -171,6 +177,7 @@ beforeEach(() => {
       }
     }
   } as unknown as Window['vrx']
+  pane.width = 0
   useFriendsStore.setState({ platformFilter: 'all' })
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS, dirty: false })
 })
@@ -1098,3 +1105,51 @@ for (const [label, Route] of [
     })
   })
 }
+
+describe('ExploreDashboardPreviewRoute card cap', () => {
+  function worlds(count: number): ExploreWorld[] {
+    return Array.from({ length: count }, (_, index) => ({
+      ...world,
+      worldId: `world-${index}`,
+      worldRef: `ref-${index}`,
+      name: `World ${index}`,
+      activity: {
+        state: 'complete' as const,
+        value: count - index,
+        source: 'vrc-world-occupants' as const
+      }
+    }))
+  }
+
+  function cards(): NodeListOf<Element> {
+    return document.querySelectorAll(
+      '[data-section="popular"] .dashboard-cards [data-explore-sheet-opener]'
+    )
+  }
+
+  it('stops a half-width picture row at two cards', () => {
+    pane.width = 3200
+    query.vrc = { ...source, worlds: worlds(6) }
+    render(<ExploreDashboardPreviewRoute span={3} cardLayout="card" />)
+    expect(cards()).toHaveLength(2)
+    expect(
+      document
+        .querySelector<HTMLElement>('.dashboard-cards-grid')
+        ?.style.getPropertyValue('--dashboard-card-columns')
+    ).toBe('2')
+  })
+
+  it('fills a full-width picture row', () => {
+    pane.width = 3200
+    query.vrc = { ...source, worlds: worlds(6) }
+    render(<ExploreDashboardPreviewRoute span={6} cardLayout="card" />)
+    expect(cards().length).toBeGreaterThan(2)
+  })
+
+  it('keeps a full-width compact row at two cards', () => {
+    pane.width = 3200
+    query.vrc = { ...source, worlds: worlds(6) }
+    render(<ExploreDashboardPreviewRoute span={6} cardLayout="bar" />)
+    expect(cards()).toHaveLength(2)
+  })
+})

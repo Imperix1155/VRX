@@ -8,7 +8,12 @@
  * the cards on the row share the section, and a wider section adds a column
  * once another card fits at {@link DASHBOARD_CARD_MIN_PX}. Picture height is
  * capped in CSS, so filling the width does not make a card taller.
+ * {@link dashboardSectionCards} then stops a section that shares its row at
+ * two cards.
  */
+import { DASHBOARD_COLUMNS } from '@shared/dashboardLayout'
+import { DASHBOARD_SECTION_CARDS } from './dashboardAggregations'
+
 export const PICTURE_COLUMN_STEPS = [440, 1480, 2200, 2920, 3640, 4360, 5080] as const
 
 /**
@@ -28,6 +33,22 @@ export function dashboardCardColumns(sectionWidth: number): number {
   if (sectionWidth < DASHBOARD_CARD_MIN_PX) return 1
   const slot = DASHBOARD_CARD_MIN_PX + DASHBOARD_CARD_GAP_PX
   return Math.max(1, Math.floor((sectionWidth + DASHBOARD_CARD_GAP_PX) / slot))
+}
+
+/**
+ * Cards one dashboard section renders on its row.
+ *
+ * `fitted` is how many columns the section's width can hold
+ * ({@link dashboardCardColumns}). A full-width picture section uses all of
+ * them. Compact cards, and any section that does not occupy the whole row
+ * (`placed` under {@link DASHBOARD_COLUMNS}), stop at
+ * {@link DASHBOARD_SECTION_CARDS}. The Hot Instances and Explore pages are
+ * the full lists.
+ */
+export function dashboardSectionCards(fitted: number, placed: number, compact: boolean): number {
+  const columns = Math.max(1, Math.floor(fitted) || 1)
+  if (compact || placed < DASHBOARD_COLUMNS) return Math.min(DASHBOARD_SECTION_CARDS, columns)
+  return columns
 }
 
 /**

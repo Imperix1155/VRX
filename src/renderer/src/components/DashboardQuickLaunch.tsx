@@ -14,7 +14,7 @@
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { cellGridColumn } from '@shared/dashboardLayout'
+import { DASHBOARD_COLUMNS, cellGridColumn } from '@shared/dashboardLayout'
 import type { Platform } from '@shared/types'
 import { useAuthStatus } from '../queries/auth'
 import { useSettingsStore } from '../stores/settings'
@@ -135,7 +135,7 @@ export default function DashboardQuickLaunch({
 
   const buttons = quickLaunchPlatforms(platforms, { vrchat: vrcAuth, chilloutvr: cvrAuth })
   if (!shown || buttons.length === 0) return null
-  const sharesRow = span < 6 && !narrow
+  const sharesRow = span < DASHBOARD_COLUMNS && !narrow
   const statusText = (platform: Platform): string =>
     t(STATUS_KEYS[status[platform]], { platform: t(PLATFORM_NAME_KEYS[platform]) })
 
@@ -154,7 +154,7 @@ export default function DashboardQuickLaunch({
       {/* A shared row's other cells have a heading. Hold the same space so
           the buttons line up with those cells' rows. A full-width launch
           row has no heading, so it does not. */}
-      {sharesRow ? <div aria-hidden="true" className="min-h-[28px]" /> : null}
+      {sharesRow ? <div aria-hidden="true" className="dashboard-section-header" /> : null}
       <ul
         className="grid gap-[14px]"
         style={{ gridTemplateColumns: `repeat(${buttons.length}, minmax(0, 1fr))` }}

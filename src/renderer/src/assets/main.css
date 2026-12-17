@@ -1494,6 +1494,167 @@ body::after {
   overflow: clip;
 }
 
+/*
+ * One header for every dashboard section. 34px fits the threshold stepper
+ * (its border box) and the 32px See all and ? controls. 12px under it is the
+ * gap before cards, glance
+ * rows or launch buttons. Side-by-side sections therefore start their content
+ * on the same line. The row does not wrap: a long heading truncates, and a
+ * narrow Hot Instances row hides the Min. friends words.
+ */
+.dashboard-section-header {
+  --dashboard-section-header: 34px;
+  --dashboard-section-gap: 12px;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: var(--space-2);
+  box-sizing: border-box;
+  height: var(--dashboard-section-header);
+  min-width: 0;
+  container: dashboard-header / inline-size;
+}
+
+.dashboard-section > .dashboard-section-header {
+  margin: 0 2px var(--dashboard-section-gap);
+}
+
+.dashboard-section-heading {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 18px;
+  font-weight: 400;
+  letter-spacing: 2px;
+  line-height: var(--dashboard-section-header);
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.dashboard-section-header > .dashboard-section-heading {
+  flex: 1 1 auto;
+}
+
+/* The light-theme picture backing adds vertical padding and fit-content width.
+   Inside the fixed header that would grow the line and stop the heading from
+   shrinking, which pushes the ? button past the section edge. */
+[data-theme='light'][data-app-background] .dashboard-section-header .canvas-text:not(:empty) {
+  width: auto;
+  max-width: 100%;
+  padding-block: 0;
+  line-height: var(--dashboard-section-header);
+}
+
+.hot-header-controls {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.hot-header-label {
+  white-space: nowrap;
+}
+
+.hot-header-see-all-short {
+  display: none;
+}
+
+@container dashboard-header (max-width: 30rem) {
+  .hot-header-label {
+    display: none;
+  }
+  .hot-header-controls {
+    gap: 4px;
+  }
+}
+
+@container dashboard-header (max-width: 22rem) {
+  .hot-header-see-all {
+    padding-inline: 8px;
+  }
+}
+
+/*
+ * A one-third section at the 900px window is about 11rem inside the header.
+ * The full See all words plus the stepper do not fit there, in English or
+ * Japanese, and the section clips whatever overflows. This tier keeps every
+ * control on the same 34px line: a short See all label capped at 3.25rem,
+ * a tighter stepper, and the 32px ? button. Half width stays on the tier above.
+ */
+@container dashboard-header (max-width: 16rem) {
+  .hot-header-controls {
+    gap: 2px;
+  }
+  .hot-header-see-all {
+    max-width: 3.25rem;
+    min-width: 0;
+    padding-inline: 4px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .hot-header-see-all-full {
+    display: none;
+  }
+  .hot-header-see-all-short {
+    display: inline;
+  }
+  .hot-header-stepper {
+    gap: 0;
+    padding: 1px;
+  }
+  .hot-header-stepper > button {
+    width: 22px;
+    height: 22px;
+  }
+  .hot-header-stepper > [role='spinbutton'] {
+    min-width: 1.25rem;
+  }
+}
+
+/*
+ * Picture-card body shared by Hot Instances and Popular now. A 28px title
+ * line (the instance pill) and one 13.5px meta line, so the two cards are
+ * the same height. The picture above them is capped in `.dashboard-cards`.
+ */
+.picture-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3);
+}
+
+.picture-card-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 28px;
+  min-width: 0;
+  min-height: 0;
+  /* The title text truncates itself. The row must not clip: the Join pill
+     is this tall and its focus ring paints outside the pill. */
+}
+
+.picture-card-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: calc(13.5px * 1.2);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  font-size: 13.5px;
+  line-height: 1.2;
+}
+
 /**
  * Cards inside a dashboard section. One track per card on this row, and the
  * tracks share the section. A wider section adds a card once another fits at

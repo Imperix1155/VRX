@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Dashboard sections on one row start their cards on the same line, for full
+  cards and compact cards. Hot Instances and Popular now picture cards are the
+  same height. A section that shares its row shows at most two cards. The Hot
+  Instances header stays on one line. In a one-third section, See all shortens
+  and the stepper tightens so See all, the stepper, and ? stay inside the
+  section. A Join pill's focus ring is no longer clipped by the title row.
+
 ## [1.6.0-dev.10] - 2026-12-16
 
 ### Added

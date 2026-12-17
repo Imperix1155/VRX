@@ -149,21 +149,23 @@ export default function ExploreWorldCard({
           {t(isVrc ? 'friends.platform.vrchatShort' : 'friends.platform.chilloutvrShort')}
         </span>
       </div>
-      <div className="relative flex flex-1 flex-col gap-[var(--space-2)] p-[var(--space-3)]">
-        <h3
-          className="truncate text-[18px] font-bold leading-[1.35] text-[var(--text)]"
-          title={world.name}
-        >
-          {world.name}
-        </h3>
-        <div className="flex flex-wrap gap-x-[var(--space-3)] gap-y-[var(--space-1)] text-xs text-[var(--text-dim)]">
-          <span id={peopleId}>
+      <div className="picture-card-body">
+        <div className="picture-card-title">
+          <h3
+            className="min-w-0 flex-1 truncate text-[18px] font-bold leading-[1.35] text-[var(--text)]"
+            title={world.name}
+          >
+            {world.name}
+          </h3>
+        </div>
+        <div className="picture-card-meta">
+          <span id={peopleId} className="min-w-0 truncate text-[var(--text-dim)]">
             <People count={world.activity} />
           </span>
+          <span className="ml-auto shrink-0 font-semibold whitespace-nowrap text-[var(--text)]">
+            {t('explore.viewRooms')}
+          </span>
         </div>
-        <span className="mt-auto text-xs font-semibold text-[var(--text)]">
-          {t('explore.viewRooms')}
-        </span>
       </div>
     </button>
   )
