@@ -978,7 +978,9 @@ describe('Settings dependency cards', () => {
       settings: { ...DEFAULT_SETTINGS, hotInstanceThreshold: 7, notifyHotInstance: true }
     })
     renderSettings()
-    const parent = screen.getByRole('radiogroup', { name: msg('settings.dashboard.hot.label') })
+    const parent = screen.getByRole('radiogroup', {
+      name: (accessibleName) => accessibleName === msg('settings.dashboard.hot.label')
+    })
     fireEvent.click(within(parent).getByRole('radio', { name: msg('settings.boolean.off') }))
     expect(screen.getByRole('spinbutton').getAttribute('aria-valuenow')).toBe('7')
     expect(
@@ -991,7 +993,7 @@ describe('Settings dependency cards', () => {
       dashboardPopularNow: true
     })
   })
-  it('moves Dashboard sections and keeps the older order field in step', () => {
+  it('turns a section off and sets Compact without moving the others', () => {
     useUiStore.setState({ settingsCategory: 'dashboard' })
     renderSettings()
     const list = screen.getByRole('list', { name: msg('settings.dashboard.sections.label') })
@@ -1006,38 +1008,63 @@ describe('Settings dependency cards', () => {
       msg('settings.dashboard.hot.label'),
       msg('settings.dashboard.popular.label')
     ])
+    expect(screen.queryByRole('button', { name: /move/i })).toBeNull()
     const hot = msg('settings.dashboard.hot.label')
-    const up = screen.getByRole('button', {
-      name: i18n.t('settings.dashboard.sections.moveUp', { name: hot })
-    })
-    fireEvent.click(up)
-    expect(useSettingsStore.getState().settings).toMatchObject({
-      dashboardSections: ['quick-launch', 'wearing-now', 'hot', 'invites', 'popular'],
-      dashboardSectionOrder: 'hot-first'
+    const popular = msg('settings.dashboard.popular.label')
+    expect(
+      screen.queryByRole('radiogroup', {
+        name: i18n.t('settings.dashboard.sections.compactAria', {
+          name: msg('settings.dashboard.quickLaunch.label')
+        })
+      })
+    ).toBeNull()
+    const hotCompact = screen.getByRole('radiogroup', {
+      name: i18n.t('settings.dashboard.sections.compactAria', { name: hot })
     })
     expect(
-      screen.getByText(
-        i18n.t('settings.dashboard.sections.moved', { name: hot, position: 3, count: 5 })
-      )
-    ).toBeTruthy()
-    fireEvent.click(up)
-    fireEvent.click(up)
-    fireEvent.click(up)
-    expect(names()[0]).toBe(hot)
-    // At the top the button stays focusable but does nothing.
-    expect(up.getAttribute('aria-disabled')).toBe('true')
-    fireEvent.click(up)
+      within(hotCompact)
+        .getByRole('radio', { name: msg('settings.boolean.off') })
+        .getAttribute('aria-checked')
+    ).toBe('true')
+    fireEvent.click(within(hotCompact).getByRole('radio', { name: msg('settings.boolean.on') }))
+    const popularCompact = screen.getByRole('radiogroup', {
+      name: i18n.t('settings.dashboard.sections.compactAria', { name: popular })
+    })
+    fireEvent.click(
+      within(popularCompact).getByRole('radio', { name: msg('settings.boolean.off') })
+    )
+    expect(useSettingsStore.getState().settings.dashboardCompact).toEqual({
+      hot: true,
+      popular: false
+    })
     expect(useSettingsStore.getState().settings.dashboardSections).toEqual([
-      'hot',
       'quick-launch',
       'wearing-now',
       'invites',
+      'hot',
       'popular'
     ])
+    expect(useSettingsStore.getState().settings.hotInstancesEnabled).toBe(true)
     const wearing = msg('settings.dashboard.wearingNow.label')
-    const toggle = screen.getByRole('radiogroup', { name: wearing })
+    const toggle = screen.getByRole('radiogroup', {
+      name: (accessibleName) => accessibleName === wearing
+    })
     fireEvent.click(within(toggle).getByRole('radio', { name: msg('settings.boolean.off') }))
     expect(useSettingsStore.getState().settings.dashboardWearingNow).toBe(false)
+    expect(useSettingsStore.getState().settings.dashboardCompact).toEqual({
+      hot: true,
+      popular: false
+    })
+  })
+  it('opens the Dashboard in reorder mode from the Sections heading', () => {
+    useUiStore.setState({
+      settingsCategory: 'dashboard',
+      activeTab: 'settings',
+      reorderMode: false
+    })
+    renderSettings()
+    fireEvent.click(screen.getByRole('button', { name: msg('reorder.start') }))
+    expect(useUiStore.getState()).toMatchObject({ activeTab: 'dashboard', reorderMode: true })
   })
   it('retains joining choices and returns child focus to the disabled parent', () => {
     useUiStore.setState({ settingsCategory: 'behavior' })

@@ -21,7 +21,8 @@ import {
   waitFor,
   within
 } from '@testing-library/react'
-import { dashboardSectionsFromOrder, type Friend, type VrcFriend } from '@shared/types'
+import { layoutFromUnknownSections } from '@shared/dashboardLayout'
+import type { Friend, VrcFriend } from '@shared/types'
 import type { ExplorePlatformSnapshot, ExploreWorld, ExploreWorldSnapshot } from '@shared/explore'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import i18n from '../i18n'
@@ -764,17 +765,16 @@ describe('HotInstanceCard Join (VRX-237)', () => {
   })
 
   it.each([
-    ['popular-first', 'bar'],
-    ['hot-first', 'picture']
+    [true, 'bar'],
+    [false, 'picture']
   ] as const)(
-    'with %s, a Join message gets its own line under the name and pill (%s cards)',
-    (order, layout) => {
+    'with hot compact %s, a Join message gets its own line under the name and pill (%s cards)',
+    (hotCompact, layout) => {
       useSettingsStore.setState({
         settings: {
           ...DEFAULT_SETTINGS,
           confirmJoin: false,
-          dashboardSectionOrder: order,
-          dashboardSections: dashboardSectionsFromOrder(order)
+          dashboardCompact: { hot: hotCompact, popular: !hotCompact }
         }
       })
       stubQueries(
@@ -1288,16 +1288,15 @@ describe('HotInstanceCard keyboard (VRX-250 review)', () => {
   })
 
   it.each([
-    ['popular-first', 'bar'],
-    ['hot-first', 'picture']
+    [true, 'bar'],
+    [false, 'picture']
   ] as const)(
-    'with %s, %s cards open from a real button beside Join that names the platform, access and friends',
-    (order, layout) => {
+    'with hot compact %s, %s cards open from a real button beside Join that names the platform, access and friends',
+    (hotCompact, layout) => {
       useSettingsStore.setState({
         settings: {
           ...DEFAULT_SETTINGS,
-          dashboardSectionOrder: order,
-          dashboardSections: dashboardSectionsFromOrder(order)
+          dashboardCompact: { hot: hotCompact, popular: !hotCompact }
         }
       })
       stubQueries(
@@ -1692,24 +1691,21 @@ describe('Dashboard hide empty sections', () => {
     expect(screen.getByText('Quiet World')).toBeTruthy()
   })
 
-  it('gives the picture cards to Hot Instances when Popular now is not shown', () => {
+  it('keeps Hot Instances compact when Popular now is hidden', () => {
     stubQueries(
       { data: [publicWorld('a', 'A'), publicWorld('b', 'B')], isPending: false },
       { data: [], isPending: false }
     )
-    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, dashboardPopularNow: false } })
-    const { container, unmount } = render(<DashboardView />)
-    expect(container.querySelector('[data-hot-card-layout="picture"]')).not.toBeNull()
-    unmount()
-
-    // With empty sections shown, the order setting alone decides. Hot Instances
-    // is first, so it keeps the picture cards.
     useSettingsStore.setState({
-      settings: { ...DEFAULT_SETTINGS, dashboardPopularNow: false, dashboardHideEmpty: false }
+      settings: {
+        ...DEFAULT_SETTINGS,
+        dashboardPopularNow: false,
+        dashboardCompact: { hot: true, popular: true }
+      }
     })
-    const again = render(<DashboardView />)
-    expect(again.container.querySelector('[data-hot-card-layout="picture"]')).not.toBeNull()
-    expect(again.container.querySelector('[data-hot-card-layout="bar"]')).toBeNull()
+    const { container } = render(<DashboardView />)
+    expect(container.querySelector('[data-hot-card-layout="bar"]')).not.toBeNull()
+    expect(container.querySelector('[data-hot-card-layout="picture"]')).toBeNull()
   })
 })
 
@@ -1744,8 +1740,7 @@ describe('Dashboard section positions (owner, 2026-10-27)', () => {
     useSettingsStore.setState({
       settings: {
         ...DEFAULT_SETTINGS,
-        dashboardSections: ['popular', 'wearing-now', 'hot', 'invites'],
-        dashboardSectionOrder: 'popular-first'
+        dashboardLayout: layoutFromUnknownSections(['popular', 'wearing-now', 'hot', 'invites'])
       }
     })
     seedExplorePreview()
@@ -1761,8 +1756,9 @@ describe('Dashboard section positions (owner, 2026-10-27)', () => {
         order[i]!.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING
       ).toBeTruthy()
     })
-    // Popular now comes first of the two big sections, so Hot Instances uses bars.
-    expect(container.querySelector('[data-hot-card-layout="bar"]')).not.toBeNull()
+    // Order does not choose the cards. Hot Instances stays on picture cards.
+    expect(container.querySelector('[data-hot-card-layout="picture"]')).not.toBeNull()
+    expect(container.querySelector('[data-explore-card-layout="bar"]')).not.toBeNull()
   })
 
   // Wearing now and Latest invites: DashboardGlance.test.tsx.
@@ -1774,8 +1770,7 @@ describe('Dashboard section positions (owner, 2026-10-27)', () => {
     useSettingsStore.setState({
       settings: {
         ...DEFAULT_SETTINGS,
-        dashboardSections: ['popular', 'wearing-now', 'hot', 'invites'],
-        dashboardSectionOrder: 'popular-first'
+        dashboardLayout: layoutFromUnknownSections(['popular', 'wearing-now', 'hot', 'invites'])
       }
     })
     seedExplorePreview()
@@ -1792,8 +1787,7 @@ describe('Dashboard section positions (owner, 2026-10-27)', () => {
     useSettingsStore.setState({
       settings: {
         ...DEFAULT_SETTINGS,
-        dashboardSections: ['hot', 'popular', 'invites', 'wearing-now'],
-        dashboardSectionOrder: 'hot-first'
+        dashboardLayout: layoutFromUnknownSections(['hot', 'popular', 'invites', 'wearing-now'])
       }
     })
     render(<DashboardView />)
@@ -1962,10 +1956,7 @@ describe('Dashboard two-card sections and order (owner, 2026-10-18)', () => {
     expect(screen.getByText(msg('dashboard.statHotLabel'))).toBeTruthy()
   })
 
-  it.each([
-    ['popular-first', 'bar'],
-    ['hot-first', 'picture']
-  ] as const)('with %s, hot cards use the %s layout', (order, layout) => {
+  it('uses picture cards and short cards from Compact, not from section order', () => {
     stubQueries(
       { data: crowd('vrchat', 'Lake', 2), isPending: false },
       { data: [], isPending: false }
@@ -1973,22 +1964,38 @@ describe('Dashboard two-card sections and order (owner, 2026-10-18)', () => {
     useSettingsStore.setState({
       settings: {
         ...DEFAULT_SETTINGS,
-        dashboardSectionOrder: order,
-        dashboardSections: dashboardSectionsFromOrder(order)
+        dashboardLayout: layoutFromUnknownSections(['popular', 'hot']),
+        dashboardCompact: { hot: false, popular: false }
       }
     })
     seedExplorePreview()
+    const { unmount } = render(<DashboardView />)
+    const headings = (): string[] =>
+      screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent ?? '')
+    const hotName = msg('dashboard.sectionHotInstances')
+    const popularName = msg('explore.popularNow')
+    expect(headings().indexOf(popularName)).toBeLessThan(headings().indexOf(hotName))
+    expect(
+      screen
+        .getByRole('region', { name: hotName })
+        .querySelector('[data-hot-card-layout="picture"]')
+    ).not.toBeNull()
+    expect(document.querySelector('[data-explore-card-layout="bar"]')).toBeNull()
+    unmount()
+
+    useSettingsStore.setState({
+      settings: {
+        ...DEFAULT_SETTINGS,
+        dashboardLayout: layoutFromUnknownSections(['hot', 'popular']),
+        dashboardCompact: { hot: true, popular: true }
+      }
+    })
     render(<DashboardView />)
-    const hot = screen.getByRole('region', { name: msg('dashboard.sectionHotInstances') })
-    expect(hot.querySelector(`[data-hot-card-layout="${layout}"]`)).not.toBeNull()
-    const headings = screen
-      .getAllByRole('heading', { level: 2 })
-      .map((heading) => heading.textContent)
-    const hotIndex = headings.indexOf(msg('dashboard.sectionHotInstances'))
-    const popularIndex = headings.indexOf(msg('explore.popularNow'))
-    expect(hotIndex).toBeGreaterThanOrEqual(0)
-    expect(popularIndex).toBeGreaterThanOrEqual(0)
-    expect(hotIndex < popularIndex).toBe(order === 'hot-first')
+    expect(headings().indexOf(hotName)).toBeLessThan(headings().indexOf(popularName))
+    expect(
+      screen.getByRole('region', { name: hotName }).querySelector('[data-hot-card-layout="bar"]')
+    ).not.toBeNull()
+    expect(document.querySelector('[data-explore-card-layout="bar"]')).not.toBeNull()
   })
 })
 
@@ -2048,6 +2055,35 @@ describe('Dashboard quick reorder (owner, 2026-11-15)', () => {
       'hot',
       'popular'
     ])
+  })
+
+  it.each([
+    ['Enter', 'Enter'],
+    ['Space', ' ']
+  ] as const)('arrows onto Compact and toggles it with %s', (_label, key) => {
+    useSettingsStore.setState({
+      settings: { ...DEFAULT_SETTINGS, dashboardHideEmpty: false }
+    })
+    stubQueries(
+      { data: [publicWorld('usr_a', 'Amy')], isPending: false },
+      { data: [], isPending: false }
+    )
+    render(<DashboardView />)
+    fireEvent.contextMenu(
+      screen.getByRole('region', { name: msg('dashboard.sectionHotInstances') }),
+      { clientX: 80, clientY: 80 }
+    )
+    const menu = screen.getByRole('menu')
+    const compact = within(menu).getByRole('menuitemcheckbox', {
+      name: msg('settings.dashboard.sections.compact')
+    })
+    for (let step = 0; step < 12 && document.activeElement !== compact; step++) {
+      fireEvent.keyDown(menu, { key: 'ArrowDown' })
+    }
+    expect(document.activeElement).toBe(compact)
+    fireEvent.keyDown(menu, { key })
+    expect(useSettingsStore.getState().settings.dashboardCompact.hot).toBe(true)
+    expect(screen.queryByRole('menu')).toBeNull()
   })
 
   it('offers no menu while Quick reorder is off', () => {

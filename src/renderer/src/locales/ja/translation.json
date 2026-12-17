@@ -615,10 +615,10 @@
       },
       "sections": {
         "label": "セクション",
-        "description": "ダッシュボードでの順番です。いま人気とホットインスタンスは先のほうが画像付きになります。隠してもページは残ります。",
-        "moveUp": "{{name}}を上へ移動",
-        "moveDown": "{{name}}を下へ移動",
-        "moved": "{{name}}は{{count}}個中{{position}}番目になりました"
+        "description": "セクションのオンとオフです。コンパクトは短いカードです。並べ替えはダッシュボードで順番を変えます。隠してもページは残ります。",
+        "compact": "コンパクト",
+        "compactAria": "{{name}}のコンパクト",
+        "compactChanged": "{{name}}のコンパクトは{{state}}です"
       },
       "order": {
         "popularFirst": "いま人気を先に",
@@ -1505,7 +1505,7 @@
       "hotAria": "ダッシュボードにホットインスタンスを表示",
       "order": {
         "label": "どちらを先に表示しますか？",
-        "description": "先のセクションは大きな画像付きで表示されます。"
+        "description": "ダッシュボードでどちらを先に出すかです。"
       }
     },
     "alerts": {

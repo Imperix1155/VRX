@@ -32,6 +32,7 @@ describe('settings schema', () => {
       dashboardSectionOrder: 'hot-first',
       dashboardSections: ['quick-launch', 'wearing-now', 'invites', 'hot', 'popular'],
       dashboardLayout: defaultDashboardLayout(),
+      dashboardCompact: { hot: false, popular: true },
       dashboardQuickLaunch: true,
       dashboardWearingNow: true,
       dashboardInvites: true,
@@ -372,6 +373,7 @@ describe('migration runner', () => {
       dashboardSectionOrder: 'hot-first',
       dashboardSections: ['quick-launch', 'wearing-now', 'invites', 'hot', 'popular'],
       dashboardLayout: defaultDashboardLayout(),
+      dashboardCompact: { hot: false, popular: true },
       dashboardQuickLaunch: true,
       dashboardWearingNow: true,
       dashboardInvites: true,
@@ -447,6 +449,7 @@ describe('migration runner', () => {
       dashboardSectionOrder: 'hot-first',
       dashboardSections: ['quick-launch', 'wearing-now', 'invites', 'hot', 'popular'],
       dashboardLayout: defaultDashboardLayout(),
+      dashboardCompact: { hot: false, popular: true },
       dashboardQuickLaunch: true,
       dashboardWearingNow: true,
       dashboardInvites: true,
@@ -523,6 +526,7 @@ describe('migration runner', () => {
       dashboardSectionOrder: 'hot-first',
       dashboardSections: ['quick-launch', 'wearing-now', 'invites', 'hot', 'popular'],
       dashboardLayout: defaultDashboardLayout(),
+      dashboardCompact: { hot: false, popular: true },
       dashboardQuickLaunch: true,
       dashboardWearingNow: true,
       dashboardInvites: true,
@@ -601,6 +605,7 @@ describe('migration runner', () => {
       dashboardSectionOrder: 'hot-first',
       dashboardSections: ['quick-launch', 'wearing-now', 'invites', 'hot', 'popular'],
       dashboardLayout: defaultDashboardLayout(),
+      dashboardCompact: { hot: false, popular: true },
       dashboardQuickLaunch: true,
       dashboardWearingNow: true,
       dashboardInvites: true,
@@ -677,6 +682,7 @@ describe('migration runner', () => {
       dashboardSectionOrder: 'hot-first',
       dashboardSections: ['quick-launch', 'wearing-now', 'invites', 'hot', 'popular'],
       dashboardLayout: defaultDashboardLayout(),
+      dashboardCompact: { hot: false, popular: true },
       dashboardQuickLaunch: true,
       dashboardWearingNow: true,
       dashboardInvites: true,
@@ -754,6 +760,7 @@ describe('migration runner', () => {
       dashboardSectionOrder: 'hot-first',
       dashboardSections: ['quick-launch', 'wearing-now', 'invites', 'hot', 'popular'],
       dashboardLayout: defaultDashboardLayout(),
+      dashboardCompact: { hot: false, popular: true },
       dashboardQuickLaunch: true,
       dashboardWearingNow: true,
       dashboardInvites: true,
@@ -1355,6 +1362,102 @@ describe('Dashboard sections', () => {
       ['popular', 2, 'fill'],
       ['quick-launch', 6, 'fill']
     ])
+    expect(parsed.dashboardCompact).toEqual({ hot: false, popular: true })
+  })
+
+  it('keeps the picture cards on whichever of Hot Instances and Popular now came first', () => {
+    expect(
+      parseSettings({
+        version: 36,
+        dashboardSectionOrder: 'popular-first',
+        dashboardSections: ['quick-launch', 'wearing-now', 'invites', 'popular', 'hot'],
+        dashboardLayout: [
+          { section: 'stats', span: 6, alone: 'fill' },
+          { section: 'quick-launch', span: 6, alone: 'fill' },
+          { section: 'popular', span: 4, alone: 'keep' },
+          { section: 'hot', span: 2, alone: 'fill' }
+        ]
+      }).dashboardCompact
+    ).toEqual({ hot: true, popular: false })
+    expect(
+      parseSettings({
+        version: 36,
+        dashboardSections: ['hot', 'popular']
+      }).dashboardCompact
+    ).toEqual({ hot: false, popular: true })
+    expect(
+      parseSettings({
+        version: 36,
+        dashboardSectionOrder: 'popular-first'
+      }).dashboardCompact
+    ).toEqual({ hot: true, popular: false })
+  })
+
+  it('gives the picture cards to the one of Hot Instances and Popular now that was still on', () => {
+    expect(
+      parseSettings({
+        version: 36,
+        hotInstancesEnabled: false,
+        dashboardSectionOrder: 'hot-first',
+        dashboardSections: ['quick-launch', 'wearing-now', 'invites', 'hot', 'popular'],
+        dashboardLayout: [
+          { section: 'stats', span: 6, alone: 'fill' },
+          { section: 'hot', span: 6, alone: 'fill' },
+          { section: 'popular', span: 6, alone: 'fill' }
+        ]
+      }).dashboardCompact
+    ).toEqual({ hot: true, popular: false })
+    expect(
+      parseSettings({
+        version: 36,
+        dashboardPopularNow: false,
+        dashboardSectionOrder: 'popular-first',
+        dashboardSections: ['quick-launch', 'wearing-now', 'invites', 'popular', 'hot'],
+        dashboardLayout: [
+          { section: 'stats', span: 6, alone: 'fill' },
+          { section: 'popular', span: 6, alone: 'fill' },
+          { section: 'hot', span: 6, alone: 'fill' }
+        ]
+      }).dashboardCompact
+    ).toEqual({ hot: false, popular: true })
+  })
+
+  it('keeps a saved compact choice and falls back when the value is unusable', () => {
+    expect(
+      parseSettings({
+        version: 37,
+        dashboardCompact: { hot: true, popular: false }
+      }).dashboardCompact
+    ).toEqual({ hot: true, popular: false })
+    expect(
+      parseSettings({ version: 37, dashboardCompact: { hot: 'yes' } }).dashboardCompact
+    ).toEqual({ hot: false, popular: true })
+    expect(parseSettings({ version: 37 }).dashboardCompact).toEqual({ hot: false, popular: true })
+  })
+
+  it('follows the layout when the saved section list disagrees with it', () => {
+    const parsed = parseSettings({
+      version: 37,
+      dashboardSections: ['popular', 'hot', 'invites', 'wearing-now', 'quick-launch'],
+      dashboardLayout: [
+        { section: 'stats', span: 6, alone: 'fill' },
+        { section: 'hot', span: 2, alone: 'keep' },
+        { section: 'popular', span: 4, alone: 'fill' }
+      ],
+      dashboardCompact: { hot: true, popular: false }
+    })
+    expect(parsed.dashboardSections).toEqual([
+      'hot',
+      'popular',
+      'quick-launch',
+      'wearing-now',
+      'invites'
+    ])
+    expect(parsed.dashboardLayout.find((cell) => cell.section === 'hot')).toMatchObject({
+      span: 2,
+      alone: 'keep'
+    })
+    expect(parsed.dashboardCompact).toEqual({ hot: true, popular: false })
   })
 })
 

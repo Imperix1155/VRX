@@ -6,13 +6,12 @@ import {
   dashboardSectionWidth,
   dashboardSectionsFromLayout,
   defaultDashboardLayout,
-  layoutFromSections,
   migrateV35Layout,
+  layoutWithSectionOrder,
   normalizeDashboardLayout,
   packDashboardRows,
   packEditRows,
   placeBeside,
-  resolveDashboardLayout,
   spanFromGridX,
   type DashboardCell
 } from './dashboardLayout'
@@ -139,17 +138,28 @@ describe('dashboard layout', () => {
     expect(cycleDashboardSpan(2, 1)).toBe(3)
   })
 
-  it('rebuilds spans from a section list when the saved layout is a different order', () => {
-    const sections: DashboardSection[] = ['popular', 'wearing-now', 'hot', 'invites']
-    const resolved = resolveDashboardLayout({
-      dashboardLayout: defaultDashboardLayout(),
-      dashboardSections: sections
-    })
-    expect(dashboardSectionsFromLayout(resolved)).toEqual(sections)
-    expect(resolved.find((item) => item.section === 'stats')?.span).toBe(6)
-    expect(resolved.filter((item) => item.section !== 'stats').map((item) => item.span)).toEqual(
-      layoutFromSections(sections).map((item) => item.span)
+  it('applies a section list onto the layout and keeps each width', () => {
+    const layout = defaultDashboardLayout().map((cell) =>
+      cell.section === 'hot' ? { ...cell, span: 2 as const, alone: 'keep' as const } : cell
     )
+    const sections: DashboardSection[] = ['popular', 'wearing-now', 'hot', 'invites']
+    const next = layoutWithSectionOrder(layout, sections)
+    expect(dashboardSectionsFromLayout(next)).toEqual([
+      'popular',
+      'wearing-now',
+      'hot',
+      'invites',
+      'quick-launch'
+    ])
+    expect(next.find((item) => item.section === 'hot')).toEqual({
+      section: 'hot',
+      span: 2,
+      alone: 'keep'
+    })
+    expect(next.find((item) => item.section === 'stats')?.span).toBe(6)
+    expect(next.filter((item) => item.section !== 'stats').map((item) => item.span)).toEqual([
+      6, 6, 2, 6, 6
+    ])
   })
 
   it('drops unknown cells, turns a bad span into full width, and keeps the number row', () => {

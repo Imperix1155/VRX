@@ -368,7 +368,6 @@ describe('SetupWizard', () => {
     // Moved and switched in Settings before: Latest invites last, Wearing now off.
     useSettingsStore.getState().updateSettings({
       dashboardSections: ['hot', 'wearing-now', 'popular', 'invites'],
-      dashboardSectionOrder: 'hot-first',
       dashboardWearingNow: false
     })
     renderWizard(signedIn)
@@ -379,16 +378,18 @@ describe('SetupWizard', () => {
       [
         msg('settings.dashboard.hot.label'),
         msg('settings.dashboard.popular.label'),
-        msg('settings.dashboard.invites.label')
+        msg('settings.dashboard.invites.label'),
+        msg('settings.dashboard.quickLaunch.label')
       ].join(', ')
     )
 
-    // Only with all four off does it show the friend counts alone.
+    // Only with every section off does it show the friend counts alone.
     act(() =>
       useSettingsStore.getState().updateSettings({
         hotInstancesEnabled: false,
         dashboardPopularNow: false,
-        dashboardInvites: false
+        dashboardInvites: false,
+        dashboardQuickLaunch: false
       })
     )
     expect(within(row).getByRole('definition').textContent).toBe(msg('setup.done.dashboardNone'))

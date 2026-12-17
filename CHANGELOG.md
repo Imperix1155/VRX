@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Hot Instances and Popular now each have Compact. On is the short card.
+  Off is the picture card. The switch is on the section's row in
+  Settings → Dashboard → Sections, on the block in reorder mode, and in
+  the section's right-click menu.
+
+### Changed
+
+- Settings → Dashboard → Sections no longer moves sections. Reorder on
+  that heading opens the Dashboard in reorder mode.
+- The Dashboard layout is the order of the sections. The saved section
+  list follows it.
+- Hide empty sections only hides a section. It no longer changes the
+  other section's cards.
+- A saved Dashboard keeps the cards it already showed. Of Hot Instances
+  and Popular now, the earlier one that was still turned on stays on
+  picture cards until Compact is changed.
+
 ## [1.6.0-dev.9] - 2026-12-09
 
 ### Fixed

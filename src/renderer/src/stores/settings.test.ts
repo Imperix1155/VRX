@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { layoutFromUnknownSections } from '@shared/dashboardLayout'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import { useSettingsStore } from './settings'
 
@@ -96,5 +97,37 @@ describe('useSettingsStore', () => {
     useSettingsStore.getState().hydrate()
     useSettingsStore.getState().setSettings({ ...DEFAULT_SETTINGS, theme: 'light' })
     expect(useSettingsStore.getState().hydrated).toBe(true)
+  })
+
+  it('applies a section list onto the layout and keeps each width', () => {
+    useSettingsStore.setState({
+      settings: {
+        ...DEFAULT_SETTINGS,
+        dashboardLayout: DEFAULT_SETTINGS.dashboardLayout.map((cell) =>
+          cell.section === 'invites' ? { ...cell, span: 3, alone: 'keep' } : cell
+        )
+      }
+    })
+    useSettingsStore.getState().updateSettings({
+      dashboardSections: ['popular', 'hot', 'invites']
+    })
+    const settings = useSettingsStore.getState().settings
+    expect(settings.dashboardSections).toEqual([
+      'popular',
+      'hot',
+      'invites',
+      'quick-launch',
+      'wearing-now'
+    ])
+    expect(settings.dashboardLayout.find((cell) => cell.section === 'invites')).toMatchObject({
+      span: 3,
+      alone: 'keep'
+    })
+    expect(settings.dashboardSectionOrder).toBe('popular-first')
+    expect(settings.dashboardLayout).toEqual(
+      layoutFromUnknownSections(settings.dashboardSections).map((cell) =>
+        cell.section === 'invites' ? { ...cell, span: 3, alone: 'keep' as const } : cell
+      )
+    )
   })
 })

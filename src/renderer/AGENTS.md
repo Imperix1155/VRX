@@ -161,9 +161,11 @@ or launch authority.
   gap for a new row; either edge snaps to a width; left and right do that
   from the keyboard. A
   sidebar move writes `sidebarOrder` through `mergeShownOrder`; a Dashboard
-  move writes `dashboardLayout`, `dashboardSections` and `dashboardSectionOrder`
-  together. A right-click on a block sets its width and whether a short row
-  expands, without opening reorder mode. The menu is absolute inside a
+  move writes `dashboardLayout`, and the same write keeps `dashboardSections`
+  and `dashboardSectionOrder` in step for older builds. The layout is the
+  order. Compact for Hot Instances and Popular now is `dashboardCompact`.
+  A right-click on a block sets its width, whether a short row expands, and,
+  for those two, Compact, without opening reorder mode. The menu is absolute inside a
   positioned parent, never fixed, and is offered only while `quickReorder`
   is on. The Dashboard sections stay mounted while the grid shows.
 - Settings change through `@shared/settings`. A collapsed parent card keeps

@@ -264,8 +264,8 @@ export type LabelScheme = (typeof LABEL_SCHEMES)[number]
 export const DRAWER_OPENERS = ['card', 'avatar'] as const
 export type DrawerOpener = (typeof DRAWER_OPENERS)[number]
 
-/** Which Dashboard section comes first. The first section shows picture cards;
- *  the second shows compact bars (owner, 2026-10-18). */
+/** Which of Popular now and Hot Instances comes first (owner, 2026-10-18).
+ *  Card style is `dashboardCompact`, not this order. */
 export const DASHBOARD_SECTION_ORDERS = ['popular-first', 'hot-first'] as const
 export type DashboardSectionOrder = (typeof DASHBOARD_SECTION_ORDERS)[number]
 

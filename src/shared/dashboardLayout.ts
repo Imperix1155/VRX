@@ -177,34 +177,52 @@ export function dashboardSectionsFromLayout(layout: readonly DashboardCell[]): D
 }
 
 /**
- * Use the saved cells when their sections are in the same order as
- * `dashboardSections`. The number row is kept where it was. When the
- * orders differ, rebuild the sections the way that list lays out today
- * and put the number row back.
+ * The same cells, in `sections` order. Each block keeps its width and what a
+ * short row does. The number row stays where it was. Missing sections are
+ * appended, full width. This is how a saved section list is applied onto the
+ * layout, which is the only order the Dashboard reads.
  */
-export function resolveDashboardLayout(settings: {
-  dashboardLayout: readonly DashboardCell[]
-  dashboardSections: readonly DashboardSection[]
-}): DashboardCell[] {
-  const layout = settings.dashboardLayout.map((cell) => ({ ...cell }))
-  const content = layout.filter((cell) => cell.section !== DASHBOARD_STATS)
-  const sections = settings.dashboardSections
-  const sameOrder =
-    content.length === sections.length &&
-    content.every((cell, index) => cell.section === sections[index])
-  if (sameOrder) {
-    if (layout.some((cell) => cell.section === DASHBOARD_STATS)) return layout
-    return [{ section: DASHBOARD_STATS, span: 6, alone: 'fill' }, ...layout]
-  }
-  const rebuilt = layoutFromSections(sections)
-  const stats = layout.find((cell) => cell.section === DASHBOARD_STATS) ?? {
+export function layoutWithSectionOrder(
+  layout: readonly DashboardCell[],
+  sections: readonly DashboardSection[]
+): DashboardCell[] {
+  const order = normalizeDashboardSections(sections)
+  const cells = new Map(layout.map((cell) => [cell.section, { ...cell }]))
+  const stats = cells.get(DASHBOARD_STATS) ?? {
     section: DASHBOARD_STATS,
     span: 6 as const,
     alone: 'fill' as const
   }
+  const content: DashboardCell[] = order.map(
+    (section) => cells.get(section) ?? { section, span: 6, alone: 'fill' }
+  )
+  const next = [...content]
   const statsAt = layout.findIndex((cell) => cell.section === DASHBOARD_STATS)
-  rebuilt.splice(statsAt < 0 ? 0 : Math.min(statsAt, rebuilt.length), 0, { ...stats })
-  return rebuilt
+  next.splice(statsAt < 0 ? 0 : Math.min(statsAt, next.length), 0, { ...stats })
+  return next
+}
+
+/**
+ * One order. A layout in the patch wins, and the flat list follows it. A
+ * section list or the older two-section order is applied onto the current
+ * layout, keeping each block's width.
+ */
+export function alignDashboardOrder(
+  layout: readonly DashboardCell[],
+  patch: {
+    dashboardLayout?: readonly DashboardCell[]
+    dashboardSections?: readonly DashboardSection[]
+    dashboardSectionOrder?: DashboardSectionOrder
+  }
+): ReturnType<typeof dashboardLayoutPatch> {
+  if (patch.dashboardLayout !== undefined) return dashboardLayoutPatch(patch.dashboardLayout)
+  if (patch.dashboardSections !== undefined) {
+    return dashboardLayoutPatch(layoutWithSectionOrder(layout, patch.dashboardSections))
+  }
+  if (patch.dashboardSectionOrder !== undefined) {
+    return dashboardLayoutPatch(withDashboardLayoutOrder(layout, patch.dashboardSectionOrder))
+  }
+  return dashboardLayoutPatch(layout)
 }
 
 export function dashboardLayoutsEqual(

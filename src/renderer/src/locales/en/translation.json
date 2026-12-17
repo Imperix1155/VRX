@@ -618,10 +618,10 @@
       },
       "sections": {
         "label": "Sections",
-        "description": "Their order on the Dashboard. The first of Popular now and Hot Instances shows pictures. Hiding one keeps its page.",
-        "moveUp": "Move {{name}} up",
-        "moveDown": "Move {{name}} down",
-        "moved": "{{name}}: {{position}} of {{count}}"
+        "description": "Turn sections on or off. Compact uses the short cards. Reorder moves them on the Dashboard. Hiding one keeps its page.",
+        "compact": "Compact",
+        "compactAria": "Compact, {{name}}",
+        "compactChanged": "{{name}}, compact {{state}}"
       },
       "order": {
         "popularFirst": "Popular now first",
@@ -1514,7 +1514,7 @@
       "hotAria": "Show Hot Instances on the Dashboard",
       "order": {
         "label": "Which comes first?",
-        "description": "The first one gets the big pictures."
+        "description": "Which of the two comes first on the Dashboard."
       }
     },
     "alerts": {

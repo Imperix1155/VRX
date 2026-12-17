@@ -1,10 +1,10 @@
-import { forwardRef, useMemo } from 'react'
+import { forwardRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AuthState, BackgroundGlow, LabelScheme, Platform, Theme } from '@shared/types'
 import { BACKGROUND_GLOWS, DASHBOARD_SECTION_ORDERS, LABEL_SCHEMES } from '@shared/types'
 import {
   dashboardLayoutPatch,
-  resolveDashboardLayout,
+  dashboardSectionsFromLayout,
   withDashboardLayoutOrder
 } from '@shared/dashboardLayout'
 import type { Settings } from '@shared/settings'
@@ -303,12 +303,7 @@ export const DashboardStep = forwardRef<HTMLHeadingElement>(function DashboardSt
   const popular = useSettingsStore((s) => s.settings.dashboardPopularNow)
   const hot = useSettingsStore((s) => s.settings.hotInstancesEnabled)
   const order = useSettingsStore((s) => s.settings.dashboardSectionOrder)
-  const dashboardLayout = useSettingsStore((s) => s.settings.dashboardLayout)
-  const dashboardSections = useSettingsStore((s) => s.settings.dashboardSections)
-  const layout = useMemo(
-    () => resolveDashboardLayout({ dashboardLayout, dashboardSections }),
-    [dashboardLayout, dashboardSections]
-  )
+  const layout = useSettingsStore((s) => s.settings.dashboardLayout)
   const update = useSettingsStore((s) => s.updateSettings)
   return (
     <div className="flex flex-col gap-[var(--space-3)]">
@@ -558,7 +553,7 @@ export const DoneStep = forwardRef<
 
   // Every section that's on, in its Dashboard order, named as Settings →
   // Dashboard names it.
-  const sections = s.dashboardSections
+  const sections = dashboardSectionsFromLayout(s.dashboardLayout)
     .filter((section) => s[SECTION_SETTINGS[section].setting])
     .map((section) => t(SECTION_SETTINGS[section].labelKey))
   const dashboard =

@@ -6,7 +6,7 @@
  * with a translucent box of the snapped width. Up and down move a focused
  * block. Left and right change its width. Escape cancels a drag.
  */
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   DASHBOARD_COLUMNS,
@@ -16,7 +16,6 @@ import {
   dashboardSectionWidth,
   packEditRows,
   placeBeside,
-  resolveDashboardLayout,
   spanFromGridX,
   type DashboardBlock,
   type DashboardCell,
@@ -151,7 +150,13 @@ function dropFromPointer(
   return { index: 0, kind: 'row', anchor: null, side: 'left', y: 0, marker: null }
 }
 
-function BlockSkeleton({ section }: { section: DashboardBlock }): React.JSX.Element {
+function BlockSkeleton({
+  section,
+  compact
+}: {
+  section: DashboardBlock
+  compact: boolean
+}): React.JSX.Element {
   const card = 'rounded-[8px] bg-[var(--control-fill)]'
   if (section === 'stats') {
     return (
@@ -164,9 +169,13 @@ function BlockSkeleton({ section }: { section: DashboardBlock }): React.JSX.Elem
   }
   if (section === 'hot' || section === 'popular') {
     return (
-      <span aria-hidden="true" className="grid w-full grid-cols-2 gap-[8px]">
-        <span className={`${card} h-[64px]`} />
-        <span className={`${card} h-[64px]`} />
+      <span
+        aria-hidden="true"
+        data-reorder-look={compact ? 'compact' : 'full'}
+        className="grid w-full grid-cols-2 gap-[8px]"
+      >
+        <span className={`${card} ${compact ? 'h-[28px]' : 'h-[72px]'}`} />
+        <span className={`${card} ${compact ? 'h-[28px]' : 'h-[72px]'}`} />
       </span>
     )
   }
@@ -200,12 +209,8 @@ export default function DashboardReorderList(): React.JSX.Element {
   const translate = asTranslate(t)
   const headingId = useId()
   const hintId = useId()
-  const dashboardLayout = useSettingsStore((s) => s.settings.dashboardLayout)
-  const dashboardSections = useSettingsStore((s) => s.settings.dashboardSections)
-  const layout = useMemo(
-    () => resolveDashboardLayout({ dashboardLayout, dashboardSections }),
-    [dashboardLayout, dashboardSections]
-  )
+  const layout = useSettingsStore((s) => s.settings.dashboardLayout)
+  const compactSettings = useSettingsStore((s) => s.settings.dashboardCompact)
   const settings = useSettingsStore((s) => s.settings)
   const updateSettings = useSettingsStore((s) => s.updateSettings)
   const narrow = useDashboardNarrow()
@@ -465,6 +470,9 @@ export default function DashboardReorderList(): React.JSX.Element {
         {rows.flatMap((row) =>
           row.cells.flatMap((cell) => {
             const name = sectionName(cell.section, translate)
+            const compactSection =
+              cell.section === 'hot' || cell.section === 'popular' ? cell.section : null
+            const compactOn = compactSection !== null ? compactSettings[compactSection] : false
             const off =
               cell.section !== 'stats' && !settings[SECTION_SETTINGS[cell.section].setting]
             const isResizing = resizing === cell.section
@@ -565,8 +573,44 @@ export default function DashboardReorderList(): React.JSX.Element {
                       </span>
                     ) : null}
                   </span>
-                  {placeholder ? null : <BlockSkeleton section={cell.section} />}
+                  {placeholder ? null : (
+                    <BlockSkeleton section={cell.section} compact={compactOn} />
+                  )}
                 </button>
+                {compactSection !== null && !placeholder ? (
+                  <button
+                    type="button"
+                    data-compact-toggle={compactSection}
+                    aria-pressed={compactOn}
+                    className={[
+                      'glass-chip absolute bottom-[10px] left-[40px] z-30 cursor-pointer rounded-full border px-[8px] text-[11px] leading-[18px] font-semibold',
+                      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)]',
+                      compactOn
+                        ? 'border-[var(--text-dim)] text-[var(--text)]'
+                        : 'border-[var(--border)] text-[var(--text-dim)]'
+                    ].join(' ')}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={() => {
+                      if (compactSection === null) return
+                      updateSettings({
+                        dashboardCompact: {
+                          ...compactSettings,
+                          [compactSection]: !compactOn
+                        }
+                      })
+                      setAnnouncement(
+                        t('settings.dashboard.sections.compactChanged', {
+                          name,
+                          state: t(compactOn ? 'settings.boolean.off' : 'settings.boolean.on')
+                        })
+                      )
+                    }}
+                  >
+                    {t('settings.dashboard.sections.compact')}
+                    {' · '}
+                    {t(compactOn ? 'settings.boolean.on' : 'settings.boolean.off')}
+                  </button>
+                ) : null}
               </li>
             ]
             if (cell.hatch > 0) {

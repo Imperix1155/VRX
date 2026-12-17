@@ -240,9 +240,9 @@ describe('Sidebar reorder mode', () => {
 
 describe('Dashboard reorder list', () => {
   const rows = (): string[] =>
-    within(screen.getByRole('list'))
-      .getAllByRole('button')
-      .map((button) => button.textContent ?? '')
+    [...screen.getByRole('list').querySelectorAll<HTMLElement>('[data-reorder-item]')].map(
+      (button) => button.textContent ?? ''
+    )
 
   it('lists every section in order, marking one that is switched off', () => {
     withSettings({ dashboardInvites: false })
@@ -256,11 +256,31 @@ describe('Dashboard reorder list', () => {
       t('settings.dashboard.hot.label') + width(6),
       t('settings.dashboard.popular.label') + width(6)
     ])
+    expect(screen.getByRole('list').querySelector('[data-reorder-look="full"]')).not.toBeNull()
+    expect(screen.getByRole('list').querySelector('[data-reorder-look="compact"]')).not.toBeNull()
+  })
+
+  it('toggles Compact on a block and previews that look', () => {
+    render(<DashboardReorderList />)
+    const hot = screen.getByRole('button', {
+      name: `${t('settings.dashboard.sections.compact')} · ${t('settings.boolean.off')}`
+    })
+    expect(hot.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(hot)
+    expect(settings().dashboardCompact).toEqual({ hot: true, popular: true })
+    expect(
+      screen
+        .getByRole('list')
+        .querySelector('[data-reorder-section="hot"] [data-reorder-look="compact"]')
+    ).not.toBeNull()
+    expect(settings().dashboardSections).toEqual([...DASHBOARD_SECTIONS])
   })
 
   it('moves a section with the arrow keys and keeps the older order setting in step', () => {
     render(<DashboardReorderList />)
-    const hot = screen.getByRole('button', { name: t('settings.dashboard.hot.label') })
+    const hot = screen.getByRole('button', {
+      name: t('settings.dashboard.hot.label')
+    })
     fireEvent.keyDown(hot, { key: 'ArrowUp' })
     expect(settings().dashboardSections).toEqual([
       'quick-launch',
@@ -366,7 +386,9 @@ describe('Dashboard reorder list', () => {
   it('discards a drag when the pointer is cancelled', () => {
     render(<DashboardReorderList />)
     const before = settings().dashboardLayout.map((cell) => cell.section)
-    const hot = screen.getByRole('button', { name: t('settings.dashboard.hot.label') })
+    const hot = screen.getByRole('button', {
+      name: t('settings.dashboard.hot.label')
+    })
     const popular = screen
       .getByRole('button', { name: t('settings.dashboard.popular.label') })
       .closest('li')
@@ -388,7 +410,9 @@ describe('Dashboard reorder list', () => {
       )
     })
     render(<DashboardReorderList />)
-    const popular = screen.getByRole('button', { name: t('settings.dashboard.popular.label') })
+    const popular = screen.getByRole('button', {
+      name: t('settings.dashboard.popular.label')
+    })
     const handle = popular.querySelector('[data-resize-handle="end"]')
     expect(handle).toBeInstanceOf(HTMLElement)
     const list = screen.getByRole('list')
@@ -476,7 +500,9 @@ describe('Dashboard reorder list', () => {
       toJSON: () => ({})
     } as DOMRect
     vi.spyOn(list, 'getBoundingClientRect').mockReturnValue(grid)
-    const hot = screen.getByRole('button', { name: t('settings.dashboard.hot.label') })
+    const hot = screen.getByRole('button', {
+      name: t('settings.dashboard.hot.label')
+    })
     const item = hot.closest('li')
     expect(item).toBeInstanceOf(HTMLElement)
     vi.spyOn(item as HTMLElement, 'getBoundingClientRect').mockReturnValue({
@@ -584,7 +610,9 @@ describe('Dashboard reorder list', () => {
       }
       vi.spyOn(item, 'getBoundingClientRect').mockReturnValue(boxes[section])
     }
-    const hot = screen.getByRole('button', { name: t('settings.dashboard.hot.label') })
+    const hot = screen.getByRole('button', {
+      name: t('settings.dashboard.hot.label')
+    })
     const quick = list.querySelector('[data-reorder-section="quick-launch"]')
     expect(quick).toBeInstanceOf(HTMLElement)
     const before = [...list.querySelectorAll('[data-reorder-section]')].map((item) =>
@@ -616,7 +644,9 @@ describe('Dashboard reorder list', () => {
       )
     })
     render(<DashboardReorderList />)
-    const popular = screen.getByRole('button', { name: t('settings.dashboard.popular.label') })
+    const popular = screen.getByRole('button', {
+      name: t('settings.dashboard.popular.label')
+    })
     const item = popular.closest('li')
     expect(item).toBeInstanceOf(HTMLElement)
     expect(item?.getAttribute('data-span')).toBe('3')
@@ -632,7 +662,9 @@ describe('Dashboard reorder list', () => {
       )
     })
     render(<DashboardReorderList />)
-    const popular = screen.getByRole('button', { name: t('settings.dashboard.popular.label') })
+    const popular = screen.getByRole('button', {
+      name: t('settings.dashboard.popular.label')
+    })
     fireEvent.pointerDown(popular, { button: 0, pointerId: 4, clientX: 24, clientY: 24 })
     expect(document.activeElement).toBe(popular)
     fireEvent.keyDown(popular, { key: 'ArrowRight' })
