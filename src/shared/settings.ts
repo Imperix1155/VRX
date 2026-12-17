@@ -36,12 +36,17 @@
  *                            (owner, 2026-10-27; default go there)
  *   autoUpdate             → opt-in automatic download of updates (VRX-113; default OFF)
  *   updateChannel          → stable, beta, or dev feed (default stable; invalid values stay stable)
- *   dashboardSectionOrder  → which Dashboard section comes first (default Popular now first)
+ *   dashboardSectionOrder  → which of Popular now and Hot Instances comes first. The card
+ *                            style is `dashboardCompact`. This field stays so an older build
+ *                            keeps that order.
+ *   dashboardCompact       → short cards for Hot Instances and Popular now, each on its own
+ *                            (owner, 2026-12-17; v37). A file from v36 keeps the look it had:
+ *                            the earlier of those two stays on picture cards.
  *   dashboardWearingNow, dashboardInvites → the Dashboard's worn-avatar and latest-invite
  *                            sections (owner, 2026-10-27; default shown, v21)
  *   dashboardSections      → the order of every Dashboard section below the numbers (owner,
- *                            2026-10-27; v21). It owns the order: dashboardSectionOrder is kept
- *                            in step (Popular now vs Hot Instances) for older builds.
+ *                            2026-10-27; v21). `dashboardLayout` owns that order. This list is
+ *                            the same order without widths, kept for older builds.
  *   dashboardQuickLaunch   → the Dashboard's Quick launch row: one button per platform that
  *                            starts the game without joining anyone (owner, 2026-11-18;
  *                            default shown, v31)
@@ -127,7 +132,7 @@ import {
  *  an older build during a downgrade round-trip. Versioning the addition makes
  *  that older build refuse persistence via shouldPersistSettings, preserving the
  *  user's newer choice even though the migration itself is identity-only. */
-export const SETTINGS_VERSION = 36 as const
+export const SETTINGS_VERSION = 37 as const
 
 const SettingsSchema = z.object({
   /** Global platform selection and the approved discovery world total. */
@@ -136,7 +141,8 @@ const SettingsSchema = z.object({
   /** Dashboard features default on; child preferences survive disabling. */
   dashboardPopularNow: z.boolean().catch(true),
   hotInstancesEnabled: z.boolean().catch(true),
-  /** Dashboard section order; the first section shows picture cards. */
+  /** Which of Popular now and Hot Instances comes first. Card style is
+   *  `dashboardCompact`. Kept so an older build still shows that order. */
   dashboardSectionOrder: z.enum(DASHBOARD_SECTION_ORDERS).catch('hot-first'),
   /** The worn avatar per platform, and the latest invite per platform, under the
    *  Dashboard numbers. Hiding either keeps the Avatars and Inbox pages. */
@@ -163,8 +169,17 @@ const SettingsSchema = z.object({
     .max(16)
     .transform(normalizeDashboardLayout)
     .catch(defaultDashboardLayout()),
-  /** Sections with nothing to show (no invites, no hot instances) step aside and
-   *  the first shown section takes the picture cards. Off shows their empty states. */
+  /** Short cards for Hot Instances and Popular now. Each one is its own.
+   *  Off is the picture card. A missing value keeps the look a new install
+   *  shows: Hot Instances full, Popular now compact. */
+  dashboardCompact: z
+    .object({
+      hot: z.boolean().catch(false),
+      popular: z.boolean().catch(true)
+    })
+    .catch({ hot: false, popular: true }),
+  /** Sections with nothing to show (no invites, no hot instances) step aside.
+   *  Off shows their empty states. It does not change anyone's card style. */
   dashboardHideEmpty: z.boolean().catch(true),
   /** The order of the sidebar pages. Settings is not in it and always sits last.
    *  Unknown or repeated entries drop and missing ones are appended. */
@@ -323,6 +338,40 @@ export const DEFAULT_SETTINGS: Settings = SettingsSchema.parse({})
 /** A migration transforms the persisted shape from version N to N+1. */
 export type SettingsMigration = (prev: Record<string, unknown>) => Record<string, unknown>
 
+/** The short-card choice that matches the old "earlier section shows pictures" rule. */
+function compactFromLegacyOrder(prev: Record<string, unknown>): {
+  hot: boolean
+  popular: boolean
+} {
+  const indexes = legacySectionIndexes(prev)
+  if (indexes.hot >= 0 && indexes.popular >= 0) {
+    const hotFirst = indexes.hot < indexes.popular
+    return { hot: !hotFirst, popular: hotFirst }
+  }
+  if (prev.dashboardSectionOrder === 'popular-first') return { hot: true, popular: false }
+  return { hot: false, popular: true }
+}
+
+function legacySectionIndexes(prev: Record<string, unknown>): { hot: number; popular: number } {
+  const layout = prev.dashboardLayout
+  if (Array.isArray(layout)) {
+    let hot = -1
+    let popular = -1
+    layout.forEach((item, index) => {
+      if (typeof item !== 'object' || item === null) return
+      const section = (item as { section?: unknown }).section
+      if (section === 'hot') hot = index
+      if (section === 'popular') popular = index
+    })
+    if (hot >= 0 && popular >= 0) return { hot, popular }
+  }
+  const sections = prev.dashboardSections
+  if (Array.isArray(sections)) {
+    return { hot: sections.indexOf('hot'), popular: sections.indexOf('popular') }
+  }
+  return { hot: -1, popular: -1 }
+}
+
 /**
  * version N → function producing the version N+1 shape.
  *
@@ -440,7 +489,13 @@ const SETTINGS_MIGRATIONS: Readonly<Record<number, SettingsMigration>> = {
   // short row expands. A saved 1, 2 or 3 of the old three columns becomes a
   // third, two thirds or full. The order is unchanged. The version boundary
   // stops an older build from rewriting those sixths as the old spans.
-  35: (prev) => ({ ...prev, dashboardLayout: migrateV35Layout(prev.dashboardLayout) })
+  35: (prev) => ({ ...prev, dashboardLayout: migrateV35Layout(prev.dashboardLayout) }),
+  // v36 → v37: `dashboardCompact` records the short-card choice for Hot
+  // Instances and Popular now. The earlier of those two kept the picture
+  // cards, so that one starts with compact off and the later one on. The
+  // version boundary stops an older build from dropping a choice and putting
+  // the pictures back on whichever section comes first.
+  36: (prev) => ({ ...prev, dashboardCompact: compactFromLegacyOrder(prev) })
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -502,9 +557,9 @@ export function runMigrations(
 export function parseSettings(raw: unknown): Settings {
   const migrated = runMigrations(isRecord(raw) ? raw : {})
   const parsed = SettingsSchema.parse(migrated)
-  // The section list owns the Dashboard order. A file from before it existed
-  // keeps its Popular now / Hot Instances order; afterwards the older field
-  // follows the list so an older build still shows the same two in order.
+  // The layout owns the Dashboard order. A file from before it existed keeps
+  // its section list. The flat list and the older two-section field are written
+  // back from the layout so an older build still shows the same order.
   const sections = Array.isArray(migrated.dashboardSections)
     ? parsed.dashboardSections
     : dashboardSectionsFromOrder(parsed.dashboardSectionOrder)

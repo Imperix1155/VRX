@@ -7,6 +7,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, within } from '@testing-library/react'
+import { layoutFromUnknownSections } from '@shared/dashboardLayout'
 import type { Friend } from '@shared/types'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import { translate as msg } from '../i18n/translate'
@@ -73,7 +74,13 @@ describe('Dashboard Quick launch placement', () => {
     useSettingsStore.setState({
       settings: {
         ...DEFAULT_SETTINGS,
-        dashboardSections: ['wearing-now', 'invites', 'quick-launch', 'popular', 'hot']
+        dashboardLayout: layoutFromUnknownSections([
+          'wearing-now',
+          'invites',
+          'quick-launch',
+          'popular',
+          'hot'
+        ])
       }
     })
     render(<DashboardView />)

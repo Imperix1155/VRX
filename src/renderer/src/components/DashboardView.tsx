@@ -8,9 +8,9 @@
  *    that starts the game, `DashboardQuickLaunch`; owner, 2026-11-18), the
  *    glance sections (the avatar worn
  *    and the latest invite per platform, `DashboardGlance`; neighbours share a
- *    row), Popular now and Hot Instances. Of those two, the FIRST shows picture
- *    cards; the SECOND shows compact bars with the world picture behind them. Each section shows two
- *    cards, one per platform when both have one (`pickOnePerPlatform`).
+ *    row), Popular now and Hot Instances. Compact, saved per section, chooses
+ *    the short cards; otherwise a section shows picture cards. Each section
+ *    shows one row of cards (`pickOnePerPlatform`).
  *  - Hot Instances are EXACT instances by friend count (VRX-237 — same
  *    instanceId, never same-world). The hero pill doubles as the Join
  *    affordance when a member is joinable (VRX-237). "See all" opens the Hot
@@ -30,13 +30,11 @@ import {
   cellGridColumn,
   dashboardSectionWidth,
   isDashboardBlock,
-  dashboardSectionsFromLayout,
   packDashboardRows,
-  resolveDashboardLayout,
   type DashboardBlock,
   type PackedCell
 } from '@shared/dashboardLayout'
-import { dashboardSectionOrderOf, type Platform } from '@shared/types'
+import type { Platform } from '@shared/types'
 import {
   getDashboardStats,
   getHotInstances,
@@ -137,12 +135,8 @@ function DashboardContent(): React.JSX.Element {
   const popularNow = useSettingsStore((s) => s.settings.dashboardPopularNow)
   const hotEnabled = useSettingsStore((s) => s.settings.hotInstancesEnabled)
   const quickLaunch = useSettingsStore((s) => s.settings.dashboardQuickLaunch)
-  const dashboardLayout = useSettingsStore((s) => s.settings.dashboardLayout)
-  const dashboardSections = useSettingsStore((s) => s.settings.dashboardSections)
-  const layout = useMemo(
-    () => resolveDashboardLayout({ dashboardLayout, dashboardSections }),
-    [dashboardLayout, dashboardSections]
-  )
+  const layout = useSettingsStore((s) => s.settings.dashboardLayout)
+  const compact = useSettingsStore((s) => s.settings.dashboardCompact)
   const hotThreshold = useSettingsStore((s) => s.settings.hotInstanceThreshold)
   // "See all" leads to the Hot Instances page, so it goes when that page is off.
   const showHotInstancesPage = useSettingsStore((s) => s.settings.showHotInstancesPage)
@@ -150,7 +144,6 @@ function DashboardContent(): React.JSX.Element {
   const [exploreDismissSignal, setExploreDismissSignal] = useState(0)
   // Popular now hides itself when it has nothing; it reports that here.
   const [popularHasContent, setPopularHasContent] = useState(true)
-  const hotFirst = dashboardSectionOrderOf(dashboardSectionsFromLayout(layout)) === 'hot-first'
 
   // The Dashboard is a social surface, so it honors the global platform filter
   // (VRX-66): the stats + hot instances reflect only the selected platform(s).
@@ -188,13 +181,10 @@ function DashboardContent(): React.JSX.Element {
   // One row of bounded cards. A wider section fits more; bars stay at two.
   const paneWidth = useContentWidth()
   const stats = getDashboardStats(friends, allHotCount)
-  // "Hide empty sections" (owner, 2026-10-27): a Hot Instances section with
-  // nothing hot steps aside, and the first section actually shown takes the
-  // picture cards. With it off the card form follows the order setting only,
-  // so hiding the first section never restyles the other one.
+  // "Hide empty sections" (owner, 2026-10-27): a section with nothing to show
+  // steps aside. It does not change the other section's cards.
   const hotShown = hotEnabled && !(hideEmpty && allHotCount === 0)
   const popularShown = popularNow && popularHasContent
-  const hotPictures = hideEmpty ? hotShown && (hotFirst || !popularShown) : hotFirst
   const sectionVisible = (section: DashboardBlock, friendsReady: boolean): boolean => {
     if (section === 'stats') return friendsReady
     if (!friendsReady && section !== 'quick-launch' && section !== 'popular') return false
@@ -226,9 +216,9 @@ function DashboardContent(): React.JSX.Element {
   const hotColumns = dashboardCardColumns(dashboardSectionWidth(paneWidth, placedOf('hot'), narrow))
   const shownHot = pickOnePerPlatform(
     hotInstances,
-    hotPictures ? hotColumns : Math.min(DASHBOARD_SECTION_CARDS, hotColumns)
+    compact.hot ? Math.min(DASHBOARD_SECTION_CARDS, hotColumns) : hotColumns
   )
-  const popularLayout = (hideEmpty ? hotFirst && hotShown : hotFirst) ? 'bar' : 'card'
+  const popularLayout = compact.popular ? 'bar' : 'card'
 
   // The Dashboard has two contained, non-modal sheets. Opening one always
   // clears the other selection so keyboard activation cannot stack panels.
@@ -384,7 +374,7 @@ function DashboardContent(): React.JSX.Element {
                     <HotInstanceCard
                       key={inst.groupKey}
                       instance={inst}
-                      layout={hotPictures ? 'picture' : 'bar'}
+                      layout={compact.hot ? 'bar' : 'picture'}
                       onOpen={openSheet}
                     />
                   ))

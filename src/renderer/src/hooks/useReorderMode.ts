@@ -7,8 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   dashboardLayoutPatch,
   dashboardLayoutsEqual,
-  defaultDashboardLayout,
-  resolveDashboardLayout
+  defaultDashboardLayout
 } from '@shared/dashboardLayout'
 import type { Settings } from '@shared/settings'
 import { SIDEBAR_PAGES } from '@shared/types'
@@ -28,11 +27,11 @@ export function defaultOrderSettings(): Pick<
 
 /** Whether the sidebar and the Dashboard are both in their original order. */
 export function isDefaultOrder(
-  settings: Pick<Settings, 'sidebarOrder' | 'dashboardSections' | 'dashboardLayout'>
+  settings: Pick<Settings, 'sidebarOrder' | 'dashboardLayout'>
 ): boolean {
   return (
     settings.sidebarOrder.every((page, index) => page === SIDEBAR_PAGES[index]) &&
-    dashboardLayoutsEqual(resolveDashboardLayout(settings), defaultDashboardLayout())
+    dashboardLayoutsEqual(settings.dashboardLayout, defaultDashboardLayout())
   )
 }
 

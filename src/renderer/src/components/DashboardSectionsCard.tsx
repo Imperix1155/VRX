@@ -1,100 +1,86 @@
 /**
  * Settings → Dashboard "Sections" card (owner, 2026-10-27): every section
- * below the Dashboard numbers in its Dashboard order, each with move up/down
- * and an On/Off switch. One card instead of a row per section keeps the page
- * inside the 900x670 window. Quick launch (owner, 2026-11-18) is a section
- * like the others.
- *
- * The list (`dashboardSections`) owns the order; every move also writes
- * `dashboardSectionOrder` so an older build still shows Popular now and Hot
- * Instances in the same order. Edge buttons stay focusable (`aria-disabled`)
- * so a move to the top or bottom never drops keyboard focus.
+ * below the Dashboard numbers, in the layout's order, each with an On/Off
+ * switch. Hot Instances and Popular now also have Compact. Reorder on the
+ * heading opens the Dashboard in reorder mode, which is where order and
+ * width are changed. The layout is that order; this list only reads it.
  */
-import { useId, useMemo, useState } from 'react'
+import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  dashboardLayoutPatch,
-  resolveDashboardLayout,
-  type DashboardCell
-} from '@shared/dashboardLayout'
+import type { DashboardCell } from '@shared/dashboardLayout'
 import type { DashboardSection } from '@shared/types'
-import { moveItem } from '../utils/reorder'
 import { useSettingsStore } from '../stores/settings'
+import { useUiStore } from '../stores/ui'
 import { SECTION_SETTINGS } from '../utils/dashboardSections'
 import Toggle from './Toggle'
+
+const REORDER_BUTTON =
+  'shrink-0 cursor-pointer rounded-control bg-[var(--control-fill)] px-[var(--space-3)] py-[3px] text-xs text-[var(--text-dim)] ' +
+  'hover:bg-[var(--control-fill-hover)] hover:text-[var(--text)] ' +
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)] ' +
+  'motion-safe:transition-colors'
 
 export default function DashboardSectionsCard(): React.JSX.Element {
   const { t } = useTranslation()
   const headingId = useId()
-  const dashboardLayout = useSettingsStore((s) => s.settings.dashboardLayout)
-  const dashboardSections = useSettingsStore((s) => s.settings.dashboardSections)
-  const sections = useMemo(
-    () => resolveDashboardLayout({ dashboardLayout, dashboardSections }),
-    [dashboardLayout, dashboardSections]
-  )
+  const layout = useSettingsStore((s) => s.settings.dashboardLayout)
+  const compact = useSettingsStore((s) => s.settings.dashboardCompact)
   const settings = useSettingsStore((s) => s.settings)
   const updateSettings = useSettingsStore((s) => s.updateSettings)
-  const [announcement, setAnnouncement] = useState('')
-
-  const content = sections.filter(
+  const content = layout.filter(
     (cell): cell is DashboardCell & { section: DashboardSection } => cell.section !== 'stats'
   )
-  const move = (section: DashboardSection, by: -1 | 1): void => {
-    const statsAt = sections.findIndex((cell) => cell.section === 'stats')
-    const from = content.findIndex((cell) => cell.section === section)
-    const to = from + by
-    if (from < 0 || to < 0 || to >= content.length) return
-    const nextContent = moveItem(content, from, to)
-    const next: DashboardCell[] = [...nextContent]
-    if (statsAt >= 0) {
-      const stats = sections[statsAt]
-      if (stats) next.splice(Math.min(statsAt, next.length), 0, stats)
-    }
-    updateSettings(dashboardLayoutPatch(next))
-    setAnnouncement(
-      t('settings.dashboard.sections.moved', {
-        name: t(SECTION_SETTINGS[section].labelKey),
-        position: to + 1,
-        count: content.length
-      })
-    )
-  }
 
   return (
     <div className="setting-card">
-      <div>
-        <p id={headingId} className="text-sm font-medium text-[var(--text)]">
-          {t('settings.dashboard.sections.label')}
-        </p>
-        <p className="text-xs text-[var(--text-dim)]">
-          {t('settings.dashboard.sections.description')}
-        </p>
+      <div className="flex items-center justify-between gap-[var(--space-3)]">
+        <div className="min-w-0">
+          <p id={headingId} className="text-sm font-medium text-[var(--text)]">
+            {t('settings.dashboard.sections.label')}
+          </p>
+          <p className="text-xs text-[var(--text-dim)]">
+            {t('settings.dashboard.sections.description')}
+          </p>
+        </div>
+        <button
+          type="button"
+          className={REORDER_BUTTON}
+          onClick={() => {
+            useUiStore.getState().setReorderMode(true)
+            useUiStore.getState().setActiveTab('dashboard')
+          }}
+        >
+          {t('reorder.start')}
+        </button>
       </div>
       {/* Five rows: a tighter gap than other child lists keeps the whole
           page inside the 900x670 window. */}
       <ol aria-labelledby={headingId} className="setting-children gap-[var(--space-0-5)]">
-        {content.map((cell, index) => {
+        {content.map((cell) => {
           const section = cell.section
           const { labelKey, setting } = SECTION_SETTINGS[section]
           const name = t(labelKey)
+          const compactSection = section === 'hot' || section === 'popular' ? section : null
           return (
             <li key={section} className="setting-row">
               <p className="text-sm text-[var(--text)]">{name}</p>
-              <div className="flex shrink-0 items-center gap-[var(--space-2)]">
-                <div className="glass flex items-center gap-[2px] p-[4px]">
-                  <MoveButton
-                    glyph="↑"
-                    label={t('settings.dashboard.sections.moveUp', { name })}
-                    atEdge={index === 0}
-                    onMove={() => move(section, -1)}
-                  />
-                  <MoveButton
-                    glyph="↓"
-                    label={t('settings.dashboard.sections.moveDown', { name })}
-                    atEdge={index === content.length - 1}
-                    onMove={() => move(section, 1)}
-                  />
-                </div>
+              <div className="flex shrink-0 items-center gap-[var(--space-3)]">
+                {compactSection !== null ? (
+                  <div className="flex items-center gap-[var(--space-2)]">
+                    <span className="text-xs text-[var(--text-dim)]">
+                      {t('settings.dashboard.sections.compact')}
+                    </span>
+                    <Toggle
+                      checked={compact[compactSection]}
+                      ariaLabel={t('settings.dashboard.sections.compactAria', { name })}
+                      onChange={(checked) =>
+                        updateSettings({
+                          dashboardCompact: { ...compact, [compactSection]: checked }
+                        })
+                      }
+                    />
+                  </div>
+                ) : null}
                 <Toggle
                   checked={settings[setting]}
                   ariaLabel={name}
@@ -105,41 +91,6 @@ export default function DashboardSectionsCard(): React.JSX.Element {
           )
         })}
       </ol>
-      <p aria-live="polite" className="sr-only">
-        {announcement}
-      </p>
     </div>
-  )
-}
-
-/** A round step button, styled like the number stepper's. */
-function MoveButton({
-  glyph,
-  label,
-  atEdge,
-  onMove
-}: {
-  glyph: string
-  label: string
-  atEdge: boolean
-  onMove: () => void
-}): React.JSX.Element {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      aria-disabled={atEdge || undefined}
-      onClick={atEdge ? undefined : onMove}
-      className={[
-        'grid h-[24px] w-[24px] place-items-center rounded-full border-0 text-[13px] font-semibold',
-        'bg-[color-mix(in_srgb,var(--text)_8%,transparent)] motion-safe:transition-colors',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)]',
-        atEdge
-          ? 'text-[var(--text-faint)] cursor-default'
-          : 'text-[var(--text)] cursor-pointer hover:bg-[color-mix(in_srgb,var(--text)_14%,transparent)]'
-      ].join(' ')}
-    >
-      <span aria-hidden="true">{glyph}</span>
-    </button>
   )
 }

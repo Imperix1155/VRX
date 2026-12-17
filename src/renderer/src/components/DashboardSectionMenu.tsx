@@ -9,7 +9,6 @@ import { useTranslation } from 'react-i18next'
 import {
   DASHBOARD_SPANS,
   dashboardLayoutPatch,
-  resolveDashboardLayout,
   type DashboardAlone,
   type DashboardBlock,
   type DashboardSpan
@@ -53,13 +52,13 @@ export function DashboardSectionMenu({
   const { start } = useReorderMode()
   const menuRef = useRef<HTMLDivElement>(null)
   const [nudge, setNudge] = useState({ x: 0, y: 0 })
-  const dashboardLayout = useSettingsStore((s) => s.settings.dashboardLayout)
-  const dashboardSections = useSettingsStore((s) => s.settings.dashboardSections)
+  const layout = useSettingsStore((s) => s.settings.dashboardLayout)
+  const dashboardCompact = useSettingsStore((s) => s.settings.dashboardCompact)
   const updateSettings = useSettingsStore((s) => s.updateSettings)
-  const layout = resolveDashboardLayout({ dashboardLayout, dashboardSections })
   const cell = layout.find((item) => item.section === section)
   const index = layout.findIndex((item) => item.section === section)
   const name = sectionName(section, translate)
+  const compact = section === 'hot' || section === 'popular' ? dashboardCompact[section] : null
 
   useLayoutEffect(() => {
     const menu = menuRef.current
@@ -180,6 +179,29 @@ export function DashboardSectionMenu({
           {t(alone === 'fill' ? 'reorder.alone.fill' : 'reorder.alone.keep')}
         </button>
       ))}
+      {compact !== null ? (
+        <>
+          <div className="mx-[6px] my-[4px] h-px bg-[var(--border)]" />
+          <button
+            type="button"
+            role="menuitemcheckbox"
+            aria-checked={compact}
+            className={ITEM}
+            onClick={() => {
+              if (section !== 'hot' && section !== 'popular') return
+              updateSettings({
+                dashboardCompact: { ...dashboardCompact, [section]: !compact }
+              })
+              onClose(true)
+            }}
+          >
+            <span aria-hidden="true" className="w-[1ch]">
+              {compact ? '✓' : ''}
+            </span>
+            {t('settings.dashboard.sections.compact')}
+          </button>
+        </>
+      ) : null}
       <div className="mx-[6px] my-[4px] h-px bg-[var(--border)]" />
       <button
         type="button"
