@@ -661,11 +661,141 @@ describe('dashboard card size', () => {
       }
     }
 
+    const controlFit = () =>
+      page.evaluate(() => {
+        const section = document.querySelector('[data-section="hot"]')
+        const box = (el) => {
+          if (!(el instanceof Element)) return null
+          const rect = el.getBoundingClientRect()
+          return {
+            top: rect.top,
+            right: rect.right,
+            bottom: rect.bottom,
+            left: rect.left,
+            width: rect.width,
+            height: rect.height
+          }
+        }
+        const seeAll = section?.querySelector('.hot-header-see-all') ?? null
+        const stepper = section?.querySelector('.hot-header-stepper') ?? null
+        const help = section?.querySelector('.hot-header-help') ?? null
+        const header = section?.querySelector('.dashboard-section-header') ?? null
+        const sectionBox = box(section)
+        const controls = { seeAll: box(seeAll), stepper: box(stepper), help: box(help) }
+        if (sectionBox === null || header === null) return { ok: 'missing section', controls }
+        for (const [name, control] of Object.entries(controls)) {
+          if (control === null) return { ok: `${name} missing`, controls, section: sectionBox }
+          if (control.width < 8 || control.height < 8) return { ok: `${name} tiny`, controls }
+          if (control.left < sectionBox.left - 1)
+            return { ok: `${name} left`, controls, section: sectionBox }
+          if (control.right > sectionBox.right + 1)
+            return {
+              ok: `${name} right ${control.right} > ${sectionBox.right}`,
+              controls,
+              section: sectionBox
+            }
+        }
+        const headerBox = box(header)
+        if (headerBox === null || headerBox.height > 36 || headerBox.height < 30)
+          return { ok: `header ${headerBox?.height}`, controls }
+        for (const [name, control] of Object.entries(controls)) {
+          if (control === null) continue
+          if (control.top < headerBox.top - 1 || control.bottom > headerBox.bottom + 1) {
+            return {
+              ok: `${name} off the header ${control.top}-${control.bottom} vs ${headerBox.top}-${headerBox.bottom}`,
+              controls
+            }
+          }
+        }
+        return {
+          ok: 'ok',
+          span: section?.getAttribute('data-span'),
+          asked: section?.getAttribute('data-asked'),
+          sectionWidth: Math.round(sectionBox.width),
+          headerHeight: headerBox.height,
+          seeAllText: seeAll?.innerText ?? '',
+          controls,
+          section: sectionBox
+        }
+      })
+
+    const assertJoinRing = async () => {
+      const pill = page.locator('[data-section="hot"] [data-join-pill] button').first()
+      await pill.waitFor()
+      await pill.focus()
+      const info = await pill.evaluate((el) => {
+        const card = el.closest('[data-hot-card-layout]')
+        const ring = getComputedStyle(el).boxShadow
+        const clips = []
+        let node = el.parentElement
+        while (node && card instanceof Element && node !== card) {
+          const style = getComputedStyle(node)
+          if (
+            style.overflow === 'hidden' ||
+            style.overflow === 'clip' ||
+            style.overflowX === 'hidden' ||
+            style.overflowX === 'clip'
+          ) {
+            clips.push(node.className)
+          }
+          node = node.parentElement
+        }
+        const pillBox = el.getBoundingClientRect()
+        const cardBox = card instanceof Element ? card.getBoundingClientRect() : pillBox
+        return {
+          ring,
+          clips,
+          roomTop: pillBox.top - cardBox.top,
+          roomRight: cardBox.right - pillBox.right,
+          roomBottom: cardBox.bottom - pillBox.bottom
+        }
+      })
+      expect(info.ring, JSON.stringify(info)).not.toBe('none')
+      expect(info.clips, JSON.stringify(info)).toEqual([])
+      expect(info.roomTop).toBeGreaterThanOrEqual(1)
+      expect(info.roomRight).toBeGreaterThanOrEqual(1)
+      expect(info.roomBottom).toBeGreaterThanOrEqual(1)
+    }
+
     await checkPair('picture')
+    await assertJoinRing()
     await setCompact(true)
     await checkPair('compact')
 
     await setCompact(false)
+    await page.setViewportSize({ width: 900, height: 670 })
+    await setWidth('hot', 'One third')
+    await setWidth('hot', 'Keep my width')
+    await expect
+      .poll(() => page.locator('[data-section="hot"]').getAttribute('data-span'))
+      .toBe('2')
+    await expect
+      .poll(() => page.locator('[data-section="hot"]').getAttribute('data-asked'))
+      .toBe('2')
+    const labels = [null, ['全12', 'すべて表示（12）'], ['すべて表示（12）', 'すべて表示（12）']]
+    for (const label of labels) {
+      if (label !== null) {
+        await page.evaluate(([shortLabel, fullLabel]) => {
+          const shortNode = document.querySelector('.hot-header-see-all-short')
+          const fullNode = document.querySelector('.hot-header-see-all-full')
+          if (shortNode) shortNode.textContent = shortLabel
+          if (fullNode) fullNode.textContent = fullLabel
+        }, label)
+      }
+      await expect.poll(async () => (await controlFit()).ok).toBe('ok')
+      const fit = await controlFit()
+      measured.push({
+        mode: 'one-third',
+        viewport: '900x670',
+        label: label?.[0] ?? 'en',
+        sample: fit
+      })
+      writeFileSync(`${ARTIFACTS}/dashboard-alignment.json`, JSON.stringify(measured, null, 2))
+    }
+    await setWidth('hot', 'Half')
+    await expect
+      .poll(() => page.locator('[data-section="hot"]').getAttribute('data-span'))
+      .toBe('3')
     await page.setViewportSize({ width: 3440, height: 1440 })
     await setWidth('hot', 'Full width')
     await setWidth('popular', 'Full width')

@@ -28,8 +28,8 @@ const HotInstancesHeader = forwardRef<HTMLElement, HotInstancesHeaderProps>(
     return (
       <>
         {/* One line. The heading truncates. Under 30rem the Min. friends
-            words hide (the stepper keeps its accessible name) and the gaps
-            tighten, so See all, the stepper and ? stay inside the section. */}
+            words hide. Under 16rem See all shortens and the stepper tightens,
+            so See all, the stepper and ? stay inside a one-third section. */}
         <div className="dashboard-section-header">
           {heading ?? <span />}
           <div className="hot-header-controls ml-auto">
@@ -45,6 +45,7 @@ const HotInstancesHeader = forwardRef<HTMLElement, HotInstancesHeaderProps>(
             </span>
             <NumberStepper
               ref={stepperRef}
+              className="hot-header-stepper"
               value={threshold}
               min={HOT_INSTANCE_THRESHOLD_MIN}
               max={HOT_INSTANCE_THRESHOLD_MAX}
@@ -58,7 +59,7 @@ const HotInstancesHeader = forwardRef<HTMLElement, HotInstancesHeaderProps>(
               aria-expanded={helpOpen}
               aria-controls={helpId}
               onClick={() => setHelpOpen((open) => !open)}
-              className="glass grid h-[var(--space-8)] w-[var(--space-8)] shrink-0 place-items-center rounded-full text-sm font-semibold text-[var(--text-dim)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)]"
+              className="hot-header-help glass grid h-[var(--space-8)] w-[var(--space-8)] shrink-0 place-items-center rounded-full text-sm font-semibold text-[var(--text-dim)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)]"
             >
               <span aria-hidden="true">?</span>
             </button>

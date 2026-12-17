@@ -1160,6 +1160,7 @@
     },
     "seeAll_one": "See {{count}}",
     "seeAll_other": "See all {{count}}",
+    "seeAllShort": "All {{count}}",
     "seeAllAria_one": "See {{count}} hot instance",
     "seeAllAria_other": "See all {{count}} hot instances",
     "glance": {

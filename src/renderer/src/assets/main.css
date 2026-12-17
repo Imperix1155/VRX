@@ -1563,6 +1563,10 @@ body::after {
   white-space: nowrap;
 }
 
+.hot-header-see-all-short {
+  display: none;
+}
+
 @container dashboard-header (max-width: 30rem) {
   .hot-header-label {
     display: none;
@@ -1575,6 +1579,43 @@ body::after {
 @container dashboard-header (max-width: 22rem) {
   .hot-header-see-all {
     padding-inline: 8px;
+  }
+}
+
+/*
+ * A one-third section at the 900px window is about 11rem inside the header.
+ * The full See all words plus the stepper do not fit there, in English or
+ * Japanese, and the section clips whatever overflows. This tier keeps every
+ * control on the same 34px line: a short See all label capped at 3.25rem,
+ * a tighter stepper, and the 32px ? button. Half width stays on the tier above.
+ */
+@container dashboard-header (max-width: 16rem) {
+  .hot-header-controls {
+    gap: 2px;
+  }
+  .hot-header-see-all {
+    max-width: 3.25rem;
+    min-width: 0;
+    padding-inline: 4px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .hot-header-see-all-full {
+    display: none;
+  }
+  .hot-header-see-all-short {
+    display: inline;
+  }
+  .hot-header-stepper {
+    gap: 0;
+    padding: 1px;
+  }
+  .hot-header-stepper > button {
+    width: 22px;
+    height: 22px;
+  }
+  .hot-header-stepper > [role='spinbutton'] {
+    min-width: 1.25rem;
   }
 }
 
@@ -1598,7 +1639,8 @@ body::after {
   height: 28px;
   min-width: 0;
   min-height: 0;
-  overflow: hidden;
+  /* The title text truncates itself. The row must not clip: the Join pill
+     is this tall and its focus ring paints outside the pill. */
 }
 
 .picture-card-meta {

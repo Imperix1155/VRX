@@ -19,8 +19,12 @@ const NumberStepper = forwardRef<
     max: number
     onChange: (next: number) => void
     ariaLabel: string
+    className?: string
   }
->(function NumberStepperInner({ value, min, max, onChange, ariaLabel }, ref): React.JSX.Element {
+>(function NumberStepperInner(
+  { value, min, max, onChange, ariaLabel, className = '' },
+  ref
+): React.JSX.Element {
   const { t } = useTranslation()
   const clamp = (n: number): number => Math.min(max, Math.max(min, n))
   const set = (n: number): void => {
@@ -43,7 +47,7 @@ const NumberStepper = forwardRef<
   // The ends use aria-disabled, not disabled: a pressed button that turned
   // disabled would drop keyboard focus to the page.
   return (
-    <div className="glass flex items-center gap-[2px] p-[4px] shrink-0">
+    <div className={`glass flex items-center gap-[2px] p-[4px] shrink-0 ${className}`}>
       <button
         type="button"
         tabIndex={-1}

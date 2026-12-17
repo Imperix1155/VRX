@@ -13,7 +13,7 @@ import {
 import type { ExplorePlatformSnapshot, ExploreWorld } from '@shared/explore'
 import type { Friend, VrcFriend } from '@shared/types'
 import { DEFAULT_SETTINGS } from '@shared/settings'
-import '../i18n'
+import i18n from '../i18n'
 import { translate as msg } from '../i18n/translate'
 import { queryClient } from '../queries/queryClient'
 import { exploreQueryKey } from '../queries/explore'
@@ -205,6 +205,30 @@ describe('dashboard sections that share a row', () => {
     const name = within(card).getByRole('heading', { level: 3 })
     expect(people?.parentElement).toBe(viewRooms.parentElement)
     expect(name.parentElement).not.toBe(viewRooms.parentElement)
+  })
+
+  it('ships a short See all label in English and Japanese', async () => {
+    renderDashboard({
+      width: 3200,
+      spans: { hot: 3, popular: 3 },
+      compact: { hot: false, popular: false }
+    })
+    const seeAll = (): HTMLElement =>
+      within(screen.getByRole('region', { name: msg('dashboard.sectionHotInstances') })).getByRole(
+        'button',
+        { name: msg('dashboard.seeAllAria', { count: 4 }) }
+      )
+    try {
+      expect(seeAll().querySelector('.hot-header-see-all-full')?.textContent).toBe('See all 4')
+      expect(seeAll().querySelector('.hot-header-see-all-short')?.textContent).toBe('All 4')
+      await i18n.changeLanguage('ja')
+      expect(seeAll().querySelector('.hot-header-see-all-short')?.textContent).toBe('全4')
+      expect(seeAll().querySelector('.hot-header-see-all-full')?.textContent).toBe(
+        'すべて表示（4）'
+      )
+    } finally {
+      await i18n.changeLanguage('en')
+    }
   })
 
   it('keeps a full-width picture row on every column that fits', () => {

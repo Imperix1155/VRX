@@ -337,7 +337,12 @@ function DashboardContent(): React.JSX.Element {
                     onClick={() => useUiStore.getState().setActiveTab('hot')}
                     className="hot-header-see-all shrink-0 whitespace-nowrap rounded-control bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-2)] text-xs text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)]"
                   >
-                    {t('dashboard.seeAll', { count: allHotCount })}
+                    <span className="hot-header-see-all-full">
+                      {t('dashboard.seeAll', { count: allHotCount })}
+                    </span>
+                    <span className="hot-header-see-all-short">
+                      {t('dashboard.seeAllShort', { count: allHotCount })}
+                    </span>
                   </button>
                 ) : null
               }

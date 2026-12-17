@@ -1168,9 +1168,11 @@ the section's rows or cards (`.dashboard-section-header`). The heading is
 VT323 18 px, uppercase, 2 px letter spacing, `--text-dim`. Any button for
 the section sits on that same line. The grid's row gap is the space between
 sections. A heading that does not fit truncates. On a narrow Hot Instances
-header the words "Min. friends" hide, and the gaps tighten, so "See all",
-the stepper and "?" stay on the line and inside the section. The stepper
-keeps its accessible name.
+header the words "Min. friends" hide, and the gaps tighten. In a
+one-third section the visible "See all" words shorten to "All N"
+(Japanese "全N"), the stepper tightens, and "?" stays 32 px, so all three
+controls stay on the line and inside the section. The stepper and "See all"
+keep their accessible names.
 
 **Quick launch** is one cell with no visible heading (its heading is
 for screen readers). When it shares a row, an invisible header of the same
