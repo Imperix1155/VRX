@@ -27,16 +27,20 @@ const HotInstancesHeader = forwardRef<HTMLElement, HotInstancesHeaderProps>(
     const updateSettings = useSettingsStore((s) => s.updateSettings)
     return (
       <>
-        {/* Wraps when a long translation would push the "?" past the
-            window's edge (Japanese at the minimum window width); the
-            controls then sit on their own line, still right-aligned. */}
-        <div className="flex flex-wrap items-center justify-between gap-x-[var(--space-4)] gap-y-[var(--space-2)]">
+        {/* One line. The heading truncates. Under 30rem the Min. friends
+            words hide (the stepper keeps its accessible name) and the gaps
+            tighten, so See all, the stepper and ? stay inside the section. */}
+        <div className="dashboard-section-header">
           {heading ?? <span />}
-          <div className="ml-auto flex shrink-0 items-center gap-[var(--space-2)]">
+          <div className="hot-header-controls ml-auto">
             {extra}
             {/* Named like Explore's "Worlds shown" stepper, so the number is
-                not a bare digit. */}
-            <span className="canvas-text text-sm text-[var(--text-dim)]" aria-hidden="true">
+                not a bare digit. Hidden when the row is too narrow to keep
+                the controls on this line. */}
+            <span
+              className="hot-header-label canvas-text text-sm text-[var(--text-dim)]"
+              aria-hidden="true"
+            >
               {t('dashboard.hotThresholdLabel')}
             </span>
             <NumberStepper

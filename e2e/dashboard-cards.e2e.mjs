@@ -467,4 +467,216 @@ describe('dashboard card size', () => {
     await page.getByRole('main').getByRole('button', { name: 'Done' }).click()
     await page.locator('[data-dashboard-reorder]').waitFor({ state: 'detached' })
   })
+
+  it('aligns half-width Hot Instances and Popular now, and caps each at two cards', async () => {
+    const { page } = vrx
+    await signIn()
+    mkdirSync(ARTIFACTS, { recursive: true })
+    if ((await page.locator('[data-dashboard-reorder]').count()) > 0) {
+      await page.getByRole('main').getByRole('button', { name: 'Done' }).click()
+      await page.locator('[data-dashboard-reorder]').waitFor({ state: 'detached' })
+    }
+
+    const openDashboardSettings = async () => {
+      await page.getByRole('button', { name: 'Settings', exact: true }).first().click()
+      await page.getByRole('heading', { name: 'Settings' }).waitFor()
+      await page
+        .getByRole('radiogroup', { name: 'Settings category' })
+        .getByRole('radio', { name: 'Dashboard' })
+        .click()
+    }
+    const setCompact = async (on) => {
+      await openDashboardSettings()
+      const threshold = page.getByRole('spinbutton', { name: 'Hot instance threshold' })
+      await threshold.focus()
+      await threshold.press('Home')
+      await expect.poll(() => threshold.getAttribute('aria-valuenow')).toBe('1')
+      for (const name of ['Compact, Hot Instances', 'Compact, Popular now']) {
+        await page
+          .getByRole('radiogroup', { name })
+          .getByRole('radio', { name: on ? 'On' : 'Off' })
+          .click()
+      }
+      await page.getByRole('button', { name: 'Dashboard', exact: true }).first().click()
+      await page.getByRole('heading', { name: 'Dashboard' }).waitFor()
+    }
+    const setWidth = async (section, name) => {
+      const target = page.locator(`[data-section="${section}"]`)
+      await target.scrollIntoViewIfNeeded()
+      await target.click({ button: 'right', position: { x: 28, y: 18 } })
+      await page.getByRole('menuitemradio', { name }).click()
+    }
+
+    await page.locator('[data-dashboard-page]').click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Reorder' }).click()
+    const reset = page.getByRole('main').getByRole('button', { name: 'Reset order' })
+    if ((await reset.getAttribute('aria-disabled')) !== 'true') await reset.click()
+    await page.getByRole('main').getByRole('button', { name: 'Done' }).click()
+    await page.locator('[data-dashboard-reorder]').waitFor({ state: 'detached' })
+
+    placeFriends(4)
+    await page.getByRole('radio', { name: 'ALL', exact: true }).click()
+    await setCompact(false)
+    await page.locator('[data-section="hot"]').waitFor()
+    const popularCard = page
+      .locator('[data-section="popular"] .dashboard-cards [data-explore-sheet-opener]')
+      .first()
+    await popularCard.waitFor({ state: 'attached' })
+    await popularCard.scrollIntoViewIfNeeded()
+    await setWidth('hot', 'Half')
+    await setWidth('popular', 'Half')
+    await expect
+      .poll(() => page.locator('[data-section="hot"]').getAttribute('data-span'))
+      .toBe('3')
+    await expect
+      .poll(() => page.locator('[data-section="popular"]').getAttribute('data-span'))
+      .toBe('3')
+
+    const measure = () =>
+      page.evaluate(() => {
+        const box = (el) => {
+          if (!(el instanceof Element)) return null
+          const rect = el.getBoundingClientRect()
+          return {
+            top: rect.top,
+            bottom: rect.bottom,
+            height: rect.height,
+            right: rect.right,
+            width: rect.width
+          }
+        }
+        const section = (name) => document.querySelector(`[data-section="${name}"]`)
+        const hot = section('hot')
+        const popular = section('popular')
+        const hotCard = hot?.querySelector('.dashboard-cards [data-hot-card-layout]')
+        const popularCard = popular?.querySelector('.dashboard-cards [data-explore-sheet-opener]')
+        const help = hot?.querySelector('button[aria-label="About Hot Instances"]')
+        const seeAll = [...(hot?.querySelectorAll('button') ?? [])].find((button) =>
+          (button.getAttribute('aria-label') ?? '').startsWith('See')
+        )
+        return {
+          hotSpan: hot?.getAttribute('data-span') ?? '',
+          popularSpan: popular?.getAttribute('data-span') ?? '',
+          hotCards: hot?.querySelectorAll('.dashboard-cards [data-hot-card-layout]').length ?? 0,
+          popularCards:
+            popular?.querySelectorAll('.dashboard-cards [data-explore-sheet-opener]').length ?? 0,
+          hotSectionWidth: hot?.querySelector('.dashboard-cards')?.clientWidth ?? 0,
+          hotSection: box(hot),
+          popularSection: box(popular),
+          hotCard: box(hotCard),
+          popularCard: box(popularCard),
+          hotPicture: box(hotCard?.querySelector('.dashboard-picture, .glass-clip-top')),
+          popularPicture: box(popularCard?.querySelector('.dashboard-picture, .glass-clip-top')),
+          hotHeader: box(hot?.querySelector('.dashboard-section-header')),
+          popularHeader: box(popular?.querySelector('.dashboard-section-header')),
+          help: box(help),
+          seeAll: box(seeAll ?? null),
+          stepper: box(hot?.querySelector('[role="spinbutton"]')?.parentElement ?? null)
+        }
+      })
+
+    /** @type {{ mode: string, viewport: string, sample: Awaited<ReturnType<typeof measure>> }[]} */
+    const measured = []
+    const viewports = [
+      { width: 900, height: 670, name: '900x670' },
+      { width: 1920, height: 1080, name: '1920x1080' },
+      { width: 3440, height: 1440, name: '3440x1440' }
+    ]
+    const checkPair = async (mode) => {
+      for (const viewport of viewports) {
+        await page.setViewportSize(viewport)
+        await expect
+          .poll(async () => {
+            const sample = await measure()
+            if (
+              sample.hotCard === null ||
+              sample.popularCard === null ||
+              sample.hotHeader === null ||
+              sample.popularHeader === null ||
+              sample.hotSection === null ||
+              sample.popularSection === null
+            ) {
+              return 'missing card'
+            }
+            const fitted = Math.max(1, Math.floor((sample.hotSectionWidth + 16) / 336))
+            const cap = Math.min(2, fitted)
+            if (sample.hotCards !== cap) return `hot ${sample.hotCards} wanted ${cap}`
+            if (sample.popularCards !== cap) return `popular ${sample.popularCards} wanted ${cap}`
+            const sectionDelta = Math.abs(sample.hotSection.top - sample.popularSection.top)
+            const cardDelta = Math.abs(sample.hotCard.top - sample.popularCard.top)
+            if (sectionDelta > 2) return `sections ${sectionDelta}`
+            if (cardDelta > 2) return `cards ${cardDelta}`
+            return 'ok'
+          })
+          .toBe('ok')
+        const sample = await measure()
+        measured.push({ mode, viewport: viewport.name, sample })
+        writeFileSync(`${ARTIFACTS}/dashboard-alignment.json`, JSON.stringify(measured, null, 2))
+        const hotCard = sample.hotCard
+        const popularCard = sample.popularCard
+        const hotHeader = sample.hotHeader
+        const popularHeader = sample.popularHeader
+        const help = sample.help
+        const section = sample.hotSection
+        const popularSection = sample.popularSection
+        if (
+          hotCard === null ||
+          popularCard === null ||
+          hotHeader === null ||
+          popularHeader === null ||
+          help === null ||
+          section === null ||
+          popularSection === null ||
+          sample.seeAll === null ||
+          sample.stepper === null
+        ) {
+          throw new Error(`missing box ${viewport.name} ${mode} ${JSON.stringify(sample)}`)
+        }
+        expect(Math.abs(section.top - popularSection.top), viewport.name).toBeLessThanOrEqual(2)
+        expect(
+          Math.abs(hotCard.top - popularCard.top),
+          JSON.stringify({ mode, viewport: viewport.name, hotCard, popularCard })
+        ).toBeLessThanOrEqual(2)
+        expect(Math.abs(hotCard.height - popularCard.height)).toBeLessThanOrEqual(2)
+        expect(Math.abs(hotCard.bottom - popularCard.bottom)).toBeLessThanOrEqual(2)
+        expect(Math.abs(hotHeader.height - popularHeader.height)).toBeLessThanOrEqual(2)
+        expect(hotHeader.height).toBeGreaterThanOrEqual(30)
+        expect(hotHeader.height).toBeLessThanOrEqual(36)
+        expect(help.top).toBeGreaterThanOrEqual(hotHeader.top - 1)
+        expect(help.bottom).toBeLessThanOrEqual(hotHeader.bottom + 1)
+        expect(help.right).toBeLessThanOrEqual(section.right + 1)
+        expect(Math.abs(sample.seeAll.top - help.top)).toBeLessThanOrEqual(2)
+        expect(Math.abs(sample.stepper.top - help.top)).toBeLessThanOrEqual(2)
+        if (mode === 'picture' && sample.hotPicture && sample.popularPicture) {
+          expect(
+            Math.abs(sample.hotPicture.height - sample.popularPicture.height)
+          ).toBeLessThanOrEqual(2)
+        }
+        if (viewport.width >= 3000) {
+          const fitted = Math.max(1, Math.floor((sample.hotSectionWidth + 16) / 336))
+          expect(fitted).toBeGreaterThan(2)
+          expect(sample.hotCards).toBe(2)
+          expect(sample.popularCards).toBe(2)
+        }
+      }
+    }
+
+    await checkPair('picture')
+    await setCompact(true)
+    await checkPair('compact')
+
+    await setCompact(false)
+    await page.setViewportSize({ width: 3440, height: 1440 })
+    await setWidth('hot', 'Full width')
+    await setWidth('popular', 'Full width')
+    await expect
+      .poll(async () => {
+        const sample = await measure()
+        return sample.hotCards > 2 && sample.popularCards > 2 ? 'ok' : JSON.stringify(sample)
+      })
+      .toBe('ok')
+    const full = await measure()
+    measured.push({ mode: 'picture-full', viewport: '3440x1440', sample: full })
+    writeFileSync(`${ARTIFACTS}/dashboard-alignment.json`, JSON.stringify(measured, null, 2))
+  }, 180_000)
 })

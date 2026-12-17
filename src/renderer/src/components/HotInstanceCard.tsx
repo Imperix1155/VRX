@@ -194,15 +194,17 @@ export default function HotInstanceCard({
   // What the last Join said, on its own full-width line under the world name
   // and pill (as on friend rows). Failures stay for several seconds, so an
   // overlay would cover Join; inside the pill's box the text would stretch the
-  // pill and squeeze the world name. Empty, it takes no room.
+  // pill and squeeze the world name. With nothing to say, the live region stays
+  // out of the layout so the card body keeps its two rows.
   function joinStatus(placement: string): React.JSX.Element | null {
     if (joinTarget === null) return null
+    if (joinFailure === null) return <span role="status" className="sr-only" />
     return (
       <span
         role="status"
-        className={`${placement} block text-[12px] leading-snug break-words text-[var(--text-dim)] [&:not(:empty)]:mt-[var(--space-1)]`}
+        className={`${placement} mt-[var(--space-1)] block text-[12px] leading-snug break-words text-[var(--text-dim)]`}
       >
-        {joinFailure ? t(joinFailureMessageKey(joinFailure)) : ''}
+        {t(joinFailureMessageKey(joinFailure))}
       </span>
     )
   }
@@ -278,9 +280,9 @@ export default function HotInstanceCard({
             <span className="sr-only">{platformName}</span>
           </span>
         </div>
-        <div className="relative flex flex-1 flex-col gap-[var(--space-2)] p-[var(--space-3)]">
+        <div className="picture-card-body">
           <div className="min-w-0">
-            <div className="flex min-w-0 items-center gap-[var(--space-3)]">
+            <div className="picture-card-title">
               <h3 className="min-w-0 flex-1 text-[18px] font-bold leading-[1.35] text-[var(--text)]">
                 {nameButton('block w-full')}
               </h3>
@@ -288,7 +290,7 @@ export default function HotInstanceCard({
             </div>
             {joinStatus('')}
           </div>
-          {whoHere('')}
+          {whoHere('picture-card-meta')}
         </div>
       </div>
     )

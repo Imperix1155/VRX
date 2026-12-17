@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Dashboard sections on one row start their cards on the same line, for full
+  cards and compact cards. Hot Instances and Popular now picture cards are the
+  same height. A section that shares its row shows at most two cards. The Hot
+  Instances header stays on one line, and its ? button stays inside the
+  section, when that section is narrow.
+
 ## [1.6.0-dev.10] - 2026-12-16
 
 ### Added

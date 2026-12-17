@@ -127,6 +127,13 @@ const wornRow = (item: AvatarItem): Promise<HTMLElement> =>
   })
 
 describe('DashboardGlance: Wearing now', () => {
+  it('uses the shared dashboard section header', async () => {
+    renderGlance()
+    const heading = await screen.findByRole('heading', { name: msg('avatars.wearingNow') })
+    expect(heading.classList.contains('dashboard-section-heading')).toBe(true)
+    expect(heading.parentElement?.classList.contains('dashboard-section-header')).toBe(true)
+  })
+
   it('shows each worn avatar with one worn-only read per platform, never the library', async () => {
     renderGlance()
     const vrc = await wornRow(vrcWorn)

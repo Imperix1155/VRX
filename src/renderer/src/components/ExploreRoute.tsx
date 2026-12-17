@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { QueryState } from '@tanstack/react-query'
 import type { ExplorePlatformSnapshot, ExploreRoom, ExploreWorld } from '@shared/explore'
 import type { AuthStatus, Platform } from '@shared/types'
-import { dashboardSectionWidth } from '@shared/dashboardLayout'
+import { DASHBOARD_COLUMNS, dashboardSectionWidth } from '@shared/dashboardLayout'
 import { DEFAULT_EXPLORE_WORLD_TOTAL } from '@shared/explore'
 import { rankExploreWorlds, selectExploreWorlds } from '@shared/exploreRanking'
 import { useSettingsStore } from '../stores/settings'
@@ -18,6 +18,7 @@ import { useUiStore } from '../stores/ui'
 import { NOT_CONNECTED_KEY } from '../utils/notConnectedKeys'
 import { EXPLORE_SESSION_SEEDS } from '../utils/exploreSeeds'
 import { dashboardCardColumns, fillRows } from '../utils/pictureColumns'
+import { DASHBOARD_SECTION_CARDS } from '../utils/dashboardAggregations'
 import { useContentWidth, usePictureColumns } from '../hooks/usePictureColumns'
 import ExploreView from './ExploreView'
 import { ResolvedCard } from './WorldResults'
@@ -317,7 +318,8 @@ export function ExploreDashboardPreviewRoute({
     shownUnderFilter(platformFilter, vrcSource, vrcAuth) ? vrcSource : undefined,
     shownUnderFilter(platformFilter, cvrSource, cvrAuth) ? cvrSource : undefined
   ].filter((value) => value !== undefined)
-  // One row of bounded cards inside this section. Bars stay at two.
+  // One row. A full-width picture section uses every column that fits.
+  // Compact cards, and any section sharing the row, stop at two.
   const paneWidth = useContentWidth()
   const columns = dashboardCardColumns(dashboardSectionWidth(paneWidth, span, narrow))
   const worlds = selectExploreWorlds({
@@ -326,7 +328,11 @@ export function ExploreDashboardPreviewRoute({
       chilloutvr: rankExploreWorlds('chilloutvr', cvr?.worlds ?? [])
     },
     filter: platformFilter,
-    total: cardLayout === 'card' ? columns : Math.min(2, columns),
+    // Same cap as dashboardSectionCards. Inlined so the React compiler keeps the callbacks below.
+    total:
+      cardLayout === 'bar' || span < DASHBOARD_COLUMNS
+        ? Math.min(DASHBOARD_SECTION_CARDS, columns)
+        : columns,
     listSeeds: EXPLORE_SESSION_SEEDS
   })
   const { isJoining, joinExplore, joinExploreFailureFor, pendingConfirm } = useJoinInstance()

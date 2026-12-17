@@ -6,6 +6,7 @@ import {
   DASHBOARD_CARD_MIN_PX,
   dashboardCardColumns,
   dashboardCardTrack,
+  dashboardSectionCards,
   fillRows,
   PICTURE_COLUMN_STEPS,
   pictureColumns
@@ -57,6 +58,19 @@ describe('dashboard card tracks', () => {
     expect(css).toContain('max-height: min(36rem, 70dvh)')
     expect(css).not.toContain('align-items: stretch')
     expect(css).not.toContain('minmax(0, 38rem)')
+  })
+})
+
+describe('dashboardSectionCards', () => {
+  it('fills a full-width picture row and stops a shared or compact row at two', () => {
+    expect(dashboardSectionCards(6, 6, false)).toBe(6)
+    expect(dashboardSectionCards(6, 6, true)).toBe(2)
+    expect(dashboardSectionCards(4, 3, false)).toBe(2)
+    expect(dashboardSectionCards(4, 3, true)).toBe(2)
+    expect(dashboardSectionCards(4, 4, false)).toBe(2)
+    expect(dashboardSectionCards(4, 2, false)).toBe(2)
+    expect(dashboardSectionCards(1, 3, false)).toBe(1)
+    expect(dashboardSectionCards(1, 6, false)).toBe(1)
   })
 })
 

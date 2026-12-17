@@ -38,11 +38,10 @@ import type { Platform } from '@shared/types'
 import {
   getDashboardStats,
   getHotInstances,
-  pickOnePerPlatform,
-  DASHBOARD_SECTION_CARDS
+  pickOnePerPlatform
 } from '../utils/dashboardAggregations'
 import { useContentWidth, useDashboardNarrow } from '../hooks/usePictureColumns'
-import { dashboardCardColumns } from '../utils/pictureColumns'
+import { dashboardCardColumns, dashboardSectionCards } from '../utils/pictureColumns'
 import { useGlanceVisibility } from '../hooks/useGlanceVisibility'
 import { useAuthStatus } from '../queries/auth'
 import { quickLaunchPlatforms } from '../utils/dashboardSections'
@@ -89,30 +88,15 @@ function StatCard({ value, labelKey, style }: StatCardProps): React.JSX.Element 
 
 // ─── Section heading (VT323 kicker style — DESIGN.md §9/glass.html) ──────────
 
-function SectionHeading({
-  labelKey,
-  id,
-  first
-}: {
-  labelKey: string
-  id: string
-  /** First section: no top margin, so it sits under the stats like Popular now. */
-  first: boolean
-}): React.JSX.Element {
+function SectionHeading({ labelKey, id }: { labelKey: string; id: string }): React.JSX.Element {
   const { t } = useTranslation()
   return (
-    <div
-      className={`flex items-baseline gap-[10px] mx-[2px] mb-[12px] ${first ? 'mt-0' : 'mt-[var(--space-6)]'}`}
-    >
-      {/* A real heading (not a styled span) so the section landmark can be
-          labelled by it and screen readers get a navigable outline (audit W5). */}
-      <h2
-        id={id}
-        className="canvas-text font-[family-name:var(--font-mono)] text-[18px] font-normal tracking-[2px] uppercase text-[var(--text-dim)]"
-      >
-        {t(labelKey)}
-      </h2>
-    </div>
+    // A real heading so the section landmark can be labelled by it and
+    // screen readers get a navigable outline (audit W5). The shared header
+    // row owns the height and the gap under it.
+    <h2 id={id} className="dashboard-section-heading canvas-text text-[var(--text-dim)]">
+      {t(labelKey)}
+    </h2>
   )
 }
 
@@ -178,7 +162,8 @@ function DashboardContent(): React.JSX.Element {
   // card drops out of the two shown.
   const hotInstances = hotEnabled ? getHotInstances(friends, hotThreshold, Infinity) : []
   const allHotCount = hotInstances.length
-  // One row of bounded cards. A wider section fits more; bars stay at two.
+  // One row. A full-width picture section uses every column that fits.
+  // Compact cards, and any section sharing the row, stop at two.
   const paneWidth = useContentWidth()
   const stats = getDashboardStats(friends, allHotCount)
   // "Hide empty sections" (owner, 2026-10-27): a section with nothing to show
@@ -213,10 +198,11 @@ function DashboardContent(): React.JSX.Element {
     }
     return DASHBOARD_COLUMNS
   }
-  const hotColumns = dashboardCardColumns(dashboardSectionWidth(paneWidth, placedOf('hot'), narrow))
+  const hotPlaced = placedOf('hot')
+  const hotColumns = dashboardCardColumns(dashboardSectionWidth(paneWidth, hotPlaced, narrow))
   const shownHot = pickOnePerPlatform(
     hotInstances,
-    compact.hot ? Math.min(DASHBOARD_SECTION_CARDS, hotColumns) : hotColumns
+    dashboardSectionCards(hotColumns, hotPlaced, compact.hot)
   )
   const popularLayout = compact.popular ? 'bar' : 'card'
 
@@ -341,7 +327,6 @@ function DashboardContent(): React.JSX.Element {
                 <SectionHeading
                   labelKey="dashboard.sectionHotInstances"
                   id="dashboard-hot-heading"
-                  first
                 />
               }
               extra={
@@ -350,7 +335,7 @@ function DashboardContent(): React.JSX.Element {
                     type="button"
                     aria-label={t('dashboard.seeAllAria', { count: allHotCount })}
                     onClick={() => useUiStore.getState().setActiveTab('hot')}
-                    className="rounded-control bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-2)] text-xs text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)]"
+                    className="hot-header-see-all shrink-0 whitespace-nowrap rounded-control bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-2)] text-xs text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)]"
                   >
                     {t('dashboard.seeAll', { count: allHotCount })}
                   </button>

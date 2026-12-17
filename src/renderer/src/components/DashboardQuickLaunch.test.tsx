@@ -85,6 +85,14 @@ describe('DashboardQuickLaunch: what shows', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
+  it('reserves the shared section header only while it shares a row', () => {
+    const shared = render(<DashboardQuickLaunch platforms={BOTH} span={3} />)
+    expect(shared.container.querySelector('.dashboard-section-header')).not.toBeNull()
+    cleanup()
+    const full = render(<DashboardQuickLaunch platforms={BOTH} span={6} />)
+    expect(full.container.querySelector('.dashboard-section-header')).toBeNull()
+  })
+
   it('follows the platform filter', () => {
     render(<DashboardQuickLaunch platforms={['chilloutvr']} />)
     expect(launchButton('chilloutvr')).toBeTruthy()
