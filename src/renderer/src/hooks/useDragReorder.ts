@@ -18,6 +18,7 @@
  * release that follows is not a click: it must not open the row's page.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { tryReleasePointerCapture, trySetPointerCapture } from '../utils/pointerCapture'
 import { clampDrag, dropIndex, moveItem, rowShift, type RowBox } from '../utils/reorder'
 
 /** Below this, a press on a row is a click, not a drag. */
@@ -158,7 +159,7 @@ export function useDragReorder<T extends string>({
           rows,
           active: false
         }
-        event.currentTarget.setPointerCapture?.(event.pointerId)
+        trySetPointerCapture(event.currentTarget, event.pointerId)
       },
       onPointerMove: (event) => {
         const current = press.current
@@ -178,7 +179,7 @@ export function useDragReorder<T extends string>({
       onPointerUp: (event) => {
         const current = press.current
         if (current === null || current.id !== id || current.pointerId !== event.pointerId) return
-        event.currentTarget.releasePointerCapture?.(event.pointerId)
+        tryReleasePointerCapture(event.currentTarget, event.pointerId)
         if (current.active) {
           // The click that follows a drag must not also press the row.
           suppressClick.current = true

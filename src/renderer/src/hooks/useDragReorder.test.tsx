@@ -12,6 +12,12 @@ import { useDragReorder } from './useDragReorder'
 const ROW_HEIGHT = 40
 const ROW_STEP = 43
 
+/**
+ * jsdom activates only the mouse pointer (id 1). A follow-up gesture uses
+ * another id so the drop still has to land when pointer capture rejects it.
+ */
+const INACTIVE_POINTER = 2
+
 function List({
   enabled = true,
   onClick,
@@ -147,9 +153,9 @@ describe('useDragReorder', () => {
     expect(onOrder).not.toHaveBeenCalled()
     expect(order()).toEqual(['a', 'b', 'c', 'd'])
 
-    fireEvent.pointerDown(row, { pointerId: 2, button: 0, clientY: 100 })
-    fireEvent.pointerMove(row, { pointerId: 2, clientY: -900 })
-    fireEvent.pointerUp(row, { pointerId: 2, clientY: -900 })
+    fireEvent.pointerDown(row, { pointerId: INACTIVE_POINTER, button: 0, clientY: 100 })
+    fireEvent.pointerMove(row, { pointerId: INACTIVE_POINTER, clientY: -900 })
+    fireEvent.pointerUp(row, { pointerId: INACTIVE_POINTER, clientY: -900 })
     expect(order()).toEqual(['c', 'a', 'b', 'd'])
   })
 
@@ -209,10 +215,10 @@ describe('useDragReorder', () => {
     // The mode starts again: another row drags as usual.
     view.rerender(<List enabled onClick={onClick} onOrder={onOrder} />)
     const row = screen.getByRole('button', { name: 'd' })
-    fireEvent.pointerDown(row, { pointerId: 2, button: 0, clientY: 150 })
-    fireEvent.pointerMove(row, { pointerId: 2, clientY: 150 - ROW_STEP })
+    fireEvent.pointerDown(row, { pointerId: INACTIVE_POINTER, button: 0, clientY: 150 })
+    fireEvent.pointerMove(row, { pointerId: INACTIVE_POINTER, clientY: 150 - ROW_STEP })
     expect(row.getAttribute('data-dragging')).toBe('true')
-    fireEvent.pointerUp(row, { pointerId: 2, clientY: 150 - ROW_STEP })
+    fireEvent.pointerUp(row, { pointerId: INACTIVE_POINTER, clientY: 150 - ROW_STEP })
     expect(order()).toEqual(['a', 'b', 'd', 'c'])
   })
 
@@ -242,9 +248,9 @@ describe('useDragReorder', () => {
     await nextTask()
     fireEvent.click(row)
     expect(onClick).toHaveBeenCalledWith('a')
-    fireEvent.pointerDown(row, { pointerId: 2, button: 0, clientY: 20 })
-    fireEvent.pointerMove(row, { pointerId: 2, clientY: 20 + ROW_STEP })
-    fireEvent.pointerUp(row, { pointerId: 2, clientY: 20 + ROW_STEP })
+    fireEvent.pointerDown(row, { pointerId: INACTIVE_POINTER, button: 0, clientY: 20 })
+    fireEvent.pointerMove(row, { pointerId: INACTIVE_POINTER, clientY: 20 + ROW_STEP })
+    fireEvent.pointerUp(row, { pointerId: INACTIVE_POINTER, clientY: 20 + ROW_STEP })
     expect(order()).toEqual(['b', 'a', 'c', 'd'])
   })
 

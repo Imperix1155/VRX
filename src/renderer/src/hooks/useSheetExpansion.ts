@@ -14,6 +14,7 @@
  * the panel's own transition carries it to the chosen state.
  */
 import { useCallback, useRef, useState } from 'react'
+import { tryReleasePointerCapture, trySetPointerCapture } from '../utils/pointerCapture'
 
 /** The expanded sheet leaves this much of the page visible above it. */
 const SHEET_EXPANDED_GAP_PX = 64
@@ -133,7 +134,7 @@ export function useSheetExpansion({
         lastY: event.clientY,
         lastTime: now
       }
-      event.currentTarget.setPointerCapture?.(event.pointerId)
+      trySetPointerCapture(event.currentTarget, event.pointerId)
     },
     [expanded, measure]
   )
@@ -162,9 +163,7 @@ export function useSheetExpansion({
       const gesture = gestureRef.current
       if (gesture === null || gesture.pointerId !== event.pointerId) return
       gestureRef.current = null
-      if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
-        event.currentTarget.releasePointerCapture(event.pointerId)
-      }
+      tryReleasePointerCapture(event.currentTarget, event.pointerId)
       setDrag(null)
       if (cancelled) return
       suppressClickRef.current = true
