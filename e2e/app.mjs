@@ -1,11 +1,11 @@
 // Starts the built VRX app for an end-to-end test and hands back Playwright's
 // handles for it. Run `npm run build` first: the tests drive `out/`, the same
 // files a release packages.
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { _electron } from 'playwright-core'
+import { e2eUserDataDir } from './paths.mjs'
 
 const require = createRequire(import.meta.url)
 const root = resolve(import.meta.dirname, '..')
@@ -24,7 +24,7 @@ const PROXY_VARIABLES = /^(?:https?|all|no)_proxy$/i
 export async function launchVrx({
   fakePort,
   locale = 'en-US',
-  userData = mkdtempSync(join(tmpdir(), 'vrx-e2e-')),
+  userData = e2eUserDataDir(),
   keepUserData = false
 }) {
   if (!existsSync(join(root, 'out', 'main', 'index.js'))) {

@@ -2057,6 +2057,35 @@ describe('Dashboard quick reorder (owner, 2026-11-15)', () => {
     ])
   })
 
+  it.each([
+    ['Enter', 'Enter'],
+    ['Space', ' ']
+  ] as const)('arrows onto Compact and toggles it with %s', (_label, key) => {
+    useSettingsStore.setState({
+      settings: { ...DEFAULT_SETTINGS, dashboardHideEmpty: false }
+    })
+    stubQueries(
+      { data: [publicWorld('usr_a', 'Amy')], isPending: false },
+      { data: [], isPending: false }
+    )
+    render(<DashboardView />)
+    fireEvent.contextMenu(
+      screen.getByRole('region', { name: msg('dashboard.sectionHotInstances') }),
+      { clientX: 80, clientY: 80 }
+    )
+    const menu = screen.getByRole('menu')
+    const compact = within(menu).getByRole('menuitemcheckbox', {
+      name: msg('settings.dashboard.sections.compact')
+    })
+    for (let step = 0; step < 12 && document.activeElement !== compact; step++) {
+      fireEvent.keyDown(menu, { key: 'ArrowDown' })
+    }
+    expect(document.activeElement).toBe(compact)
+    fireEvent.keyDown(menu, { key })
+    expect(useSettingsStore.getState().settings.dashboardCompact.hot).toBe(true)
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
   it('offers no menu while Quick reorder is off', () => {
     useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, quickReorder: false } })
     renderReady()

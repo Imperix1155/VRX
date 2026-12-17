@@ -338,18 +338,36 @@ export const DEFAULT_SETTINGS: Settings = SettingsSchema.parse({})
 /** A migration transforms the persisted shape from version N to N+1. */
 export type SettingsMigration = (prev: Record<string, unknown>) => Record<string, unknown>
 
-/** The short-card choice that matches the old "earlier section shows pictures" rule. */
+/** The short-card choice that matches the old "first shown section shows pictures" rule.
+ *  A section switched off was not shown, so only the ones still on compete. */
 function compactFromLegacyOrder(prev: Record<string, unknown>): {
   hot: boolean
   popular: boolean
 } {
   const indexes = legacySectionIndexes(prev)
-  if (indexes.hot >= 0 && indexes.popular >= 0) {
-    const hotFirst = indexes.hot < indexes.popular
-    return { hot: !hotFirst, popular: hotFirst }
+  const showing = (['hot', 'popular'] as const).filter((section) => sectionIsOn(prev, section))
+  const order = showing.length > 0 ? showing : (['hot', 'popular'] as const)
+  const earlier = earlierSection(order, indexes, prev.dashboardSectionOrder)
+  return { hot: earlier !== 'hot', popular: earlier !== 'popular' }
+}
+
+function sectionIsOn(prev: Record<string, unknown>, section: 'hot' | 'popular'): boolean {
+  const key = section === 'hot' ? 'hotInstancesEnabled' : 'dashboardPopularNow'
+  return prev[key] !== false
+}
+
+function earlierSection(
+  sections: readonly ('hot' | 'popular')[],
+  indexes: { hot: number; popular: number },
+  orderField: unknown
+): 'hot' | 'popular' {
+  const ranked = sections.filter((section) => indexes[section] >= 0)
+  if (ranked.length >= 2) {
+    return indexes.hot < indexes.popular ? 'hot' : 'popular'
   }
-  if (prev.dashboardSectionOrder === 'popular-first') return { hot: true, popular: false }
-  return { hot: false, popular: true }
+  if (ranked.length === 1) return ranked[0] ?? 'hot'
+  if (orderField === 'popular-first') return sections.includes('popular') ? 'popular' : 'hot'
+  return sections.includes('hot') ? 'hot' : 'popular'
 }
 
 function legacySectionIndexes(prev: Record<string, unknown>): { hot: number; popular: number } {

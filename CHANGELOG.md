@@ -22,9 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   list follows it.
 - Hide empty sections only hides a section. It no longer changes the
   other section's cards.
-- A saved Dashboard keeps the cards it already showed. The earlier of
-  Hot Instances and Popular now stays on picture cards until Compact
-  is changed.
+- A saved Dashboard keeps the cards it already showed. Of Hot Instances
+  and Popular now, the earlier one that was still turned on stays on
+  picture cards until Compact is changed.
 
 ## [1.6.0-dev.9] - 2026-12-09
 

@@ -3,9 +3,10 @@
 import { mkdirSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { launchVrx, removeUserData } from './app.mjs'
+import { e2eArtifactsDir } from './paths.mjs'
 import { startFakePlatforms } from './fake-platforms.mjs'
 
-const SHOTS = '/opt/cursor/artifacts'
+const SHOTS = e2eArtifactsDir()
 
 let fake
 let vrx

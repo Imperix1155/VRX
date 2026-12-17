@@ -98,7 +98,7 @@ export function DashboardSectionMenu({
 
   const items = (): HTMLElement[] => [
     ...(menuRef.current?.querySelectorAll<HTMLElement>(
-      '[role="menuitem"], [role="menuitemradio"]'
+      '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]'
     ) ?? [])
   ]
 
@@ -122,6 +122,11 @@ export function DashboardSectionMenu({
           const step = event.key === 'ArrowDown' ? 1 : -1
           const next = list[(current + step + list.length) % list.length]
           next?.focus()
+        } else if (event.key === 'Enter' || event.key === ' ') {
+          const choice = list[current]
+          if (choice === undefined) return
+          event.preventDefault()
+          choice.click()
         } else if (event.key === 'Tab') {
           onClose(true)
         }

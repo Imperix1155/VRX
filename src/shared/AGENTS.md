@@ -81,7 +81,7 @@ through `@shared`.
   it together with `dashboardSections` and `dashboardSectionOrder`, which older
   builds still read. `dashboardCompact` chooses short cards for Hot Instances
   and Popular now, each on its own. A v36 file keeps the look it already had:
-  the earlier of those two stays on picture cards. A missing or invalid `setupPending` is `false`, so
+  of the two that were still switched on, the earlier one stays on picture cards. A missing or invalid `setupPending` is `false`, so
   only `freshInstallSettings` (a brand-new install) starts the welcome setup.
   `cvrSessionImportChoice` has no reader but stays in the schema so older
   builds keep their saved answer. The migration chain in `settings.ts` is the

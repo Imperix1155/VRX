@@ -1393,6 +1393,35 @@ describe('Dashboard sections', () => {
     ).toEqual({ hot: true, popular: false })
   })
 
+  it('gives the picture cards to the one of Hot Instances and Popular now that was still on', () => {
+    expect(
+      parseSettings({
+        version: 36,
+        hotInstancesEnabled: false,
+        dashboardSectionOrder: 'hot-first',
+        dashboardSections: ['quick-launch', 'wearing-now', 'invites', 'hot', 'popular'],
+        dashboardLayout: [
+          { section: 'stats', span: 6, alone: 'fill' },
+          { section: 'hot', span: 6, alone: 'fill' },
+          { section: 'popular', span: 6, alone: 'fill' }
+        ]
+      }).dashboardCompact
+    ).toEqual({ hot: true, popular: false })
+    expect(
+      parseSettings({
+        version: 36,
+        dashboardPopularNow: false,
+        dashboardSectionOrder: 'popular-first',
+        dashboardSections: ['quick-launch', 'wearing-now', 'invites', 'popular', 'hot'],
+        dashboardLayout: [
+          { section: 'stats', span: 6, alone: 'fill' },
+          { section: 'popular', span: 6, alone: 'fill' },
+          { section: 'hot', span: 6, alone: 'fill' }
+        ]
+      }).dashboardCompact
+    ).toEqual({ hot: false, popular: true })
+  })
+
   it('keeps a saved compact choice and falls back when the value is unusable', () => {
     expect(
       parseSettings({
