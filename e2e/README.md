@@ -23,16 +23,16 @@ A test that fails once is retried once. A real break fails both times.
 
 ## What is in this folder
 
-| File                        | What it does                                                                                                                                                     |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `smoke.e2e.mjs`             | The test itself. Start here.                                                                                                                                     |
-| `dashboard-compact.e2e.mjs` | Compact on Hot Instances and Popular now, from Settings and Reorder, kept after a restart.                                                                       |
-| `app.mjs`                   | `launchVrx()` starts the app with a fresh, empty profile (its log included) and returns Playwright's `page` (the window) and `app` (the main process).           |
-| `paths.mjs`                 | The temp-directory profile and screenshot folders. End-to-end files import these instead of choosing a path.                                                     |
-| `fake-platforms.mjs`        | `startFakePlatforms()` starts the fake VRChat and ChilloutVR and returns helpers: `state()`, `sockets()`, `setVrcFriend()`, `vrcEvent()`, `cvrEvent()`, `log()`. |
-| `fake-data.mjs`             | The fuller sample data: worlds, favorites, avatars, groups, profiles.                                                                                            |
-| `redirect.cjs`              | Loaded into the app before its own code. Sends platform requests to the fake and refuses everything else.                                                        |
-| `vitest.config.mjs`         | Test runner settings: one app at a time, long timeouts, one retry.                                                                                               |
+| File                        | What it does                                                                                                                                                       |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `smoke.e2e.mjs`             | The test itself. Start here.                                                                                                                                       |
+| `dashboard-compact.e2e.mjs` | Compact on Hot Instances and Popular now, from Settings and Reorder, kept after a restart. In Reorder the Compact pill sits in the header left of the width label. |
+| `app.mjs`                   | `launchVrx()` starts the app with a fresh, empty profile (its log included) and returns Playwright's `page` (the window) and `app` (the main process).             |
+| `paths.mjs`                 | The temp-directory profile and screenshot folders. End-to-end files import these instead of choosing a path.                                                       |
+| `fake-platforms.mjs`        | `startFakePlatforms()` starts the fake VRChat and ChilloutVR and returns helpers: `state()`, `sockets()`, `setVrcFriend()`, `vrcEvent()`, `cvrEvent()`, `log()`.   |
+| `fake-data.mjs`             | The fuller sample data: worlds, favorites, avatars, groups, profiles.                                                                                              |
+| `redirect.cjs`              | Loaded into the app before its own code. Sends platform requests to the fake and refuses everything else.                                                          |
+| `vitest.config.mjs`         | Test runner settings: one app at a time, long timeouts, one retry.                                                                                                 |
 
 The sample accounts: VRChat `tester` / `password`, ChilloutVR
 `tester@example.com` / `password`. VRChat friends are Aria Vale (in a public

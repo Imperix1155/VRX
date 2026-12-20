@@ -2106,4 +2106,47 @@ describe('Dashboard quick reorder (owner, 2026-11-15)', () => {
     act(() => useUiStore.getState().setReorderMode(true))
     expect(screen.queryByRole('dialog', { name: 'SunDown' })).toBeNull()
   })
+
+  it('puts Compact in the reorder header, left of the width label', () => {
+    renderReady()
+    act(() => useUiStore.getState().setReorderMode(true))
+    for (const section of ['hot', 'popular'] as const) {
+      const card = document.querySelector(`[data-reorder-section="${section}"]`)
+      expect(card).toBeInstanceOf(HTMLElement)
+      const header = card?.querySelector('[data-reorder-header]')
+      expect(header).toBeInstanceOf(HTMLElement)
+      const compact = header?.querySelector(`[data-compact-toggle="${section}"]`)
+      const width = header?.querySelector('[data-reorder-width]')
+      expect(compact).toBeInstanceOf(HTMLElement)
+      expect(width).toBeInstanceOf(HTMLElement)
+      expect(
+        compact!.compareDocumentPosition(width!) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy()
+      expect(card?.querySelector('[data-compact-toggle]')?.closest('[data-reorder-header]')).toBe(
+        header
+      )
+    }
+    expect(
+      document.querySelector('[data-reorder-section="wearing-now"] [data-compact-toggle]')
+    ).toBeNull()
+  })
+
+  it('toggles Compact in reorder mode and keeps the section order', () => {
+    renderReady()
+    act(() => useUiStore.getState().setReorderMode(true))
+    const order = useSettingsStore.getState().settings.dashboardLayout.map((cell) => cell.section)
+    const compact = document.querySelector<HTMLButtonElement>('[data-compact-toggle="hot"]')
+    expect(compact).toBeInstanceOf(HTMLButtonElement)
+    expect(compact?.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.pointerDown(compact!, { button: 0, pointerId: 1 })
+    fireEvent.click(compact!)
+    expect(useSettingsStore.getState().settings.dashboardCompact.hot).toBe(true)
+    expect(
+      useSettingsStore.getState().settings.dashboardLayout.map((cell) => cell.section)
+    ).toEqual(order)
+    expect(
+      document.querySelector('[data-reorder-section="hot"] [data-reorder-look="compact"]')
+    ).not.toBeNull()
+    expect(compact?.getAttribute('aria-pressed')).toBe('true')
+  })
 })

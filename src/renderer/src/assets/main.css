@@ -1294,6 +1294,18 @@ body::after {
   user-select: none;
   background-color: var(--control-fill);
   border-color: var(--border);
+  container-type: inline-size;
+}
+.reorder-compact-short {
+  display: none;
+}
+@container (max-width: 12rem) {
+  .reorder-compact-full {
+    display: none;
+  }
+  .reorder-compact-short {
+    display: inline;
+  }
 }
 .reorder-item:hover {
   background-color: var(--control-fill-hover);

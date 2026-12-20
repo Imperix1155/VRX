@@ -239,23 +239,37 @@ describe('Sidebar reorder mode', () => {
 })
 
 describe('Dashboard reorder list', () => {
-  const rows = (): string[] =>
-    [...screen.getByRole('list').querySelectorAll<HTMLElement>('[data-reorder-item]')].map(
-      (button) => button.textContent ?? ''
-    )
+  const cards = (): HTMLElement[] => [
+    ...screen.getByRole('list').querySelectorAll<HTMLElement>('[data-reorder-section]')
+  ]
+
+  const cardOf = (button: HTMLElement): HTMLElement => {
+    const card = button.closest('li')
+    expect(card).toBeInstanceOf(HTMLElement)
+    return card as HTMLElement
+  }
 
   it('lists every section in order, marking one that is switched off', () => {
     withSettings({ dashboardInvites: false })
     render(<DashboardReorderList />)
     const width = (span: 2 | 3 | 4 | 6): string => t(`reorder.width.${span}`)
-    expect(rows()).toEqual([
-      t('reorder.stats') + width(6),
-      t('settings.dashboard.quickLaunch.label') + width(6),
-      t('settings.dashboard.wearingNow.label') + width(6),
-      t('settings.dashboard.invites.label') + width(6) + t('reorder.sectionOff'),
-      t('settings.dashboard.hot.label') + width(6),
-      t('settings.dashboard.popular.label') + width(6)
+    expect(
+      cards().map((card) => card.querySelector('[data-reorder-item]')?.getAttribute('aria-label'))
+    ).toEqual([
+      t('reorder.stats'),
+      t('settings.dashboard.quickLaunch.label'),
+      t('settings.dashboard.wearingNow.label'),
+      t('settings.dashboard.invites.label'),
+      t('settings.dashboard.hot.label'),
+      t('settings.dashboard.popular.label')
     ])
+    for (const card of cards()) {
+      expect(card.querySelector('[data-reorder-width]')?.textContent).toBe(width(6))
+    }
+    expect(
+      screen.getByRole('button', { name: t('settings.dashboard.invites.label') }).closest('li')
+        ?.textContent
+    ).toContain(t('reorder.sectionOff'))
     expect(screen.getByRole('list').querySelector('[data-reorder-look="full"]')).not.toBeNull()
     expect(screen.getByRole('list').querySelector('[data-reorder-look="compact"]')).not.toBeNull()
   })
@@ -300,7 +314,7 @@ describe('Dashboard reorder list', () => {
   it('widens from the right edge without moving the section', () => {
     render(<DashboardReorderList />)
     const button = screen.getByRole('button', { name: t('settings.dashboard.wearingNow.label') })
-    const handle = button.querySelector('[data-resize-handle="end"]')
+    const handle = cardOf(button).querySelector('[data-resize-handle="end"]')
     expect(handle).toBeInstanceOf(HTMLElement)
     const list = screen.getByRole('list')
     const box = {
@@ -349,7 +363,7 @@ describe('Dashboard reorder list', () => {
     })
     render(<DashboardReorderList />)
     const wearing = screen.getByRole('button', { name: t('settings.dashboard.wearingNow.label') })
-    const handle = wearing.querySelector('[data-resize-handle="end"]')
+    const handle = cardOf(wearing).querySelector('[data-resize-handle="end"]')
     expect(handle).toBeInstanceOf(HTMLElement)
     const list = screen.getByRole('list')
     const grid = {
@@ -413,7 +427,7 @@ describe('Dashboard reorder list', () => {
     const popular = screen.getByRole('button', {
       name: t('settings.dashboard.popular.label')
     })
-    const handle = popular.querySelector('[data-resize-handle="end"]')
+    const handle = cardOf(popular).querySelector('[data-resize-handle="end"]')
     expect(handle).toBeInstanceOf(HTMLElement)
     const list = screen.getByRole('list')
     const gridWidth = 900
@@ -512,7 +526,7 @@ describe('Dashboard reorder list', () => {
       width: 2 * column + 14,
       right: blockLeft + 2 * column + 14
     })
-    const handle = hot.querySelector('[data-resize-handle="end"]')
+    const handle = cardOf(hot).querySelector('[data-resize-handle="end"]')
     expect(handle).toBeInstanceOf(HTMLElement)
     const edge = blockLeft + 2 * column + 14 - 4
     fireEvent.pointerDown(handle as HTMLElement, {
@@ -526,7 +540,9 @@ describe('Dashboard reorder list', () => {
       clientX: gridWidth - 4,
       clientY: 40
     })
-    expect(hot.textContent).toContain(t('reorder.width.3'))
+    expect(cardOf(hot).querySelector('[data-reorder-width]')?.textContent).toBe(
+      t('reorder.width.3')
+    )
     fireEvent.pointerUp(handle as HTMLElement, {
       pointerId: 1,
       clientX: gridWidth - 4,
@@ -545,7 +561,7 @@ describe('Dashboard reorder list', () => {
     })
     render(<DashboardReorderList />)
     const wearing = screen.getByRole('button', { name: t('settings.dashboard.wearingNow.label') })
-    const handle = wearing.querySelector('[data-resize-handle="start"]')
+    const handle = cardOf(wearing).querySelector('[data-resize-handle="start"]')
     expect(handle).toBeInstanceOf(HTMLElement)
     const list = screen.getByRole('list')
     const gridWidth = 900
@@ -651,7 +667,7 @@ describe('Dashboard reorder list', () => {
     expect(item).toBeInstanceOf(HTMLElement)
     expect(item?.getAttribute('data-span')).toBe('3')
     expect(item?.style.gridColumn).toContain('span 3')
-    expect(popular.textContent).toContain(t('reorder.width.3'))
+    expect(item?.querySelector('[data-reorder-width]')?.textContent).toBe(t('reorder.width.3'))
     expect(document.querySelector('[data-auto-fill="popular"]')).not.toBeNull()
   })
 
