@@ -2131,6 +2131,21 @@ describe('Dashboard quick reorder (owner, 2026-11-15)', () => {
     ).toBeNull()
   })
 
+  it('keeps a switched-off section name in the reorder header', () => {
+    useSettingsStore.setState({
+      settings: { ...DEFAULT_SETTINGS, dashboardHideEmpty: false, hotInstancesEnabled: false }
+    })
+    renderReady()
+    act(() => useUiStore.getState().setReorderMode(true))
+    const card = document.querySelector('[data-reorder-section="hot"]')
+    expect(card).toBeInstanceOf(HTMLElement)
+    expect(card?.querySelector('[data-reorder-header] [data-reorder-title]')?.textContent).toBe(
+      msg('settings.dashboard.hot.label')
+    )
+    expect(card?.querySelector('[data-reorder-off]')?.textContent).toBe(msg('reorder.sectionOff'))
+    expect(card?.querySelector('[data-reorder-header] [data-reorder-off]')).toBeNull()
+  })
+
   it('toggles Compact in reorder mode and keeps the section order', () => {
     renderReady()
     act(() => useUiStore.getState().setReorderMode(true))

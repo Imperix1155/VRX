@@ -142,6 +142,16 @@ async function assertReorderCompactHeader(page) {
     const titleText = card.locator('[data-reorder-title]')
     const titleTextBox = await box(titleText, `${section} title text`)
     expect(titleTextBox.width, `${section} title remains visible`).toBeGreaterThan(8)
+    const off = card.locator('[data-reorder-off]')
+    if ((await off.count()) > 0) {
+      const offBox = await box(off, `${section} off`)
+      expect(offBox.x, `${section} off stays in the card`).toBeGreaterThanOrEqual(cardBox.x)
+      expect(
+        offBox.x + offBox.width,
+        `${section} off right edge stays in the card`
+      ).toBeLessThanOrEqual(cardBox.x + cardBox.width + 0.5)
+      expect(await off.isVisible(), `${section} off is visible`).toBe(true)
+    }
   }
 }
 
@@ -231,6 +241,36 @@ describe('Dashboard compact sections', () => {
     await assertReorderCompactHeader(page)
     await page.screenshot({ path: `${SHOTS}/dashboard-reorder-header-third-900x670.png` })
 
+    await page.getByRole('main').getByRole('button', { name: 'Done' }).click()
+    await openDashboardSettings(page)
+    await page
+      .getByRole('radiogroup', { name: 'Hot Instances', exact: true })
+      .getByRole('radio', { name: 'Off' })
+      .click()
+    await page
+      .getByRole('radiogroup', { name: 'Popular now', exact: true })
+      .getByRole('radio', { name: 'Off' })
+      .click()
+    await page.getByRole('button', { name: 'Reorder', exact: true }).click()
+    await page.getByRole('heading', { name: 'Reorder sections' }).waitFor()
+    await size(page, 900, 670)
+    await setSpan(page, 'hot', 3)
+    await setSpan(page, 'popular', 3)
+    await expect
+      .poll(() => page.locator('[data-reorder-section="hot"]').getAttribute('data-asked'))
+      .toBe('2')
+    await expect
+      .poll(() => page.locator('[data-reorder-section="popular"]').getAttribute('data-asked'))
+      .toBe('2')
+    await assertReorderCompactHeader(page)
+    await expect
+      .poll(() => page.locator('[data-reorder-section="hot"] [data-reorder-off]').count())
+      .toBe(1)
+    await expect
+      .poll(() => page.locator('[data-reorder-section="popular"] [data-reorder-off]').count())
+      .toBe(1)
+    await page.screenshot({ path: `${SHOTS}/dashboard-reorder-header-off-third-900x670.png` })
+
     const orderBefore = await page
       .locator('[data-dashboard-reorder] [data-reorder-section]')
       .evaluateAll((els) => els.map((el) => el.getAttribute('data-reorder-section')))
@@ -250,7 +290,20 @@ describe('Dashboard compact sections', () => {
 
     await size(page, 3440, 1440)
     await page.screenshot({ path: `${SHOTS}/dashboard-reorder-3440x1440.png` })
-    await page.getByRole('main').getByRole('button', { name: 'Done' }).click()
+    if ((await page.getByRole('main').getByRole('button', { name: 'Done' }).count()) > 0) {
+      await page.getByRole('main').getByRole('button', { name: 'Done' }).click()
+    }
+    await openDashboardSettings(page)
+    await page
+      .getByRole('radiogroup', { name: 'Hot Instances', exact: true })
+      .getByRole('radio', { name: 'On' })
+      .click()
+    await page
+      .getByRole('radiogroup', { name: 'Popular now', exact: true })
+      .getByRole('radio', { name: 'On' })
+      .click()
+    await page.getByRole('button', { name: 'Dashboard', exact: true }).first().click()
+    await page.getByRole('heading', { name: 'Dashboard' }).waitFor()
 
     await page.locator('[data-hot-card-layout="bar"]').first().waitFor()
     await expect.poll(() => page.locator('[data-hot-card-layout="picture"]').count()).toBe(0)
@@ -284,6 +337,28 @@ describe('Dashboard compact sections', () => {
     await setSpan(page, 'popular', 3)
     await assertReorderCompactHeader(page)
     await page.screenshot({ path: `${SHOTS}/dashboard-reorder-header-ja-narrow-spans-900x670.png` })
+    await page.getByRole('main').getByRole('button', { name: '完了' }).click()
+    await page.getByRole('button', { name: '設定', exact: true }).first().click()
+    await page.getByRole('heading', { name: '設定' }).waitFor()
+    await page
+      .getByRole('radiogroup', { name: '設定カテゴリ' })
+      .getByRole('radio', { name: 'ダッシュボード' })
+      .click()
+    await page
+      .getByRole('radiogroup', { name: 'ホットインスタンス', exact: true })
+      .getByRole('radio', { name: 'オフ' })
+      .click()
+    await page
+      .getByRole('radiogroup', { name: 'いま人気', exact: true })
+      .getByRole('radio', { name: 'オフ' })
+      .click()
+    await page.getByRole('button', { name: '並べ替え', exact: true }).click()
+    await page.getByRole('heading', { name: 'セクションの並べ替え' }).waitFor()
+    await size(page, 900, 670)
+    await setSpan(page, 'hot', 3)
+    await setSpan(page, 'popular', 3)
+    await assertReorderCompactHeader(page)
+    await page.screenshot({ path: `${SHOTS}/dashboard-reorder-header-ja-off-third-900x670.png` })
     const compact = page.locator('[data-compact-toggle="hot"]')
     const before = await compact.getAttribute('aria-pressed')
     await compact.click()

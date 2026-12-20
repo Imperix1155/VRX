@@ -10,7 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - In Dashboard Reorder mode, Compact for Hot Instances and Popular now sits
-  in the block header, directly left of the width label.
+  in the block header, directly left of the width label. A switched-off
+  section keeps its name visible on a narrow block.
 
 ## [1.6.0-dev.11] - 2026-12-17
 

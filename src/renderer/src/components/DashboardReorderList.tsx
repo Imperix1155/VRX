@@ -566,10 +566,10 @@ export default function DashboardReorderList(): React.JSX.Element {
                           )
                         }
                       }}
-                      className="flex min-w-0 flex-1 items-center gap-[var(--space-2)] overflow-hidden bg-transparent p-0 text-left text-sm font-medium text-[var(--text)] focus-visible:outline-none"
+                      className="flex min-w-[2.75rem] flex-1 items-center gap-[var(--space-2)] overflow-hidden bg-transparent p-0 text-left text-sm font-medium text-[var(--text)] focus-visible:outline-none"
                     >
                       <GripIcon className="text-[var(--text-faint)]" />
-                      <span data-reorder-title="" className="min-w-0 flex-1 truncate">
+                      <span data-reorder-title="" className="min-w-[1.25rem] flex-1 truncate">
                         {name}
                       </span>
                     </button>
@@ -619,12 +619,15 @@ export default function DashboardReorderList(): React.JSX.Element {
                     >
                       {widthLabel}
                     </span>
-                    {off ? (
-                      <span className="glass-chip shrink-0 rounded-full border border-[var(--border)] px-[8px] text-[11px] leading-[18px] font-semibold text-[var(--text-dim)]">
-                        {t('reorder.sectionOff')}
-                      </span>
-                    ) : null}
                   </span>
+                  {off ? (
+                    <span
+                      data-reorder-off=""
+                      className="glass-chip w-fit shrink-0 rounded-full border border-[var(--border)] px-[8px] text-[11px] leading-[18px] font-semibold text-[var(--text-dim)]"
+                    >
+                      {t('reorder.sectionOff')}
+                    </span>
+                  ) : null}
                   {placeholder ? null : (
                     <BlockSkeleton section={cell.section} compact={compactOn} />
                   )}
