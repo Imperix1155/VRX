@@ -1146,12 +1146,17 @@ edit grid of the same columns
 ([`DashboardReorderList.tsx`](../src/renderer/src/components/DashboardReorderList.tsx),
 `packEditRows`): a "REORDER SECTIONS" heading, "Reset order" and "Done",
 then one block per section drawn at the width it asked for, with a skeleton
-of that section, its name and a width chip. Hot Instances and Popular now
-also have a Compact control, and the skeleton is the short cards or the
-picture cards to match. Blocks pack to the left. A
-hatched area after the last block is the space Expand to fill adds on the
-dashboard, so a right-hand edge is inset from the row boundary. A section
-that is switched off shows a neutral "Off" chip. Pressing a block focuses
+of that section. The header is one line: the drag grip and name on the left,
+and on the right the width label. Hot Instances and Popular now also put
+their Compact control in that header, directly left of the width label.
+The name keeps room for an ellipsis when the row is narrow, so Compact and
+the width stay reachable. On a one-third block the Compact pill shortens to
+On or Off, and its accessible name stays "Compact · On" or "Compact · Off".
+The skeleton is the short cards or the picture cards to match. Blocks pack
+to the left. A hatched area after the last block is the space Expand to fill
+adds on the dashboard, so a right-hand edge is inset from the row boundary.
+A section that is switched off shows a neutral "Off" chip under the header,
+so the name stays visible. Pressing a block focuses
 it. Dragging keeps the grabbed point under the pointer. The outer quarter of
 another block is a side drop, marked by a vertical bar; dropping there
 shares that row, and when the two widths do not fit both become half. The

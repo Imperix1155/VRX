@@ -164,6 +164,8 @@ or launch authority.
   move writes `dashboardLayout`, and the same write keeps `dashboardSections`
   and `dashboardSectionOrder` in step for older builds. The layout is the
   order. Compact for Hot Instances and Popular now is `dashboardCompact`.
+  In reorder mode that Compact control sits in the block header, left of the
+  width label.
   A right-click on a block sets its width, whether a short row expands, and,
   for those two, Compact, without opening reorder mode. The menu is absolute inside a
   positioned parent, never fixed, and is offered only while `quickReorder`

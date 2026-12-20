@@ -503,31 +503,9 @@ export default function DashboardReorderList(): React.JSX.Element {
                     style={{ width: snapWidth }}
                   />
                 ) : null}
-                <button
-                  type="button"
-                  aria-label={name}
-                  aria-describedby={hintId}
-                  ref={(element) => {
-                    if (element) buttons.current.set(cell.section, element)
-                    else buttons.current.delete(cell.section)
-                  }}
-                  data-reorder-item=""
+                <div
                   data-dragging={placeholder ? 'true' : undefined}
                   onPointerDown={(event) => begin('move', cell.section, event)}
-                  onKeyDown={(event) => {
-                    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-                    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-                      event.preventDefault()
-                      const index = shown.findIndex((item) => item.section === cell.section)
-                      move(cell.section, index + (event.key === 'ArrowUp' ? -1 : 1))
-                    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-                      event.preventDefault()
-                      resize(
-                        cell.section,
-                        cycleDashboardSpan(cell.span, event.key === 'ArrowRight' ? 1 : -1)
-                      )
-                    }
-                  }}
                   style={
                     isResizing && liveWidth !== null
                       ? {
@@ -539,8 +517,8 @@ export default function DashboardReorderList(): React.JSX.Element {
                       : undefined
                   }
                   className={[
-                    'glass glass-layer reorder-item relative flex min-h-[112px] w-full flex-col items-stretch gap-[var(--space-2)] px-[var(--space-4)] py-[var(--space-3)] pr-[var(--space-8)] text-left text-sm font-medium text-[var(--text)]',
-                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)]',
+                    'glass glass-layer reorder-item relative flex min-h-[112px] w-full flex-col items-stretch gap-[var(--space-2)] overflow-visible px-[var(--space-4)] py-[var(--space-3)] pr-[var(--space-8)] text-left text-sm font-medium text-[var(--text)]',
+                    'has-[[data-reorder-item]:focus-visible]:ring-2 has-[[data-reorder-item]:focus-visible]:ring-[var(--text-dim)]',
                     placeholder ? 'border-2 border-dashed opacity-40' : '',
                     isResizing ? 'z-[2] outline outline-2 outline-[var(--text)]' : ''
                   ].join(' ')}
@@ -561,56 +539,99 @@ export default function DashboardReorderList(): React.JSX.Element {
                   >
                     <span className="absolute inset-y-2 right-[6px] w-[3px] rounded-full bg-[var(--text-faint)]" />
                   </span>
-                  <span className="flex items-center gap-[var(--space-2)]">
-                    <GripIcon className="text-[var(--text-faint)]" />
-                    <span className="min-w-0 flex-1 truncate">{name}</span>
-                    <span className="shrink-0 text-xs font-normal text-[var(--text-dim)]">
+                  <span
+                    data-reorder-header=""
+                    className="flex min-w-0 items-center gap-[var(--space-1)] overflow-visible"
+                  >
+                    <button
+                      type="button"
+                      aria-label={name}
+                      aria-describedby={hintId}
+                      ref={(element) => {
+                        if (element) buttons.current.set(cell.section, element)
+                        else buttons.current.delete(cell.section)
+                      }}
+                      data-reorder-item=""
+                      onKeyDown={(event) => {
+                        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+                        if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+                          event.preventDefault()
+                          const index = shown.findIndex((item) => item.section === cell.section)
+                          move(cell.section, index + (event.key === 'ArrowUp' ? -1 : 1))
+                        } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+                          event.preventDefault()
+                          resize(
+                            cell.section,
+                            cycleDashboardSpan(cell.span, event.key === 'ArrowRight' ? 1 : -1)
+                          )
+                        }
+                      }}
+                      className="flex min-w-[2.75rem] flex-1 items-center gap-[var(--space-2)] overflow-hidden bg-transparent p-0 text-left text-sm font-medium text-[var(--text)] focus-visible:outline-none"
+                    >
+                      <GripIcon className="text-[var(--text-faint)]" />
+                      <span data-reorder-title="" className="min-w-[1.25rem] flex-1 truncate">
+                        {name}
+                      </span>
+                    </button>
+                    {compactSection !== null && !placeholder ? (
+                      <button
+                        type="button"
+                        data-compact-toggle={compactSection}
+                        aria-pressed={compactOn}
+                        aria-label={`${t('settings.dashboard.sections.compact')} · ${t(compactOn ? 'settings.boolean.on' : 'settings.boolean.off')}`}
+                        className={[
+                          'glass-chip relative z-30 shrink-0 cursor-pointer rounded-full border px-[8px] text-[11px] leading-[18px] font-semibold whitespace-nowrap',
+                          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)]',
+                          compactOn
+                            ? 'border-[var(--text-dim)] text-[var(--text)]'
+                            : 'border-[var(--border)] text-[var(--text-dim)]'
+                        ].join(' ')}
+                        onPointerDown={(event) => event.stopPropagation()}
+                        onClick={() => {
+                          if (compactSection === null) return
+                          updateSettings({
+                            dashboardCompact: {
+                              ...compactSettings,
+                              [compactSection]: !compactOn
+                            }
+                          })
+                          setAnnouncement(
+                            t('settings.dashboard.sections.compactChanged', {
+                              name,
+                              state: t(compactOn ? 'settings.boolean.off' : 'settings.boolean.on')
+                            })
+                          )
+                        }}
+                      >
+                        <span className="reorder-compact-full">
+                          {t('settings.dashboard.sections.compact')}
+                          {' · '}
+                          {t(compactOn ? 'settings.boolean.on' : 'settings.boolean.off')}
+                        </span>
+                        <span className="reorder-compact-short">
+                          {t(compactOn ? 'settings.boolean.on' : 'settings.boolean.off')}
+                        </span>
+                      </button>
+                    ) : null}
+                    <span
+                      data-reorder-width=""
+                      className="shrink-0 text-xs font-normal whitespace-nowrap text-[var(--text-dim)]"
+                    >
                       {widthLabel}
                     </span>
-                    {off ? (
-                      <span className="glass-chip shrink-0 rounded-full border border-[var(--border)] px-[8px] text-[11px] leading-[18px] font-semibold text-[var(--text-dim)]">
-                        {t('reorder.sectionOff')}
-                      </span>
-                    ) : null}
                   </span>
+                  {off ? (
+                    <span
+                      data-reorder-off=""
+                      className="glass-chip w-fit shrink-0 rounded-full border border-[var(--border)] px-[8px] text-[11px] leading-[18px] font-semibold text-[var(--text-dim)]"
+                    >
+                      {t('reorder.sectionOff')}
+                    </span>
+                  ) : null}
                   {placeholder ? null : (
                     <BlockSkeleton section={cell.section} compact={compactOn} />
                   )}
-                </button>
-                {compactSection !== null && !placeholder ? (
-                  <button
-                    type="button"
-                    data-compact-toggle={compactSection}
-                    aria-pressed={compactOn}
-                    className={[
-                      'glass-chip absolute bottom-[10px] left-[40px] z-30 cursor-pointer rounded-full border px-[8px] text-[11px] leading-[18px] font-semibold',
-                      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)]',
-                      compactOn
-                        ? 'border-[var(--text-dim)] text-[var(--text)]'
-                        : 'border-[var(--border)] text-[var(--text-dim)]'
-                    ].join(' ')}
-                    onPointerDown={(event) => event.stopPropagation()}
-                    onClick={() => {
-                      if (compactSection === null) return
-                      updateSettings({
-                        dashboardCompact: {
-                          ...compactSettings,
-                          [compactSection]: !compactOn
-                        }
-                      })
-                      setAnnouncement(
-                        t('settings.dashboard.sections.compactChanged', {
-                          name,
-                          state: t(compactOn ? 'settings.boolean.off' : 'settings.boolean.on')
-                        })
-                      )
-                    }}
-                  >
-                    {t('settings.dashboard.sections.compact')}
-                    {' · '}
-                    {t(compactOn ? 'settings.boolean.on' : 'settings.boolean.off')}
-                  </button>
-                ) : null}
+                </div>
               </li>
             ]
             if (cell.hatch > 0) {

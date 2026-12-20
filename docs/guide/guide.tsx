@@ -422,7 +422,7 @@ export default function Guide(): React.JSX.Element {
           <Scene
             name="dashboard"
             title="Dashboard"
-            note="Statistics, then Quick launch (one slim button per platform that starts the game), then Wearing now and Latest invites side by side, then Popular now and Hot Instances. Compact on each of those two chooses short cards or picture cards, separate from their order. This sample keeps Hot Instances on picture cards and Popular now compact."
+            note="Statistics, then Quick launch (one slim button per platform that starts the game), then Wearing now and Latest invites side by side, then Popular now and Hot Instances. Compact on each of those two chooses short cards or picture cards, separate from their order. This sample keeps Hot Instances on picture cards and Popular now compact. In Reorder mode, Compact sits in the block header, directly left of the width label."
             source="DashboardView.tsx · DashboardQuickLaunch.tsx · DashboardGlance.tsx · HotInstanceCard.tsx · ExploreWorldCard.tsx"
             variant="ready"
             variants={[
