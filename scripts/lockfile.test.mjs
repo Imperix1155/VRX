@@ -140,6 +140,20 @@ describe('package-lock.json', () => {
     }
   })
 
+  it('locks plist outside GHSA-rwwr-mcmf-whxp and below plist 6', () => {
+    // 5.0.1 is the first release outside the advisory. plist 6 returns an
+    // oversized integer as bigint, which the packaging tools do not handle.
+    expect(atLeast(manifest.overrides.plist, '5.0.1')).toBe(true)
+    expect(below(manifest.overrides.plist, '6.0.0')).toBe(true)
+    const copies = lockedCopies('plist')
+    expect(copies.length).toBeGreaterThan(0)
+    for (const copy of copies) {
+      expect(atLeast(copy.version, '5.0.1'), copy.path).toBe(true)
+      expect(below(copy.version, '6.0.0'), copy.path).toBe(true)
+      expect(copy.version).toBe(manifest.overrides.plist)
+    }
+  })
+
   it('locks tar outside GHSA-25mm-r35j-6hgm', () => {
     expect(atLeast(manifest.overrides.tar, '8.0.0')).toBe(true)
     const copies = lockedCopies('tar')

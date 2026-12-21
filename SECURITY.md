@@ -91,6 +91,15 @@ every parent asks for a fixed release itself; then remove it.
   older `glob` 7.2.3 stays. These are build and lint tools, and the packaging
   path VRX uses doesn't call the patterns that newer `minimatch` rejects.
   Check packaging still works when you change them.
+- **`plist`** 5.2.2. `@electron/osx-sign` 1.3.3, `@electron/universal` 2.0.3 and
+  `app-builder-lib` 26.18.0 still ask for plist 3. 5.2.2 is outside
+  GHSA-rwwr-mcmf-whxp. Those tools call `parse` and `build` on XML property
+  lists. Node 22 loads plist 5 through `require`, and both calls accept the
+  XML they read and write. `build` omits a `null` value. The lists this
+  repository writes do not contain one, and `parse` still reads `<null/>`.
+  plist 6 returns an oversized integer as `bigint`, which those tools do not
+  handle, so the pin stays on 5.2.2. Remove it when every parent asks for
+  5.0.1 or newer itself.
 - **`tar`** 8.0.4. `node-gyp` 12.4.0 and `app-builder-lib` still ask for tar 7. There is no tar 7 release outside the current advisory.
   `app-builder-lib` creates archives with
   `tar.create({ file, portable, cwd, prefix })` and extracts toolset archives
