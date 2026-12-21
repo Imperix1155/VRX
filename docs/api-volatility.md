@@ -1061,7 +1061,11 @@ and 5-minute cache rules apply.
 | `GET https://api.chilloutvr.net/1/public/userstats`                                | `{ usersOnline: { overall, … } }`.                                                                               |
 
 - **Fields:** user, world and group ids must be GUIDs (stored lower case). A
-  featured badge named `No badge featured` is skipped.
+  featured badge named `No badge featured` is skipped. A group with no banner
+  still sends `banner` as
+  `…/groups/00000000-0000-0000-0000-000000000000/banners/00000000-0000-0000-0000-000000000000.png`.
+  That file is missing, and CVRX skips downloading it. VRX treats that URL as
+  no banner, so the Groups card and sheet use the group icon instead.
 - **Search text** is one path step, URL-encoded. Text that is only `.` or `..`
   can't be one, so it finds nothing and sends nothing.
 - **When it breaks:** a reply of the wrong shape is unavailable. Only a 404

@@ -9,7 +9,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Platform } from '@shared/types'
-import { useAvatar, type AvatarRendition } from '../hooks/useAvatar'
+import { useAvatarImage, type AvatarRendition } from '../hooks/useAvatar'
 import { useScrollTopOnShow } from '../hooks/useScrollTopOnShow'
 import { useSheetExpansion } from '../hooks/useSheetExpansion'
 import { PictureBackedPill } from './CardPictureBackdrop'
@@ -29,6 +29,12 @@ interface CommunitySheetHeader {
    * banner uses the card-sized `picture` copy its Groups tile already loaded.
    */
   rendition?: AvatarRendition
+  /**
+   * Shown when the banner is missing or fails to load. A group sheet uses
+   * the square icon, the same fallback its tile already draws.
+   */
+  fallbackImageUrl?: string | null
+  fallbackRendition?: AvatarRendition
   ariaLabel: string
   /** Quiet pills beside the platform label ("Friend", "Owner"). */
   tags?: string[]
@@ -178,9 +184,27 @@ function SheetBanner({
   tall: boolean
 }): React.JSX.Element {
   const bannerRef = useRef<HTMLDivElement>(null)
-  const bannerDataUrl = useAvatar(header.imageUrl, bannerRef, header.rendition ?? 'original')
+  const primary = useAvatarImage(header.imageUrl, bannerRef, header.rendition ?? 'original')
   const [failedBanner, setFailedBanner] = useState<string | null>(null)
-  const showImage = bannerDataUrl !== null && bannerDataUrl !== failedBanner
+  const primaryShown = primary.dataUrl !== null && primary.dataUrl !== failedBanner
+  const fallbackUrl =
+    header.fallbackImageUrl && header.fallbackImageUrl !== header.imageUrl
+      ? header.fallbackImageUrl
+      : null
+  // Wait until the banner has an answer, so a group sheet does not start the
+  // icon download while the banner the tile already loaded is still arriving.
+  const wantFallback =
+    fallbackUrl !== null &&
+    (header.imageUrl === null || (!primary.pending && !primaryShown) || failedBanner !== null)
+  const fallback = useAvatarImage(
+    wantFallback ? fallbackUrl : null,
+    bannerRef,
+    header.fallbackRendition ?? 'original'
+  )
+  const [failedFallback, setFailedFallback] = useState<string | null>(null)
+  const fallbackShown = fallback.dataUrl !== null && fallback.dataUrl !== failedFallback
+  const bannerDataUrl = primaryShown ? primary.dataUrl : fallbackShown ? fallback.dataUrl : null
+  const showImage = bannerDataUrl !== null
   return (
     <div
       ref={bannerRef}
@@ -200,7 +224,10 @@ function SheetBanner({
           aria-hidden="true"
           className="h-full w-full object-cover"
           style={{ filter: 'var(--hot-sheet-banner-image-filter)', objectPosition: 'center 30%' }}
-          onError={() => setFailedBanner(bannerDataUrl)}
+          onError={() => {
+            if (primaryShown) setFailedBanner(bannerDataUrl)
+            else setFailedFallback(bannerDataUrl)
+          }}
         />
       )}
       {showImage && (

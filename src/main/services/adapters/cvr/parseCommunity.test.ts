@@ -105,6 +105,27 @@ describe('ChilloutVR community parsers', () => {
     expect(parseCvrGroups([], true, 1)).toBeNull()
   })
 
+  it('treats the placeholder group banner as no banner', () => {
+    const value = {
+      owned: [
+        {
+          id: GROUP,
+          tag: 'CVRX',
+          name: 'CVRX',
+          memberCount: 3,
+          image: 'https://files.abidata.io/g.png',
+          banner:
+            'https://files.abidata.io/groups/00000000-0000-0000-0000-000000000000/banners/00000000-0000-0000-0000-000000000000.png'
+        }
+      ],
+      member: []
+    }
+    expect(parseCvrGroups(value, true, 10)?.items[0]).toMatchObject({
+      imageUrl: 'https://files.abidata.io/g.png',
+      bannerUrl: null
+    })
+  })
+
   it('reads the overall online count', () => {
     expect(
       parseCvrPlayersOnline({

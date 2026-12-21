@@ -1907,7 +1907,8 @@ grid of columns at least 220 px wide, 12 px apart. A tile shows the banner
 (or a soft copy of the icon until the banner arrives), the icon, the name,
 the platform badge and a detail line such as the person's role. Empty: "You
 aren't in any groups yet." A tile opens the group sheet with the description
-and facts.
+and facts. The sheet banner is the group banner, or the group icon when there
+is no banner or the banner cannot be loaded.
 
 #### Avatars
 

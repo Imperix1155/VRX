@@ -89,7 +89,7 @@ ChilloutVR REST uses `api.abinteractive.net/1`. Explore discovery uses fixed typ
 | `CommunityList<T>` | same | `{ items, complete }`; `complete` is false when a reply was cut at VRX's cap or records were skipped. |
 | `CommunityDataError` | same | A signed-in reply that was structurally unusable. `getProfile` returns `null` only when the platform answers 404, and throws this for a reply it can't read or one naming someone else. |
 | `CommunityService` | [`communityService.ts`](../../src/main/services/communityService.ts) | Per-platform caches (5 min), shared in-flight reads, the search cooldown and the set of people a search listed. `wasListed` tells friend actions whether a search listed a person. Refuses a profile for anyone who is neither a friend (`LocationAuthority.hasFriend`) nor listed. Adopts search and list worlds through `ExploreService.adoptWorlds`. `clearPlatform` runs on every session boundary and `auth-invalidated`. Logs carry only platform and reason. |
-| `parseVrc*` (community), `parseCvr*` (community) | [`vrchat/parseCommunity.ts`](../../src/main/services/adapters/vrchat/parseCommunity.ts), [`cvr/parseCommunity.ts`](../../src/main/services/adapters/cvr/parseCommunity.ts) | Shape and id checks for people, profiles, worlds, groups and player counts. |
+| `parseVrc*` (community), `parseCvr*` (community) | [`vrchat/parseCommunity.ts`](../../src/main/services/adapters/vrchat/parseCommunity.ts), [`cvr/parseCommunity.ts`](../../src/main/services/adapters/cvr/parseCommunity.ts) | Shape and id checks for people, profiles, worlds, groups and player counts. A ChilloutVR group whose `banner` is the all-zero placeholder URL is stored with `bannerUrl: null`. |
 
 ## Friend action capability (`FriendActionsAdapter`)
 

@@ -25,6 +25,19 @@ function picture(raw: RecordValue): string | null {
 }
 
 /**
+ * ChilloutVR fills `banner` with this placeholder when a group has no banner.
+ * The file is missing, and CVRX skips downloading it.
+ */
+const CVR_DEFAULT_GROUP_BANNER =
+  '/groups/00000000-0000-0000-0000-000000000000/banners/00000000-0000-0000-0000-000000000000.png'
+
+function groupBannerUrl(value: unknown): string | null {
+  const url = imageUrl(value)
+  if (url === null) return null
+  return url.includes(CVR_DEFAULT_GROUP_BANNER) ? null : url
+}
+
+/**
  * A person from `/search/{term}` (`type: "user"`) or `/users/{id}`. IDs are
  * lowercased so they match the friends list.
  */
@@ -129,7 +142,7 @@ function parseGroup(value: unknown, role: CommunityGroup['role']): CommunityGrou
     code: text(raw.tag),
     description: text(raw.description),
     imageUrl: imageUrl(raw.image) ?? imageUrl(raw.imageUrl),
-    bannerUrl: imageUrl(raw.banner),
+    bannerUrl: groupBannerUrl(raw.banner),
     memberCount: count(raw.memberCount),
     role
   }
