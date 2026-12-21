@@ -25,6 +25,13 @@ afterAll(async () => {
 
 async function signIn(page, copy) {
   const started = page.getByRole('button', { name: copy.getStarted })
+  const dashboard = page.getByRole('heading', { name: copy.dashboard })
+  // The splash has no buttons while settings hydrate. A count of 0 there is
+  // a brand-new profile too, and returning skips sign-in. The Japanese case
+  // launches and checks at once, so a busy runner is still on the splash and
+  // the shell button never appears. Wait for the welcome button or the
+  // signed-in heading, then skip only the heading.
+  await started.or(dashboard).waitFor()
   if ((await started.count()) === 0) return
   await started.click()
   await page.getByLabel(copy.username).fill('tester')
