@@ -177,6 +177,8 @@ export default function GroupsView(): React.JSX.Element {
           // The banner is the same card-sized copy its Groups tile showed, so
           // opening a group asks for nothing new.
           rendition: group.bannerUrl === null ? 'original' : 'picture',
+          fallbackImageUrl: group.bannerUrl === null ? null : group.imageUrl,
+          fallbackRendition: 'original',
           ariaLabel: t('groups.sheetAria', {
             name: group.name,
             platform: platformName(t, group.platform)

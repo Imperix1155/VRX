@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Groups: opening a group now shows its banner on the sheet. A ChilloutVR
+  group with no banner of its own no longer asks for the missing placeholder
+  picture, and if a banner cannot be loaded the sheet shows the group icon
+  instead of an empty box.
+
 ## [1.6.0-dev.12] - 2026-12-20
 
 ### Changed
