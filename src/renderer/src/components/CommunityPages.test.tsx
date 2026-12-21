@@ -250,6 +250,18 @@ describe('interleave', () => {
 })
 
 describe('SearchView', () => {
+  it('keeps the search field and Search button on a glass-layer pane with a clear edge', () => {
+    renderWith(<SearchView />)
+    const box = screen.getByRole('searchbox', { name: msg('search.aria') })
+    const submit = screen.getByRole('button', { name: msg('search.submit') })
+    expect(box.className).toContain('glass-layer')
+    expect(box.className).toContain('border-[var(--glass-border)]')
+    expect(box.className).not.toContain('bg-transparent')
+    expect(submit.className).toContain('glass-layer')
+    expect(submit.className).toContain('border-[var(--glass-border)]')
+    expect(screen.getByText(msg('search.hint')).className).toContain('canvas-text')
+  })
+
   it('searches only on Enter, then lists both platforms side by side', async () => {
     renderWith(<SearchView />)
     const box = screen.getByRole('searchbox', { name: msg('search.aria') })
