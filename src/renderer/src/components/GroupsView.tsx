@@ -160,7 +160,7 @@ export default function GroupsView(): React.JSX.Element {
             </TileGrid>
           )}
           {anyIncomplete ? (
-            <p className="mt-[var(--space-2)] text-xs text-[var(--text-dim)]">
+            <p className="canvas-text mt-[var(--space-2)] text-xs text-[var(--text-dim)]">
               {t('groups.partial')}
             </p>
           ) : null}

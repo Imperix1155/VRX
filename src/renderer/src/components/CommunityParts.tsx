@@ -67,7 +67,7 @@ function CommunityNotice({
             // focus stays on the line, beside a Try again that comes back.
             noticeRef.current?.focus({ preventScroll: true })
           }}
-          className="rounded-control px-[var(--space-2)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--surface-hover)] motion-safe:transition-colors"
+          className="canvas-control rounded-control bg-[var(--control-fill)] px-[var(--space-2)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] motion-safe:transition-colors"
         >
           {t('community.retry')}
         </button>
@@ -100,7 +100,7 @@ function CommunityNotice({
           (often Japanese) line never leaves the dot alone above it. */}
       <p
         role={state.kind === 'failed' ? 'alert' : 'status'}
-        className={`min-w-0 flex-1 text-sm ${tone}`}
+        className={`canvas-text min-w-0 flex-1 text-sm ${tone}`}
       >
         {text}
       </p>

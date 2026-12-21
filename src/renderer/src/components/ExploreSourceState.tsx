@@ -35,9 +35,9 @@ export default function ExploreSourceState({
     )
   if (!initiallyLoading && states.length === 0) return null
   return (
-    <ul className="canvas-text grid gap-[var(--space-1)] text-sm">
+    <ul className="grid gap-[var(--space-1)] text-sm">
       {initiallyLoading ? (
-        <li className="text-[var(--text-dim)]">{t('explore.sourceState.loading')}</li>
+        <li className="canvas-text text-[var(--text-dim)]">{t('explore.sourceState.loading')}</li>
       ) : null}
       {states.map(({ source, key }) => {
         const platform = t(
@@ -51,12 +51,12 @@ export default function ExploreSourceState({
               source.status === 'error' ? 'text-[var(--error)]' : 'text-[var(--text-dim)]'
             }`}
           >
-            {retry ? <span>{t(key, { platform })}</span> : t(key, { platform })}
+            <span className="canvas-text">{t(key, { platform })}</span>
             {retry ? (
               <button
                 type="button"
                 onClick={() => onRetry(source.platform)}
-                className="shrink-0 rounded-control border border-[var(--border)] px-[var(--space-2)] py-[var(--space-1)] text-xs text-[var(--text)] hover:bg-[var(--surface-hover)] motion-safe:transition-colors"
+                className="canvas-control shrink-0 rounded-control border border-[var(--border)] bg-[var(--control-fill)] px-[var(--space-2)] py-[var(--space-1)] text-xs text-[var(--text)] hover:bg-[var(--control-fill-hover)] motion-safe:transition-colors"
               >
                 {t('friends.sourceState.retry', { platform })}
               </button>
