@@ -51,7 +51,9 @@ export default function FriendsSourceNotice({
               data-kind={failure.kind}
               className={`flex items-center justify-between gap-[var(--space-2)] ${SOURCE_STATE_COLOR[failure.kind]}`}
             >
-              <span>{t(SOURCE_STATE_KEY[wording][failure.kind], { platform })}</span>
+              <span className="canvas-text">
+                {t(SOURCE_STATE_KEY[wording][failure.kind], { platform })}
+              </span>
               <button
                 type="button"
                 // aria-disabled keeps keyboard focus on Retry while it runs.
@@ -59,7 +61,7 @@ export default function FriendsSourceNotice({
                 onClick={() => {
                   if (!failure.isFetching) failure.retry()
                 }}
-                className="shrink-0 rounded-control border border-[var(--border)] px-[var(--space-2)] py-[var(--space-1)] text-xs text-[var(--text)] hover:bg-[var(--surface-hover)] aria-disabled:opacity-50 motion-safe:transition-colors"
+                className="canvas-control shrink-0 rounded-control border border-[var(--border)] bg-[var(--control-fill)] px-[var(--space-2)] py-[var(--space-1)] text-xs text-[var(--text)] hover:bg-[var(--control-fill-hover)] aria-disabled:opacity-50 motion-safe:transition-colors"
               >
                 {t(
                   failure.isFetching ? 'friends.sourceState.retrying' : 'friends.sourceState.retry',

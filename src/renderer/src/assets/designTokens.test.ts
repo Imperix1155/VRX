@@ -641,6 +641,86 @@ describe('compiled glass material', () => {
     expect(offenders).toEqual([])
   })
 
+  it('backs canvas text and controls over a picture in both themes', () => {
+    const code = css.replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(code).toContain('[data-app-background] .canvas-text:not(:empty)')
+    expect(code).toContain('[data-app-background] .canvas-control')
+    expect(code).not.toContain("[data-theme='light'][data-app-background] .canvas-text")
+    expect(code).not.toContain("[data-theme='light'][data-app-background] .canvas-control")
+    const text = /\[data-app-background\] \.canvas-text:not\(:empty\)\s*\{([^{}]*)\}/.exec(
+      code
+    )?.[1]
+    const control = /\[data-app-background\] \.canvas-control\s*\{([^{}]*)\}/.exec(code)?.[1]
+    expect(text).toMatch(/background-color:\s*color-mix\(in srgb, var\(--glass-information\) 78%/)
+    expect(control).toMatch(/--control-fill:\s*color-mix\(in srgb, var\(--glass-information\) 78%/)
+    expect(control).toMatch(/border:\s*1px solid var\(--glass-border\)/)
+    expect(control).toMatch(/(?<!-webkit-)backdrop-filter:\s*var\(--glass-blur\)/)
+  })
+
+  it('gives dark Layer 1 glass a card underlay over a picture', () => {
+    const code = css.replace(/\/\*[\s\S]*?\*\//g, '')
+    const rule =
+      /html\[data-app-background\]:not\(\[data-theme='light'\]\)\s*\.glass:not\([^)]+\)\s*\{([^{}]*)\}/.exec(
+        code
+      )
+    expect(rule?.[1]).toMatch(/background-color:\s*var\(--glass-layer\)/)
+  })
+
+  it('keeps every glass-layer field on its own fill, never bg-transparent', () => {
+    const offenders = sourceFiles(join(rendererSource, 'components'))
+      .filter((file) => /\.tsx$/.test(file) && !/\.test\.tsx$/.test(file))
+      .flatMap((file) =>
+        [...readFileSync(file, 'utf8').matchAll(/className=\{?[`'"][^`'"]*[`'"]/g)]
+          .map((match) => match[0])
+          .filter((value) => /\bglass-layer\b/.test(value) && /\bbg-transparent\b/.test(value))
+          .map((value) => `${relative(rendererSource, file)}: ${value.slice(0, 120)}`)
+      )
+    expect(offenders).toEqual([])
+  })
+
+  it('keeps canvas-control hover on the control fill, never surface-hover', () => {
+    const hoverConflict = /hover:bg-\[var\(--surface-hover\)\]/
+    const offenders = sourceFiles(join(rendererSource, 'components'))
+      .filter((file) => /\.tsx$/.test(file) && !/\.test\.tsx$/.test(file))
+      .flatMap((file) => {
+        const source = readFileSync(file, 'utf8')
+        const constants = new Map<string, string>()
+        for (const match of source.matchAll(
+          /const ([A-Z][A-Z0-9_]*) =\s*(?:\[([\s\S]*?)\]\.join\(' '\)|'([^']*)'|"([^"]*)")/g
+        )) {
+          const body = match[2]
+            ? [...match[2].matchAll(/'([^']*)'|"([^"]*)"/g)]
+                .map((part) => part[1] ?? part[2])
+                .join(' ')
+            : (match[3] ?? match[4] ?? '')
+          constants.set(match[1]!, body)
+        }
+        const quoted = [...source.matchAll(/className=\{?[`'"][^`'"]*[`'"]/g)].map((match) =>
+          match[0].replace(
+            /\$\{([A-Z][A-Z0-9_]*)\}/g,
+            (_, name: string) => constants.get(name) ?? ''
+          )
+        )
+        const named = [...source.matchAll(/className=\{([A-Z][A-Z0-9_]*)\}/g)].map(
+          (match) => constants.get(match[1]!) ?? ''
+        )
+        return [...quoted, ...named].flatMap((resolved) => {
+          if (!/\bcanvas-control\b/.test(resolved) || !hoverConflict.test(resolved)) return []
+          return [`${relative(rendererSource, file)}: ${resolved.slice(0, 140)}`]
+        })
+      })
+    expect(offenders).toEqual([])
+  })
+
+  it('lifts default placeholder and hairline tokens so they stay readable on the canvas', () => {
+    const root = themeBlock(':root')
+    const light = themeBlock("[data-theme='light']")
+    expect(root).toContain(`--text-faint: ${['rgba', '(216, 208, 242, 0.62)'].join('')};`)
+    expect(root).toContain(`--border: ${['rgba', '(255, 255, 255, 0.18)'].join('')};`)
+    expect(light).toContain(`--text-faint: ${['rgba', '(44, 41, 62, 0.68)'].join('')};`)
+    expect(light).toContain(`--border: ${['rgba', '(36, 44, 64, 0.22)'].join('')};`)
+  })
+
   it('skips the hidden backdrop blur under the opaque information backing', () => {
     const code = css.replace(/\/\*[\s\S]*?\*\//g, '')
     const rules = [...code.matchAll(/\.glass-information\s*\{[^{}]*\}/g)]

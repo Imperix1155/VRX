@@ -269,7 +269,7 @@ and the edge-reach variables `--glass-reach`, `--glass-clip-radius`,
 | -------------- | --------------------------- | ------------------------ | ------------------------------------------------------------------- |
 | `--text`       | `#f3f1fb`                   | `#12111a`                | Names, titles, values, button words.                                |
 | `--text-dim`   | `rgba(231, 225, 250, 0.72)` | `rgba(26, 24, 38, 0.76)` | Secondary lines, labels, idle sidebar items, kickers, hints.        |
-| `--text-faint` | `rgba(216, 208, 242, 0.46)` | `rgba(44, 41, 62, 0.56)` | Placeholders, the wordmark subtitle, a stepper button at its bound. |
+| `--text-faint` | `rgba(216, 208, 242, 0.62)` | `rgba(44, 41, 62, 0.68)` | Placeholders, the wordmark subtitle, a stepper button at its bound. |
 
 `--text-faint` never carries information a person must read to use the app.
 
@@ -491,16 +491,22 @@ opens a second row, Picture fade: Low, Medium (default) or High.
   `--app-backdrop-fade`: 35%, 55% or 75% in dark and 18%, 34% or 55% in light
   for Low, Medium and High. Light also raises the picture's saturation to
   115%.
-- In light only, words set straight on the canvas (`.canvas-text`) get a
-  crisp backing: 2 px by 8 px padding, 8 px radius, `--glass-information` at
-  78%, and near-solid `--text-dim`. Small buttons on the canvas
-  (`.canvas-control`) take the same 78% fill. Dark needs neither.
+- Over a picture, in both themes, words set straight on the canvas
+  (`.canvas-text`) get a crisp backing: 2 px by 8 px padding, 8 px radius,
+  `--glass-information` at 78%, and near-solid `--text-dim`. Small buttons
+  on the canvas (`.canvas-control`) take the same 78% fill, a
+  `--glass-border` edge and a light blur. A bright, dark or busy picture
+  can wash either theme out, so both get the backing.
+- While a picture is on, Layer 1 `.glass` in the dark theme also takes a
+  `--glass-layer` underlay, and both themes lift `--glass-layer`,
+  `--border`, `--glass-border` and `--text-faint` so fields, placeholders
+  and hairlines stay crisp.
 - A picture the app cannot decode falls back to the normal canvas. The picker
   refuses pictures it cannot use and warns about ones that will crop badly,
   in a line under the row.
 
 Mark any text placed directly on the canvas with `.canvas-text` and any small
-button there with `.canvas-control`, or it becomes unreadable over a light
+button there with `.canvas-control`, or it becomes unreadable over a
 picture. Page titles, section headings, the top-bar counts, and page hints do
 this.
 
@@ -707,7 +713,8 @@ Rules:
   "Hot Instances"). Every page was checked in Japanese at 900 x 670; nothing
   overflows sideways.
 - Text on the bare canvas (page title, section headings, counts, hints) takes
-  `.canvas-text` so it stays readable over a background picture (§4).
+  `.canvas-text` so it stays readable over a background picture in both
+  themes (§4).
 
 Source: [`main.css`](../src/renderer/src/assets/main.css) (font faces and the
 `@theme` block), [`i18n/index.ts`](../src/renderer/src/i18n/index.ts).
@@ -953,8 +960,11 @@ place and changes its word ("Refreshing…", "Joining…", "Signing in…").
 
 **Text fields.** Radius 12 px, 1 px `--border`, `--control-fill` fill, 14 px
 text (13 px in small dialogs), placeholder in `--text-faint`. The Friends
-search field is a `.glass-layer` field with a "Clear search" button inside
-its right end.
+search field, the Activity search field and the Search page field are
+`.glass-layer` fields. Friends and Activity keep a "Clear search" button
+inside the right end. The Search page field and its Search button use
+`--glass-border` so both stay visible on the default canvas and over a
+picture.
 
 **Help.** A 32 px round "?" button opens a plain `.glass.glass-layer` text
 panel in the page. It is never a tour and never opens by itself.
@@ -1824,10 +1834,11 @@ The sidebar count for new items is described in §8.
 [`SearchView.tsx`](../src/renderer/src/components/SearchView.tsx) searches
 people and worlds by name on both platforms.
 
-- A search form: a text field ("Search people and worlds") and a "Search"
-  button. The hint under it reads "Press Enter to search people and worlds
-  by name." Search runs on Enter or the button, not while typing. Fewer
-  than two letters gives "Type at least 2 letters."
+- A search form: a `.glass-layer` text field ("Search people and worlds")
+  and a matching `.glass-layer` "Search" button, both with a
+  `--glass-border` edge. The hint under it reads "Press Enter to search
+  people and worlds by name." Search runs on Enter or the button, not while
+  typing. Fewer than two letters gives "Type at least 2 letters."
 - Results come in two sections, "PEOPLE" and "WORLDS", each with a small
   uppercase heading (10.5 px / 600, 1.4 px letter spacing).
 - **People** are tiles (`CommunityTile`, shape `square`): a 52 px picture
@@ -2265,8 +2276,8 @@ active theme.
 | `--bg-base` | `#08080b` | `#e7ecf3` |
 | `--text` | `#f3f1fb` | `#12111a` |
 | `--text-dim` | `rgba(231, 225, 250, 0.72)` | `rgba(26, 24, 38, 0.76)` |
-| `--text-faint` | `rgba(216, 208, 242, 0.46)` | `rgba(44, 41, 62, 0.56)` |
-| `--border` | `rgba(255, 255, 255, 0.1)` | `rgba(36, 44, 64, 0.15)` |
+| `--text-faint` | `rgba(216, 208, 242, 0.62)` | `rgba(44, 41, 62, 0.68)` |
+| `--border` | `rgba(255, 255, 255, 0.18)` | `rgba(36, 44, 64, 0.22)` |
 | `--surface-hover` | `rgba(255, 255, 255, 0.05)` | `rgba(20, 19, 28, 0.05)` |
 | `--control-fill` | `rgba(255, 255, 255, 0.05)` | `rgba(20, 19, 28, 0.05)` |
 | `--control-fill-hover` | `rgba(255, 255, 255, 0.1)` | `rgba(20, 19, 28, 0.1)` |
@@ -2393,7 +2404,7 @@ active theme.
 | `--scrim-soft` | `rgba(0, 0, 0, 0.14)` | (same as dark) |
 | `--glass-blur` | `blur(26px) saturate(165%)` | `blur(24px) saturate(175%)` |
 | `--glass-bg` | `linear-gradient(135deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.025))` | `linear-gradient(135deg, rgba(255, 255, 255, 0.66), rgba(255, 255, 255, 0.34))` |
-| `--glass-border` | `rgba(255, 255, 255, 0.13)` | `rgba(36, 44, 64, 0.13)` |
+| `--glass-border` | `rgba(255, 255, 255, 0.22)` | `rgba(36, 44, 64, 0.22)` |
 | `--glass-shadow` | `0 12px 44px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -1px 1px rgba(255, 255, 255, 0.05)` | `0 1px 2px rgba(31, 38, 56, 0.07), 0 12px 34px rgba(31, 38, 56, 0.13), inset 0 1px 0 rgba(255, 255, 255, 0.9)` |
 | `--glass-sheen` | `radial-gradient(125% 80% at 0% 0%, rgba(255, 255, 255, 0.11), transparent 46%)` | `radial-gradient(125% 80% at 0% 0%, rgba(255, 255, 255, 0.6), transparent 48%)` |
 | `--glass-frost` | `rgba(13, 15, 22, 0.78)` | `rgba(250, 251, 253, 0.86)` |

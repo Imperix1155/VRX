@@ -232,7 +232,7 @@ function DashboardContent(): React.JSX.Element {
   }
 
   if (isAuthStatusPending) {
-    return <p className="text-sm text-[var(--text-dim)]">{t('dashboard.loading')}</p>
+    return <p className="canvas-text text-sm text-[var(--text-dim)]">{t('dashboard.loading')}</p>
   }
   if (isNotConnected) {
     return (
@@ -335,7 +335,7 @@ function DashboardContent(): React.JSX.Element {
                     type="button"
                     aria-label={t('dashboard.seeAllAria', { count: allHotCount })}
                     onClick={() => useUiStore.getState().setActiveTab('hot')}
-                    className="hot-header-see-all shrink-0 whitespace-nowrap rounded-control bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-2)] text-xs text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)]"
+                    className="canvas-control hot-header-see-all shrink-0 whitespace-nowrap rounded-control bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-2)] text-xs text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)]"
                   >
                     <span className="hot-header-see-all-full">
                       {t('dashboard.seeAll', { count: allHotCount })}
@@ -415,7 +415,7 @@ function DashboardContent(): React.JSX.Element {
     if (isLoading) {
       return (
         <div>
-          <p className="text-sm text-[var(--text-dim)]">{t('dashboard.loading')}</p>
+          <p className="canvas-text text-sm text-[var(--text-dim)]">{t('dashboard.loading')}</p>
           {sectionGrid(false)}
           {popularObserver}
         </div>
@@ -426,11 +426,11 @@ function DashboardContent(): React.JSX.Element {
     return (
       <div>
         <div className="flex items-center gap-[var(--space-3)]">
-          <p className="text-sm text-[var(--error)]">{t('dashboard.error')}</p>
+          <p className="canvas-text text-sm text-[var(--error)]">{t('dashboard.error')}</p>
           <button
             type="button"
             onClick={retry}
-            className="rounded-control px-[var(--space-2)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--surface-hover)] motion-safe:transition-colors"
+            className="canvas-control rounded-control bg-[var(--control-fill)] px-[var(--space-2)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] motion-safe:transition-colors"
           >
             {t('dashboard.retry')}
           </button>
@@ -517,7 +517,7 @@ export default function DashboardView(): React.JSX.Element {
       <div className="mt-[var(--space-4)] flex justify-end">
         <button
           type="button"
-          className="rounded-control bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-2)] text-xs text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)]"
+          className="canvas-control rounded-control bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-2)] text-xs text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)]"
           onClick={() => {
             const { setSettingsCategory, setActiveTab } = useUiStore.getState()
             setSettingsCategory('dashboard')
