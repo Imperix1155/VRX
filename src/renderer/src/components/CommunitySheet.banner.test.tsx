@@ -213,6 +213,71 @@ describe('Groups sheet banner', () => {
       })
     }
   )
+
+  it.each(['vrchat', 'chilloutvr'] as const)(
+    'replaces a %s sheet banner that fails to draw, then hides a failed icon',
+    async (platform) => {
+      const item = group(
+        platform,
+        platform === 'vrchat' ? 'Lantern Draw Fail' : "Bragi's Island Draw Fail"
+      )
+      renderGroups({
+        vrchat: platform === 'vrchat' ? [item] : [],
+        chilloutvr: platform === 'chilloutvr' ? [item] : []
+      })
+      const region = await screen.findByRole('region', { name: msg('groups.heading') })
+      const tile = await within(region).findByRole('button')
+      fireEvent.click(tile)
+      const sheet = screen.getByRole('dialog', {
+        name: msg('groups.sheetAria', {
+          name: item.name,
+          platform: platform === 'vrchat' ? 'VRChat' : 'ChilloutVR'
+        })
+      })
+      const sheetBanner = (): HTMLImageElement | null =>
+        sheet.querySelector('img[src="' + BANNER_DATA + '"]')
+      await waitFor(() => expect(sheetBanner()).not.toBeNull())
+
+      fireEvent.error(sheetBanner()!)
+      await waitFor(() => {
+        expect(sheet.querySelector('img[src="' + BANNER_DATA + '"]')).toBeNull()
+        expect(sheet.querySelector('img[src="' + ICON_DATA + '"]')).not.toBeNull()
+      })
+
+      fireEvent.error(sheet.querySelector('img[src="' + ICON_DATA + '"]')!)
+      await waitFor(() => {
+        expect(sheet.querySelector('img')).toBeNull()
+      })
+    }
+  )
+
+  it.each(['vrchat', 'chilloutvr'] as const)(
+    'shows the %s group icon as the sheet banner when the group has no banner',
+    async (platform) => {
+      const item = group(
+        platform,
+        platform === 'vrchat' ? 'Lantern Icon Only' : "Bragi's Island Icon Only",
+        { bannerUrl: null }
+      )
+      renderGroups({
+        vrchat: platform === 'vrchat' ? [item] : [],
+        chilloutvr: platform === 'chilloutvr' ? [item] : []
+      })
+      const region = await screen.findByRole('region', { name: msg('groups.heading') })
+      const tile = await within(region).findByRole('button')
+      fireEvent.click(tile)
+      const sheet = screen.getByRole('dialog', {
+        name: msg('groups.sheetAria', {
+          name: item.name,
+          platform: platform === 'vrchat' ? 'VRChat' : 'ChilloutVR'
+        })
+      })
+      await waitFor(() => {
+        expect(sheet.querySelector('img[src="' + ICON_DATA + '"]')).not.toBeNull()
+        expect(sheet.querySelector('img[src="' + BANNER_DATA + '"]')).toBeNull()
+      })
+    }
+  )
 })
 
 describe('Search person sheet picture', () => {
