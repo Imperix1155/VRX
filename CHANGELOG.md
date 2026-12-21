@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.0-dev.13] - 2026-12-21
+
 ### Fixed
 
 - Groups: opening a group now shows its banner on the sheet. A ChilloutVR
