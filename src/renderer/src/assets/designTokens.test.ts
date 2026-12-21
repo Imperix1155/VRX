@@ -678,6 +678,40 @@ describe('compiled glass material', () => {
     expect(offenders).toEqual([])
   })
 
+  it('keeps canvas-control hover on the control fill, never surface-hover', () => {
+    const hoverConflict = /hover:bg-\[var\(--surface-hover\)\]/
+    const offenders = sourceFiles(join(rendererSource, 'components'))
+      .filter((file) => /\.tsx$/.test(file) && !/\.test\.tsx$/.test(file))
+      .flatMap((file) => {
+        const source = readFileSync(file, 'utf8')
+        const constants = new Map<string, string>()
+        for (const match of source.matchAll(
+          /const ([A-Z][A-Z0-9_]*) =\s*(?:\[([\s\S]*?)\]\.join\(' '\)|'([^']*)'|"([^"]*)")/g
+        )) {
+          const body = match[2]
+            ? [...match[2].matchAll(/'([^']*)'|"([^"]*)"/g)]
+                .map((part) => part[1] ?? part[2])
+                .join(' ')
+            : (match[3] ?? match[4] ?? '')
+          constants.set(match[1]!, body)
+        }
+        const quoted = [...source.matchAll(/className=\{?[`'"][^`'"]*[`'"]/g)].map((match) =>
+          match[0].replace(
+            /\$\{([A-Z][A-Z0-9_]*)\}/g,
+            (_, name: string) => constants.get(name) ?? ''
+          )
+        )
+        const named = [...source.matchAll(/className=\{([A-Z][A-Z0-9_]*)\}/g)].map(
+          (match) => constants.get(match[1]!) ?? ''
+        )
+        return [...quoted, ...named].flatMap((resolved) => {
+          if (!/\bcanvas-control\b/.test(resolved) || !hoverConflict.test(resolved)) return []
+          return [`${relative(rendererSource, file)}: ${resolved.slice(0, 140)}`]
+        })
+      })
+    expect(offenders).toEqual([])
+  })
+
   it('lifts default placeholder and hairline tokens so they stay readable on the canvas', () => {
     const root = themeBlock(':root')
     const light = themeBlock("[data-theme='light']")

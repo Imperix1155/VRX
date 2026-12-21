@@ -368,7 +368,7 @@ export default function InboxView(): React.JSX.Element {
             <button
               type="button"
               onClick={() => void hideAll()}
-              className={`canvas-control bg-[var(--control-fill)] hover:bg-[var(--control-fill-hover)] ${QUIET_BUTTON}`}
+              className="canvas-control shrink-0 cursor-pointer rounded-control bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-1)] text-xs font-medium text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)] motion-safe:transition-colors"
             >
               {t('inbox.hideAll')}
             </button>
