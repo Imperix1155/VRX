@@ -123,7 +123,7 @@ export function ReorderMenu({
 }
 
 const ACTION_CLASS =
-  'rounded-control bg-[var(--control-fill)] px-[var(--space-2)] py-[var(--space-2)] text-xs whitespace-nowrap ' +
+  'canvas-control rounded-control bg-[var(--control-fill)] px-[var(--space-2)] py-[var(--space-2)] text-xs whitespace-nowrap ' +
   'hover:bg-[var(--control-fill-hover)] hover:text-[var(--text)] cursor-pointer ' +
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)] ' +
   'motion-safe:transition-colors'
