@@ -25,6 +25,11 @@ afterAll(async () => {
 
 async function signIn(page, copy) {
   const started = page.getByRole('button', { name: copy.getStarted })
+  const dashboard = page.getByRole('heading', { name: copy.dashboard })
+  // A fresh window can paint the welcome heading before Get started is in
+  // the tree. Returning when that button is still missing leaves the rest of
+  // the test on the welcome screen.
+  await started.or(dashboard).first().waitFor()
   if ((await started.count()) === 0) return
   await started.click()
   await page.getByLabel(copy.username).fill('tester')
