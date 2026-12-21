@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.6.0-dev.13] - 2026-12-21
 
+### Security
+
+- Build tooling pins plist 5.2.2 (GHSA-rwwr-mcmf-whxp). The package is not
+  part of the installed app.
+
 ### Fixed
 
 - Groups: opening a group now shows its banner on the sheet. A ChilloutVR
