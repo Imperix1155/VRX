@@ -488,7 +488,7 @@ export default function Guide(): React.JSX.Element {
           <Scene
             name="search"
             title="Search"
-            note="People and worlds from both platforms, alternating so neither leads. The search field and Search button are glass-layer panes with a clear edge. Search sends only on Enter or the button."
+            note="People and worlds from both platforms, alternating so neither leads. The page sits on a back panel; the search field and Search button are glass-layer panes. Search sends only on Enter or the button."
             source="SearchView.tsx · CommunityParts.tsx · WorldResults.tsx"
             height="tall"
           />
@@ -622,7 +622,7 @@ export default function Guide(): React.JSX.Element {
           <Scene
             name="dashboard"
             title="Dashboard over a background picture"
-            note="Interactive fixture with the sample picture on. Compare glow levels. Over a picture, words and small controls on the canvas get a small crisp backing in both themes, instead of a glow."
+            note="Interactive fixture with the sample picture on. Compare glow levels. The page sits on a back panel, and words and small controls on the canvas sit on Layer 3 frosted panes."
             source="AppBackdrop.tsx · hooks/useApplyGlow.ts · assets/main.css"
             variant="ready"
             picture
@@ -634,7 +634,7 @@ export default function Guide(): React.JSX.Element {
             <CssCode selector="body::after" />
             <CssCode selector="[data-glow='vivid']" />
             <CssCode selector=".app-backdrop::after" />
-            <CssCode selector="[data-app-background] .canvas-text:not(:empty)" />
+            <CssCode selector=".canvas-text:not(:empty)" />
             <JsxCode id="theme" title="Theme and glow" />
           </CodeGroup>
         </Section>

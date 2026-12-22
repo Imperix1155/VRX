@@ -190,7 +190,22 @@ export default function AppShell(): React.JSX.Element {
         >
           <TopBar />
           <RecoveryNotices />
-          <MainContent />
+          {/* Friends and Settings already sit on their own back panel. Every
+              other page takes the same Layer 2 frost so Layer 3 fields, rows
+              and canvas panes stack on it, the way a friend row stacks on the
+              Friends list. */}
+          {activeTab === 'friends' || activeTab === 'settings' ? (
+            <MainContent />
+          ) : (
+            <div
+              data-page-panel=""
+              className={`glass-panel rounded-panel border border-[var(--glass-border)]${
+                activeTab === 'dashboard' ? ' flex min-h-0 flex-1 flex-col' : ' p-[var(--space-4)]'
+              }`}
+            >
+              <MainContent />
+            </div>
+          )}
         </div>
       </main>
       {/* VRX-210: the ONE join confirmation dialog — mounted at shell level so

@@ -227,7 +227,7 @@ export default function AvatarsView(): React.JSX.Element {
               result.current ? null : (
                 <p
                   key={result.platform}
-                  className="canvas-text mt-[var(--space-2)] text-sm text-[var(--text-dim)]"
+                  className="mt-[var(--space-2)] text-sm text-[var(--text-dim)]"
                 >
                   {t(NO_CURRENT_KEYS[result.platform])}
                 </p>
@@ -243,7 +243,7 @@ export default function AvatarsView(): React.JSX.Element {
                 </span>
               </SubHeading>
               {uploads.length === 0 ? (
-                <p className="canvas-text text-sm text-[var(--text-dim)]">{t('avatars.empty')}</p>
+                <p className="text-sm text-[var(--text-dim)]">{t('avatars.empty')}</p>
               ) : (
                 <div style={UPLOAD_GRID}>
                   {uploads.slice(0, drawnUploads).map((avatar) => (
@@ -257,7 +257,7 @@ export default function AvatarsView(): React.JSX.Element {
                 </div>
               )}
               {anyIncomplete ? (
-                <p className="canvas-text mt-[var(--space-2)] text-xs text-[var(--text-dim)]">
+                <p className="mt-[var(--space-2)] text-xs text-[var(--text-dim)]">
                   {t('avatars.partial')}
                 </p>
               ) : null}
@@ -353,7 +353,7 @@ function SourceNotice({
             // focus stays on the line, beside a Try again that comes back.
             noticeRef.current?.focus({ preventScroll: true })
           }}
-          className="canvas-control rounded-control bg-[var(--control-fill)] px-[var(--space-2)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] motion-safe:transition-colors"
+          className="rounded-control px-[var(--space-2)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--surface-hover)] motion-safe:transition-colors"
         >
           {t('avatars.retry')}
         </button>
@@ -382,10 +382,7 @@ function SourceNotice({
         className="inline-block h-[8px] w-[8px] shrink-0 rounded-full"
         style={{ background: platform === 'vrchat' ? 'var(--vrc)' : 'var(--cvr)' }}
       />
-      <p
-        role={state.kind === 'failed' ? 'alert' : 'status'}
-        className={`canvas-text text-sm ${tone}`}
-      >
+      <p role={state.kind === 'failed' ? 'alert' : 'status'} className={`text-sm ${tone}`}>
         {text}
       </p>
       {action}

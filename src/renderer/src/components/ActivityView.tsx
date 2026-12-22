@@ -374,7 +374,7 @@ export default function ActivityView(): React.JSX.Element {
   const now = new Date()
 
   if (isAuthStatusPending) {
-    return <p className="canvas-text text-sm text-[var(--text-dim)]">{t('activity.loading')}</p>
+    return <p className="text-sm text-[var(--text-dim)]">{t('activity.loading')}</p>
   }
   if (isNotConnected) {
     return (
@@ -426,17 +426,17 @@ export default function ActivityView(): React.JSX.Element {
     if (!instanceVisits.ready) {
       content = instanceVisits.failed ? (
         <div className="flex items-center gap-[var(--space-3)]">
-          <p className="canvas-text text-sm text-[var(--error)]">{t('instances.error')}</p>
+          <p className="text-sm text-[var(--error)]">{t('instances.error')}</p>
           <button
             type="button"
             onClick={instanceVisits.retry}
-            className="canvas-control rounded-control bg-[var(--control-fill)] px-[var(--space-2)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] motion-safe:transition-colors"
+            className="rounded-control px-[var(--space-2)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--surface-hover)] motion-safe:transition-colors"
           >
             {t('activity.retry')}
           </button>
         </div>
       ) : (
-        <p className="canvas-text text-sm text-[var(--text-dim)]">{t('activity.loading')}</p>
+        <p className="text-sm text-[var(--text-dim)]">{t('activity.loading')}</p>
       )
     } else if (instanceVisits.visits.length === 0) {
       content = filtering ? (
@@ -456,17 +456,15 @@ export default function ActivityView(): React.JSX.Element {
     }
   } else if (filtering) {
     if (listNotReadYet || !pager.ready) {
-      content = (
-        <p className="canvas-text text-sm text-[var(--text-dim)]">{t('activity.loading')}</p>
-      )
+      content = <p className="text-sm text-[var(--text-dim)]">{t('activity.loading')}</p>
     } else if (pager.status === 'failed' && entries.length === 0) {
       content = (
         <div className="flex items-center gap-[var(--space-3)]">
-          <p className="canvas-text text-sm text-[var(--error)]">{t('activity.error')}</p>
+          <p className="text-sm text-[var(--error)]">{t('activity.error')}</p>
           <button
             type="button"
             onClick={pager.retry}
-            className="canvas-control rounded-control bg-[var(--control-fill)] px-[var(--space-2)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] motion-safe:transition-colors"
+            className="rounded-control px-[var(--space-2)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--surface-hover)] motion-safe:transition-colors"
           >
             {t('activity.retry')}
           </button>
@@ -480,20 +478,20 @@ export default function ActivityView(): React.JSX.Element {
   } else if (activity.data === undefined) {
     content = activity.isError ? (
       <div className="flex items-center gap-[var(--space-3)]">
-        <p className="canvas-text text-sm text-[var(--error)]">{t('activity.error')}</p>
+        <p className="text-sm text-[var(--error)]">{t('activity.error')}</p>
         <button
           type="button"
           onClick={() => void activity.refetch()}
-          className="canvas-control rounded-control bg-[var(--control-fill)] px-[var(--space-2)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] motion-safe:transition-colors"
+          className="rounded-control px-[var(--space-2)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--surface-hover)] motion-safe:transition-colors"
         >
           {t('activity.retry')}
         </button>
       </div>
     ) : (
-      <p className="canvas-text text-sm text-[var(--text-dim)]">{t('activity.loading')}</p>
+      <p className="text-sm text-[var(--text-dim)]">{t('activity.loading')}</p>
     )
   } else if (entries.length === 0 && !pager.canShowOlder && listNotReadYet) {
-    content = <p className="canvas-text text-sm text-[var(--text-dim)]">{t('activity.loading')}</p>
+    content = <p className="text-sm text-[var(--text-dim)]">{t('activity.loading')}</p>
   } else if (entries.length === 0 && !pager.canShowOlder) {
     content = (
       <div className="glass glass-layer flex flex-col items-center justify-center text-center p-[var(--space-10)] min-h-[180px]">
@@ -540,7 +538,7 @@ export default function ActivityView(): React.JSX.Element {
               aria-label={t('activity.keep.buttonAria', {
                 choice: t(ACTIVITY_KEEP_LABEL_KEYS[keepFor])
               })}
-              className="canvas-control rounded-control bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] hover:text-[var(--text)] motion-safe:transition-colors"
+              className="canvas-text rounded-control px-[var(--space-3)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)] motion-safe:transition-colors"
             >
               {t('activity.keep.button', { choice: t(ACTIVITY_KEEP_LABEL_KEYS[keepFor]) })}
             </button>
@@ -561,7 +559,7 @@ export default function ActivityView(): React.JSX.Element {
                 if (keepFor === 'session' && !showInstances) clearShown()
                 else setClearOpen(true)
               }}
-              className="canvas-control rounded-control bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] hover:text-[var(--text)] aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:bg-[var(--control-fill)] motion-safe:transition-colors"
+              className="canvas-text rounded-control px-[var(--space-3)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)] aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:bg-transparent motion-safe:transition-colors"
             >
               {t('activity.clear')}
             </button>
@@ -606,26 +604,26 @@ export default function ActivityView(): React.JSX.Element {
                 htmlFor="activity-from"
                 className="flex items-center gap-[var(--space-1)] text-xs text-[var(--text-dim)]"
               >
-                <span className="canvas-text">{t('activity.range.from')}</span>
+                {t('activity.range.from')}
                 <input
                   id="activity-from"
                   type="date"
                   value={customFrom}
                   onChange={(event) => setCustomFrom(event.target.value)}
-                  className="glass-layer rounded-control border border-[var(--glass-border)] px-[var(--space-2)] py-[var(--space-1)] text-xs text-[var(--text)]"
+                  className="glass-layer rounded-control border border-[var(--border)] bg-transparent px-[var(--space-2)] py-[var(--space-1)] text-xs text-[var(--text)]"
                 />
               </label>
               <label
                 htmlFor="activity-to"
                 className="flex items-center gap-[var(--space-1)] text-xs text-[var(--text-dim)]"
               >
-                <span className="canvas-text">{t('activity.range.to')}</span>
+                {t('activity.range.to')}
                 <input
                   id="activity-to"
                   type="date"
                   value={customTo}
                   onChange={(event) => setCustomTo(event.target.value)}
-                  className="glass-layer rounded-control border border-[var(--glass-border)] px-[var(--space-2)] py-[var(--space-1)] text-xs text-[var(--text)]"
+                  className="glass-layer rounded-control border border-[var(--border)] bg-transparent px-[var(--space-2)] py-[var(--space-1)] text-xs text-[var(--text)]"
                 />
               </label>
             </>
@@ -643,7 +641,7 @@ export default function ActivityView(): React.JSX.Element {
           <button
             type="button"
             onClick={instanceVisits.olderFailed ? instanceVisits.retry : instanceVisits.showOlder}
-            className="canvas-control rounded-control bg-[var(--control-fill)] px-[var(--space-4)] py-[var(--space-2)] text-xs font-medium text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] hover:text-[var(--text)] motion-safe:transition-colors"
+            className="canvas-text rounded-control px-[var(--space-4)] py-[var(--space-2)] text-xs font-medium text-[var(--text-dim)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)] motion-safe:transition-colors"
           >
             {t(instanceVisits.olderFailed ? 'activity.retry' : 'activity.showOlder')}
           </button>
@@ -661,7 +659,7 @@ export default function ActivityView(): React.JSX.Element {
                 <button
                   type="button"
                   onClick={pager.retry}
-                  className="canvas-control rounded-control bg-[var(--control-fill)] px-[var(--space-2)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] hover:text-[var(--text)] motion-safe:transition-colors"
+                  className="canvas-text rounded-control px-[var(--space-2)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)] motion-safe:transition-colors"
                 >
                   {t('activity.retry')}
                 </button>
@@ -670,7 +668,7 @@ export default function ActivityView(): React.JSX.Element {
               <button
                 type="button"
                 onClick={pager.showOlder}
-                className="canvas-control rounded-control bg-[var(--control-fill)] px-[var(--space-4)] py-[var(--space-2)] text-xs font-medium text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] hover:text-[var(--text)] motion-safe:transition-colors"
+                className="canvas-text rounded-control px-[var(--space-4)] py-[var(--space-2)] text-xs font-medium text-[var(--text-dim)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)] motion-safe:transition-colors"
               >
                 {t('activity.showOlder')}
               </button>

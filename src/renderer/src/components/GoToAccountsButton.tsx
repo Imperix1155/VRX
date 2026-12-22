@@ -21,7 +21,7 @@ export default function GoToAccountsButton({
         setActiveTab('settings')
         setSettingsCategory('accounts')
       }}
-      className={`${className} canvas-control rounded-control px-[var(--space-2)] py-[var(--space-1)] text-xs text-[var(--text)] bg-[var(--control-fill)] hover:bg-[var(--control-fill-hover)] motion-safe:transition-colors`.trim()}
+      className={`${className} rounded-control px-[var(--space-2)] py-[var(--space-1)] text-xs text-[var(--text)] bg-[var(--control-fill)] hover:bg-[var(--control-fill-hover)] motion-safe:transition-colors`.trim()}
     >
       {label}
     </button>

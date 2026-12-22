@@ -279,7 +279,7 @@
   --text-dim: rgba(231, 225, 250, 0.72);
   /* Lifted from 0.46 (3.5:1 on --bg-base) so placeholders stay readable. */
   --text-faint: rgba(216, 208, 242, 0.62);
-  --border: rgba(255, 255, 255, 0.18);
+  --border: rgba(255, 255, 255, 0.1);
   --surface-hover: rgba(255, 255, 255, 0.05);
   --control-fill: rgba(255, 255, 255, 0.05);
   --control-fill-hover: rgba(255, 255, 255, 0.1);
@@ -430,7 +430,7 @@
 
   /* GLASS material (§3) — rgba extracted as vars so .glass class uses no raw rgba */
   --glass-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.025));
-  --glass-border: rgba(255, 255, 255, 0.22);
+  --glass-border: rgba(255, 255, 255, 0.13);
   --glass-shadow:
     0 12px 44px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.22),
     inset 0 -1px 1px rgba(255, 255, 255, 0.05);
@@ -562,7 +562,7 @@
   --text-dim: rgba(26, 24, 38, 0.76);
   /* Lifted from 0.56 (3.3:1 on --bg-base) so placeholders stay readable. */
   --text-faint: rgba(44, 41, 62, 0.68);
-  --border: rgba(36, 44, 64, 0.22);
+  --border: rgba(36, 44, 64, 0.15);
   --surface-hover: rgba(20, 19, 28, 0.05);
   --control-fill: rgba(20, 19, 28, 0.05);
   --control-fill-hover: rgba(20, 19, 28, 0.1);
@@ -661,7 +661,7 @@
 
   /* GLASS material — light overrides (§3A) */
   --glass-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.66), rgba(255, 255, 255, 0.34));
-  --glass-border: rgba(36, 44, 64, 0.22);
+  --glass-border: rgba(36, 44, 64, 0.13);
   --glass-shadow:
     0 1px 2px rgba(31, 38, 56, 0.07), 0 12px 34px rgba(31, 38, 56, 0.13),
     inset 0 1px 0 rgba(255, 255, 255, 0.9);
@@ -928,21 +928,6 @@ body::before {
 [data-app-background] {
   --aurora-floor: transparent;
 }
-/* A picture can be bright, dark or busy in either theme. Lift the hairlines,
-   placeholders and card fill so fields and labels stay crisp over it. */
-html[data-app-background]:not([data-theme='light']) {
-  --text-dim: color-mix(in srgb, var(--text) 86%, transparent);
-  --text-faint: color-mix(in srgb, var(--text) 78%, transparent);
-  --border: color-mix(in srgb, var(--text) 24%, transparent);
-  --glass-border: color-mix(in srgb, var(--text) 28%, transparent);
-  --glass-layer: color-mix(in srgb, var(--glass-information) 64%, transparent);
-}
-[data-theme='light'][data-app-background] {
-  --text-faint: color-mix(in srgb, var(--text) 74%, transparent);
-  --border: color-mix(in srgb, var(--text) 26%, transparent);
-  --glass-border: color-mix(in srgb, var(--text) 28%, transparent);
-  --glass-layer: color-mix(in srgb, var(--glass-information) 78%, transparent);
-}
 .app-backdrop {
   position: fixed;
   inset: 0;
@@ -985,28 +970,45 @@ html[data-app-background]:not([data-theme='light']) {
 [data-theme='light'] .app-backdrop img {
   filter: saturate(1.15);
 }
-/* Words or controls straight on a picture would vanish over a bright, dark
-   or busy patch, and a glow around them reads as fuzzy. So over a picture,
-   in both themes, canvas text sits on a small crisp card-color backing and
-   canvas controls take the same fill, a clear edge and a light blur. Dim
-   and faint tones turn near-solid. */
-[data-app-background] .canvas-text:not(:empty) {
-  --text-dim: color-mix(in srgb, var(--text) 84%, transparent);
-  --text-faint: color-mix(in srgb, var(--text) 74%, transparent);
-  width: fit-content;
-  max-width: 100%;
-  padding: 2px 8px;
-  border-radius: 8px;
-  background-color: color-mix(in srgb, var(--glass-information) 78%, transparent);
-}
-[data-app-background] .canvas-control {
-  --control-fill: color-mix(in srgb, var(--glass-information) 78%, transparent);
-  --control-fill-hover: var(--glass-information);
-  --text-dim: color-mix(in srgb, var(--text) 84%, transparent);
-  --text-faint: color-mix(in srgb, var(--text) 74%, transparent);
-  border: 1px solid var(--glass-border);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
+/* Words and small controls that sit on the canvas take the Layer 3 frosted
+   pane (same fill, blur and lift as .glass-layer). On a back panel they
+   stack on that frost, the way a Friends section header sits on the list
+   panel. Never a solid information backing.
+   IN @layer components so hover fills and focus rings can override the pane. */
+@layer components {
+  .canvas-text:not(:empty) {
+    width: fit-content;
+    max-width: 100%;
+    padding: 2px 8px;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--glass-border);
+    background-color: var(--glass-layer);
+    box-shadow: var(--glass-layer-depth);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+  }
+  .canvas-control {
+    --control-fill: var(--glass-layer);
+    --control-fill-hover: color-mix(in srgb, var(--glass-layer), var(--text) 8%);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-layer-depth);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+  }
+  /* The header row is already a Layer 3 pane. Nested canvas-text panes would
+     stack the same layer twice and grow the 34 px line. */
+  .dashboard-section-header .canvas-text:not(:empty) {
+    width: auto;
+    max-width: 100%;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    line-height: var(--dashboard-section-header);
+  }
 }
 /* Settings preview of the kept picture, beside its Change and Remove buttons. */
 .background-picture-thumb {
@@ -1079,23 +1081,6 @@ body::after {
     border-radius: inherit;
     pointer-events: none;
     background: var(--glass-sheen);
-  }
-
-  /* Layer 1 glass is a white highlight with no dark fill. Over a bright
-     picture in the dark theme that wash leaves labels unreadable, so a
-     picture adds the card-layer underlay under the gradient and sheen.
-     Panels, sheets, cards and opaque information surfaces keep their own
-     backing. */
-  html[data-app-background]:not([data-theme='light'])
-    .glass:not(
-      .glass-panel,
-      .glass-sheet,
-      .glass-information,
-      .glass-layer,
-      .glass-frosted,
-      .glass-frosted-heavy
-    ) {
-    background-color: var(--glass-layer);
   }
 
   /* Frosted modifier — composes with .glass. Supplies the background-color the
@@ -1566,6 +1551,11 @@ body::after {
   height: var(--dashboard-section-header);
   min-width: 0;
   container: dashboard-header / inline-size;
+  border-radius: var(--radius-control);
+  background-color: var(--glass-layer);
+  box-shadow: var(--glass-layer-depth);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
 }
 
 .dashboard-section > .dashboard-section-header {
@@ -1591,16 +1581,6 @@ body::after {
 
 .dashboard-section-header > .dashboard-section-heading {
   flex: 1 1 auto;
-}
-
-/* The picture backing adds vertical padding and fit-content width. Inside
-   the fixed header that would grow the line and stop the heading from
-   shrinking, which pushes the ? button past the section edge. */
-[data-app-background] .dashboard-section-header .canvas-text:not(:empty) {
-  width: auto;
-  max-width: 100%;
-  padding-block: 0;
-  line-height: var(--dashboard-section-header);
 }
 
 .hot-header-controls {

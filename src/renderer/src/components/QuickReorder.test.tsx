@@ -156,12 +156,6 @@ describe('Sidebar reorder mode', () => {
     expect(page('settings').hasAttribute('data-reorder-item')).toBe(false)
     expect(page('settings').querySelector('[data-reorder-grip]')).toBeNull()
     expect(screen.getByText(t('reorder.sidebarHint'))).toBeTruthy()
-    expect(screen.getByRole('button', { name: t('reorder.reset') }).className).toContain(
-      'canvas-control'
-    )
-    expect(screen.getByRole('button', { name: t('reorder.done') }).className).toContain(
-      'canvas-control'
-    )
 
     fireEvent.click(screen.getByRole('button', { name: t('reorder.done') }))
     expect(useUiStore.getState().reorderMode).toBe(false)

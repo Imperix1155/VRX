@@ -48,7 +48,7 @@ export default function HotInstancesView(): React.JSX.Element {
   } = useHotGridFocus(hotInstances, fallbackFocusRef)
 
   if (isAuthStatusPending) {
-    return <p className="canvas-text text-sm text-[var(--text-dim)]">{t('dashboard.loading')}</p>
+    return <p className="text-sm text-[var(--text-dim)]">{t('dashboard.loading')}</p>
   }
   if (isNotConnected) {
     return (
@@ -61,15 +61,15 @@ export default function HotInstancesView(): React.JSX.Element {
   // Same gate as the Dashboard: a sign-in's empty placeholder is not a roster.
   if (!hasData) {
     if (isLoading) {
-      return <p className="canvas-text text-sm text-[var(--text-dim)]">{t('dashboard.loading')}</p>
+      return <p className="text-sm text-[var(--text-dim)]">{t('dashboard.loading')}</p>
     }
     return (
       <div className="flex items-center gap-[var(--space-3)]">
-        <p className="canvas-text text-sm text-[var(--error)]">{t('dashboard.error')}</p>
+        <p className="text-sm text-[var(--error)]">{t('dashboard.error')}</p>
         <button
           type="button"
           onClick={retry}
-          className="canvas-control rounded-control bg-[var(--control-fill)] px-[var(--space-2)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] motion-safe:transition-colors"
+          className="rounded-control px-[var(--space-2)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--surface-hover)] motion-safe:transition-colors"
         >
           {t('dashboard.retry')}
         </button>

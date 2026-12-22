@@ -39,8 +39,8 @@ export const CSS_SAMPLES = [
   { selector: "[data-glow='vivid']", note: 'A glow level only changes variables.' },
   { selector: '.app-backdrop::after', note: 'The fade over a background picture.' },
   {
-    selector: '[data-app-background] .canvas-text:not(:empty)',
-    note: 'Words on a picture get a crisp backing in both themes, never a glow.'
+    selector: '.canvas-text:not(:empty)',
+    note: 'Words on the canvas sit on a Layer 3 frosted pane, never a solid backing.'
   },
   { selector: '.picture-grid', note: 'Picture cards: two across from 440 px.' },
   { selector: 'body:lang(ja)', note: 'Japanese wraps at phrase boundaries.' },
