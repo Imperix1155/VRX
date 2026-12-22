@@ -71,28 +71,23 @@ export default function ExploreFavorites(): React.JSX.Element {
 
   return (
     <section aria-label={t('explore.lists.favorites')}>
-      <p className="canvas-text mb-[var(--space-3)] text-sm text-[var(--text-dim)]">
+      <p className="mb-[var(--space-3)] text-sm text-[var(--text-dim)]">
         {t('explore.lists.favoritesHint')}
       </p>
       {/* Red: main keeps favorites that loaded, so a failure means none did
           (DESIGN.md Locked rule 5). The list isn't known to be empty then. */}
       {starsFailed.map((platform) => (
-        <p
-          key={`stars-${platform}`}
-          className="canvas-text mb-[var(--space-2)] text-sm text-[var(--error)]"
-        >
+        <p key={`stars-${platform}`} className="mb-[var(--space-2)] text-sm text-[var(--error)]">
           {t('explore.lists.favoritesStarsFailed', { platform: t(PLATFORM_LABEL[platform]) })}
         </p>
       ))}
       {failed.map((platform) => (
-        <p key={platform} className="canvas-text mb-[var(--space-2)] text-sm text-[var(--error)]">
+        <p key={platform} className="mb-[var(--space-2)] text-sm text-[var(--error)]">
           {t('favorites.menu.loadFailed', { platform: t(GAME_FAVORITES_HEADING[platform]) })}
         </p>
       ))}
       {!loading && worlds.length === 0 && failed.length === 0 && starsFailed.length === 0 ? (
-        <p className="canvas-text text-sm text-[var(--text-dim)]">
-          {t('explore.lists.favoritesEmpty')}
-        </p>
+        <p className="text-sm text-[var(--text-dim)]">{t('explore.lists.favoritesEmpty')}</p>
       ) : null}
       {worlds.length > 0 ? <WorldResults worlds={worlds} recover={recover} /> : null}
     </section>

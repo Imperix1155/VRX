@@ -257,7 +257,7 @@ describe('SearchView', () => {
     expect(box.className).toContain('glass-layer')
     expect(box.className).not.toContain('bg-transparent')
     expect(submit.className).toContain('glass-layer')
-    expect(screen.getByText(msg('search.hint')).className).toContain('canvas-text')
+    expect(screen.getByText(msg('search.hint')).className).not.toContain('canvas-text')
   })
 
   it('searches only on Enter, then lists both platforms side by side', async () => {

@@ -239,7 +239,7 @@ export default function ExploreRoute(): React.JSX.Element {
             // aria-disabled, not disabled: a pressed Refresh that turned itself
             // off would drop keyboard focus to the page.
             aria-disabled={refreshing || undefined}
-            className="canvas-control shrink-0 rounded-control px-[var(--space-3)] py-[var(--space-2)] text-sm text-[var(--text)] bg-[var(--control-fill)] hover:bg-[var(--control-fill-hover)] disabled:cursor-default disabled:opacity-60 aria-disabled:cursor-default aria-disabled:opacity-60 motion-safe:transition-colors"
+            className="shrink-0 rounded-control px-[var(--space-3)] py-[var(--space-2)] text-sm text-[var(--text)] bg-[var(--control-fill)] hover:bg-[var(--control-fill-hover)] disabled:cursor-default disabled:opacity-60 aria-disabled:cursor-default aria-disabled:opacity-60 motion-safe:transition-colors"
           >
             {refreshing ? t('explore.refreshing') : t('explore.refresh')}
           </button>

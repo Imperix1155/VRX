@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Dashboard, Hot Instances, Explore, Search, Groups, Avatars, Inbox and
+  Activity now sit on the same padded back panel as Friends. The Dashboard
+  panel hugs its cards, section titles stay plain text, and quiet buttons
+  use the same frost as Friends Refresh.
+
 ## [1.6.0-dev.14] - 2026-12-21
 
 ### Fixed

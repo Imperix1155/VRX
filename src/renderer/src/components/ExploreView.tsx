@@ -84,13 +84,9 @@ export default function ExploreView({
     <section aria-label={t('explore.heading')}>
       <div className="flex flex-wrap items-center justify-between gap-[var(--space-4)]">
         {/* Each Explore list says what it holds, Popular now included. */}
-        <p className="canvas-text text-sm text-[var(--text-dim)]">
-          {t('explore.lists.popularHint')}
-        </p>
+        <p className="text-sm text-[var(--text-dim)]">{t('explore.lists.popularHint')}</p>
         <div className="ml-auto flex items-center gap-[var(--space-2)]">
-          <span className="canvas-text text-sm text-[var(--text-dim)]">
-            {t('explore.worldsShown')}
-          </span>
+          <span className="text-sm text-[var(--text-dim)]">{t('explore.worldsShown')}</span>
           <NumberStepper
             value={total}
             min={2}
@@ -106,7 +102,7 @@ export default function ExploreView({
       {worlds.length === 0 &&
       !shownSources.some((source) => source.status === 'loading') &&
       !terminalFailure ? (
-        <p className="canvas-text mt-[var(--space-4)] text-sm text-[var(--text-dim)]">
+        <p className="mt-[var(--space-4)] text-sm text-[var(--text-dim)]">
           {t(nothingLoaded ? 'explore.notLoaded' : 'explore.empty')}
         </p>
       ) : null}

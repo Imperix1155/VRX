@@ -53,16 +53,14 @@ export default function ExploreListPanel({ list }: { list: WorldList }): React.J
 
   return (
     <section aria-label={t(list === 'new' ? 'explore.lists.new' : 'explore.lists.updated')}>
-      <p className="canvas-text mb-[var(--space-3)] text-sm text-[var(--text-dim)]">
+      <p className="mb-[var(--space-3)] text-sm text-[var(--text-dim)]">
         {t(list === 'new' ? 'explore.lists.newHint' : 'explore.lists.updatedHint')}
       </p>
       <CommunityNotices
         sources={noticed}
         onRetry={(platform) => void (platform === 'vrchat' ? vrc : cvr).refetch()}
       />
-      {empty ? (
-        <p className="canvas-text text-sm text-[var(--text-dim)]">{t('explore.lists.empty')}</p>
-      ) : null}
+      {empty ? <p className="text-sm text-[var(--text-dim)]">{t('explore.lists.empty')}</p> : null}
       {worlds.length > 0 ? <WorldResults worlds={worlds} recover={recover} /> : null}
     </section>
   )

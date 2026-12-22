@@ -29,17 +29,18 @@ export function usePictureColumns(): number {
   return columns
 }
 
-/** The content pane's width, 0 until it has been measured. */
+/** The content pane's width, 0 until it has been measured. Prefer the page
+ *  panel's inner width so Dashboard card columns match the padded frost. */
 export function useContentWidth(): number {
   const [width, setWidth] = useState(0)
   useEffect(() => {
     if (typeof document === 'undefined' || typeof ResizeObserver === 'undefined') return
-    const main = document.querySelector('main')
-    if (main === null) return
+    const pane = document.querySelector('[data-page-panel]') ?? document.querySelector('main')
+    if (pane === null) return
     const observer = new ResizeObserver((entries) => {
       setWidth(entries[entries.length - 1]?.contentRect.width ?? 0)
     })
-    observer.observe(main)
+    observer.observe(pane)
     return () => observer.disconnect()
   }, [])
   return width

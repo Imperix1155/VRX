@@ -970,10 +970,11 @@ body::before {
 [data-theme='light'] .app-backdrop img {
   filter: saturate(1.15);
 }
-/* Words and small controls that sit on the canvas take the Layer 3 frosted
-   pane (same fill, blur and lift as .glass-layer). On a back panel they
-   stack on that frost, the way a Friends section header sits on the list
-   panel. Never a solid information backing.
+/* Words and small controls that still sit on the bare canvas take the Layer 3
+   frosted pane (same fill, blur and lift as .glass-layer). Text and quiet
+   buttons already on a back panel stay plain or use --control-fill, the way
+   Friends group headings and Refresh sit on the list. Never a solid
+   information backing.
    IN @layer components so hover fills and focus rings can override the pane. */
 @layer components {
   .canvas-text:not(:empty) {
@@ -994,20 +995,6 @@ body::before {
     box-shadow: var(--glass-layer-depth);
     -webkit-backdrop-filter: var(--glass-blur);
     backdrop-filter: var(--glass-blur);
-  }
-  /* The header row is already a Layer 3 pane. Nested canvas-text panes would
-     stack the same layer twice and grow the 34 px line. */
-  .dashboard-section-header .canvas-text:not(:empty) {
-    width: auto;
-    max-width: 100%;
-    padding: 0;
-    border: none;
-    border-radius: 0;
-    background: none;
-    box-shadow: none;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    line-height: var(--dashboard-section-header);
   }
 }
 /* Settings preview of the kept picture, beside its Change and Remove buttons. */
@@ -1399,7 +1386,6 @@ body::after {
   display: grid;
   grid-template-columns: 1fr;
   gap: 14px;
-  margin-bottom: 26px;
 }
 
 @container (min-width: 620px) {
@@ -1551,11 +1537,6 @@ body::after {
   height: var(--dashboard-section-header);
   min-width: 0;
   container: dashboard-header / inline-size;
-  border-radius: var(--radius-control);
-  background-color: var(--glass-layer);
-  box-shadow: var(--glass-layer-depth);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
 }
 
 .dashboard-section > .dashboard-section-header {

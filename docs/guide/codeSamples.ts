@@ -91,7 +91,7 @@ export const JSX_SAMPLES = {
 // Busy or finished: stays focusable
 <button aria-disabled={busy || undefined} onClick={() => { if (!busy) run() }}>`,
   heading: `<h1 className="canvas-text text-[25px] font-extrabold text-[var(--text)]">Dashboard</h1>
-<h2 className="canvas-text font-[family-name:var(--font-mono)] text-[18px] font-normal tracking-[2px] uppercase text-[var(--text-dim)]">
+<h2 className="dashboard-section-heading text-[var(--text-dim)]">
   Hot Instances
 </h2>
 <div className="font-[family-name:var(--font-mono)] text-[38px] leading-none tabular-nums text-[var(--text)]">13</div>

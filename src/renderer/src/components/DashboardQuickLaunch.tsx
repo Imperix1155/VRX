@@ -190,10 +190,7 @@ export default function DashboardQuickLaunch({
           .join(' ')}
       </p>
       {failure === null ? null : (
-        <p
-          role="alert"
-          className="canvas-text mx-[2px] mt-[var(--space-2)] text-xs text-[var(--error)]"
-        >
+        <p role="alert" className="mx-[2px] mt-[var(--space-2)] text-xs text-[var(--error)]">
           {t(FAILURE_KEYS[failure.kind], { platform: t(PLATFORM_NAME_KEYS[failure.platform]) })}
         </p>
       )}

@@ -12,6 +12,7 @@
  */
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { act, render, screen, cleanup } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import i18n from '../i18n'
 import { useUiStore } from '../stores/ui'
 import { useSettingsStore } from '../stores/settings'
@@ -125,10 +126,25 @@ describe('AppShell view switching', () => {
 })
 
 describe('AppShell stacked glass pages', () => {
-  it('puts the Dashboard on a back panel so section headings stack frost on frost', () => {
+  it('puts the Dashboard on a Friends-padded back panel that hugs its content', () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <AppShell />
+      </QueryClientProvider>
+    )
+    const panel = document.querySelector('[data-page-panel]')
+    expect(panel?.className).toContain('glass-panel')
+    expect(panel?.className).toContain('p-[var(--space-4)]')
+    expect(panel?.className).not.toContain('flex-1')
+  })
+
+  it('gives Hot Instances the same padded back panel as Friends', () => {
+    useUiStore.setState({ activeTab: 'hot' })
     render(<AppShell />)
     const panel = document.querySelector('[data-page-panel]')
     expect(panel?.className).toContain('glass-panel')
+    expect(panel?.className).toContain('p-[var(--space-4)]')
   })
 
   it('leaves Friends on its own list panel', () => {

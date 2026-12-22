@@ -1814,7 +1814,9 @@ describe('Dashboard secondary controls (VRX-285)', () => {
       useUiStore.setState({ activeTab: 'dashboard', settingsCategory: 'appearance' })
       const { container } = render(<DashboardView />)
       const shortcut = screen.getByRole('button', { name: msg('settings.dashboard.shortcut') })
-      expect(container.lastElementChild?.contains(shortcut)).toBe(true)
+      const panel = container.querySelector('[data-page-panel]')
+      expect(panel?.className).toContain('p-[var(--space-4)]')
+      expect(panel?.contains(shortcut)).toBe(true)
       fireEvent.click(shortcut)
       expect(useUiStore.getState()).toMatchObject({
         activeTab: 'settings',

@@ -143,7 +143,7 @@ export default function SearchView(): React.JSX.Element {
       <p
         id="community-search-hint"
         role={tooShort ? 'alert' : undefined}
-        className="canvas-text mb-[var(--space-4)] text-xs text-[var(--text-dim)]"
+        className="mb-[var(--space-4)] text-xs text-[var(--text-dim)]"
       >
         {tooShort ? t('community.error.invalid-query') : t('search.hint')}
       </p>
@@ -221,7 +221,7 @@ function SearchResults({
         <section aria-label={t('search.people')}>
           <CommunityHeading>{t('search.people')}</CommunityHeading>
           {people.length === 0 ? (
-            <p className="canvas-text text-sm text-[var(--text-dim)]">{t('search.noPeople')}</p>
+            <p className="text-sm text-[var(--text-dim)]">{t('search.noPeople')}</p>
           ) : (
             <TileGrid min={220}>
               {people.map((item) => (
@@ -239,7 +239,7 @@ function SearchResults({
         <section aria-label={t('search.worlds')}>
           <CommunityHeading>{t('search.worlds')}</CommunityHeading>
           {worlds.length === 0 ? (
-            <p className="canvas-text text-sm text-[var(--text-dim)]">{t('search.noWorlds')}</p>
+            <p className="text-sm text-[var(--text-dim)]">{t('search.noWorlds')}</p>
           ) : (
             <WorldResults worlds={worlds} recover={recover} />
           )}

@@ -622,7 +622,7 @@ export default function Guide(): React.JSX.Element {
           <Scene
             name="dashboard"
             title="Dashboard over a background picture"
-            note="Interactive fixture with the sample picture on. Compare glow levels. The page sits on a back panel, and words and small controls on the canvas sit on Layer 3 frosted panes."
+            note="Interactive fixture with the sample picture on. Compare glow levels. The page sits on a Friends-padded back panel. Page titles on the canvas sit on Layer 3 frosted panes; section headings on the panel stay plain text."
             source="AppBackdrop.tsx · hooks/useApplyGlow.ts · assets/main.css"
             variant="ready"
             picture
