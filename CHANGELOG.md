@@ -12,7 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Search, page headings, hints and small controls stay readable over a busy
   background picture by stacking frosted glass: each page sits on a back
   panel, and fields, headings and canvas controls use the same Layer 3 pane
-  as the Friends search field and section headers.
+  as the Friends search field and section headers. Placeholders keep a
+  clearer edge on those frosted fields.
 
 ## [1.6.0-dev.13] - 2026-12-21
 

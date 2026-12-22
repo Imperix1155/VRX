@@ -657,6 +657,28 @@ describe('compiled glass material', () => {
     expect(control).not.toMatch(/--glass-information/)
   })
 
+  it('keeps canvas pane defaults inside @layer components so hover and focus utilities can win', () => {
+    const code = css.replace(/\/\*[\s\S]*?\*\//g, '')
+    const spans = componentsLayerSpans(code)
+    expect(spans.length).toBeGreaterThan(0)
+    const occurrences = [...code.matchAll(/\.canvas-(?:text|control)[^{}]*\{/g)]
+    expect(occurrences.length).toBeGreaterThan(0)
+    for (const occ of occurrences) {
+      const at = occ.index
+      expect(
+        spans.some(([start, end]) => at > start && at < end),
+        `.canvas rule at index ${at} is OUTSIDE @layer components — it would beat hover and focus utilities`
+      ).toBe(true)
+    }
+  })
+
+  it('lifts placeholder contrast so faint text stays readable on the frosted field', () => {
+    const root = themeBlock(':root')
+    const light = themeBlock("[data-theme='light']")
+    expect(root).toContain(`--text-faint: ${['rgba', '(216, 208, 242, 0.62)'].join('')};`)
+    expect(light).toContain(`--text-faint: ${['rgba', '(44, 41, 62, 0.68)'].join('')};`)
+  })
+
   it('skips the hidden backdrop blur under the opaque information backing', () => {
     const code = css.replace(/\/\*[\s\S]*?\*\//g, '')
     const rules = [...code.matchAll(/\.glass-information\s*\{[^{}]*\}/g)]

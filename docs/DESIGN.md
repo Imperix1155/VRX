@@ -270,7 +270,7 @@ and the edge-reach variables `--glass-reach`, `--glass-clip-radius`,
 | -------------- | --------------------------- | ------------------------ | ------------------------------------------------------------------- |
 | `--text`       | `#f3f1fb`                   | `#12111a`                | Names, titles, values, button words.                                |
 | `--text-dim`   | `rgba(231, 225, 250, 0.72)` | `rgba(26, 24, 38, 0.76)` | Secondary lines, labels, idle sidebar items, kickers, hints.        |
-| `--text-faint` | `rgba(216, 208, 242, 0.46)` | `rgba(44, 41, 62, 0.56)` | Placeholders, the wordmark subtitle, a stepper button at its bound. |
+| `--text-faint` | `rgba(216, 208, 242, 0.62)` | `rgba(44, 41, 62, 0.68)` | Placeholders, the wordmark subtitle, a stepper button at its bound. |
 
 `--text-faint` never carries information a person must read to use the app.
 
@@ -2273,7 +2273,7 @@ active theme.
 | `--bg-base` | `#08080b` | `#e7ecf3` |
 | `--text` | `#f3f1fb` | `#12111a` |
 | `--text-dim` | `rgba(231, 225, 250, 0.72)` | `rgba(26, 24, 38, 0.76)` |
-| `--text-faint` | `rgba(216, 208, 242, 0.46)` | `rgba(44, 41, 62, 0.56)` |
+| `--text-faint` | `rgba(216, 208, 242, 0.62)` | `rgba(44, 41, 62, 0.68)` |
 | `--border` | `rgba(255, 255, 255, 0.1)` | `rgba(36, 44, 64, 0.15)` |
 | `--surface-hover` | `rgba(255, 255, 255, 0.05)` | `rgba(20, 19, 28, 0.05)` |
 | `--control-fill` | `rgba(255, 255, 255, 0.05)` | `rgba(20, 19, 28, 0.05)` |

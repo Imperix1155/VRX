@@ -277,7 +277,8 @@
   --bg-base: #08080b;
   --text: #f3f1fb;
   --text-dim: rgba(231, 225, 250, 0.72);
-  --text-faint: rgba(216, 208, 242, 0.46);
+  /* Lifted from 0.46 (3.5:1 on --bg-base) so placeholders stay readable. */
+  --text-faint: rgba(216, 208, 242, 0.62);
   --border: rgba(255, 255, 255, 0.1);
   --surface-hover: rgba(255, 255, 255, 0.05);
   --control-fill: rgba(255, 255, 255, 0.05);
@@ -559,7 +560,8 @@
   --bg-base: #e7ecf3;
   --text: #12111a;
   --text-dim: rgba(26, 24, 38, 0.76);
-  --text-faint: rgba(44, 41, 62, 0.56);
+  /* Lifted from 0.56 (3.3:1 on --bg-base) so placeholders stay readable. */
+  --text-faint: rgba(44, 41, 62, 0.68);
   --border: rgba(36, 44, 64, 0.15);
   --surface-hover: rgba(20, 19, 28, 0.05);
   --control-fill: rgba(20, 19, 28, 0.05);
@@ -971,25 +973,42 @@ body::before {
 /* Words and small controls that sit on the canvas take the Layer 3 frosted
    pane (same fill, blur and lift as .glass-layer). On a back panel they
    stack on that frost, the way a Friends section header sits on the list
-   panel. Never a solid information backing. */
-.canvas-text:not(:empty) {
-  width: fit-content;
-  max-width: 100%;
-  padding: 2px 8px;
-  border-radius: var(--radius-control);
-  border: 1px solid var(--glass-border);
-  background-color: var(--glass-layer);
-  box-shadow: var(--glass-layer-depth);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
-}
-.canvas-control {
-  --control-fill: var(--glass-layer);
-  --control-fill-hover: color-mix(in srgb, var(--glass-layer), var(--text) 8%);
-  border: 1px solid var(--glass-border);
-  box-shadow: var(--glass-layer-depth);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
+   panel. Never a solid information backing.
+   IN @layer components so hover fills and focus rings can override the pane. */
+@layer components {
+  .canvas-text:not(:empty) {
+    width: fit-content;
+    max-width: 100%;
+    padding: 2px 8px;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--glass-border);
+    background-color: var(--glass-layer);
+    box-shadow: var(--glass-layer-depth);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+  }
+  .canvas-control {
+    --control-fill: var(--glass-layer);
+    --control-fill-hover: color-mix(in srgb, var(--glass-layer), var(--text) 8%);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-layer-depth);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+  }
+  /* The header row is already a Layer 3 pane. Nested canvas-text panes would
+     stack the same layer twice and grow the 34 px line. */
+  .dashboard-section-header .canvas-text:not(:empty) {
+    width: auto;
+    max-width: 100%;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    line-height: var(--dashboard-section-header);
+  }
 }
 /* Settings preview of the kept picture, beside its Change and Remove buttons. */
 .background-picture-thumb {
@@ -1562,21 +1581,6 @@ body::after {
 
 .dashboard-section-header > .dashboard-section-heading {
   flex: 1 1 auto;
-}
-
-/* The header row is already a Layer 3 pane. Nested canvas-text panes would
-   stack the same layer twice and grow the 34 px line. */
-.dashboard-section-header .canvas-text:not(:empty) {
-  width: auto;
-  max-width: 100%;
-  padding: 0;
-  border: none;
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  line-height: var(--dashboard-section-header);
 }
 
 .hot-header-controls {
