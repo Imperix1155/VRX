@@ -124,6 +124,21 @@ describe('AppShell view switching', () => {
   })
 })
 
+describe('AppShell stacked glass pages', () => {
+  it('puts the Dashboard on a back panel so section headings stack frost on frost', () => {
+    render(<AppShell />)
+    const panel = document.querySelector('[data-page-panel]')
+    expect(panel?.className).toContain('glass-panel')
+  })
+
+  it('leaves Friends on its own list panel', () => {
+    useUiStore.setState({ activeTab: 'friends' })
+    render(<AppShell />)
+    expect(document.querySelector('[data-page-panel]')).toBeNull()
+    expect(document.querySelector('.glass-panel')).not.toBeNull()
+  })
+})
+
 describe('AppShell glass edge reach', () => {
   // Glass blur layers reach past their cards' right and bottom edges and are
   // trimmed back by clip-path (main.css "Edge reach"). The hidden part still

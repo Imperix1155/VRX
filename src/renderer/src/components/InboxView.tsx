@@ -216,7 +216,7 @@ export default function InboxView(): React.JSX.Element {
   }
 
   if (isAuthStatusPending) {
-    return <p className="canvas-text text-sm text-[var(--text-dim)]">{t('dashboard.loading')}</p>
+    return <p className="text-sm text-[var(--text-dim)]">{t('dashboard.loading')}</p>
   }
   if (isNotConnected) {
     return (
@@ -229,11 +229,11 @@ export default function InboxView(): React.JSX.Element {
   if (inbox.isError && inbox.data === undefined) {
     return (
       <div className="flex items-center gap-[var(--space-3)]">
-        <p className="canvas-text text-sm text-[var(--error)]">{t('inbox.loadError')}</p>
+        <p className="text-sm text-[var(--error)]">{t('inbox.loadError')}</p>
         <button
           type="button"
           onClick={() => void inbox.refetch()}
-          className="canvas-control rounded-control bg-[var(--control-fill)] px-[var(--space-2)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] motion-safe:transition-colors"
+          className="rounded-control px-[var(--space-2)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--surface-hover)] motion-safe:transition-colors"
         >
           {t('dashboard.retry')}
         </button>
@@ -368,7 +368,7 @@ export default function InboxView(): React.JSX.Element {
             <button
               type="button"
               onClick={() => void hideAll()}
-              className="canvas-control shrink-0 cursor-pointer rounded-control bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-1)] text-xs font-medium text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)] motion-safe:transition-colors"
+              className={`canvas-text ${QUIET_BUTTON}`}
             >
               {t('inbox.hideAll')}
             </button>
@@ -396,7 +396,7 @@ export default function InboxView(): React.JSX.Element {
         <p className="mt-[var(--space-2)]">{t('inbox.help.live')}</p>
       </div>
       {hideFailed ? (
-        <p role="alert" className="canvas-text text-sm text-[var(--error)]">
+        <p role="alert" className="text-sm text-[var(--error)]">
           {t('inbox.hideFailed')}
         </p>
       ) : null}
