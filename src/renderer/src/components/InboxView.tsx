@@ -245,7 +245,7 @@ export default function InboxView(): React.JSX.Element {
     if (rows.length === 0) return null
     return (
       <section aria-label={t(headingKey)} className="flex flex-col gap-[var(--space-2)]">
-        <h2 className="canvas-text px-[var(--space-1)] text-xs font-semibold uppercase tracking-[0.08em] text-[var(--text-dim)]">
+        <h2 className="px-[var(--space-1)] text-xs font-semibold uppercase tracking-[0.08em] text-[var(--text-dim)]">
           {t(headingKey)}
         </h2>
         <ul className="flex flex-col gap-[6px]">
@@ -360,7 +360,7 @@ export default function InboxView(): React.JSX.Element {
   return (
     <div ref={listRef} className="flex flex-col gap-[var(--space-4)]">
       <div className="flex items-center justify-between gap-[var(--space-4)]">
-        <p className="canvas-text text-sm text-[var(--text-dim)]" aria-live="polite">
+        <p className="text-sm text-[var(--text-dim)]" aria-live="polite">
           {items.length > 0 ? t('inbox.count', { count: items.length }) : null}
         </p>
         <div className="flex shrink-0 items-center gap-[var(--space-2)]">
@@ -368,7 +368,7 @@ export default function InboxView(): React.JSX.Element {
             <button
               type="button"
               onClick={() => void hideAll()}
-              className={`canvas-text ${QUIET_BUTTON}`}
+              className="shrink-0 rounded-control bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-1)] text-xs font-medium text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)] motion-safe:transition-colors cursor-pointer"
             >
               {t('inbox.hideAll')}
             </button>
@@ -402,7 +402,7 @@ export default function InboxView(): React.JSX.Element {
       ) : null}
       <p
         role="status"
-        className={`canvas-text text-sm empty:hidden ${
+        className={`text-sm empty:hidden ${
           notice?.tone === 'error' ? 'text-[var(--error)]' : 'text-[var(--text-dim)]'
         }`}
       >

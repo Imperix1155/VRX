@@ -94,7 +94,7 @@ function SectionHeading({ labelKey, id }: { labelKey: string; id: string }): Rea
     // A real heading so the section landmark can be labelled by it and
     // screen readers get a navigable outline (audit W5). The shared header
     // row owns the height and the gap under it.
-    <h2 id={id} className="dashboard-section-heading canvas-text text-[var(--text-dim)]">
+    <h2 id={id} className="dashboard-section-heading text-[var(--text-dim)]">
       {t(labelKey)}
     </h2>
   )
@@ -487,7 +487,7 @@ export default function DashboardView(): React.JSX.Element {
   return (
     <div
       ref={pageRef}
-      className="relative min-h-full flex-1"
+      className="relative flex min-h-full flex-1 flex-col"
       data-dashboard-page=""
       onContextMenu={
         quickReorder
@@ -513,19 +513,27 @@ export default function DashboardView(): React.JSX.Element {
           : undefined
       }
     >
-      <DashboardContent />
-      <div className="mt-[var(--space-4)] flex justify-end">
-        <button
-          type="button"
-          className="rounded-control bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-2)] text-xs text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)]"
-          onClick={() => {
-            const { setSettingsCategory, setActiveTab } = useUiStore.getState()
-            setSettingsCategory('dashboard')
-            setActiveTab('settings')
-          }}
-        >
-          {t('settings.dashboard.shortcut')}
-        </button>
+      {/* Same outer panel as Friends: 16 px padding on every side, hugging
+          the cards. Empty space below stays on this page so a right-click
+          still offers Reorder, without stretching the frost into a tail. */}
+      <div
+        data-page-panel=""
+        className="glass-panel rounded-panel border border-[var(--glass-border)] p-[var(--space-4)]"
+      >
+        <DashboardContent />
+        <div className="mt-[var(--space-4)] flex justify-end">
+          <button
+            type="button"
+            className="rounded-control bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-2)] text-xs text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)]"
+            onClick={() => {
+              const { setSettingsCategory, setActiveTab } = useUiStore.getState()
+              setSettingsCategory('dashboard')
+              setActiveTab('settings')
+            }}
+          >
+            {t('settings.dashboard.shortcut')}
+          </button>
+        </div>
       </div>
       {menu?.section != null ? (
         <DashboardSectionMenu section={menu.section} point={menu.point} onClose={close} />

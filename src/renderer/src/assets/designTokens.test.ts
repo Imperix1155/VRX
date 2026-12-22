@@ -641,6 +641,14 @@ describe('compiled glass material', () => {
     expect(offenders).toEqual([])
   })
 
+  it('keeps dashboard section headers as layout rows, not their own glass panes', () => {
+    const code = css.replace(/\/\*[\s\S]*?\*\//g, '')
+    const header = /\.dashboard-section-header\s*\{([^{}]*)\}/.exec(code)?.[1]
+    expect(header).toBeDefined()
+    expect(header).not.toMatch(/background-color:\s*var\(--glass-layer\)/)
+    expect(header).not.toMatch(/backdrop-filter:\s*var\(--glass-blur\)/)
+  })
+
   it('puts canvas text and controls on a glass-layer pane, never a solid information backing', () => {
     const code = css.replace(/\/\*[\s\S]*?\*\//g, '')
     expect(code).toContain('.canvas-text:not(:empty)')

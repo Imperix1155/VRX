@@ -131,6 +131,7 @@ describe('DashboardGlance: Wearing now', () => {
     renderGlance()
     const heading = await screen.findByRole('heading', { name: msg('avatars.wearingNow') })
     expect(heading.classList.contains('dashboard-section-heading')).toBe(true)
+    expect(heading.classList.contains('canvas-text')).toBe(false)
     expect(heading.parentElement?.classList.contains('dashboard-section-header')).toBe(true)
   })
 

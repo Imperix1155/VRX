@@ -96,7 +96,7 @@ export default function GroupsView(): React.JSX.Element {
         tabIndex={-1}
         className="mb-[var(--space-4)] flex items-center justify-between gap-[var(--space-3)] focus:outline-none"
       >
-        <p className="canvas-text text-sm text-[var(--text-dim)]">{t('groups.hint')}</p>
+        <p className="text-sm text-[var(--text-dim)]">{t('groups.hint')}</p>
         <button
           type="button"
           onClick={() => {
@@ -106,7 +106,7 @@ export default function GroupsView(): React.JSX.Element {
           // keyboard focus stays on it; with nothing to refresh it is off.
           aria-disabled={busy || undefined}
           disabled={refreshable.length === 0}
-          className="canvas-control shrink-0 rounded-control px-[var(--space-3)] py-[var(--space-2)] text-sm text-[var(--text)] bg-[var(--control-fill)] hover:bg-[var(--control-fill-hover)] disabled:cursor-default disabled:opacity-60 aria-disabled:cursor-default aria-disabled:opacity-60 motion-safe:transition-colors"
+          className="shrink-0 rounded-control px-[var(--space-3)] py-[var(--space-2)] text-sm text-[var(--text)] bg-[var(--control-fill)] hover:bg-[var(--control-fill-hover)] disabled:cursor-default disabled:opacity-60 aria-disabled:cursor-default aria-disabled:opacity-60 motion-safe:transition-colors"
         >
           {busy ? t('groups.refreshing') : t('groups.refresh')}
         </button>
@@ -126,7 +126,7 @@ export default function GroupsView(): React.JSX.Element {
             </span>
           </CommunityHeading>
           {groups.length === 0 ? (
-            <p className="canvas-text text-sm text-[var(--text-dim)]">{t('groups.empty')}</p>
+            <p className="text-sm text-[var(--text-dim)]">{t('groups.empty')}</p>
           ) : (
             <TileGrid min={220}>
               {groups.map((group) => (

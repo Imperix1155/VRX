@@ -42,7 +42,8 @@ To build a screen that belongs in VRX:
 
 1. **Pick the layer.** Friends and Settings sit on a back panel
    (`.glass-panel`). Every other page sits on that same panel so its fields,
-   rows and headings stack frost on frost. Cards are `.glass .glass-layer`;
+   rows and headings stack frost on frost, with the same 16 px padding as
+   Friends. Cards are `.glass .glass-layer`;
    rows that belong to one platform are `.platform-row`; Settings rows are
    `.setting-card`. Pills, badges and small counts are `.glass-chip`. Menus
    and dialogs are opaque (`.glass .glass-information`, plus
@@ -318,7 +319,7 @@ order, and each layer has one class.
 | 0     | The canvas: aurora or the user's own picture | (`body`, §4)                                                         | `--bg-base`                                  | none                           |
 | 1     | Shell and control glass                      | `.glass`                                                             | `--glass-bg` gradient                        | `--glass-blur` (26 px, 165%)   |
 | 2     | Back panels, drawers and bottom sheets       | `.glass-panel`, `.glass-sheet`                                       | `--glass-panel` (50%), `--glass-sheet` (66%) | `--glass-blur-frosted` (34 px) |
-| 3     | Cards, rows, section headers, fields         | `.glass-layer`, `.platform-row`, `.setting-card`                     | `--glass-layer` (44%)                        | `--glass-blur`                 |
+| 3     | Cards, rows, Friends section headers, fields | `.glass-layer`, `.platform-row`, `.setting-card`                     | `--glass-layer` (44%)                        | `--glass-blur`                 |
 | 4     | Chips: pills, badges, rails, small counts    | `.glass-chip`                                                        | the chip's own tint                          | `--glass-blur`                 |
 | —     | Menus, dialogs, loading and error screens    | `.glass-information` (with `.glass-frosted`, `.glass-frosted-heavy`) | `--glass-information`, opaque                | none                           |
 
@@ -496,16 +497,18 @@ opens a second row, Picture fade: Low, Medium (default) or High.
 - Words and small controls that still sit on the canvas (`.canvas-text`,
   `.canvas-control`) take the Layer 3 frosted pane: `--glass-layer` fill,
   `--glass-blur`, `--glass-border` and `--glass-layer-depth`. On a back
-  panel that pane stacks on the panel frost, the way a Friends section
-  header sits on the list. The pane is never a solid `--glass-information`
-  backing.
+  panel, non-interactive headings and hints stay plain text, the way Friends
+  favorite-group sub-headings sit on the list. Interactive fields, rows and
+  quiet buttons stack frost the way Friends search, Friends section headers
+  and Refresh do. The pane is never a solid `--glass-information` backing.
 - A picture the app cannot decode falls back to the normal canvas. The picker
   refuses pictures it cannot use and warns about ones that will crop badly,
   in a line under the row.
 
 Mark any text placed directly on the canvas with `.canvas-text` and any small
-button there with `.canvas-control`, so it keeps a frosted pane. Page titles,
-section headings, the top-bar counts, and page hints do this.
+button there with `.canvas-control`, so it keeps a frosted pane. Page titles
+and the top-bar counts do this. Headings and hints already on a back panel
+stay plain text.
 
 Sources: [`main.css`](../src/renderer/src/assets/main.css),
 [`useApplyGlow.ts`](../src/renderer/src/hooks/useApplyGlow.ts),
@@ -709,8 +712,9 @@ Rules:
   them. Japanese labels are often longer than the English ones ("ホットインスタンス" for
   "Hot Instances"). Every page was checked in Japanese at 900 x 670; nothing
   overflows sideways.
-- Text on the bare canvas (page title, section headings, counts, hints) takes
-  `.canvas-text` so it sits on a Layer 3 frosted pane (§4).
+- Text on the bare canvas (page title, top-bar counts) takes `.canvas-text`
+  so it sits on a Layer 3 frosted pane (§4). Dashboard section headings sit
+  on the back panel as plain text.
 
 Source: [`main.css`](../src/renderer/src/assets/main.css) (font faces and the
 `@theme` block), [`i18n/index.ts`](../src/renderer/src/i18n/index.ts).
@@ -758,9 +762,11 @@ At 1280 x 800 the main region is 984 px wide.
   all round. Its accessible name is the current page name.
 - Changing page resets the scroll position to the top.
 - Inside `<main>`, in order: the top bar, recovery notices, then the page.
-  Friends and Settings bring their own back panel. Every other page sits in
-  a `.glass-panel` so its fields, rows and headings stack frost on frost.
-  The Dashboard panel keeps the grid's full width, with no extra padding.
+  Friends, Settings and the Dashboard bring their own back panel. Every other
+  page sits in a `.glass-panel` with the Friends 16 px padding so its fields,
+  rows and headings stack frost on frost. Each panel hugs its content. Empty
+  space under a short Dashboard stays outside the panel, so a right-click
+  there can still offer Reorder.
   Each page sits in an error boundary, so one broken page shows "Something
   went wrong" with "Reload" and "Copy diagnostics" while the sidebar keeps
   working.
@@ -1117,6 +1123,10 @@ Source: [`FriendsList.tsx`](../src/renderer/src/components/FriendsList.tsx),
 
 #### Dashboard
 
+The page sits on its own back panel, the same 16 px padding and 20 px radius
+as Friends. The panel hugs the cards. Empty space under a short Dashboard
+stays outside the panel so a right-click there can still offer Reorder.
+
 Top to bottom:
 
 1. **Numbers.** A row of equal `.glass.glass-layer` cards, 14 px apart,
@@ -1177,8 +1187,11 @@ mode loads nothing again; an open sheet closes when the mode starts.
 
 Every section header is one line, 34 px tall, with 12 px below it before
 the section's rows or cards (`.dashboard-section-header`). The heading is
-VT323 18 px, uppercase, 2 px letter spacing, `--text-dim`. Any button for
-the section sits on that same line. The grid's row gap is the space between
+plain VT323 18 px, uppercase, 2 px letter spacing, `--text-dim`, sitting
+directly on the panel. It is not a glass pill: Wearing now, Hot Instances
+and Popular now cannot collapse, unlike Friends section headers. Any button
+for the section sits on that same line as a quiet `--control-fill` control,
+matching Friends Refresh. The grid's row gap is the space between
 sections. A heading that does not fit truncates. On a narrow Hot Instances
 header the words "Min. friends" hide, and the gaps tighten. In a
 one-third section the visible "See all" words shorten to "All N"
@@ -1794,7 +1807,7 @@ is forgotten when VRX closes.
   answers a friend request on its platform. Join on an invite opens the game
   in that instance, and tells the sender nothing…"
 - **Sections.** "INVITES" and "FRIEND REQUESTS", each a 12 px / 600
-  uppercase heading on the canvas.
+  uppercase heading as plain text on the back panel.
 - **Row.** A `.platform-row` for its platform, 16 px by 12 px padding, 6 px
   between rows: a 36 px avatar; the name (14 px / 600) with the platform
   pill; under it the action and age in 12 px `--text-dim` ("Invited you to
@@ -2811,7 +2824,7 @@ platform words (the sign-in tabs). Never draw a second kind of switch.
 ```tsx
 // Dashboard section heading (SectionHeading in DashboardView.tsx)
 <div className="flex items-baseline gap-[10px] mx-[2px] mb-[12px] mt-[var(--space-6)]">
-  <h2 className="canvas-text font-[family-name:var(--font-mono)] text-[18px] font-normal tracking-[2px] uppercase text-[var(--text-dim)]">
+  <h2 className="dashboard-section-heading text-[var(--text-dim)]">
     {t('dashboard.sectionHotInstances')}
   </h2>
 </div>

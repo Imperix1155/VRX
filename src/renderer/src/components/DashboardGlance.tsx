@@ -53,7 +53,7 @@ const ROW =
   'flex min-h-[76px] w-full min-w-0 items-center gap-[var(--space-3)] px-[var(--space-4)] py-[var(--space-3)]'
 const ROW_BUTTON = `${ROW} text-left hover:bg-[var(--surface-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--text-dim)] motion-safe:transition-colors`
 const HEADER_BUTTON =
-  'canvas-control shrink-0 whitespace-nowrap rounded-control bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)]'
+  'shrink-0 whitespace-nowrap rounded-control bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)]'
 
 function platformName(platform: Platform, t: (key: string) => string): string {
   return t(platform === 'vrchat' ? 'dashboard.platformVrc' : 'dashboard.platformCvr')
@@ -141,7 +141,7 @@ function GlanceHeading({
 }): React.JSX.Element {
   return (
     <div className="dashboard-section-header">
-      <h2 id={id} className="dashboard-section-heading canvas-text text-[var(--text-dim)]">
+      <h2 id={id} className="dashboard-section-heading text-[var(--text-dim)]">
         {label}
       </h2>
       {action}

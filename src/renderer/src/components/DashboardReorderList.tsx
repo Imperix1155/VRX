@@ -452,11 +452,11 @@ export default function DashboardReorderList(): React.JSX.Element {
         <div className="min-w-0">
           <h2
             id={headingId}
-            className="canvas-text font-[family-name:var(--font-mono)] text-[18px] font-normal tracking-[2px] uppercase text-[var(--text-dim)]"
+            className="font-[family-name:var(--font-mono)] text-[18px] font-normal tracking-[2px] uppercase text-[var(--text-dim)]"
           >
             {t('reorder.dashboardHeading')}
           </h2>
-          <p id={hintId} className="canvas-text text-xs text-[var(--text-dim)]">
+          <p id={hintId} className="text-xs text-[var(--text-dim)]">
             {t('reorder.dashboardHint')}
           </p>
         </div>

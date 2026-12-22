@@ -95,7 +95,7 @@ export default function HotInstancesView(): React.JSX.Element {
           <div className="hotwrap">
             <div
               ref={attachHotGrid}
-              className="hot-grid hot-grid--picture"
+              className="hot-grid hot-grid--picture hot-grid--flush"
               onFocus={onHotGridFocus}
               onBlur={onHotGridBlur}
             >

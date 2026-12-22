@@ -37,10 +37,7 @@ const HotInstancesHeader = forwardRef<HTMLElement, HotInstancesHeaderProps>(
             {/* Named like Explore's "Worlds shown" stepper, so the number is
                 not a bare digit. Hidden when the row is too narrow to keep
                 the controls on this line. */}
-            <span
-              className="hot-header-label canvas-text text-sm text-[var(--text-dim)]"
-              aria-hidden="true"
-            >
+            <span className="hot-header-label text-sm text-[var(--text-dim)]" aria-hidden="true">
               {t('dashboard.hotThresholdLabel')}
             </span>
             <NumberStepper

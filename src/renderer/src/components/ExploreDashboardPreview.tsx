@@ -40,7 +40,7 @@ export function PopularNowSection({
     <div className="dashboard-section-header">
       <h2
         id="dashboard-popular-heading"
-        className="dashboard-section-heading canvas-text text-[var(--text-dim)]"
+        className="dashboard-section-heading text-[var(--text-dim)]"
       >
         {t('explore.popularNow')}
       </h2>
