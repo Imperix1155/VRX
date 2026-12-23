@@ -8,26 +8,76 @@ const UNKNOWN_RESTRICTED = {
   opennessUnknown: true
 }
 
+/**
+ * ChilloutVR InstancePrivacy from CVRX `PrivacyLevel` in `client/frontend.js`
+ * (0 Public through 7 GroupPublic). `server/api_cvr_http.js` lists 0 through 6.
+ * Number and string forms of the same value must agree.
+ */
+const CVR_PRIVACY_CASES = [
+  { number: 0, strings: ['Public'], type: 'public', openness: 'public', isGroup: false },
+  {
+    number: 1,
+    strings: ['FriendsOfFriends'],
+    type: 'friends-of-friends',
+    openness: 'friends-plus',
+    isGroup: false
+  },
+  { number: 2, strings: ['Friends'], type: 'friends', openness: 'friends', isGroup: false },
+  {
+    number: 3,
+    strings: ['Group', 'GroupsOnly'],
+    type: 'members-only',
+    openness: 'invite',
+    isGroup: true
+  },
+  {
+    number: 4,
+    strings: ['EveryoneCanInvite'],
+    type: 'everyone-can-invite',
+    openness: 'invite-plus',
+    isGroup: false
+  },
+  {
+    number: 5,
+    strings: ['OwnerMustInvite'],
+    type: 'owner-must-invite',
+    openness: 'invite',
+    isGroup: false
+  },
+  {
+    number: 6,
+    strings: ['GroupPlus', 'GroupsPlus'],
+    type: 'friends-of-members',
+    openness: 'friends-plus',
+    isGroup: true
+  },
+  {
+    number: 7,
+    strings: ['GroupPublic', 'GroupsPublic'],
+    type: 'group-public',
+    openness: 'public',
+    isGroup: true
+  }
+] as const
+
 describe('parseCvrPrivacy (VRX-147)', () => {
-  it.each([
-    ['Public', 'public', 'public', false],
-    ['FriendsOfFriends', 'friends-of-friends', 'friends-plus', false],
-    ['Friends', 'friends', 'friends', false],
-    ['EveryoneCanInvite', 'everyone-can-invite', 'invite-plus', false],
-    ['OwnerMustInvite', 'owner-must-invite', 'invite', false],
-    // Group-family: openness normalizes into the friend ladder (like VRChat's
-    // opennessFor: group → invite); isGroup carries the §6 chip modifier.
-    ['GroupsOnly', 'members-only', 'invite', true],
-    // Observed live 2026-08-12 on `GET /instances/{id}` as a PascalCase string.
-    ['GroupPlus', 'friends-of-members', 'friends-plus', true]
-  ])('maps the verified wire value %s', (wire, type, openness, isGroup) => {
-    expect(parseCvrPrivacy(wire)).toEqual({ type, openness, isGroup })
-    expect(parseCvrPrivacy(wire)).not.toHaveProperty('opennessUnknown')
-  })
+  it.each(CVR_PRIVACY_CASES)(
+    'maps ChilloutVR privacy $number and its wire strings to $type',
+    ({ number, strings, type, openness, isGroup }) => {
+      const expected = { type, openness, isGroup }
+      expect(parseCvrPrivacy(number)).toEqual(expected)
+      expect(parseCvrPrivacy(number)).not.toHaveProperty('opennessUnknown')
+      for (const wire of strings) {
+        expect(parseCvrPrivacy(wire)).toEqual(expected)
+        expect(parseCvrPrivacy(wire)).not.toHaveProperty('opennessUnknown')
+      }
+    }
+  )
 
   it('is case- and punctuation-insensitive (wire casing drift)', () => {
     expect(parseCvrPrivacy('friends_of_friends').type).toBe('friends-of-friends')
     expect(parseCvrPrivacy('PUBLIC').type).toBe('public')
+    expect(parseCvrPrivacy('group-public').type).toBe('group-public')
   })
 
   it('keeps digits significant — "Friends2" must NOT alias to friends (no access overstatement)', () => {
@@ -41,33 +91,12 @@ describe('parseCvrPrivacy (VRX-147)', () => {
   })
 
   it('"constructor" survives normalization but is a PROTOTYPE key, not a wire value — degrade + flag', () => {
-    // The one Object.prototype key the /[^a-z0-9]/ filter passes through;
-    // must never leak Function Object as a "recognized" access result.
     expect(parseCvrPrivacy('constructor')).toEqual(UNKNOWN_RESTRICTED)
   })
 
-  // The WS ONLINE_FRIENDS wire sends privacy as an INTEGER enum; GET
-  // /instances/{id} sends a PascalCase STRING (observed live 2026-08-12).
-  // Values 0–6 from the owner's prior app; 7 captured live 2026-07-08 on a
-  // KNOWN group instance (owner ground truth).
-  describe('numeric enum (live wire)', () => {
-    it.each([
-      [0, 'public', 'public', false], // live-confirmed
-      [1, 'friends', 'friends', false], // reference (1|2=friends)
-      [2, 'friends', 'friends', false], // live-confirmed
-      [3, 'members-only', 'invite', true], // reference (3|6=group)
-      [4, 'owner-must-invite', 'invite', false], // reference (4|5=private)
-      [5, 'owner-must-invite', 'invite', false], // reference
-      [6, 'members-only', 'invite', true], // reference
-      [7, 'members-only', 'invite', true] // live-confirmed (newer than prior app)
-    ])('maps privacy integer %i', (wire, type, openness, isGroup) => {
-      expect(parseCvrPrivacy(wire)).toEqual({ type, openness, isGroup })
-      expect(parseCvrPrivacy(wire)).not.toHaveProperty('opennessUnknown')
-    })
-
-    it('degrades an unknown integer to the MOST RESTRICTIVE access and tags it unknown', () => {
-      expect(parseCvrPrivacy(99)).toEqual(UNKNOWN_RESTRICTED)
-      expect(parseCvrPrivacy(-1)).toEqual(UNKNOWN_RESTRICTED)
-    })
+  it('degrades an unknown integer to the MOST RESTRICTIVE access and tags it unknown', () => {
+    expect(parseCvrPrivacy(99)).toEqual(UNKNOWN_RESTRICTED)
+    expect(parseCvrPrivacy(-1)).toEqual(UNKNOWN_RESTRICTED)
+    expect(parseCvrPrivacy(8)).toEqual(UNKNOWN_RESTRICTED)
   })
 })

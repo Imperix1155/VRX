@@ -817,21 +817,21 @@ REST base `https://api.abinteractive.net/1` (`CVR_API_BASE`). Explore uses the
 main-only base `https://api.chilloutvr.net`. The WebSocket is
 `wss://api.chilloutvr.net/1/users/ws` (`CVR_WS_URL`).
 
-| Surface                           | Used for                                 | Evidence                              | When it breaks                |
-| --------------------------------- | ---------------------------------------- | ------------------------------------- | ----------------------------- |
-| Session values and headers        | Every authenticated call                 | Source-derived                        | Sign-in fails closed          |
-| `{ message, data }` envelope      | Every REST reply                         | Live 2026-07-08                       | Request fails                 |
-| `POST /users/auth`                | Sign-in, restore check, 403 confirmation | Live                                  | Error result or `error` state |
-| `GET /friends`                    | Friend roster                            | Live                                  | Partial roster                |
-| `POST /users/self`                | Own profile editor (bio, pronouns)       | Source-derived                        | Editor keeps the text         |
-| `GET /instances/{id}`             | World, group and player count            | Live 2026-08-12                       | Socket values kept            |
-| Privacy values                    | Access labels                            | Partly Live 2026-07-08 and 2026-08-12 | Unknown access, restrictive   |
-| Explore routes                    | Public-world discovery                   | Synthetic                             | Explore problem state         |
-| `/users/ws` WebSocket             | Live presence                            | Live 2026-07-07                       | Friends stay offline          |
-| Image hosts                       | Pictures                                 | Live 2026-07-16                       | Placeholder                   |
-| `chilloutvr://instance/join` link | Join                                     | Documented                            | Join denied before launch     |
-| `chilloutvr://details/…` links    | Copy link (clipboard only)               | Source-derived                        | The pasted link does nothing  |
-| Local session files               | Sign-in from this PC (button)            | Source-derived, checked 2026-08-24    | No import, direct sign-in     |
+| Surface                           | Used for                                 | Evidence                                                    | When it breaks                |
+| --------------------------------- | ---------------------------------------- | ----------------------------------------------------------- | ----------------------------- |
+| Session values and headers        | Every authenticated call                 | Source-derived                                              | Sign-in fails closed          |
+| `{ message, data }` envelope      | Every REST reply                         | Live 2026-07-08                                             | Request fails                 |
+| `POST /users/auth`                | Sign-in, restore check, 403 confirmation | Live                                                        | Error result or `error` state |
+| `GET /friends`                    | Friend roster                            | Live                                                        | Partial roster                |
+| `POST /users/self`                | Own profile editor (bio, pronouns)       | Source-derived                                              | Editor keeps the text         |
+| `GET /instances/{id}`             | World, group and player count            | Live 2026-08-12                                             | Socket values kept            |
+| Privacy values                    | Access labels                            | Source-derived (CVRX enum) and Live 2026-07-08 / 2026-08-12 | Unknown access, restrictive   |
+| Explore routes                    | Public-world discovery                   | Synthetic                                                   | Explore problem state         |
+| `/users/ws` WebSocket             | Live presence                            | Live 2026-07-07                                             | Friends stay offline          |
+| Image hosts                       | Pictures                                 | Live 2026-07-16                                             | Placeholder                   |
+| `chilloutvr://instance/join` link | Join                                     | Documented                                                  | Join denied before launch     |
+| `chilloutvr://details/…` links    | Copy link (clipboard only)               | Source-derived                                              | The pasted link does nothing  |
+| Local session files               | Sign-in from this PC (button)            | Source-derived, checked 2026-08-24                          | No import, direct sign-in     |
 
 ### Session values and headers
 
@@ -930,32 +930,33 @@ main-only base `https://api.chilloutvr.net`. The WebSocket is
 
 [parseCvrPrivacy.ts](../src/main/services/adapters/cvr/parseCvrPrivacy.ts) maps
 both forms. The socket sends numbers; `GET /instances/{id}` sends strings.
+Each number and its matching name resolve to the same access object.
 
-| Number | Type                       | Openness | Evidence                     |
-| ------ | -------------------------- | -------- | ---------------------------- |
-| 0      | `public`                   | public   | Live 2026-07-08              |
-| 1      | `friends`                  | friends  | Source-derived (earlier app) |
-| 2      | `friends`                  | friends  | Live 2026-07-08              |
-| 3, 6   | `members-only`, group chip | invite   | Source-derived (earlier app) |
-| 4, 5   | `owner-must-invite`        | invite   | Source-derived (earlier app) |
-| 7      | `members-only`, group chip | invite   | Live 2026-07-08              |
+The integer values follow CVRX `PrivacyLevel` in `client/frontend.js`
+(0 `Public` through 7 `GroupPublic`). `server/api_cvr_http.js` lists 0
+through 6. The official Lua `InstancesAPI` names `Public`,
+`FriendsOfFriends`, `Friends`, `Group`, `EveryoneCanInvite` and
+`OwnerMustInvite`. Owner report 2026-12-23: a Friends of Friends instance
+rendered as Friends, which matches the old mapping of number 1.
 
-Strings ignore case and punctuation but keep digits: `public`,
-`friendsoffriends` (friends-of-friends), `friends`, `everyonecaninvite`
-(everyone-can-invite), `ownermustinvite` (owner-must-invite), `groupsonly`
-(members-only, group) and `groupplus` (friends-of-members, group).
+| Number | Wire names                    | Type                             | Openness     | Evidence                                                |
+| ------ | ----------------------------- | -------------------------------- | ------------ | ------------------------------------------------------- |
+| 0      | `Public`                      | `public`                         | public       | Live 2026-07-08                                         |
+| 1      | `FriendsOfFriends`            | `friends-of-friends`             | friends-plus | Source-derived (CVRX); owner report 2026-12-23          |
+| 2      | `Friends`                     | `friends`                        | friends      | Live 2026-07-08                                         |
+| 3      | `Group`, `GroupsOnly`         | `members-only`, group chip       | invite       | Source-derived (CVRX)                                   |
+| 4      | `EveryoneCanInvite`           | `everyone-can-invite`            | invite-plus  | Source-derived (CVRX)                                   |
+| 5      | `OwnerMustInvite`             | `owner-must-invite`              | invite       | Source-derived (CVRX)                                   |
+| 6      | `GroupPlus`, `GroupsPlus`     | `friends-of-members`, group chip | friends-plus | Source-derived (CVRX); `GroupPlus` Live 2026-08-12      |
+| 7      | `GroupPublic`, `GroupsPublic` | `group-public`, group chip       | public       | Source-derived (CVRX); Live 2026-07-08 as a group value |
 
-- **Known divergence (VRX-264):** the string `GroupPlus` maps to
-  friends-of-members, while number 6 stays members-only. Reconcile them only after
-  a live capture of 6.
-- **Unverified numbers understate access:** friends rather than friends of
-  friends, owner-must-invite rather than everyone-can-invite.
+Strings ignore case and punctuation but keep digits.
+
 - **Unknown or missing values** map to `owner-must-invite` with
   `opennessUnknown: true`. The UI then shows neutral Unknown access and policy
   pills instead of the fallback.
-- **`GroupPublic`** is recognized only by Explore. In the friend map it is
-  unknown. Presence always shows the socket number; the REST string is read only
-  by `getInstanceDetails`, which has no 1.0 caller.
+- Presence always shows the socket number. REST enrichment keeps that socket
+  value because it is fresher. `getInstanceDetails` reads the REST privacy.
 - **Offline instances:** no raw value maps to the shared `offline` type. The type
   stays accepted for restored or future data. `IsOnline: false` removes the
   friend from the online set instead. Do not add a mapping without a live
@@ -989,8 +990,10 @@ path. Each read is one request with no retry. They are Synthetic.
   `currentPlayerCount`, `maxPlayer`, `region` and `group.name` are optional.
   ChilloutVR has no capacity gate, so a full qualifying room stays joinable.
 - **Known non-public rooms:** when every present privacy value is a recognized
-  non-public string, the room is omitted. Numbers, unknown strings and conflicts
-  raise `ExploreDataError`.
+  non-public string, the room is omitted. A recognized public-openness alias
+  that fails the strict `Public` / `GroupPublic` grammar, such as
+  `GroupsPublic` or `group-public`, is incomplete, not private. Numbers,
+  unknown strings and conflicts raise `ExploreDataError`.
 - **Totals:** a public player total sums unique qualifying rooms only when room
   coverage and every room count are complete; otherwise it is partial and not
   shown.
@@ -1294,15 +1297,15 @@ only when the user presses it. VRX never writes either source.
 
 ## Open questions
 
-| Platform   | Question                                                           | Current safe behavior                                               |
-| ---------- | ------------------------------------------------------------------ | ------------------------------------------------------------------- |
-| VRChat     | Does an inaccessible world or group return 403 or 404?             | 404 and 403 are negative-cached; 403 also counts toward the circuit |
-| VRChat     | Is Pipeline `content` always double-encoded?                       | Both string and object accepted                                     |
-| VRChat     | Does `friend-add` always carry `user.state`?                       | Missing state falls back to active                                  |
-| ChilloutVR | What do numbers 1, 3, 4, 5 and 6 mean on the live socket?          | Earlier-app mapping, understating access                            |
-| ChilloutVR | Does a friend going offline always get an `IsOnline: false` delta? | Online set is rebuilt on every reconnect                            |
-| ChilloutVR | Which status does a private or closed instance return?             | Failures and 403 negative-cached; 403 confirmed once                |
-| ChilloutVR | How long does an access key live, and when does it rotate?         | Rotations persisted; dead keys surface as 401                       |
+| Platform   | Question                                                                   | Current safe behavior                                               |
+| ---------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| VRChat     | Does an inaccessible world or group return 403 or 404?                     | 404 and 403 are negative-cached; 403 also counts toward the circuit |
+| VRChat     | Is Pipeline `content` always double-encoded?                               | Both string and object accepted                                     |
+| VRChat     | Does `friend-add` always carry `user.state`?                               | Missing state falls back to active                                  |
+| ChilloutVR | Do live socket numbers 1 and 3 through 7 always match CVRX `PrivacyLevel`? | Parser uses that enum; unknown numbers stay restrictive             |
+| ChilloutVR | Does a friend going offline always get an `IsOnline: false` delta?         | Online set is rebuilt on every reconnect                            |
+| ChilloutVR | Which status does a private or closed instance return?                     | Failures and 403 negative-cached; 403 confirmed once                |
+| ChilloutVR | How long does an access key live, and when does it rotate?                 | Rotations persisted; dead keys surface as 401                       |
 
 ## How to update this doc
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseInstanceType } from './parseInstanceType'
+import { opennessFor, parseInstanceType } from './parseInstanceType'
 
 describe('parseInstanceType', () => {
   // ── Public ──────────────────────────────────────────────────────────────────
@@ -103,5 +103,19 @@ describe('parseInstanceType', () => {
   it('ignores unknown/extra tags and returns the correct type', () => {
     // ~nonce and ~strict are real VRChat tags unrelated to access control
     expect(parseInstanceType('wrld_abc:12345~nonce(abc123)~private(usr_x)~strict')).toBe('invite')
+  })
+
+  it.each([
+    ['wrld_abc:12345', 'public', 'public'],
+    ['wrld_abc:12345~hidden(usr_x)', 'friends-plus', 'friends-plus'],
+    ['wrld_abc:12345~friends(usr_x)', 'friends', 'friends'],
+    ['wrld_abc:12345~private(usr_x)~canRequestInvite', 'invite-plus', 'invite-plus'],
+    ['wrld_abc:12345~private(usr_x)', 'invite', 'invite'],
+    ['wrld_abc:12345~group(grp_x)~groupAccessType(public)', 'group-public', 'public'],
+    ['wrld_abc:12345~group(grp_x)~groupAccessType(plus)', 'group-plus', 'friends-plus'],
+    ['wrld_abc:12345~group(grp_x)~groupAccessType(members)', 'group', 'invite']
+  ] as const)('%s → %s / openness %s', (instanceId, type, openness) => {
+    expect(parseInstanceType(instanceId)).toBe(type)
+    expect(opennessFor(type)).toBe(openness)
   })
 })

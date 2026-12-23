@@ -124,16 +124,15 @@ const envelopeSchema = z
 // Instance is `Id`/`Name`/`Privacy`, `Privacy` a NUMERIC enum), while CVRX docs
 // show camelCase — so accept BOTH casings and normalize, mirroring the envelope's
 // dual-casing handling above (real capture 2026-07-07). Instance is enrichment:
-// any mismatch (incl. the numeric `Privacy`, whose enum is unconfirmed — VRX-130)
-// degrades that field to null ⇒ "Private", never dropping the entry.
+// any mismatch degrades that field to null ⇒ "Private", never dropping the entry.
 const onlineInstanceSchema = z
   .object({
     Id: z.string().optional(),
     id: z.string().optional(),
     Name: z.string().nullable().catch(null).optional(),
     name: z.string().nullable().catch(null).optional(),
-    // NUMERIC enum on the live wire (0=public … 6=group, parseCvrPrivacy);
-    // string kept for the CVRX-documented casing. Mismatch degrades to null.
+    // NUMERIC InstancePrivacy on the live wire (0 Public … 7 GroupPublic).
+    // String kept for REST-style names. Mismatch degrades to null.
     Privacy: z.union([z.number(), z.string()]).nullable().catch(null).optional(),
     privacy: z.union([z.number(), z.string()]).nullable().catch(null).optional()
   })

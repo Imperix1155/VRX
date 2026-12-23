@@ -3,8 +3,8 @@
  *
  * Pure parser (directory contract: no electron/node imports, never throws).
  * The wire values come from CVR's `instanceSettingPrivacy` / WS instance
- * `privacy` field — 6 values verified against CVRX source, 4 more reported
- * but never captured live (api-volatility.md; VRX-130 tracks them).
+ * `privacy` field. The socket sends the integer InstancePrivacy enum; REST
+ * sends the matching PascalCase name.
  *
  * Unknown values degrade to the MOST RESTRICTIVE friend-ladder type
  * (`owner-must-invite`) — the api-volatility convention for access types:
@@ -22,25 +22,58 @@ export interface CvrInstanceAccess {
   isGroup: boolean
 }
 
+const PUBLIC: CvrInstanceAccess = { type: 'public', openness: 'public', isGroup: false }
+const FRIENDS_OF_FRIENDS: CvrInstanceAccess = {
+  type: 'friends-of-friends',
+  openness: 'friends-plus',
+  isGroup: false
+}
+const FRIENDS: CvrInstanceAccess = { type: 'friends', openness: 'friends', isGroup: false }
+const MEMBERS_ONLY: CvrInstanceAccess = { type: 'members-only', openness: 'invite', isGroup: true }
+const EVERYONE_CAN_INVITE: CvrInstanceAccess = {
+  type: 'everyone-can-invite',
+  openness: 'invite-plus',
+  isGroup: false
+}
+const OWNER_MUST_INVITE: CvrInstanceAccess = {
+  type: 'owner-must-invite',
+  openness: 'invite',
+  isGroup: false
+}
+const FRIENDS_OF_MEMBERS: CvrInstanceAccess = {
+  type: 'friends-of-members',
+  openness: 'friends-plus',
+  isGroup: true
+}
+const GROUP_PUBLIC: CvrInstanceAccess = {
+  type: 'group-public',
+  openness: 'public',
+  isGroup: true
+}
+
 /**
- * Verified wire value → platform-true type (CVRX `instanceSettingPrivacy`).
+ * Wire name → platform-true type. Keys are lowercase with punctuation stripped
+ * so `FriendsOfFriends`, `friends_of_friends` and `Friends of Friends` agree.
+ * Group / GroupsOnly, GroupPlus / GroupsPlus and GroupPublic / GroupsPublic
+ * are the names ChilloutVR and CVRX actually send.
+ *
  * The shared `openness` ladder has NO group tiers — group-family types
  * normalize into the friend ladder (same convention as VRChat's `opennessFor`:
  * `group` → 'invite') with `isGroup` as the §6 chip modifier; the UI's pill
  * COLOR map reads the platform-true `type`, not `openness`.
  */
 const PRIVACY_MAP: Record<string, CvrInstanceAccess> = {
-  public: { type: 'public', openness: 'public', isGroup: false },
-  friendsoffriends: { type: 'friends-of-friends', openness: 'friends-plus', isGroup: false },
-  friends: { type: 'friends', openness: 'friends', isGroup: false },
-  everyonecaninvite: { type: 'everyone-can-invite', openness: 'invite-plus', isGroup: false },
-  ownermustinvite: { type: 'owner-must-invite', openness: 'invite', isGroup: false },
-  groupsonly: { type: 'members-only', openness: 'invite', isGroup: true },
-  // DELIBERATE divergence from PRIVACY_MAP_NUMERIC[6] (members-only/invite): the
-  // vendor table says GroupPlus=6, but numeric-6 has never been live-captured and
-  // loosening a displayed access label on a doc alone is the unsafe direction —
-  // understate on doubt. Reconcile only after a live numeric-6 capture (VRX-264).
-  groupplus: { type: 'friends-of-members', openness: 'friends-plus', isGroup: true }
+  public: PUBLIC,
+  friendsoffriends: FRIENDS_OF_FRIENDS,
+  friends: FRIENDS,
+  group: MEMBERS_ONLY,
+  groupsonly: MEMBERS_ONLY,
+  everyonecaninvite: EVERYONE_CAN_INVITE,
+  ownermustinvite: OWNER_MUST_INVITE,
+  groupplus: FRIENDS_OF_MEMBERS,
+  groupsplus: FRIENDS_OF_MEMBERS,
+  grouppublic: GROUP_PUBLIC,
+  groupspublic: GROUP_PUBLIC
 }
 
 const UNKNOWN_ACCESS: CvrInstanceAccess = {
@@ -51,26 +84,21 @@ const UNKNOWN_ACCESS: CvrInstanceAccess = {
 }
 
 /**
- * The WS `Instance.Privacy` sends an INTEGER enum. `GET /instances/{id}` sends a
- * PascalCase STRING (`Public`, `Friends`, `GroupPlus` observed live 2026-08-12).
- * Mapping follows the owner's prior WORKING app (Social-VR-Companion
- * `cvrx-friends-reader.js`): 0=public, 1|2=friends, 3|6=group, 4|5=private.
- * `0`, `2`, `7` are additionally confirmed LIVE 2026-07-08 (a known public,
- * friends, and group instance rendered correctly); `7` is a group value newer
- * than the prior app knew (0–6). Values without live confirmation follow the
- * reference and understate on doubt (friends narrower than friends-of-friends,
- * private narrower than everyone-can-invite) — the safe direction. Unknown
- * numbers degrade restrictive, same convention as unknown strings.
+ * ChilloutVR `InstancePrivacy` (CVRX `PrivacyLevel`):
+ * 0 Public, 1 FriendsOfFriends, 2 Friends, 3 Group, 4 EveryoneCanInvite,
+ * 5 OwnerMustInvite, 6 GroupsPlus, 7 GroupPublic.
+ * Each number points at the same object as its string form so the two maps
+ * cannot drift.
  */
 const PRIVACY_MAP_NUMERIC: Record<number, CvrInstanceAccess> = {
-  0: PRIVACY_MAP['public']!, // live-confirmed
-  1: PRIVACY_MAP['friends']!, // reference (1|2=friends); no live capture
-  2: PRIVACY_MAP['friends']!, // live-confirmed
-  3: PRIVACY_MAP['groupsonly']!, // reference (3|6=group)
-  4: PRIVACY_MAP['ownermustinvite']!, // reference (4|5=private)
-  5: PRIVACY_MAP['ownermustinvite']!, // reference (4|5=private)
-  6: PRIVACY_MAP['groupsonly']!, // reference
-  7: PRIVACY_MAP['groupsonly']! // live-confirmed (newer than the prior app)
+  0: PRIVACY_MAP['public']!,
+  1: PRIVACY_MAP['friendsoffriends']!,
+  2: PRIVACY_MAP['friends']!,
+  3: PRIVACY_MAP['group']!,
+  4: PRIVACY_MAP['everyonecaninvite']!,
+  5: PRIVACY_MAP['ownermustinvite']!,
+  6: PRIVACY_MAP['groupsplus']!,
+  7: PRIVACY_MAP['grouppublic']!
 }
 
 export function parseCvrPrivacy(privacy: string | number | null | undefined): CvrInstanceAccess {

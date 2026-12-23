@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- ChilloutVR Friends of Friends instances now show as Friends of Friends
+  (Friends+), not Friends. Every ChilloutVR privacy number and name maps to
+  the matching instance type, including Everyone Can Invite, Friends of
+  Members and Group Public.
+- Explore no longer treats a ChilloutVR public-openness alias such as
+  `GroupsPublic` as a private room. Those rooms stay incomplete until the
+  strict Public or Group Public name is present.
+
 ## [1.6.0-dev.15] - 2026-12-22
 
 ### Fixed

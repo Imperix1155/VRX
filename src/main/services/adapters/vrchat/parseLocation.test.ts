@@ -48,6 +48,25 @@ describe('parseLocation — worldId + instanceId', () => {
   })
 })
 
+describe('parseLocation — every VRChat instance type', () => {
+  it.each([
+    ['wrld_abc:12345', 'public', 'public', false],
+    ['wrld_abc:12345~hidden(usr_x)', 'friends-plus', 'friends-plus', false],
+    ['wrld_abc:12345~friends(usr_x)', 'friends', 'friends', false],
+    ['wrld_abc:12345~private(usr_x)~canRequestInvite', 'invite-plus', 'invite-plus', false],
+    ['wrld_abc:12345~private(usr_x)', 'invite', 'invite', false],
+    ['wrld_abc:12345~group(grp_x)~groupAccessType(public)', 'group-public', 'public', true],
+    ['wrld_abc:12345~group(grp_x)~groupAccessType(plus)', 'group-plus', 'friends-plus', true],
+    ['wrld_abc:12345~group(grp_x)~groupAccessType(members)', 'group', 'invite', true]
+  ] as const)('%s → type=%s openness=%s isGroup=%s', (location, type, openness, isGroup) => {
+    const result = parseLocation(location)
+    expect(result).not.toBeNull()
+    expect(result!.type).toBe(type)
+    expect(result!.openness).toBe(openness)
+    expect(result!.isGroup).toBe(isGroup)
+  })
+})
+
 // ─── Public instance ──────────────────────────────────────────────────────────
 
 describe('parseLocation — public instance', () => {
