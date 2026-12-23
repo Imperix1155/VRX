@@ -443,7 +443,7 @@ describe('CvrAdapter', () => {
             {
               Id: 'A1B2C3D4-0000-0000-0000-000000000001',
               IsOnline: true,
-              Instance: { Id: 'i_group', Name: taggedName, Privacy: 7 }
+              Instance: { Id: 'i_group', Name: taggedName, Privacy: 6 }
             }
           ]
         })
@@ -461,6 +461,9 @@ describe('CvrAdapter', () => {
         expect(snapshots.at(-1)!.entries[0]!.instance?.worldId).toBe('wrld-real')
       })
       expect(snapshots.at(-1)!.entries[0]!.instance).toMatchObject({
+        type: 'friends-of-members',
+        openness: 'friends-plus',
+        isGroup: true,
         groupId: 'grp-real',
         groupName: 'CVR Group',
         groupImageUrl: 'https://img.example/g.png'

@@ -251,7 +251,16 @@ describe('CvrPipeline', () => {
     r.pipeline.stop()
   })
 
-  it('numeric Privacy 7 (group, unknown to the prior app) maps to the Group chip type', async () => {
+  it.each([
+    [0, 'public', 'public', false],
+    [1, 'friends-of-friends', 'friends-plus', false],
+    [2, 'friends', 'friends', false],
+    [3, 'members-only', 'invite', true],
+    [4, 'everyone-can-invite', 'invite-plus', false],
+    [5, 'owner-must-invite', 'invite', false],
+    [6, 'friends-of-members', 'friends-plus', true],
+    [7, 'group-public', 'public', true]
+  ] as const)('numeric Privacy %i maps to %s', async (privacy, type, openness, isGroup) => {
     const r = rig()
     r.pipeline.start()
     await tick()
@@ -261,17 +270,19 @@ describe('CvrPipeline', () => {
       'message',
       frame({
         ResponseType: 10,
-        Data: [{ Id: G1, IsOnline: true, Instance: { Id: 'i_g', Name: 'Guild Hall', Privacy: 7 } }]
+        Data: [
+          {
+            Id: G1,
+            IsOnline: true,
+            Instance: { Id: 'i_priv', Name: 'Privacy Room', Privacy: privacy }
+          }
+        ]
       })
     )
 
     const e = r.events.at(-1)
     if (e?.type !== 'presence-snapshot') throw new Error('expected presence-snapshot')
-    expect(e.entries[0]!.instance).toMatchObject({
-      type: 'members-only',
-      openness: 'invite',
-      isGroup: true
-    })
+    expect(e.entries[0]!.instance).toMatchObject({ type, openness, isGroup })
     r.pipeline.stop()
   })
 

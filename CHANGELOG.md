@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- ChilloutVR Friends of Friends instances now show as Friends of Friends
+  (Friends+), not Friends. Every ChilloutVR privacy number and name maps to
+  the matching instance type, including Everyone Can Invite, Friends of
+  Members and Group Public.
+
 ## [1.6.0-dev.15] - 2026-12-22
 
 ### Fixed

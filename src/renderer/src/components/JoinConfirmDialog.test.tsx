@@ -1572,6 +1572,25 @@ describe('group instances get policy-space context', () => {
     expect(policyPill?.getAttribute('data-policy-space')).toBe(space)
   })
 
+  it('CVR Friends of Friends is titled Friends+ and uses the public policy context', () => {
+    mockFriends([], [cvrFriend])
+    render(
+      <>
+        <OpenJoin friend={cvrFriend} />
+        <JoinConfirmDialog />
+      </>
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'open join' }))
+    const dialog = screen.getByRole('dialog', { name: 'Join this Friends+ instance?' })
+
+    expect(screen.queryByRole('dialog', { name: 'Join this Friends instance?' })).toBeNull()
+    const accessPill = dialog.querySelector<HTMLElement>('[data-instance-pill]')
+    expect(accessPill?.textContent).toBe('Friends+')
+    const policyPill = dialog.querySelector('[data-policy-space-pill]')
+    expect(policyPill?.textContent).toBe('Public space')
+    expect(policyPill?.getAttribute('data-policy-space')).toBe('public')
+  })
+
   it('CVR Friends of Members uses the public policy context', () => {
     const cvrGroupFriend: Friend = {
       ...cvrFriend,

@@ -33,8 +33,9 @@ request transport, and published adapter events.
   counted; valid siblings survive.
 - REST and WebSocket IDs both pass through `extractCvrPlatformUserId` (trim,
   lowercase, GUID check), so presence matches roster rows.
-- `parseCvrPrivacy` accepts numeric and case-insensitive string forms; unknown
-  values map to the most restrictive `owner-must-invite` with
+- `parseCvrPrivacy` accepts numeric `InstancePrivacy` 0–7 and the matching
+  case-insensitive names; each number and its names share one access object.
+  Unknown values map to the most restrictive `owner-must-invite` with
   `opennessUnknown`.
 - Pipeline auth rides on the upgrade headers and is never logged; with no
   session the loop waits. Accept both envelope and entry casings. Ignore
