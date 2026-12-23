@@ -213,6 +213,45 @@ describe('CvrAdapter Explore capability', () => {
     ).rejects.toBeInstanceOf(ExploreDataError)
   })
 
+  it.each(['GroupsPublic', 'group-public'] as const)(
+    'treats Explore-rejected public alias %s as incomplete, not a verified private room',
+    async (privacy) => {
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValue(
+          jsonResponse(envelope({ id: instanceId, world: { id: worldId }, privacy }))
+        )
+      vi.stubGlobal('fetch', fetchMock)
+      const adapter = established(new CvrAdapter(store(), instantAdmission()))
+
+      await expect(
+        adapter.getExploreRoom({ worldId, instanceId }, context(adapter))
+      ).rejects.toBeInstanceOf(ExploreDataError)
+    }
+  )
+
+  it('still admits the exact GroupPublic discovery string', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse(
+        envelope({
+          id: instanceId,
+          world: { id: worldId },
+          privacy: 'GroupPublic',
+          currentPlayerCount: 2
+        })
+      )
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const adapter = established(new CvrAdapter(store(), instantAdmission()))
+
+    await expect(
+      adapter.getExploreRoom({ worldId, instanceId }, context(adapter))
+    ).resolves.toMatchObject({
+      roomId: instanceId,
+      access: 'group-public'
+    })
+  })
+
   it.each([
     [0, 'a public-like numeric enum value'],
     [2, 'a mapped friends numeric enum value'],

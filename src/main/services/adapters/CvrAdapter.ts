@@ -163,7 +163,11 @@ function isKnownCvrNonPublicRoom(raw: Record<string, unknown>): boolean {
   if (
     !values.every((value) => {
       if (parseCvrExplorePublicAccess(value) !== null) return true
-      return typeof value === 'string' && parseCvrPrivacy(value).opennessUnknown !== true
+      if (typeof value !== 'string') return false
+      const access = parseCvrPrivacy(value)
+      // Public-openness aliases that fail Explore's strict grammar are
+      // incomplete evidence, never a verified private room.
+      return access.opennessUnknown !== true && access.openness !== 'public'
     })
   ) {
     return false

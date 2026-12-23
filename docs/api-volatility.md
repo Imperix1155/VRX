@@ -990,8 +990,10 @@ path. Each read is one request with no retry. They are Synthetic.
   `currentPlayerCount`, `maxPlayer`, `region` and `group.name` are optional.
   ChilloutVR has no capacity gate, so a full qualifying room stays joinable.
 - **Known non-public rooms:** when every present privacy value is a recognized
-  non-public string, the room is omitted. Numbers, unknown strings and conflicts
-  raise `ExploreDataError`.
+  non-public string, the room is omitted. A recognized public-openness alias
+  that fails the strict `Public` / `GroupPublic` grammar, such as
+  `GroupsPublic` or `group-public`, is incomplete, not private. Numbers,
+  unknown strings and conflicts raise `ExploreDataError`.
 - **Totals:** a public player total sums unique qualifying rooms only when room
   coverage and every room count are complete; otherwise it is partial and not
   shown.
