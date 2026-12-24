@@ -671,6 +671,24 @@ describe('scheduled local backups', () => {
     await vi.waitFor(() => expect(copiesIn(second)).toHaveLength(1))
   })
 
+  it('drops the folder problem when the same folder works again', async () => {
+    autoBackup = true
+    const backups = service()
+    const chosen = join(root, 'chosen')
+    mkdirSync(chosen)
+    await backups.setDirectory(chosen)
+    await vi.waitFor(() => expect(copiesIn(chosen)).toHaveLength(1))
+    rmSync(chosen, { recursive: true })
+    await backups.check()
+    expect((await backups.status()).lastError).toBe('folder')
+
+    // Off, so no copy runs that could settle it.
+    autoBackup = false
+    mkdirSync(chosen)
+    expect(await backups.setDirectory(chosen)).toMatchObject({ ok: true })
+    expect((await backups.status()).lastError).toBeNull()
+  })
+
   it.skipIf(process.platform === 'win32')('lets only this user open the copies', async () => {
     autoBackup = true
     await service().check()

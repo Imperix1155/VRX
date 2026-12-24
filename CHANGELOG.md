@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Saved history is no longer trimmed to 90 days when your settings file could
   not be read, or was damaged and started over. VRX keeps everything until you
   choose again how long to keep it.
+- ChilloutVR: while you are signed out, VRX no longer wakes up every minute to
+  retry a live connection it has no account for.
 - A saved history file that another program holds open is left where it is.
   VRX used to set it aside as damaged and start an empty one.
 - Settings → Accounts → Back up automatically:
@@ -33,8 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - New backup folders on Linux can be opened only by you.
   - A whole drive such as `D:\` can be the backup folder.
   - After you choose a folder, the card always shows that one, never the one
-    from before. The earlier folder's problem is gone too, and a backup that is
-    due is made at once.
+    from before. The earlier problem is gone too, also when you choose the same
+    folder again, and a backup that is due is made at once.
 - Activity:
   - Clear is off from the first letter of a search. Pressing it at once used to
     delete entries the search was about to hide.

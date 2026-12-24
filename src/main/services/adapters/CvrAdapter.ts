@@ -1444,9 +1444,12 @@ export class CvrAdapter
     this.subscribers.add(handler)
     // One shared pipeline for all subscribers; started on the first, stopped
     // when the last leaves (the socket is a per-ACCOUNT resource, not per-view).
-    // Mirrors VrcAdapter.subscribe (VRX-146c).
-    this.pipeline ??= this.createPipeline()
-    this.pipeline.start()
+    // Mirrors VrcAdapter.subscribe (VRX-146c). Without a proven session there is
+    // nothing to connect with; signing in or validating one starts the pipeline.
+    if (this.validated) {
+      this.pipeline ??= this.createPipeline()
+      this.pipeline.start()
+    }
 
     let active = true
     return () => {
@@ -1909,13 +1912,24 @@ export class CvrAdapter
     )
   }
 
-  /** Replace the current loop so newly validated credentials dial immediately
-   *  instead of waiting for a no-session backoff to expire. */
-  private restartPipeline(): void {
-    const wasRunning = this.subscribers.size > 0
-    this.pipeline?.stop()
+  /**
+   * Stop the socket with no replacement. A stopped pipeline emits nothing
+   * more, so without the report the last "live" would stand after a sign-out.
+   */
+  private stopPipeline(): void {
+    if (this.pipeline === null) return
+    this.pipeline.stop()
     this.pipeline = null
-    if (!wasRunning) return
+    this.emit({ type: 'connection', platform: 'chilloutvr', health: 'down' })
+  }
+
+  /** Start a replacement only for a session proven during this launch. */
+  private restartPipeline(): void {
+    if (this.subscribers.size === 0 || !this.validated) {
+      this.stopPipeline()
+      return
+    }
+    this.pipeline?.stop()
     this.pipeline = this.createPipeline()
     this.pipeline.start()
   }
@@ -1944,8 +1958,7 @@ export class CvrAdapter
     if (restartPipeline) {
       this.restartPipeline()
     } else {
-      this.pipeline?.stop()
-      this.pipeline = null
+      this.stopPipeline()
     }
   }
 

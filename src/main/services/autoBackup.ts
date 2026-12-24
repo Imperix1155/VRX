@@ -753,10 +753,9 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
       const userData = options.userDataDir()
       const directory = absolutePath === null ? null : chosenFolder(absolutePath)
       if (directory === null || (await usableDirectory(directory))) {
-        // The problem on record was the folder from before.
-        if ((await readState(userData)).directory !== directory) {
-          await writeState(userData, { ...emptyState(), directory })
-        }
+        // A problem on record is from before this choice. The next copy says
+        // whether one is left.
+        await writeState(userData, { ...emptyState(), directory })
         result = {
           ok: true,
           usingDefaultFolder: directory === null,
