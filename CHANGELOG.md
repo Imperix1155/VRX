@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Beta updates: a check no longer fails, or misses a new stable release, once
+  ten dev builds have been published since.
 - Saved history is no longer trimmed to 90 days when your settings file could
   not be read, or was damaged and started over. VRX keeps everything until you
   choose again how long to keep it.
@@ -28,7 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - New backup folders on Linux can be opened only by you.
   - A whole drive such as `D:\` can be the backup folder.
   - After you choose a folder, the card always shows that one, never the one
-    from before.
+    from before. The earlier folder's problem is gone too, and a backup that is
+    due is made at once.
 - Activity:
   - Clear is off from the first letter of a search. Pressing it at once used to
     delete entries the search was about to hide.
@@ -47,6 +50,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   platform. It used to be VRChat's.
 - The sidebar's Do not disturb menu works with the arrow keys, and Escape
   closes only the menu.
+- VRX no longer rewrites an unchanged settings file each time it starts, and
+  no longer says changes are unsaved when that file is read-only.
 - VRX no longer warns about a newer settings file just because a game start
   turned Do not disturb off.
 

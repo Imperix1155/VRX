@@ -119,6 +119,11 @@ function backupNames(): string[] {
     .sort()
 }
 
+/** Finished copies in a chosen folder. */
+function copiesIn(folder: string): string[] {
+  return readdirSync(folder).filter((name) => /^vrx-backup-[^.]+$/.test(name))
+}
+
 function safetyNames(): string[] {
   return readdirSync(backupFolder()).filter((name) => /^vrx-safety-\d{8}T\d{9}Z$/.test(name))
 }
@@ -554,6 +559,7 @@ describe('scheduled local backups', () => {
     const chosen = join(root, 'chosen')
     mkdirSync(chosen)
     await backups.setDirectory(chosen)
+    await vi.waitFor(() => expect(copiesIn(chosen)).toHaveLength(1))
     const stateFile = join(userData, 'auto-backup.json')
     const saved = readFileSync(stateFile)
     // A folder in its place fails to read on every platform, like a locked file.
@@ -568,6 +574,25 @@ describe('scheduled local backups', () => {
     await backups.check()
     expect((await backups.status()).folderName).toBe('chosen')
     expect(readdirSync(chosen)).toHaveLength(1)
+  })
+
+  it('drops the old folder problem and backs up at once when a folder that works is chosen', async () => {
+    autoBackup = true
+    const backups = service()
+    const [first, second] = [join(root, 'first'), join(root, 'second')]
+    mkdirSync(first)
+    await backups.setDirectory(first)
+    await vi.waitFor(() => expect(copiesIn(first)).toHaveLength(1))
+    rmSync(first, { recursive: true })
+    await backups.check()
+    expect((await backups.status()).lastError).toBe('folder')
+    // Still gone: choosing it again is refused.
+    expect(await backups.setDirectory(first)).toEqual({ ok: false, reason: 'failed' })
+
+    mkdirSync(second)
+    expect(await backups.setDirectory(second)).toMatchObject({ ok: true, folderName: 'second' })
+    expect((await backups.status()).lastError).toBeNull()
+    await vi.waitFor(() => expect(copiesIn(second)).toHaveLength(1))
   })
 
   it.skipIf(process.platform === 'win32')('lets only this user open the copies', async () => {
@@ -617,6 +642,7 @@ describe('scheduled local backups', () => {
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(answered).not.toHaveBeenCalled()
 
+    autoBackup = false
     finishRestore({ ok: false, reason: 'failed' })
     await Promise.all([restore, change])
     expect(answered).toHaveBeenCalledWith({

@@ -180,10 +180,10 @@ export default function AutoBackupCard(): React.JSX.Element {
 
   const errorText =
     notice !== '' ? notice : status?.lastError ? t(ERROR_KEYS[status.lastError]) : ''
-  const folderText =
-    status === null || status.usingDefaultFolder
-      ? t('settings.autoBackup.folder.default')
-      : status.folderName
+  // Blank until main has answered: naming VRX's own folder would be a guess.
+  const folderText = status?.usingDefaultFolder
+    ? t('settings.autoBackup.folder.default')
+    : status?.folderName
 
   return (
     <div className="setting-card" data-auto-backup="">

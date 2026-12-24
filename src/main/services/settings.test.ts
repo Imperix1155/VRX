@@ -38,7 +38,8 @@ vi.mock('electron-store', () => ({
       if (storeState.throwOnRead) {
         throw storeState.readError ?? new SyntaxError('Unexpected token in JSON at position 0')
       }
-      return storeState.data
+      // Like conf: the object it answers with has no prototype.
+      return Object.assign(Object.create(null), storeState.data) as Record<string, unknown>
     }
     set store(value: Record<string, unknown>) {
       if (storeState.throwOnWrite) throw new Error('disk full')
@@ -118,6 +119,21 @@ describe('loadSettings (W7 M1)', () => {
       const saved = saveSettings({ theme: 'light' })
       flushPendingSettingsSave()
       await expect(saved).resolves.toMatchObject({ theme: 'light' })
+    } finally {
+      rmSync(userData.dir, { recursive: true, force: true })
+      userData.dir = ''
+    }
+  })
+
+  it('treats a file that holds no settings as damaged, not as a new install', () => {
+    userData.dir = mkdtempSync(join(tmpdir(), 'vrx-settings-'))
+    try {
+      // conf reads this as an empty store, the same as no file at all.
+      writeFileSync(join(userData.dir, 'settings.json'), 'null')
+      expect(loadSettings()).toEqual(STAND_IN)
+      expect(readdirSync(userData.dir)).toEqual([
+        expect.stringMatching(/^settings\.corrupt-\d+\.json$/)
+      ])
     } finally {
       rmSync(userData.dir, { recursive: true, force: true })
       userData.dir = ''

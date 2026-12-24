@@ -767,11 +767,11 @@ let updaterServiceLoad: Promise<UpdaterService> | undefined
  */
 export function initAutoUpdater(): Promise<UpdaterService> {
   updaterServiceLoad ??= import('electron-updater').then(async ({ default: electronUpdater }) => {
-    const [{ GitHubProvider }, { installDevStablePromotion }] = await Promise.all([
+    const [{ GitHubProvider }, { installPrereleaseFeed }] = await Promise.all([
       import('electron-updater/out/providers/GitHubProvider.js'),
-      import('./devReleaseFeed')
+      import('./prereleaseFeed')
     ])
-    installDevStablePromotion(GitHubProvider)
+    installPrereleaseFeed(GitHubProvider)
     updaterService = new UpdaterService({
       app,
       autoUpdater: electronUpdater.autoUpdater,

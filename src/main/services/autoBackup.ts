@@ -224,6 +224,7 @@ async function readState(userData: string): Promise<BackupState> {
 async function writeState(userData: string, state: BackupState): Promise<void> {
   const temp = join(userData, `${STATE_FILE}.tmp`)
   await writeFile(temp, JSON.stringify(state), 'utf8')
+  await flushToDisk(temp)
   await rename(temp, join(userData, STATE_FILE))
 }
 
@@ -720,24 +721,18 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
   const setDirectory = async (absolutePath: string | null): Promise<AutoBackupFolderResult> => {
     await beginWhenFree()
     let result: AutoBackupFolderResult = { ok: false, reason: 'failed' }
-    let changed = false
     try {
       const userData = options.userDataDir()
-      const state = await readState(userData)
-      if (absolutePath === null) {
-        result = { ok: true, usingDefaultFolder: true, folderName: DEFAULT_FOLDER_NAME }
-        if (state.directory !== null) {
-          await writeState(userData, { ...state, directory: null })
-          changed = true
+      const directory = absolutePath === null ? null : chosenFolder(absolutePath)
+      if (directory === null || (await usableDirectory(directory))) {
+        // The problem on record was the folder from before.
+        if ((await readState(userData)).directory !== directory) {
+          await writeState(userData, { ...emptyState(), directory })
         }
-      } else {
-        const folder = chosenFolder(absolutePath)
-        if (state.directory === folder) {
-          result = { ok: true, usingDefaultFolder: false, folderName: shownFolderName(folder) }
-        } else if (await usableDirectory(folder)) {
-          await writeState(userData, { ...state, directory: folder })
-          result = { ok: true, usingDefaultFolder: false, folderName: shownFolderName(folder) }
-          changed = true
+        result = {
+          ok: true,
+          usingDefaultFolder: directory === null,
+          folderName: directory === null ? DEFAULT_FOLDER_NAME : shownFolderName(directory)
         }
       }
     } catch {
@@ -746,7 +741,11 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
     } finally {
       finish()
     }
-    if (changed) notify()
+    if (result.ok) {
+      notify()
+      // A copy that was due may have been waiting for a folder that works.
+      void check()
+    }
     return result
   }
 

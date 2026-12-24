@@ -12,7 +12,7 @@
  * Schema migration stays in `@shared/settings`; this store is not given conf's
  * `migrations` option, so an existing settings file is read as plain JSON.
  */
-import { readdirSync, renameSync } from 'node:fs'
+import { existsSync, readdirSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { app } from 'electron'
@@ -62,6 +62,10 @@ function isEmptyStore(raw: unknown): boolean {
   )
 }
 
+function settingsFile(): string {
+  return join(app.getPath('userData'), 'settings.json')
+}
+
 /** A damaged file set aside earlier proves this is not a brand-new install. */
 function hasCorruptSettingsFile(): boolean {
   try {
@@ -89,8 +93,8 @@ function standInSettings(): Settings {
  * launch fell back to defaults until the user found and deleted the file.
  */
 function moveCorruptSettingsFileAside(): void {
-  const dir = app.getPath('userData')
-  renameSync(join(dir, 'settings.json'), join(dir, `settings.corrupt-${Date.now()}.json`))
+  const aside = `settings.corrupt-${Date.now()}.json`
+  renameSync(settingsFile(), join(app.getPath('userData'), aside))
   store = undefined
 }
 
@@ -99,7 +103,7 @@ function moveCorruptSettingsFileAside(): void {
  * files by writing the normalized form back — but NEVER overwrites a file written
  * by a newer build (that would strip its forward fields and lose data on a
  * rollback). Never throws — falls back to in-memory defaults if the store or a
- * migration fails. A file that is not valid JSON is renamed to
+ * migration fails. A file that is not valid JSON, or holds none, is renamed to
  * `settings.corrupt-<time>.json` so later saves can start a fresh file; any other
  * failure leaves the on-disk file intact. A normalization write failure
  * retains the loaded settings as unsaved for an explicit retry or quit flush.
@@ -123,6 +127,8 @@ export function loadSettings(): Settings {
     // A file that was damaged and set aside also reads as empty; that user has
     // been here before, so they get defaults without the setup.
     if (!isEmptyStore(raw)) settings = parseSettings(raw)
+    // conf reads any JSON that is not an object (`null`, a list) as empty too.
+    else if (existsSync(settingsFile())) throw new SyntaxError('the file holds no settings')
     else settings = hasCorruptSettingsFile() ? standInSettings() : freshInstallSettings()
   } catch (err) {
     // Plain string, not the raw Error: message/stack are non-enumerable, so the log
@@ -154,8 +160,9 @@ export function loadSettings(): Settings {
   settingsSnapshot = settings
   settingsUnloaded = false
   // An already-normalized file needs no rewrite; skipping it keeps an atomic
-  // write and fsync off every launch's path to the first window.
-  if (shouldPersistSettings(raw) && !isDeepStrictEqual(raw, settings)) {
+  // write and fsync off every launch's path to the first window. conf's object
+  // has no prototype, which alone would make the two unequal: compare a copy.
+  if (shouldPersistSettings(raw) && !isDeepStrictEqual(Object.assign({}, raw), settings)) {
     try {
       getStore().store = settings
     } catch (err) {
