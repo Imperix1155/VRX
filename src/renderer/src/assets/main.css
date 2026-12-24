@@ -1503,6 +1503,9 @@ body::after {
      that ignores its own cap cannot grow the page without limit. */
   max-height: min(36rem, 70dvh);
   overflow: clip;
+  /* A card at the section's edge keeps its focus ring and its whole soft
+     shadow (--glass-layer-depth reaches 24px), instead of a hard line. */
+  overflow-clip-margin: 24px;
 }
 
 /*

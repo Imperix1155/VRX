@@ -15,12 +15,11 @@ import {
 import { asTranslate } from '../i18n/translate'
 import { useReorderMode, type MenuPoint } from '../hooks/useReorderMode'
 import { stepMenuFocus } from '../utils/menuFocus'
+import { menuNudge } from '../utils/menuPlacement'
 import { moveItem } from '../utils/reorder'
 import { useSettingsStore } from '../stores/settings'
 import { blockName, WIDTH_KEYS } from '../utils/dashboardSections'
 import { GripIcon } from './ReorderControls'
-
-const MENU_EDGE_PX = 6
 
 const ITEM =
   'flex w-full cursor-pointer items-center gap-[var(--space-2)] rounded-[8px] px-[10px] py-[7px] text-left text-[13px] font-medium whitespace-nowrap text-[var(--text)] hover:bg-[var(--surface-hover)] focus-visible:bg-[var(--surface-hover)] focus-visible:outline-none aria-disabled:cursor-default aria-disabled:text-[var(--text-faint)] aria-disabled:hover:bg-transparent'
@@ -60,12 +59,7 @@ export function DashboardSectionMenu({
     const menu = menuRef.current
     const container = menu?.parentElement
     if (!menu || !container) return
-    const overX = point.x + menu.offsetWidth + MENU_EDGE_PX - container.clientWidth
-    const overY = point.y + menu.offsetHeight + MENU_EDGE_PX - container.clientHeight
-    setNudge({
-      x: Math.min(0, Math.max(-overX, MENU_EDGE_PX - point.x)),
-      y: Math.min(0, Math.max(-overY, MENU_EDGE_PX - point.y))
-    })
+    setNudge(menuNudge(menu, container, point))
     const checked = menu.querySelector<HTMLElement>('[aria-checked="true"]')
     ;(
       checked ?? menu.querySelector<HTMLElement>('[role="menuitemradio"], [role="menuitem"]')

@@ -70,7 +70,8 @@ export function useReorderEscape(): void {
   }, [on])
 }
 
-/** Where the right-click menu opens, measured from its container's corner. */
+/** Where the right-click menu opens, measured from its container's corner,
+ *  the part scrolled out of view included. */
 export interface MenuPoint {
   x: number
   y: number
@@ -115,8 +116,8 @@ export function useReorderMenu(
       const anchor = fromKeyboard ? target.getBoundingClientRect() : null
       opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
       setPoint({
-        x: (anchor ? anchor.left + 24 : event.clientX) - box.left,
-        y: (anchor ? anchor.bottom : event.clientY) - box.top
+        x: (anchor ? anchor.left + 24 : event.clientX) - box.left + container.scrollLeft,
+        y: (anchor ? anchor.bottom : event.clientY) - box.top + container.scrollTop
       })
     },
     [containerRef]
