@@ -225,7 +225,7 @@ describe('VrcAdapter', () => {
         duringRead()
         return Promise.resolve(
           jsonResponse({
-            id: 'usr_self',
+            id: 'SELFACCOUNT',
             displayName: 'Self',
             status: 'busy',
             onlineFriends: [],
@@ -237,7 +237,7 @@ describe('VrcAdapter', () => {
       vi.stubGlobal('fetch', fetchMock)
       const adapter = new VrcAdapter(fakeStore('auth=x'), instantAdmission(), {
         onOwnStatus: (status, asOf) => held.observe(status, asOf),
-        ownStatusRevision: () => held.revision()
+        ownStatusTicket: () => held.ticket()
       })
       markSessionEstablished(adapter)
       held.observe('online')
@@ -250,8 +250,48 @@ describe('VrcAdapter', () => {
       duringRead = () => held.observe('join-me')
       await adapter.getFriends()
       expect(held.current()).toBe('join-me')
-      await adapter.getAuthStatus()
+      expect((await adapter.getAuthStatus()).state).toBe('authenticated')
       expect(held.current()).toBe('join-me')
+    })
+
+    it('keeps the status of the later of two overlapping requests', async () => {
+      const held = new OwnAlertStatus()
+      const answers: ((status: string) => void)[] = []
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((url: string) => {
+          if (!url.endsWith('/auth/user')) return Promise.resolve(jsonResponse([]))
+          return new Promise<Response>((resolve) => {
+            answers.push((status) =>
+              resolve(
+                jsonResponse({
+                  id: 'SELFACCOUNT',
+                  displayName: 'Self',
+                  status,
+                  onlineFriends: [],
+                  activeFriends: [],
+                  offlineFriends: []
+                })
+              )
+            )
+          })
+        })
+      )
+      const adapter = new VrcAdapter(fakeStore('auth=x'), instantAdmission(), {
+        onOwnStatus: (status, asOf) => held.observe(status, asOf),
+        ownStatusTicket: () => held.ticket()
+      })
+      markSessionEstablished(adapter)
+
+      const roster = adapter.getFriends()
+      const status = adapter.getAuthStatus()
+      await vi.waitFor(() => expect(answers).toHaveLength(2))
+      answers[0]!('active')
+      await roster
+      expect(held.current()).toBe('online')
+      answers[1]!('busy')
+      await status
+      expect(held.current()).toBe('dnd')
     })
 
     it('rejects a stale account-A roster and lets a fresh read use B without invalidation', async () => {

@@ -171,11 +171,11 @@ export interface VrcLiveWiring {
   onSessionBoundary?: (boundary: { identityRetained: boolean }) => void
   /** Publishes the current platform identity after adapter state settles. */
   onIdentity?: (accountId: string | null) => void
-  /** A known VRChat status from a reply or `user-update` VRX already received.
-   *  A reply brings the `ownStatusRevision()` from when its request started. */
+  /** A known VRChat status from a reply, a save or a `user-update`. A read
+   *  brings the `ownStatusTicket()` taken as its request was sent. */
   onOwnStatus?: (status: OwnStatus, asOf?: number) => void
-  /** Moves on with every status main learns, so an older reply cannot undo one. */
-  ownStatusRevision?: () => number
+  /** Orders reads by when they were sent, so an old answer cannot undo newer news. */
+  ownStatusTicket?: () => number
   /**
    * Launch-to-launch copy of world and group names for one account. `load`
    * runs synchronously when an account is published, so the first roster is
@@ -840,7 +840,7 @@ export class VrcAdapter
       }
       if (!this.cookie) return this.status('unauthenticated')
       const generation = this.sessionGeneration
-      const statusAsOf = this.live?.ownStatusRevision?.()
+      let statusAsOf: number | undefined
       const startedAt = Date.now()
 
       let response: Response
@@ -857,7 +857,10 @@ export class VrcAdapter
             // A 401 on the data path opens the breaker again right after an
             // earlier pause; this check must still learn the session ended.
             ignoreOpenCircuit: true,
-            lease: this.captureSessionLease()
+            lease: this.captureSessionLease(),
+            beforeDispatch: () => {
+              statusAsOf = this.live?.ownStatusTicket?.()
+            }
           }
         )
       } catch (error) {
@@ -1545,15 +1548,18 @@ export class VrcAdapter
     if (accountId === null) throw new AuthError()
     // The bio lives on the profile, not on `/users/{me}`; one read as VRCX's
     // own editor does, with the pronouns and status alongside it.
+    let statusAsOf: number | undefined
     const raw = await this.runCommunityRequest(lease, () =>
-      this.get(
-        `/profile/${encodeURIComponent(accountId)}?asSelf=true`,
-        z.unknown(),
-        this.communityOptions(lease)
-      )
+      this.get(`/profile/${encodeURIComponent(accountId)}?asSelf=true`, z.unknown(), {
+        ...this.communityOptions(lease),
+        beforeDispatch: () => {
+          statusAsOf = this.live?.ownStatusTicket?.()
+        }
+      })
     )
     const profile = parseVrcOwnProfile(raw, accountId)
     if (!profile) throw new OwnProfileDataError('VRChat profile response was malformed')
+    if (profile.status !== null) this.live?.onOwnStatus?.(profile.status, statusAsOf)
     return profile
   }
 
@@ -1569,6 +1575,7 @@ export class VrcAdapter
       await this.runCommunityRequest(lease, () =>
         this.putJson(`/users/${path}`, userBody, z.unknown(), this.communityOptions(lease))
       )
+      if (changes.status) this.live?.onOwnStatus?.(changes.status)
     }
     const profileBody = vrcOwnProfileBody(changes)
     if (profileBody) {
@@ -1927,7 +1934,7 @@ export class VrcAdapter
     this.assertDurableSession()
     const generation = this.sessionGeneration
     const rateLimitRevision = this.admission.rateLimitRevision
-    const statusAsOf = this.live?.ownStatusRevision?.()
+    let statusAsOf: number | undefined
     // While the socket is still connecting, start from nothing instead of an
     // answer saved before it opens. A read that has asked nothing when the
     // socket goes live already covers the catch-up, so launch reads the list
@@ -1945,7 +1952,14 @@ export class VrcAdapter
           if (rateLimitRevision !== this.admission.rateLimitRevision) {
             throw new RateLimitError(this.admission.cooldownRemainingMs)
           }
-          return this.get(path, schema, { retry: 'none', beforeDispatch: firstRequestSent })
+          return this.get(path, schema, {
+            retry: 'none',
+            beforeDispatch: () => {
+              // The own status is in the first answer.
+              statusAsOf ??= this.live?.ownStatusTicket?.()
+              firstRequestSent?.()
+            }
+          })
         },
         buckets,
         (status) => {

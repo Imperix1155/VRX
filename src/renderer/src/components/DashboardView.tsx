@@ -170,9 +170,9 @@ function DashboardContent(): React.JSX.Element {
   // steps aside. It does not change the other section's cards.
   const hotShown = hotEnabled && !(hideEmpty && allHotCount === 0)
   const popularShown = popularNow && popularHasContent
-  const sectionVisible = (section: DashboardBlock, friendsReady: boolean): boolean => {
-    if (section === 'stats') return friendsReady
-    if (!friendsReady && section !== 'quick-launch' && section !== 'popular') return false
+  const sectionVisible = (section: DashboardBlock): boolean => {
+    if (section === 'stats') return hasData
+    if (!hasData && section !== 'quick-launch' && section !== 'popular') return false
     switch (section) {
       case 'quick-launch':
         return quickLaunch && launchPlatforms.length > 0
@@ -186,14 +186,10 @@ function DashboardContent(): React.JSX.Element {
         return hotShown
     }
   }
-  const cellsFor = (friendsReady: boolean): PackedCell[] =>
-    packDashboardRows(
-      layout,
-      (section) => sectionVisible(section, friendsReady),
-      narrow ? 1 : DASHBOARD_COLUMNS
-    ).flatMap((row) => row.cells)
-  const hotPlaced =
-    cellsFor(hasData).find((cell) => cell.section === 'hot')?.placed ?? DASHBOARD_COLUMNS
+  const cells = packDashboardRows(layout, sectionVisible, narrow ? 1 : DASHBOARD_COLUMNS).flatMap(
+    (row) => row.cells
+  )
+  const hotPlaced = cells.find((cell) => cell.section === 'hot')?.placed ?? DASHBOARD_COLUMNS
   const hotColumns = dashboardCardColumns(dashboardSectionWidth(paneWidth, hotPlaced, narrow))
   const shownHot = pickOnePerPlatform(
     hotInstances,
@@ -363,14 +359,14 @@ function DashboardContent(): React.JSX.Element {
         )
     }
   }
-  const sectionGrid = (friendsReady: boolean, hidden = false): React.JSX.Element => (
+  const sectionGrid = (hidden = false): React.JSX.Element => (
     <div
       className="dashboard-grid"
       hidden={hidden}
       data-dashboard-sections=""
       data-narrow={narrow ? '' : undefined}
     >
-      {cellsFor(friendsReady).map((cell) => renderCell(cell))}
+      {cells.map(renderCell)}
     </div>
   )
   // Popular now reports its own emptiness. Unmounting it when it is empty
@@ -398,7 +394,7 @@ function DashboardContent(): React.JSX.Element {
       return (
         <div>
           <p className="text-sm text-[var(--text-dim)]">{t('dashboard.loading')}</p>
-          {sectionGrid(false)}
+          {sectionGrid()}
           {popularObserver}
         </div>
       )
@@ -417,7 +413,7 @@ function DashboardContent(): React.JSX.Element {
             {t('dashboard.retry')}
           </button>
         </div>
-        {sectionGrid(false)}
+        {sectionGrid()}
         {popularObserver}
       </div>
     )
@@ -434,7 +430,7 @@ function DashboardContent(): React.JSX.Element {
       {/* Sections stay mounted but hidden in reorder mode, so nothing loads again.
           This node stays the second child of the root so Popular now is reused
           when friends finish loading. */}
-      {sectionGrid(true, reorderOn)}
+      {sectionGrid(reorderOn)}
       {popularObserver}
       {reorderOn ? <DashboardReorderList /> : null}
 

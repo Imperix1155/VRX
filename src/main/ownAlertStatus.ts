@@ -1,53 +1,39 @@
-import type { OwnProfile, OwnProfileChanges, OwnStatus } from '@shared/ownProfile'
+import type { OwnStatus } from '@shared/ownProfile'
 
 /**
  * The signed-in VRChat status used to mute alerts. Every read, save, and live
- * update goes through here. A partial update that does not name a status
- * cannot replace or clear the one already held. Only a session boundary clears it.
+ * update that names a status goes through here, and only a session boundary
+ * clears it.
  */
 export class OwnAlertStatus {
   private status: OwnStatus | null = null
-  private generation = 0
+  private lastTicket = 0
+  /** The ticket of the news the held status came from. */
+  private heldTicket = 0
 
   current(): OwnStatus | null {
     return this.status
   }
 
-  /** Captured when a read or save starts, so a later live update wins. */
-  revision(): number {
-    return this.generation
+  /**
+   * Taken as a request is sent. Of two overlapping reads the one sent later
+   * wins, whichever answers first, and a live update or a save beats every
+   * read sent before it.
+   */
+  ticket(): number {
+    this.lastTicket += 1
+    return this.lastTicket
   }
 
   clear(): void {
     this.status = null
-    this.generation += 1
+    this.heldTicket = this.ticket()
   }
 
-  /** A status word from `user-update`, or from a reply with the revision its
-   *  request started at. */
-  observe(status: OwnStatus, asOf = this.generation): void {
-    if (asOf === this.generation) this.adopt(status)
-  }
-
-  observeProfile(update: {
-    profile: OwnProfile
-    /** Set on a save: only these fields were written. Absent on a read. */
-    changes?: OwnProfileChanges
-    asOf: number
-  }): void {
-    if (update.profile.platform !== 'vrchat') return
-    if (update.changes) {
-      if (update.changes.status === undefined) return
-      this.adopt(update.changes.status)
-      return
-    }
-    if (update.profile.status === null) return
-    if (update.asOf !== this.generation) return
-    this.adopt(update.profile.status)
-  }
-
-  private adopt(status: OwnStatus): void {
-    this.generation += 1
+  /** News as of now (a live update, a save), or a reply with its request's ticket. */
+  observe(status: OwnStatus, asOf = this.ticket()): void {
+    if (asOf <= this.heldTicket) return
+    this.heldTicket = asOf
     this.status = status
   }
 }

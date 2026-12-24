@@ -563,8 +563,8 @@ app
       directory: join(app.getPath('userData'), VRC_METADATA_DIRECTORY),
       log: (message, meta) => log.warn(message, meta)
     })
-    // The signed-in VRChat status alerts may follow. One merger for live
-    // updates and profile reads and saves. ChilloutVR has no status.
+    // The signed-in VRChat status alerts may follow. The adapter reports it
+    // from live updates, reads and saves. ChilloutVR has no status.
     const ownAlertStatus = new OwnAlertStatus()
     const vrcAdapter = new VrcAdapter(vrcCredentials, vrcAdmission, {
       metadataStore: vrcMetadataStore,
@@ -574,7 +574,7 @@ app
       socketFactory: createVrcSocket,
       log: (level, message, meta) => log[level](message, meta),
       onOwnStatus: (status, asOf) => ownAlertStatus.observe(status, asOf),
-      ownStatusRevision: () => ownAlertStatus.revision(),
+      ownStatusTicket: () => ownAlertStatus.ticket(),
       onIdentity: (accountId) => {
         accountSession.setIdentity('vrchat', accountId)
         // The account is known: its saved activity comes back now, not only
@@ -1064,9 +1064,7 @@ app
         ['vrchat', vrcAdapter],
         ['chilloutvr', cvrAdapter]
       ]),
-      log: (message, meta) => log.warn(message, meta),
-      statusRevision: () => ownAlertStatus.revision(),
-      onProfile: (update) => ownAlertStatus.observeProfile(update)
+      log: (message, meta) => log.warn(message, meta)
     })
     ownProfileBoundary.current = ownProfile
     // Friend notes on the user's own accounts: a check when a drawer opens,
