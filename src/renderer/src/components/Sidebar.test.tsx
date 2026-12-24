@@ -3,7 +3,7 @@
  * Sidebar nav indicator + update button tests (VRX-172 / VRX-113).
  */
 import { describe, it, expect, afterEach, vi } from 'vitest'
-import { render, screen, cleanup, fireEvent, within } from '@testing-library/react'
+import { act, render, screen, cleanup, fireEvent, within } from '@testing-library/react'
 import i18n from '../i18n'
 import { useUiStore } from '../stores/ui'
 import { useSettingsStore } from '../stores/settings'
@@ -401,6 +401,29 @@ describe('Sidebar Do not disturb', () => {
     hour.focus()
     fireEvent.click(hour)
     expect(document.activeElement).toBe(screen.getByRole('button', { name: /Turn off/ }))
+  })
+
+  it('counts down from the moment of the choice, however long VRX was open', () => {
+    vi.useFakeTimers()
+    try {
+      render(<Sidebar />)
+      act(() => void vi.advanceTimersByTime(5 * 60 * 60_000 + 20_000))
+      fireEvent.click(
+        screen.getByRole('button', { name: i18n.t('settings.doNotDisturb.sidebar.open') })
+      )
+      fireEvent.click(
+        screen.getByRole('menuitem', { name: i18n.t('settings.doNotDisturb.threeHours') })
+      )
+      expect(screen.getByText(i18n.t('settings.doNotDisturb.hours', { count: 3 }))).toBeTruthy()
+      act(() => void vi.advanceTimersByTime(60 * 60_000))
+      expect(screen.getByText(i18n.t('settings.doNotDisturb.hours', { count: 2 }))).toBeTruthy()
+      act(() => void vi.advanceTimersByTime(2 * 60 * 60_000))
+      expect(
+        screen.getByRole('button', { name: i18n.t('settings.doNotDisturb.sidebar.open') })
+      ).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('moves through the durations with the arrow keys and closes on Tab', () => {

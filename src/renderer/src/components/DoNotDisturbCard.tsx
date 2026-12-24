@@ -42,12 +42,15 @@ function remainText(t: TFunction, remain: DoNotDisturbRemain): string {
   }
 }
 
-/** The time, moved on while a mute with an end counts down. */
+/** The time, read again when a mute with an end starts and every 30 seconds
+ *  while it counts down. */
 function useCountdownNow(until: number | null): number {
   const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (until === null) return
-    const timer = window.setInterval(() => setNow(Date.now()), 30_000)
+    const read = (): void => setNow(Date.now())
+    read()
+    const timer = window.setInterval(read, 30_000)
     return () => window.clearInterval(timer)
   }, [until])
   return now
