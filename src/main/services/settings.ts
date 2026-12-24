@@ -74,6 +74,15 @@ function hasCorruptSettingsFile(): boolean {
 }
 
 /**
+ * Defaults standing in for choices VRX cannot read. How long to keep history is
+ * the one default that deletes something, so it is Forever here: nothing saved
+ * goes until the user says so again.
+ */
+function standInSettings(): Settings {
+  return { ...DEFAULT_SETTINGS, activityKeepFor: 'forever' }
+}
+
+/**
  * Move an unparseable settings.json aside (renamed, never deleted, so its bytes
  * stay recoverable) and drop the cached store. conf rethrows the JSON
  * SyntaxError on every read, so without this every save failed and every
@@ -113,8 +122,8 @@ export function loadSettings(): Settings {
     // file below, so an existing install never reaches this branch again.
     // A file that was damaged and set aside also reads as empty; that user has
     // been here before, so they get defaults without the setup.
-    settings =
-      isEmptyStore(raw) && !hasCorruptSettingsFile() ? freshInstallSettings() : parseSettings(raw)
+    if (!isEmptyStore(raw)) settings = parseSettings(raw)
+    else settings = hasCorruptSettingsFile() ? standInSettings() : freshInstallSettings()
   } catch (err) {
     // Plain string, not the raw Error: message/stack are non-enumerable, so the log
     // redaction hook's object-walk can't see inside an Error (house pattern).
@@ -138,7 +147,7 @@ export function loadSettings(): Settings {
         )
       }
     }
-    settingsSnapshot = { ...DEFAULT_SETTINGS }
+    settingsSnapshot = standInSettings()
     return settingsSnapshot
   }
 
@@ -186,16 +195,6 @@ export function wasSettingsFileReset(): boolean {
   return settingsResetThisRun
 }
 
-/**
- * False while "how long to keep history" is only a default standing in for a
- * choice VRX could not read. History the user may have asked to keep must not
- * be deleted on that default's say-so. A choice made since then counts.
- */
-export function isKeepForKnown(): boolean {
-  if (!settingsUnloaded && !settingsResetThisRun) return true
-  return getSettingsSnapshot().activityKeepFor !== DEFAULT_SETTINGS.activityKeepFor
-}
-
 /** Cheap fire-time view for hot paths. Startup's first load populates it; the
  *  fallback keeps direct/test callers safe without changing IPC behavior. */
 export function getSettingsSnapshot(): Settings {
@@ -216,7 +215,7 @@ export function saveSettings(patch: Partial<Settings>): Promise<Settings> {
     if (settingsUnloaded) {
       // Still unreadable: keep native policy in step with the UI, but never
       // write defaults over a file that may still hold the user's settings.
-      settingsSnapshot = parseSettings({ ...(inMemory ?? DEFAULT_SETTINGS), ...patch })
+      settingsSnapshot = parseSettings({ ...(inMemory ?? standInSettings()), ...patch })
       throw new Error('settings: refusing to save while the settings file cannot be read')
     }
   }

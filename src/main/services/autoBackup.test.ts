@@ -486,6 +486,28 @@ describe('scheduled local backups', () => {
     expect((await outOfReach.status()).lastError).toBe('failed')
   })
 
+  it('does not fall back to its own folder while the chosen one cannot be looked up', async () => {
+    autoBackup = true
+    const backups = service()
+    const chosen = join(root, 'chosen')
+    mkdirSync(chosen)
+    await backups.setDirectory(chosen)
+    const stateFile = join(userData, 'auto-backup.json')
+    const saved = readFileSync(stateFile)
+    // A folder in its place fails to read on every platform, like a locked file.
+    rmSync(stateFile)
+    mkdirSync(stateFile)
+    await backups.check()
+    await expect(backups.status()).rejects.toThrow()
+    expect(existsSync(backupFolder())).toBe(false)
+
+    rmSync(stateFile, { recursive: true })
+    writeFileSync(stateFile, saved)
+    await backups.check()
+    expect((await backups.status()).folderName).toBe('chosen')
+    expect(readdirSync(chosen)).toHaveLength(1)
+  })
+
   it.skipIf(process.platform === 'win32')('lets only this user open the copies', async () => {
     autoBackup = true
     await service().check()

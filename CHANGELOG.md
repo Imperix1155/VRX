@@ -9,8 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Saved history is no longer trimmed to 90 days when VRX could not read your
-  settings file at launch. Nothing is deleted until your own choice is known.
+- Saved history is no longer trimmed to 90 days when your settings file could
+  not be read, or was damaged and started over. VRX keeps everything until you
+  choose again how long to keep it.
 - A saved history file that another program holds open is left where it is.
   VRX used to set it aside as damaged and start an empty one.
 - Settings → Accounts → Back up automatically:
@@ -21,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     history you keep.
   - A backup made while history was not being kept no longer offers a Restore
     that could only fail. The list says it has no saved history.
+  - A chosen backup folder is no longer forgotten when VRX cannot read its own
+    note of it for a moment.
   - A backup dated by a wrong clock no longer stops new backups.
   - New backup folders on Linux can be opened only by you.
   - A whole drive such as `D:\` can be the backup folder.

@@ -57,12 +57,15 @@ import {
   isSettingsFileNewer,
   getSettingsSnapshot,
   hasPendingSettingsSave,
-  isKeepForKnown,
   loadSettings,
   isSettingsFallback,
   saveSettings,
   wasSettingsFileReset
 } from './settings'
+
+/** What VRX runs on while the user's own choices cannot be read: the defaults,
+ *  but no saved history is deleted for its age. */
+const STAND_IN = { ...DEFAULT_SETTINGS, activityKeepFor: 'forever' }
 
 /** Current version, missing one field, so loading must normalize and write it. */
 const currentWithoutDensity: Record<string, unknown> = Object.fromEntries(
@@ -86,7 +89,7 @@ describe('loadSettings (W7 M1)', () => {
   it('falls back to defaults instead of throwing when the store read throws (corrupted file)', () => {
     storeState.throwOnRead = true
     expect(() => loadSettings()).not.toThrow()
-    expect(loadSettings()).toEqual(DEFAULT_SETTINGS)
+    expect(loadSettings()).toEqual(STAND_IN)
   })
 
   it('moves a corrupt settings file aside so later saves can succeed', async () => {
@@ -96,7 +99,7 @@ describe('loadSettings (W7 M1)', () => {
       storeState.throwOnRead = true
       expect(wasSettingsFileReset()).toBe(false)
 
-      expect(loadSettings()).toEqual(DEFAULT_SETTINGS)
+      expect(loadSettings()).toEqual(STAND_IN)
       // The shell is told, so the reset is never silent.
       expect(wasSettingsFileReset()).toBe(true)
 
@@ -110,6 +113,8 @@ describe('loadSettings (W7 M1)', () => {
       // but this is not a new install, so the welcome setup stays off.
       storeState.throwOnRead = false
       expect(loadSettings().setupPending).toBe(false)
+      // This is what the new file starts from, so the next launch reads it too.
+      expect(storeState.written.at(-1)).toMatchObject({ activityKeepFor: 'forever' })
       const saved = saveSettings({ theme: 'light' })
       flushPendingSettingsSave()
       await expect(saved).resolves.toMatchObject({ theme: 'light' })
@@ -126,7 +131,7 @@ describe('loadSettings (W7 M1)', () => {
       storeState.throwOnRead = true
       storeState.readError = new Error('EACCES: permission denied')
 
-      expect(loadSettings()).toEqual(DEFAULT_SETTINGS)
+      expect(loadSettings()).toEqual(STAND_IN)
       expect(readdirSync(userData.dir)).toEqual(['settings.json'])
     } finally {
       rmSync(userData.dir, { recursive: true, force: true })
@@ -346,7 +351,7 @@ describe('loadSettings (W7 M1)', () => {
     storeState.data = { ...DEFAULT_SETTINGS, theme: 'light', notifyFriendOnline: true }
     storeState.throwOnRead = true
     storeState.readError = new Error('EBUSY: resource busy or locked')
-    expect(loadSettings()).toEqual(DEFAULT_SETTINGS)
+    expect(loadSettings()).toEqual(STAND_IN)
 
     // The lock clears; the next save must merge over the user's file, not defaults.
     storeState.throwOnRead = false
@@ -363,24 +368,6 @@ describe('loadSettings (W7 M1)', () => {
       notifyFriendOnline: true,
       notifyFriendOffline: true
     })
-  })
-
-  it('does not vouch for how long to keep history until the choice was read', () => {
-    storeState.data = { ...DEFAULT_SETTINGS, activityKeepFor: 'forever' }
-    storeState.throwOnRead = true
-    storeState.readError = new Error('EBUSY: resource busy or locked')
-    loadSettings()
-    // The default stands in for a choice nobody has seen.
-    expect(getSettingsSnapshot().activityKeepFor).toBe(DEFAULT_SETTINGS.activityKeepFor)
-    expect(isKeepForKnown()).toBe(false)
-
-    // A choice made meanwhile is the user's own.
-    expect(() => saveSettings({ activityKeepFor: '30d' })).toThrow()
-    expect(isKeepForKnown()).toBe(true)
-
-    storeState.throwOnRead = false
-    expect(loadSettings().activityKeepFor).toBe('forever')
-    expect(isKeepForKnown()).toBe(true)
   })
 
   it('does not persist when the file is still unreadable at save time', () => {

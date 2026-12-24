@@ -200,9 +200,21 @@ function parseState(raw: unknown): BackupState {
   return { directory, lastError, lastErrorAt }
 }
 
+/**
+ * Throws when the file is there but cannot be read right now. Taking that for
+ * "no folder chosen" would back up to VRX's own folder and, at the next save of
+ * this state, forget the chosen one.
+ */
 async function readState(userData: string): Promise<BackupState> {
+  let text: string
   try {
-    return parseState(JSON.parse(await readFile(join(userData, STATE_FILE), 'utf8')) as unknown)
+    text = await readFile(join(userData, STATE_FILE), 'utf8')
+  } catch (error) {
+    if (errorCode(error) === 'ENOENT') return emptyState()
+    throw error
+  }
+  try {
+    return parseState(JSON.parse(text) as unknown)
   } catch {
     return emptyState()
   }

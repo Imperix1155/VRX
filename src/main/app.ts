@@ -50,7 +50,6 @@ import { applyUpdaterSettings, initAutoUpdater, STARTUP_CHECK_DELAY_MS } from '.
 import {
   flushPendingSettingsSave,
   getSettingsSnapshot,
-  isKeepForKnown,
   isSettingsFallback,
   loadSettings,
   saveSettings
@@ -769,7 +768,6 @@ app
       database: historyDatabase,
       accountKeyFor: historyAccountKeyFor,
       keepFor: () => getSettingsSnapshot().activityKeepFor,
-      isKeepForKnown,
       now: () => Date.now()
     })
     const friendHistory = new FriendHistory({

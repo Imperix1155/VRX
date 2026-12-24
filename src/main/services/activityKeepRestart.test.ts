@@ -65,7 +65,7 @@ describe('activity across a close and the next open', () => {
     }
     return {
       database,
-      history: new ActivityHistory({ ...options, isKeepForKnown: () => true }),
+      history: new ActivityHistory(options),
       friends: new FriendHistory(options)
     }
   }

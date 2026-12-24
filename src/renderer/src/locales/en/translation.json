@@ -655,7 +655,7 @@
       "saving": "Saving…",
       "loadFallback": "VRX couldn't read your saved settings, so it's showing the defaults for now. Your saved settings are kept.",
       "newerFile": "Your settings were saved by a newer version of VRX, so changes made here last only until VRX closes. Update VRX to keep them.",
-      "reset": "Your saved settings were damaged, so VRX went back to the defaults. The old file is kept as a backup in VRX's data folder.",
+      "reset": "Your saved settings were damaged, so VRX went back to the defaults. The old file is kept as a backup in VRX's data folder. Saved activity stays until you choose how long to keep it.",
       "hideReset": "Hide the settings reset notice"
     },
     "bugReport": {
