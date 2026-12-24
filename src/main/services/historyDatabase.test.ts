@@ -307,6 +307,28 @@ describe('HistoryDatabase', () => {
     expect(next.recentActivity(CVR, 10)).toHaveLength(1)
   })
 
+  it('keeps a shorter choice made while the file was out of reach since launch', () => {
+    const first = database()
+    first.insertActivity(row(1, { at: 100 }))
+    first.insertActivity(row(2, { at: 200 }))
+    first.close()
+    const holder = new DatabaseSync(path)
+    holder.exec(`PRAGMA user_version = ${HISTORY_SCHEMA_VERSION - 1}; BEGIN IMMEDIATE`)
+    const locked = database()
+    expect(locked.storage).toBe('memory-unavailable')
+    locked.pruneActivity(150, 100)
+    locked.pruneActivity(null, 100)
+    holder.exec('ROLLBACK')
+    holder.close()
+    locked.close()
+
+    expect(
+      database()
+        .recentActivity(VRC, 10)
+        .map((entry) => entry.id)
+    ).toEqual([2])
+  })
+
   it('leaves a healthy file in place when another program has it locked', () => {
     const first = database()
     first.insertActivity(row(1))

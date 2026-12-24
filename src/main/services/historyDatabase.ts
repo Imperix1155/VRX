@@ -254,8 +254,8 @@ export class HistoryDatabase {
   private inTransaction = false
   /** Deletions the file has not taken yet, oldest first (`forget`, `prune`). */
   private readonly owed: OwedDeletion[] = []
-  /** What the user forgot while the file itself was out of reach (`close`). */
-  private readonly forgotten: Array<OwedDeletion['run']> = []
+  /** Deletions made while the file itself was out of reach (`close`). */
+  private readonly missed: OwedDeletion[] = []
 
   constructor(private readonly options: HistoryDatabaseOptions) {
     this.log = options.log ?? (() => undefined)
@@ -448,15 +448,17 @@ export class HistoryDatabase {
   /** Remove entries older than `olderThan` (ms since the epoch, or null for
    *  no age limit), then the oldest beyond `maxRows`. */
   pruneActivity(olderThan: number | null, maxRows: number): void {
-    this.prune(() => {
+    this.prune((saved) => {
       if (olderThan !== null) {
-        this.statement('DELETE FROM activity WHERE at < ?').run(olderThan)
+        saved.statement('DELETE FROM activity WHERE at < ?').run(olderThan)
       }
-      this.statement(
-        `DELETE FROM activity WHERE id <= (
+      saved
+        .statement(
+          `DELETE FROM activity WHERE id <= (
            SELECT id FROM activity ORDER BY id DESC LIMIT 1 OFFSET ?
          )`
-      ).run(maxRows)
+        )
+        .run(maxRows)
     })
   }
 
@@ -879,29 +881,33 @@ export class HistoryDatabase {
   /** Remove ended visits that began before `olderThan` (null for no age
    *  limit), then the oldest ended visits beyond `maxVisits`. */
   pruneInstanceLog(olderThan: number | null, maxVisits: number): void {
-    this.prune(() => {
+    this.prune((saved) => {
       if (olderThan !== null) {
-        this.statement(
-          `DELETE FROM encounters WHERE visit_id IN (
+        saved
+          .statement(
+            `DELETE FROM encounters WHERE visit_id IN (
              SELECT id FROM visits WHERE entered_at < ? AND left_at IS NOT NULL
            )`
-        ).run(olderThan)
-        this.statement('DELETE FROM visits WHERE entered_at < ? AND left_at IS NOT NULL').run(
-          olderThan
-        )
+          )
+          .run(olderThan)
+        saved
+          .statement('DELETE FROM visits WHERE entered_at < ? AND left_at IS NOT NULL')
+          .run(olderThan)
       }
-      const cutoff = this.statement(
-        'SELECT entered_at FROM visits ORDER BY entered_at DESC LIMIT 1 OFFSET ?'
-      ).get(maxVisits) as { entered_at?: unknown } | undefined
+      const cutoff = saved
+        .statement('SELECT entered_at FROM visits ORDER BY entered_at DESC LIMIT 1 OFFSET ?')
+        .get(maxVisits) as { entered_at?: unknown } | undefined
       if (typeof cutoff?.entered_at === 'number') {
-        this.statement(
-          `DELETE FROM encounters WHERE visit_id IN (
+        saved
+          .statement(
+            `DELETE FROM encounters WHERE visit_id IN (
              SELECT id FROM visits WHERE entered_at <= ? AND left_at IS NOT NULL
            )`
-        ).run(cutoff.entered_at)
-        this.statement('DELETE FROM visits WHERE entered_at <= ? AND left_at IS NOT NULL').run(
-          cutoff.entered_at
-        )
+          )
+          .run(cutoff.entered_at)
+        saved
+          .statement('DELETE FROM visits WHERE entered_at <= ? AND left_at IS NOT NULL')
+          .run(cutoff.entered_at)
       }
     })
   }
@@ -1144,16 +1150,16 @@ export class HistoryDatabase {
     } catch {
       // Nothing useful to do at quit.
     }
-    if (this.forgotten.length > 0) this.forgetInFile()
+    if (this.missed.length > 0) this.deleteInFile()
   }
 
-  /** The file could not be opened at launch. What the user forgot since then
-   *  leaves it too, or the next launch would bring it back. */
-  private forgetInFile(): void {
+  /** The file could not be opened at launch. What was deleted since then leaves
+   *  it too, or the next launch would bring it back. */
+  private deleteInFile(): void {
     const { path } = this.options
     if (path === null || !existsSync(path)) return
     const file = new HistoryDatabase({ ...this.options, log: () => undefined })
-    if (file.storage === 'file') for (const run of this.forgotten) file.forget(run)
+    if (file.storage === 'file') for (const deletion of this.missed) file.owe(deletion)
     file.close()
   }
 
@@ -1295,7 +1301,6 @@ export class HistoryDatabase {
    */
   private forget(run: OwedDeletion['run']): void {
     this.owe({ run, hides: true })
-    if (this.storageKind === 'memory-unavailable') this.forgotten.push(run)
   }
 
   /**
@@ -1304,12 +1309,13 @@ export class HistoryDatabase {
    * written. What stays is fine to show and to add to, so nothing waits for it
    * but a backup and a restore.
    */
-  private prune(run: () => void): void {
+  private prune(run: OwedDeletion['run']): void {
     this.owe({ run, hides: false })
   }
 
   private owe(deletion: OwedDeletion): void {
     if (this.db === null) return
+    if (this.storageKind === 'memory-unavailable') this.missed.push(deletion)
     this.owed.push(deletion)
     this.attempt(() => undefined)
   }
