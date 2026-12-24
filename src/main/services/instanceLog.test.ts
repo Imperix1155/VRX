@@ -162,8 +162,8 @@ describe('InstanceLog', () => {
     }
     const both = {
       scope: [
-        { platform: 'vrchat' as const, before: 3_000 },
-        { platform: 'chilloutvr' as const, before: 2_500 }
+        { platform: 'vrchat' as const, before: { enteredAt: 3_000, id: 1 } },
+        { platform: 'chilloutvr' as const, before: { enteredAt: 2_500, id: 1 } }
       ]
     }
     expect(log.page(both).visits.map((visit) => visit.worldName)).toEqual(['V2', 'C1', 'V1'])
@@ -179,6 +179,16 @@ describe('InstanceLog', () => {
     log.join('vrchat', { platformUserId: 'usr_b', displayName: 'Bob', at: 3_200 })
     world.accounts.vrchat = VRC
     expect(log.people('vrchat', visitId).map((person) => person.platformUserId)).toEqual(['usr_a'])
+  })
+
+  it('continues between two rooms entered in the same second', () => {
+    const log = setup().log()
+    for (const name of ['First', 'Second', 'Third']) {
+      log.enter('vrchat', { instanceId: `wrld_a:${name}`, worldName: name, at: 1_000 })
+    }
+    const [newest] = log.page(all).visits
+    const next = log.page({ scope: [{ platform: 'vrchat', before: newest! }] })
+    expect(next.visits.map((visit) => visit.worldName)).toEqual(['Second', 'First'])
   })
 
   it('ends the room at an account boundary', () => {

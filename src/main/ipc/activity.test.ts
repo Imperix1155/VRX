@@ -243,14 +243,14 @@ describe('activity handlers', () => {
     handlers.get('get-instance-visits')!(event, {
       scope: [
         { platform: 'vrchat', before: null },
-        { platform: 'chilloutvr', before: 1_700_000_000_000 }
+        { platform: 'chilloutvr', before: { enteredAt: 1_700_000_000_000, id: 7 } }
       ],
       accountKey: 'vrchat:someone-else'
     })
     expect(instanceLog.page).toHaveBeenCalledExactlyOnceWith({
       scope: [
         { platform: 'vrchat', before: null },
-        { platform: 'chilloutvr', before: 1_700_000_000_000 }
+        { platform: 'chilloutvr', before: { enteredAt: 1_700_000_000_000, id: 7 } }
       ]
     })
     handlers.get('get-instance-visits')!(event, {
@@ -272,6 +272,8 @@ describe('activity handlers', () => {
     ['get-instance-visits', { scope: [] }],
     ['get-instance-visits', { scope: [{ platform: 'steam', before: null }] }],
     ['get-instance-visits', { scope: [{ platform: 'vrchat', before: '5' }] }],
+    ['get-instance-visits', { scope: [{ platform: 'vrchat', before: 5 }] }],
+    ['get-instance-visits', { scope: [{ platform: 'vrchat', before: { enteredAt: 5 } }] }],
     ['get-instance-visits', { scope: [{ platform: 'vrchat' }] }],
     [
       'get-instance-visits',
@@ -282,7 +284,7 @@ describe('activity handlers', () => {
       {
         scope: [
           { platform: 'vrchat', before: null },
-          { platform: 'vrchat', before: 5 }
+          { platform: 'vrchat', before: { enteredAt: 5, id: 1 } }
         ]
       }
     ],

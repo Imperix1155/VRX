@@ -43,7 +43,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - What a shorter Keep activity for deletes also leaves the list you are
     looking at, and is never saved again.
   - Show older reaches every entry after you restore a history backup, and
-    every match when many arrive during a search.
+    every match when many arrive during a search. Under Instances it no longer
+    skips a room entered in the same second as another.
 - The alert bell on a linked friend no longer reads On when neither account
   can alert you.
 - Dashboard: the number cards and the Launch buttons stack in a narrow

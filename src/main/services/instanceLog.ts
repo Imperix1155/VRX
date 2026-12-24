@@ -15,6 +15,7 @@
 import type {
   InstanceVisit,
   InstanceVisitPage,
+  InstanceVisitCursor,
   InstanceVisitPageRequest,
   InstanceVisitPerson,
   MetFacts
@@ -142,7 +143,7 @@ export class InstanceLog {
 
   /** One page of visits for the accounts signed in right now, newest first. */
   page(request: InstanceVisitPageRequest): InstanceVisitPage {
-    const accounts: Array<{ accountKey: string; before: number | null }> = []
+    const accounts: Array<{ accountKey: string; before: InstanceVisitCursor['before'] }> = []
     const seen = new Set<Platform>()
     for (const cursor of request.scope) {
       if (seen.has(cursor.platform)) continue

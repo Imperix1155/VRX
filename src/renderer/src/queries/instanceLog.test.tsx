@@ -42,7 +42,7 @@ const visit = (id: number, platform: Platform = 'vrchat'): InstanceVisit => ({
 
 /** Main's answer: the newest page before the cursor, newest first. */
 function page(request: InstanceVisitPageRequest): InstanceVisitPage {
-  const before = request.scope[0]?.before ?? newest + 1
+  const before = request.scope[0]?.before?.id ?? newest + 1
   const visits: InstanceVisit[] = []
   for (let id = Math.min(before - 1, newest); id >= 1 && visits.length < PAGE; id -= 1) {
     visits.push(visit(id))

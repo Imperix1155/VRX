@@ -127,12 +127,12 @@ export function useInstanceVisits(
   const showOlder = useCallback((): void => {
     if (older.busy || older.key !== key) return
     setOlder((current) => ({ ...current, busy: true, failed: false }))
-    // Each platform continues from its own oldest visit shown.
+    // Each platform continues from its own oldest visit shown, the last one.
     const scope = platforms.map((platform) => {
-      const mine = visits.filter((visit) => visit.platform === platform)
+      const oldest = visits.findLast((visit) => visit.platform === platform)
       return {
         platform,
-        before: mine.length === 0 ? null : Math.min(...mine.map((visit) => visit.enteredAt))
+        before: oldest === undefined ? null : { enteredAt: oldest.enteredAt, id: oldest.id }
       }
     })
     fetchInstanceVisits({ scope, ...(query === undefined ? {} : { query }) }).then(

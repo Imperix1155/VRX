@@ -19,6 +19,7 @@ import {
   type ActivityEntry,
   type ActivityKind
 } from '@shared/activity'
+import type { InstanceVisitCursor } from '@shared/instanceLog'
 import type { Platform } from '@shared/types'
 
 /** The schema this build writes. Bump with a migration step below. */
@@ -686,7 +687,7 @@ export class HistoryDatabase {
   /** One page of visits across accounts, newest first, each account from its
    *  own place. */
   pageVisits(query: {
-    accounts: ReadonlyArray<{ accountKey: string; before: number | null }>
+    accounts: ReadonlyArray<{ accountKey: string; before: InstanceVisitCursor['before'] }>
     limit: number
     /** Substring matched without regard to ASCII case. Null or omitted matches every visit. */
     text?: string | null
@@ -705,8 +706,8 @@ export class HistoryDatabase {
             clauses.push('v.account_key = ?')
             parameters.push(account.accountKey)
           } else {
-            clauses.push('(v.account_key = ? AND v.entered_at < ?)')
-            parameters.push(account.accountKey, account.before)
+            clauses.push('(v.account_key = ? AND (v.entered_at, v.id) < (?, ?))')
+            parameters.push(account.accountKey, account.before.enteredAt, account.before.id)
           }
         }
         const where = [`(${clauses.join(' OR ')})`]

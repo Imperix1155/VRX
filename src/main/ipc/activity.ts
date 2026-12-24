@@ -55,7 +55,7 @@ function parseScope(value: unknown): ActivityPageCursor[] | null {
   return scope
 }
 
-/** One or two platforms, each once, each with the time to read before. */
+/** One or two platforms, each once, each with the visit to read before. */
 function parseVisitScope(value: unknown): InstanceVisitCursor[] | null {
   if (!Array.isArray(value) || value.length === 0 || value.length > 2) return null
   const scope: InstanceVisitCursor[] = []
@@ -64,10 +64,17 @@ function parseVisitScope(value: unknown): InstanceVisitCursor[] | null {
     const { platform, before } = item
     if (!VALID_PLATFORMS.has(platform)) return null
     if (scope.some((cursor) => cursor.platform === platform)) return null
-    if (before !== null && !(typeof before === 'number' && Number.isSafeInteger(before))) {
-      return null
+    if (before === null) {
+      scope.push({ platform: platform as Platform, before })
+      continue
     }
-    scope.push({ platform: platform as Platform, before })
+    if (!isPlainObject(before)) return null
+    const { enteredAt, id } = before
+    if (!Number.isSafeInteger(enteredAt) || !Number.isSafeInteger(id)) return null
+    scope.push({
+      platform: platform as Platform,
+      before: { enteredAt: enteredAt as number, id: id as number }
+    })
   }
   return scope
 }
