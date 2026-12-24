@@ -38,6 +38,8 @@ export type VrcFetcher = <T>(path: string, schema: z.ZodType<T>) => Promise<T>
 
 /** Missing buckets are unavailable evidence, not an empty/offline baseline. */
 const currentUserBucketsSchema = z.object({
+  /** The signed-in account's own status. Drift here must not cost the roster. */
+  status: z.string().nullish().catch(null),
   onlineFriends: z.array(z.string()),
   activeFriends: z.array(z.string()),
   offlineFriends: z.array(z.string())
@@ -252,10 +254,12 @@ async function fetchPass(
  *
  * @param freshBuckets - Optional one-use evidence; caller owns account/session/freshness validation.
  * @param fetcher - Injected HTTP helper (e.g. `(path, schema) => this.get(path, schema)`).
+ * @param onOwnStatus - Told the account's own status word as soon as step 1 reads it.
  */
 export async function fetchFriends(
   fetcher: VrcFetcher,
-  freshBuckets?: VrcCurrentUserBucketSets
+  freshBuckets?: VrcCurrentUserBucketSets,
+  onOwnStatus?: (status: unknown) => void
 ): Promise<FetchFriendsResult> {
   // Step 1: fetch buckets. Presence has no honest fallback: empty synthetic
   // buckets would turn every friend offline, overwriting known live state.
@@ -274,6 +278,7 @@ export async function fetchFriends(
         throw new AuthError('Two-factor authentication required', 401)
       }
       buckets = toBucketSets(probe)
+      onOwnStatus?.(probe.status)
     }
   } catch (error) {
     if (

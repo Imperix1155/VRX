@@ -171,8 +171,11 @@ export interface VrcLiveWiring {
   onSessionBoundary?: (boundary: { identityRetained: boolean }) => void
   /** Publishes the current platform identity after adapter state settles. */
   onIdentity?: (accountId: string | null) => void
-  /** A known VRChat status from a reply or `user-update` VRX already received. */
-  onOwnStatus?: (status: OwnStatus) => void
+  /** A known VRChat status from a reply or `user-update` VRX already received.
+   *  A reply brings the `ownStatusRevision()` from when its request started. */
+  onOwnStatus?: (status: OwnStatus, asOf?: number) => void
+  /** Moves on with every status main learns, so an older reply cannot undo one. */
+  ownStatusRevision?: () => number
   /**
    * Launch-to-launch copy of world and group names for one account. `load`
    * runs synchronously when an account is published, so the first roster is
@@ -837,6 +840,7 @@ export class VrcAdapter
       }
       if (!this.cookie) return this.status('unauthenticated')
       const generation = this.sessionGeneration
+      const statusAsOf = this.live?.ownStatusRevision?.()
       const startedAt = Date.now()
 
       let response: Response
@@ -953,7 +957,7 @@ export class VrcAdapter
       }
       this.adoptStoredMetadata()
       this.live?.onIdentity?.(this.accountId)
-      this.noteOwnStatus(parsed.data.status)
+      this.noteOwnStatus(parsed.data.status, statusAsOf)
       // A token-exchange 401 stops the pipeline until this check confirms the session.
       if (establishedByThisStatus || this.pipeline === null) this.restartPipeline()
       this.rememberAuthBuckets(parsed.data, generation, startedAt, bucketRevision)
@@ -1923,6 +1927,7 @@ export class VrcAdapter
     this.assertDurableSession()
     const generation = this.sessionGeneration
     const rateLimitRevision = this.admission.rateLimitRevision
+    const statusAsOf = this.live?.ownStatusRevision?.()
     // While the socket is still connecting, start from nothing instead of an
     // answer saved before it opens. A read that has asked nothing when the
     // socket goes live already covers the catch-up, so launch reads the list
@@ -1931,16 +1936,23 @@ export class VrcAdapter
       this.pipeline !== null && !this.pipelineLive ? undefined : this.takeFreshAuthBuckets()
     const firstRequestSent = buckets ? undefined : hooks?.startsEmpty()
     try {
-      const result = await fetchFriends((path, schema) => {
-        // fetchFriends can issue several pages. Bind every request launch to
-        // the account that started this roster so a later durable login
-        // cannot lend its cookie to the old paginator.
-        if (generation !== this.sessionGeneration) throw new StaleSessionError()
-        if (rateLimitRevision !== this.admission.rateLimitRevision) {
-          throw new RateLimitError(this.admission.cooldownRemainingMs)
+      const result = await fetchFriends(
+        (path, schema) => {
+          // fetchFriends can issue several pages. Bind every request launch to
+          // the account that started this roster so a later durable login
+          // cannot lend its cookie to the old paginator.
+          if (generation !== this.sessionGeneration) throw new StaleSessionError()
+          if (rateLimitRevision !== this.admission.rateLimitRevision) {
+            throw new RateLimitError(this.admission.cooldownRemainingMs)
+          }
+          return this.get(path, schema, { retry: 'none', beforeDispatch: firstRequestSent })
+        },
+        buckets,
+        (status) => {
+          // The live connection tells no status that changed while it was down.
+          if (generation === this.sessionGeneration) this.noteOwnStatus(status, statusAsOf)
         }
-        return this.get(path, schema, { retry: 'none', beforeDispatch: firstRequestSent })
-      }, buckets)
+      )
       const { friends, failedPages, skippedRecords } = result
       if (result.presence === 'degraded') {
         throw new NetworkError('Failed to fetch friends (presence=degraded)')
@@ -2874,9 +2886,9 @@ export class VrcAdapter
   }
 
   /** A known status word from a reply VRX already read. Unknown words change nothing. */
-  private noteOwnStatus(status: unknown): void {
+  private noteOwnStatus(status: unknown, asOf?: number): void {
     const parsed = vrcOwnStatus(status)
-    if (parsed !== null) this.live?.onOwnStatus?.(parsed)
+    if (parsed !== null) this.live?.onOwnStatus?.(parsed, asOf)
   }
 
   private status(state: AuthStatus['state'], twoFactorMethod?: TwoFactorMethod): AuthStatus {

@@ -573,9 +573,8 @@ app
       // can retry instead of waiting for the OS default (~1-2 min).
       socketFactory: createVrcSocket,
       log: (level, message, meta) => log[level](message, meta),
-      onOwnStatus: (status) => {
-        ownAlertStatus.observe(status)
-      },
+      onOwnStatus: (status, asOf) => ownAlertStatus.observe(status, asOf),
+      ownStatusRevision: () => ownAlertStatus.revision(),
       onIdentity: (accountId) => {
         accountSession.setIdentity('vrchat', accountId)
         // The account is known: its saved activity comes back now, not only

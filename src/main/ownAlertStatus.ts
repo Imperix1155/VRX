@@ -13,7 +13,7 @@ export class OwnAlertStatus {
     return this.status
   }
 
-  /** Captured when a profile read or save starts, so a later live update wins. */
+  /** Captured when a read or save starts, so a later live update wins. */
   revision(): number {
     return this.generation
   }
@@ -23,9 +23,10 @@ export class OwnAlertStatus {
     this.generation += 1
   }
 
-  /** A live status word from a reply or `user-update`. */
-  observe(status: OwnStatus): void {
-    this.adopt(status)
+  /** A status word from `user-update`, or from a reply with the revision its
+   *  request started at. */
+  observe(status: OwnStatus, asOf = this.generation): void {
+    if (asOf === this.generation) this.adopt(status)
   }
 
   observeProfile(update: {

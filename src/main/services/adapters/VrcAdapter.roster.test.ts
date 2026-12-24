@@ -8,6 +8,7 @@ import {
   markVrcSessionEstablished as markSessionEstablished,
   instantAdmission
 } from './__testutils__/adapterTestKit'
+import { OwnAlertStatus } from '../../ownAlertStatus'
 import { AccountSession } from '../accountSession'
 import { applyFriendEvent } from '../../../renderer/src/utils/applyFriendEvent'
 import { WorldResolver } from './vrchat/WorldResolver'
@@ -214,6 +215,43 @@ describe('VrcAdapter', () => {
       expect(friends[0]!.platform).toBe('vrchat')
       expect(friends[0]!.platformUserId).toBe('usr_00000001')
       expect(friends[0]!.displayName).toBe('Alice')
+    })
+
+    it('learns a status that changed while the live connection was down, unless a newer one came', async () => {
+      const held = new OwnAlertStatus()
+      let duringRead = (): void => undefined
+      const fetchMock = vi.fn((url: string) => {
+        if (!url.endsWith('/auth/user')) return Promise.resolve(jsonResponse([]))
+        duringRead()
+        return Promise.resolve(
+          jsonResponse({
+            id: 'usr_self',
+            displayName: 'Self',
+            status: 'busy',
+            onlineFriends: [],
+            activeFriends: [],
+            offlineFriends: []
+          })
+        )
+      })
+      vi.stubGlobal('fetch', fetchMock)
+      const adapter = new VrcAdapter(fakeStore('auth=x'), instantAdmission(), {
+        onOwnStatus: (status, asOf) => held.observe(status, asOf),
+        ownStatusRevision: () => held.revision()
+      })
+      markSessionEstablished(adapter)
+      held.observe('online')
+
+      await adapter.getFriends()
+      expect(held.current()).toBe('dnd')
+      // Read from the reply the friends list needs anyway.
+      expect(fetchMock.mock.calls.filter(([url]) => url.endsWith('/auth/user'))).toHaveLength(1)
+
+      duringRead = () => held.observe('join-me')
+      await adapter.getFriends()
+      expect(held.current()).toBe('join-me')
+      await adapter.getAuthStatus()
+      expect(held.current()).toBe('join-me')
     })
 
     it('rejects a stale account-A roster and lets a fresh read use B without invalidation', async () => {
