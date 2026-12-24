@@ -94,7 +94,7 @@ async function openDashboardSettings(page) {
     .getByRole('radiogroup', { name: 'Settings category' })
     .getByRole('radio', { name: 'Dashboard' })
     .click()
-  await page.getByText('Turn sections on or off.', { exact: false }).waitFor()
+  await page.getByText('Hiding a section keeps its page.', { exact: false }).waitFor()
 }
 
 async function box(locator, label) {

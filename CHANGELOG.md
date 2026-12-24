@@ -38,6 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     can write to but not list, which used to get a new backup every 15 minutes.
     The safety copy a restore makes keeps to the same rule.
   - New backup folders on Linux can be opened only by you.
+  - A drive on which VRX could never find its own backups again is refused. They
+    used to pile up there, uncounted.
   - A whole drive such as `D:\` can be the backup folder.
   - After you choose a folder, the card always shows that one, never the one
     from before. The earlier problem is gone too, also when you choose the same
@@ -76,11 +78,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its own, and the six dots move a block instead of resizing it.
 - Dashboard: right-clicking an icon inside a block opens that block's menu.
   Move up and Move down go past blocks that are not on screen, and are dimmed
-  when there is nowhere to go.
+  when there is nowhere to go. The menu always opens where you can see all of it.
+- Dashboard: a card at the edge of a section shows its whole keyboard focus line
+  and its soft shadow, which used to be cut off.
 - Dashboard: with room for one Hot Instance, it is the fullest on either
   platform. It used to be VRChat's.
-- The sidebar's Do not disturb menu works with the arrow keys, and Escape
-  closes only the menu.
+- The sidebar fits the default window again. Do not disturb is now a bell beside
+  the VRX name, with the time left under it; as a row of its own it pushed the
+  version and the update button out of the window. On a small or scaled screen
+  the pages sit closer together, and the list scrolls if it still does not fit.
+- The Do not disturb menu works with the arrow keys, and Escape closes only the
+  menu.
+- Settings: Dashboard, Behavior and About fit the default window again without
+  scrolling. Some of their notes are shorter.
 - Bringing in VRCX history says so when it could not save, instead of reporting
   that nothing was new.
 - VRX no longer rewrites an unchanged settings file each time it starts, and

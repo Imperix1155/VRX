@@ -40,16 +40,6 @@ export const SETTINGS_CATEGORIES = [
 ] as const
 export type SettingsCategory = (typeof SETTINGS_CATEGORIES)[number]
 
-/** A value that is no longer a category, including the retired Performance tab, opens About. */
-function settingsCategoryFrom(value: unknown): SettingsCategory {
-  if (typeof value === 'string') {
-    for (const category of SETTINGS_CATEGORIES) {
-      if (category === value) return category
-    }
-  }
-  return 'about'
-}
-
 interface UiState {
   activeTab: ActiveTab
   /** Session-only (deliberately NOT a persisted setting): survives view
@@ -100,13 +90,5 @@ export const useUiStore = create<UiState>((set) => ({
     ),
   setActiveTab: (activeTab) => set({ activeTab, hotOpenedFromAlert: false }),
   openHotFromAlert: () => set({ activeTab: 'hot', hotOpenedFromAlert: true }),
-  setSettingsCategory: (settingsCategory) =>
-    set({ settingsCategory: settingsCategoryFrom(settingsCategory) })
+  setSettingsCategory: (settingsCategory) => set({ settingsCategory })
 }))
-
-// setState can carry a leftover `performance` selection. Rewrite it here so
-// every reader, including the category nav, lands on About.
-useUiStore.subscribe((state) => {
-  const category = settingsCategoryFrom(state.settingsCategory)
-  if (category !== state.settingsCategory) useUiStore.setState({ settingsCategory: category })
-})

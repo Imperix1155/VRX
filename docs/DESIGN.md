@@ -762,8 +762,10 @@ Source: [`src/main/app.ts`](../src/main/app.ts),
 900 x 670: sidebar 248 x 638 at (16, 16); main region 604 x 638 at (280, 16).
 At 1280 x 800 the main region is 984 px wide.
 
-- `body` never scrolls. Only `<main>` scrolls, vertically, with a stable
-  scrollbar gutter so content does not shift when a scrollbar appears.
+- `body` never scrolls. The grid has one row, never taller than the window.
+  `<main>` scrolls, vertically, with a stable scrollbar gutter so content does
+  not shift when a scrollbar appears. In a window shorter than the minimum
+  (a small or scaled screen) the sidebar's page list can scroll too.
 - `<main>` has 8 px padding and 40 px at the bottom; on Settings it is 8 px
   all round. Its accessible name is the current page name.
 - Changing page resets the scroll position to the top.
@@ -783,7 +785,8 @@ At 1280 x 800 the main region is 984 px wide.
 `<aside class="glass glass-panel flex flex-col">` with 20 px top and bottom
 padding and 16 px at the sides. Top to bottom:
 
-1. The wordmark (§1), then "Social VR Companion" in 11 px `--text-faint`.
+1. The wordmark (§1), then "Social VR Companion" in 11 px `--text-faint`, with
+   the Do not disturb button at their right.
 2. The page list (`<nav>`, named "Main navigation"), 3 px between items.
    The default order is Dashboard, Friends, Hot Instances, Activity, Inbox,
    Explore, Search, Groups, Avatars, Settings. Quick reorder (below) moves
@@ -801,11 +804,22 @@ gap, 13.5 px / 600 label, 9 px by 11 px padding, radius 12 px.
 | Current | `--control-active-bg` fill, `--control-active-border` border, `--control-active-shadow`, `--text` label, `aria-current="page"` |
 | Focus   | The default 1 px `--text-dim` focus line (§8, Focus, keyboard and motion)                                                      |
 
+In a window under 660 px high the items lose 4 px of height, so the whole list
+fits down to about 610 px. Below that the list scrolls and the foot stays.
+
 The current page also has a 3 x 20 px rounded spine at the sidebar's left
 edge. Its color repeats the platform filter: `--vrc`, `--cvr`, or a
 top-to-bottom gradient of both for "ALL". Position marks the current page;
 the color is only an echo of the filter.
 
+- **Do not disturb.** A 36 px round button with a bell, the update button's
+  size and look. It opens a small opaque menu under it: "Do not disturb", then
+  "1 hour", "3 hours", "Until off". While alerts are muted the bell is struck
+  through, the button takes the current-page fill, and the line under the
+  wordmark says so instead of the subtitle, in `--text-dim`: "Muted. 2 hours
+  left." or "Muted until you turn it off". A press then ends the mute. It sits
+  up here because the sidebar has no height to spare at 900 x 670. Appearance
+  can hide it (§9.8), and the subtitle then stays.
 - **Inbox count.** While Inbox is not the current page and new items are
   waiting, its item ends with a small neutral `.glass-chip` count (11 px /
   600, at least 20 px wide, "99+" above 99). Screen readers hear "3 new". It
@@ -911,13 +925,14 @@ Source: [`RecoveryNotices.tsx`](../src/renderer/src/components/RecoveryNotices.t
 
 Settings shows one category at a time: Appearance, Dashboard, Behavior,
 Notifications, Accounts, About. The category is kept for the session only.
-A category value that is no longer in that list, including the retired
-Performance tab, opens About. The page is one `.glass.glass-panel` with 8 px
+The page is one `.glass.glass-panel` with 8 px
 padding holding a column of `.setting-card` rows 8 px apart (`.settings-cards`).
 
-**No category scrolls at 900 x 670.** This was measured for Appearance,
-Dashboard, Behavior, Notifications, Accounts and About in English and
-Japanese: the main region's scroll height equals its height (638 px).
+**Only Notifications scrolls at 900 x 670.** Measured for Appearance,
+Dashboard, Behavior, Accounts and About in English and Japanese: the main
+region's scroll height equals its height (638 px). Notifications holds more
+than one window of settings (770 px in English). The smoke test checks the
+other five. Notes are one line where the control leaves room for it.
 Performance is a one-line disclosure on About, closed until it is opened.
 While it is closed, About still fits the window. A new setting must keep the rule:
 put it in the category with room, or behind a disclosure. §9.8 lists every
@@ -1993,7 +2008,7 @@ A change applies at once and is saved; there is no Save button.
 | Appearance    | **Theme** (Dark, System, Light; default System). **Background glow** (Off, Muted, Standard, Vivid; default Standard). **Background picture** ("Choose picture"; then a thumbnail, "Change picture", "Remove" and **Picture fade**: Low, Medium, High). **Instance labels** (VRChat, Per platform, ChilloutVR). **Sidebar pages**: On/Off for Hot Instances, Activity, Inbox, Explore, Search, Groups in two columns, then **Do not disturb** (shown by default; hiding it leaves the mute unchanged and it stays in Settings → Notifications). Its header ends with a small "Order" button that opens an opaque panel above it: **Quick reorder** (On/Off, default On: a right-click on the sidebar or the Dashboard offers "Reorder"), "Reorder now" (starts reorder mode on the Dashboard, with the switch on or off) and "Reset order"                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | Dashboard     | **Hide empty sections**. **Player counts**. **Sections**: the five sections in Dashboard order, 2 px apart. "Reorder" on the heading opens the Dashboard in reorder mode. Each row has On/Off. Hot Instances and Popular now also have Compact On/Off (short cards; off is the picture card). **Hot instance threshold** (stepper, 1 to 10, default 2)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Behavior      | **Friend details open from** (Whole card, Avatar only). **Save notes to my accounts**, with **Use my game favorites** under it. **Friends background re-sync** (5m, 10m, 30m, 1h, Manual only; default 1h). **Allow joining friends**, with **Confirm before joining**, **Join in** (VR, Always ask, Desktop) and **When the game is already open** (Go there, Send invite, Off) under it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| Notifications | **Do not disturb** (Off, 1 hour, 3 hours, Until off; default Off). While it is on, the note shows the time left or that it stays until you turn it off. Under it, **End when a game starts** and **Follow my status**, both Off. **Who alerts you** (Everyone, Picked friends; with Picked friends, a count line and a "Show" link to the Picked friends dialog). **Friend comes online**, **Friend joins a world**, **Friend goes offline**, **Hot instance**, **Invite received**, **Friend request received**: all Off by default. **Alerts in VR**, with **Time on screen** (Short, Medium, Long) and "Send a test" under it. The sidebar has the same mute above the foot, unless Appearance hides that button: off opens 1 hour, 3 hours and Until off; on shows the time left and a press turns it off. Hiding the button does not change the mute                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Notifications | **Do not disturb** (Off, 1 hour, 3 hours, Until off; default Off). While it is on, the note shows the time left or that it stays until you turn it off. Under it, **End when a game starts** and **Follow my status**, both Off. **Who alerts you** (Everyone, Picked friends; with Picked friends, a count line and a "Show" link to the Picked friends dialog). **Friend comes online**, **Friend joins a world**, **Friend goes offline**, **Hot instance**, **Invite received**, **Friend request received**: all Off by default. **Alerts in VR**, with **Time on screen** (Short, Medium, Long) and "Send a test" under it. The sidebar has the same mute beside the wordmark (§8), unless Appearance hides that button. Hiding the button does not change the mute                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | Accounts      | Two account cards side by side. **Export your data** ("Export…" saves friends, notes and favorites to a file the user picks; the result reads in words under the description). **Back up automatically** (off by default; while on, how often, how many copies, and the folder sit under the row). Then the unofficial-app notice                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | About         | **Automatic updates** (channel: Stable, Beta, Dev; On/Off; an action button; "VRX v1.4.3"). **Start with your computer** (Off, On, In the tray; default Off). **Welcome setup** ("Run setup again"). **Found a bug?** ("Report a bug"). **Logs** ("Open logs folder"). **Legal** ("Show" opens Not an official app, Getting help, Platforms and terms, Privacy, License). **Performance** (one line: "Show performance" opens it; closed by default). Local readings only, updated every 2 seconds while that disclosure is open and not while it is closed. Opening it scrolls the readings into view. **Working set** (total, then one row per process: Main, Renderer, GPU, Utility, Other, with memory and CPU). **Window ready** and **First render**, from process start. **Main JS heap**, and **Renderer JS heap** when the renderer exposes it. **Sockets** (VRChat and ChilloutVR, the same words as the connection dot). **Copy report** copies an English text snapshot. Nothing is sent. A failed refresh keeps the last numbers and says when they were taken. The copied report includes that same line. CPU is blank until a second reading, and is the share of one core since the previous reading on this section. Memory is KB under 1024 and MB from there (1024 KB = 1 MB). Shared memory counts in each process that uses it. |
 

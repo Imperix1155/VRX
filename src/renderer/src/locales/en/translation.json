@@ -363,7 +363,7 @@
     },
     "joinMode": {
       "label": "Join in",
-      "description": "How ChilloutVR starts. VRChat uses its own launch settings.",
+      "description": "How ChilloutVR starts. VRChat has its own setting.",
       "aria": "Join in",
       "ask": "Always ask",
       "vr": "VR",
@@ -436,7 +436,7 @@
     },
     "doNotDisturb": {
       "label": "Do not disturb",
-      "description": "Mute every desktop alert and every VR alert.",
+      "description": "Mute every desktop and VR alert.",
       "aria": "Do not disturb",
       "off": "Off",
       "oneHour": "1 hour",
@@ -462,7 +462,9 @@
       },
       "sidebar": {
         "open": "Do not disturb. Choose how long.",
-        "turnOff": "Do not disturb. {{detail}} Turn off."
+        "turnOff": "Do not disturb. {{detail}} Turn off.",
+        "muted": "Muted. {{detail}}",
+        "mutedUntilOff": "Muted until you turn it off"
       }
     },
     "vrAlerts": {
@@ -619,7 +621,7 @@
       },
       "sections": {
         "label": "Sections",
-        "description": "Turn sections on or off. Compact uses the short cards. Reorder moves them on the Dashboard. Hiding one keeps its page.",
+        "description": "Compact uses the short cards. Hiding a section keeps its page.",
         "compact": "Compact",
         "compactAria": "Compact, {{name}}",
         "compactChanged": "{{name}}, compact {{state}}"
@@ -660,13 +662,13 @@
     },
     "bugReport": {
       "label": "Found a bug?",
-      "description": "Opens a bug report on GitHub with your VRX version and system filled in. Nothing from your accounts is added.",
+      "description": "Opens GitHub with your VRX version and system, no account data.",
       "open": "Report a bug",
       "error": "Couldn't open the bug report page."
     },
     "logs": {
       "label": "Logs",
-      "description": "Diagnostic logs for troubleshooting. Credentials are redacted; review before sharing.",
+      "description": "Credentials are redacted. Review them before sharing.",
       "open": "Open logs folder",
       "error": "Couldn't open the logs folder."
     },
@@ -726,7 +728,7 @@
     },
     "setup": {
       "label": "Welcome setup",
-      "description": "Go through the first-launch steps again: pages, Dashboard, alerts and look.",
+      "description": "Go through the first-launch steps again.",
       "run": "Run setup again"
     }
   },

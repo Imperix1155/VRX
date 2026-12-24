@@ -204,28 +204,36 @@ export default function Sidebar(): React.JSX.Element {
 
   return (
     <aside className="glass glass-panel flex flex-col" style={{ padding: '20px 16px' }}>
-      {/* Brand mark (§1) */}
-      <div
-        className="font-mono text-[40px] leading-none tracking-[2px] flex gap-[1px] pb-0"
-        style={{ padding: '4px 6px 0' }}
-        role="img"
-        aria-label="VRX"
-      >
-        <span style={{ color: 'var(--vrc)' }}>V</span>
-        <span style={{ color: 'var(--bridge)' }}>R</span>
-        <span style={{ color: 'var(--cvr)' }}>X</span>
-      </div>
-      <div
-        className="text-[11px] text-[var(--text-faint)] tracking-[0.5px]"
-        style={{ padding: '4px 6px 0', marginBottom: '22px' }}
-      >
-        {t('shell.subtitle')}
+      {/* Brand mark (§1), with the Do not disturb button at its right */}
+      <div className="relative" style={{ marginBottom: '18px' }}>
+        <div
+          className="font-mono text-[40px] leading-none tracking-[2px] flex gap-[1px] pb-0"
+          style={{ padding: '4px 6px 0' }}
+          role="img"
+          aria-label="VRX"
+        >
+          <span style={{ color: 'var(--vrc)' }}>V</span>
+          <span style={{ color: 'var(--bridge)' }}>R</span>
+          <span style={{ color: 'var(--cvr)' }}>X</span>
+        </div>
+        <div
+          className="text-[11px] whitespace-nowrap text-[var(--text-faint)] tracking-[0.5px]"
+          style={{ padding: '4px 6px 0' }}
+        >
+          {showSidebarDoNotDisturb ? (
+            <SidebarDoNotDisturb subtitle={t('shell.subtitle')} />
+          ) : (
+            t('shell.subtitle')
+          )}
+        </div>
       </div>
 
-      {/* Nav (§8) */}
+      {/* Nav (§8). In a window too short for every page the list scrolls and
+          the foot stays. The side margins and padding keep the current page's
+          spine, at the sidebar's edge, inside the scrolling box. */}
       <nav
         ref={navRef}
-        className="relative flex flex-col gap-[3px] flex-1"
+        className="relative -mx-[16px] -my-[2px] flex min-h-0 flex-1 flex-col gap-[3px] overflow-y-auto px-[16px] py-[2px]"
         aria-label={t('shell.nav.aria')}
         data-reorder={reorder.on || undefined}
         onContextMenu={menu.onContextMenu}
@@ -251,7 +259,8 @@ export default function Sidebar(): React.JSX.Element {
               onClickCapture={drag?.onClickCapture}
               onKeyDown={drag?.onKeyDown}
               className={[
-                'relative flex items-center gap-[12px] px-[11px] py-[9px] rounded-control',
+                'relative flex flex-none items-center gap-[12px] px-[11px] py-[9px] rounded-control',
+                '[@media(max-height:660px)]:py-[7px]',
                 'text-[13.5px] font-semibold border border-transparent',
                 drag ? 'reorder-item' : 'cursor-pointer',
                 'motion-safe:transition-colors',
@@ -309,8 +318,6 @@ export default function Sidebar(): React.JSX.Element {
         })}
         <ReorderMenu point={menu.point} onClose={menu.close} />
       </nav>
-
-      {reorder.on || !showSidebarDoNotDisturb ? null : <SidebarDoNotDisturb />}
 
       <p aria-live="polite" className="sr-only">
         {announcement}

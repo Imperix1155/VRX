@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { useUiStore, type SettingsCategory } from './ui'
+import { useUiStore } from './ui'
 import type { ActiveTab } from './ui'
 
 describe('useUiStore', () => {
@@ -17,12 +17,5 @@ describe('useUiStore', () => {
       useUiStore.getState().setActiveTab(tab)
       expect(useUiStore.getState().activeTab).toBe(tab)
     }
-  })
-
-  it('a leftover performance category opens About', () => {
-    useUiStore.setState({
-      settingsCategory: 'performance' as unknown as SettingsCategory
-    })
-    expect(useUiStore.getState().settingsCategory).toBe('about')
   })
 })

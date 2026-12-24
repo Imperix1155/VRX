@@ -16,7 +16,7 @@ import { ISSUES_URL, releasesUrlFor } from '@shared/constants'
 import type { UpdaterSnapshot } from '@shared/ipc'
 import i18n from '../i18n'
 import { useSettingsStore } from '../stores/settings'
-import { useUiStore, SETTINGS_CATEGORIES, type SettingsCategory } from '../stores/ui'
+import { useUiStore, SETTINGS_CATEGORIES } from '../stores/ui'
 import SettingsView from './SettingsView'
 
 // jsdom has no ResizeObserver; the segmented controls' bubble hook needs one.
@@ -651,21 +651,6 @@ describe('SettingsView — Performance on About', () => {
         .getAttribute('aria-expanded')
     ).toBe('false')
     expect(screen.queryByRole('button', { name: msg('settings.performance.copy') })).toBeNull()
-  })
-
-  it('opens About when the stored category is the retired performance tab', () => {
-    useUiStore.setState({
-      settingsCategory: 'performance' as unknown as SettingsCategory
-    })
-    expect(useUiStore.getState().settingsCategory).toBe('about')
-    renderSettings()
-    expect(screen.getByRole('button', { name: msg('settings.setup.run') })).toBeTruthy()
-    expect(
-      screen
-        .getByRole('button', { name: msg('settings.performance.show') })
-        .getAttribute('aria-expanded')
-    ).toBe('false')
-    expect(screen.queryByRole('radio', { name: msg('settings.performance.heading') })).toBeNull()
   })
 })
 

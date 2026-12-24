@@ -349,6 +349,50 @@ describe('VRX smoke test', () => {
       .waitFor()
   })
 
+  it('fits the sidebar and the Settings pages in the smallest window', async () => {
+    const { page } = vrx
+    // 641: the page height a 1080p screen at 150% leaves a maximized window.
+    const heights = [670, 641]
+    const sidebar = () =>
+      page.evaluate(() => {
+        const nav = document.querySelector('aside nav')
+        return {
+          pageOver: document.documentElement.scrollHeight - window.innerHeight,
+          navOver: nav.scrollHeight - nav.clientHeight,
+          gapBelow:
+            window.innerHeight - document.querySelector('aside').getBoundingClientRect().bottom
+        }
+      })
+    const fits = { pageOver: 0, navOver: 0, gapBelow: 16 }
+    try {
+      for (const height of heights) {
+        await page.setViewportSize({ width: 900, height })
+        expect(await sidebar(), `${height}, not muted`).toEqual(fits)
+        await page.getByRole('button', { name: 'Do not disturb. Choose how long.' }).click()
+        await page.getByRole('menuitem', { name: '3 hours' }).click()
+        await page.getByText('Muted. 3 hours left.').waitFor()
+        expect(await sidebar(), `${height}, muted`).toEqual(fits)
+        await page.getByRole('button', { name: /^Do not disturb\. .* Turn off\.$/ }).click()
+      }
+
+      await page.setViewportSize({ width: 900, height: 670 })
+      await openPage('Settings')
+      const categories = page.getByRole('radiogroup', { name: 'Settings category' })
+      // Notifications has more than one window of settings and scrolls.
+      for (const name of ['Appearance', 'Dashboard', 'Behavior', 'Accounts', 'About']) {
+        await categories.getByRole('radio', { name }).click()
+        await expect
+          .poll(
+            () => page.locator('main').evaluate((main) => main.scrollHeight - main.clientHeight),
+            { message: name }
+          )
+          .toBe(0)
+      }
+    } finally {
+      await page.setViewportSize({ width: 900, height: 670 })
+    }
+  })
+
   it('reported no error in the window', () => {
     expect(vrx.rendererErrors).toEqual([])
   })

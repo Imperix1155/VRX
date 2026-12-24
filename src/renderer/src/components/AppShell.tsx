@@ -140,6 +140,9 @@ export default function AppShell(): React.JSX.Element {
       style={{
         display: 'grid',
         gridTemplateColumns: 'var(--sidebar-width) 1fr',
+        // One row, never taller than the window: what does not fit scrolls
+        // inside its own column instead of pushing the whole app up.
+        gridTemplateRows: 'minmax(0, 1fr)',
         height: '100vh',
         padding: 'var(--space-4)',
         gap: 'var(--space-4)'
