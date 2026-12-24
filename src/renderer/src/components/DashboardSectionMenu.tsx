@@ -27,10 +27,13 @@ const ITEM =
 
 export function DashboardSectionMenu({
   section,
+  shown,
   point,
   onClose
 }: {
   section: DashboardBlock
+  /** The blocks on screen, in order: a move goes past those that are not. */
+  shown: readonly DashboardBlock[]
   point: MenuPoint
   onClose: (restoreFocus?: boolean) => void
 }): React.JSX.Element {
@@ -43,7 +46,13 @@ export function DashboardSectionMenu({
   const dashboardCompact = useSettingsStore((s) => s.settings.dashboardCompact)
   const updateSettings = useSettingsStore((s) => s.updateSettings)
   const cell = layout.find((item) => item.section === section)
-  const index = layout.findIndex((item) => item.section === section)
+  const placeOf = (block: DashboardBlock | undefined): number =>
+    layout.findIndex((item) => item.section === block)
+  const at = shown.indexOf(section)
+  const moves = [
+    { label: 'reorder.moveUp', to: at > 0 ? placeOf(shown[at - 1]) : -1 },
+    { label: 'reorder.moveDown', to: at < 0 ? -1 : placeOf(shown[at + 1]) }
+  ]
   const name = blockName(section, translate)
   const compact = section === 'hot' || section === 'popular' ? dashboardCompact[section] : null
 
@@ -185,30 +194,20 @@ export function DashboardSectionMenu({
         </>
       ) : null}
       <div className="mx-[6px] my-[4px] h-px bg-[var(--border)]" />
-      <button
-        type="button"
-        role="menuitem"
-        aria-disabled={index <= 0 || undefined}
-        className={ITEM}
-        onClick={() => {
-          if (index <= 0) return
-          write(moveItem(layout, index, index - 1))
-        }}
-      >
-        {t('reorder.moveUp')}
-      </button>
-      <button
-        type="button"
-        role="menuitem"
-        aria-disabled={index < 0 || index >= layout.length - 1 || undefined}
-        className={ITEM}
-        onClick={() => {
-          if (index < 0 || index >= layout.length - 1) return
-          write(moveItem(layout, index, index + 1))
-        }}
-      >
-        {t('reorder.moveDown')}
-      </button>
+      {moves.map(({ label, to }) => (
+        <button
+          key={label}
+          type="button"
+          role="menuitem"
+          aria-disabled={to < 0 || undefined}
+          className={ITEM}
+          onClick={() => {
+            if (to >= 0) write(moveItem(layout, placeOf(section), to))
+          }}
+        >
+          {t(label)}
+        </button>
+      ))}
       <button
         type="button"
         role="menuitem"

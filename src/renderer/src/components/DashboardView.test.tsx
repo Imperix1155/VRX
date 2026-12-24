@@ -44,25 +44,23 @@ vi.mock('../queries/friends', async (importOriginal) => ({
   useFriends: useFriendsMock
 }))
 vi.mock('../hooks/useAvatar', () => ({ useAvatar: () => avatarData.current }))
-// The glance row has its own tests (DashboardGlance.test.tsx); here it is a
-// marker that shows where it mounts, which platforms and which sections it gets.
+// The glance sections have their own tests (DashboardGlance.test.tsx); here each
+// is a marker that shows where it mounts.
+const SOME_GLANCE = vi.hoisted((): { wearing: object[] | null; invites: object | null } => ({
+  wearing: [],
+  invites: { latest: [], total: 0 }
+}))
+const glanceData = vi.hoisted(() => ({ value: SOME_GLANCE, platforms: [] as readonly string[] }))
 vi.mock('./DashboardGlance', () => ({
-  default: ({
-    platforms,
-    sections,
-    span
-  }: {
-    platforms: readonly string[]
-    sections: readonly string[]
-    span?: number
-  }) => (
-    <div data-testid="dashboard-glance" data-sections={sections.join(',')} data-span={span}>
-      {platforms.join(',')}
-    </div>
+  default: ({ section, span }: { section: string; span?: number }) => (
+    <div data-testid="dashboard-glance" data-section={section} data-span={span} />
   )
 }))
-vi.mock('../hooks/useGlanceVisibility', () => ({
-  useGlanceVisibility: () => ({ wearing: true, invites: true })
+vi.mock('../hooks/useGlance', () => ({
+  useGlance: (platforms: readonly string[]) => {
+    glanceData.platforms = platforms
+    return glanceData.value
+  }
 }))
 vi.mock('../queries/auth', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../queries/auth')>()),
@@ -1719,10 +1717,10 @@ describe('Dashboard glance row', () => {
     useFriendsStore.setState({ platformFilter: 'vrchat' })
     render(<DashboardView />)
     const glances = screen.getAllByTestId('dashboard-glance')
-    expect(glances.map((glance) => glance.dataset.sections)).toEqual(['wearing-now', 'invites'])
+    expect(glances.map((glance) => glance.dataset.section)).toEqual(['wearing-now', 'invites'])
     expect(glances.map((glance) => glance.dataset.span)).toEqual(['6', '6'])
     const glance = glances[0]!
-    expect(glance.textContent).toBe('vrchat')
+    expect(glanceData.platforms).toEqual(['vrchat'])
     const hot = screen.getByRole('region', { name: msg('dashboard.sectionHotInstances') })
     expect(glance.compareDocumentPosition(hot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     const stat = screen.getByText(msg('dashboard.statOnlineLabel'))
@@ -1746,7 +1744,7 @@ describe('Dashboard section positions (owner, 2026-10-27)', () => {
     seedExplorePreview()
     const { container } = render(<DashboardView />)
     const glances = screen.getAllByTestId('dashboard-glance')
-    expect(glances.map((glance) => glance.dataset.sections)).toEqual(['wearing-now', 'invites'])
+    expect(glances.map((glance) => glance.dataset.section)).toEqual(['wearing-now', 'invites'])
     const popular = screen.getByRole('heading', { level: 2, name: msg('explore.popularNow') })
     const hot = screen.getByRole('region', { name: msg('dashboard.sectionHotInstances') })
     const [worn, invites] = glances as [HTMLElement, HTMLElement]
@@ -1792,7 +1790,7 @@ describe('Dashboard section positions (owner, 2026-10-27)', () => {
     })
     render(<DashboardView />)
     const glances = screen.getAllByTestId('dashboard-glance')
-    expect(glances.map((glance) => glance.dataset.sections)).toEqual(['invites', 'wearing-now'])
+    expect(glances.map((glance) => glance.dataset.section)).toEqual(['invites', 'wearing-now'])
     expect(glances.map((glance) => glance.dataset.span)).toEqual(['6', '6'])
   })
 })
@@ -2002,7 +2000,10 @@ describe('Dashboard two-card sections and order (owner, 2026-10-18)', () => {
 })
 
 describe('Dashboard quick reorder (owner, 2026-11-15)', () => {
-  afterEach(() => useUiStore.setState({ reorderMode: false }))
+  afterEach(() => {
+    useUiStore.setState({ reorderMode: false })
+    glanceData.value = SOME_GLANCE
+  })
 
   function renderReady(): HTMLElement {
     stubQueries(
@@ -2086,6 +2087,35 @@ describe('Dashboard quick reorder (owner, 2026-11-15)', () => {
     fireEvent.keyDown(menu, { key })
     expect(useSettingsStore.getState().settings.dashboardCompact.hot).toBe(true)
     expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('moves a block past the ones that are not on screen', () => {
+    // Wearing now and Latest invites have nothing to show, so they sit between
+    // Quick launch and Hot Instances only in the saved order.
+    glanceData.value = { wearing: null, invites: null }
+    const order = (): string[] =>
+      useSettingsStore.getState().settings.dashboardLayout.map((cell) => cell.section)
+    const openMenu = (container: HTMLElement, section: string): void => {
+      const block = container.querySelector(`[data-dashboard-sections] [data-section="${section}"]`)
+      fireEvent.contextMenu(block as Element, { clientX: 80, clientY: 80 })
+    }
+    const item = (key: string): HTMLElement => screen.getByRole('menuitem', { name: msg(key) })
+    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, dashboardPopularNow: false } })
+    stubQueries(
+      {
+        data: [publicWorld('usr_a', 'Amy'), publicWorld('usr_b', 'Bea')],
+        isPending: false
+      },
+      { data: [], isPending: false }
+    )
+    const { container } = render(<DashboardView />)
+    expect(order()).toEqual(['stats', 'quick-launch', 'wearing-now', 'invites', 'hot', 'popular'])
+
+    // Popular now is off, so Hot Instances is the last one on screen.
+    openMenu(container, 'hot')
+    expect(item('reorder.moveDown').getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(item('reorder.moveUp'))
+    expect(order()).toEqual(['stats', 'hot', 'quick-launch', 'wearing-now', 'invites', 'popular'])
   })
 
   it('opens the block menu from an icon inside the block', () => {

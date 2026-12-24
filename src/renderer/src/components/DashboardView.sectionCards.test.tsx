@@ -33,8 +33,8 @@ vi.mock('../hooks/useAvatar', () => ({ useAvatar: () => null }))
 vi.mock('./DashboardGlance', () => ({
   default: () => <div data-testid="dashboard-glance" />
 }))
-vi.mock('../hooks/useGlanceVisibility', () => ({
-  useGlanceVisibility: () => ({ wearing: false, invites: false })
+vi.mock('../hooks/useGlance', () => ({
+  useGlance: () => ({ wearing: null, invites: null })
 }))
 vi.mock('../queries/auth', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../queries/auth')>()),

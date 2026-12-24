@@ -6,7 +6,16 @@
  * knows it; invites come from the in-memory inbox only.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+  type RenderResult
+} from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { AvatarItem, AvatarLibraryResult, CurrentAvatarResult } from '@shared/avatarLibrary'
 import type { InboxItem } from '@shared/inbox'
@@ -16,7 +25,7 @@ import { translate as msg } from '../i18n/translate'
 import { avatarLibraryQueryKey } from '../queries/avatarLibrary'
 import { useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
-import type { GlanceSection } from '../utils/dashboardAggregations'
+import { useGlance } from '../hooks/useGlance'
 import DashboardGlance from './DashboardGlance'
 
 vi.mock('../hooks/useAvatar', () => ({ useAvatar: () => null }))
@@ -87,13 +96,21 @@ const bridge = {
 }
 
 let client: QueryClient
-function renderGlance(
-  platforms: Platform[] = ['vrchat', 'chilloutvr'],
-  sections?: GlanceSection[]
-): void {
-  render(
+/** Both sections, read and placed the way the Dashboard does. */
+function Both({ platforms }: { platforms: Platform[] }): React.JSX.Element {
+  const glance = useGlance(platforms)
+  return (
+    <>
+      <DashboardGlance section="wearing-now" glance={glance} />
+      <DashboardGlance section="invites" glance={glance} />
+    </>
+  )
+}
+
+function renderGlance(platforms: Platform[] = ['vrchat', 'chilloutvr']): RenderResult {
+  return render(
     <QueryClientProvider client={client}>
-      <DashboardGlance platforms={platforms} sections={sections} />
+      <Both platforms={platforms} />
     </QueryClientProvider>
   )
 }
@@ -347,11 +364,7 @@ describe('DashboardGlance: hide empty sections', () => {
     bridge.getCurrentAvatar.mockImplementation(({ platform }) =>
       Promise.resolve({ ok: true, platform, current: null })
     )
-    const { container } = render(
-      <QueryClientProvider client={client}>
-        <DashboardGlance platforms={['vrchat', 'chilloutvr']} />
-      </QueryClientProvider>
-    )
+    const { container } = renderGlance()
     await waitFor(() => expect(bridge.getCurrentAvatar).toHaveBeenCalledTimes(2))
     await waitFor(() => expect(container.innerHTML).toBe(''))
   })
@@ -375,31 +388,11 @@ describe('DashboardGlance: settings', () => {
     expect(screen.queryByRole('region', { name: msg('dashboard.glance.invites') })).toBeNull()
   })
 
-  it('holds only the sections it is given, in that order', async () => {
-    inboxItems = [invite('vrchat', 'v-new', 'Aria', 5)]
-    renderGlance(['vrchat', 'chilloutvr'], ['invites'])
-    expect(
-      await screen.findByRole('region', { name: msg('dashboard.glance.invites') })
-    ).toBeTruthy()
-    expect(screen.queryByRole('region', { name: msg('avatars.wearingNow') })).toBeNull()
-    expect(bridge.getCurrentAvatar).not.toHaveBeenCalled()
-    cleanup()
-
-    renderGlance(['vrchat', 'chilloutvr'], ['invites', 'wearing-now'])
-    const invites = await screen.findByRole('region', { name: msg('dashboard.glance.invites') })
-    const worn = await screen.findByRole('region', { name: msg('avatars.wearingNow') })
-    expect(invites.compareDocumentPosition(worn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  })
-
   it('renders nothing with both off', () => {
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, dashboardWearingNow: false, dashboardInvites: false }
     })
-    const { container } = render(
-      <QueryClientProvider client={client}>
-        <DashboardGlance platforms={['vrchat', 'chilloutvr']} />
-      </QueryClientProvider>
-    )
+    const { container } = renderGlance()
     expect(container.innerHTML).toBe('')
     expect(bridge.getCurrentAvatar).not.toHaveBeenCalled()
   })

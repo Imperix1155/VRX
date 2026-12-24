@@ -42,7 +42,7 @@ import {
 } from '../utils/dashboardAggregations'
 import { useContentWidth, useDashboardNarrow } from '../hooks/usePictureColumns'
 import { dashboardCardColumns, dashboardSectionCards } from '../utils/pictureColumns'
-import { useGlanceVisibility } from '../hooks/useGlanceVisibility'
+import { useGlance } from '../hooks/useGlance'
 import { useAuthStatus } from '../queries/auth'
 import { quickLaunchPlatforms } from '../utils/dashboardSections'
 import { useSettingsStore } from '../stores/settings'
@@ -149,7 +149,7 @@ function DashboardContent(): React.JSX.Element {
     [platformFilter]
   )
   const narrow = useDashboardNarrow()
-  const glance = useGlanceVisibility(scopedPlatforms)
+  const glance = useGlance(scopedPlatforms)
   const vrcAuth = useAuthStatus('vrchat').data?.state
   const cvrAuth = useAuthStatus('chilloutvr').data?.state
   const launchPlatforms = quickLaunchPlatforms(scopedPlatforms, {
@@ -177,9 +177,9 @@ function DashboardContent(): React.JSX.Element {
       case 'quick-launch':
         return quickLaunch && launchPlatforms.length > 0
       case 'wearing-now':
-        return glance.wearing
+        return glance.wearing !== null
       case 'invites':
-        return glance.invites
+        return glance.invites !== null
       case 'popular':
         return popularShown
       case 'hot':
@@ -279,8 +279,8 @@ function DashboardContent(): React.JSX.Element {
         return (
           <DashboardGlance
             key={section}
-            platforms={scopedPlatforms}
-            sections={[section]}
+            section={section}
+            glance={glance}
             span={span}
             narrow={narrow}
           />
@@ -457,9 +457,12 @@ export default function DashboardView(): React.JSX.Element {
   const opener = useRef<HTMLElement | null>(null)
   const quickReorder = useSettingsStore((s) => s.settings.quickReorder)
   const reorderOn = useReorderMode().on
-  const [menu, setMenu] = useState<{ point: MenuPoint; section: DashboardBlock | null } | null>(
-    null
-  )
+  const [menu, setMenu] = useState<{
+    point: MenuPoint
+    section: DashboardBlock | null
+    /** The blocks on screen, in order. */
+    shown: DashboardBlock[]
+  } | null>(null)
   if (!quickReorder && menu !== null) setMenu(null)
   const close = (restoreFocus = false): void => {
     setMenu(null)
@@ -484,12 +487,16 @@ export default function DashboardView(): React.JSX.Element {
               opener.current =
                 document.activeElement instanceof HTMLElement ? document.activeElement : null
               const raw = target.closest('[data-section]')?.getAttribute('data-section')
+              const shown = [
+                ...container.querySelectorAll('[data-dashboard-sections] [data-section]')
+              ].map((block) => block.getAttribute('data-section'))
               setMenu({
                 point: {
                   x: (anchor ? anchor.left + 24 : event.clientX) - box.left,
                   y: (anchor ? anchor.bottom : event.clientY) - box.top
                 },
-                section: !reorderOn && isDashboardBlock(raw) ? raw : null
+                section: !reorderOn && isDashboardBlock(raw) ? raw : null,
+                shown: shown.filter(isDashboardBlock)
               })
             }
           : undefined
@@ -518,7 +525,12 @@ export default function DashboardView(): React.JSX.Element {
         </div>
       </div>
       {menu?.section != null ? (
-        <DashboardSectionMenu section={menu.section} point={menu.point} onClose={close} />
+        <DashboardSectionMenu
+          section={menu.section}
+          shown={menu.shown}
+          point={menu.point}
+          onClose={close}
+        />
       ) : (
         <ReorderMenu point={menu?.point ?? null} onClose={close} />
       )}

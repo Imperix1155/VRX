@@ -1166,7 +1166,9 @@ Top to bottom:
 **Section menu.** A right-click on a block (the numbers, Quick launch,
 Wearing now, Latest invites, Hot Instances or Popular now) opens its menu:
 the four widths, "Expand to fill" or "Keep my width", Compact for Hot
-Instances and Popular now, "Move up", "Move down" and "Reorder". Empty space on the page still opens the one-item "Reorder"
+Instances and Popular now, "Move up", "Move down" and "Reorder". A move goes
+past blocks that are not on screen, and is dimmed at the first or last one
+that is. Empty space on the page still opens the one-item "Reorder"
 menu, the same one the sidebar uses (§8), including the empty space under a
 short Dashboard. "Quick reorder" off leaves the right-click alone.
 

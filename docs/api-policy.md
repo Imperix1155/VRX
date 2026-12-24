@@ -321,8 +321,11 @@ default; Off always launches).
 
 - **The check is local.** Main reads process image names (`tasklist` on
   Windows, `/proc/<pid>/comm` on Linux, which Wine and Proton set to the game's
-  `.exe` name) only when a Join dialog opens or a Join runs, and keeps the
-  answer for 2 seconds. It never logs process names and never polls.
+  `.exe` name) and keeps the answer for 2 seconds. It never logs process names.
+  It looks when a Join dialog opens or a Join runs, when the VRChat log has
+  been quiet for a minute while you are in a room (has the game closed?), and
+  every 5 seconds only while Do not disturb is on with **End when a game
+  starts**. None of these asks a platform for anything.
 - **ChilloutVR:** the usual `chilloutvr://instance/join` link, which the open
   game picks up (the VR or desktop choice no longer applies). No API call.
 - **VRChat on Windows**, with **When the game is already open** set to **Go there**:

@@ -74,8 +74,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in a row's empty space joins that row, one let go over its own place stays
   there (both used to jump to the top), one dropped between rows gets a row of
   its own, and the six dots move a block instead of resizing it.
-- Dashboard: right-clicking an icon inside a block opens that block's menu, and
-  Move up or Move down is dimmed when there is nowhere to go.
+- Dashboard: right-clicking an icon inside a block opens that block's menu.
+  Move up and Move down go past blocks that are not on screen, and are dimmed
+  when there is nowhere to go.
 - Dashboard: with room for one Hot Instance, it is the fullest on either
   platform. It used to be VRChat's.
 - The sidebar's Do not disturb menu works with the arrow keys, and Escape
