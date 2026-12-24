@@ -83,16 +83,13 @@ export const CVR_RESPONSE = {
 /**
  * Outgoing RequestType values (CVRX `api_cvr_ws.js`). Friend request send,
  * accept and decline are wired to `CvrAdapter`'s friend actions; unfriend, block
- * and unblock to the profile's confirmed actions (SocialActionService); the
- * invite senders are still unused.
+ * and unblock to the profile's confirmed actions (SocialActionService).
  */
 export const CVR_REQUEST = {
   FRIEND_REQUEST_SEND: 5,
   FRIEND_REQUEST_ACCEPT: 6,
   FRIEND_REQUEST_DECLINE: 7,
   UNFRIEND: 8,
-  INVITE_SEND: 10,
-  REQUEST_INVITE: 15,
   BLOCK: 30,
   UNBLOCK: 31
 } as const
@@ -255,12 +252,6 @@ export class CvrPipeline extends ReconnectingPipeline<Record<string, string>> {
   }
   unfriend(userId: string): boolean {
     return this.send(CVR_REQUEST.UNFRIEND, { id: userId })
-  }
-  sendInvite(userId: string, instanceId: string): boolean {
-    return this.send(CVR_REQUEST.INVITE_SEND, { id: userId, instanceId })
-  }
-  requestInvite(userId: string): boolean {
-    return this.send(CVR_REQUEST.REQUEST_INVITE, { id: userId })
   }
   block(userId: string): boolean {
     return this.send(CVR_REQUEST.BLOCK, { id: userId })
