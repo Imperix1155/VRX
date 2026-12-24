@@ -779,13 +779,13 @@ app
       keepFor
     })
     // Apply the Keep activity for setting at launch and a few times a day.
-    activityHistory.prune()
-    friendHistory.prune()
-    const activityPruneTimer = setInterval(
-      () => activityHistory.prune(),
-      ACTIVITY_PRUNE_INTERVAL_MS
-    )
-    activityPruneTimer.unref()
+    const pruneHistory = (): void => {
+      activityHistory.prune()
+      friendHistory.prune()
+    }
+    pruneHistory()
+    const historyPruneTimer = setInterval(pruneHistory, ACTIVITY_PRUNE_INTERVAL_MS)
+    historyPruneTimer.unref()
     let appliedActivityKeepFor = getSettingsSnapshot().activityKeepFor
 
     // The Activity page's list (activityFeed.ts): fed by the same events as
@@ -891,8 +891,7 @@ app
           friendLog.resetPlatform(platform)
           instanceLog.resetPlatform(platform)
         }
-        activityHistory.prune()
-        friendHistory.prune()
+        pruneHistory()
         activityFeed.reload()
         restartInstanceSources()
         pushActivityChanged()
@@ -1352,8 +1351,7 @@ app
             activityFeed.saveAll()
             friendLog.saveAll()
           }
-          activityHistory.prune()
-          friendHistory.prune()
+          pruneHistory()
           const cutoff = activityHistory.cutoff()
           // Until VRX closes: the list stays for as long as VRX runs.
           if (cutoff !== null && saved.activityKeepFor !== 'session') {
@@ -1490,7 +1488,7 @@ app
           message: error instanceof Error ? error.message : String(error)
         })
       }
-      clearInterval(activityPruneTimer)
+      clearInterval(historyPruneTimer)
       autoBackup.stop()
       doNotDisturbWatch.stop()
       vrchatGameLog.stop()

@@ -733,6 +733,17 @@ describe('Dashboard reorder list', () => {
     ])
   })
 
+  it('gives a block a row of its own when it is dropped between rows', () => {
+    const { drag } = onOneRow(3, 3)
+    drag('wearing-now', [700, 240])
+    expect(savedCells().slice(0, 4)).toEqual([
+      'stats:6',
+      'quick-launch:3',
+      'wearing-now:6',
+      'invites:6'
+    ])
+  })
+
   it('leaves a block where it was when it is let go over its own place', () => {
     const { drag } = onOneRow(3, 3)
     const before = savedCells()

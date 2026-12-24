@@ -712,6 +712,21 @@ describe('scheduled local backups', () => {
     expect((await backups.status()).lastError).toBe('folder')
   })
 
+  it('restores nothing from a folder it may no longer save into', async () => {
+    autoBackup = true
+    const chosen = join(root, 'chosen')
+    mkdirSync(chosen)
+    await service().setDirectory(chosen)
+    await vi.waitFor(() => expect(copiesIn(chosen)).toHaveLength(1))
+    const [id = ''] = copiesIn(chosen)
+
+    // The folder now leads into a game's: the safety copy would land there.
+    const backups = service({ isOffLimits: () => Promise.resolve(true) })
+    expect(await backups.restore(id)).toEqual({ ok: false, reason: 'failed' })
+    expect(readdirSync(chosen)).toEqual([id])
+    expect(await service().restore(id)).toEqual({ ok: true })
+  })
+
   it('drops the folder problem when the same folder works again', async () => {
     autoBackup = true
     const backups = service()

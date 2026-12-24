@@ -436,6 +436,28 @@ export function placeBeside(
   return next
 }
 
+/**
+ * Put `dragged` at `index` among the other blocks, on a row of its own. It
+ * keeps its width unless that would share a row, then it takes the full one.
+ */
+export function placeOnOwnRow(
+  layout: readonly DashboardCell[],
+  dragged: DashboardBlock,
+  index: number,
+  columns: number = DASHBOARD_COLUMNS
+): DashboardCell[] {
+  const next = layout.filter((cell) => cell.section !== dragged).map((cell) => ({ ...cell }))
+  const moving = layout.find((cell) => cell.section === dragged)
+  if (moving === undefined) return next
+  const cell = { ...moving }
+  next.splice(index, 0, cell)
+  const row = packDashboardRows(next, () => true, columns).find(({ cells }) =>
+    cells.some(({ section }) => section === dragged)
+  )
+  if (row !== undefined && row.cells.length > 1) cell.span = 6
+  return next
+}
+
 /** Swap Popular now and Hot Instances inside the layout, keeping each cell's span. */
 export function withDashboardLayoutOrder(
   layout: readonly DashboardCell[],

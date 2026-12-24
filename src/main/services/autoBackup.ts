@@ -186,14 +186,7 @@ function newestFirst(copies: readonly ListedCopy[], now: number): ListedCopy[] {
 
 /** A backup id is only the directory name. Anything else is not a copy. */
 export function isBackupId(id: string): boolean {
-  return (
-    id.length > 0 &&
-    id === basename(id) &&
-    !id.includes('..') &&
-    !id.includes('/') &&
-    !id.includes('\\') &&
-    BACKUP_DIR.test(id)
-  )
+  return BACKUP_DIR.test(id)
 }
 
 function parseState(raw: unknown): BackupState {
@@ -761,8 +754,9 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
   const runRestore = async (id: string): Promise<AutoBackupRestoreResult> => {
     const userData = options.userDataDir()
     const state = await readState(userData)
-    const folder = shownFolder(userData, state.directory)
-    if (folder === null) return { ok: false, reason: 'unknown' }
+    // The safety copy is written there too, so it has to be a folder VRX may use.
+    const folder = await resolveFolder(userData, state.directory)
+    if (folder === null) return { ok: false, reason: 'failed' }
     const target = join(folder, id)
     let info: Awaited<ReturnType<typeof lstat>>
     try {

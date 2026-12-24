@@ -34,15 +34,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - A backup dated by a wrong clock no longer stops new backups.
   - A folder that belongs to a game, VRCX or CVRX is refused, and so is one VRX
     can write to but not list, which used to get a new backup every 15 minutes.
+    The safety copy a restore makes keeps to the same rule.
   - New backup folders on Linux can be opened only by you.
   - A whole drive such as `D:\` can be the backup folder.
   - After you choose a folder, the card always shows that one, never the one
     from before. The earlier problem is gone too, also when you choose the same
     folder again, and a backup that is due is made at once.
 - Activity:
-  - Turning the Activity page off while another program holds the history file
-    open deletes the saved history at the next start. It used to stay in the
-    file and come back with the page.
+  - Turning the Activity page off or pressing Clear while another program holds
+    the history file open deletes the saved history as soon as the file is
+    free, or at the next start for the page. It used to stay in the file and
+    come back.
+  - The welcome setup says that turning the Activity page off deletes what was
+    saved, as Settings → Appearance does.
   - Clear is off from the first letter of a search. Pressing it at once used to
     delete entries the search was about to hide.
   - The older entries you opened stay on screen when something new happens, and
@@ -60,8 +64,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pushes it out of the list, a block dropped beside another always lands on
   its row, and the spoken message names the block you moved. A block dropped
   in a row's empty space joins that row, one let go over its own place stays
-  there (both used to jump to the top), and the six dots move a block instead
-  of resizing it.
+  there (both used to jump to the top), one dropped between rows gets a row of
+  its own, and the six dots move a block instead of resizing it.
 - Dashboard: right-clicking an icon inside a block opens that block's menu, and
   Move up or Move down is dimmed when there is nowhere to go.
 - Dashboard: with room for one Hot Instance, it is the fullest on either

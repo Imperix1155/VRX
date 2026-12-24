@@ -215,6 +215,46 @@ describe('HistoryDatabase', () => {
     expect(new HistoryDatabase({ path: null }).fileId).toBeNull()
   })
 
+  it('owes a deletion while another program has the file locked, and shows none of it', () => {
+    const db = database()
+    db.insertActivity(row(1))
+    db.saveFriends(VRC, [
+      { platformUserId: 'usr_a', displayName: 'Alice', since: 1, sinceKnown: true, misses: 0 }
+    ])
+    db.openVisit(VRC, { instanceId: 'wrld_a:1', worldName: 'Pug', enteredAt: 10 })
+    const holder = new DatabaseSync(path)
+    holder.exec('BEGIN IMMEDIATE')
+
+    db.deleteAllActivity()
+    db.deleteAllFriendHistory()
+    db.deleteAllInstanceLog(20)
+    // Reading works during the lock, but these rows are on their way out.
+    expect(db.recentActivity(VRC, 10)).toEqual([])
+    expect(db.insertActivity(row(2))).toBe(false)
+    expect(db.job(() => true).backupTo(join(dir, 'copy.sqlite3'))).toBe('failed')
+    holder.exec('ROLLBACK')
+
+    // Saving again: only what came after the deletion is there.
+    expect(db.insertActivity(row(3))).toBe(true)
+    expect(db.recentActivity(VRC, 10)).toEqual([row(3)])
+    expect(db.savedFriends(VRC)).toEqual([])
+    expect(db.instanceLogFloor(VRC)).toBe(20)
+    expect(holder.prepare('SELECT COUNT(*) AS n FROM visits').get()).toEqual({ n: 0 })
+    holder.close()
+  })
+
+  it('tries an owed deletion once more when it closes', () => {
+    const db = database()
+    db.insertActivity(row(1))
+    const holder = new DatabaseSync(path)
+    holder.exec('BEGIN IMMEDIATE')
+    db.deleteActivity(VRC, null)
+    holder.exec('ROLLBACK')
+    holder.close()
+    db.close()
+    expect(database().recentActivity(VRC, 10)).toEqual([])
+  })
+
   it('leaves a healthy file in place when another program has it locked', () => {
     const first = database()
     first.insertActivity(row(1))

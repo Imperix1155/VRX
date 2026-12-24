@@ -12,6 +12,7 @@ import {
   packDashboardRows,
   packEditRows,
   placeBeside,
+  placeOnOwnRow,
   spanFromGridX,
   type DashboardCell
 } from './dashboardLayout'
@@ -123,6 +124,22 @@ describe('dashboard layout', () => {
         }
       }
     }
+  })
+
+  it('gives a block dropped between rows a row of its own, wider only when it has to be', () => {
+    for (const span of [2, 3, 4, 6] as const) {
+      const layout = [cell('quick-launch', 3), cell('hot', span), cell('invites', 6)]
+      for (const index of [0, 1, 2]) {
+        const next = placeOnOwnRow(layout, 'hot', index)
+        expect(next[index]?.section).toBe('hot')
+        expect(sectionsOf(packDashboardRows(next))).toContainEqual(['hot'])
+        // Under the last block nothing is there to share a row with.
+        expect(next[index]?.span).toBe(index === 2 || span === 4 ? span : 6)
+      }
+    }
+    // A narrow pane stacks every block, so no width has to change.
+    const halves = [cell('quick-launch', 3), cell('hot', 3)]
+    expect(placeOnOwnRow(halves, 'hot', 0, 1).map((item) => item.span)).toEqual([3, 3])
   })
 
   it('packs blocks to the left and leaves the fill after the last one', () => {

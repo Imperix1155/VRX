@@ -1190,7 +1190,8 @@ it. Dragging keeps the grabbed point under the pointer. Either half of
 another block is a side drop, marked by a vertical bar, and so is the empty
 space of a short row; dropping there shares that row, and when the two
 widths do not fit both become half. The gap between rows is a horizontal bar
-for a new row. Over its own place there is no bar, and letting go changes
+for a new row: the block keeps its width, or takes the full one when it would
+otherwise share a row. Over its own place there is no bar, and letting go changes
 nothing. The left edge's grab area is as wide as the block's padding, so the
 grip beside it always moves the block. Dragging either edge
 follows the pointer, with a translucent box of the snapped width (a third, a
@@ -2063,7 +2064,7 @@ Alerts, Look; then a closing summary.
 | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Welcome   | The wordmark at 64 px, "Welcome to VRX", "Your social VR companion for VRChat and ChilloutVR.", three `.setting-card` rows with a 32 px `.glass-chip` icon tile each ("One friends list", "Hot Instances", "Explore"), and the unofficial-app notice |
 | Sign in   | The two account cards side by side. The lead changes: "Connect one platform or both. You can add the other later.", "One connected. Continue, or connect the other one too.", "Both connected." "Continue" is held until one account is connected    |
-| Pages     | "Pick your pages": six On/Off rows (Hot Instances, Activity, Inbox, Explore, Search, Groups), each with one line on what the page is                                                                                                                 |
+| Pages     | "Pick your pages": six On/Off rows (Hot Instances, Activity, Inbox, Explore, Search, Groups), each with a line on what the page is; Activity's is the one from Appearance, which says that Off deletes what was saved                                |
 | Dashboard | "Your Dashboard": On/Off for Popular now and Hot Instances, and "Which comes first?" ("Which of the two comes first on the Dashboard.")                                                                                                              |
 | Alerts    | "Desktop alerts": "Every alert stays off unless you turn it on." The six alert toggles in two cards, and a "Turn all on" button that becomes "Turn all off"                                                                                          |
 | Look      | "Pick a look": three picture tiles (`.setup-theme-choice`), "Match my PC", "Dark", "Light", each a radio with a small preview; then Background glow, Background picture and Instance labels                                                          |

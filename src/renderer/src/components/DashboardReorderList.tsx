@@ -16,6 +16,7 @@ import {
   dashboardSectionWidth,
   packEditRows,
   placeBeside,
+  placeOnOwnRow,
   spanFromGridX,
   type DashboardBlock,
   type DashboardCell,
@@ -30,28 +31,21 @@ import { GripIcon, ReorderActions } from './ReorderControls'
 
 const DRAG_SLOP_PX = 4
 
-function insertSection(
-  layout: readonly DashboardCell[],
-  section: DashboardBlock,
-  index: number
-): DashboardCell[] {
-  const cell = layout.find((item) => item.section === section)
-  if (cell === undefined) return layout.map((item) => ({ ...item }))
-  const rest = layout.filter((item) => item.section !== section)
-  const at = Math.max(0, Math.min(index, rest.length))
-  return [...rest.slice(0, at), { ...cell }, ...rest.slice(at)]
-}
-
-interface DropTarget {
-  index: number
-  kind: 'beside' | 'row'
-  anchor: DashboardBlock | null
-  side: 'left' | 'right'
-  /** Distance from the top of the grid, for a between-rows bar. */
-  y: number
-  /** A vertical bar at the side of the block under the pointer, above the ghost. */
-  marker: { left: number; top: number; height: number } | null
-}
+type DropTarget =
+  | {
+      kind: 'beside'
+      anchor: DashboardBlock
+      side: 'left' | 'right'
+      /** A vertical bar at that side of the block, above the ghost. */
+      marker: { left: number; top: number; height: number }
+    }
+  | {
+      kind: 'row'
+      /** Its place among the other blocks. */
+      index: number
+      /** Distance from the top of the grid, for the bar between rows. */
+      y: number
+    }
 
 /**
  * Where a drop at this point puts the block, or null over its own place, which
@@ -85,8 +79,6 @@ function dropFromPointer(
     } else bands.push({ top: rect.top, bottom: rect.bottom, items: [{ section, rect }] })
   }
   bands.sort((a, b) => a.top - b.top)
-  const indexOf = (section: DashboardBlock): number =>
-    rest.findIndex((cell) => cell.section === section)
 
   const band = bands.find((row) => y >= row.top && y <= row.bottom)
   if (band) {
@@ -96,11 +88,9 @@ function dropFromPointer(
     )
     const side = x < rect.left + rect.width / 2 ? 'left' : 'right'
     return {
-      index: side === 'left' ? indexOf(section) : indexOf(section) + 1,
       kind: 'beside',
       anchor: section,
       side,
-      y: 0,
       marker: {
         left: rect[side] - grid.left - 4,
         top: rect.top - grid.top,
@@ -112,12 +102,10 @@ function dropFromPointer(
   const above = bands.filter((row) => row.bottom < y).at(-1)
   const below = bands.find((row) => row.top > y)?.items[0]
   return {
-    index: below === undefined ? rest.length : indexOf(below.section),
     kind: 'row',
-    anchor: null,
-    side: 'left',
-    y: above === undefined ? 0 : above.bottom - grid.top + (below === undefined ? 8 : 4),
-    marker: null
+    index:
+      below === undefined ? rest.length : rest.findIndex((cell) => cell.section === below.section),
+    y: above === undefined ? 0 : above.bottom - grid.top + (below === undefined ? 8 : 4)
   }
 }
 
@@ -361,9 +349,9 @@ export default function DashboardReorderList(): React.JSX.Element {
       previewRef.current =
         target === null
           ? null
-          : target.kind === 'beside' && target.anchor !== null
+          : target.kind === 'beside'
             ? placeBeside(session.origin, session.section, target.anchor, target.side)
-            : insertSection(session.origin, session.section, target.index)
+            : placeOnOwnRow(session.origin, session.section, target.index, columns)
     }
     const onUp = (ev: PointerEvent): void => {
       if (ev.pointerId !== session.pointerId) return
@@ -627,7 +615,7 @@ export default function DashboardReorderList(): React.JSX.Element {
             style={{ top: drop.y }}
           />
         ) : null}
-        {drop?.marker != null ? (
+        {drop?.kind === 'beside' ? (
           <span
             data-drop-marker=""
             aria-hidden="true"

@@ -246,6 +246,8 @@ export class HistoryDatabase {
   private openFileId = 0
   private failed = false
   private inTransaction = false
+  /** Deletions the file has not taken yet, oldest first (`forget`). */
+  private readonly owed: (() => void)[] = []
 
   constructor(private readonly options: HistoryDatabaseOptions) {
     this.log = options.log ?? (() => undefined)
@@ -415,7 +417,7 @@ export class HistoryDatabase {
 
   /** Forget one account's entries, of some kinds or of every kind. */
   deleteActivity(accountKey: string, kinds: readonly ActivityKind[] | null): void {
-    this.attempt(() => {
+    this.forget(() => {
       if (kinds === null) {
         this.statement('DELETE FROM activity WHERE account_key = ?').run(accountKey)
         return
@@ -431,9 +433,8 @@ export class HistoryDatabase {
 
   /** Forget every account's entries. */
   deleteAllActivity(): void {
-    this.attempt(() => {
+    this.forget(() => {
       this.statement('DELETE FROM activity').run()
-      this.reclaim()
     })
   }
 
@@ -560,10 +561,9 @@ export class HistoryDatabase {
 
   /** Forget every account's friends list history. */
   deleteAllFriendHistory(): void {
-    this.attempt(() => {
+    this.forget(() => {
       this.statement('DELETE FROM friend_roster').run()
       this.statement('DELETE FROM friend_names').run()
-      this.reclaim()
     })
   }
 
@@ -839,32 +839,26 @@ export class HistoryDatabase {
    * what was forgotten.
    */
   deleteInstanceLog(accountKey: string, at: number): void {
-    this.attempt(() => {
-      this.transaction(() => {
-        this.statement('DELETE FROM encounters WHERE account_key = ?').run(accountKey)
-        this.statement('DELETE FROM visits WHERE account_key = ?').run(accountKey)
-        this.statement(
-          `INSERT INTO instance_log_floor (account_key, at) VALUES (?, ?)
-           ON CONFLICT (account_key) DO UPDATE SET at = MAX(at, excluded.at)`
-        ).run(accountKey, at)
-      })
-      this.reclaim()
+    this.forget(() => {
+      this.statement('DELETE FROM encounters WHERE account_key = ?').run(accountKey)
+      this.statement('DELETE FROM visits WHERE account_key = ?').run(accountKey)
+      this.statement(
+        `INSERT INTO instance_log_floor (account_key, at) VALUES (?, ?)
+         ON CONFLICT (account_key) DO UPDATE SET at = MAX(at, excluded.at)`
+      ).run(accountKey, at)
     })
   }
 
   /** Forget every account's instance log, as of `at`. */
   deleteAllInstanceLog(at: number): void {
-    this.attempt(() => {
-      this.transaction(() => {
-        this.statement('DELETE FROM encounters').run()
-        this.statement('DELETE FROM visits').run()
-        this.statement('DELETE FROM instance_log_floor').run()
-        this.statement('INSERT INTO instance_log_floor (account_key, at) VALUES (?, ?)').run(
-          EVERY_ACCOUNT,
-          at
-        )
-      })
-      this.reclaim()
+    this.forget(() => {
+      this.statement('DELETE FROM encounters').run()
+      this.statement('DELETE FROM visits').run()
+      this.statement('DELETE FROM instance_log_floor').run()
+      this.statement('INSERT INTO instance_log_floor (account_key, at) VALUES (?, ?)').run(
+        EVERY_ACCOUNT,
+        at
+      )
     })
   }
 
@@ -1079,7 +1073,8 @@ export class HistoryDatabase {
 
   private restoreFrom(path: string): 'restored' | 'not-a-backup' | 'newer' | 'failed' {
     const db = this.db
-    if (db === null) return 'failed'
+    // An owed deletion is for the rows here now, never for the restored ones.
+    if (db === null || this.attempt(() => true) !== true) return 'failed'
     try {
       db.prepare('ATTACH DATABASE ? AS backup').run(path)
     } catch {
@@ -1142,6 +1137,8 @@ export class HistoryDatabase {
 
   /** Flush and close. Safe to call twice. */
   close(): void {
+    // The last chance for a deletion that is still owed.
+    this.attempt(() => undefined)
     const db = this.db
     this.db = null
     this.statements.clear()
@@ -1280,11 +1277,31 @@ export class HistoryDatabase {
     this.db?.exec('PRAGMA incremental_vacuum')
   }
 
+  /**
+   * Delete what the user no longer wants saved. While another program has the
+   * file locked the deletion is owed: every later step runs it first, and
+   * answers nothing until it could, so the rows are neither shown nor added to.
+   */
+  private forget(deletion: () => void): void {
+    if (this.db === null) return
+    this.owed.push(deletion)
+    this.attempt(() => undefined)
+  }
+
+  private runOwed(): void {
+    // The step that began a transaction already ran them, before it began.
+    if (this.owed.length === 0 || this.inTransaction) return
+    this.transaction(() => this.owed.forEach((deletion) => deletion()))
+    this.owed.length = 0
+    this.reclaim()
+  }
+
   /** Run one database step. A failure is logged once and answers undefined;
    *  history never takes the app down with it. */
   private attempt<T>(step: () => T): T | undefined {
     if (this.db === null) return undefined
     try {
+      this.runOwed()
       return step()
     } catch {
       if (!this.failed) {

@@ -239,7 +239,7 @@ export const PagesStep = forwardRef<HTMLHeadingElement>(function PagesStep(_prop
         <RowContent
           icon={<IconActivity />}
           label={t('shell.nav.activity')}
-          description={t('setup.pages.activity')}
+          description={t('settings.pages.activity.description')}
         >
           <Toggle
             checked={showActivity}
