@@ -66,6 +66,7 @@ import { VrcAdapter, type VrcCredentialStore } from './services/adapters/VrcAdap
 import { CvrAdapter, type CvrCredentialStore } from './services/adapters/CvrAdapter'
 import type { CVRCredentials } from './services/adapters/CvrApiClient'
 import type { IPlatformAdapter, RosterCompleteness } from './services/adapters/IPlatformAdapter'
+import type { ActivityKeepFor } from '@shared/activity'
 import type { BroadcastAdapterEvent } from '@shared/ipc'
 import type { Friend, Platform } from '@shared/types'
 import {
@@ -91,10 +92,11 @@ import { isQuitShortcut } from './quitShortcut'
 import { keepMinimumSizeOnScreen } from './windowMinimumSize'
 import { FriendAlerts } from './services/friendAlerts'
 import { ActivityFeed } from './services/activityFeed'
-import { ActivityHistory, FriendHistory } from './services/activityHistory'
+import { ActivityHistory, activityKeptFor, FriendHistory } from './services/activityHistory'
 import { FriendLog } from './services/friendLog'
 import { InstanceLog } from './services/instanceLog'
 import { CvrInstanceWatch } from './services/cvrInstanceWatch'
+import { isOffLimitsFolder } from './services/offLimitsFolder'
 import { VrchatGameLog, vrchatLogDirectories } from './services/vrchatGameLog'
 import { HISTORY_FILE_NAME, HistoryDatabase } from './services/historyDatabase'
 import { InboxService } from './services/inbox'
@@ -764,16 +766,17 @@ app
       const resolved = accountSession.resolve(platform)
       return 'ready' in resolved ? resolved.accountKey : null
     }
+    const keepFor = (): ActivityKeepFor => activityKeptFor(getSettingsSnapshot())
     const activityHistory = new ActivityHistory({
       database: historyDatabase,
       accountKeyFor: historyAccountKeyFor,
-      keepFor: () => getSettingsSnapshot().activityKeepFor,
+      keepFor,
       now: () => Date.now()
     })
     const friendHistory = new FriendHistory({
       database: historyDatabase,
       accountKeyFor: historyAccountKeyFor,
-      keepFor: () => getSettingsSnapshot().activityKeepFor
+      keepFor
     })
     // Apply the Keep activity for setting at launch and a few times a day.
     activityHistory.prune()
@@ -823,10 +826,7 @@ app
     // The instance log (instanceLog.ts): the rooms the user was in and who
     // was there. VRChat's comes from the game's own log file on this computer
     // (read-only); ChilloutVR's from the live connection. No requests.
-    const isKeepingInstanceLog = (): boolean => {
-      const settings = getSettingsSnapshot()
-      return settings.showActivityPage && settings.activityKeepFor !== 'session'
-    }
+    const isKeepingInstanceLog = (): boolean => keepFor() !== 'session'
     const instanceLog = new InstanceLog({
       database: historyDatabase,
       accountKeyFor: historyAccountKeyFor,
@@ -920,6 +920,11 @@ app
         }
       },
       now: () => Date.now(),
+      isOffLimits: (folder) =>
+        isOffLimitsFolder(folder, {
+          appDataPath: app.getPath('appData'),
+          homePath: app.getPath('home')
+        }),
       restoreHistory: (sourcePath) => restoreHistory(historyTransfer, sourcePath),
       inTurn: inHistoryTurn,
       beforeCopy: () => flushPendingSettingsSave(),

@@ -426,13 +426,10 @@ export class CvrAdapter
     // The accessKey — not the password — is the session from here on. The
     // password is never stored, logged, or persisted (VRX-37 AC).
     if (!this.isLoginOperationCurrent(operationGeneration)) return this.supersededLoginResult()
-    this.adoptSession(
-      {
-        username: parsed.data.data.username,
-        accessKey: parsed.data.data.accessKey
-      },
-      false
-    )
+    this.adoptSession({
+      username: parsed.data.data.username,
+      accessKey: parsed.data.data.accessKey
+    })
     this.accountId = parsed.data.data.userId
     if (!this.isLoginOperationCurrent(operationGeneration)) return this.supersededLoginResult()
     if (!this.persist()) return this.persistenceFailure()
@@ -506,7 +503,7 @@ export class CvrAdapter
     }
 
     // CVR may rotate the key on reauth; the one it returned is the session.
-    this.adoptSession({ username, accessKey }, false)
+    this.adoptSession({ username, accessKey })
     this.accountId = userId
     if (!this.persist()) return this.persistenceFailure()
     this.validated = true
@@ -599,7 +596,7 @@ export class CvrAdapter
     // restore would present the stale key and silently log the user out.
     const credentialsRotated = accessKey !== validated.accessKey || username !== validated.username
     if (credentialsRotated) {
-      this.adoptSession({ username, accessKey }, false)
+      this.adoptSession({ username, accessKey })
     }
     this.displayName = username
     this.accountId = parsed.data.data.userId
@@ -1695,11 +1692,8 @@ export class CvrAdapter
     }
   }
 
-  private adoptSession(
-    credentials: CVRCredentials,
-    restartPipeline = true,
-    identityRetained = false
-  ): void {
+  /** The caller starts the live connection once the session is proven and saved. */
+  private adoptSession(credentials: CVRCredentials, identityRetained = false): void {
     this.sessionEndedByPlatform = false
     this.session = credentials
     this.setCredentials(credentials)
@@ -1709,7 +1703,7 @@ export class CvrAdapter
     // A same-account rotation keeps its identity, so account-scoped state
     // (note revisions, the linked-profile lease) stays valid.
     if (!identityRetained) this.live?.onIdentity?.(null)
-    this.bumpSessionGeneration(restartPipeline, identityRetained)
+    this.bumpSessionGeneration(identityRetained)
   }
 
   private persist(): boolean {
@@ -1747,7 +1741,7 @@ export class CvrAdapter
 
   /** A successful login must survive restart; discard an unpersisted session. */
   private persistenceFailure(): LoginResult {
-    this.clearSessionState(false, false)
+    this.clearSessionState(false)
     try {
       this.store.delete()
     } catch {
@@ -1770,7 +1764,7 @@ export class CvrAdapter
     this.emit({ type: 'auth-invalidated', platform: 'chilloutvr' })
   }
 
-  private clearSessionState(restartPipeline = true, cancelLoginOperations = true): void {
+  private clearSessionState(cancelLoginOperations = true): void {
     if (cancelLoginOperations) {
       this.loginOperationGeneration += 1
       this.loginAbort.abort()
@@ -1781,7 +1775,7 @@ export class CvrAdapter
     this.accountId = null
     this.validated = false
     this.live?.onIdentity?.(null)
-    this.bumpSessionGeneration(restartPipeline)
+    this.bumpSessionGeneration()
   }
 
   /**
@@ -1862,7 +1856,7 @@ export class CvrAdapter
     // validation does, or the old key would die under the running session.
     // The same account keeps its roster, notes and dialogs (identityRetained).
     const sameAccount = username === checked.username && parsed.data.data.userId === this.accountId
-    this.adoptSession({ username, accessKey }, false, sameAccount)
+    this.adoptSession({ username, accessKey }, sameAccount)
     this.displayName = username
     this.accountId = parsed.data.data.userId
     if (!this.persist()) {
@@ -1882,7 +1876,7 @@ export class CvrAdapter
     // Automatic invalidation clears only the old session. A newer interactive
     // login may still be awaiting its response and must remain eligible to
     // install the replacement. Explicit clearSession cancels it.
-    this.clearSessionState(true, false)
+    this.clearSessionState(false)
     // ChilloutVR ended it, not the user: the app says so until a sign-in or sign-out.
     this.sessionEndedByPlatform = true
     try {
@@ -1934,8 +1928,8 @@ export class CvrAdapter
     this.pipeline.start()
   }
 
-  /** Reset every account-scoped cache and replace a running socket pipeline. */
-  private bumpSessionGeneration(restartPipeline = true, identityRetained = false): void {
+  /** Reset every account-scoped cache and stop the live connection. */
+  private bumpSessionGeneration(identityRetained = false): void {
     this.sessionAbort.abort()
     this.rosterRefresh.clear()
     this.userReads.clear()
@@ -1955,11 +1949,7 @@ export class CvrAdapter
     this.rosterWarmStarted = false
     this.live?.onSessionBoundary?.({ identityRetained })
 
-    if (restartPipeline) {
-      this.restartPipeline()
-    } else {
-      this.stopPipeline()
-    }
+    this.stopPipeline()
   }
 
   private status(state: AuthStatus['state']): AuthStatus {

@@ -32,12 +32,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - A chosen backup folder is no longer forgotten when VRX cannot read its own
     note of it. If the note is damaged, VRX asks you to choose the folder again.
   - A backup dated by a wrong clock no longer stops new backups.
+  - A folder that belongs to a game, VRCX or CVRX is refused, and so is one VRX
+    can write to but not list, which used to get a new backup every 15 minutes.
   - New backup folders on Linux can be opened only by you.
   - A whole drive such as `D:\` can be the backup folder.
   - After you choose a folder, the card always shows that one, never the one
     from before. The earlier problem is gone too, also when you choose the same
     folder again, and a backup that is due is made at once.
 - Activity:
+  - Turning the Activity page off while another program holds the history file
+    open deletes the saved history at the next start. It used to stay in the
+    file and come back with the page.
   - Clear is off from the first letter of a search. Pressing it at once used to
     delete entries the search was about to hide.
   - The older entries you opened stay on screen when something new happens, and

@@ -4,6 +4,7 @@
  * a manual backup uses.
  */
 import {
+  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -146,6 +147,7 @@ function service(overrides: Partial<AutoBackupOptions> = {}): AutoBackup {
     keepsHistory: () => keeping,
     settings: () => ({ autoBackup, autoBackupInterval, autoBackupKeep }),
     now: () => now,
+    isOffLimits: () => Promise.resolve(false),
     restoreHistory: (source) => restoreHistory(transfer, source),
     log: () => undefined,
     ...overrides
@@ -669,6 +671,45 @@ describe('scheduled local backups', () => {
     expect(await backups.setDirectory(second)).toMatchObject({ ok: true, folderName: 'second' })
     expect((await backups.status()).lastError).toBeNull()
     await vi.waitFor(() => expect(copiesIn(second)).toHaveLength(1))
+  })
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'does not use a folder it cannot list',
+    async () => {
+      autoBackup = true
+      const backups = service()
+      const chosen = join(root, 'chosen')
+      mkdirSync(chosen)
+      await backups.setDirectory(chosen)
+      await vi.waitFor(() => expect(copiesIn(chosen)).toHaveLength(1))
+
+      chmodSync(chosen, 0o300)
+      now += 2 * DAY
+      await backups.check()
+      await backups.check()
+      expect((await backups.status()).lastError).toBe('folder')
+      expect(await backups.setDirectory(chosen)).toEqual({ ok: false, reason: 'failed' })
+      chmodSync(chosen, 0o700)
+      expect(copiesIn(chosen)).toHaveLength(1)
+    }
+  )
+
+  it('never saves into a folder of a game, VRCX or CVRX', async () => {
+    const vrcx = join(root, 'VRCX')
+    mkdirSync(vrcx)
+    const isOffLimits = (folder: string): Promise<boolean> => Promise.resolve(folder === vrcx)
+    expect(await service({ isOffLimits }).setDirectory(vrcx)).toEqual({
+      ok: false,
+      reason: 'failed'
+    })
+
+    // Chosen before it became one, or before VRX asked.
+    await service().setDirectory(vrcx)
+    autoBackup = true
+    const backups = service({ isOffLimits })
+    await backups.check()
+    expect(readdirSync(vrcx)).toEqual([])
+    expect((await backups.status()).lastError).toBe('folder')
   })
 
   it('drops the folder problem when the same folder works again', async () => {

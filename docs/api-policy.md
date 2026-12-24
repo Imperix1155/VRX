@@ -133,7 +133,8 @@ before it saves anything.
 - **No crawling.** VRChat roster pagination stops at 5,000 friends, and
   ChilloutVR returns its roster in one read. Explore stops at fixed budgets and
   reports incomplete coverage instead of reading further.
-- **No VRCX or CVRX writes.** VRX never writes to VRCX, CVRX, or game folders.
+- **No VRCX or CVRX writes.** VRX never writes to VRCX, CVRX, or game folders,
+  and refuses one as the folder for automatic backups.
   "Use my sign-in from this PC" opens VRCX, CVRX, and game files read-only and
   runs only when the user presses that button. "Bring in from VRCX" reads a
   private copy of VRCX's database, read-only, only on that button press. The

@@ -17,6 +17,7 @@ import {
   type ActivityPageRequest
 } from '@shared/activity'
 import { ACTIVITY_MAX_SAVED_ROWS, INSTANCE_LOG_MAX_SAVED_VISITS } from '@shared/constants'
+import type { Settings } from '@shared/settings'
 import type { Platform } from '@shared/types'
 import type { ActivityStore } from './activityFeed'
 import type { FriendLogStore } from './friendLog'
@@ -28,6 +29,17 @@ import {
 } from './historyDatabase'
 
 const DAY_MS = 86_400_000
+
+/**
+ * How long activity is kept. With the Activity page off nothing is, exactly as
+ * "until VRX closes": a file that could not be reached when the page was turned
+ * off is emptied at the next launch that opens it.
+ */
+export function activityKeptFor(
+  settings: Pick<Settings, 'showActivityPage' | 'activityKeepFor'>
+): ActivityKeepFor {
+  return settings.showActivityPage ? settings.activityKeepFor : 'session'
+}
 
 export interface ActivityHistoryOptions {
   database: HistoryDatabase

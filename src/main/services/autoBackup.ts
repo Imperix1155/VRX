@@ -66,6 +66,8 @@ export interface AutoBackupOptions {
     autoBackupKeep: number
   }
   now: () => number
+  /** Whether a chosen folder belongs to a game, VRCX or CVRX. */
+  isOffLimits: (folder: string) => Promise<boolean>
   restoreHistory: (sourcePath: string) => Promise<HistoryRestoreResult>
   /**
    * Share the history queue with a VRCX import and a manual backup or restore.
@@ -97,7 +99,6 @@ interface BackupState {
   /** Null is VRX's own folder. Undefined: a choice was made but cannot be read. */
   directory: string | null | undefined
   lastError: AutoBackupProblem | null
-  lastErrorAt: number | null
 }
 
 interface ReadCopy {
@@ -121,11 +122,11 @@ interface WrittenCopy {
 }
 
 function emptyState(): BackupState {
-  return { directory: null, lastError: null, lastErrorAt: null }
+  return { directory: null, lastError: null }
 }
 
 function unknownState(): BackupState {
-  return { directory: undefined, lastError: 'folder', lastErrorAt: null }
+  return { directory: undefined, lastError: 'folder' }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -203,9 +204,7 @@ function parseState(raw: unknown): BackupState {
     raw.lastError === 'failed' || raw.lastError === 'folder' || raw.lastError === 'integrity'
       ? raw.lastError
       : null
-  const lastErrorAt =
-    typeof raw.lastErrorAt === 'number' && Number.isFinite(raw.lastErrorAt) ? raw.lastErrorAt : null
-  return { directory: chosen, lastError, lastErrorAt }
+  return { directory: chosen, lastError }
 }
 
 /**
@@ -246,12 +245,15 @@ async function contained(parent: string, child: string): Promise<boolean> {
   }
 }
 
+/** A folder VRX can write to and list. One it cannot list would look empty at
+ *  every check, so each would add a copy and none would be cleared away. */
 async function usableDirectory(folder: string): Promise<boolean> {
   if (!isAbsolute(folder)) return false
   try {
     const info = await lstat(folder)
     if (info.isSymbolicLink() || !info.isDirectory()) return false
     await access(folder, constants.W_OK | constants.X_OK)
+    await readdir(folder)
     return true
   } catch {
     return false
@@ -260,31 +262,12 @@ async function usableDirectory(folder: string): Promise<boolean> {
 
 async function ensureDefaultFolder(userData: string): Promise<string | null> {
   const folder = join(userData, DEFAULT_FOLDER_NAME)
-  let info: Awaited<ReturnType<typeof lstat>> | undefined
   try {
-    info = await lstat(folder)
+    await mkdir(folder, { mode: PRIVATE_DIR })
   } catch (error) {
-    if (errorCode(error) !== 'ENOENT') return null
+    if (errorCode(error) !== 'EEXIST') return null
   }
-  if (info === undefined) {
-    try {
-      await mkdir(folder, { mode: PRIVATE_DIR })
-    } catch (error) {
-      if (errorCode(error) !== 'EEXIST') return null
-    }
-    try {
-      info = await lstat(folder)
-    } catch {
-      return null
-    }
-  }
-  if (info.isSymbolicLink() || !info.isDirectory()) return null
-  try {
-    await access(folder, constants.W_OK | constants.X_OK)
-  } catch {
-    return null
-  }
-  return folder
+  return (await usableDirectory(folder)) ? folder : null
 }
 
 async function removeContainedDirectory(folder: string, name: string): Promise<boolean> {
@@ -496,12 +479,15 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
     }
   }
 
+  const usableChoice = async (folder: string): Promise<boolean> =>
+    (await usableDirectory(folder)) && !(await options.isOffLimits(folder))
+
   const resolveFolder = async (
     userData: string,
     directory: BackupState['directory']
   ): Promise<string | null> => {
     if (directory === null) return ensureDefaultFolder(userData)
-    return directory !== undefined && (await usableDirectory(directory)) ? directory : null
+    return directory !== undefined && (await usableChoice(directory)) ? directory : null
   }
 
   /** Copies of the history in use. Only these are counted, and only these are
@@ -640,17 +626,13 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
     problem: AutoBackupProblem
   ): Promise<boolean> => {
     if (state.lastError === problem) return false
-    await writeState(userData, {
-      directory: state.directory,
-      lastError: problem,
-      lastErrorAt: options.now()
-    })
+    await writeState(userData, { directory: state.directory, lastError: problem })
     return true
   }
 
   const clearError = async (userData: string, state: BackupState): Promise<boolean> => {
-    if (state.lastError === null && state.lastErrorAt === null) return false
-    await writeState(userData, { directory: state.directory, lastError: null, lastErrorAt: null })
+    if (state.lastError === null) return false
+    await writeState(userData, { directory: state.directory, lastError: null })
     return true
   }
 
@@ -752,7 +734,7 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
     try {
       const userData = options.userDataDir()
       const directory = absolutePath === null ? null : chosenFolder(absolutePath)
-      if (directory === null || (await usableDirectory(directory))) {
+      if (directory === null || (await usableChoice(directory))) {
         // A problem on record is from before this choice. The next copy says
         // whether one is left.
         await writeState(userData, { ...emptyState(), directory })
