@@ -4,6 +4,7 @@
  * a manual backup uses.
  */
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -470,6 +471,67 @@ describe('scheduled local backups', () => {
     expect(backupNames()).toEqual([...whole, broken].sort())
     expect((await backups.status()).copies.map((copy) => copy.id)).not.toContain(broken)
     await expect(backups.restore(broken)).resolves.toEqual({ ok: false, reason: 'not-a-backup' })
+  })
+
+  it('does not count a copy whose files were cut short', async () => {
+    database.insertActivity(row(1, 'Original'))
+    writeFileSync(join(userData, 'settings.json'), '{"language":"en"}')
+    autoBackup = true
+    autoBackupKeep = AUTO_BACKUP_KEEP_MIN
+    const backups = service()
+    for (let index = 0; index < AUTO_BACKUP_KEEP_MIN + 1; index += 1) {
+      if (index > 0) now += DAY
+      await backups.check()
+    }
+    const whole = backupNames()
+    const source = join(backupFolder(), whole[0] ?? '')
+    const history = readFileSync(join(source, HISTORY_FILE_NAME))
+    const plant = (name: string, change: (dir: string) => void): string => {
+      const dir = join(backupFolder(), name)
+      cpSync(source, dir, { recursive: true })
+      const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8')) as object
+      writeFileSync(
+        join(dir, 'manifest.json'),
+        JSON.stringify({ ...manifest, createdAt: now + 1_000 })
+      )
+      change(dir)
+      return name
+    }
+    const broken = [
+      plant('vrx-backup-20261225T000000000Z', (dir) =>
+        writeFileSync(join(dir, HISTORY_FILE_NAME), history.subarray(0, 5_000))
+      ),
+      // Full length, but nothing of it was written.
+      plant('vrx-backup-20261225T000000001Z', (dir) =>
+        writeFileSync(join(dir, HISTORY_FILE_NAME), Buffer.alloc(history.length))
+      ),
+      plant('vrx-backup-20261225T000000002Z', (dir) =>
+        writeFileSync(join(dir, 'settings.json'), '')
+      ),
+      // An earlier dev build recorded no sizes.
+      plant('vrx-backup-20261225T000000003Z', (dir) => {
+        writeFileSync(join(dir, HISTORY_FILE_NAME), history.subarray(0, 5_000))
+        writeFileSync(
+          join(dir, 'manifest.json'),
+          JSON.stringify({
+            kind: 'vrx-backup',
+            version: 1,
+            createdAt: now + 1_000,
+            files: [HISTORY_FILE_NAME]
+          })
+        )
+      })
+    ]
+    now += 60_000
+    await backups.check()
+    expect(backupNames()).toEqual([...whole, ...broken].sort())
+    expect((await backups.status()).copies.map((copy) => copy.id)).toEqual([...whole].reverse())
+    // A whole copy that recorded no sizes still counts.
+    const old = join(backupFolder(), whole[0] ?? '', 'manifest.json')
+    const manifest = JSON.parse(readFileSync(old, 'utf8')) as Record<string, unknown>
+    delete manifest.sizes
+    writeFileSync(old, JSON.stringify(manifest))
+    expect((await backups.status()).copies.map((copy) => copy.id)).toEqual([...whole].reverse())
   })
 
   it('saves no copy without history while history is kept but cannot be read', async () => {

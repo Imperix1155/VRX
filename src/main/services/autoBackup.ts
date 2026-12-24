@@ -10,6 +10,7 @@ import {
   copyFile,
   lstat,
   mkdir,
+  open,
   readdir,
   readFile,
   realpath,
@@ -342,9 +343,14 @@ function verifiedHistory(file: string): 'ok' | 'integrity' | 'failed' {
   return 'ok'
 }
 
-async function readManifest(
-  dir: string
-): Promise<{ createdAt: number; files: readonly string[] } | null> {
+interface Manifest {
+  createdAt: number
+  files: readonly string[]
+  /** Bytes per file as written. The first dev builds wrote none. */
+  sizes: Record<string, unknown>
+}
+
+async function readManifest(dir: string): Promise<Manifest | null> {
   const file = join(dir, 'manifest.json')
   try {
     if ((await regularFileSize(file)) === null) return null
@@ -356,7 +362,11 @@ async function readManifest(
     }
     const listed = raw.files
     if (!Array.isArray(listed)) return null
-    return { createdAt: raw.createdAt, files: COPY_FILES.filter((name) => listed.includes(name)) }
+    return {
+      createdAt: raw.createdAt,
+      files: COPY_FILES.filter((name) => listed.includes(name)),
+      sizes: isRecord(raw.sizes) ? raw.sizes : {}
+    }
   } catch {
     return null
   }
@@ -372,17 +382,57 @@ async function regularFileSize(file: string): Promise<number | null> {
   }
 }
 
+/** What a flush answers when the bytes did not reach the disk. */
+const LOST_WRITE = new Set<string | undefined>(['EIO', 'ENOSPC', 'EDQUOT'])
+
 /**
- * A finished copy, or null when a file its manifest lists is gone. An
- * incomplete copy must not count: rotation would keep it and delete a whole one.
+ * Put a written file on the disk itself, so a power cut cannot leave a listed
+ * file empty. Some network drives refuse a flush, and a read-only file cannot
+ * be opened for one: neither makes the copy bad.
+ */
+async function flushToDisk(file: string): Promise<void> {
+  try {
+    const handle = await open(file, 'r+')
+    try {
+      await handle.sync()
+    } finally {
+      await handle.close()
+    }
+  } catch (error) {
+    if (LOST_WRITE.has(errorCode(error))) throw error
+  }
+}
+
+/** A SQLite file states its own length: page size times page count. */
+async function isWholeDatabase(file: string, size: number): Promise<boolean> {
+  const header = Buffer.alloc(32)
+  const handle = await open(file, 'r')
+  try {
+    await handle.read(header, 0, header.length, 0)
+  } finally {
+    await handle.close()
+  }
+  if (header.toString('latin1', 0, 16) !== 'SQLite format 3\0') return false
+  const stated = header.readUInt16BE(16)
+  return size === (stated === 1 ? 65536 : stated) * header.readUInt32BE(28)
+}
+
+/**
+ * A finished copy, or null when a file its manifest lists is gone or cut
+ * short. A damaged copy must not count: rotation would keep it and delete a
+ * whole one.
  */
 async function readCopy(dir: string): Promise<ReadCopy | null> {
   const manifest = await readManifest(dir)
   if (manifest === null) return null
   let bytes = 0
   for (const name of manifest.files) {
-    const size = await regularFileSize(join(dir, name))
-    if (size === null || (name === HISTORY_FILE && size === 0)) return null
+    const file = join(dir, name)
+    const size = await regularFileSize(file)
+    if (size === null || size !== (manifest.sizes[name] ?? size)) return null
+    if (name === HISTORY_FILE && !(await isWholeDatabase(file, size).catch(() => false))) {
+      return null
+    }
     bytes += size
   }
   return { createdAt: manifest.createdAt, bytes, hasHistory: manifest.files.includes(HISTORY_FILE) }
@@ -467,12 +517,18 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
     createdAt: number,
     files: readonly string[]
   ): Promise<void> => {
+    const sizes: Record<string, number> = {}
+    for (const name of files) {
+      await flushToDisk(join(dir, name))
+      sizes[name] = (await lstat(join(dir, name))).size
+    }
     const temp = join(dir, '.manifest.json.tmp')
     await writeFile(
       temp,
-      JSON.stringify({ kind: 'vrx-backup', version: 1, createdAt, files }),
+      JSON.stringify({ kind: 'vrx-backup', version: 1, createdAt, files, sizes }),
       'utf8'
     )
+    await flushToDisk(temp)
     await rename(temp, join(dir, 'manifest.json'))
   }
 
