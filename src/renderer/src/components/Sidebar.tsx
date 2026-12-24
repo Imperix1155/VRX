@@ -203,7 +203,7 @@ export default function Sidebar(): React.JSX.Element {
   const newInboxCount = useNewInboxCount()
 
   return (
-    <aside className="glass flex flex-col" style={{ padding: '20px 16px' }}>
+    <aside className="glass glass-panel flex flex-col" style={{ padding: '20px 16px' }}>
       {/* Brand mark (§1) */}
       <div
         className="font-mono text-[40px] leading-none tracking-[2px] flex gap-[1px] pb-0"

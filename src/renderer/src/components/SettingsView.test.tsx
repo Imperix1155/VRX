@@ -121,6 +121,20 @@ describe('SettingsView — category mini-pages (VRX-186)', () => {
     ])
   })
 
+  it('keeps nested segmented controls and steppers on bare glass', () => {
+    renderSettings()
+    const theme = screen.getByRole('radiogroup', { name: msg('settings.theme.aria') })
+    expect(theme.className.split(/\s+/)).toContain('glass')
+    expect(theme.className.split(/\s+/)).not.toContain('glass-panel')
+
+    act(() => useUiStore.setState({ settingsCategory: 'dashboard' }))
+    const stepper = screen.getByRole('spinbutton', {
+      name: msg('settings.hotThreshold.aria')
+    }).parentElement
+    expect(stepper?.className.split(/\s+/)).toContain('glass')
+    expect(stepper?.className.split(/\s+/)).not.toContain('glass-panel')
+  })
+
   it('Appearance no longer renders the rows moved to Behavior (VRX-231)', () => {
     renderSettings()
     expect(screen.queryByText(msg('settings.drawerOpener.label'))).toBeNull()

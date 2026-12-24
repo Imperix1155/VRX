@@ -126,7 +126,9 @@ describe('TopBar contextual slot (VRX-186)', () => {
   it('shows the platform filter on content views, never the category nav', () => {
     stubFriends([], [])
     render(<TopBar />)
-    expect(screen.getByRole('radiogroup', { name: msg('shell.seg.aria') })).toBeTruthy()
+    const filter = screen.getByRole('radiogroup', { name: msg('shell.seg.aria') })
+    expect(filter).toBeTruthy()
+    expect(filter.className.split(/\s+/)).toContain('glass-panel')
     expect(screen.queryByRole('radiogroup', { name: msg('settings.categories.aria') })).toBeNull()
     expect(screen.getByTestId('topbar-contextual-dock').parentElement?.className).toContain(
       'ml-auto'
@@ -150,6 +152,7 @@ describe('TopBar contextual slot (VRX-186)', () => {
     expect(screen.queryByRole('radiogroup', { name: msg('shell.seg.aria') })).toBeNull()
     const nav = screen.getByRole('radiogroup', { name: msg('settings.categories.aria') })
     expect(nav).toBeTruthy()
+    expect(nav.className.split(/\s+/)).toContain('glass-panel')
     expect([...nav.querySelectorAll('[role="radio"]')].map((radio) => radio.textContent)).toEqual([
       msg('settings.appearance.heading'),
       msg('settings.dashboard.heading'),

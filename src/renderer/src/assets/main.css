@@ -1274,6 +1274,13 @@ body::after {
   .glass-sheet::after {
     background-color: var(--glass-sheet);
   }
+
+  /* The panel ::after sets --glass-reach itself, so the sidebar override
+     has to land on that layer. The aside cannot clip overflow: its
+     active-page spine sits outside the box. */
+  aside.glass-panel::after {
+    --glass-reach: 0px;
+  }
 }
 
 .tint-vrc {

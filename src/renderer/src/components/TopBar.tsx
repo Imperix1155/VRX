@@ -90,7 +90,7 @@ function PlatformFilter({
       not N independent toggle buttons announced as pressed/unpressed. */}
       <div
         ref={trackRef}
-        className="glass relative flex p-[4px] gap-[2px] ml-[6px]"
+        className="glass glass-panel relative flex p-[4px] gap-[2px] ml-[6px]"
         role="radiogroup"
         aria-label={t('shell.seg.aria')}
       >
@@ -328,6 +328,7 @@ export default function TopBar(): React.JSX.Element {
               ariaLabel={t('settings.categories.aria')}
               onChange={setSettingsCategory}
               dense
+              className="glass-panel"
             />
           </div>
         </>

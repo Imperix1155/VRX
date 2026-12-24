@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The sidebar, the platform filter, and the Settings category tabs now use
+  the same frosted panel tint as Dashboard, Friends, and Settings. Over a
+  bright background picture those chrome pieces stay readable, and nested
+  segmented controls and steppers on a page panel keep their lighter glass.
+
 ## [1.6.0-dev.16] - 2026-12-23
 
 ### Fixed
