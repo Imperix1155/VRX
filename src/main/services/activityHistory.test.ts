@@ -402,6 +402,25 @@ describe('ActivityFeed with a saved copy', () => {
     expect(one.hasMore).toBe(false)
   })
 
+  it.each([
+    ['the saved copy', undefined],
+    ['memory', 'session']
+  ] as const)('reads a stretch longer than a page in one go, from %s', (_source, keepFor) => {
+    const feed = setup(keepFor).feed()
+    const ids = Array.from({ length: ACTIVITY_PAGE_SIZE + 20 }, (_, index) => `usr_${index}`)
+    seed(feed, ids)
+    for (const id of ids) comeOnline(feed, id)
+    const listed = feed.list().map((item) => item.id)
+    const downTo = listed[ACTIVITY_PAGE_SIZE + 10]!
+    const read = feed.page({
+      scope: [{ platform: 'vrchat', beforeId: null }],
+      filter: 'all',
+      downTo
+    })
+    expect(read.entries.map((item) => item.id)).toEqual(listed.slice(0, ACTIVITY_PAGE_SIZE + 11))
+    expect(read.hasMore).toBe(false)
+  })
+
   it('pages from memory when nothing is saved', () => {
     const world = setup('session')
     const feed = world.feed()

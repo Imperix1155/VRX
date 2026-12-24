@@ -237,13 +237,6 @@ export default function ActivityView(): React.JSX.Element {
     const auth = platform === 'vrchat' ? vrcAuth : cvrAuth
     return auth.data === undefined && auth.isPending
   })
-  // The list outlives this page in the cache, and a change that comes while the
-  // page is closed only marks it stale. It may hold rows a restore or a shorter
-  // Kept choice deleted, so nothing is carried or paged from it until it has
-  // been read again.
-  const [readSinceOpen, setReadSinceOpen] = useState(!activity.isStale)
-  if (!readSinceOpen && !activity.isStale) setReadSinceOpen(true)
-  const readList = readSinceOpen ? live : undefined
   const [readSinceAccounts, setReadSinceAccounts] = useState(!accountsPending)
   if (accountsPending && readSinceAccounts) setReadSinceAccounts(false)
   useEffect(() => {
@@ -273,13 +266,13 @@ export default function ActivityView(): React.JSX.Element {
   // activity query does not read again here, and the next arrival must not
   // drop a row that was never carried.
   const keptFor = useAppliedKeepFor()
-  const carried = useCarriedRows(readList, activityEntryId, {
+  const carried = useCarriedRows(live, activityEntryId, {
     replaced: String(restarts),
     retained: keptFor
   })
   const olderStart = useMemo(
-    () => olderThanList(readList ?? [], platforms, ACTIVITY_MAX_ENTRIES_PER_PLATFORM),
-    [readList, platforms]
+    () => olderThanList(live ?? [], platforms, ACTIVITY_MAX_ENTRIES_PER_PLATFORM),
+    [live, platforms]
   )
   const knownIds = useMemo(() => new Set(carried.keys()), [carried])
   const searchInputRef = useRef<HTMLInputElement>(null)
@@ -334,7 +327,7 @@ export default function ActivityView(): React.JSX.Element {
         ].join('|')
       : [
           'list',
-          readList === undefined ? 'waiting' : 'ready',
+          live === undefined ? 'waiting' : 'ready',
           platformFilter,
           filter,
           keepFor === 'session' ? 'session' : 'saved',
@@ -493,7 +486,7 @@ export default function ActivityView(): React.JSX.Element {
     } else {
       content = activityList
     }
-  } else if (activity.data === undefined) {
+  } else if (live === undefined) {
     content = activity.isError ? (
       <div className="flex items-center gap-[var(--space-3)]">
         <p className="text-sm text-[var(--error)]">{t('activity.error')}</p>
@@ -702,6 +695,7 @@ export default function ActivityView(): React.JSX.Element {
             void client.resetQueries({ queryKey: activityKey })
             instanceVisits.startOver()
           }}
+          onImported={instanceVisits.startOver}
           onClose={() => setKeepOpen(false)}
         />
       )}

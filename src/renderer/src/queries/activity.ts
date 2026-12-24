@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import {
+  queryOptions,
   useQuery,
   useQueryClient,
   type QueryClient,
@@ -39,19 +40,26 @@ export async function fetchFriendHistory(
 
 /** The newest activity main keeps per platform, newest first. Main pushes a change
  *  notice; this query never polls and reading it makes no platform request. */
+const activityOptions = queryOptions({
+  queryKey: activityKey,
+  queryFn: async (): Promise<ActivityEntry[]> => {
+    if (typeof window.vrx?.getActivity !== 'function') return []
+    return window.vrx.getActivity()
+  },
+  staleTime: Infinity,
+  // Not kept once no view shows it: a list kept from before may hold rows a
+  // Clear, a restore or a shorter Kept choice deleted since.
+  gcTime: 0,
+  retry: false,
+  // Local IPC: never pause while the browser reports offline.
+  networkMode: 'always'
+})
+
+const canReadActivity = (): boolean =>
+  typeof window !== 'undefined' && typeof window.vrx?.getActivity === 'function'
+
 export function useActivity(): UseQueryResult<ActivityEntry[], Error> {
-  return useQuery({
-    queryKey: activityKey,
-    queryFn: async () => {
-      if (typeof window.vrx?.getActivity !== 'function') return []
-      return window.vrx.getActivity()
-    },
-    staleTime: Infinity,
-    retry: false,
-    // Local IPC: never pause while the browser reports offline.
-    networkMode: 'always',
-    enabled: typeof window !== 'undefined' && typeof window.vrx?.getActivity === 'function'
-  })
+  return useQuery({ ...activityOptions, enabled: canReadActivity() })
 }
 
 /** The same list for the Friends list's Recent order. It uses the shared
@@ -60,21 +68,7 @@ export function useActivity(): UseQueryResult<ActivityEntry[], Error> {
 export function useActivityForFriendsOrder(
   enabled: boolean
 ): UseQueryResult<ActivityEntry[], Error> {
-  return useQuery(
-    {
-      queryKey: activityKey,
-      queryFn: async () => {
-        if (typeof window.vrx?.getActivity !== 'function') return []
-        return window.vrx.getActivity()
-      },
-      staleTime: Infinity,
-      retry: false,
-      networkMode: 'always',
-      enabled:
-        enabled && typeof window !== 'undefined' && typeof window.vrx?.getActivity === 'function'
-    },
-    queryClient
-  )
+  return useQuery({ ...activityOptions, enabled: enabled && canReadActivity() }, queryClient)
 }
 
 /** Change pushes re-read the list. An account change drops that platform's

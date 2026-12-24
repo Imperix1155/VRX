@@ -15,16 +15,19 @@ const match = (id: number): ActivityEntry => ({
   at: id
 })
 
-/** What main holds that matches, newest first; it answers two at a time. */
+/** What main holds that matches, newest first; it answers two at a time, or a
+ *  whole stretch of at most `stretch`. */
 let saved: number[]
+let stretch: number
 const getActivityPage = vi.fn<(request: ActivityPageRequest) => Promise<ActivityPage>>()
 const START = [{ platform: 'vrchat' as const, beforeId: null }]
 const QUERY = { text: 'Market' }
 
-function answer({ scope }: ActivityPageRequest): Promise<ActivityPage> {
+function answer({ scope, downTo = 0 }: ActivityPageRequest): Promise<ActivityPage> {
   const before = scope[0]?.beforeId ?? null
-  const left = saved.filter((id) => before === null || id < before)
-  return Promise.resolve({ entries: left.slice(0, 2).map(match), hasMore: left.length > 2 })
+  const left = saved.filter((id) => (before === null || id < before) && id >= downTo)
+  const size = downTo === 0 ? 2 : stretch
+  return Promise.resolve({ entries: left.slice(0, size).map(match), hasMore: left.length > size })
 }
 
 type Pager = RenderHookResult<ActivityPager, { refreshKey: number }>
@@ -62,6 +65,7 @@ async function showAll(pager: Pager): Promise<void> {
 }
 
 beforeEach(() => {
+  stretch = 100
   getActivityPage.mockImplementation(answer)
   Object.defineProperty(window, 'vrx', { configurable: true, value: { getActivityPage } })
 })
@@ -105,6 +109,36 @@ describe('useActivityPager during a search', () => {
     await showAll(pager)
     expect(ids(pager)).toEqual(after)
     expect(after).toEqual(expect.arrayContaining(shown))
+  })
+
+  it('fills in Show older by Show older when more came to match than one stretch holds', async () => {
+    saved = [5, 4]
+    stretch = 3
+    const pager = open()
+    await waitFor(() => expect(ids(pager)).toEqual([5, 4]))
+    saved = [14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4]
+    pager.rerender({ refreshKey: 1 })
+    await waitFor(() => expect(ids(pager)).toEqual(expect.arrayContaining([14, 13, 12, 5, 4])))
+    await showAll(pager)
+    expect(ids(pager)).toEqual(saved)
+  })
+
+  it('reads twice for each change, however many came before', async () => {
+    saved = Array.from({ length: 60 }, (_, index) => 60 - index)
+    const pager = open()
+    await showOlder(pager)
+    await waitFor(() => expect(pager.result.current.canShowOlder).toBe(true))
+    getActivityPage.mockClear()
+    for (let change = 1; change <= 20; change += 1) {
+      saved = [60 + change, ...saved]
+      pager.rerender({ refreshKey: change })
+      await waitFor(() => expect(ids(pager)[0]).toBe(60 + change))
+    }
+    expect(getActivityPage).toHaveBeenCalledTimes(40)
+    // What was open, the arrivals, and a button for one more page.
+    expect(ids(pager)).toEqual(saved.slice(0, 24))
+    await showOlder(pager)
+    expect(ids(pager)).toEqual(saved.slice(0, 26))
   })
 
   it('keeps what is open, and the button, while it reads again', async () => {

@@ -100,6 +100,8 @@ export interface ActivityPageQuery {
   /** Only these people, each under their own account. */
   friends: ReadonlyArray<{ accountKey: string; platformUserId: string }> | null
   limit: number
+  /** The oldest entry id to read. Null or omitted means no lower bound. */
+  downTo?: number | null
   /** Substring matched without regard to ASCII case. Null or omitted matches every row. */
   text?: string | null
   /** Inclusive lower bound on `at`. Null or omitted means no lower bound. */
@@ -351,6 +353,10 @@ export class HistoryDatabase {
           }
         }
         where.push(`(${accounts.join(' OR ')})`)
+        if (typeof query.downTo === 'number') {
+          where.push('id >= ?')
+          params.push(query.downTo)
+        }
         if (query.kinds !== null) {
           where.push(`kind IN (${query.kinds.map(() => '?').join(', ')})`)
           params.push(...query.kinds)

@@ -25,12 +25,15 @@ export function ActivityKeepDialog({
   value,
   onChange,
   onRestored,
+  onImported,
   onClose
 }: {
   value: ActivityKeepFor
   onChange: (value: ActivityKeepFor) => void
   /** A restore replaced the saved history under the page. */
   onRestored: () => void
+  /** Rooms of any age were brought in from VRCX. */
+  onImported: () => void
   onClose: () => void
 }): React.JSX.Element {
   const { t } = useTranslation()
@@ -77,7 +80,11 @@ export function ActivityKeepDialog({
       {/* Hidden, not unmounted, while the question shows: a restore or an
           import that is running keeps its place and its result. */}
       <div hidden={asking !== null}>
-        <HistoryTransfer saving={value !== 'session'} onRestored={onRestored} />
+        <HistoryTransfer
+          saving={value !== 'session'}
+          onRestored={onRestored}
+          onImported={onImported}
+        />
       </div>
       {asking === null ? null : (
         <div

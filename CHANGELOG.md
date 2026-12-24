@@ -63,7 +63,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Show older reaches every entry after you restore a history backup, and a
     search every match, also one that starts to match while you are looking.
     Under Instances it no longer skips a room entered in the same second as
-    another.
+    another, and lists the rooms you bring in from VRCX right away.
 - The alert bell on a linked friend no longer reads On when neither account
   can alert you.
 - Follow my status notices a VRChat status you changed while VRX was offline,

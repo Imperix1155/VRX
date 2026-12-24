@@ -152,6 +152,10 @@ export interface ActivityPageRequest {
   friends?: ActivityFriendRef[]
   /** Search and dates. Absent matches everything this scope and filter list. */
   query?: ActivityListQuery
+  /** Read down to this entry id, itself included, instead of one page: a list
+   *  that is already open, read again in one go. `hasMore` then says whether it
+   *  was cut short (`ACTIVITY_STRETCH_MAX`). */
+  downTo?: number
 }
 
 /**

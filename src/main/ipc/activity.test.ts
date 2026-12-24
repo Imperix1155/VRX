@@ -142,6 +142,17 @@ describe('activity handlers', () => {
       filter: 'world',
       query: { text: 'Night', from: 10, to: 20 }
     })
+
+    handlers.get('get-activity-page')!(event, {
+      scope: [{ platform: 'vrchat', beforeId: null }],
+      filter: 'world',
+      downTo: 7
+    })
+    expect(feed.page).toHaveBeenLastCalledWith({
+      scope: [{ platform: 'vrchat', beforeId: null }],
+      filter: 'world',
+      downTo: 7
+    })
   })
 
   const vrc = (beforeId: unknown): unknown => [{ platform: 'vrchat', beforeId }]
@@ -160,6 +171,8 @@ describe('activity handlers', () => {
     ['an id that is not a whole number', { scope: vrc(1.5), filter: 'all' }],
     ['an id below one', { scope: vrc(0), filter: 'all' }],
     ['an id as text', { scope: vrc('7'), filter: 'all' }],
+    ['an end that is not an entry id', { scope: vrc(null), filter: 'all', downTo: 0 }],
+    ['an end that is null', { scope: vrc(null), filter: 'all', downTo: null }],
     ['friends that are not a list', { scope: vrc(null), filter: 'all', friends: 'usr_a' }],
     ['an empty friends list', { scope: vrc(null), filter: 'all', friends: [] }],
     [

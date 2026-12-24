@@ -35,6 +35,10 @@ function isPlatformList(value: unknown): value is Platform[] {
   )
 }
 
+function isEntryId(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+}
+
 /** One or two platforms, each once, each with the entry id to read before. */
 function parseScope(value: unknown): ActivityPageCursor[] | null {
   if (!Array.isArray(value) || value.length === 0 || value.length > 2) return null
@@ -44,12 +48,7 @@ function parseScope(value: unknown): ActivityPageCursor[] | null {
     const { platform, beforeId } = item
     if (!VALID_PLATFORMS.has(platform)) return null
     if (scope.some((cursor) => cursor.platform === platform)) return null
-    if (
-      beforeId !== null &&
-      !(typeof beforeId === 'number' && Number.isSafeInteger(beforeId) && beforeId > 0)
-    ) {
-      return null
-    }
+    if (beforeId !== null && !isEntryId(beforeId)) return null
     scope.push({ platform: platform as Platform, beforeId })
   }
   return scope
@@ -158,7 +157,8 @@ export function registerActivityHandlers(
         friends === null ||
         scope === null ||
         query === null ||
-        !VALID_FILTERS.has(req.filter)
+        !VALID_FILTERS.has(req.filter) ||
+        (req.downTo !== undefined && !isEntryId(req.downTo))
       ) {
         throw new Error('Invalid get-activity-page request')
       }
@@ -166,6 +166,7 @@ export function registerActivityHandlers(
         scope,
         filter: req.filter,
         ...(friends === undefined ? {} : { friends }),
+        ...(req.downTo === undefined ? {} : { downTo: req.downTo }),
         ...(query === undefined ||
         (query.text === undefined && query.from === undefined && query.to === undefined)
           ? {}

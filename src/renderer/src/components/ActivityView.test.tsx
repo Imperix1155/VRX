@@ -889,25 +889,53 @@ describe('ActivityView', () => {
     )
   })
 
+  /** Open the page on `before`, leave it, and open it again on what
+   *  `getActivity` answers by then. */
+  const reopen = async (
+    before: ActivityEntry[],
+    getActivity: () => Promise<ActivityEntry[]>
+  ): Promise<void> => {
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const open = (): void => {
+      render(
+        <QueryClientProvider client={client}>
+          <ActivityView />
+        </QueryClientProvider>
+      )
+    }
+    Object.assign(window.vrx!, { getActivity: () => Promise.resolve(before) })
+    open()
+    await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(before.length))
+    cleanup()
+    Object.assign(window.vrx!, { getActivity })
+    // Leaving drops the list in the next task; no change notice came yet.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    open()
+  }
+
   it.each([
     { how: 'other rows', saved: [entries[0]!] },
     { how: 'nothing', saved: [] }
   ])('lists $how alone when that is all a restore left while the page was closed', async (left) => {
-    Object.assign(window.vrx!, { getActivity: () => Promise.resolve(left.saved) })
-    client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    client.setQueryData(activityKey, entries)
-    // The change notice reaches the kept list, and nothing reads it again yet.
-    await client.invalidateQueries({ queryKey: activityKey })
-    render(
-      <QueryClientProvider client={client}>
-        <ActivityView />
-      </QueryClientProvider>
-    )
+    await reopen(entries, () => Promise.resolve(left.saved))
+    expect(screen.queryAllByRole('listitem')).toHaveLength(0)
     await waitFor(() => expect(client.getQueryData(activityKey)).toEqual(left.saved))
     await waitFor(() => expect(screen.queryAllByRole('listitem')).toHaveLength(left.saved.length))
   })
 
-  it('starts the older pages below the list read when the page opens, not the kept one', async () => {
+  it('offers Retry, not the rows from before, when the list cannot be read on opening', async () => {
+    const getActivity = vi
+      .fn<() => Promise<ActivityEntry[]>>()
+      .mockRejectedValueOnce(new Error('no answer'))
+      .mockResolvedValue([entries[0]!])
+    await reopen(entries, getActivity)
+    expect(await screen.findByText(msg('activity.error'))).toBeTruthy()
+    expect(screen.queryAllByRole('listitem')).toHaveLength(0)
+    fireEvent.click(screen.getByRole('button', { name: msg('activity.retry') }))
+    await waitFor(() => expect(screen.queryAllByRole('listitem')).toHaveLength(1))
+  })
+
+  it('starts the older pages below the list read when the page opens, not the one before', async () => {
     const page = (top: number): ActivityEntry[] =>
       Array.from({ length: ACTIVITY_MAX_ENTRIES_PER_PLATFORM }, (_, index) => ({
         ...entries[3]!,
@@ -915,19 +943,13 @@ describe('ActivityView', () => {
         at: now - index * 1_000
       }))
     const read = page(9_000)
-    Object.assign(window.vrx!, { getActivity: () => Promise.resolve(read) })
-    client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    client.setQueryData(activityKey, page(800))
-    await client.invalidateQueries({ queryKey: activityKey })
-    render(
-      <QueryClientProvider client={client}>
-        <ActivityView />
-      </QueryClientProvider>
+    await reopen(page(800), () => Promise.resolve(read))
+    await waitFor(() =>
+      expect(getActivityPage).toHaveBeenLastCalledWith({
+        scope: [{ platform: 'vrchat', beforeId: read.at(-1)!.id }],
+        filter: 'all'
+      })
     )
-    await waitFor(() => expect(getActivityPage).toHaveBeenCalled())
-    expect(getActivityPage.mock.calls.map(([request]) => request.scope)).toEqual([
-      [{ platform: 'vrchat', beforeId: read.at(-1)!.id }]
-    ])
   })
 
   it('keeps the older matches of a search on screen when something new happens', async () => {
@@ -964,13 +986,13 @@ describe('ActivityView', () => {
     const newest = { ...entries[1]!, id: 50 }
     const older = { ...newest, id: 7, worldName: null }
     let worldName: string | null = null
-    getActivityPage.mockImplementation((request: ActivityPageRequest) =>
-      Promise.resolve(
-        request.scope.every((cursor) => cursor.beforeId === null)
-          ? { entries: [newest], hasMore: true }
-          : { entries: [{ ...older, worldName }], hasMore: false }
-      )
-    )
+    getActivityPage.mockImplementation((request: ActivityPageRequest) => {
+      const rows = [newest, { ...older, worldName }]
+      if (request.downTo !== undefined) return Promise.resolve({ entries: rows, hasMore: false })
+      const before = request.scope[0]!.beforeId ?? Infinity
+      const left = rows.filter((entry) => entry.id < before)
+      return Promise.resolve({ entries: left.slice(0, 1), hasMore: left.length > 1 })
+    })
     renderView([newest, older])
     fireEvent.change(screen.getByRole('textbox', { name: msg('activity.search.aria') }), {
       target: { value: 'Alice' }

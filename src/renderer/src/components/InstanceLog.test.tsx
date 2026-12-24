@@ -200,6 +200,39 @@ describe('the Instances tab', () => {
     )
   })
 
+  it('starts over after rooms of any age were brought in from VRCX', async () => {
+    // Two pages, both open. The import adds a room below what was read.
+    const [newest, oldest] = [visits[0]!, visits[2]!]
+    const between = { ...oldest, id: 9, enteredAt: oldest.enteredAt + HOUR, worldName: 'Old Pub' }
+    let saved = [newest, oldest]
+    getInstanceVisits.mockImplementation((request: InstanceVisitPageRequest) => {
+      const before = request.scope[0]!.before?.enteredAt ?? Infinity
+      const left = saved.filter((visit) => visit.enteredAt < before)
+      return Promise.resolve({ visits: left.slice(0, 1), hasMore: left.length > 1 })
+    })
+    Object.assign(window.vrx!, {
+      importVrcxHistory: () => {
+        saved = [newest, between, oldest]
+        return Promise.resolve({ ok: true, friendsSince: 0, names: 0, visits: 1 })
+      }
+    })
+    renderWith(<ActivityView />)
+    fireEvent.click(screen.getByRole('radio', { name: msg('activity.kinds.instances') }))
+    const older = (): Promise<HTMLElement> =>
+      screen.findByRole('button', { name: msg('activity.showOlder') })
+    fireEvent.click(await older())
+    await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(2))
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: msg('activity.keep.buttonAria', { choice: msg('activity.keep.options.90d') })
+      })
+    )
+    fireEvent.click(screen.getByRole('button', { name: msg('activity.transfer.importVrcx') }))
+    fireEvent.click(await older())
+    expect(await screen.findByText('Old Pub')).toBeTruthy()
+  })
+
   it('reads again on a change notice and at an account boundary', async () => {
     await openInstances()
     const unsubscribe = subscribeActivity(client)

@@ -55,13 +55,16 @@ const buttonClass =
 
 export default function HistoryTransfer({
   saving,
-  onRestored
+  onRestored,
+  onImported
 }: {
   /** False while activity is kept only until VRX closes: nothing to move. */
   saving: boolean
   /** A restore replaced everything saved: what a page still shows of the
    *  rows before it is no longer there. */
   onRestored?: () => void
+  /** Rooms were brought in, of any age: older pages already read lack them. */
+  onImported?: () => void
 }): React.JSX.Element {
   const { t } = useTranslation()
   const [busy, setBusy] = useState<Action | null>(null)
@@ -116,6 +119,7 @@ export default function HistoryTransfer({
       window.vrx?.importVrcxHistory,
       (result) => {
         if (!result.ok) return t(IMPORT_FAILURE_KEYS[result.reason])
+        onImported?.()
         const { friendsSince, names, visits } = result
         const found =
           friendsSince + names + visits === 0

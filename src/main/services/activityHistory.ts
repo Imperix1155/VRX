@@ -112,6 +112,7 @@ export class ActivityHistory implements ActivityStore {
         kinds: activityKindsOf(request.filter),
         friends,
         limit,
+        downTo: request.downTo ?? null,
         text: request.query?.text ?? null,
         from: request.query?.from ?? null,
         to: request.query?.to ?? null

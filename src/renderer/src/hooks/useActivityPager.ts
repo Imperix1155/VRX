@@ -7,8 +7,9 @@
  * The next page is read ahead, so Show older appears only when there is
  * something to show and shows it at once. A restart (`restartKey` changed)
  * drops everything read so far; an answer for an older run is ignored. A
- * refresh (`refreshKey` changed) reads the same stretch again and replaces it
- * once it is here, so a live arrival never folds up what the user has opened.
+ * refresh (`refreshKey` changed) reads what is shown again, and the page after
+ * it, in two reads however much is open. Both are replaced once they are here,
+ * so a live arrival never folds up what the user has opened.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
@@ -91,8 +92,6 @@ export function useActivityPager(options: ActivityPagerOptions): ActivityPager {
   /** Each run of the reader has its own number; a late answer is dropped. */
   const run = useRef(0)
   const cursors = useRef<ActivityPageCursor[]>([])
-  /** How many pages it took to get there. */
-  const pages = useRef(0)
   const reading = useRef(false)
   const shown = current.entries
   const latest = useRef({ filter, friends, known, start, query, refreshKey, shown })
@@ -103,15 +102,19 @@ export function useActivityPager(options: ActivityPagerOptions): ActivityPager {
     latest.current = { filter, friends, known, start, query, refreshKey, shown }
   })
 
-  const readPage = useCallback((scope: readonly ActivityPageCursor[]): Promise<ActivityPage> => {
-    const { filter, friends, query } = latest.current
-    return fetchActivityPage({
-      scope: [...scope],
-      filter,
-      ...(friends === undefined ? {} : { friends: [...friends] }),
-      ...(query === undefined ? {} : { query })
-    })
-  }, [])
+  const readPage = useCallback(
+    (scope: readonly ActivityPageCursor[], downTo?: number): Promise<ActivityPage> => {
+      const { filter, friends, query } = latest.current
+      return fetchActivityPage({
+        scope: [...scope],
+        filter,
+        ...(friends === undefined ? {} : { friends: [...friends] }),
+        ...(query === undefined ? {} : { query }),
+        ...(downTo === undefined ? {} : { downTo })
+      })
+    },
+    []
+  )
 
   /** Read ahead until a page holds something new, or nothing older is left. */
   const readAhead = useCallback(
@@ -127,7 +130,6 @@ export function useActivityPager(options: ActivityPagerOptions): ActivityPager {
           const page = await readPage(cursors.current)
           if (mine !== run.current) return
           cursors.current = advanceCursors(cursors.current, page.entries)
-          pages.current += 1
           more = page.hasMore
           const { known, shown } = latest.current
           const seen = new Set(shown.map((entry) => entry.id))
@@ -163,15 +165,14 @@ export function useActivityPager(options: ActivityPagerOptions): ActivityPager {
     refreshing.current = false
     refreshed.current = latest.current.refreshKey
     cursors.current = [...latest.current.start]
-    pages.current = 0
     void readAhead(restartKey, revealFirst)
   }, [restartKey, revealFirst, readAhead])
 
   /**
-   * Read again from the start to the oldest row read so far. A row can come to
-   * match anywhere (a late world name, a friend's new name), so the newest page
-   * alone would leave some out. With more new matches than one page holds it
-   * stops early: what was shown below stays, and Show older fills the rest in.
+   * Read what is shown again, and the page after it. A row can come to match
+   * anywhere (a late world name, a friend's new name), so the newest page alone
+   * would leave some out. When more came to match than one stretch holds, what
+   * was shown stays and Show older fills in what lies between.
    */
   const refresh = useCallback(
     async (key: string): Promise<void> => {
@@ -182,37 +183,32 @@ export function useActivityPager(options: ActivityPagerOptions): ActivityPager {
       try {
         while (refreshed.current !== latest.current.refreshKey) {
           refreshed.current = latest.current.refreshKey
-          const readTo = Math.min(...cursors.current.map(({ beforeId }) => beforeId ?? Infinity))
-          const mostPages = pages.current + 1
-          let scope = [...latest.current.start]
-          let read = 0
-          let more = true
-          let reached = false
-          let firstPageEnd = 0
-          const rows: ActivityEntry[] = []
-          while (!reached && read < mostPages) {
-            const page = await readPage(scope)
-            if (mine !== run.current) return
-            read += 1
-            scope = advanceCursors(scope, page.entries)
-            rows.push(...page.entries)
-            more = page.hasMore
-            const last = rows.at(-1)?.id ?? 0
-            if (read === 1) firstPageEnd = last
-            reached = !more || last <= readTo
-          }
-          cursors.current = scope
-          pages.current = read
+          const { start, shown } = latest.current
+          const downTo = shown.at(-1)?.id
+          const again = await readPage(start, downTo)
+          if (mine !== run.current) return
+          const whole = downTo !== undefined && !again.hasMore
+          const below = whole
+            ? start.map(({ platform }) => ({ platform, beforeId: downTo }))
+            : advanceCursors(start, again.entries)
+          const ahead = await readPage(below)
+          if (mine !== run.current) return
+          cursors.current = advanceCursors(below, ahead.entries)
           setState((prev) => {
             if (prev.key !== key) return prev
-            const shownTo = prev.entries.at(-1)?.id ?? firstPageEnd
-            const above = rows.filter((entry) => entry.id >= shownTo)
-            const below = rows.filter((entry) => entry.id < shownTo)
+            // Below `downTo` is only what Show older added meanwhile.
+            const kept = whole ? prev.entries.filter((entry) => entry.id < downTo) : prev.entries
+            const listed = mergeActivity(kept, again.entries)
+            const oldest = listed.at(-1)?.id ?? Infinity
+            const next = ahead.entries.filter((entry) => entry.id < oldest)
             return {
               ...prev,
-              entries: reached ? above : mergeActivity(prev.entries, above),
-              next: below.length === 0 && more ? null : below,
-              more,
+              entries: mergeActivity(
+                listed,
+                ahead.entries.filter((entry) => entry.id > oldest)
+              ),
+              next: next.length === 0 && ahead.hasMore ? null : next,
+              more: ahead.hasMore,
               status: 'idle',
               ready: true
             }
