@@ -100,6 +100,31 @@ describe('dashboard layout', () => {
     expect(next.find((item) => item.section === 'hot')?.span).toBe(3)
   })
 
+  it('keeps a side drop on one row whatever comes before it', () => {
+    const ahead = [
+      [],
+      [cell('stats', 2)],
+      [cell('stats', 3)],
+      [cell('stats', 4)],
+      [cell('stats', 2), cell('invites', 3)]
+    ]
+    for (const before of ahead) {
+      for (const host of [2, 3, 4, 6] as const) {
+        for (const moving of [2, 3, 4, 6] as const) {
+          for (const side of ['left', 'right'] as const) {
+            const layout = [...before, cell('quick-launch', host), cell('hot', moving)]
+            const next = placeBeside(layout, 'hot', 'quick-launch', side)
+            const pair = side === 'left' ? ['hot', 'quick-launch'] : ['quick-launch', 'hot']
+            expect(sectionsOf(packDashboardRows(next)).map((row) => row.join())).toContainEqual(
+              expect.stringContaining(pair.join())
+            )
+            expect(next.slice(0, before.length)).toEqual(before)
+          }
+        }
+      }
+    }
+  })
+
   it('packs blocks to the left and leaves the fill after the last one', () => {
     const rows = packEditRows([cell('quick-launch', 3), cell('hot', 2)])
     expect(rows).toHaveLength(1)

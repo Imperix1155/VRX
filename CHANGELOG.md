@@ -17,9 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Settings → Accounts → Back up automatically:
   - A restore that fails no longer removes the safety copy from the restore
     before it.
-  - A backup that is missing a file no longer pushes out a complete one, and
-    VRX no longer makes a backup without history while it cannot read the
-    history you keep.
+  - A backup with a file missing or cut short no longer pushes out a complete
+    one, and VRX no longer makes a backup without history while it cannot read
+    the history you keep.
   - A backup made while history was not being kept no longer offers a Restore
     that could only fail. The list says it has no saved history.
   - A chosen backup folder is no longer forgotten when VRX cannot read its own
@@ -27,15 +27,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - A backup dated by a wrong clock no longer stops new backups.
   - New backup folders on Linux can be opened only by you.
   - A whole drive such as `D:\` can be the backup folder.
-- Activity: the older entries you opened stay on screen when something new
-  happens, and a search no longer flashes "Loading" with each new entry.
+  - After you choose a folder, the card always shows that one, never the one
+    from before.
+- Activity:
+  - Clear is off from the first letter of a search. Pressing it at once used to
+    delete entries the search was about to hide.
+  - The older entries you opened stay on screen when something new happens, and
+    a search no longer flashes "Loading" with each new entry.
+  - Show older reaches every entry after you restore a history backup, and
+    every match when many arrive during a search.
 - The alert bell on a linked friend no longer reads On when neither account
   can alert you.
 - Dashboard: the number cards and the Launch buttons stack in a narrow
   section instead of being cut off, and "Worlds loading…" no longer touches
-  the cards under it. While reordering, dragging a block's left
-  edge no longer pushes it out of the list, and the spoken message names the
-  block you moved.
+  the cards under it. While reordering, dragging a block's left edge no longer
+  pushes it out of the list, a block dropped beside another always lands on
+  its row, and the spoken message names the block you moved.
+- Dashboard: with room for one Hot Instance, it is the fullest on either
+  platform. It used to be VRChat's.
 - The sidebar's Do not disturb menu works with the arrow keys, and Escape
   closes only the menu.
 - VRX no longer warns about a newer settings file just because a game start

@@ -745,6 +745,20 @@ describe('ActivityView', () => {
     ).toBe('true')
   })
 
+  it('turns Clear off from the first letter of a search, before the search is applied', () => {
+    renderView()
+    const field = screen.getByRole('textbox', { name: msg('activity.search.aria') })
+    fireEvent.change(field, { target: { value: 'Night' } })
+    // The search has not been applied yet: every row is still listed.
+    expect(screen.getAllByRole('listitem')).toHaveLength(entries.length)
+    fireEvent.click(screen.getByRole('button', { name: msg('activity.clearFiltered') }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(clearActivity).not.toHaveBeenCalled()
+    fireEvent.change(field, { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: msg('activity.clearAria') }))
+    expect(screen.getByRole('dialog')).toBeTruthy()
+  })
+
   it('drops a search match after a shorter Keep for choice is applied', async () => {
     const match = entries[1]!
     let deleted = false
@@ -824,6 +838,77 @@ describe('ActivityView', () => {
     expect(await screen.findByText(msg('activity.joined', { world: 'New Lounge' }))).toBeTruthy()
     expect(screen.getByText(msg('activity.joined', { world: 'Older Lounge' }))).toBeTruthy()
     expect(rowTexts()).toHaveLength(ACTIVITY_MAX_ENTRIES_PER_PLATFORM + 2)
+  })
+
+  it('continues below the restored list, not below the one from before', async () => {
+    const page = (top: number): ActivityEntry[] =>
+      Array.from({ length: ACTIVITY_MAX_ENTRIES_PER_PLATFORM }, (_, index) => ({
+        id: top - index,
+        kind: 'online' as const,
+        platform: 'vrchat' as const,
+        platformUserId: alice.platformUserId,
+        displayName: 'Alice',
+        worldName: null,
+        at: now - index * 1_000
+      }))
+    const restored = page(9_000)
+    Object.assign(window.vrx!, {
+      getActivity: () => Promise.resolve(restored),
+      restoreHistory: () => Promise.resolve({ ok: true })
+    })
+    renderView(page(800))
+    await waitFor(() => expect(getActivityPage).toHaveBeenCalled())
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: msg('activity.keep.buttonAria', { choice: msg('activity.keep.options.90d') })
+      })
+    )
+    fireEvent.click(screen.getByRole('button', { name: msg('activity.transfer.restore') }))
+    fireEvent.click(screen.getByRole('button', { name: msg('activity.transfer.restoreConfirm') }))
+    await waitFor(() =>
+      expect(getActivityPage).toHaveBeenLastCalledWith({
+        scope: [{ platform: 'vrchat', beforeId: restored.at(-1)!.id }],
+        filter: 'all'
+      })
+    )
+  })
+
+  it('reaches every match when more arrive at once than one page holds', async () => {
+    const match = (id: number): ActivityEntry => ({
+      ...entries[1]!,
+      id,
+      worldName: `Market ${id}`
+    })
+    // Pages of two, newest first, like main's.
+    let saved = [match(5)]
+    getActivityPage.mockImplementation((request: ActivityPageRequest) => {
+      const before = request.scope.find((cursor) => cursor.platform === 'vrchat')?.beforeId ?? null
+      const left = saved.filter((entry) => before === null || entry.id < before)
+      return Promise.resolve({ entries: left.slice(0, 2), hasMore: left.length > 2 })
+    })
+    renderView()
+    fireEvent.change(screen.getByRole('textbox', { name: msg('activity.search.aria') }), {
+      target: { value: 'Market' }
+    })
+    expect(await screen.findByText(msg('activity.joined', { world: 'Market 5' }))).toBeTruthy()
+    expect(screen.queryByRole('button', { name: msg('activity.showOlder') })).toBeNull()
+
+    saved = [10, 9, 8, 7, 6, 5].map(match)
+    act(() => {
+      client.setQueryData(activityKey, [match(10), ...entries])
+    })
+    const older = { name: msg('activity.showOlder') }
+    fireEvent.click(await screen.findByRole('button', older))
+    fireEvent.click(await screen.findByRole('button', older))
+    await waitFor(() => expect(screen.queryByRole('button', older)).toBeNull())
+    expect(rowTexts().map((text) => /Market (\d+)/.exec(text)?.[1])).toEqual([
+      '10',
+      '9',
+      '8',
+      '7',
+      '6',
+      '5'
+    ])
   })
 
   it('keeps the older matches of a search on screen when something new happens', async () => {

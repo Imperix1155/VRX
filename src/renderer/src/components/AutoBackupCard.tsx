@@ -83,13 +83,16 @@ export default function AutoBackupCard(): React.JSX.Element {
   const [busy, setBusy] = useState(false)
   const mounted = useRef(true)
   const running = useRef(false)
+  const loads = useRef(0)
 
   const load = (): void => {
     const reading = window.vrx?.getAutoBackup?.()
     if (!reading) return
+    const mine = ++loads.current
     void reading.then(
       (next) => {
-        if (mounted.current) setStatus(next)
+        // An earlier read can answer last, with the folder from before.
+        if (mounted.current && mine === loads.current) setStatus(next)
       },
       () => undefined
     )

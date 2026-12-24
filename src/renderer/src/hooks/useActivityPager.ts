@@ -8,7 +8,8 @@
  * something to show and shows it at once. A restart (`restartKey` changed)
  * drops everything read so far; an answer for an older run is ignored. A
  * refresh (`refreshKey` changed) keeps it, and only reads the newest page
- * again, so a live arrival never folds up what the user has opened.
+ * again, so a live arrival never folds up what the user has opened. When that
+ * page does not reach what is shown, reading goes on below it.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
@@ -92,11 +93,12 @@ export function useActivityPager(options: ActivityPagerOptions): ActivityPager {
   const run = useRef(0)
   const cursors = useRef<ActivityPageCursor[]>([])
   const reading = useRef(false)
-  const latest = useRef({ filter, friends, known, start, query, refreshKey })
+  const shown = current.entries
+  const latest = useRef({ filter, friends, known, start, query, refreshKey, shown })
   /** The refresh the pages read so far already include. */
   const refreshed = useRef(refreshKey)
   useEffect(() => {
-    latest.current = { filter, friends, known, start, query, refreshKey }
+    latest.current = { filter, friends, known, start, query, refreshKey, shown }
   })
 
   const readPage = useCallback((scope: readonly ActivityPageCursor[]): Promise<ActivityPage> => {
@@ -124,26 +126,22 @@ export function useActivityPager(options: ActivityPagerOptions): ActivityPager {
           if (mine !== run.current) return
           cursors.current = advanceCursors(cursors.current, page.entries)
           more = page.hasMore
-          const shown = latest.current.known
-          found =
-            shown === undefined
-              ? page.entries
-              : page.entries.filter((entry) => !shown.has(entry.id))
+          const { known, shown } = latest.current
+          const seen = new Set(shown.map((entry) => entry.id))
+          found = page.entries.filter((entry) => !seen.has(entry.id) && !known?.has(entry.id))
         }
         setState((prev) => {
           if (prev.key !== key) return prev
-          const seen = new Set(prev.entries.map((entry) => entry.id))
-          const fresh = found.filter((entry) => !seen.has(entry.id))
           return reveal
             ? {
                 ...prev,
-                entries: mergeActivity(fresh, prev.entries),
+                entries: mergeActivity(found, prev.entries),
                 next: null,
                 more,
                 status: 'idle',
                 ready: true
               }
-            : { ...prev, next: fresh, more, status: 'idle', ready: true }
+            : { ...prev, next: found, more, status: 'idle', ready: true }
         })
       } catch {
         if (mine !== run.current) return
@@ -164,8 +162,10 @@ export function useActivityPager(options: ActivityPagerOptions): ActivityPager {
     void readAhead(restartKey, revealFirst)
   }, [restartKey, revealFirst, readAhead])
 
-  // A refresh leaves the cursors and the page read ahead alone. A failed one
-  // says nothing: the next change asks again.
+  // A refresh leaves the cursors and the page read ahead alone, unless more
+  // arrived than one page holds: then rows lie between that page and the ones
+  // shown, and reading continues from its end. A failed refresh says nothing:
+  // the next change asks again.
   useEffect(() => {
     if (refreshed.current === refreshKey) return
     refreshed.current = refreshKey
@@ -173,11 +173,21 @@ export function useActivityPager(options: ActivityPagerOptions): ActivityPager {
     readPage(latest.current.start).then(
       (page) => {
         if (mine !== run.current) return
-        setState((prev) =>
-          prev.key === restartKey
-            ? { ...prev, entries: mergeActivity(prev.entries, page.entries) }
-            : prev
-        )
+        const { start, shown } = latest.current
+        const oldest = page.entries.at(-1)?.id ?? 0
+        const gap = page.hasMore && (shown[0]?.id ?? 0) < oldest
+        if (gap) {
+          run.current += 1
+          reading.current = false
+          cursors.current = advanceCursors(start, page.entries)
+        }
+        setState((prev) => {
+          if (prev.key !== restartKey) return prev
+          const entries = mergeActivity(prev.entries, page.entries)
+          return gap
+            ? { ...prev, entries, next: null, more: true, status: 'idle', ready: true }
+            : { ...prev, entries }
+        })
       },
       () => undefined
     )

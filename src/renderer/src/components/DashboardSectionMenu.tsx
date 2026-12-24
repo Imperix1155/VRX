@@ -10,33 +10,20 @@ import {
   DASHBOARD_SPANS,
   dashboardLayoutPatch,
   type DashboardAlone,
-  type DashboardBlock,
-  type DashboardSpan
+  type DashboardBlock
 } from '@shared/dashboardLayout'
-import { asTranslate, type Translate } from '../i18n/translate'
+import { asTranslate } from '../i18n/translate'
 import { useReorderMode, type MenuPoint } from '../hooks/useReorderMode'
 import { stepMenuFocus } from '../utils/menuFocus'
 import { moveItem } from '../utils/reorder'
 import { useSettingsStore } from '../stores/settings'
-import { SECTION_SETTINGS } from '../utils/dashboardSections'
+import { blockName, WIDTH_KEYS } from '../utils/dashboardSections'
 import { GripIcon } from './ReorderControls'
 
 const MENU_EDGE_PX = 6
 
 const ITEM =
   'flex w-full cursor-pointer items-center gap-[var(--space-2)] rounded-[8px] px-[10px] py-[7px] text-left text-[13px] font-medium whitespace-nowrap text-[var(--text)] hover:bg-[var(--surface-hover)] focus-visible:bg-[var(--surface-hover)] focus-visible:outline-none'
-
-const WIDTH_KEYS: Record<DashboardSpan, string> = {
-  2: 'reorder.width.2',
-  3: 'reorder.width.3',
-  4: 'reorder.width.4',
-  6: 'reorder.width.6'
-}
-
-function sectionName(section: DashboardBlock, t: Translate): string {
-  if (section === 'stats') return t('reorder.stats')
-  return t(SECTION_SETTINGS[section].labelKey)
-}
 
 export function DashboardSectionMenu({
   section,
@@ -57,7 +44,7 @@ export function DashboardSectionMenu({
   const updateSettings = useSettingsStore((s) => s.updateSettings)
   const cell = layout.find((item) => item.section === section)
   const index = layout.findIndex((item) => item.section === section)
-  const name = sectionName(section, translate)
+  const name = blockName(section, translate)
   const compact = section === 'hot' || section === 'popular' ? dashboardCompact[section] : null
 
   useLayoutEffect(() => {

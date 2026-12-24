@@ -21,26 +21,14 @@ import {
   type DashboardCell,
   type DashboardSpan
 } from '@shared/dashboardLayout'
-import { asTranslate, type Translate } from '../i18n/translate'
+import { asTranslate } from '../i18n/translate'
 import { moveItem } from '../utils/reorder'
 import { useDashboardNarrow } from '../hooks/usePictureColumns'
 import { useSettingsStore } from '../stores/settings'
-import { SECTION_SETTINGS } from '../utils/dashboardSections'
+import { blockName, SECTION_SETTINGS, WIDTH_KEYS } from '../utils/dashboardSections'
 import { GripIcon, ReorderActions } from './ReorderControls'
 
 const DRAG_SLOP_PX = 4
-
-const WIDTH_KEYS: Record<DashboardSpan, string> = {
-  2: 'reorder.width.2',
-  3: 'reorder.width.3',
-  4: 'reorder.width.4',
-  6: 'reorder.width.6'
-}
-
-function sectionName(section: DashboardBlock, t: Translate): string {
-  if (section === 'stats') return t('reorder.stats')
-  return t(SECTION_SETTINGS[section].labelKey)
-}
 
 function insertSection(
   layout: readonly DashboardCell[],
@@ -248,13 +236,13 @@ export default function DashboardReorderList(): React.JSX.Element {
 
   const announceMove = (section: DashboardBlock, index: number, count: number): void =>
     setAnnouncement(
-      t('reorder.moved', { name: sectionName(section, translate), position: index + 1, count })
+      t('reorder.moved', { name: blockName(section, translate), position: index + 1, count })
     )
 
   const announceWidth = (section: DashboardBlock, span: DashboardSpan): void =>
     setAnnouncement(
       t('reorder.widthChanged', {
-        name: sectionName(section, translate),
+        name: blockName(section, translate),
         width: t(WIDTH_KEYS[span])
       })
     )
@@ -460,7 +448,7 @@ export default function DashboardReorderList(): React.JSX.Element {
       >
         {rows.flatMap((row) =>
           row.cells.flatMap((cell) => {
-            const name = sectionName(cell.section, translate)
+            const name = blockName(cell.section, translate)
             const compactSection =
               cell.section === 'hot' || cell.section === 'popular' ? cell.section : null
             const compactOn = compactSection !== null ? compactSettings[compactSection] : false
@@ -473,6 +461,12 @@ export default function DashboardReorderList(): React.JSX.Element {
               isResizing && liveSpan !== null && gridBox !== null
                 ? dashboardSectionWidth(gridBox.width, liveSpan, narrow)
                 : null
+            // From the left edge, the block's right edge stays put, and the
+            // block never hangs out of its cell on the left.
+            const fromLeft = gesture?.edge === 'start'
+            const cellWidth = snapWidth ?? gesture?.blockWidth ?? 0
+            const shownWidth =
+              liveWidth !== null && fromLeft ? Math.min(liveWidth, cellWidth) : liveWidth
             const items = [
               <li
                 key={cell.section}
@@ -498,15 +492,11 @@ export default function DashboardReorderList(): React.JSX.Element {
                   data-dragging={placeholder ? 'true' : undefined}
                   onPointerDown={(event) => begin('move', cell.section, event)}
                   style={
-                    isResizing && liveWidth !== null
+                    isResizing && shownWidth !== null
                       ? {
-                          width: liveWidth,
+                          width: shownWidth,
                           maxWidth: 'none',
-                          // From the left edge, the block's right edge stays put.
-                          marginLeft:
-                            gesture?.edge === 'start'
-                              ? (snapWidth ?? gesture.blockWidth) - liveWidth
-                              : undefined
+                          marginLeft: fromLeft ? cellWidth - shownWidth : undefined
                         }
                       : undefined
                   }
@@ -675,7 +665,7 @@ export default function DashboardReorderList(): React.JSX.Element {
               height: grab.height
             }}
           >
-            {sectionName(dragging, translate)}
+            {blockName(dragging, translate)}
           </div>
         ) : null}
       </ol>

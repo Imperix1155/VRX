@@ -299,6 +299,9 @@ export default function ActivityView(): React.JSX.Element {
     }
   }, [appliedSearch, bounds.from, bounds.to])
   const filtering = listQuery !== undefined
+  // Clear takes everything in the filters above, so it is off from the first
+  // letter of a search, not only once the search is applied.
+  const canClear = !filtering && search.trim() === ''
   const queryStart = useMemo(
     () => platforms.map((platform) => ({ platform, beforeId: null })),
     [platforms]
@@ -549,14 +552,14 @@ export default function ActivityView(): React.JSX.Element {
               type="button"
               // Not `disabled`: once the list it cleared is empty, a disabled
               // button would drop keyboard focus to the page.
-              aria-disabled={shownCount === 0 || filtering}
+              aria-disabled={shownCount === 0 || !canClear}
               aria-label={
-                filtering
-                  ? t('activity.clearFiltered')
-                  : t(showInstances ? 'instances.clearAria' : 'activity.clearAria')
+                canClear
+                  ? t(showInstances ? 'instances.clearAria' : 'activity.clearAria')
+                  : t('activity.clearFiltered')
               }
               onClick={() => {
-                if (shownCount === 0 || filtering) return
+                if (shownCount === 0 || !canClear) return
                 // Saved activity is deleted for good, so ask first. With nothing
                 // saved, Clear acts at once as it always did.
                 if (keepFor === 'session' && !showInstances) clearShown()
@@ -680,8 +683,11 @@ export default function ActivityView(): React.JSX.Element {
           onChange={(value) => updateSettings({ activityKeepFor: value })}
           onRestored={() => {
             // Everything saved was replaced: drop the rows and older pages
-            // this page still holds from before.
+            // this page still holds from before. The list is emptied, not only
+            // read again: older pages continue below the list, and the list
+            // from before the restore ends in the wrong place.
             startOver()
+            void client.resetQueries({ queryKey: activityKey })
             instanceVisits.startOver()
           }}
           onClose={() => setKeepOpen(false)}

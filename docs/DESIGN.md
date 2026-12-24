@@ -1743,8 +1743,9 @@ asks neither platform for anything.
   list as it was. The others include the first and last moment of each
   day, and the last 7 and 30 days include today. Custom shows "From" and
   "To" date fields. Search, dates and Show apply together. "Show older"
-  reads the next matching page. While a search or dates are narrowing the
-  list, Clear is off, so it cannot delete rows the list is hiding.
+  reads the next matching page. From the first letter of a search, and
+  while dates narrow the list, Clear is off, so it cannot delete rows the
+  list is hiding.
 - **No matches.** When a search or a date range is on and nothing matches:
   "No matches", and "Nothing in this list matches the search or the dates."
   This is separate from "Nothing to show with these filters." and from

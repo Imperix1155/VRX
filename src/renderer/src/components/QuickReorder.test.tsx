@@ -598,6 +598,14 @@ describe('Dashboard reorder list', () => {
     // the list on the left.
     const card = item?.querySelector<HTMLElement>('.reorder-item')
     expect(Number.parseFloat(card?.style.marginLeft ?? '')).toBeCloseTo(0)
+    // Nor when the pointer is a little past that width.
+    fireEvent.pointerMove(handle as HTMLElement, {
+      pointerId: 1,
+      clientX: wider - 40,
+      clientY: 24
+    })
+    expect(Number.parseFloat(card?.style.marginLeft ?? '')).toBeCloseTo(0)
+    expect(Number.parseFloat(card?.style.width ?? '')).toBeCloseTo(gridWidth - wider)
     fireEvent.pointerUp(handle as HTMLElement, { pointerId: 1, clientX: wider, clientY: 24 })
     expect(settings().dashboardLayout.find((cell) => cell.section === 'wearing-now')?.span).toBe(4)
   })

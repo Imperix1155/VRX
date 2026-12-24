@@ -3,7 +3,7 @@
  * Settings → Accounts → Back up automatically. The switch starts off, a
  * restore asks before it calls main, and the call carries the copy's name.
  */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   AutoBackupFolderResult,
@@ -144,6 +144,32 @@ describe('Back up automatically', () => {
     await waitFor(() => expect(restoreAutoBackup).toHaveBeenCalledTimes(1))
     expect(restoreAutoBackup).toHaveBeenCalledWith({ id })
     expect(restoreAutoBackup.mock.calls[0]?.[0]).toEqual({ id })
+  })
+
+  it('keeps the newest answer when an earlier read of the folder comes back last', async () => {
+    let changed = (): void => undefined
+    ;(window as unknown as { vrx: Record<string, unknown> }).vrx.onAutoBackupChanged = (
+      callback: () => void
+    ) => {
+      changed = callback
+      return () => undefined
+    }
+    let answerFirst: (status: AutoBackupStatus) => void = () => undefined
+    const inFolder = (folderName: string): AutoBackupStatus => ({
+      ...idle(),
+      usingDefaultFolder: false,
+      folderName
+    })
+    getAutoBackup
+      .mockImplementationOnce(() => new Promise((resolve) => (answerFirst = resolve)))
+      .mockImplementation(async () => inFolder('NewFolder'))
+    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, autoBackup: true } })
+    render(<AutoBackupCard />)
+    await act(async () => changed())
+    expect(screen.getByText(/NewFolder/)).toBeTruthy()
+    await act(async () => answerFirst(inFolder('OldFolder')))
+    expect(screen.queryByText(/OldFolder/)).toBeNull()
+    expect(screen.getByText(/NewFolder/)).toBeTruthy()
   })
 
   it('lists a copy without history but offers no restore for it', async () => {
