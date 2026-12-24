@@ -23,10 +23,10 @@
  * - Invites, invite requests and friend requests (15/20/25) feed the
  *   inbox (`parseInbox.ts`). Other notices (0/1/2/30/50) are decoded + logged
  *   but deliberately unrouted.
- * - BIDIRECTIONAL: outgoing `{ RequestType, Data }` senders for the friend-
- *   request/invite/block action family. Only the friend request senders
- *   (5/6/7) have a caller: `CvrAdapter`'s pressed friend actions. 🟡 The Data
- *   payload shapes follow CVRX's `{ id }` — confirm on first live use.
+ * - BIDIRECTIONAL: outgoing `{ RequestType, Data }` senders for friend
+ *   requests, unfriend, block and unblock, each called only by `CvrAdapter`
+ *   for an action the user pressed. 🟡 The Data payload shapes follow CVRX's
+ *   `{ id }` — confirm on first live use.
  * - Unknown ResponseTypes / malformed payloads: logged, ignored, never throw.
  *
  * NOTE: no application-level keepalive is sent. The server pings (~60s) and

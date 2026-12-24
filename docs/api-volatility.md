@@ -215,8 +215,9 @@ REST base `https://api.vrchat.cloud/api/1` (`VRC_API_BASE`). Pipeline
   carry `onlineFriends`, `activeFriends` and `offlineFriends` id arrays, and an
   optional `status` string (`join me`, `active`, `ask me`, `busy`). A missing
   or unexpected `status` does not fail the session check. A known word is
-  remembered for Do not disturb's "Follow my status" switch. VRX does not
-  request this field on its own.
+  remembered for Do not disturb's "Follow my status" switch, also from the
+  read that starts each friends list refresh. VRX does not request this field
+  on its own.
 - **Parses and reacts:**
 
   | Reply                                                   | VRX state                                                 |

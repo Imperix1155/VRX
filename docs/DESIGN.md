@@ -108,7 +108,7 @@ explicit approval.
 7. **Dashboard layout.** Under the numbers the Dashboard has five sections:
    Quick launch (one slim button per platform that starts the game), Wearing
    now (the worn avatar per signed-in platform), Latest invites (the newest
-   invite per platform), Popular now and Hot Instances, in that order by
+   invite per platform), Hot Instances and Popular now, in that order by
    default. Settings → Dashboard → Sections turns each one on or off, all on
    by default; off only hides the Dashboard section (§9.1, §9.8). Reorder on
    that heading opens the Dashboard in reorder mode. The numbers and the five

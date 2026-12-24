@@ -31,6 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     folder, the copies made before stay until you delete them.
   - A chosen backup folder is no longer forgotten when VRX cannot read its own
     note of it. If the note is damaged, VRX asks you to choose the folder again.
+  - The safety copy holds everything saved up to the moment a restore replaces
+    it, also what came in while the restore was getting ready.
   - A backup dated by a wrong clock no longer stops new backups.
   - A folder that belongs to a game, VRCX or CVRX is refused, and so is one VRX
     can write to but not list, which used to get a new backup every 15 minutes.
@@ -41,10 +43,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     from before. The earlier problem is gone too, also when you choose the same
     folder again, and a backup that is due is made at once.
 - Activity:
-  - Turning the Activity page off or pressing Clear while another program holds
-    the history file open deletes the saved history as soon as the file is
-    free, or at the next start for the page. It used to stay in the file and
-    come back.
+  - Turning the Activity page off, pressing Clear, or choosing a shorter Keep
+    activity for while another program holds the history file open deletes the
+    saved history as soon as the file is free, or when VRX closes. It used to
+    stay in the file and come back.
   - The welcome setup says that turning the Activity page off deletes what was
     saved, as Settings → Appearance does.
   - Clear is off from the first letter of a search. Pressing it at once used to
@@ -52,12 +54,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - The older entries you opened stay on screen when something new happens, and
     a search no longer flashes "Loading" with each new entry.
   - What a shorter Keep activity for deletes also leaves the list you are
-    looking at, and is never saved again.
-  - Show older reaches every entry after you restore a history backup, and
-    every match when many arrive during a search. Under Instances it no longer
-    skips a room entered in the same second as another.
+    looking at, and is never saved again, also when you choose it while VRCX
+    history is being brought in.
+  - The list no longer shows deleted entries again when you come back to it
+    after a restore or after turning the Activity page off and on.
+  - Show older reaches every entry after you restore a history backup, and a
+    search every match, also one that starts to match while you are looking.
+    Under Instances it no longer skips a room entered in the same second as
+    another.
 - The alert bell on a linked friend no longer reads On when neither account
   can alert you.
+- Follow my status notices a VRChat status you changed while VRX was offline,
+  and an answer that comes late no longer undoes a newer one.
 - Dashboard: the number cards and the Launch buttons stack in a narrow
   section instead of being cut off, and "Worlds loading…" no longer touches
   the cards under it. While reordering, dragging a block's left edge no longer
