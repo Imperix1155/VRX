@@ -346,8 +346,12 @@ export default function ActivityView(): React.JSX.Element {
     // the rows are still held here (`carried`).
     const days = keptFor === 'session' ? null : ACTIVITY_KEEP_DAYS[keptFor]
     const since = days === null ? 0 : new Date().getTime() - days * DAY_MS
+    // A search keeps to its own matches, with a world name that came since.
+    const matches = new Set(pager.entries.map((entry) => entry.id))
     return (
-      filtering ? pager.entries : mergeActivity(pager.entries, carried.values(), live ?? [])
+      filtering
+        ? mergeActivity(pager.entries, live?.filter((entry) => matches.has(entry.id)) ?? [])
+        : mergeActivity(pager.entries, carried.values(), live ?? [])
     ).filter(
       (entry) =>
         entry.at >= since &&

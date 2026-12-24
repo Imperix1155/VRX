@@ -1137,7 +1137,8 @@ export class HistoryDatabase {
 
   /** Flush and close. Safe to call twice. */
   close(): void {
-    // The last chance for a deletion that is still owed.
+    // The last chance for a deletion still owed: here a short lock is waited out.
+    if (this.owed.length > 0) this.db?.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`)
     this.attempt(() => undefined)
     const db = this.db
     this.db = null
@@ -1178,7 +1179,7 @@ export class HistoryDatabase {
     try {
       db = new DatabaseSync(path)
       // Another program (a virus scan, a backup) may hold the file for a moment.
-      db.exec(`PRAGMA busy_timeout = ${OPEN_BUSY_TIMEOUT_MS}`)
+      db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`)
       const version = readUserVersion(db)
       if (version > HISTORY_SCHEMA_VERSION) {
         db.close()
@@ -1313,8 +1314,9 @@ export class HistoryDatabase {
   }
 }
 
-/** How long opening waits for a file another program has locked. */
-const OPEN_BUSY_TIMEOUT_MS = 2_000
+/** How long opening, and closing with a deletion owed, wait for a file another
+ *  program has locked. */
+const BUSY_TIMEOUT_MS = 2_000
 
 /** SQLite results that say the file cannot be used right now, never that what
  *  it holds is bad: no permission, busy, locked, out of memory, read-only,

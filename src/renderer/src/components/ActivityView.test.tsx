@@ -664,7 +664,7 @@ describe('ActivityView', () => {
       const night = entries[1]!
       const older: ActivityEntry = {
         ...night,
-        id: 1,
+        id: 0,
         worldName: 'Older Market',
         at: night.at - 10_000
       }
@@ -958,6 +958,28 @@ describe('ActivityView', () => {
     expect(rows).toHaveLength(3)
     expect(rows[0]).toContain('New Market')
     expect(rows[2]).toContain('Older Market')
+  })
+
+  it('shows a world name that arrives for a match on an older page', async () => {
+    const newest = { ...entries[1]!, id: 50 }
+    const older = { ...newest, id: 7, worldName: null }
+    getActivityPage.mockImplementation((request: ActivityPageRequest) =>
+      Promise.resolve(
+        request.scope.every((cursor) => cursor.beforeId === null)
+          ? { entries: [newest], hasMore: true }
+          : { entries: [older], hasMore: false }
+      )
+    )
+    renderView([newest, older])
+    fireEvent.change(screen.getByRole('textbox', { name: msg('activity.search.aria') }), {
+      target: { value: 'Alice' }
+    })
+    fireEvent.click(await screen.findByRole('button', { name: msg('activity.showOlder') }))
+    act(() => {
+      client.setQueryData(activityKey, [newest, { ...older, worldName: 'Late Lounge' }])
+    })
+    expect(await screen.findByText(msg('activity.joined', { world: 'Late Lounge' }))).toBeTruthy()
+    expect(rowTexts()).toHaveLength(2)
   })
 
   it('asks to connect a single filtered platform that is signed out', () => {

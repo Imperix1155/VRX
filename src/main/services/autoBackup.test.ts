@@ -125,6 +125,12 @@ function copiesIn(folder: string): string[] {
   return readdirSync(folder).filter((name) => /^vrx-backup-[^.]+$/.test(name))
 }
 
+/** Choosing a folder backs up without being waited for, and flushing a copy to
+ *  a busy disk can take seconds. */
+async function copiesArrive(folder: string, count = 1): Promise<void> {
+  await vi.waitFor(() => expect(copiesIn(folder)).toHaveLength(count), { timeout: 10_000 })
+}
+
 function safetyNames(): string[] {
   return readdirSync(backupFolder()).filter((name) => /^vrx-safety-\d{8}T\d{9}Z$/.test(name))
 }
@@ -567,7 +573,7 @@ describe('scheduled local backups', () => {
     const chosen = join(root, 'chosen')
     mkdirSync(chosen)
     await backups.setDirectory(chosen)
-    await vi.waitFor(() => expect(copiesIn(chosen)).toHaveLength(1))
+    await copiesArrive(chosen)
     const stateFile = join(userData, 'auto-backup.json')
     const saved = readFileSync(stateFile)
     // A folder in its place fails to read on every platform, like a locked file.
@@ -590,7 +596,7 @@ describe('scheduled local backups', () => {
     const chosen = join(root, 'chosen')
     mkdirSync(chosen)
     await backups.setDirectory(chosen)
-    await vi.waitFor(() => expect(copiesIn(chosen)).toHaveLength(1))
+    await copiesArrive(chosen)
     writeFileSync(join(userData, 'auto-backup.json'), '{"dir')
     now += 2 * DAY
     await backups.check()
@@ -599,7 +605,7 @@ describe('scheduled local backups', () => {
 
     expect(await backups.setDirectory(chosen)).toMatchObject({ ok: true, folderName: 'chosen' })
     expect((await backups.status()).lastError).toBeNull()
-    await vi.waitFor(() => expect(copiesIn(chosen)).toHaveLength(2))
+    await copiesArrive(chosen, 2)
   })
 
   it('never deletes the copies of a history that was damaged', async () => {
@@ -633,7 +639,7 @@ describe('scheduled local backups', () => {
     const shared = join(root, 'shared')
     mkdirSync(shared)
     await service().setDirectory(shared)
-    await vi.waitFor(() => expect(copiesIn(shared)).toHaveLength(1))
+    await copiesArrive(shared)
     const [theirs] = copiesIn(shared)
 
     userData = join(root, 'replacement')
@@ -645,7 +651,7 @@ describe('scheduled local backups', () => {
     // A fresh copy of theirs says nothing about this history: one is due.
     const backups = service()
     await backups.setDirectory(shared)
-    await vi.waitFor(() => expect(copiesIn(shared)).toHaveLength(2))
+    await copiesArrive(shared, 2)
     now += DAY
     await backups.check()
     expect(copiesIn(shared)).toHaveLength(2)
@@ -660,7 +666,7 @@ describe('scheduled local backups', () => {
     const [first, second] = [join(root, 'first'), join(root, 'second')]
     mkdirSync(first)
     await backups.setDirectory(first)
-    await vi.waitFor(() => expect(copiesIn(first)).toHaveLength(1))
+    await copiesArrive(first)
     rmSync(first, { recursive: true })
     await backups.check()
     expect((await backups.status()).lastError).toBe('folder')
@@ -670,7 +676,7 @@ describe('scheduled local backups', () => {
     mkdirSync(second)
     expect(await backups.setDirectory(second)).toMatchObject({ ok: true, folderName: 'second' })
     expect((await backups.status()).lastError).toBeNull()
-    await vi.waitFor(() => expect(copiesIn(second)).toHaveLength(1))
+    await copiesArrive(second)
   })
 
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
@@ -681,7 +687,7 @@ describe('scheduled local backups', () => {
       const chosen = join(root, 'chosen')
       mkdirSync(chosen)
       await backups.setDirectory(chosen)
-      await vi.waitFor(() => expect(copiesIn(chosen)).toHaveLength(1))
+      await copiesArrive(chosen)
 
       chmodSync(chosen, 0o300)
       now += 2 * DAY
@@ -717,7 +723,7 @@ describe('scheduled local backups', () => {
     const chosen = join(root, 'chosen')
     mkdirSync(chosen)
     await service().setDirectory(chosen)
-    await vi.waitFor(() => expect(copiesIn(chosen)).toHaveLength(1))
+    await copiesArrive(chosen)
     const [id = ''] = copiesIn(chosen)
 
     // The folder now leads into a game's: the safety copy would land there.
@@ -733,7 +739,7 @@ describe('scheduled local backups', () => {
     const chosen = join(root, 'chosen')
     mkdirSync(chosen)
     await backups.setDirectory(chosen)
-    await vi.waitFor(() => expect(copiesIn(chosen)).toHaveLength(1))
+    await copiesArrive(chosen)
     rmSync(chosen, { recursive: true })
     await backups.check()
     expect((await backups.status()).lastError).toBe('folder')
