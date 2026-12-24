@@ -50,6 +50,7 @@ import { applyUpdaterSettings, initAutoUpdater, STARTUP_CHECK_DELAY_MS } from '.
 import {
   flushPendingSettingsSave,
   getSettingsSnapshot,
+  isKeepForKnown,
   isSettingsFallback,
   loadSettings,
   saveSettings
@@ -768,6 +769,7 @@ app
       database: historyDatabase,
       accountKeyFor: historyAccountKeyFor,
       keepFor: () => getSettingsSnapshot().activityKeepFor,
+      isKeepForKnown,
       now: () => Date.now()
     })
     const friendHistory = new FriendHistory({
@@ -839,7 +841,12 @@ app
       const current = getSettingsSnapshot()
       if (current.doNotDisturb === 'off' && current.doNotDisturbUntil === null) return
       const patch = { doNotDisturb: 'off' as const, doNotDisturbUntil: null }
-      void saveSettings(patch).catch(() => undefined)
+      // It ends in memory at once, even when the save is refused or fails.
+      try {
+        void saveSettings(patch).catch(() => undefined)
+      } catch {
+        // An unreadable or newer settings file: the save throws, not rejects.
+      }
       for (const window of BrowserWindow.getAllWindows()) {
         if (!window.isDestroyed()) window.webContents.send('do-not-disturb-changed', patch)
       }
@@ -905,6 +912,7 @@ app
           .job(() => isKeepingInstanceLog() && historyDatabase.storage === 'file')
           .backupTo(destinationPath),
       historyIsFile: () => historyDatabase.storage === 'file',
+      keepsHistory: isKeepingInstanceLog,
       settings: () => {
         const saved = getSettingsSnapshot()
         return {

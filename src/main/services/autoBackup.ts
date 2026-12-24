@@ -17,7 +17,7 @@ import {
   rm,
   writeFile
 } from 'node:fs/promises'
-import { basename, isAbsolute, join, relative, sep } from 'node:path'
+import nodePath, { basename, isAbsolute, join, relative, sep } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import {
   AUTO_BACKUP_KEEP_DEFAULT,
@@ -33,18 +33,22 @@ import type { HistoryRestoreResult } from '@shared/historyTransfer'
 
 const HISTORY_FILE = 'history.sqlite3'
 const JSON_FILES = ['settings.json', 'social.json', 'link-graph.json'] as const
+const COPY_FILES = [HISTORY_FILE, ...JSON_FILES] as const
 const STATE_FILE = 'auto-backup.json'
 const DEFAULT_FOLDER_NAME = 'backups'
+/** Copies hold friends' activity: on POSIX only the owner may open the folder. */
+const PRIVATE_DIR = 0o700
 const CHECK_EVERY_MS = 15 * 60 * 1000
 const STAMP = String.raw`\d{8}T\d{9}Z`
 const BACKUP_DIR = new RegExp(`^vrx-backup-${STAMP}$`)
 const BACKUP_PARTIAL = new RegExp(`^vrx-backup-${STAMP}\\.partial$`)
 const SAFETY_DIR = new RegExp(`^vrx-safety-${STAMP}$`)
 const SAFETY_PARTIAL = new RegExp(`^vrx-safety-${STAMP}\\.partial$`)
+const DAY_MS = 24 * 60 * 60 * 1000
 const INTERVAL_MS: Record<AutoBackupInterval, number> = {
-  daily: 24 * 60 * 60 * 1000,
-  '3d': 72 * 60 * 60 * 1000,
-  weekly: 7 * 24 * 60 * 60 * 1000
+  daily: DAY_MS,
+  '3d': 3 * DAY_MS,
+  weekly: 7 * DAY_MS
 }
 
 export interface AutoBackupOptions {
@@ -52,6 +56,8 @@ export interface AutoBackupOptions {
   /** The same `backupTo` a manual backup uses. It must not copy the live file. */
   snapshotHistory: (destinationPath: string) => 'saved' | 'failed' | 'stopped'
   historyIsFile: () => boolean
+  /** The user's choice to keep history, whether or not its file can be used. */
+  keepsHistory: () => boolean
   settings: () => {
     autoBackup: boolean
     autoBackupInterval: AutoBackupInterval
@@ -91,11 +97,14 @@ interface BackupState {
   lastErrorAt: number | null
 }
 
-interface ListedCopy {
-  name: string
+interface ReadCopy {
   createdAt: number
   bytes: number
   hasHistory: boolean
+}
+
+interface ListedCopy extends ReadCopy {
+  name: string
 }
 
 type CopyPrefix = 'vrx-backup' | 'vrx-safety'
@@ -143,8 +152,27 @@ function keepCount(value: number): number {
   return value
 }
 
-function stripTrailingSep(folder: string): string {
-  return folder.length > 1 && folder.endsWith(sep) ? folder.slice(0, -1) : folder
+/** Without its trailing separator, except a root: `D:` alone is not that drive. */
+export function chosenFolder(folder: string, path: typeof nodePath = nodePath): string {
+  const isRoot = folder === path.parse(folder).root
+  return folder.endsWith(path.sep) && !isRoot ? folder.slice(0, -1) : folder
+}
+
+/** What the card calls a chosen folder. A drive root has no last part. */
+export function shownFolderName(folder: string, path: typeof nodePath = nodePath): string {
+  return path.basename(folder) || folder
+}
+
+/**
+ * Newest first. A stamp more than a day ahead was written while the clock was
+ * wrong. It says nothing about age, so it sorts last and never counts as the
+ * copy that makes the next one unnecessary.
+ */
+function newestFirst(copies: readonly ListedCopy[], now: number): ListedCopy[] {
+  const misdated = (copy: ListedCopy): number => (copy.createdAt > now + DAY_MS ? 1 : 0)
+  return copies.toSorted(
+    (a, b) => misdated(a) - misdated(b) || b.createdAt - a.createdAt || (a.name < b.name ? 1 : -1)
+  )
 }
 
 /** A backup id is only the directory name. Anything else is not a copy. */
@@ -226,7 +254,7 @@ async function ensureDefaultFolder(userData: string): Promise<string | null> {
   }
   if (info === undefined) {
     try {
-      await mkdir(folder)
+      await mkdir(folder, { mode: PRIVATE_DIR })
     } catch (error) {
       if (errorCode(error) !== 'EEXIST') return null
     }
@@ -302,40 +330,50 @@ function verifiedHistory(file: string): 'ok' | 'integrity' | 'failed' {
   return 'ok'
 }
 
-async function readManifest(dir: string): Promise<{ createdAt: number } | null> {
+async function readManifest(
+  dir: string
+): Promise<{ createdAt: number; files: readonly string[] } | null> {
   const file = join(dir, 'manifest.json')
   try {
-    const info = await lstat(file)
-    if (info.isSymbolicLink() || !info.isFile()) return null
+    if ((await regularFileSize(file)) === null) return null
     const raw: unknown = JSON.parse(await readFile(file, 'utf8'))
     if (!isRecord(raw) || raw.kind !== 'vrx-backup' || raw.version !== 1) return null
-    if (typeof raw.createdAt !== 'number' || !Number.isFinite(raw.createdAt)) return null
-    return { createdAt: raw.createdAt }
+    // A finite number can still be no date at all, and then no list can show it.
+    if (typeof raw.createdAt !== 'number' || Number.isNaN(new Date(raw.createdAt).getTime())) {
+      return null
+    }
+    const listed = raw.files
+    if (!Array.isArray(listed)) return null
+    return { createdAt: raw.createdAt, files: COPY_FILES.filter((name) => listed.includes(name)) }
   } catch {
     return null
   }
 }
 
-async function regularFile(file: string): Promise<boolean> {
+/** The size of a regular file, or null when there is none at that path. */
+async function regularFileSize(file: string): Promise<number | null> {
   try {
     const info = await lstat(file)
-    return !info.isSymbolicLink() && info.isFile() && info.size > 0
+    return !info.isSymbolicLink() && info.isFile() ? info.size : null
   } catch {
-    return false
+    return null
   }
 }
 
-async function directoryBytes(dir: string): Promise<number> {
-  let total = 0
-  for (const name of [HISTORY_FILE, ...JSON_FILES, 'manifest.json']) {
-    try {
-      const info = await lstat(join(dir, name))
-      if (!info.isSymbolicLink() && info.isFile()) total += info.size
-    } catch {
-      // This copy does not have that file.
-    }
+/**
+ * A finished copy, or null when a file its manifest lists is gone. An
+ * incomplete copy must not count: rotation would keep it and delete a whole one.
+ */
+async function readCopy(dir: string): Promise<ReadCopy | null> {
+  const manifest = await readManifest(dir)
+  if (manifest === null) return null
+  let bytes = 0
+  for (const name of manifest.files) {
+    const size = await regularFileSize(join(dir, name))
+    if (size === null || (name === HISTORY_FILE && size === 0)) return null
+    bytes += size
   }
-  return total
+  return { createdAt: manifest.createdAt, bytes, hasHistory: manifest.files.includes(HISTORY_FILE) }
 }
 
 async function listBackupCopies(folder: string): Promise<ListedCopy[]> {
@@ -344,14 +382,8 @@ async function listBackupCopies(folder: string): Promise<ListedCopy[]> {
     if (!BACKUP_DIR.test(entry.name) || entry.isSymbolicLink() || !entry.isDirectory()) continue
     const dir = join(folder, entry.name)
     if (!(await contained(folder, dir))) continue
-    const manifest = await readManifest(dir)
-    if (manifest === null) continue
-    found.push({
-      name: entry.name,
-      createdAt: manifest.createdAt,
-      bytes: await directoryBytes(dir),
-      hasHistory: await regularFile(join(dir, HISTORY_FILE))
-    })
+    const copy = await readCopy(dir)
+    if (copy !== null) found.push({ name: entry.name, ...copy })
   }
   return found
 }
@@ -378,11 +410,15 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
     busy = true
     return true
   }
+  /** Hands the turn straight to the next one waiting, if any. */
+  const waiting: Array<() => void> = []
   const finish = (): void => {
-    busy = false
+    const next = waiting.shift()
+    if (next === undefined) busy = false
+    else next()
   }
   const beginWhenFree = async (): Promise<void> => {
-    while (!tryBegin()) await new Promise((resolve) => setImmediate(resolve))
+    if (!tryBegin()) await new Promise<void>((resolve) => waiting.push(resolve))
   }
   const notify = (): void => {
     try {
@@ -438,14 +474,16 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
     const partial = join(folder, `${name}.partial`)
     await discard(partial)
     try {
-      await mkdir(partial)
+      await mkdir(partial, { mode: PRIVATE_DIR })
       options.beforeCopy?.()
       const files: string[] = []
-      if (options.historyIsFile()) {
+      if (options.keepsHistory()) {
         const historyPath = join(partial, HISTORY_FILE)
         let snap: 'saved' | 'failed' | 'stopped' = 'failed'
         try {
-          snap = options.snapshotHistory(historyPath)
+          // History is kept but its file cannot be used this session. A copy
+          // without it would push the ones that have it out of the rotation.
+          if (options.historyIsFile()) snap = options.snapshotHistory(historyPath)
         } catch {
           snap = 'failed'
         }
@@ -463,6 +501,11 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
           }
           files.push(HISTORY_FILE)
         }
+      }
+      // A safety copy exists to hold the rows a restore replaces.
+      if (prefix === 'vrx-safety' && files.length === 0) {
+        await discard(partial)
+        return { outcome: 'failed', name: null }
       }
       for (const fileName of JSON_FILES) {
         if (await copyRegularFile(join(userData, fileName), join(partial, fileName))) {
@@ -486,38 +529,20 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
     }
   }
 
-  const pruneSafety = async (folder: string, keepName: string | null): Promise<boolean> => {
-    const names: string[] = []
+  /** After a restore: only the copy of what it replaced stays. */
+  const keepOnlySafety = async (folder: string, keepName: string): Promise<void> => {
     for (const entry of await readEntries(folder)) {
-      if (!SAFETY_DIR.test(entry.name) || entry.isSymbolicLink() || !entry.isDirectory()) continue
-      if (!(await contained(folder, join(folder, entry.name)))) continue
-      names.push(entry.name)
+      if (entry.name === keepName || !SAFETY_DIR.test(entry.name)) continue
+      await removeContainedDirectory(folder, entry.name)
     }
-    // The copy just written is the one that has to survive. Its name is a
-    // clock stamp, so a clock step backward would sort it behind an older
-    // copy and the prune would delete the rows it was made to keep.
-    const keep =
-      keepName ??
-      names.reduce<string | null>(
-        (best, name) => (best === null || name > best ? name : best),
-        null
-      )
-    let removed = false
-    for (const name of names) {
-      if (name === keep) continue
-      if (await removeContainedDirectory(folder, name)) removed = true
-    }
-    return removed
   }
 
   const rotate = async (folder: string, keep: number): Promise<boolean> => {
-    const copies = await listBackupCopies(folder)
-    copies.sort((a, b) => b.createdAt - a.createdAt || (a.name < b.name ? 1 : -1))
+    const copies = newestFirst(await listBackupCopies(folder), options.now())
     let removed = false
     for (const extra of copies.slice(keep)) {
       if (await removeContainedDirectory(folder, extra.name)) removed = true
     }
-    if (await pruneSafety(folder, null)) removed = true
     return removed
   }
 
@@ -552,13 +577,10 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
       return storeError(userData, state, 'folder')
     }
     await removePartials(folder)
-    const copies = await listBackupCopies(folder)
-    const newest = copies.reduce<number | null>(
-      (max, copy) => (max === null || copy.createdAt > max ? copy.createdAt : max),
-      null
-    )
+    const now = options.now()
+    const newest = newestFirst(await listBackupCopies(folder), now)[0]?.createdAt
     const interval = INTERVAL_MS[settings.autoBackupInterval] ?? INTERVAL_MS.daily
-    const due = newest === null || options.now() - newest >= interval
+    const due = newest === undefined || newest > now + DAY_MS || now - newest >= interval
     let notify = false
     if (due) {
       const written = await writeCopy(folder, userData, 'vrx-backup')
@@ -612,11 +634,10 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
     const state = await readState(userData)
     const directory = state.directory
     const folder = directory ?? join(userData, DEFAULT_FOLDER_NAME)
-    const copies = await listBackupCopies(folder)
-    copies.sort((a, b) => b.createdAt - a.createdAt || (a.name < b.name ? 1 : -1))
+    const copies = newestFirst(await listBackupCopies(folder), options.now())
     return {
       usingDefaultFolder: directory === null,
-      folderName: directory === null ? DEFAULT_FOLDER_NAME : basename(directory),
+      folderName: directory === null ? DEFAULT_FOLDER_NAME : shownFolderName(directory),
       lastBackupAt: copies[0]?.createdAt ?? null,
       lastError: state.lastError,
       copies: copies.map((copy) => ({
@@ -642,12 +663,12 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
           changed = true
         }
       } else {
-        const folder = stripTrailingSep(absolutePath)
+        const folder = chosenFolder(absolutePath)
         if (state.directory === folder) {
-          result = { ok: true, usingDefaultFolder: false, folderName: basename(folder) }
+          result = { ok: true, usingDefaultFolder: false, folderName: shownFolderName(folder) }
         } else if (await usableDirectory(folder)) {
           await writeState(userData, { ...state, directory: folder })
-          result = { ok: true, usingDefaultFolder: false, folderName: basename(folder) }
+          result = { ok: true, usingDefaultFolder: false, folderName: shownFolderName(folder) }
           changed = true
         }
       }
@@ -675,16 +696,18 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
     if (info.isSymbolicLink() || !info.isDirectory() || !(await contained(folder, target))) {
       return { ok: false, reason: 'unknown' }
     }
-    if ((await readManifest(target)) === null || !(await regularFile(join(target, HISTORY_FILE)))) {
-      return { ok: false, reason: 'not-a-backup' }
-    }
+    if (!(await readCopy(target))?.hasHistory) return { ok: false, reason: 'not-a-backup' }
     const safety = await writeCopy(folder, userData, 'vrx-safety')
     if (safety.outcome !== 'saved' || safety.name === null) {
       options.log('automatic restore failed')
       return { ok: false, reason: 'failed' }
     }
-    await pruneSafety(folder, safety.name)
-    return passRestore(await options.restoreHistory(join(target, HISTORY_FILE)))
+    const result = passRestore(await options.restoreHistory(join(target, HISTORY_FILE)))
+    // Nothing was replaced: this safety copy holds only what is still live, and
+    // an earlier one may be the last copy of rows an earlier restore replaced.
+    if (result.ok) await keepOnlySafety(folder, safety.name)
+    else await removeContainedDirectory(folder, safety.name)
+    return result
   }
 
   const restore = (id: string): Promise<AutoBackupRestoreResult> =>
@@ -692,7 +715,7 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
 
   const restoreNow = async (id: string): Promise<AutoBackupRestoreResult> => {
     if (!isBackupId(id)) return { ok: false, reason: 'unknown' }
-    if (!options.historyIsFile()) return { ok: false, reason: 'off' }
+    if (!options.keepsHistory() || !options.historyIsFile()) return { ok: false, reason: 'off' }
     if (!tryBegin()) return { ok: false, reason: 'failed' }
     let result: AutoBackupRestoreResult
     try {

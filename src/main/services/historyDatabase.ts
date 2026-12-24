@@ -1148,8 +1148,9 @@ export class HistoryDatabase {
       this.openInMemory('memory-newer-file')
       return
     }
-    // Damaged or unreadable: set it aside, never delete, and start again.
-    if (this.setAside(path) && this.tryOpenFile(path) === 'opened') {
+    // Damaged: set it aside, never delete, and start again. A file that is only
+    // locked or out of reach keeps its place, so the next launch reads it.
+    if (first === 'damaged' && this.setAside(path) && this.tryOpenFile(path) === 'opened') {
       this.log('history file was damaged; started a new one')
       return
     }
@@ -1157,10 +1158,12 @@ export class HistoryDatabase {
     this.openInMemory('memory-unavailable')
   }
 
-  private tryOpenFile(path: string): 'opened' | 'newer' | 'failed' {
+  private tryOpenFile(path: string): 'opened' | 'newer' | 'damaged' | 'unavailable' {
     let db: DatabaseSync | null = null
     try {
       db = new DatabaseSync(path)
+      // Another program (a virus scan, a backup) may hold the file for a moment.
+      db.exec(`PRAGMA busy_timeout = ${OPEN_BUSY_TIMEOUT_MS}`)
       const version = readUserVersion(db)
       if (version > HISTORY_SCHEMA_VERSION) {
         db.close()
@@ -1174,16 +1177,18 @@ export class HistoryDatabase {
       // A cheap read proves the table is usable before anything relies on it.
       db.prepare('SELECT id FROM activity ORDER BY id DESC LIMIT 1').get()
       restrictToOwner(path)
+      // Later writes run on the main thread and never wait.
+      db.exec('PRAGMA busy_timeout = 0')
       this.db = db
       this.storageKind = 'file'
       return 'opened'
-    } catch {
+    } catch (error) {
       try {
         db?.close()
       } catch {
         // Already unusable.
       }
-      return 'failed'
+      return isOutOfReach(error) ? 'unavailable' : 'damaged'
     }
   }
 
@@ -1272,6 +1277,20 @@ export class HistoryDatabase {
   }
 }
 
+/** How long opening waits for a file another program has locked. */
+const OPEN_BUSY_TIMEOUT_MS = 2_000
+
+/** SQLite results that say the file cannot be used right now, never that what
+ *  it holds is bad: no permission, busy, locked, out of memory, read-only,
+ *  interrupted, a disk error, a full disk, cannot be opened, lock protocol. */
+const OUT_OF_REACH_RESULTS: ReadonlySet<number> = new Set([3, 5, 6, 7, 8, 9, 10, 13, 14, 15])
+
+function isOutOfReach(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null || !('errcode' in error)) return false
+  // The low byte is the primary result; the rest only refines it.
+  return typeof error.errcode === 'number' && OUT_OF_REACH_RESULTS.has(error.errcode & 0xff)
+}
+
 function readUserVersion(db: DatabaseSync): number {
   const row = db.prepare('PRAGMA user_version').get() as { user_version?: unknown } | undefined
   const version = row?.user_version
@@ -1300,7 +1319,6 @@ function migrate(db: DatabaseSync, from: number): void {
         CREATE INDEX IF NOT EXISTS activity_by_account ON activity (account_key, id);
         CREATE INDEX IF NOT EXISTS activity_by_friend ON activity (account_key, user_id, id);
         CREATE INDEX IF NOT EXISTS activity_by_time ON activity (at);
-        CREATE INDEX IF NOT EXISTS activity_by_account_time ON activity (account_key, at);
         CREATE TABLE IF NOT EXISTS friend_roster (
           account_key TEXT NOT NULL,
           user_id TEXT NOT NULL,

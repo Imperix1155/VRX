@@ -144,7 +144,7 @@ Rule: push channels go from main to renderer only and are never registered as in
 | `inbox-changed` | [`InboxService`](../../src/main/services/inbox.ts) `onChanged`, wired in `app.ts` | `onInboxChanged` | No payload. Sent after any row is added, removed or hidden. [`queries/inbox.ts`](../../src/renderer/src/queries/inbox.ts) refetches `get-inbox`. |
 | `navigate-to-dashboard` | [`app.ts`](../../src/main/app.ts) after a hot-instance notification click | `onNavigateToDashboard` | `{ platform }` of the clicked alert. [`PendingNavigation`](../../src/main/pendingNavigation.ts) holds one intent until the window finishes loading, and preload buffers it until `App` subscribes. `App` opens Hot Instances and switches the platform filter to All if it would hide that platform. |
 | `updater:state-changed` | `UpdaterService` in [`src/main/updater.ts`](../../src/main/updater.ts) | `onUpdaterStateChanged` | `UpdaterSnapshot`, sent on every state change. `useUpdater` renders from it. |
-| `do-not-disturb-changed` | [`app.ts`](../../src/main/app.ts) when a game start ends Do not disturb | `onDoNotDisturbChanged` | `{ doNotDisturb: 'off', doNotDisturbUntil: null }`. `useDoNotDisturbSync` writes that into the settings store. |
+| `do-not-disturb-changed` | [`app.ts`](../../src/main/app.ts) when a game start ends Do not disturb | `onDoNotDisturbChanged` | `{ doNotDisturb: 'off', doNotDisturbUntil: null }`. `useDoNotDisturbSync` writes that into the settings store as already applied, so it is not saved a second time. |
 
 | Notify channel | Handler | Bridge | Purpose |
 | --- | --- | --- | --- |

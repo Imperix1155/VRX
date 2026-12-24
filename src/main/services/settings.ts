@@ -168,8 +168,6 @@ export function hasPendingSettingsSave(): boolean {
   return pendingSettingsSave !== undefined
 }
 
-/** Cheap fire-time view for hot paths. Startup's first load populates it; the
- *  fallback keeps direct/test callers safe without changing IPC behavior. */
 /**
  * True while the snapshot is defaults standing in for a settings file that
  * could not be read. `get-settings` reports it so the renderer saves only its
@@ -188,6 +186,18 @@ export function wasSettingsFileReset(): boolean {
   return settingsResetThisRun
 }
 
+/**
+ * False while "how long to keep history" is only a default standing in for a
+ * choice VRX could not read. History the user may have asked to keep must not
+ * be deleted on that default's say-so. A choice made since then counts.
+ */
+export function isKeepForKnown(): boolean {
+  if (!settingsUnloaded && !settingsResetThisRun) return true
+  return getSettingsSnapshot().activityKeepFor !== DEFAULT_SETTINGS.activityKeepFor
+}
+
+/** Cheap fire-time view for hot paths. Startup's first load populates it; the
+ *  fallback keeps direct/test callers safe without changing IPC behavior. */
 export function getSettingsSnapshot(): Settings {
   return settingsSnapshot ?? loadSettings()
 }

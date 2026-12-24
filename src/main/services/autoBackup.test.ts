@@ -15,15 +15,21 @@ import {
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, sep } from 'node:path'
+import { join, posix, sep, win32 } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseSettings } from '@shared/settings'
-import type { AutoBackupInterval } from '@shared/autoBackup'
+import { AUTO_BACKUP_KEEP_MIN, type AutoBackupInterval } from '@shared/autoBackup'
 import type { HistoryRestoreResult } from '@shared/historyTransfer'
 import { HISTORY_FILE_NAME, HISTORY_SCHEMA_VERSION, HistoryDatabase } from './historyDatabase'
 import { restoreHistory, type HistoryTransferOptions } from './historyTransfer'
-import { createAutoBackup, type AutoBackup, type AutoBackupOptions } from './autoBackup'
+import {
+  chosenFolder,
+  createAutoBackup,
+  shownFolderName,
+  type AutoBackup,
+  type AutoBackupOptions
+} from './autoBackup'
 
 const ACCOUNT = 'vrchat:usr_me'
 const DAY = 24 * 60 * 60 * 1000
@@ -112,6 +118,10 @@ function backupNames(): string[] {
     .sort()
 }
 
+function safetyNames(): string[] {
+  return readdirSync(backupFolder()).filter((name) => /^vrx-safety-\d{8}T\d{9}Z$/.test(name))
+}
+
 function realSnapshot(dest: string): 'saved' | 'failed' | 'stopped' {
   return database.job(() => keeping && database.storage === 'file').backupTo(dest)
 }
@@ -127,6 +137,7 @@ function service(overrides: Partial<AutoBackupOptions> = {}): AutoBackup {
     userDataDir: () => userData,
     snapshotHistory: realSnapshot,
     historyIsFile: () => database.storage === 'file',
+    keepsHistory: () => keeping,
     settings: () => ({ autoBackup, autoBackupInterval, autoBackupKeep }),
     now: () => now,
     restoreHistory: (source) => restoreHistory(transfer, source),
@@ -410,5 +421,135 @@ describe('scheduled local backups', () => {
     await spoiled.check()
     expect(backupNames()).toEqual([])
     expect((await spoiled.status()).lastError).toBe('integrity')
+  })
+
+  it('keeps the last safety copy when a later restore replaces nothing', async () => {
+    database.insertActivity(row(1, 'Original'))
+    autoBackup = true
+    const backups = service()
+    await backups.check()
+    const id = backupNames()[0] ?? ''
+    database.insertActivity(row(2, 'Replaced'))
+    await expect(backups.restore(id)).resolves.toEqual({ ok: true })
+    const kept = safetyNames()
+    expect(kept).toHaveLength(1)
+
+    now += 60_000
+    const failing = service({
+      restoreHistory: () => Promise.resolve({ ok: false, reason: 'failed' })
+    })
+    await expect(failing.restore(id)).resolves.toEqual({ ok: false, reason: 'failed' })
+    expect(safetyNames()).toEqual(kept)
+    expect(namesIn(join(backupFolder(), kept[0] ?? '', HISTORY_FILE_NAME))).toContain('Replaced')
+  })
+
+  it('does not count a copy with a missing file', async () => {
+    database.insertActivity(row(1, 'Original'))
+    autoBackup = true
+    autoBackupKeep = AUTO_BACKUP_KEEP_MIN
+    const backups = service()
+    for (let index = 0; index < AUTO_BACKUP_KEEP_MIN + 1; index += 1) {
+      if (index > 0) now += DAY
+      await backups.check()
+    }
+    const whole = backupNames()
+    // Cut short while it was being written to a drive that went away.
+    const broken = 'vrx-backup-20261225T000000000Z'
+    mkdirSync(join(backupFolder(), broken))
+    writeFileSync(
+      join(backupFolder(), broken, 'manifest.json'),
+      JSON.stringify({
+        kind: 'vrx-backup',
+        version: 1,
+        createdAt: now + 1_000,
+        files: [HISTORY_FILE_NAME]
+      })
+    )
+    now += 60_000
+    await backups.check()
+    expect(backupNames()).toEqual([...whole, broken].sort())
+    expect((await backups.status()).copies.map((copy) => copy.id)).not.toContain(broken)
+    await expect(backups.restore(broken)).resolves.toEqual({ ok: false, reason: 'not-a-backup' })
+  })
+
+  it('saves no copy without history while history is kept but cannot be read', async () => {
+    writeFileSync(join(userData, 'settings.json'), '{"kept":true}')
+    autoBackup = true
+    const backups = service()
+    await backups.check()
+    const first = backupNames()
+
+    now += 2 * DAY
+    const outOfReach = service({ historyIsFile: () => false })
+    await outOfReach.check()
+    expect(backupNames()).toEqual(first)
+    expect((await outOfReach.status()).lastError).toBe('failed')
+  })
+
+  it.skipIf(process.platform === 'win32')('lets only this user open the copies', async () => {
+    autoBackup = true
+    await service().check()
+    for (const dir of [backupFolder(), join(backupFolder(), backupNames()[0] ?? '')]) {
+      expect(statSync(dir).mode & 0o777).toBe(0o700)
+    }
+  })
+
+  it('reads past a copy whose date is impossible or far ahead', async () => {
+    autoBackup = true
+    const backups = service()
+    const plant = (name: string, createdAt: number): void => {
+      mkdirSync(join(backupFolder(), name), { recursive: true })
+      writeFileSync(
+        join(backupFolder(), name, 'manifest.json'),
+        JSON.stringify({ kind: 'vrx-backup', version: 1, createdAt, files: [] })
+      )
+    }
+    plant('vrx-backup-20990101T000000000Z', Date.UTC(2099, 0, 1))
+    plant('vrx-backup-20990102T000000000Z', 9e15)
+    await backups.check()
+
+    const { copies, lastBackupAt } = await backups.status()
+    expect(lastBackupAt).toBe(now)
+    expect(copies.map((copy) => copy.createdAt)).toEqual([now, Date.UTC(2099, 0, 1)])
+  })
+
+  it('waits for a running restore before it changes the folder', async () => {
+    database.insertActivity(row(1, 'Original'))
+    autoBackup = true
+    await service().check()
+    let finishRestore: (result: HistoryRestoreResult) => void = () => undefined
+    const restoring = new Promise<HistoryRestoreResult>((resolve) => {
+      finishRestore = resolve
+    })
+    const started = vi.fn(() => restoring)
+    const backups = service({ restoreHistory: started })
+    const restore = backups.restore(backupNames()[0] ?? '')
+    await vi.waitFor(() => expect(started).toHaveBeenCalled())
+
+    const chosen = join(root, 'chosen')
+    mkdirSync(chosen)
+    const answered = vi.fn()
+    const change = backups.setDirectory(chosen).then(answered)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(answered).not.toHaveBeenCalled()
+
+    finishRestore({ ok: false, reason: 'failed' })
+    await Promise.all([restore, change])
+    expect(answered).toHaveBeenCalledWith({
+      ok: true,
+      usingDefaultFolder: false,
+      folderName: 'chosen'
+    })
+  })
+
+  it('keeps a drive root whole and gives it a name', () => {
+    const drive = `D:${win32.sep}`
+    expect(chosenFolder(drive, win32)).toBe(drive)
+    expect(shownFolderName(drive, win32)).toBe(drive)
+    const copies = win32.join(drive, 'Copies')
+    expect(chosenFolder(copies + win32.sep, win32)).toBe(copies)
+    expect(shownFolderName(copies, win32)).toBe('Copies')
+    expect(chosenFolder('/', posix)).toBe('/')
+    expect(chosenFolder('/mnt/copies/', posix)).toBe('/mnt/copies')
   })
 })

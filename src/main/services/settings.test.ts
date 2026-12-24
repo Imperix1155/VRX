@@ -57,6 +57,7 @@ import {
   isSettingsFileNewer,
   getSettingsSnapshot,
   hasPendingSettingsSave,
+  isKeepForKnown,
   loadSettings,
   isSettingsFallback,
   saveSettings,
@@ -362,6 +363,24 @@ describe('loadSettings (W7 M1)', () => {
       notifyFriendOnline: true,
       notifyFriendOffline: true
     })
+  })
+
+  it('does not vouch for how long to keep history until the choice was read', () => {
+    storeState.data = { ...DEFAULT_SETTINGS, activityKeepFor: 'forever' }
+    storeState.throwOnRead = true
+    storeState.readError = new Error('EBUSY: resource busy or locked')
+    loadSettings()
+    // The default stands in for a choice nobody has seen.
+    expect(getSettingsSnapshot().activityKeepFor).toBe(DEFAULT_SETTINGS.activityKeepFor)
+    expect(isKeepForKnown()).toBe(false)
+
+    // A choice made meanwhile is the user's own.
+    expect(() => saveSettings({ activityKeepFor: '30d' })).toThrow()
+    expect(isKeepForKnown()).toBe(true)
+
+    storeState.throwOnRead = false
+    expect(loadSettings().activityKeepFor).toBe('forever')
+    expect(isKeepForKnown()).toBe(true)
   })
 
   it('does not persist when the file is still unreadable at save time', () => {

@@ -35,6 +35,9 @@ export interface ActivityHistoryOptions {
   accountKeyFor: (platform: Platform) => string | null
   /** Read at each call, like every other setting main acts on. */
   keepFor: () => ActivityKeepFor
+  /** False while `keepFor` is a default standing in for a setting that could
+   *  not be read. Nothing is deleted on a default the user never chose. */
+  isKeepForKnown: () => boolean
   now: () => number
 }
 
@@ -120,6 +123,7 @@ export class ActivityHistory implements ActivityStore {
   /** Apply the setting to what is saved: at launch, on a timer, and whenever
    *  the setting changes. "Until VRX closes" removes everything saved. */
   prune(): void {
+    if (!this.options.isKeepForKnown()) return
     const keepFor = this.options.keepFor()
     const database = this.options.database
     if (keepFor === 'session') {
@@ -163,7 +167,7 @@ function toEntries(rows: ReturnType<HistoryDatabase['recentActivity']>): Activit
  * age: "friends since" is only worth having if it stays.
  */
 export class FriendHistory implements FriendLogStore {
-  constructor(private readonly options: Omit<ActivityHistoryOptions, 'now'>) {}
+  constructor(private readonly options: Omit<ActivityHistoryOptions, 'now' | 'isKeepForKnown'>) {}
 
   load(platform: Platform): SavedFriend[] | null {
     const accountKey = this.accountKey(platform)

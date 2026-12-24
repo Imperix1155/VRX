@@ -199,6 +199,26 @@ describe('HistoryDatabase', () => {
     ).toEqual([1])
   })
 
+  it('leaves a healthy file in place when another program has it locked', () => {
+    const first = database()
+    first.insertActivity(row(1))
+    first.close()
+    // A file from before the last schema change, so opening has to write.
+    const holder = new DatabaseSync(path)
+    holder.exec(`PRAGMA user_version = ${HISTORY_SCHEMA_VERSION - 1}; BEGIN IMMEDIATE`)
+    const locked = database()
+    expect(locked.storage).toBe('memory-unavailable')
+    expect(locked.insertActivity(row(2))).toBe(true)
+    locked.close()
+    holder.exec('ROLLBACK')
+    holder.close()
+
+    expect(readdirSync(dir).filter((name) => name.includes('corrupt'))).toEqual([])
+    const next = database()
+    expect(next.storage).toBe('file')
+    expect(next.recentActivity(VRC, 10).map((entry) => entry.id)).toEqual([1])
+  })
+
   it('leaves a file from a newer version untouched and saves nothing', () => {
     const newer = new DatabaseSync(path)
     newer.exec(

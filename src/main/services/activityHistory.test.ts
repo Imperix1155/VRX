@@ -51,6 +51,7 @@ interface World {
   history: ActivityHistory
   accounts: Partial<Record<Platform, string>>
   setKeepFor: (value: ActivityKeepFor) => void
+  setKeepForKnown: (value: boolean) => void
   setNow: (value: number) => void
   /** A feed over the same saved copy, as a restart would build. */
   feed: () => ActivityFeed
@@ -58,6 +59,7 @@ interface World {
 
 function setup(keepFor: ActivityKeepFor = '90d'): World {
   let keep = keepFor
+  let keepForKnown = true
   let now = 100 * DAY_MS
   const accounts: Partial<Record<Platform, string>> = {
     vrchat: 'vrchat:usr_me',
@@ -68,6 +70,7 @@ function setup(keepFor: ActivityKeepFor = '90d'): World {
     database,
     accountKeyFor: (platform) => accounts[platform] ?? null,
     keepFor: () => keep,
+    isKeepForKnown: () => keepForKnown,
     now: () => now
   })
   return {
@@ -76,6 +79,9 @@ function setup(keepFor: ActivityKeepFor = '90d'): World {
     accounts,
     setKeepFor: (value) => {
       keep = value
+    },
+    setKeepForKnown: (value) => {
+      keepForKnown = value
     },
     setNow: (value) => {
       now = value
@@ -209,6 +215,18 @@ describe('ActivityHistory', () => {
     setKeepFor('30d')
     history.prune()
     expect(ids()).toEqual([3])
+  })
+
+  it('removes nothing while the setting could not be read', () => {
+    const { history, setKeepForKnown } = setup('90d')
+    history.append(entry(1, { at: 1 * DAY_MS }))
+    setKeepForKnown(false)
+    history.prune()
+    expect(history.recent('vrchat', 10)).toHaveLength(1)
+
+    setKeepForKnown(true)
+    history.prune()
+    expect(history.recent('vrchat', 10)).toEqual([])
   })
 
   it('applies a search and inclusive dates together with the kind', () => {
