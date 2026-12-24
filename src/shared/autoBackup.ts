@@ -13,6 +13,8 @@ export interface AutoBackupCopy {
   id: string
   createdAt: number
   bytes: number
+  /** False when history was not being kept. Restore only brings back history. */
+  hasHistory: boolean
 }
 
 export type AutoBackupProblem = 'failed' | 'folder' | 'integrity'

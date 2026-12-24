@@ -335,18 +335,24 @@ export default function AutoBackupCard(): React.JSX.Element {
                         {' · '}
                         {formatBytes(copy.bytes)}
                       </span>
-                      <button
-                        type="button"
-                        className={buttonClass}
-                        aria-disabled={busy}
-                        onClick={() => {
-                          if (busy) return
-                          setRestoreMessage('')
-                          setAskingId(copy.id)
-                        }}
-                      >
-                        {t('settings.autoBackup.list.restore')}
-                      </button>
+                      {copy.hasHistory ? (
+                        <button
+                          type="button"
+                          className={buttonClass}
+                          aria-disabled={busy}
+                          onClick={() => {
+                            if (busy) return
+                            setRestoreMessage('')
+                            setAskingId(copy.id)
+                          }}
+                        >
+                          {t('settings.autoBackup.list.restore')}
+                        </button>
+                      ) : (
+                        <span className="text-xs text-[var(--text-dim)]">
+                          {t('settings.autoBackup.list.noHistory')}
+                        </span>
+                      )}
                     </>
                   )}
                 </li>

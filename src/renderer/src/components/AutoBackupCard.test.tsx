@@ -113,7 +113,7 @@ describe('Back up automatically', () => {
     const id = 'vrx-backup-20261125T053301123Z'
     getAutoBackup.mockResolvedValue({
       ...idle(),
-      copies: [{ id, createdAt: Date.UTC(2026, 10, 25, 5, 33), bytes: 1536 }]
+      copies: [{ id, createdAt: Date.UTC(2026, 10, 25, 5, 33), bytes: 1536, hasHistory: true }]
     })
     render(<AutoBackupCard />)
     await waitFor(() => expect(getAutoBackup).toHaveBeenCalled())
@@ -130,5 +130,25 @@ describe('Back up automatically', () => {
     await waitFor(() => expect(restoreAutoBackup).toHaveBeenCalledTimes(1))
     expect(restoreAutoBackup).toHaveBeenCalledWith({ id })
     expect(restoreAutoBackup.mock.calls[0]?.[0]).toEqual({ id })
+  })
+
+  it('lists a copy without history but offers no restore for it', async () => {
+    getAutoBackup.mockResolvedValue({
+      ...idle(),
+      copies: [
+        {
+          id: 'vrx-backup-20261125T053301123Z',
+          createdAt: Date.UTC(2026, 10, 25, 5, 33),
+          bytes: 1536,
+          hasHistory: false
+        }
+      ]
+    })
+    render(<AutoBackupCard />)
+    fireEvent.click(screen.getByRole('button', { name: msg('settings.autoBackup.restoreButton') }))
+    await screen.findByText(msg('settings.autoBackup.list.noHistory'))
+    expect(
+      screen.queryByRole('button', { name: msg('settings.autoBackup.list.restore') })
+    ).toBeNull()
   })
 })

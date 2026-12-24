@@ -303,6 +303,7 @@
       "list": {
         "empty": "No backups yet.",
         "restore": "Restore",
+        "noHistory": "No saved history",
         "ask": "Replace saved history with this backup? A copy of what you have now is kept first.",
         "confirm": "Restore",
         "cancel": "Cancel"

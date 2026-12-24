@@ -241,7 +241,14 @@ describe('scheduled local backups', () => {
     const names = readdirSync(join(backupFolder(), backupNames()[0] ?? ''))
     expect(names).toContain('settings.json')
     expect(names).not.toContain(HISTORY_FILE_NAME)
-    expect((await backups.status()).lastError).toBeNull()
+    const status = await backups.status()
+    expect(status.lastError).toBeNull()
+    expect(status.copies.map((copy) => copy.hasHistory)).toEqual([false])
+
+    keeping = true
+    now += DAY
+    await backups.check()
+    expect((await backups.status()).copies.map((copy) => copy.hasHistory)).toEqual([true, false])
   })
 
   it('keeps the newest copies and leaves a credential file in the folder alone', async () => {

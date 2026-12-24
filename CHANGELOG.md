@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Settings → Accounts → Back up automatically: a backup made while history
+  was not being kept no longer offers a Restore that could only fail. The list
+  says it has no saved history.
+
 ## [1.6.0-dev.17] - 2026-12-24
 
 ### Fixed

@@ -95,6 +95,7 @@ interface ListedCopy {
   name: string
   createdAt: number
   bytes: number
+  hasHistory: boolean
 }
 
 type CopyPrefix = 'vrx-backup' | 'vrx-safety'
@@ -315,6 +316,15 @@ async function readManifest(dir: string): Promise<{ createdAt: number } | null> 
   }
 }
 
+async function regularFile(file: string): Promise<boolean> {
+  try {
+    const info = await lstat(file)
+    return !info.isSymbolicLink() && info.isFile() && info.size > 0
+  } catch {
+    return false
+  }
+}
+
 async function directoryBytes(dir: string): Promise<number> {
   let total = 0
   for (const name of [HISTORY_FILE, ...JSON_FILES, 'manifest.json']) {
@@ -339,7 +349,8 @@ async function listBackupCopies(folder: string): Promise<ListedCopy[]> {
     found.push({
       name: entry.name,
       createdAt: manifest.createdAt,
-      bytes: await directoryBytes(dir)
+      bytes: await directoryBytes(dir),
+      hasHistory: await regularFile(join(dir, HISTORY_FILE))
     })
   }
   return found
@@ -611,7 +622,8 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
       copies: copies.map((copy) => ({
         id: copy.name,
         createdAt: copy.createdAt,
-        bytes: copy.bytes
+        bytes: copy.bytes,
+        hasHistory: copy.hasHistory
       }))
     }
   }
@@ -647,15 +659,6 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
     }
     if (changed) notify()
     return result
-  }
-
-  const regularFile = async (file: string): Promise<boolean> => {
-    try {
-      const info = await lstat(file)
-      return !info.isSymbolicLink() && info.isFile() && info.size > 0
-    } catch {
-      return false
-    }
   }
 
   const runRestore = async (id: string): Promise<AutoBackupRestoreResult> => {
