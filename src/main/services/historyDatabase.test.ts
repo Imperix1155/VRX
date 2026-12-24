@@ -243,6 +243,38 @@ describe('HistoryDatabase', () => {
     holder.close()
   })
 
+  it('still removes what a shorter choice deleted when a longer one follows during a lock', () => {
+    const db = database()
+    for (let id = 1; id <= 3; id++) db.insertActivity(row(id, { at: id * 100 }))
+    for (const enteredAt of [100, 300]) {
+      db.closeVisit(
+        db.openVisit(VRC, { instanceId: 'wrld_a:1', worldName: null, enteredAt })!,
+        enteredAt + 1
+      )
+    }
+    const visits = (): number[] =>
+      db
+        .pageVisits({ accounts: [{ accountKey: VRC, before: null }], limit: 10 })
+        .map((visit) => visit.enteredAt)
+    const holder = new DatabaseSync(path)
+    holder.exec('BEGIN IMMEDIATE')
+
+    for (const olderThan of [250, null]) {
+      db.pruneActivity(olderThan, 1_000)
+      db.pruneInstanceLog(olderThan, 1_000)
+    }
+    // Everything else goes on: the list can be read, only no copy is made.
+    expect(db.recentActivity(VRC, 10)).toHaveLength(3)
+    expect(db.job(() => true).backupTo(join(dir, 'copy.sqlite3'))).toBe('failed')
+    expect(db.job(() => true).restoreFrom(path)).toBe('failed')
+    holder.exec('ROLLBACK')
+    holder.close()
+
+    expect(db.recentActivity(VRC, 10).map((entry) => entry.id)).toEqual([3])
+    expect(visits()).toEqual([300])
+    expect(db.job(() => true).backupTo(join(dir, 'copy.sqlite3'))).toBe('saved')
+  })
+
   it('tries an owed deletion once more when it closes', () => {
     const db = database()
     db.insertActivity(row(1))
@@ -253,6 +285,26 @@ describe('HistoryDatabase', () => {
     holder.close()
     db.close()
     expect(database().recentActivity(VRC, 10)).toEqual([])
+  })
+
+  it('forgets saved rows at quit when the file was out of reach since launch', () => {
+    const first = database()
+    first.insertActivity(row(1))
+    first.insertActivity(row(2, { accountKey: CVR }))
+    first.close()
+    // A file from before the last schema change, so opening has to write.
+    const holder = new DatabaseSync(path)
+    holder.exec(`PRAGMA user_version = ${HISTORY_SCHEMA_VERSION - 1}; BEGIN IMMEDIATE`)
+    const locked = database()
+    expect(locked.storage).toBe('memory-unavailable')
+    locked.deleteActivity(VRC, null)
+    holder.exec('ROLLBACK')
+    holder.close()
+    locked.close()
+
+    const next = database()
+    expect(next.recentActivity(VRC, 10)).toEqual([])
+    expect(next.recentActivity(CVR, 10)).toHaveLength(1)
   })
 
   it('leaves a healthy file in place when another program has it locked', () => {

@@ -924,7 +924,8 @@ app
           appDataPath: app.getPath('appData'),
           homePath: app.getPath('home')
         }),
-      restoreHistory: (sourcePath) => restoreHistory(historyTransfer, sourcePath),
+      restoreHistory: (sourcePath, beforeReplace) =>
+        restoreHistory(historyTransfer, sourcePath, beforeReplace),
       inTurn: inHistoryTurn,
       beforeCopy: () => flushPendingSettingsSave(),
       log: (message) => log.info(message),

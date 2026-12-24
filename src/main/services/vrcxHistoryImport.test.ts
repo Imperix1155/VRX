@@ -320,6 +320,20 @@ describe('importVrcxHistory', () => {
     expect(database.metFacts(KEY, 'usr_a')).toBeNull()
   })
 
+  it('follows a shorter Keep for choice made while the rooms are read', async () => {
+    room(ROOM, T0, 30 * MINUTE, 'Old')
+    person('OnPlayerJoined', 'usr_a', 'Alice', T0 + MINUTE)
+    room('wrld_bbbb:1', T0 + 600 * MINUTE, 5 * MINUTE, 'New')
+    let asked = 0
+    const result = await importVrcxHistory(
+      // The first answer is for the rooms to read; the choice changes after it.
+      options({ keepCutoff: () => (asked++ === 0 ? null : T0 + 300 * MINUTE) })
+    )
+    expect(result).toMatchObject({ ok: true, visits: 1, olderSkipped: true })
+    expect(visits().map((visit) => visit.worldName)).toEqual(['New'])
+    expect(database.metFacts(KEY, 'usr_a')).toBeNull()
+  })
+
   it('keeps only the newest rooms beyond the limit', async () => {
     for (let index = 0; index < 5; index += 1) {
       room(`wrld_cccc:${index}`, T0 + index * 10 * MINUTE, MINUTE, `Room ${index}`)

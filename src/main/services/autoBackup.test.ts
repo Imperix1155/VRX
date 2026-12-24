@@ -139,13 +139,17 @@ function realSnapshot(dest: string): 'saved' | 'failed' | 'stopped' {
   return database.job(() => keeping && database.storage === 'file').backupTo(dest)
 }
 
-function service(overrides: Partial<AutoBackupOptions> = {}): AutoBackup {
+const restoreWith: AutoBackupOptions['restoreHistory'] = (source, beforeReplace) => {
   const transfer: HistoryTransferOptions = {
     database,
     isKeeping: () => keeping,
     workDirectory: () => work,
     afterRestore: () => undefined
   }
+  return restoreHistory(transfer, source, beforeReplace)
+}
+
+function service(overrides: Partial<AutoBackupOptions> = {}): AutoBackup {
   return createAutoBackup({
     userDataDir: () => userData,
     snapshotHistory: realSnapshot,
@@ -154,7 +158,7 @@ function service(overrides: Partial<AutoBackupOptions> = {}): AutoBackup {
     settings: () => ({ autoBackup, autoBackupInterval, autoBackupKeep }),
     now: () => now,
     isOffLimits: () => Promise.resolve(false),
-    restoreHistory: (source) => restoreHistory(transfer, source),
+    restoreHistory: restoreWith,
     log: () => undefined,
     ...overrides
   })
@@ -388,17 +392,7 @@ describe('scheduled local backups', () => {
   it('does not restore when the safety copy fails', async () => {
     database.insertActivity(row(1, 'Original'))
     autoBackup = true
-    const restore = vi.fn((source: string): Promise<HistoryRestoreResult> =>
-      restoreHistory(
-        {
-          database,
-          isKeeping: () => keeping,
-          workDirectory: () => work,
-          afterRestore: () => undefined
-        },
-        source
-      )
-    )
+    const restore = vi.fn(restoreWith)
     const backups = service({
       snapshotHistory: (dest) =>
         dest.includes(`${sep}vrx-safety-`) ? 'failed' : realSnapshot(dest),
@@ -410,6 +404,40 @@ describe('scheduled local backups', () => {
     await expect(backups.restore(id)).resolves.toEqual({ ok: false, reason: 'failed' })
     expect(restore).not.toHaveBeenCalled()
     expect(liveNames()).toEqual(['Replacement', 'Original'])
+  })
+
+  it('keeps what is saved while a restore gets ready in the safety copy', async () => {
+    database.insertActivity(row(1, 'Original'))
+    autoBackup = true
+    await service().check()
+    const id = backupNames()[0] ?? ''
+    const backups = service({
+      restoreHistory: (source, beforeReplace) => {
+        // The safety copy is finished by now, and VRX goes on saving.
+        expect(safetyNames()).toHaveLength(1)
+        database.insertActivity(row(2, 'Late'))
+        return restoreWith(source, beforeReplace)
+      }
+    })
+    await expect(backups.restore(id)).resolves.toEqual({ ok: true })
+    expect(liveNames()).toEqual(['Original'])
+    const safety = join(backupFolder(), safetyNames()[0] ?? '')
+    expect(namesIn(join(safety, HISTORY_FILE_NAME))).toEqual(['Original', 'Late'])
+    expect(readdirSync(safety).toSorted()).toEqual([HISTORY_FILE_NAME, 'manifest.json'])
+  })
+
+  it('replaces nothing when the safety copy cannot take the latest rows', async () => {
+    database.insertActivity(row(1, 'Original'))
+    autoBackup = true
+    await service().check()
+    const id = backupNames()[0] ?? ''
+    database.insertActivity(row(2, 'Later'))
+    const backups = service({
+      snapshotHistory: (dest) => (dest.includes('late-') ? 'failed' : realSnapshot(dest))
+    })
+    await expect(backups.restore(id)).resolves.toEqual({ ok: false, reason: 'failed' })
+    expect(liveNames()).toEqual(['Later', 'Original'])
+    expect(safetyNames()).toEqual([])
   })
 
   it('copies settings after they have been written out', async () => {

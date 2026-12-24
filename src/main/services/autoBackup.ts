@@ -4,7 +4,7 @@
  * directory: a history snapshot from the database, plus the JSON files that
  * are really in the data folder. Nothing is uploaded, and a path stays here.
  */
-import { constants, lstatSync, unlinkSync, type Dirent } from 'node:fs'
+import { constants, lstatSync, renameSync, unlinkSync, type Dirent } from 'node:fs'
 import {
   access,
   copyFile,
@@ -68,7 +68,12 @@ export interface AutoBackupOptions {
   now: () => number
   /** Whether a chosen folder belongs to a game, VRCX or CVRX. */
   isOffLimits: (folder: string) => Promise<boolean>
-  restoreHistory: (sourcePath: string) => Promise<HistoryRestoreResult>
+  /** `beforeReplace` runs right before the rows are replaced, with nothing
+   *  awaited in between; on a false they are not. */
+  restoreHistory: (
+    sourcePath: string,
+    beforeReplace: () => boolean
+  ) => Promise<HistoryRestoreResult>
   /**
    * Share the history queue with a VRCX import and a manual backup or restore.
    * Absent in tests, which run one action at a time themselves.
@@ -326,7 +331,7 @@ interface Manifest {
   /** The history file VRX was using (`historyId`). The first dev builds wrote
    *  neither this nor `sizes`: undefined, so such a copy belongs to no history. */
   history: number | null | undefined
-  /** Bytes per file as written. */
+  /** Bytes per file as written. Not for the history, which states its own. */
   sizes: Record<string, unknown>
 }
 
@@ -510,7 +515,7 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
     const sizes: Record<string, number> = {}
     for (const name of files) {
       await flushToDisk(join(dir, name))
-      sizes[name] = (await lstat(join(dir, name))).size
+      if (name !== HISTORY_FILE) sizes[name] = (await lstat(join(dir, name))).size
     }
     const temp = join(dir, '.manifest.json.tmp')
     await writeFile(
@@ -584,6 +589,15 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
       await discard(partial)
       return { outcome: 'failed', name: null }
     }
+  }
+
+  /** Take the history in a safety copy again: more was saved while the copies
+   *  were being written. */
+  const refreshHistory = (dir: string): boolean => {
+    const late = join(dir, `late-${HISTORY_FILE}`)
+    if (options.snapshotHistory(late) !== 'saved' || verifiedHistory(late) !== 'ok') return false
+    renameSync(late, join(dir, HISTORY_FILE))
+    return true
   }
 
   const removePartials = async (folder: string): Promise<void> => {
@@ -679,7 +693,7 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
   const turn = <T>(run: () => Promise<T>, failed: T): Promise<T> =>
     options.inTurn?.(run, failed) ?? run()
 
-  const check = (): Promise<void> => turn(() => checkNow(), undefined).then(() => undefined)
+  const check = (): Promise<void> => turn(checkNow, undefined)
 
   const checkNow = async (): Promise<void> => {
     if (!options.settings().autoBackup) return
@@ -773,11 +787,22 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
       options.log('automatic restore failed')
       return { ok: false, reason: 'failed' }
     }
-    const result = passRestore(await options.restoreHistory(join(target, HISTORY_FILE)))
-    // Nothing was replaced: this safety copy holds only what is still live, and
-    // an earlier one may be the last copy of rows an earlier restore replaced.
-    if (result.ok) await keepOnlySafety(folder, safety.name)
-    else await removeContainedDirectory(folder, safety.name)
+    const safetyDir = join(folder, safety.name)
+    const result = passRestore(
+      await options.restoreHistory(join(target, HISTORY_FILE), () => refreshHistory(safetyDir))
+    )
+    if (result.ok) {
+      const kept = safety.name
+      await flushToDisk(join(safetyDir, HISTORY_FILE)).then(
+        () => keepOnlySafety(folder, kept),
+        // Not on the disk for certain, so the one before it stays too.
+        () => undefined
+      )
+    } else {
+      // Nothing was replaced: this safety copy holds only what is still live, and
+      // an earlier one may be the last copy of rows an earlier restore replaced.
+      await removeContainedDirectory(folder, safety.name)
+    }
     return result
   }
 

@@ -238,6 +238,12 @@ export interface BroughtInStay {
   leftAt: number
 }
 
+interface OwedDeletion {
+  run: (saved: HistoryDatabase) => void
+  /** Until it ran, every step answers nothing. */
+  hides: boolean
+}
+
 export class HistoryDatabase {
   private db: DatabaseSync | null = null
   private storageKind: HistoryStorage = 'memory-unavailable'
@@ -246,8 +252,10 @@ export class HistoryDatabase {
   private openFileId = 0
   private failed = false
   private inTransaction = false
-  /** Deletions the file has not taken yet, oldest first (`forget`). */
-  private readonly owed: (() => void)[] = []
+  /** Deletions the file has not taken yet, oldest first (`forget`, `prune`). */
+  private readonly owed: OwedDeletion[] = []
+  /** What the user forgot while the file itself was out of reach (`close`). */
+  private readonly forgotten: Array<OwedDeletion['run']> = []
 
   constructor(private readonly options: HistoryDatabaseOptions) {
     this.log = options.log ?? (() => undefined)
@@ -417,45 +425,38 @@ export class HistoryDatabase {
 
   /** Forget one account's entries, of some kinds or of every kind. */
   deleteActivity(accountKey: string, kinds: readonly ActivityKind[] | null): void {
-    this.forget(() => {
+    this.forget((saved) => {
       if (kinds === null) {
-        this.statement('DELETE FROM activity WHERE account_key = ?').run(accountKey)
+        saved.statement('DELETE FROM activity WHERE account_key = ?').run(accountKey)
         return
       }
       for (const kind of kinds) {
-        this.statement('DELETE FROM activity WHERE account_key = ? AND kind = ?').run(
-          accountKey,
-          kind
-        )
+        saved
+          .statement('DELETE FROM activity WHERE account_key = ? AND kind = ?')
+          .run(accountKey, kind)
       }
     })
   }
 
   /** Forget every account's entries. */
   deleteAllActivity(): void {
-    this.forget(() => {
-      this.statement('DELETE FROM activity').run()
+    this.forget((saved) => {
+      saved.statement('DELETE FROM activity').run()
     })
   }
 
   /** Remove entries older than `olderThan` (ms since the epoch, or null for
    *  no age limit), then the oldest beyond `maxRows`. */
   pruneActivity(olderThan: number | null, maxRows: number): void {
-    this.attempt(() => {
-      let removed = 0
+    this.prune(() => {
       if (olderThan !== null) {
-        removed += Number(
-          this.statement('DELETE FROM activity WHERE at < ?').run(olderThan).changes
-        )
+        this.statement('DELETE FROM activity WHERE at < ?').run(olderThan)
       }
-      removed += Number(
-        this.statement(
-          `DELETE FROM activity WHERE id <= (
-             SELECT id FROM activity ORDER BY id DESC LIMIT 1 OFFSET ?
-           )`
-        ).run(maxRows).changes
-      )
-      if (removed > 0) this.reclaim()
+      this.statement(
+        `DELETE FROM activity WHERE id <= (
+           SELECT id FROM activity ORDER BY id DESC LIMIT 1 OFFSET ?
+         )`
+      ).run(maxRows)
     })
   }
 
@@ -561,9 +562,9 @@ export class HistoryDatabase {
 
   /** Forget every account's friends list history. */
   deleteAllFriendHistory(): void {
-    this.forget(() => {
-      this.statement('DELETE FROM friend_roster').run()
-      this.statement('DELETE FROM friend_names').run()
+    this.forget((saved) => {
+      saved.statement('DELETE FROM friend_roster').run()
+      saved.statement('DELETE FROM friend_names').run()
     })
   }
 
@@ -839,26 +840,27 @@ export class HistoryDatabase {
    * what was forgotten.
    */
   deleteInstanceLog(accountKey: string, at: number): void {
-    this.forget(() => {
-      this.statement('DELETE FROM encounters WHERE account_key = ?').run(accountKey)
-      this.statement('DELETE FROM visits WHERE account_key = ?').run(accountKey)
-      this.statement(
-        `INSERT INTO instance_log_floor (account_key, at) VALUES (?, ?)
-         ON CONFLICT (account_key) DO UPDATE SET at = MAX(at, excluded.at)`
-      ).run(accountKey, at)
+    this.forget((saved) => {
+      saved.statement('DELETE FROM encounters WHERE account_key = ?').run(accountKey)
+      saved.statement('DELETE FROM visits WHERE account_key = ?').run(accountKey)
+      saved
+        .statement(
+          `INSERT INTO instance_log_floor (account_key, at) VALUES (?, ?)
+           ON CONFLICT (account_key) DO UPDATE SET at = MAX(at, excluded.at)`
+        )
+        .run(accountKey, at)
     })
   }
 
   /** Forget every account's instance log, as of `at`. */
   deleteAllInstanceLog(at: number): void {
-    this.forget(() => {
-      this.statement('DELETE FROM encounters').run()
-      this.statement('DELETE FROM visits').run()
-      this.statement('DELETE FROM instance_log_floor').run()
-      this.statement('INSERT INTO instance_log_floor (account_key, at) VALUES (?, ?)').run(
-        EVERY_ACCOUNT,
-        at
-      )
+    this.forget((saved) => {
+      saved.statement('DELETE FROM encounters').run()
+      saved.statement('DELETE FROM visits').run()
+      saved.statement('DELETE FROM instance_log_floor').run()
+      saved
+        .statement('INSERT INTO instance_log_floor (account_key, at) VALUES (?, ?)')
+        .run(EVERY_ACCOUNT, at)
     })
   }
 
@@ -877,38 +879,30 @@ export class HistoryDatabase {
   /** Remove ended visits that began before `olderThan` (null for no age
    *  limit), then the oldest ended visits beyond `maxVisits`. */
   pruneInstanceLog(olderThan: number | null, maxVisits: number): void {
-    this.attempt(() => {
-      let removed = 0
-      this.transaction(() => {
-        if (olderThan !== null) {
-          this.statement(
-            `DELETE FROM encounters WHERE visit_id IN (
-               SELECT id FROM visits WHERE entered_at < ? AND left_at IS NOT NULL
-             )`
-          ).run(olderThan)
-          removed += Number(
-            this.statement('DELETE FROM visits WHERE entered_at < ? AND left_at IS NOT NULL').run(
-              olderThan
-            ).changes
-          )
-        }
-        const cutoff = this.statement(
-          'SELECT entered_at FROM visits ORDER BY entered_at DESC LIMIT 1 OFFSET ?'
-        ).get(maxVisits) as { entered_at?: unknown } | undefined
-        if (typeof cutoff?.entered_at === 'number') {
-          this.statement(
-            `DELETE FROM encounters WHERE visit_id IN (
-               SELECT id FROM visits WHERE entered_at <= ? AND left_at IS NOT NULL
-             )`
-          ).run(cutoff.entered_at)
-          removed += Number(
-            this.statement('DELETE FROM visits WHERE entered_at <= ? AND left_at IS NOT NULL').run(
-              cutoff.entered_at
-            ).changes
-          )
-        }
-      })
-      if (removed > 0) this.reclaim()
+    this.prune(() => {
+      if (olderThan !== null) {
+        this.statement(
+          `DELETE FROM encounters WHERE visit_id IN (
+             SELECT id FROM visits WHERE entered_at < ? AND left_at IS NOT NULL
+           )`
+        ).run(olderThan)
+        this.statement('DELETE FROM visits WHERE entered_at < ? AND left_at IS NOT NULL').run(
+          olderThan
+        )
+      }
+      const cutoff = this.statement(
+        'SELECT entered_at FROM visits ORDER BY entered_at DESC LIMIT 1 OFFSET ?'
+      ).get(maxVisits) as { entered_at?: unknown } | undefined
+      if (typeof cutoff?.entered_at === 'number') {
+        this.statement(
+          `DELETE FROM encounters WHERE visit_id IN (
+             SELECT id FROM visits WHERE entered_at <= ? AND left_at IS NOT NULL
+           )`
+        ).run(cutoff.entered_at)
+        this.statement('DELETE FROM visits WHERE entered_at <= ? AND left_at IS NOT NULL').run(
+          cutoff.entered_at
+        )
+      }
     })
   }
 
@@ -1064,7 +1058,8 @@ export class HistoryDatabase {
     return (
       this.attempt(() => {
         const db = this.db
-        if (db === null) return false
+        // Never a copy that still holds what should be gone.
+        if (db === null || this.owed.length > 0) return false
         db.prepare('VACUUM INTO ?').run(path)
         return true
       }) ?? false
@@ -1074,7 +1069,7 @@ export class HistoryDatabase {
   private restoreFrom(path: string): 'restored' | 'not-a-backup' | 'newer' | 'failed' {
     const db = this.db
     // An owed deletion is for the rows here now, never for the restored ones.
-    if (db === null || this.attempt(() => true) !== true) return 'failed'
+    if (db === null || this.attempt(() => this.owed.length === 0) !== true) return 'failed'
     try {
       db.prepare('ATTACH DATABASE ? AS backup').run(path)
     } catch {
@@ -1124,7 +1119,7 @@ export class HistoryDatabase {
       } catch {
         return 'failed'
       }
-      this.attempt(() => this.reclaim())
+      this.reclaim()
       return 'restored'
     } finally {
       try {
@@ -1149,6 +1144,17 @@ export class HistoryDatabase {
     } catch {
       // Nothing useful to do at quit.
     }
+    if (this.forgotten.length > 0) this.forgetInFile()
+  }
+
+  /** The file could not be opened at launch. What the user forgot since then
+   *  leaves it too, or the next launch would bring it back. */
+  private forgetInFile(): void {
+    const { path } = this.options
+    if (path === null || !existsSync(path)) return
+    const file = new HistoryDatabase({ ...this.options, log: () => undefined })
+    if (file.storage === 'file') for (const run of this.forgotten) file.forget(run)
+    file.close()
   }
 
   private open(): void {
@@ -1273,9 +1279,13 @@ export class HistoryDatabase {
     }
   }
 
-  /** Give freed pages back to the disk. */
+  /** Give freed pages back to the disk, or leave that for the next time. */
   private reclaim(): void {
-    this.db?.exec('PRAGMA incremental_vacuum')
+    try {
+      this.db?.exec('PRAGMA incremental_vacuum')
+    } catch {
+      // The rows are gone; only the file stays larger for now.
+    }
   }
 
   /**
@@ -1283,7 +1293,22 @@ export class HistoryDatabase {
    * file locked the deletion is owed: every later step runs it first, and
    * answers nothing until it could, so the rows are neither shown nor added to.
    */
-  private forget(deletion: () => void): void {
+  private forget(run: OwedDeletion['run']): void {
+    this.owe({ run, hides: true })
+    if (this.storageKind === 'memory-unavailable') this.forgotten.push(run)
+  }
+
+  /**
+   * Delete what is past its limits. It is owed the same way, so a shorter Keep
+   * for choice still counts when a longer one follows before the file could be
+   * written. What stays is fine to show and to add to, so nothing waits for it
+   * but a backup and a restore.
+   */
+  private prune(run: () => void): void {
+    this.owe({ run, hides: false })
+  }
+
+  private owe(deletion: OwedDeletion): void {
     if (this.db === null) return
     this.owed.push(deletion)
     this.attempt(() => undefined)
@@ -1292,7 +1317,13 @@ export class HistoryDatabase {
   private runOwed(): void {
     // The step that began a transaction already ran them, before it began.
     if (this.owed.length === 0 || this.inTransaction) return
-    this.transaction(() => this.owed.forEach((deletion) => deletion()))
+    try {
+      this.transaction(() => this.owed.forEach(({ run }) => run(this)))
+    } catch (error) {
+      if (this.owed.some(({ hides }) => hides)) throw error
+      this.logFailure()
+      return
+    }
     this.owed.length = 0
     this.reclaim()
   }
@@ -1305,12 +1336,15 @@ export class HistoryDatabase {
       this.runOwed()
       return step()
     } catch {
-      if (!this.failed) {
-        this.failed = true
-        this.log('history database step failed')
-      }
+      this.logFailure()
       return undefined
     }
+  }
+
+  private logFailure(): void {
+    if (this.failed) return
+    this.failed = true
+    this.log('history database step failed')
   }
 }
 
