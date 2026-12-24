@@ -9,6 +9,7 @@
  * and when the folder cannot be written at all, the session runs on a database
  * in memory, so every caller keeps working and simply saves nothing.
  */
+import { randomInt } from 'node:crypto'
 import { chmodSync, existsSync, renameSync } from 'node:fs'
 import { DatabaseSync, type StatementSync } from 'node:sqlite'
 import {
@@ -188,8 +189,8 @@ interface RawFriendRow {
 export interface HistoryJobWrites {
   /** Whether the job may still write. */
   holds(): boolean
-  /** Many of the job's writes as one step on disk. False, and `step` never
-   *  ran, when the job no longer holds. */
+  /** Many of the job's writes as one step on disk. False when nothing of it
+   *  was saved: the job no longer holds, or the file cannot be written. */
   batch(step: () => void): boolean
   /**
    * An earlier day a friendship is known to have begun (VRCX saw it). Only a
@@ -241,6 +242,7 @@ export class HistoryDatabase {
   private storageKind: HistoryStorage = 'memory-unavailable'
   private readonly statements = new Map<string, StatementSync>()
   private readonly log: (message: string, meta?: Record<string, unknown>) => void
+  private openFileId = 0
   private failed = false
   private inTransaction = false
 
@@ -252,6 +254,16 @@ export class HistoryDatabase {
   /** Whether rows written now survive a restart. */
   get storage(): HistoryStorage {
     return this.storageKind
+  }
+
+  /**
+   * What tells this history file from every other one, or null while nothing
+   * is saved to a file. A file started new, on another computer or after the
+   * last one was damaged, has another number, so automatic backups never
+   * delete the copies made of the history before it.
+   */
+  get fileId(): number | null {
+    return this.storageKind === 'file' ? this.openFileId : null
   }
 
   /** The largest activity id ever saved, or 0. */
@@ -917,8 +929,13 @@ export class HistoryDatabase {
       holds,
       batch: (step) => {
         if (!holds()) return false
-        this.batch(step)
-        return true
+        // Asking for the file first tells a locked one from rows already there.
+        return (
+          this.attempt(() => {
+            this.transaction(step, 'BEGIN IMMEDIATE')
+            return true
+          }) ?? false
+        )
       },
       importFriendSince: (accountKey, platformUserId, since) =>
         holds() && this.importFriendSince(accountKey, platformUserId, since),
@@ -1177,6 +1194,7 @@ export class HistoryDatabase {
       // A cheap read proves the table is usable before anything relies on it.
       db.prepare('SELECT id FROM activity ORDER BY id DESC LIMIT 1').get()
       restrictToOwner(path)
+      this.openFileId = readFileId(db)
       // Later writes run on the main thread and never wait.
       db.exec('PRAGMA busy_timeout = 0')
       this.db = db
@@ -1231,7 +1249,7 @@ export class HistoryDatabase {
   }
 
   /** Run several writes as one: all of them land, or none. */
-  private transaction(step: () => void): void {
+  private transaction(step: () => void, begin = 'BEGIN'): void {
     const db = this.db
     if (db === null) throw new Error('history database is closed')
     // A step inside a running transaction is simply part of it.
@@ -1239,7 +1257,7 @@ export class HistoryDatabase {
       step()
       return
     }
-    db.exec('BEGIN')
+    db.exec(begin)
     this.inTransaction = true
     try {
       step()
@@ -1289,6 +1307,15 @@ function isOutOfReach(error: unknown): boolean {
   if (typeof error !== 'object' || error === null || !('errcode' in error)) return false
   // The low byte is the primary result; the rest only refines it.
   return typeof error.errcode === 'number' && OUT_OF_REACH_RESULTS.has(error.errcode & 0xff)
+}
+
+/** The file's own number, given to it the first time it is asked for. */
+function readFileId(db: DatabaseSync): number {
+  const row = db.prepare('PRAGMA application_id').get() as { application_id?: unknown } | undefined
+  if (typeof row?.application_id === 'number' && row.application_id !== 0) return row.application_id
+  const id = randomInt(1, 2 ** 31)
+  db.exec(`PRAGMA application_id = ${id}`)
+  return id
 }
 
 function readUserVersion(db: DatabaseSync): number {

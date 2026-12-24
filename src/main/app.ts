@@ -909,7 +909,7 @@ app
         historyDatabase
           .job(() => isKeepingInstanceLog() && historyDatabase.storage === 'file')
           .backupTo(destinationPath),
-      historyIsFile: () => historyDatabase.storage === 'file',
+      historyId: () => historyDatabase.fileId,
       keepsHistory: isKeepingInstanceLog,
       settings: () => {
         const saved = getSettingsSnapshot()
@@ -1349,6 +1349,11 @@ app
           }
           activityHistory.prune()
           friendHistory.prune()
+          const cutoff = activityHistory.cutoff()
+          // Until VRX closes: the list stays for as long as VRX runs.
+          if (cutoff !== null && saved.activityKeepFor !== 'session') {
+            activityFeed.forgetBefore(cutoff)
+          }
           if (wasSaving !== (appliedActivityKeepFor !== 'session')) {
             if (wasSaving) instanceLog.clearAll()
             restartInstanceSources()

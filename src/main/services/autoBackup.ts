@@ -56,7 +56,8 @@ export interface AutoBackupOptions {
   userDataDir: () => string
   /** The same `backupTo` a manual backup uses. It must not copy the live file. */
   snapshotHistory: (destinationPath: string) => 'saved' | 'failed' | 'stopped'
-  historyIsFile: () => boolean
+  /** The number of the history file in use, null while none can be used. */
+  historyId: () => number | null
   /** The user's choice to keep history, whether or not its file can be used. */
   keepsHistory: () => boolean
   settings: () => {
@@ -93,13 +94,15 @@ export interface AutoBackup {
 }
 
 interface BackupState {
-  directory: string | null
+  /** Null is VRX's own folder. Undefined: a choice was made but cannot be read. */
+  directory: string | null | undefined
   lastError: AutoBackupProblem | null
   lastErrorAt: number | null
 }
 
 interface ReadCopy {
   createdAt: number
+  history: Manifest['history']
   bytes: number
   hasHistory: boolean
 }
@@ -119,6 +122,10 @@ interface WrittenCopy {
 
 function emptyState(): BackupState {
   return { directory: null, lastError: null, lastErrorAt: null }
+}
+
+function unknownState(): BackupState {
+  return { directory: undefined, lastError: 'folder', lastErrorAt: null }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -189,35 +196,28 @@ export function isBackupId(id: string): boolean {
 }
 
 function parseState(raw: unknown): BackupState {
-  if (!isRecord(raw)) return emptyState()
-  const directory =
-    typeof raw.directory === 'string' && isAbsolute(raw.directory) ? raw.directory : null
+  if (!isRecord(raw)) return unknownState()
+  const chosen = raw.directory
+  if (chosen !== null && (typeof chosen !== 'string' || !isAbsolute(chosen))) return unknownState()
   const lastError =
     raw.lastError === 'failed' || raw.lastError === 'folder' || raw.lastError === 'integrity'
       ? raw.lastError
       : null
   const lastErrorAt =
     typeof raw.lastErrorAt === 'number' && Number.isFinite(raw.lastErrorAt) ? raw.lastErrorAt : null
-  return { directory, lastError, lastErrorAt }
+  return { directory: chosen, lastError, lastErrorAt }
 }
 
 /**
- * Throws when the file is there but cannot be read right now. Taking that for
- * "no folder chosen" would back up to VRX's own folder and, at the next save of
- * this state, forget the chosen one.
+ * A file that is there but cannot be read, now or at all, is not "no folder
+ * chosen": that would back up to VRX's own folder without a word. Nothing is
+ * written until the file reads again or the user chooses a folder.
  */
 async function readState(userData: string): Promise<BackupState> {
-  let text: string
   try {
-    text = await readFile(join(userData, STATE_FILE), 'utf8')
+    return parseState(JSON.parse(await readFile(join(userData, STATE_FILE), 'utf8')) as unknown)
   } catch (error) {
-    if (errorCode(error) === 'ENOENT') return emptyState()
-    throw error
-  }
-  try {
-    return parseState(JSON.parse(text) as unknown)
-  } catch {
-    return emptyState()
+    return errorCode(error) === 'ENOENT' ? emptyState() : unknownState()
   }
 }
 
@@ -347,7 +347,10 @@ function verifiedHistory(file: string): 'ok' | 'integrity' | 'failed' {
 interface Manifest {
   createdAt: number
   files: readonly string[]
-  /** Bytes per file as written. The first dev builds wrote none. */
+  /** The history file VRX was using (`historyId`). The first dev builds wrote
+   *  neither this nor `sizes`: undefined, so such a copy belongs to no history. */
+  history: number | null | undefined
+  /** Bytes per file as written. */
   sizes: Record<string, unknown>
 }
 
@@ -366,6 +369,7 @@ async function readManifest(dir: string): Promise<Manifest | null> {
     return {
       createdAt: raw.createdAt,
       files: COPY_FILES.filter((name) => listed.includes(name)),
+      history: raw.history === null || typeof raw.history === 'number' ? raw.history : undefined,
       sizes: isRecord(raw.sizes) ? raw.sizes : {}
     }
   } catch {
@@ -436,7 +440,8 @@ async function readCopy(dir: string): Promise<ReadCopy | null> {
     }
     bytes += size
   }
-  return { createdAt: manifest.createdAt, bytes, hasHistory: manifest.files.includes(HISTORY_FILE) }
+  const { createdAt, history, files } = manifest
+  return { createdAt, history, bytes, hasHistory: files.includes(HISTORY_FILE) }
 }
 
 async function listBackupCopies(folder: string): Promise<ListedCopy[]> {
@@ -493,11 +498,16 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
 
   const resolveFolder = async (
     userData: string,
-    directory: string | null
+    directory: BackupState['directory']
   ): Promise<string | null> => {
     if (directory === null) return ensureDefaultFolder(userData)
-    return (await usableDirectory(directory)) ? directory : null
+    return directory !== undefined && (await usableDirectory(directory)) ? directory : null
   }
+
+  /** Copies of the history in use. Only these are counted, and only these are
+   *  ever deleted: any other may be the last one of a history that is gone. */
+  const ofThisHistory = <T extends Pick<Manifest, 'history'>>(copies: readonly T[]): T[] =>
+    copies.filter((copy) => copy.history === options.historyId())
 
   /** Skip a symlink or anything that is not a regular file. Absent is a skip. */
   const copyRegularFile = async (source: string, dest: string): Promise<boolean> => {
@@ -526,7 +536,14 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
     const temp = join(dir, '.manifest.json.tmp')
     await writeFile(
       temp,
-      JSON.stringify({ kind: 'vrx-backup', version: 1, createdAt, files, sizes }),
+      JSON.stringify({
+        kind: 'vrx-backup',
+        version: 1,
+        createdAt,
+        history: options.historyId(),
+        files,
+        sizes
+      }),
       'utf8'
     )
     await flushToDisk(temp)
@@ -552,7 +569,7 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
         try {
           // History is kept but its file cannot be used this session. A copy
           // without it would push the ones that have it out of the rotation.
-          if (options.historyIsFile()) snap = options.snapshotHistory(historyPath)
+          if (options.historyId() !== null) snap = options.snapshotHistory(historyPath)
         } catch {
           snap = 'failed'
         }
@@ -600,14 +617,16 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
 
   /** After a restore: only the copy of what it replaced stays. */
   const keepOnlySafety = async (folder: string, keepName: string): Promise<void> => {
-    for (const entry of await readEntries(folder)) {
-      if (entry.name === keepName || !SAFETY_DIR.test(entry.name)) continue
-      await removeContainedDirectory(folder, entry.name)
+    for (const { name } of await readEntries(folder)) {
+      if (name === keepName || !SAFETY_DIR.test(name)) continue
+      const manifest = await readManifest(join(folder, name))
+      if (manifest === null || ofThisHistory([manifest]).length === 0) continue
+      await removeContainedDirectory(folder, name)
     }
   }
 
   const rotate = async (folder: string, keep: number): Promise<boolean> => {
-    const copies = newestFirst(await listBackupCopies(folder), options.now())
+    const copies = newestFirst(ofThisHistory(await listBackupCopies(folder)), options.now())
     let removed = false
     for (const extra of copies.slice(keep)) {
       if (await removeContainedDirectory(folder, extra.name)) removed = true
@@ -647,7 +666,11 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
     }
     await removePartials(folder)
     const now = options.now()
-    const newest = newestFirst(await listBackupCopies(folder), now)[0]?.createdAt
+    const listed = await listBackupCopies(folder)
+    // History that cannot be read this session has no copies to tell apart:
+    // any recent one means there is nothing to try yet.
+    const outOfReach = options.keepsHistory() && options.historyId() === null
+    const newest = newestFirst(outOfReach ? listed : ofThisHistory(listed), now)[0]?.createdAt
     const interval = INTERVAL_MS[settings.autoBackupInterval] ?? INTERVAL_MS.daily
     const due = newest === undefined || newest > now + DAY_MS || now - newest >= interval
     let notify = false
@@ -698,15 +721,20 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
     if (changed) notify()
   }
 
+  /** Where the copies are, or null while that cannot be read. */
+  const shownFolder = (userData: string, directory: BackupState['directory']): string | null =>
+    directory === null ? join(userData, DEFAULT_FOLDER_NAME) : (directory ?? null)
+
   const status = async (): Promise<AutoBackupStatus> => {
     const userData = options.userDataDir()
     const state = await readState(userData)
     const directory = state.directory
-    const folder = directory ?? join(userData, DEFAULT_FOLDER_NAME)
-    const copies = newestFirst(await listBackupCopies(folder), options.now())
+    const folder = shownFolder(userData, directory)
+    const listed = folder === null ? [] : await listBackupCopies(folder)
+    const copies = newestFirst(listed, options.now())
     return {
       usingDefaultFolder: directory === null,
-      folderName: directory === null ? DEFAULT_FOLDER_NAME : shownFolderName(directory),
+      folderName: folder === null ? '' : shownFolderName(folder),
       lastBackupAt: copies[0]?.createdAt ?? null,
       lastError: state.lastError,
       copies: copies.map((copy) => ({
@@ -752,7 +780,8 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
   const runRestore = async (id: string): Promise<AutoBackupRestoreResult> => {
     const userData = options.userDataDir()
     const state = await readState(userData)
-    const folder = state.directory ?? join(userData, DEFAULT_FOLDER_NAME)
+    const folder = shownFolder(userData, state.directory)
+    if (folder === null) return { ok: false, reason: 'unknown' }
     const target = join(folder, id)
     let info: Awaited<ReturnType<typeof lstat>>
     try {
@@ -782,7 +811,7 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
 
   const restoreNow = async (id: string): Promise<AutoBackupRestoreResult> => {
     if (!isBackupId(id)) return { ok: false, reason: 'unknown' }
-    if (!options.keepsHistory() || !options.historyIsFile()) return { ok: false, reason: 'off' }
+    if (!options.keepsHistory() || options.historyId() === null) return { ok: false, reason: 'off' }
     if (!tryBegin()) return { ok: false, reason: 'failed' }
     let result: AutoBackupRestoreResult
     try {

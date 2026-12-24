@@ -24,8 +24,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     the history you keep.
   - A backup made while history was not being kept no longer offers a Restore
     that could only fail. The list says it has no saved history.
+  - Only copies of the history you have now are counted and cleared away. When a
+    damaged history file is started over, or another installation used the same
+    folder, the copies made before stay until you delete them.
   - A chosen backup folder is no longer forgotten when VRX cannot read its own
-    note of it for a moment.
+    note of it. If the note is damaged, VRX asks you to choose the folder again.
   - A backup dated by a wrong clock no longer stops new backups.
   - New backup folders on Linux can be opened only by you.
   - A whole drive such as `D:\` can be the backup folder.
@@ -37,6 +40,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     delete entries the search was about to hide.
   - The older entries you opened stay on screen when something new happens, and
     a search no longer flashes "Loading" with each new entry.
+  - What a shorter Keep activity for deletes also leaves the list you are
+    looking at, and is never saved again.
   - Show older reaches every entry after you restore a history backup, and
     every match when many arrive during a search.
 - The alert bell on a linked friend no longer reads On when neither account
@@ -50,6 +55,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   platform. It used to be VRChat's.
 - The sidebar's Do not disturb menu works with the arrow keys, and Escape
   closes only the menu.
+- Bringing in VRCX history says so when it could not save, instead of reporting
+  that nothing was new.
 - VRX no longer rewrites an unchanged settings file each time it starts, and
   no longer says changes are unsaved when that file is read-only.
 - VRX no longer warns about a newer settings file just because a game start

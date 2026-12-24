@@ -199,6 +199,22 @@ describe('HistoryDatabase', () => {
     ).toEqual([1])
   })
 
+  it('gives each history file its own number, kept for as long as the file is', () => {
+    const first = database()
+    const { fileId } = first
+    expect(fileId).toEqual(expect.any(Number))
+    first.close()
+    const again = database()
+    expect(again.fileId).toBe(fileId)
+    again.close()
+
+    writeFileSync(path, 'damaged')
+    const afterDamage = database()
+    expect(afterDamage.fileId).toEqual(expect.any(Number))
+    expect(afterDamage.fileId).not.toBe(fileId)
+    expect(new HistoryDatabase({ path: null }).fileId).toBeNull()
+  })
+
   it('leaves a healthy file in place when another program has it locked', () => {
     const first = database()
     first.insertActivity(row(1))

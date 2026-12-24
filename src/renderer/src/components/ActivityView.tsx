@@ -19,6 +19,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import {
   ACTIVITY_FILTERS,
+  ACTIVITY_KEEP_DAYS,
   ACTIVITY_SEARCH_MAX_LENGTH,
   matchesActivityFilter,
   type ActivityEntry,
@@ -63,6 +64,8 @@ import {
   activityDateBounds,
   type ActivityDatePreset
 } from '../utils/activityRange'
+
+const DAY_MS = 86_400_000
 
 /** The page's tabs: the Activity list's kinds, then the instance log. */
 const INSTANCES = 'instances'
@@ -338,18 +341,20 @@ export default function ActivityView(): React.JSX.Element {
       : { known: knownIds })
   })
 
-  const entries = useMemo(
-    () =>
-      (filtering
-        ? pager.entries
-        : mergeActivity(pager.entries, carried.values(), live ?? [])
-      ).filter(
-        (entry) =>
-          (platformFilter === 'all' || entry.platform === platformFilter) &&
-          matchesActivityFilter(entry.kind, filter)
-      ),
-    [filtering, pager.entries, carried, live, platformFilter, filter]
-  )
+  const entries = useMemo(() => {
+    // What a shorter Kept choice deleted leaves the page with it, also where
+    // the rows are still held here (`carried`).
+    const days = keptFor === 'session' ? null : ACTIVITY_KEEP_DAYS[keptFor]
+    const since = days === null ? 0 : new Date().getTime() - days * DAY_MS
+    return (
+      filtering ? pager.entries : mergeActivity(pager.entries, carried.values(), live ?? [])
+    ).filter(
+      (entry) =>
+        entry.at >= since &&
+        (platformFilter === 'all' || entry.platform === platformFilter) &&
+        matchesActivityFilter(entry.kind, filter)
+    )
+  }, [filtering, pager.entries, carried, live, platformFilter, filter, keptFor])
   const hasAnyInScope =
     (live ?? []).some((entry) => platformFilter === 'all' || entry.platform === platformFilter) ||
     pager.canShowOlder

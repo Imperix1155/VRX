@@ -241,6 +241,18 @@ export class ActivityFeed {
     this.flush()
   }
 
+  /** A shorter Keep activity for: what it deleted leaves the list too, or a
+   *  later choice to save again would write it back. */
+  forgetBefore(at: number): void {
+    for (const platformEntries of this.entries.values()) {
+      const kept = platformEntries.filter((entry) => entry.at >= at)
+      if (kept.length === platformEntries.length) continue
+      platformEntries.splice(0, platformEntries.length, ...kept)
+      this.changed = true
+    }
+    this.flush()
+  }
+
   /**
    * The saved copy was replaced (a restored backup): the list starts over
    * from what is saved now for the accounts signed in. Ids already given out

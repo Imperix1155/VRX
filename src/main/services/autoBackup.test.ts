@@ -142,7 +142,7 @@ function service(overrides: Partial<AutoBackupOptions> = {}): AutoBackup {
   return createAutoBackup({
     userDataDir: () => userData,
     snapshotHistory: realSnapshot,
-    historyIsFile: () => database.storage === 'file',
+    historyId: () => database.fileId,
     keepsHistory: () => keeping,
     settings: () => ({ autoBackup, autoBackupInterval, autoBackupKeep }),
     now: () => now,
@@ -338,7 +338,13 @@ describe('scheduled local backups', () => {
     mkdirSync(planted)
     writeFileSync(
       join(planted, 'manifest.json'),
-      JSON.stringify({ kind: 'vrx-backup', version: 1, createdAt: Date.UTC(9999, 11, 31) })
+      JSON.stringify({
+        kind: 'vrx-backup',
+        version: 1,
+        createdAt: Date.UTC(9999, 11, 31),
+        history: database.fileId,
+        files: []
+      })
     )
     writeFileSync(join(planted, HISTORY_FILE_NAME), 'not-the-pre-restore-copy')
     await expect(backups.restore(id)).resolves.toEqual({ ok: true })
@@ -547,7 +553,7 @@ describe('scheduled local backups', () => {
     const first = backupNames()
 
     now += 2 * DAY
-    const outOfReach = service({ historyIsFile: () => false })
+    const outOfReach = service({ historyId: () => null })
     await outOfReach.check()
     expect(backupNames()).toEqual(first)
     expect((await outOfReach.status()).lastError).toBe('failed')
@@ -566,7 +572,7 @@ describe('scheduled local backups', () => {
     rmSync(stateFile)
     mkdirSync(stateFile)
     await backups.check()
-    await expect(backups.status()).rejects.toThrow()
+    expect(await backups.status()).toMatchObject({ usingDefaultFolder: false, lastError: 'folder' })
     expect(existsSync(backupFolder())).toBe(false)
 
     rmSync(stateFile, { recursive: true })
@@ -574,6 +580,76 @@ describe('scheduled local backups', () => {
     await backups.check()
     expect((await backups.status()).folderName).toBe('chosen')
     expect(readdirSync(chosen)).toHaveLength(1)
+  })
+
+  it('asks for the folder again when its own note of it is damaged', async () => {
+    autoBackup = true
+    const backups = service()
+    const chosen = join(root, 'chosen')
+    mkdirSync(chosen)
+    await backups.setDirectory(chosen)
+    await vi.waitFor(() => expect(copiesIn(chosen)).toHaveLength(1))
+    writeFileSync(join(userData, 'auto-backup.json'), '{"dir')
+    now += 2 * DAY
+    await backups.check()
+    expect(existsSync(backupFolder())).toBe(false)
+    expect(await backups.status()).toMatchObject({ usingDefaultFolder: false, lastError: 'folder' })
+
+    expect(await backups.setDirectory(chosen)).toMatchObject({ ok: true, folderName: 'chosen' })
+    expect((await backups.status()).lastError).toBeNull()
+    await vi.waitFor(() => expect(copiesIn(chosen)).toHaveLength(2))
+  })
+
+  it('never deletes the copies of a history that was damaged', async () => {
+    database.insertActivity(row(1, 'Original'))
+    autoBackup = true
+    autoBackupKeep = 1
+    await service().check()
+    const [good] = backupNames()
+
+    const path = join(userData, HISTORY_FILE_NAME)
+    database.close()
+    writeFileSync(path, 'damaged')
+    database = new HistoryDatabase({ path })
+    open.push(database)
+    expect(database.storage).toBe('file')
+    const backups = service()
+    for (let day = 0; day < 3; day += 1) {
+      now += DAY
+      await backups.check()
+    }
+    // One copy of the new history, and the last one of the history before it.
+    expect(backupNames()).toHaveLength(2)
+    expect(backupNames()).toContain(good)
+    await expect(backups.restore(good ?? '')).resolves.toEqual({ ok: true })
+    expect(liveNames()).toContain('Original')
+  })
+
+  it('leaves the copies of another installation in a shared folder alone', async () => {
+    database.insertActivity(row(1, 'Original'))
+    autoBackup = true
+    const shared = join(root, 'shared')
+    mkdirSync(shared)
+    await service().setDirectory(shared)
+    await vi.waitFor(() => expect(copiesIn(shared)).toHaveLength(1))
+    const [theirs] = copiesIn(shared)
+
+    userData = join(root, 'replacement')
+    mkdirSync(userData)
+    database = new HistoryDatabase({ path: join(userData, HISTORY_FILE_NAME) })
+    open.push(database)
+    autoBackupKeep = 1
+    now += 60_000
+    // A fresh copy of theirs says nothing about this history: one is due.
+    const backups = service()
+    await backups.setDirectory(shared)
+    await vi.waitFor(() => expect(copiesIn(shared)).toHaveLength(2))
+    now += DAY
+    await backups.check()
+    expect(copiesIn(shared)).toHaveLength(2)
+    expect(copiesIn(shared)).toContain(theirs)
+    await expect(backups.restore(theirs ?? '')).resolves.toEqual({ ok: true })
+    expect(liveNames()).toContain('Original')
   })
 
   it('drops the old folder problem and backs up at once when a folder that works is chosen', async () => {

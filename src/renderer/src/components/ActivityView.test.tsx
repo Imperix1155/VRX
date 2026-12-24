@@ -840,6 +840,22 @@ describe('ActivityView', () => {
     expect(rowTexts()).toHaveLength(ACTIVITY_MAX_ENTRIES_PER_PLATFORM + 2)
   })
 
+  it('takes rows a shorter Keep for choice deleted off the page', async () => {
+    const old = { ...entries[1]!, id: 1, worldName: 'Old Lounge', at: now - 45 * 86_400_000 }
+    renderView([entries[0]!, old])
+    expect(screen.getByText(msg('activity.joined', { world: 'Old Lounge' }))).toBeTruthy()
+    act(() => {
+      useSettingsStore.getState().updateSettings({ activityKeepFor: '30d' })
+      useSettingsStore.getState().markSaved()
+    })
+    // Main sends the list without it, which alone would leave it carried here.
+    act(() => {
+      client.setQueryData(activityKey, [entries[0]!])
+    })
+    await waitFor(() => expect(rowTexts()).toHaveLength(1))
+    expect(screen.queryByText(msg('activity.joined', { world: 'Old Lounge' }))).toBeNull()
+  })
+
   it('continues below the restored list, not below the one from before', async () => {
     const page = (top: number): ActivityEntry[] =>
       Array.from({ length: ACTIVITY_MAX_ENTRIES_PER_PLATFORM }, (_, index) => ({

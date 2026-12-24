@@ -106,6 +106,24 @@ function comeOnline(feed: ActivityFeed, id: string): void {
 }
 
 describe('ActivityHistory', () => {
+  it('never saves again what a shorter choice deleted', () => {
+    const { history, feed, setKeepFor } = setup()
+    history.append(entry(1, { at: 55 * DAY_MS }))
+    history.append(entry(2, { at: 95 * DAY_MS }))
+    const list = feed()
+    list.hydrate('vrchat')
+    setKeepFor('30d')
+    history.prune()
+    list.forgetBefore(history.cutoff() ?? 0)
+    expect(list.list().map((item) => item.id)).toEqual([2])
+
+    setKeepFor('session')
+    history.prune()
+    setKeepFor('forever')
+    list.saveAll()
+    expect(history.recent('vrchat', 10).map((item) => item.id)).toEqual([2])
+  })
+
   it('saves under the signed-in account and reads only that account back', () => {
     const { history, accounts } = setup()
     history.append(entry(1))
