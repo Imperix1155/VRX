@@ -2088,6 +2088,13 @@ describe('Dashboard quick reorder (owner, 2026-11-15)', () => {
     expect(screen.queryByRole('menu')).toBeNull()
   })
 
+  it('opens the block menu from an icon inside the block', () => {
+    const icon = renderReady().querySelector('[data-section="quick-launch"] svg')
+    expect(icon).toBeInstanceOf(SVGElement)
+    fireEvent.contextMenu(icon as SVGElement, { clientX: 80, clientY: 80 })
+    expect(screen.getByRole('menu').getAttribute('data-section-menu')).toBe('quick-launch')
+  })
+
   it('offers no menu while Quick reorder is off', () => {
     useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, quickReorder: false } })
     renderReady()

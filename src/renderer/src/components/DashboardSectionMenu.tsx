@@ -23,7 +23,7 @@ import { GripIcon } from './ReorderControls'
 const MENU_EDGE_PX = 6
 
 const ITEM =
-  'flex w-full cursor-pointer items-center gap-[var(--space-2)] rounded-[8px] px-[10px] py-[7px] text-left text-[13px] font-medium whitespace-nowrap text-[var(--text)] hover:bg-[var(--surface-hover)] focus-visible:bg-[var(--surface-hover)] focus-visible:outline-none'
+  'flex w-full cursor-pointer items-center gap-[var(--space-2)] rounded-[8px] px-[10px] py-[7px] text-left text-[13px] font-medium whitespace-nowrap text-[var(--text)] hover:bg-[var(--surface-hover)] focus-visible:bg-[var(--surface-hover)] focus-visible:outline-none aria-disabled:cursor-default aria-disabled:text-[var(--text-faint)] aria-disabled:hover:bg-transparent'
 
 export function DashboardSectionMenu({
   section,

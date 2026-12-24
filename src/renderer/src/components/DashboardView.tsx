@@ -186,19 +186,14 @@ function DashboardContent(): React.JSX.Element {
         return hotShown
     }
   }
-  const placedOf = (section: DashboardBlock): number => {
-    const rows = packDashboardRows(
+  const cellsFor = (friendsReady: boolean): PackedCell[] =>
+    packDashboardRows(
       layout,
-      (item) => sectionVisible(item, hasData),
+      (section) => sectionVisible(section, friendsReady),
       narrow ? 1 : DASHBOARD_COLUMNS
-    )
-    for (const row of rows) {
-      const found = row.cells.find((cell) => cell.section === section)
-      if (found) return found.placed
-    }
-    return DASHBOARD_COLUMNS
-  }
-  const hotPlaced = placedOf('hot')
+    ).flatMap((row) => row.cells)
+  const hotPlaced =
+    cellsFor(hasData).find((cell) => cell.section === 'hot')?.placed ?? DASHBOARD_COLUMNS
   const hotColumns = dashboardCardColumns(dashboardSectionWidth(paneWidth, hotPlaced, narrow))
   const shownHot = pickOnePerPlatform(
     hotInstances,
@@ -375,13 +370,7 @@ function DashboardContent(): React.JSX.Element {
       data-dashboard-sections=""
       data-narrow={narrow ? '' : undefined}
     >
-      {packDashboardRows(
-        layout,
-        (section) => sectionVisible(section, friendsReady),
-        narrow ? 1 : DASHBOARD_COLUMNS
-      )
-        .flatMap((row) => row.cells)
-        .map((cell) => renderCell(cell))}
+      {cellsFor(friendsReady).map((cell) => renderCell(cell))}
     </div>
   )
   // Popular now reports its own emptiness. Unmounting it when it is empty
@@ -490,7 +479,7 @@ export default function DashboardView(): React.JSX.Element {
               event.preventDefault()
               const box = container.getBoundingClientRect()
               const fromKeyboard = event.clientX === 0 && event.clientY === 0
-              const target = event.target instanceof HTMLElement ? event.target : container
+              const target = event.target instanceof Element ? event.target : container
               const anchor = fromKeyboard ? target.getBoundingClientRect() : null
               opener.current =
                 document.activeElement instanceof HTMLElement ? document.activeElement : null

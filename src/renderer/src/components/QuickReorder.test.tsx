@@ -8,6 +8,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { DEFAULT_SETTINGS, type Settings } from '@shared/settings'
+import type { DashboardSpan } from '@shared/dashboardLayout'
 import { DASHBOARD_SECTIONS, SIDEBAR_PAGES } from '@shared/types'
 import '../i18n'
 import { translate as t } from '../i18n/translate'
@@ -332,10 +333,6 @@ describe('Dashboard reorder list', () => {
     const item = button.closest('li')
     expect(item).toBeInstanceOf(HTMLElement)
     vi.spyOn(item as HTMLElement, 'getBoundingClientRect').mockReturnValue(box)
-    const invites = screen
-      .getByRole('button', { name: t('settings.dashboard.invites.label') })
-      .closest('li')
-    document.elementFromPoint = () => invites
     fireEvent.pointerDown(handle as HTMLElement, {
       button: 0,
       pointerId: 1,
@@ -403,10 +400,6 @@ describe('Dashboard reorder list', () => {
     const hot = screen.getByRole('button', {
       name: t('settings.dashboard.hot.label')
     })
-    const popular = screen
-      .getByRole('button', { name: t('settings.dashboard.popular.label') })
-      .closest('li')
-    document.elementFromPoint = () => popular
     fireEvent.pointerDown(hot, { button: 0, pointerId: 1, clientX: 40, clientY: 20 })
     fireEvent.pointerMove(hot, { pointerId: 1, clientX: 40, clientY: 80 })
     fireEvent.pointerCancel(hot, { pointerId: 1, clientX: 40, clientY: 80 })
@@ -663,6 +656,88 @@ describe('Dashboard reorder list', () => {
     expect(hotIndex).toBe(quickIndex + 1)
     expect(saved.find((cell) => cell.section === 'quick-launch')?.span).toBe(3)
     expect(saved.find((cell) => cell.section === 'hot')?.span).toBe(3)
+  })
+
+  /** Quick launch and the block after it at `spans`, sharing the second row. */
+  const onOneRow = (
+    first: DashboardSpan,
+    second: DashboardSpan
+  ): { drag: (section: string, to: [x: number, y: number]) => void } => {
+    withSettings({
+      dashboardLayout: settings().dashboardLayout.map((cell) =>
+        cell.section === 'quick-launch'
+          ? { ...cell, span: first }
+          : cell.section === 'wearing-now'
+            ? { ...cell, span: second }
+            : cell
+      )
+    })
+    render(<DashboardReorderList />)
+    const list = screen.getByRole('list')
+    const box = (left: number, top: number, width: number, height = 80): DOMRect =>
+      ({ left, top, width, height, right: left + width, bottom: top + height }) as DOMRect
+    vi.spyOn(list, 'getBoundingClientRect').mockReturnValue(box(0, 0, 900, 800))
+    const place = (section: string, rect: DOMRect): void => {
+      const item = list.querySelector(`[data-reorder-section="${section}"]`)
+      expect(item).toBeInstanceOf(HTMLElement)
+      vi.spyOn(item as HTMLElement, 'getBoundingClientRect').mockReturnValue(rect)
+    }
+    const shared = first + second <= 6
+    place('stats', box(0, 0, 900))
+    place('quick-launch', box(0, 100, first * 150 - 14))
+    place(
+      'wearing-now',
+      shared ? box(first * 150, 100, second * 150 - 14) : box(0, 200, second * 150 - 14)
+    )
+    place('invites', box(0, 300, 900))
+    place('hot', box(0, 400, 900))
+    place('popular', box(0, 500, 900))
+    return {
+      drag: (section, [x, y]) => {
+        const grip = list.querySelector(`[data-reorder-section="${section}"] [data-reorder-item]`)
+        expect(grip).toBeInstanceOf(HTMLElement)
+        fireEvent.pointerDown(grip as HTMLElement, {
+          button: 0,
+          pointerId: 1,
+          clientX: 20,
+          clientY: 220
+        })
+        fireEvent.pointerMove(grip as HTMLElement, { pointerId: 1, clientX: x, clientY: y })
+        fireEvent.pointerUp(grip as HTMLElement, { pointerId: 1, clientX: x, clientY: y })
+      }
+    }
+  }
+  const savedCells = (): string[] =>
+    settings().dashboardLayout.map((cell) => `${cell.section}:${cell.span}`)
+
+  it('drops a block into the empty space of a short row, beside what is there', () => {
+    const { drag } = onOneRow(3, 6)
+    drag('wearing-now', [700, 140])
+    expect(savedCells().slice(0, 4)).toEqual([
+      'stats:6',
+      'quick-launch:3',
+      'wearing-now:3',
+      'invites:6'
+    ])
+  })
+
+  it('drops a block into the gap between two blocks of a row', () => {
+    const { drag } = onOneRow(2, 2)
+    drag('hot', [292, 140])
+    expect(savedCells().slice(0, 5)).toEqual([
+      'stats:6',
+      'quick-launch:3',
+      'hot:3',
+      'wearing-now:2',
+      'invites:6'
+    ])
+  })
+
+  it('leaves a block where it was when it is let go over its own place', () => {
+    const { drag } = onOneRow(3, 3)
+    const before = savedCells()
+    drag('wearing-now', [700, 150])
+    expect(savedCells()).toEqual(before)
   })
 
   it('names the block that was dragged down, not the one that moved up', () => {

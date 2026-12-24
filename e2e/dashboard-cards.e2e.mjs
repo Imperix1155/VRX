@@ -159,9 +159,10 @@ describe('dashboard card size', () => {
             }))
             const columns = Math.max(1, Math.floor((debug.width + 16) / (320 + 16)))
             const expected = Math.min(count, columns)
-            return boxes.length === expected
+            // The cards follow the new window size a frame later.
+            return boxes.length === expected && boxes.every((box) => box.width >= 300)
               ? 'ok'
-              : JSON.stringify({ count, expected, seen: boxes.length, debug })
+              : JSON.stringify({ count, expected, boxes, debug })
           })
           .toBe('ok')
         const boxes = await pictureCards()
@@ -443,9 +444,10 @@ describe('dashboard card size', () => {
       const hotTile = page.locator('[data-reorder-section="hot"]')
       await quickTile.scrollIntoViewIfNeeded()
       const quick = await quickTile.boundingBox()
-      const hot = await hotTile.boundingBox()
-      const startX = (hot?.x ?? 0) + 48
-      const startY = (hot?.y ?? 0) + (hot?.height ?? 0) / 2
+      // By the grip, which the left edge's resize handle must leave free.
+      const grip = await hotTile.locator('[data-reorder-grip]').boundingBox()
+      const startX = (grip?.x ?? 0) + (grip?.width ?? 0) / 2
+      const startY = (grip?.y ?? 0) + (grip?.height ?? 0) / 2
       const dropX = (quick?.x ?? 0) + (quick?.width ?? 0) * 0.85
       const dropY = (quick?.y ?? 0) + (quick?.height ?? 0) / 2
       await page.mouse.move(startX, startY)

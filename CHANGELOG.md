@@ -58,7 +58,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   section instead of being cut off, and "Worlds loading…" no longer touches
   the cards under it. While reordering, dragging a block's left edge no longer
   pushes it out of the list, a block dropped beside another always lands on
-  its row, and the spoken message names the block you moved.
+  its row, and the spoken message names the block you moved. A block dropped
+  in a row's empty space joins that row, one let go over its own place stays
+  there (both used to jump to the top), and the six dots move a block instead
+  of resizing it.
+- Dashboard: right-clicking an icon inside a block opens that block's menu, and
+  Move up or Move down is dimmed when there is nowhere to go.
 - Dashboard: with room for one Hot Instance, it is the fullest on either
   platform. It used to be VRChat's.
 - The sidebar's Do not disturb menu works with the arrow keys, and Escape

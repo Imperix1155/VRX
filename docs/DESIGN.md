@@ -1186,10 +1186,13 @@ to the left. A hatched area after the last block is the space Expand to fill
 adds on the dashboard, so a right-hand edge is inset from the row boundary.
 A section that is switched off shows a neutral "Off" chip under the header,
 so the name stays visible. Pressing a block focuses
-it. Dragging keeps the grabbed point under the pointer. The outer quarter of
-another block is a side drop, marked by a vertical bar; dropping there
-shares that row, and when the two widths do not fit both become half. The
-gap between rows is a horizontal bar for a new row. Dragging either edge
+it. Dragging keeps the grabbed point under the pointer. Either half of
+another block is a side drop, marked by a vertical bar, and so is the empty
+space of a short row; dropping there shares that row, and when the two
+widths do not fit both become half. The gap between rows is a horizontal bar
+for a new row. Over its own place there is no bar, and letting go changes
+nothing. The left edge's grab area is as wide as the block's padding, so the
+grip beside it always moves the block. Dragging either edge
 follows the pointer, with a translucent box of the snapped width (a third, a
 half, two thirds or full) and the chip updating as it snaps. Up and down
 move a block; left and right change its width. Escape cancels a drag. Done

@@ -1356,25 +1356,6 @@ body::after {
   );
 }
 
-.reorder-block[data-drop-side='left']::before,
-.reorder-block[data-drop-side='right']::after {
-  content: '';
-  position: absolute;
-  top: 8px;
-  bottom: 8px;
-  width: 6px;
-  border-radius: 2px;
-  background: var(--text);
-}
-
-.reorder-block[data-drop-side='left']::before {
-  left: -9px;
-}
-
-.reorder-block[data-drop-side='right']::after {
-  right: -9px;
-}
-
 /**
  * §9 Dashboard hot-instance grid (VRX-199). Max TWO columns that FILL the row;
  * container-query responsive so a narrow pane drops to one column and a lone card

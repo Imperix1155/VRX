@@ -53,6 +53,12 @@ interface DropTarget {
   marker: { left: number; top: number; height: number } | null
 }
 
+/**
+ * Where a drop at this point puts the block, or null over its own place, which
+ * changes nothing. Beside the blocks of a row is a side drop next to the
+ * nearest one, the row's empty space included. Between rows, above the first
+ * or below the last is a row of its own.
+ */
 function dropFromPointer(
   order: readonly DashboardCell[],
   dragged: DashboardBlock,
@@ -60,82 +66,59 @@ function dropFromPointer(
   y: number,
   rectOf: (section: DashboardBlock) => DOMRect | null,
   grid: { left: number; top: number }
-): DropTarget {
+): DropTarget | null {
+  const own = rectOf(dragged)
+  if (own && x >= own.left && x <= own.right && y >= own.top && y <= own.bottom) return null
   const rest = order.filter((cell) => cell.section !== dragged)
-  const placed = rest
-    .map((cell) => ({ cell, rect: rectOf(cell.section) }))
-    .filter((item): item is { cell: DashboardCell; rect: DOMRect } => item.rect !== null)
-  if (placed.length === 0) {
-    return { index: 0, kind: 'row', anchor: null, side: 'left', y: 0, marker: null }
+  const bands: {
+    top: number
+    bottom: number
+    items: { section: DashboardBlock; rect: DOMRect }[]
+  }[] = []
+  for (const { section } of rest) {
+    const rect = rectOf(section)
+    if (rect === null) continue
+    const band = bands.find((row) => Math.abs(row.top - rect.top) < 8)
+    if (band) {
+      band.items.push({ section, rect })
+      band.bottom = Math.max(band.bottom, rect.bottom)
+    } else bands.push({ top: rect.top, bottom: rect.bottom, items: [{ section, rect }] })
   }
-  // A point inside a block is a side drop. The outer quarter is the easy
-  // zone; the middle still joins, so a full-width block is not only a gap.
-  const hit = placed.find(
-    (item) =>
-      x >= item.rect.left && x <= item.rect.right && y >= item.rect.top && y <= item.rect.bottom
-  )
-  if (hit) {
-    const zone = Math.max(48, hit.rect.width * 0.25)
-    const side: 'left' | 'right' =
-      x >= hit.rect.right - zone
-        ? 'right'
-        : x <= hit.rect.left + zone
-          ? 'left'
-          : x < hit.rect.left + hit.rect.width / 2
-            ? 'left'
-            : 'right'
-    const index = rest.findIndex((cell) => cell.section === hit.cell.section)
+  bands.sort((a, b) => a.top - b.top)
+  const indexOf = (section: DashboardBlock): number =>
+    rest.findIndex((cell) => cell.section === section)
+
+  const band = bands.find((row) => y >= row.top && y <= row.bottom)
+  if (band) {
+    const away = ({ left, right }: DOMRect): number => Math.max(left - x, x - right, 0)
+    const { section, rect } = band.items.reduce((nearest, item) =>
+      away(item.rect) < away(nearest.rect) ? item : nearest
+    )
+    const side = x < rect.left + rect.width / 2 ? 'left' : 'right'
     return {
-      index: side === 'left' ? index : index + 1,
+      index: side === 'left' ? indexOf(section) : indexOf(section) + 1,
       kind: 'beside',
-      anchor: hit.cell.section,
+      anchor: section,
       side,
       y: 0,
       marker: {
-        left: (side === 'right' ? hit.rect.right : hit.rect.left) - grid.left - 4,
-        top: hit.rect.top - grid.top,
-        height: hit.rect.height
+        left: rect[side] - grid.left - 4,
+        top: rect.top - grid.top,
+        height: rect.height
       }
     }
   }
-  const bands: { top: number; bottom: number; items: typeof placed }[] = []
-  for (const item of placed) {
-    const band = bands.find((row) => Math.abs(row.top - item.rect.top) < 8)
-    if (band) {
-      band.items.push(item)
-      band.bottom = Math.max(band.bottom, item.rect.bottom)
-    } else bands.push({ top: item.rect.top, bottom: item.rect.bottom, items: [item] })
+
+  const above = bands.filter((row) => row.bottom < y).at(-1)
+  const below = bands.find((row) => row.top > y)?.items[0]
+  return {
+    index: below === undefined ? rest.length : indexOf(below.section),
+    kind: 'row',
+    anchor: null,
+    side: 'left',
+    y: above === undefined ? 0 : above.bottom - grid.top + (below === undefined ? 8 : 4),
+    marker: null
   }
-  bands.sort((a, b) => a.top - b.top)
-  for (let i = 0; i < bands.length; i++) {
-    const above = bands[i]
-    const below = bands[i + 1]
-    if (above && below && y >= above.bottom && y <= below.top) {
-      const anchor = below.items[0]?.cell.section ?? null
-      const index =
-        anchor === null ? rest.length : rest.findIndex((cell) => cell.section === anchor)
-      return {
-        index,
-        kind: 'row',
-        anchor,
-        side: 'left',
-        y: above.bottom - grid.top + 4,
-        marker: null
-      }
-    }
-  }
-  const last = bands[bands.length - 1]
-  if (last && y > last.bottom) {
-    return {
-      index: rest.length,
-      kind: 'row',
-      anchor: last.items[last.items.length - 1]?.cell.section ?? null,
-      side: 'right',
-      y: last.bottom - grid.top + 8,
-      marker: null
-    }
-  }
-  return { index: 0, kind: 'row', anchor: null, side: 'left', y: 0, marker: null }
 }
 
 function BlockSkeleton({
@@ -375,11 +358,12 @@ export default function DashboardReorderList(): React.JSX.Element {
       setDrop(target)
       // Leave the other blocks where they are. Repacking under the pointer
       // turns a side zone into the gap between rows.
-      const next =
-        target.kind === 'beside' && target.anchor !== null
-          ? placeBeside(session.origin, session.section, target.anchor, target.side)
-          : insertSection(session.origin, session.section, target.index)
-      previewRef.current = next
+      previewRef.current =
+        target === null
+          ? null
+          : target.kind === 'beside' && target.anchor !== null
+            ? placeBeside(session.origin, session.section, target.anchor, target.side)
+            : insertSection(session.origin, session.section, target.index)
     }
     const onUp = (ev: PointerEvent): void => {
       if (ev.pointerId !== session.pointerId) return
@@ -507,10 +491,11 @@ export default function DashboardReorderList(): React.JSX.Element {
                     isResizing ? 'z-[2] outline outline-2 outline-[var(--text)]' : ''
                   ].join(' ')}
                 >
+                  {/* As wide as the padding, so it never lies over the grip. */}
                   <span
                     data-resize-handle="start"
                     aria-hidden="true"
-                    className="absolute inset-y-0 left-0 z-20 w-8 cursor-ew-resize"
+                    className="absolute inset-y-0 left-0 z-20 w-[var(--space-4)] cursor-ew-resize"
                     onPointerDown={(event) => begin('resize', cell.section, event, 'start')}
                   >
                     <span className="absolute inset-y-2 left-[6px] w-[3px] rounded-full bg-[var(--text-faint)]" />
