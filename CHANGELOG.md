@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.0-dev.17] - 2026-12-24
+
 ### Fixed
 
 - The sidebar, the platform filter, and the Settings category tabs now use
