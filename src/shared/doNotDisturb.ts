@@ -17,10 +17,6 @@ export const DO_NOT_DISTURB_MS = {
 
 const TIMED: ReadonlySet<DoNotDisturbChoice> = new Set(['1h', '3h'])
 
-export function isDoNotDisturbChoice(value: unknown): value is DoNotDisturbChoice {
-  return typeof value === 'string' && (DO_NOT_DISTURB_CHOICES as readonly string[]).includes(value)
-}
-
 /** True while a chosen mute is still in force. A past deadline is off. */
 export function isDoNotDisturbActive(
   choice: DoNotDisturbChoice,
