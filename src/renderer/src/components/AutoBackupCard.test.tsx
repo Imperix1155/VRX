@@ -78,6 +78,20 @@ describe('Back up automatically', () => {
     ).toBeNull()
   })
 
+  it('says the folder cannot be used when going back to the default fails', async () => {
+    getAutoBackup.mockResolvedValue({ ...idle(), usingDefaultFolder: false, folderName: 'Copies' })
+    Object.assign(window.vrx ?? {}, {
+      resetAutoBackupFolder: () => Promise.reject(new Error('no answer'))
+    })
+    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, autoBackup: true } })
+    render(<AutoBackupCard />)
+    fireEvent.click(
+      await screen.findByRole('button', { name: msg('settings.autoBackup.folder.useDefault') })
+    )
+    expect(await screen.findByText(msg('settings.autoBackup.error.folder'))).toBeTruthy()
+    expect(screen.queryByText(msg('settings.autoBackup.tooMany'))).toBeNull()
+  })
+
   it('turns automatic backup on', () => {
     const updateSettings = vi.fn()
     useSettingsStore.setState({ updateSettings })

@@ -6,7 +6,9 @@
  *
  * The next page is read ahead, so Show older appears only when there is
  * something to show and shows it at once. A restart (`restartKey` changed)
- * drops everything read so far; an answer for an older run is ignored.
+ * drops everything read so far; an answer for an older run is ignored. A
+ * refresh (`refreshKey` changed) keeps it, and only reads the newest page
+ * again, so a live arrival never folds up what the user has opened.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
@@ -14,10 +16,11 @@ import type {
   ActivityFilter,
   ActivityFriendRef,
   ActivityListQuery,
+  ActivityPage,
   ActivityPageCursor
 } from '@shared/activity'
 import { fetchActivityPage } from '../queries/activity'
-import { advanceCursors } from '../utils/activityPaging'
+import { advanceCursors, mergeActivity } from '../utils/activityPaging'
 
 /** Pages read in a row that held nothing new before the reader waits for a press. */
 const MAX_EMPTY_PAGES = 4
@@ -27,6 +30,9 @@ export type ActivityPagerStatus = 'idle' | 'loading' | 'failed'
 export interface ActivityPagerOptions {
   /** A new value starts over: the scope, the account, a Clear. */
   restartKey: string
+  /** A new value reads the newest page again and lays it over what is shown.
+   *  For a list with nothing live above it (a search). */
+  refreshKey?: number
   /** Where to start on each platform. Empty means nothing older exists. */
   start: readonly ActivityPageCursor[]
   filter: ActivityFilter
@@ -67,7 +73,16 @@ function emptyState(key: string): PagerState {
 }
 
 export function useActivityPager(options: ActivityPagerOptions): ActivityPager {
-  const { restartKey, start, filter, friends, query, known, revealFirst = false } = options
+  const {
+    restartKey,
+    refreshKey,
+    start,
+    filter,
+    friends,
+    query,
+    known,
+    revealFirst = false
+  } = options
   const [state, setState] = useState<PagerState>(() => emptyState(restartKey))
   // A restart shows the empty state in the same render, before any effect.
   if (state.key !== restartKey) setState(emptyState(restartKey))
@@ -77,65 +92,96 @@ export function useActivityPager(options: ActivityPagerOptions): ActivityPager {
   const run = useRef(0)
   const cursors = useRef<ActivityPageCursor[]>([])
   const reading = useRef(false)
-  const latest = useRef({ filter, friends, known, start, query })
+  const latest = useRef({ filter, friends, known, start, query, refreshKey })
+  /** The refresh the pages read so far already include. */
+  const refreshed = useRef(refreshKey)
   useEffect(() => {
-    latest.current = { filter, friends, known, start, query }
+    latest.current = { filter, friends, known, start, query, refreshKey }
   })
 
-  /** Read ahead until a page holds something new, or nothing older is left. */
-  const readAhead = useCallback(async (key: string, reveal: boolean): Promise<void> => {
-    if (reading.current || cursors.current.length === 0) return
-    const mine = run.current
-    reading.current = true
-    setState((prev) => (prev.key === key ? { ...prev, status: 'loading' } : prev))
-    try {
-      let found: ActivityEntry[] = []
-      let more = true
-      for (let attempt = 0; more && found.length === 0 && attempt < MAX_EMPTY_PAGES; attempt++) {
-        const requested = latest.current.query
-        const page = await fetchActivityPage({
-          scope: cursors.current,
-          filter: latest.current.filter,
-          ...(latest.current.friends === undefined ? {} : { friends: [...latest.current.friends] }),
-          ...(requested === undefined ? {} : { query: requested })
-        })
-        if (mine !== run.current) return
-        cursors.current = advanceCursors(cursors.current, page.entries)
-        more = page.hasMore
-        const shown = latest.current.known
-        found =
-          shown === undefined ? page.entries : page.entries.filter((entry) => !shown.has(entry.id))
-      }
-      setState((prev) => {
-        if (prev.key !== key) return prev
-        const seen = new Set(prev.entries.map((entry) => entry.id))
-        const fresh = found.filter((entry) => !seen.has(entry.id))
-        return reveal
-          ? {
-              ...prev,
-              entries: [...prev.entries, ...fresh],
-              next: null,
-              more,
-              status: 'idle',
-              ready: true
-            }
-          : { ...prev, next: fresh, more, status: 'idle', ready: true }
-      })
-    } catch {
-      if (mine !== run.current) return
-      setState((prev) => (prev.key === key ? { ...prev, status: 'failed', ready: true } : prev))
-    } finally {
-      if (mine === run.current) reading.current = false
-    }
+  const readPage = useCallback((scope: readonly ActivityPageCursor[]): Promise<ActivityPage> => {
+    const { filter, friends, query } = latest.current
+    return fetchActivityPage({
+      scope: [...scope],
+      filter,
+      ...(friends === undefined ? {} : { friends: [...friends] }),
+      ...(query === undefined ? {} : { query })
+    })
   }, [])
+
+  /** Read ahead until a page holds something new, or nothing older is left. */
+  const readAhead = useCallback(
+    async (key: string, reveal: boolean): Promise<void> => {
+      if (reading.current || cursors.current.length === 0) return
+      const mine = run.current
+      reading.current = true
+      setState((prev) => (prev.key === key ? { ...prev, status: 'loading' } : prev))
+      try {
+        let found: ActivityEntry[] = []
+        let more = true
+        for (let attempt = 0; more && found.length === 0 && attempt < MAX_EMPTY_PAGES; attempt++) {
+          const page = await readPage(cursors.current)
+          if (mine !== run.current) return
+          cursors.current = advanceCursors(cursors.current, page.entries)
+          more = page.hasMore
+          const shown = latest.current.known
+          found =
+            shown === undefined
+              ? page.entries
+              : page.entries.filter((entry) => !shown.has(entry.id))
+        }
+        setState((prev) => {
+          if (prev.key !== key) return prev
+          const seen = new Set(prev.entries.map((entry) => entry.id))
+          const fresh = found.filter((entry) => !seen.has(entry.id))
+          return reveal
+            ? {
+                ...prev,
+                entries: mergeActivity(fresh, prev.entries),
+                next: null,
+                more,
+                status: 'idle',
+                ready: true
+              }
+            : { ...prev, next: fresh, more, status: 'idle', ready: true }
+        })
+      } catch {
+        if (mine !== run.current) return
+        setState((prev) => (prev.key === key ? { ...prev, status: 'failed', ready: true } : prev))
+      } finally {
+        if (mine === run.current) reading.current = false
+      }
+    },
+    [readPage]
+  )
 
   // Start over whenever the key changes, from wherever `start` points now.
   useEffect(() => {
     run.current += 1
     reading.current = false
+    refreshed.current = latest.current.refreshKey
     cursors.current = [...latest.current.start]
     void readAhead(restartKey, revealFirst)
   }, [restartKey, revealFirst, readAhead])
+
+  // A refresh leaves the cursors and the page read ahead alone. A failed one
+  // says nothing: the next change asks again.
+  useEffect(() => {
+    if (refreshed.current === refreshKey) return
+    refreshed.current = refreshKey
+    const mine = run.current
+    readPage(latest.current.start).then(
+      (page) => {
+        if (mine !== run.current) return
+        setState((prev) =>
+          prev.key === restartKey
+            ? { ...prev, entries: mergeActivity(prev.entries, page.entries) }
+            : prev
+        )
+      },
+      () => undefined
+    )
+  }, [refreshKey, restartKey, readPage])
 
   // Once a page is shown, keep the one after it read ahead, so the button
   // knows whether to stay.
@@ -148,7 +194,7 @@ export function useActivityPager(options: ActivityPagerOptions): ActivityPager {
   const showOlder = useCallback((): void => {
     setState((prev) => {
       if (prev.key !== restartKey || prev.next === null) return prev
-      return { ...prev, entries: [...prev.entries, ...prev.next], next: null }
+      return { ...prev, entries: mergeActivity(prev.next, prev.entries), next: null }
     })
   }, [restartKey])
 

@@ -403,6 +403,40 @@ describe('Sidebar Do not disturb', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: /Turn off/ }))
   })
 
+  it('moves through the durations with the arrow keys and closes on Tab', () => {
+    render(<Sidebar />)
+    const opener = screen.getByRole('button', {
+      name: i18n.t('settings.doNotDisturb.sidebar.open')
+    })
+    fireEvent.click(opener)
+    const [hour, three, untilOff] = screen.getAllByRole('menuitem')
+    expect(document.activeElement).toBe(hour)
+    fireEvent.keyDown(hour!, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(three)
+    fireEvent.keyDown(three!, { key: 'ArrowUp' })
+    fireEvent.keyDown(hour!, { key: 'ArrowUp' })
+    expect(document.activeElement).toBe(untilOff)
+    fireEvent.keyDown(untilOff!, { key: 'Tab' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(opener)
+  })
+
+  it('leaves an open sheet alone when Escape closes the durations', () => {
+    const sheetEsc = vi.fn()
+    document.addEventListener('keydown', sheetEsc)
+    try {
+      render(<Sidebar />)
+      fireEvent.click(
+        screen.getByRole('button', { name: i18n.t('settings.doNotDisturb.sidebar.open') })
+      )
+      fireEvent.keyDown(screen.getAllByRole('menuitem')[0]!, { key: 'Escape' })
+      expect(screen.queryByRole('menu')).toBeNull()
+      expect(sheetEsc).not.toHaveBeenCalled()
+    } finally {
+      document.removeEventListener('keydown', sheetEsc)
+    }
+  })
+
   it('returns keyboard focus to the sidebar control after Escape', () => {
     render(<Sidebar />)
     const opener = screen.getByRole('button', {

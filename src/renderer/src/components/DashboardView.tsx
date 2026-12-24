@@ -261,14 +261,7 @@ function DashboardContent(): React.JSX.Element {
             className="min-w-0"
             style={{ gridColumn: cellGridColumn(span, narrow) }}
           >
-            <div
-              className="grid gap-[14px]"
-              style={{
-                gridTemplateColumns: narrow
-                  ? 'minmax(0, 1fr)'
-                  : `repeat(${hotEnabled ? 3 : 2}, minmax(0, 1fr))`
-              }}
-            >
+            <div className="fit-row fit-row--stats">
               <StatCard value={stats.onlineCount} labelKey="dashboard.statOnlineLabel" />
               <StatCard value={stats.inGameCount} labelKey="dashboard.statInGameLabel" />
               {hotEnabled ? (

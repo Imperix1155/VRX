@@ -475,6 +475,39 @@ describe('FriendDrawer alerts bell', () => {
     ).toBe('true')
   })
 
+  it('reads Off when no single account of a linked person can alert', async () => {
+    // Picked on VRChat, where every type is off. ChilloutVR is not picked.
+    Object.assign(window.vrx ?? {}, {
+      getAlertPicks: vi.fn(async ({ platform }: { platform: Platform }) => ({
+        friendIds: platform === 'vrchat' ? ['usr_x'] : [],
+        bypassFriendIds: [],
+        optOuts: platform === 'vrchat' ? { usr_x: ['online', 'in-game', 'offline'] } : {},
+        revision: { platformAccountId: `${platform}-me`, epoch: 1 }
+      }))
+    })
+    withScope('picked')
+    withClient(
+      <FriendAlertBell
+        accounts={[friend('vrchat', 'usr_x', 'Sam'), friend('chilloutvr', 'cvr_x', 'Sam')]}
+        name="Sam"
+        drawerOpen
+        onLeave={vi.fn()}
+      />
+    )
+    const pick = await screen.findByRole('radiogroup', {
+      name: msg('drawer.alerts.aria', { name: 'Sam' }),
+      hidden: true
+    })
+    await waitFor(() =>
+      expect(
+        within(pick)
+          .getByRole('radio', { name: msg('settings.boolean.on'), hidden: true })
+          .getAttribute('aria-checked')
+      ).toBe('true')
+    )
+    expect(bell('bellOff', 'Sam')).toBeTruthy()
+  })
+
   it('turns Comes online off for this friend', async () => {
     const setFriendAlert = vi.fn(async () => ({ ok: true as const }))
     Object.assign(window.vrx ?? {}, { setFriendAlert })

@@ -594,6 +594,10 @@ describe('Dashboard reorder list', () => {
       clientY: 24
     })
     fireEvent.pointerMove(handle as HTMLElement, { pointerId: 1, clientX: wider, clientY: 24 })
+    // The block already takes its new width, so it must not also hang out of
+    // the list on the left.
+    const card = item?.querySelector<HTMLElement>('.reorder-item')
+    expect(Number.parseFloat(card?.style.marginLeft ?? '')).toBeCloseTo(0)
     fireEvent.pointerUp(handle as HTMLElement, { pointerId: 1, clientX: wider, clientY: 24 })
     expect(settings().dashboardLayout.find((cell) => cell.section === 'wearing-now')?.span).toBe(4)
   })
@@ -651,6 +655,32 @@ describe('Dashboard reorder list', () => {
     expect(hotIndex).toBe(quickIndex + 1)
     expect(saved.find((cell) => cell.section === 'quick-launch')?.span).toBe(3)
     expect(saved.find((cell) => cell.section === 'hot')?.span).toBe(3)
+  })
+
+  it('names the block that was dragged down, not the one that moved up', () => {
+    render(<DashboardReorderList />)
+    const list = screen.getByRole('list')
+    const box = (top: number, height: number): DOMRect =>
+      ({ width: 900, height, top, left: 0, right: 900, bottom: top + height }) as DOMRect
+    vi.spyOn(list, 'getBoundingClientRect').mockReturnValue(box(0, 800))
+    const blocks = [...list.querySelectorAll<HTMLElement>('[data-reorder-section]')]
+    blocks.forEach((item, index) =>
+      vi.spyOn(item, 'getBoundingClientRect').mockReturnValue(box(index * 100, 80))
+    )
+    const quick = screen.getByRole('button', { name: t('settings.dashboard.quickLaunch.label') })
+    fireEvent.pointerDown(quick, { button: 0, pointerId: 1, clientX: 80, clientY: 120 })
+    fireEvent.pointerMove(quick, { pointerId: 1, clientX: 80, clientY: 700 })
+    fireEvent.pointerUp(quick, { pointerId: 1, clientX: 80, clientY: 700 })
+    expect(settings().dashboardLayout.at(-1)?.section).toBe('quick-launch')
+    expect(
+      screen.getByText(
+        t('reorder.moved', {
+          name: t('settings.dashboard.quickLaunch.label'),
+          position: blocks.length,
+          count: blocks.length
+        })
+      )
+    ).toBeTruthy()
   })
 
   it('draws a lone half block at half width and says Half', () => {

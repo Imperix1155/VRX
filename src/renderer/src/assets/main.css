@@ -1729,6 +1729,21 @@ body::after {
   list-style: none;
 }
 
+/* The number cards and the launch buttons. As many share a row as fit with
+   their words in full; in a third of a small window they stack. */
+.fit-row {
+  display: grid;
+  gap: 14px;
+}
+
+.fit-row--stats {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.25rem), 1fr));
+}
+
+.fit-row--launch {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr));
+}
+
 @container (min-width: 28rem) {
   .glance-rows > ul {
     grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));

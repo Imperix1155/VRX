@@ -17,10 +17,10 @@ export function useDoNotDisturbSync(): void {
         ) {
           return state
         }
-        return {
-          settings: { ...state.settings, ...event },
-          dirty: true
-        }
+        const settings = { ...state.settings, ...event }
+        // Main has applied this already, so it is no edit to save. An edit
+        // that is still on its way to main has to carry it.
+        return state.dirty ? { settings } : { settings, acknowledgedSettings: settings }
       })
     })
   }, [])

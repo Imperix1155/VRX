@@ -13,9 +13,9 @@ import {
   type DashboardBlock,
   type DashboardSpan
 } from '@shared/dashboardLayout'
-import type { MenuPoint } from '../hooks/useReorderMode'
 import { asTranslate, type Translate } from '../i18n/translate'
-import { useReorderMode } from '../hooks/useReorderMode'
+import { useReorderMode, type MenuPoint } from '../hooks/useReorderMode'
+import { stepMenuFocus } from '../utils/menuFocus'
 import { moveItem } from '../utils/reorder'
 import { useSettingsStore } from '../stores/settings'
 import { SECTION_SETTINGS } from '../utils/dashboardSections'
@@ -96,12 +96,6 @@ export function DashboardSectionMenu({
     onClose(true)
   }
 
-  const items = (): HTMLElement[] => [
-    ...(menuRef.current?.querySelectorAll<HTMLElement>(
-      '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]'
-    ) ?? [])
-  ]
-
   return (
     <div
       ref={menuRef}
@@ -111,20 +105,16 @@ export function DashboardSectionMenu({
       className="glass glass-information absolute z-30 min-w-[196px] rounded-control p-[4px]"
       style={{ left: point.x + nudge.x, top: point.y + nudge.y }}
       onKeyDown={(event) => {
-        const list = items()
-        const current = list.indexOf(document.activeElement as HTMLElement)
         if (event.key === 'Escape') {
           event.preventDefault()
           event.stopPropagation()
           onClose(true)
         } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
           event.preventDefault()
-          const step = event.key === 'ArrowDown' ? 1 : -1
-          const next = list[(current + step + list.length) % list.length]
-          next?.focus()
+          stepMenuFocus(menuRef.current, event.key === 'ArrowDown' ? 1 : -1)
         } else if (event.key === 'Enter' || event.key === ' ') {
-          const choice = list[current]
-          if (choice === undefined) return
+          const choice = document.activeElement
+          if (!(choice instanceof HTMLElement) || !menuRef.current?.contains(choice)) return
           event.preventDefault()
           choice.click()
         } else if (event.key === 'Tab') {

@@ -10,6 +10,7 @@ import {
   type DoNotDisturbRemain
 } from '@shared/doNotDisturb'
 import { useSettingsStore } from '../stores/settings'
+import { stepMenuFocus } from '../utils/menuFocus'
 import SegmentedControl from './SegmentedControl'
 import Toggle from './Toggle'
 
@@ -41,12 +42,14 @@ function remainText(t: TFunction, remain: DoNotDisturbRemain): string {
   }
 }
 
-function useAgeNow(): number {
+/** The time, moved on while a mute with an end counts down. */
+function useCountdownNow(until: number | null): number {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
+    if (until === null) return
     const timer = window.setInterval(() => setNow(Date.now()), 30_000)
     return () => window.clearInterval(timer)
-  }, [])
+  }, [until])
   return now
 }
 
@@ -59,7 +62,7 @@ export function DoNotDisturbCard(): React.JSX.Element {
   const endOnGameStart = useSettingsStore((s) => s.settings.doNotDisturbEndOnGameStart)
   const followStatus = useSettingsStore((s) => s.settings.doNotDisturbFollowStatus)
   const updateSettings = useSettingsStore((s) => s.updateSettings)
-  const now = useAgeNow()
+  const now = useCountdownNow(until)
   const selected: DoNotDisturbChoice = isDoNotDisturbActive(choice, until, now) ? choice : 'off'
   const detail = remainText(t, doNotDisturbRemain(choice, until, now))
 
@@ -141,34 +144,34 @@ export function SidebarDoNotDisturb(): React.JSX.Element {
   const choice = useSettingsStore((s) => s.settings.doNotDisturb)
   const until = useSettingsStore((s) => s.settings.doNotDisturbUntil)
   const updateSettings = useSettingsStore((s) => s.updateSettings)
-  const now = useAgeNow()
+  const now = useCountdownNow(until)
   const active = isDoNotDisturbActive(choice, until, now)
   const detail = remainText(t, doNotDisturbRemain(choice, until, now))
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
   const opener = useRef<HTMLButtonElement>(null)
   const menuWasOpen = useRef(false)
 
   useLayoutEffect(() => {
-    if (menuWasOpen.current && !open) opener.current?.focus()
+    if (open) stepMenuFocus(menu.current, 1)
+    else if (menuWasOpen.current) opener.current?.focus()
     menuWasOpen.current = open
   }, [open])
 
   useEffect(() => {
     if (!open) return
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') setOpen(false)
-    }
     const onPointer = (event: PointerEvent): void => {
       const target = event.target
       if (target instanceof Node && root.current?.contains(target)) return
       setOpen(false)
     }
-    document.addEventListener('keydown', onKey)
+    const onBlur = (): void => setOpen(false)
     document.addEventListener('pointerdown', onPointer)
+    window.addEventListener('blur', onBlur)
     return () => {
-      document.removeEventListener('keydown', onKey)
       document.removeEventListener('pointerdown', onPointer)
+      window.removeEventListener('blur', onBlur)
     }
   }, [open])
 
@@ -178,10 +181,28 @@ export function SidebarDoNotDisturb(): React.JSX.Element {
   }
 
   return (
-    <div ref={root} className="relative mt-[12px]">
+    <div
+      ref={root}
+      className="relative mt-[12px]"
+      onKeyDown={(event) => {
+        if (!open) return
+        if (event.key === 'Escape') {
+          // The menu folds first; a sheet's own Esc waits for the next press.
+          event.preventDefault()
+          event.stopPropagation()
+          setOpen(false)
+        } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault()
+          stepMenuFocus(menu.current, event.key === 'ArrowDown' ? 1 : -1)
+        } else if (event.key === 'Tab') {
+          setOpen(false)
+        }
+      }}
+    >
       <button
         ref={opener}
         type="button"
+        aria-haspopup={active ? undefined : 'menu'}
         aria-expanded={active ? undefined : open}
         aria-label={
           active
@@ -219,6 +240,7 @@ export function SidebarDoNotDisturb(): React.JSX.Element {
       </button>
       {open && !active ? (
         <div
+          ref={menu}
           role="menu"
           aria-label={t('settings.doNotDisturb.aria')}
           className="glass glass-information absolute bottom-[calc(100%+6px)] left-0 z-30 flex w-full flex-col gap-[2px] p-[4px]"

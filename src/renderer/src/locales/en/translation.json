@@ -1024,8 +1024,6 @@
         "online": "Comes online",
         "inGame": "Joins a world",
         "offline": "Goes offline",
-        "on": "(on)",
-        "off": "(off)",
         "hint": "Also needs that alert on in Settings.",
         "aria": "{{kind}} for {{name}}"
       },

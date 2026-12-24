@@ -1157,7 +1157,9 @@ Top to bottom:
    everything stacks. Cards inside a section share its width. A new column is
    added once another card fits at 20 rem. A picture is 16:7 until 16.75 rem,
    then the height stops and the picture crops. A section that does not occupy
-   all six columns shows at most two cards, in either card style.
+   all six columns shows at most two cards, in either card style. The number
+   cards share their row while each has 8.25 rem, then wrap, so a number and
+   its label are never squeezed.
 3. A quiet "Settings" button at the bottom right. It opens Settings →
    Dashboard.
 
@@ -1213,7 +1215,8 @@ keep their accessible names.
 for screen readers). When it shares a row, an invisible header of the same
 34 px and 12 px gap holds its buttons level with the neighbouring section.
 A full-width launch row has no header. One `.platform-row` button per platform, 14 px apart,
-44 px tall, sharing the cell's width. Each reads "Launch
+44 px tall, sharing the cell's width and stacked where they would not fit
+side by side (under 11.5 rem each). Each reads "Launch
 VRChat" or "Launch ChilloutVR" (14 px / 600, centered) after a 16 px
 outlined play triangle; the platform's name is the word beside its tint, so
 there is no pill. A platform shows once VRX knows an account for it, and the

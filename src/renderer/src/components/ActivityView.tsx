@@ -303,10 +303,11 @@ export default function ActivityView(): React.JSX.Element {
     () => platforms.map((platform) => ({ platform, beforeId: null })),
     [platforms]
   )
-  // One stamp for every page, filtered or not. It moves when main applies a
-  // Keep for choice, when a change notice refreshes the list (a new row, or a
-  // world name on a row that already has an id), and after a Clear or restore.
-  const historyStamp = `${keptFor}|${activity.dataUpdatedAt}|${restarts}`
+  // Every page read so far may be wrong once main applies a Keep for choice,
+  // and after a Clear or an account change. A change notice is not that: it
+  // brings a new row, or a world name on a row that has an id. The live list
+  // shows those by itself, and a search reads its newest page again.
+  const historyStamp = `${keptFor}|${restarts}`
   const pager = useActivityPager({
     restartKey: filtering
       ? [
@@ -329,7 +330,9 @@ export default function ActivityView(): React.JSX.Element {
         ].join('|'),
     start: filtering ? queryStart : olderStart,
     filter,
-    ...(filtering ? { query: listQuery, revealFirst: true } : { known: knownIds })
+    ...(filtering
+      ? { query: listQuery, revealFirst: true, refreshKey: activity.dataUpdatedAt }
+      : { known: knownIds })
   })
 
   const entries = useMemo(

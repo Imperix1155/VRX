@@ -797,7 +797,7 @@ describe('ActivityView', () => {
     expect(screen.queryByText(msg('activity.noMatches'))).toBeNull()
   })
 
-  it('reads the open list again when history changes and no search is on', async () => {
+  it('keeps the older pages on screen when something new happens', async () => {
     const full: ActivityEntry[] = Array.from(
       { length: ACTIVITY_MAX_ENTRIES_PER_PLATFORM },
       (_, index) => ({
@@ -810,16 +810,50 @@ describe('ActivityView', () => {
         at: now - index * 1_000
       })
     )
+    const older = { ...entries[1]!, id: 5, worldName: 'Older Lounge', at: now - 900_000 }
+    getActivityPage.mockResolvedValue({ entries: [older], hasMore: false })
     renderView(full)
-    await waitFor(() => expect(getActivityPage).toHaveBeenCalled())
-    const before = getActivityPage.mock.calls.length
+    fireEvent.click(await screen.findByRole('button', { name: msg('activity.showOlder') }))
+    expect(screen.getByText(msg('activity.joined', { world: 'Older Lounge' }))).toBeTruthy()
+
+    // Main keeps the newest per platform, so an arrival pushes the last one off.
+    const arrival = { ...entries[1]!, id: 801, worldName: 'New Lounge', at: now }
     act(() => {
-      client.setQueryData(
-        activityKey,
-        full.map((entry, index) => (index === 0 ? { ...entry, worldName: 'Filled In' } : entry))
-      )
+      client.setQueryData(activityKey, [arrival, ...full.slice(0, -1)])
     })
-    await waitFor(() => expect(getActivityPage.mock.calls.length).toBeGreaterThan(before))
+    expect(await screen.findByText(msg('activity.joined', { world: 'New Lounge' }))).toBeTruthy()
+    expect(screen.getByText(msg('activity.joined', { world: 'Older Lounge' }))).toBeTruthy()
+    expect(rowTexts()).toHaveLength(ACTIVITY_MAX_ENTRIES_PER_PLATFORM + 2)
+  })
+
+  it('keeps the older matches of a search on screen when something new happens', async () => {
+    const newest = { ...entries[1]!, id: 50 }
+    const older = { ...newest, id: 7, worldName: 'Older Market' }
+    const arrival = { ...newest, id: 51, worldName: 'New Market' }
+    let arrived = false
+    getActivityPage.mockImplementation((request: ActivityPageRequest) => {
+      const first = request.scope.every((cursor) => cursor.beforeId === null)
+      if (!first) return Promise.resolve({ entries: [older], hasMore: false })
+      return Promise.resolve({ entries: arrived ? [arrival, newest] : [newest], hasMore: true })
+    })
+    renderView()
+    fireEvent.change(screen.getByRole('textbox', { name: msg('activity.search.aria') }), {
+      target: { value: 'Market' }
+    })
+    fireEvent.click(await screen.findByRole('button', { name: msg('activity.showOlder') }))
+    expect(screen.getByText(msg('activity.joined', { world: 'Older Market' }))).toBeTruthy()
+
+    arrived = true
+    act(() => {
+      client.setQueryData(activityKey, [arrival, ...entries])
+    })
+    // The list is never swapped for the loading line while it reads.
+    expect(screen.queryByText(msg('activity.loading'))).toBeNull()
+    expect(await screen.findByText(msg('activity.joined', { world: 'New Market' }))).toBeTruthy()
+    const rows = rowTexts()
+    expect(rows).toHaveLength(3)
+    expect(rows[0]).toContain('New Market')
+    expect(rows[2]).toContain('Older Market')
   })
 
   it('asks to connect a single filtered platform that is signed out', () => {

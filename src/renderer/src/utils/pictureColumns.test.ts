@@ -2,10 +2,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
-  DASHBOARD_CARD_GAP_PX,
   DASHBOARD_CARD_MIN_PX,
   dashboardCardColumns,
-  dashboardCardTrack,
   dashboardSectionCards,
   fillRows,
   PICTURE_COLUMN_STEPS,
@@ -33,20 +31,15 @@ describe('pictureColumns', () => {
 })
 
 describe('dashboard card tracks', () => {
-  it('fills the section with one card or with a row, and adds columns as the section grows', () => {
-    for (const width of [700, 1024, 1600, 1920, 3200]) {
-      const columns = dashboardCardColumns(width)
-      expect(columns).toBeGreaterThanOrEqual(1)
-      const one = dashboardCardTrack(width, 1)
-      expect(one).toBeCloseTo(width)
-      const row = dashboardCardTrack(width, columns)
-      const sum = row * columns + DASHBOARD_CARD_GAP_PX * (columns - 1)
-      expect(sum).toBeCloseTo(width)
-      expect(row).toBeGreaterThanOrEqual(Math.min(width, DASHBOARD_CARD_MIN_PX) - 1)
-    }
-    expect(dashboardCardColumns(3200)).toBeGreaterThan(dashboardCardColumns(700))
-    expect(dashboardCardTrack(3119, 1)).toBeGreaterThan(dashboardCardTrack(3119, 3))
-    expect(dashboardCardTrack(200)).toBe(200)
+  it('adds a column once another card fits at the minimum width', () => {
+    // Two cards and the 16 px between them.
+    const two = DASHBOARD_CARD_MIN_PX * 2 + 16
+    expect(dashboardCardColumns(200)).toBe(1)
+    expect(dashboardCardColumns(two - 1)).toBe(1)
+    expect(dashboardCardColumns(two)).toBe(2)
+    expect(dashboardCardColumns(3200)).toBe(9)
+    // Not measured yet.
+    expect(dashboardCardColumns(0)).toBe(2)
   })
 
   it('matches the dashboard card grid in main.css', () => {

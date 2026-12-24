@@ -149,7 +149,7 @@ export default function AutoBackupCard(): React.JSX.Element {
           else if (result.reason === 'rate-limited') setNotice(t('settings.autoBackup.tooMany'))
           else setNotice(t('settings.autoBackup.error.folder'))
         }),
-      () => finish(() => setNotice(t('settings.autoBackup.tooMany')))
+      () => finish(() => setNotice(t('settings.autoBackup.error.folder')))
     )
   }
 

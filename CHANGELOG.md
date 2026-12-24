@@ -9,9 +9,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Settings → Accounts → Back up automatically: a backup made while history
-  was not being kept no longer offers a Restore that could only fail. The list
-  says it has no saved history.
+- Saved history is no longer trimmed to 90 days when VRX could not read your
+  settings file at launch. Nothing is deleted until your own choice is known.
+- A saved history file that another program holds open is left where it is.
+  VRX used to set it aside as damaged and start an empty one.
+- Settings → Accounts → Back up automatically:
+  - A restore that fails no longer removes the safety copy from the restore
+    before it.
+  - A backup that is missing a file no longer pushes out a complete one, and
+    VRX no longer makes a backup without history while it cannot read the
+    history you keep.
+  - A backup made while history was not being kept no longer offers a Restore
+    that could only fail. The list says it has no saved history.
+  - A backup dated by a wrong clock no longer stops new backups.
+  - New backup folders on Linux can be opened only by you.
+  - A whole drive such as `D:\` can be the backup folder.
+- Activity: the older entries you opened stay on screen when something new
+  happens, and a search no longer flashes "Loading" with each new entry.
+- The alert bell on a linked friend no longer reads On when neither account
+  can alert you.
+- Dashboard: the number cards and the Launch buttons stack in a narrow
+  section instead of being cut off, and "Worlds loading…" no longer touches
+  the cards under it. While reordering, dragging a block's left
+  edge no longer pushes it out of the list, and the spoken message names the
+  block you moved.
+- The sidebar's Do not disturb menu works with the arrow keys, and Escape
+  closes only the menu.
+- VRX no longer warns about a newer settings file just because a game start
+  turned Do not disturb off.
 
 ## [1.6.0-dev.17] - 2026-12-24
 

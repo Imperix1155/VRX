@@ -376,7 +376,6 @@ export function ExploreDashboardPreviewRoute({
     <PopularNowSection
       platformSnapshots={snapshots}
       hasCards={worlds.length > 0}
-      cardLayout={cardLayout}
       span={span}
       narrow={narrow}
       // A failure lands back in the snapshot, which shows it again.

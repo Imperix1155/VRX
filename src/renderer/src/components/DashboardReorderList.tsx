@@ -246,10 +246,24 @@ export default function DashboardReorderList(): React.JSX.Element {
     updateSettings(dashboardLayoutPatch(next))
   }
 
+  const announceMove = (section: DashboardBlock, index: number, count: number): void =>
+    setAnnouncement(
+      t('reorder.moved', { name: sectionName(section, translate), position: index + 1, count })
+    )
+
+  const announceWidth = (section: DashboardBlock, span: DashboardSpan): void =>
+    setAnnouncement(
+      t('reorder.widthChanged', {
+        name: sectionName(section, translate),
+        width: t(WIDTH_KEYS[span])
+      })
+    )
+
+  /** Ends the gesture. `next` is the layout it leaves; null changes nothing. */
   const finish = (
-    next: DashboardCell[] | null,
-    origin: DashboardCell[],
-    commitChange: boolean
+    section: DashboardBlock,
+    origin: readonly DashboardCell[],
+    next: readonly DashboardCell[] | null
   ): void => {
     stopGesture.current?.()
     stopGesture.current = null
@@ -262,28 +276,16 @@ export default function DashboardReorderList(): React.JSX.Element {
     setLiveSpan(null)
     setGrab(null)
     setDrop(null)
-    if (!commitChange || next === null) return
-    const moved = next.find((cell, index) => cell.section !== origin[index]?.section)
-    const resized = next.find((cell, index) => cell.span !== origin[index]?.span)
-    if (moved !== undefined) {
-      const index = next.findIndex((cell) => cell.section === moved.section)
-      commit(next)
-      setAnnouncement(
-        t('reorder.moved', {
-          name: sectionName(moved.section, translate),
-          position: index + 1,
-          count: next.length
-        })
-      )
-    } else if (resized !== undefined) {
-      commit(next)
-      setAnnouncement(
-        t('reorder.widthChanged', {
-          name: sectionName(resized.section, translate),
-          width: t(WIDTH_KEYS[resized.span])
-        })
-      )
-    }
+    if (next === null) return
+    const from = origin.findIndex((cell) => cell.section === section)
+    const to = next.findIndex((cell) => cell.section === section)
+    const cell = next[to]
+    if (cell === undefined) return
+    if (to !== from) announceMove(section, to, next.length)
+    else if (next.some((item, index) => item.span !== origin[index]?.span))
+      announceWidth(section, cell.span)
+    else return
+    commit(next)
   }
 
   const move = (section: DashboardBlock, toIndex: number): void => {
@@ -292,13 +294,7 @@ export default function DashboardReorderList(): React.JSX.Element {
     focusSection.current = section
     const next = moveItem(shown, from, toIndex)
     commit(next)
-    setAnnouncement(
-      t('reorder.moved', {
-        name: sectionName(section, translate),
-        position: toIndex + 1,
-        count: next.length
-      })
-    )
+    announceMove(section, toIndex, next.length)
   }
 
   const resize = (section: DashboardBlock, span: DashboardSpan): void => {
@@ -306,12 +302,7 @@ export default function DashboardReorderList(): React.JSX.Element {
     if (current === undefined || current.span === span) return
     focusSection.current = section
     commit(shown.map((cell) => (cell.section === section ? { ...cell, span } : cell)))
-    setAnnouncement(
-      t('reorder.widthChanged', {
-        name: sectionName(section, translate),
-        width: t(WIDTH_KEYS[span])
-      })
-    )
+    announceWidth(section, span)
   }
 
   const begin = (
@@ -419,17 +410,17 @@ export default function DashboardReorderList(): React.JSX.Element {
       } else if (active && session.mode === 'move') {
         next = previewRef.current
       }
-      finish(next, session.origin, active && next !== null)
+      finish(session.section, session.origin, next)
     }
     const onKey = (ev: KeyboardEvent): void => {
       if (ev.key !== 'Escape') return
       ev.preventDefault()
       ev.stopPropagation()
-      finish(null, session.origin, false)
+      finish(session.section, session.origin, null)
     }
     const onCancel = (ev: PointerEvent): void => {
       if (ev.pointerId !== session.pointerId) return
-      finish(null, session.origin, false)
+      finish(session.section, session.origin, null)
     }
     document.addEventListener('pointermove', onMove)
     document.addEventListener('pointerup', onUp)
@@ -511,8 +502,11 @@ export default function DashboardReorderList(): React.JSX.Element {
                       ? {
                           width: liveWidth,
                           maxWidth: 'none',
+                          // From the left edge, the block's right edge stays put.
                           marginLeft:
-                            gesture?.edge === 'start' ? gesture.blockWidth - liveWidth : undefined
+                            gesture?.edge === 'start'
+                              ? (snapWidth ?? gesture.blockWidth) - liveWidth
+                              : undefined
                         }
                       : undefined
                   }

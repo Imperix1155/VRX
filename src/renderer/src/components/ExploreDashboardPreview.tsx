@@ -16,16 +16,14 @@ type CardLayout = 'card' | 'bar'
 export function PopularNowSection({
   platformSnapshots,
   hasCards,
-  cardLayout,
   cards,
   onRetry,
-  span,
+  span = 6,
   narrow = false,
   children
 }: {
   platformSnapshots: readonly ExplorePlatformSnapshot[]
   hasCards: boolean
-  cardLayout: CardLayout
   cards: React.ReactNode
   /** Asks a failed platform for its worlds again. */
   onRetry?: (platform: Platform) => void
@@ -49,26 +47,6 @@ export function PopularNowSection({
   const notice = (
     <ExploreSourceState sources={platformSnapshots} hasUsableCards={hasCards} onRetry={onRetry} />
   )
-  if (span === undefined) {
-    return (
-      <section className="mb-[var(--space-6)]" aria-labelledby="dashboard-popular-heading">
-        {heading}
-        <div className="mt-[var(--space-2)]">{notice}</div>
-        {!hasCards ? null : cardLayout === 'bar' ? (
-          // Bar cards share the Hot Instances bar grid (main.css), so the second
-          // Dashboard section lays out the same whichever section it is.
-          <div className="hotwrap mt-[var(--space-3)]">
-            <div className="hot-grid hot-grid--flush">{cards}</div>
-          </div>
-        ) : (
-          <div className="picture-gridwrap mt-[var(--space-3)]">
-            <div className="picture-grid">{cards}</div>
-          </div>
-        )}
-        {children}
-      </section>
-    )
-  }
   const cardList = Array.isArray(cards) ? cards : [cards]
   return (
     <section
@@ -79,7 +57,7 @@ export function PopularNowSection({
       style={{ gridColumn: cellGridColumn(span, narrow) }}
     >
       {heading}
-      {notice}
+      <div className="mb-[var(--space-3)] empty:hidden">{notice}</div>
       {!hasCards ? null : (
         <div className="dashboard-cards">
           <div
@@ -117,7 +95,6 @@ export default function ExploreDashboardPreview({
     <PopularNowSection
       platformSnapshots={platformSnapshots}
       hasCards={worlds.length > 0}
-      cardLayout={cardLayout}
       span={6}
       cards={worlds.slice(0, 2).map((world) => (
         <ExploreWorldCard
