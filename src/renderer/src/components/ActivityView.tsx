@@ -237,6 +237,13 @@ export default function ActivityView(): React.JSX.Element {
     const auth = platform === 'vrchat' ? vrcAuth : cvrAuth
     return auth.data === undefined && auth.isPending
   })
+  // The list outlives this page in the cache, and a change that comes while the
+  // page is closed only marks it stale. It may hold rows a restore or a shorter
+  // Kept choice deleted, so nothing is carried or paged from it until it has
+  // been read again.
+  const [readSinceOpen, setReadSinceOpen] = useState(!activity.isStale)
+  if (!readSinceOpen && !activity.isStale) setReadSinceOpen(true)
+  const readList = readSinceOpen ? live : undefined
   const [readSinceAccounts, setReadSinceAccounts] = useState(!accountsPending)
   if (accountsPending && readSinceAccounts) setReadSinceAccounts(false)
   useEffect(() => {
@@ -266,13 +273,13 @@ export default function ActivityView(): React.JSX.Element {
   // activity query does not read again here, and the next arrival must not
   // drop a row that was never carried.
   const keptFor = useAppliedKeepFor()
-  const carried = useCarriedRows(live, activityEntryId, {
+  const carried = useCarriedRows(readList, activityEntryId, {
     replaced: String(restarts),
     retained: keptFor
   })
   const olderStart = useMemo(
-    () => olderThanList(live ?? [], platforms, ACTIVITY_MAX_ENTRIES_PER_PLATFORM),
-    [live, platforms]
+    () => olderThanList(readList ?? [], platforms, ACTIVITY_MAX_ENTRIES_PER_PLATFORM),
+    [readList, platforms]
   )
   const knownIds = useMemo(() => new Set(carried.keys()), [carried])
   const searchInputRef = useRef<HTMLInputElement>(null)
@@ -312,7 +319,7 @@ export default function ActivityView(): React.JSX.Element {
   // Every page read so far may be wrong once main applies a Keep for choice,
   // and after a Clear or an account change. A change notice is not that: it
   // brings a new row, or a world name on a row that has an id. The live list
-  // shows those by itself, and a search reads its newest page again.
+  // shows those by itself, and a search reads again what it shows.
   const historyStamp = `${keptFor}|${restarts}`
   const pager = useActivityPager({
     restartKey: filtering
@@ -327,7 +334,7 @@ export default function ActivityView(): React.JSX.Element {
         ].join('|')
       : [
           'list',
-          live === undefined ? 'waiting' : 'ready',
+          readList === undefined ? 'waiting' : 'ready',
           platformFilter,
           filter,
           keepFor === 'session' ? 'session' : 'saved',
@@ -346,12 +353,8 @@ export default function ActivityView(): React.JSX.Element {
     // the rows are still held here (`carried`).
     const days = keptFor === 'session' ? null : ACTIVITY_KEEP_DAYS[keptFor]
     const since = days === null ? 0 : new Date().getTime() - days * DAY_MS
-    // A search keeps to its own matches, with a world name that came since.
-    const matches = new Set(pager.entries.map((entry) => entry.id))
     return (
-      filtering
-        ? mergeActivity(pager.entries, live?.filter((entry) => matches.has(entry.id)) ?? [])
-        : mergeActivity(pager.entries, carried.values(), live ?? [])
+      filtering ? pager.entries : mergeActivity(pager.entries, carried.values(), live ?? [])
     ).filter(
       (entry) =>
         entry.at >= since &&

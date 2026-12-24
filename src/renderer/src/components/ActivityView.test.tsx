@@ -890,43 +890,43 @@ describe('ActivityView', () => {
   })
 
   it.each([
-    { how: 'arrive', before: [5] },
-    { how: 'get a world name that matches', before: [10, 5] }
-  ])('reaches every match when more $how at once than one page holds', async ({ before }) => {
-    const match = (id: number): ActivityEntry => ({
-      ...entries[1]!,
-      id,
-      worldName: `Market ${id}`
-    })
-    // Pages of two, newest first, like main's.
-    let saved = before.map(match)
-    getActivityPage.mockImplementation((request: ActivityPageRequest) => {
-      const before = request.scope.find((cursor) => cursor.platform === 'vrchat')?.beforeId ?? null
-      const left = saved.filter((entry) => before === null || entry.id < before)
-      return Promise.resolve({ entries: left.slice(0, 2), hasMore: left.length > 2 })
-    })
-    renderView()
-    fireEvent.change(screen.getByRole('textbox', { name: msg('activity.search.aria') }), {
-      target: { value: 'Market' }
-    })
-    expect(await screen.findByText(msg('activity.joined', { world: 'Market 5' }))).toBeTruthy()
-    expect(screen.queryByRole('button', { name: msg('activity.showOlder') })).toBeNull()
+    { how: 'other rows', saved: [entries[0]!] },
+    { how: 'nothing', saved: [] }
+  ])('lists $how alone when that is all a restore left while the page was closed', async (left) => {
+    Object.assign(window.vrx!, { getActivity: () => Promise.resolve(left.saved) })
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    client.setQueryData(activityKey, entries)
+    // The change notice reaches the kept list, and nothing reads it again yet.
+    await client.invalidateQueries({ queryKey: activityKey })
+    render(
+      <QueryClientProvider client={client}>
+        <ActivityView />
+      </QueryClientProvider>
+    )
+    await waitFor(() => expect(client.getQueryData(activityKey)).toEqual(left.saved))
+    await waitFor(() => expect(screen.queryAllByRole('listitem')).toHaveLength(left.saved.length))
+  })
 
-    saved = [10, 9, 8, 7, 6, 5].map(match)
-    act(() => {
-      client.setQueryData(activityKey, [match(10), ...entries])
-    })
-    const older = { name: msg('activity.showOlder') }
-    fireEvent.click(await screen.findByRole('button', older))
-    fireEvent.click(await screen.findByRole('button', older))
-    await waitFor(() => expect(screen.queryByRole('button', older)).toBeNull())
-    expect(rowTexts().map((text) => /Market (\d+)/.exec(text)?.[1])).toEqual([
-      '10',
-      '9',
-      '8',
-      '7',
-      '6',
-      '5'
+  it('starts the older pages below the list read when the page opens, not the kept one', async () => {
+    const page = (top: number): ActivityEntry[] =>
+      Array.from({ length: ACTIVITY_MAX_ENTRIES_PER_PLATFORM }, (_, index) => ({
+        ...entries[3]!,
+        id: top - index,
+        at: now - index * 1_000
+      }))
+    const read = page(9_000)
+    Object.assign(window.vrx!, { getActivity: () => Promise.resolve(read) })
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    client.setQueryData(activityKey, page(800))
+    await client.invalidateQueries({ queryKey: activityKey })
+    render(
+      <QueryClientProvider client={client}>
+        <ActivityView />
+      </QueryClientProvider>
+    )
+    await waitFor(() => expect(getActivityPage).toHaveBeenCalled())
+    expect(getActivityPage.mock.calls.map(([request]) => request.scope)).toEqual([
+      [{ platform: 'vrchat', beforeId: read.at(-1)!.id }]
     ])
   })
 
@@ -963,11 +963,12 @@ describe('ActivityView', () => {
   it('shows a world name that arrives for a match on an older page', async () => {
     const newest = { ...entries[1]!, id: 50 }
     const older = { ...newest, id: 7, worldName: null }
+    let worldName: string | null = null
     getActivityPage.mockImplementation((request: ActivityPageRequest) =>
       Promise.resolve(
         request.scope.every((cursor) => cursor.beforeId === null)
           ? { entries: [newest], hasMore: true }
-          : { entries: [older], hasMore: false }
+          : { entries: [{ ...older, worldName }], hasMore: false }
       )
     )
     renderView([newest, older])
@@ -975,8 +976,9 @@ describe('ActivityView', () => {
       target: { value: 'Alice' }
     })
     fireEvent.click(await screen.findByRole('button', { name: msg('activity.showOlder') }))
+    worldName = 'Late Lounge'
     act(() => {
-      client.setQueryData(activityKey, [newest, { ...older, worldName: 'Late Lounge' }])
+      client.setQueryData(activityKey, [newest, { ...older, worldName }])
     })
     expect(await screen.findByText(msg('activity.joined', { world: 'Late Lounge' }))).toBeTruthy()
     expect(rowTexts()).toHaveLength(2)

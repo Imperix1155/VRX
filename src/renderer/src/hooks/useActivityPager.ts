@@ -7,9 +7,8 @@
  * The next page is read ahead, so Show older appears only when there is
  * something to show and shows it at once. A restart (`restartKey` changed)
  * drops everything read so far; an answer for an older run is ignored. A
- * refresh (`refreshKey` changed) keeps it, and only reads the newest page
- * again, so a live arrival never folds up what the user has opened. When that
- * page ends in a row not shown yet, reading goes on below it.
+ * refresh (`refreshKey` changed) reads the same stretch again and replaces it
+ * once it is here, so a live arrival never folds up what the user has opened.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
@@ -31,8 +30,8 @@ export type ActivityPagerStatus = 'idle' | 'loading' | 'failed'
 export interface ActivityPagerOptions {
   /** A new value starts over: the scope, the account, a Clear. */
   restartKey: string
-  /** A new value reads the newest page again and lays it over what is shown.
-   *  For a list with nothing live above it (a search). */
+  /** A new value reads again what has been read so far. For a list with
+   *  nothing live above it (a search). */
   refreshKey?: number
   /** Where to start on each platform. Empty means nothing older exists. */
   start: readonly ActivityPageCursor[]
@@ -92,11 +91,14 @@ export function useActivityPager(options: ActivityPagerOptions): ActivityPager {
   /** Each run of the reader has its own number; a late answer is dropped. */
   const run = useRef(0)
   const cursors = useRef<ActivityPageCursor[]>([])
+  /** How many pages it took to get there. */
+  const pages = useRef(0)
   const reading = useRef(false)
   const shown = current.entries
   const latest = useRef({ filter, friends, known, start, query, refreshKey, shown })
   /** The refresh the pages read so far already include. */
   const refreshed = useRef(refreshKey)
+  const refreshing = useRef(false)
   useEffect(() => {
     latest.current = { filter, friends, known, start, query, refreshKey, shown }
   })
@@ -125,6 +127,7 @@ export function useActivityPager(options: ActivityPagerOptions): ActivityPager {
           const page = await readPage(cursors.current)
           if (mine !== run.current) return
           cursors.current = advanceCursors(cursors.current, page.entries)
+          pages.current += 1
           more = page.hasMore
           const { known, shown } = latest.current
           const seen = new Set(shown.map((entry) => entry.id))
@@ -157,49 +160,94 @@ export function useActivityPager(options: ActivityPagerOptions): ActivityPager {
   useEffect(() => {
     run.current += 1
     reading.current = false
+    refreshing.current = false
     refreshed.current = latest.current.refreshKey
     cursors.current = [...latest.current.start]
+    pages.current = 0
     void readAhead(restartKey, revealFirst)
   }, [restartKey, revealFirst, readAhead])
 
-  // A refresh leaves the cursors and the page read ahead alone, unless its last
-  // row is new too: more arrived, or came to match, than one page holds, so
-  // others lie below it and reading continues from its end. A failed refresh
-  // says nothing: the next change asks again.
-  useEffect(() => {
-    if (refreshed.current === refreshKey) return
-    refreshed.current = refreshKey
-    const mine = run.current
-    readPage(latest.current.start).then(
-      (page) => {
-        if (mine !== run.current) return
-        const { start, shown } = latest.current
-        const last = page.entries.at(-1)
-        const gap = page.hasMore && !shown.some((entry) => entry.id === last?.id)
-        if (gap) {
-          run.current += 1
-          reading.current = false
-          cursors.current = advanceCursors(start, page.entries)
+  /**
+   * Read again from the start to the oldest row read so far. A row can come to
+   * match anywhere (a late world name, a friend's new name), so the newest page
+   * alone would leave some out. With more new matches than one page holds it
+   * stops early: what was shown below stays, and Show older fills the rest in.
+   */
+  const refresh = useCallback(
+    async (key: string): Promise<void> => {
+      // What was being read ahead is part of it.
+      const mine = ++run.current
+      reading.current = true
+      refreshing.current = true
+      try {
+        while (refreshed.current !== latest.current.refreshKey) {
+          refreshed.current = latest.current.refreshKey
+          const readTo = Math.min(...cursors.current.map(({ beforeId }) => beforeId ?? Infinity))
+          const mostPages = pages.current + 1
+          let scope = [...latest.current.start]
+          let read = 0
+          let more = true
+          let reached = false
+          let firstPageEnd = 0
+          const rows: ActivityEntry[] = []
+          while (!reached && read < mostPages) {
+            const page = await readPage(scope)
+            if (mine !== run.current) return
+            read += 1
+            scope = advanceCursors(scope, page.entries)
+            rows.push(...page.entries)
+            more = page.hasMore
+            const last = rows.at(-1)?.id ?? 0
+            if (read === 1) firstPageEnd = last
+            reached = !more || last <= readTo
+          }
+          cursors.current = scope
+          pages.current = read
+          setState((prev) => {
+            if (prev.key !== key) return prev
+            const shownTo = prev.entries.at(-1)?.id ?? firstPageEnd
+            const above = rows.filter((entry) => entry.id >= shownTo)
+            const below = rows.filter((entry) => entry.id < shownTo)
+            return {
+              ...prev,
+              entries: reached ? above : mergeActivity(prev.entries, above),
+              next: below.length === 0 && more ? null : below,
+              more,
+              status: 'idle',
+              ready: true
+            }
+          })
         }
+      } catch {
+        if (mine !== run.current) return
+        // What is shown stays, and the next change asks again.
         setState((prev) => {
-          if (prev.key !== restartKey) return prev
-          const entries = mergeActivity(prev.entries, page.entries)
-          return gap
-            ? { ...prev, entries, next: null, more: true, status: 'idle', ready: true }
-            : { ...prev, entries }
+          if (prev.key !== key) return prev
+          return { ...prev, status: prev.ready ? 'idle' : 'failed', ready: true }
         })
-      },
-      () => undefined
-    )
-  }, [refreshKey, restartKey, readPage])
+      } finally {
+        if (mine === run.current) {
+          reading.current = false
+          refreshing.current = false
+        }
+      }
+    },
+    [readPage]
+  )
+
+  // A change during a refresh is seen when that one ends.
+  useEffect(() => {
+    if (refreshed.current !== refreshKey && !refreshing.current) void refresh(restartKey)
+  }, [refreshKey, restartKey, refresh])
 
   // Once a page is shown, keep the one after it read ahead, so the button
-  // knows whether to stay.
+  // knows whether to stay. Looked at after every read: one that was running
+  // when the page was shown did not read further.
   const needsAhead =
     current.ready && current.status === 'idle' && current.next === null && current.more
   useEffect(() => {
     if (needsAhead) void readAhead(restartKey, false)
-  }, [needsAhead, restartKey, readAhead])
+  }, [needsAhead, current, restartKey, readAhead])
 
   const showOlder = useCallback((): void => {
     setState((prev) => {
