@@ -33,6 +33,18 @@ import {
   type AutoBackupOptions
 } from './autoBackup'
 
+/** A drive that cannot say where its folders really are (some network and
+ *  virtual drives): `realpath` fails there, everything else works. */
+const noRealPath = vi.hoisted(() => ({ under: null as string | null }))
+vi.mock('node:fs/promises', async (importActual) => {
+  const actual = await importActual<typeof import('node:fs/promises')>()
+  const realpath = (path: string): Promise<string> =>
+    noRealPath.under !== null && path.startsWith(noRealPath.under)
+      ? Promise.reject(Object.assign(new Error('EISDIR'), { code: 'EISDIR' }))
+      : actual.realpath(path)
+  return { ...actual, default: { ...actual, realpath }, realpath }
+})
+
 const ACCOUNT = 'vrchat:usr_me'
 const DAY = 24 * 60 * 60 * 1000
 const SECRET = 'sentinel-secret-do-not-copy'
@@ -195,6 +207,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  noRealPath.under = null
   for (const created of open.splice(0)) created.close()
   rmSync(root, { recursive: true, force: true })
 })
@@ -727,6 +740,24 @@ describe('scheduled local backups', () => {
       expect(copiesIn(chosen)).toHaveLength(1)
     }
   )
+
+  it('refuses a drive on which it could never find its own copies again', async () => {
+    autoBackup = true
+    const chosen = join(root, 'chosen')
+    mkdirSync(chosen)
+    const backups = service()
+    await backups.setDirectory(chosen)
+    await copiesArrive(chosen)
+
+    noRealPath.under = chosen
+    expect(await backups.setDirectory(chosen)).toEqual({ ok: false, reason: 'failed' })
+    now += 2 * DAY
+    await backups.check()
+    now += 2 * DAY
+    await backups.check()
+    expect((await backups.status()).lastError).toBe('folder')
+    expect(copiesIn(chosen)).toHaveLength(1)
+  })
 
   it('never saves into a folder of a game, VRCX or CVRX', async () => {
     const vrcx = join(root, 'VRCX')

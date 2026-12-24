@@ -252,6 +252,9 @@ async function usableDirectory(folder: string): Promise<boolean> {
     if (info.isSymbolicLink() || !info.isDirectory()) return false
     await access(folder, constants.W_OK | constants.X_OK)
     await readdir(folder)
+    // Some drives cannot say where a folder really is. Copies there could be
+    // written but never recognised again, so never listed or cleaned up.
+    await realpath(folder)
     return true
   } catch {
     return false
