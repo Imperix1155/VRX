@@ -330,15 +330,20 @@ to 2.4% in dark), a 1 px `--glass-border`, the 20 px panel radius,
 `--glass-shadow` (a deep drop shadow plus a lit top edge), and the blur. Its
 `::before` paints `--glass-sheen`, a soft light from the top-left corner, at
 `z-index: -1` so it lights the pane but never the content. `.glass` sets
-`position: relative` and `isolation: isolate`. Used as is by the sidebar,
-every segmented control track, the number stepper, the round "?" help
-buttons, and the round favorite and alert buttons in friend details.
+`position: relative` and `isolation: isolate`. Used as is by a segmented
+control track, toggle, or number stepper that sits on a back panel, the
+round "?" help buttons, and the round favorite and alert buttons in friend
+details. The sidebar, the platform filter, and the Settings category tabs
+sit on the bare canvas, so they add `.glass-panel` and take the same
+`--glass-panel` tint as the page panels.
 
 **Layer 2, back panels and sheets.** `.glass-panel` is the panel a page's
 cards sit on: the Settings panel and the welcome setup card
 (`.glass .glass-panel`), the Friends list panel, and the panel AppShell puts
 under every other page (`.glass-panel` with its own `--glass-border` border
-and `rounded-panel`). `.glass-sheet` is a drawer
+and `rounded-panel`). The sidebar, the platform filter, and the Settings
+category tabs also take `.glass .glass-panel`, so chrome that floats on the
+canvas matches those panels. `.glass-sheet` is a drawer
 or sheet that floats over live content: the friend details drawer
 (`.glass .glass-sheet`) and the bottom sheets (§9.3). Both remove the
 element's own blur and put it on `::after` at `z-index: -2`, under the sheen
@@ -402,8 +407,9 @@ come with `.glass-information`.
 a pane's right and bottom edges and leave a flat strip. Panels, sheets and
 reach cards therefore extend the blur layer `--glass-reach` (32 px) past
 those two edges and cut it back with a `clip-path` to the pane's rounded
-shape. `--glass-clip-radius` gives that shape; bottom sheets set it to round
-only the top two corners. Because a reach card no longer clips its content, a
+shape. The sidebar sets `--glass-reach` to 0, because it already fills the
+window and its active-page spine sits outside the aside. `--glass-clip-radius`
+gives that shape; bottom sheets set it to round only the top two corners. Because a reach card no longer clips its content, a
 picture inside it rounds itself with `.glass-clip-top`, `.glass-clip-left` or
 `.glass-clip-all` (19 px, one less than the card).
 
@@ -774,8 +780,8 @@ At 1280 x 800 the main region is 984 px wide.
 
 ### Sidebar
 
-`<aside class="glass flex flex-col">` with 20 px top and bottom padding and
-16 px at the sides. Top to bottom:
+`<aside class="glass glass-panel flex flex-col">` with 20 px top and bottom
+padding and 16 px at the sides. Top to bottom:
 
 1. The wordmark (§1), then "Social VR Companion" in 11 px `--text-faint`.
 2. The page list (`<nav>`, named "Main navigation"), 3 px between items.
@@ -845,10 +851,12 @@ One row at the top of `<main>`, 22 px above the page (8 px on Settings):
   its place on a second row of their own, right aligned. Title and counts
   stay on the first row. About is the last category. This row uses 8 px
   of side padding on each label, instead of the usual 13 px, so six labels
-  fit the 604 px row at 900 x 670.
+  fit the 604 px row at 900 x 670. The category track is
+  `.glass.glass-panel`, matching the page panels.
 
 **Platform filter.** A segmented control named "Platform filter" with
-"VRC", "ALL", "CVR" in that order. "VRC" is always `--plat-vrc-word` and
+"VRC", "ALL", "CVR" in that order. The track is `.glass.glass-panel`, the
+same frost as the page panels. "VRC" is always `--plat-vrc-word` and
 "CVR" always `--plat-cvr-word`; "ALL" is `--text` when chosen and
 `--text-dim` when not. It filters every page and is remembered. Measured:
 172 x 41 px.
@@ -921,7 +929,9 @@ setting.
 One choice from a short list.
 
 - Track: `.glass` with 4 px padding and 2 px between options. It takes the
-  glass 20 px radius.
+  glass 20 px radius. A track that floats on the canvas (the Settings
+  category tabs) also takes `.glass-panel`. A track on a back panel stays
+  bare `.glass`.
 - Options: buttons with `role="radio"`, 12.5 px / 600, 6 px by 13 px padding,
   no fill of their own. Chosen `--text`, others `--text-dim`, unless the
   caller gives fixed word colors.
@@ -2592,6 +2602,10 @@ glass background.
   background-color: var(--glass-sheet);
 }
 
+aside.glass-panel::after {
+  --glass-reach: 0px;
+}
+
 .glass-layer {
   background-color: var(--glass-layer);
   box-shadow: var(--glass-layer-depth);
@@ -2692,6 +2706,7 @@ Also in the stylesheet, and described in §3: the hover rules for
 // Layer 2: a back panel that groups a page
 <section className="glass-panel rounded-panel border border-[var(--glass-border)] p-[var(--space-4)]">…</section> // Friends
 <div className="glass glass-panel settings-panel p-[var(--space-2)]">…</div>                                    // Settings
+<aside className="glass glass-panel flex flex-col">…</aside>                                                   // Sidebar
 
 // Layer 3: a card, straight on the canvas or on a panel
 <div className="glass glass-layer min-w-0 p-[16px_18px]">…</div>                         // Dashboard number

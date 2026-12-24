@@ -54,6 +54,14 @@ afterEach(() => {
 })
 
 describe('Sidebar destinations (VRX-281)', () => {
+  it('uses the same frosted panel glass as the page panels', () => {
+    render(<Sidebar />)
+    const aside = screen.getByRole('complementary')
+    const classes = aside.className.split(/\s+/)
+    expect(classes).toContain('glass')
+    expect(classes).toContain('glass-panel')
+  })
+
   it('offers only the implemented views and activates each destination', () => {
     render(<Sidebar />)
     expect(screen.getByRole('img', { name: 'VRX' })).toBeTruthy()

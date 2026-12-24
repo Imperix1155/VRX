@@ -28,7 +28,8 @@ export default function SegmentedControl<T extends string>({
   onChange,
   textColors,
   disabled = false,
-  dense = false
+  dense = false,
+  className = ''
 }: {
   values: readonly T[]
   active: T
@@ -40,6 +41,7 @@ export default function SegmentedControl<T extends string>({
   textColors?: Partial<Record<T, string>>
   disabled?: boolean
   dense?: boolean
+  className?: string
 }): React.JSX.Element {
   const { t } = useTranslation()
   const activeIndex = values.indexOf(active)
@@ -52,7 +54,9 @@ export default function SegmentedControl<T extends string>({
   return (
     <div
       ref={trackRef}
-      className="glass relative flex p-[4px] gap-[2px] shrink-0"
+      className={['glass relative flex p-[4px] gap-[2px] shrink-0', className]
+        .filter(Boolean)
+        .join(' ')}
       role="radiogroup"
       aria-label={ariaLabel}
       aria-describedby={ariaDescribedBy}

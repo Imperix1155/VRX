@@ -566,6 +566,7 @@ describe('compiled glass material', () => {
     expect(code).toMatch(
       /\.glass-sheet::after\s*\{\s*background-color:\s*var\(--glass-sheet\)\s*;\s*\}/
     )
+    expect(code).toMatch(/aside\.glass-panel::after\s*\{\s*--glass-reach:\s*0px\s*;\s*\}/)
     for (const match of [base!, layer!]) {
       expect(spans.some(([start, end]) => match.index > start && match.index < end)).toBe(true)
     }
