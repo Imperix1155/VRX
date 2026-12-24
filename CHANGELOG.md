@@ -242,6 +242,24 @@ Dev test build. It has everything in 1.5.0 plus the changes below.
   full Activity list. When the next activity arrives, that entry stays, and
   Show older can still reach what was below it.
 
+## [1.5.2] - 2026-12-01
+
+### Security
+
+- Security hardening for the live socket library: `ws` 8.23.1. This package
+  is part of the installed app.
+- Security hardening for build tooling: `minimatch` 11.0.10 and `tar` 8.0.4.
+  Neither package is part of the installed app.
+
+## [1.5.1] - 2026-12-01
+
+### Security
+
+- Build and lint tooling pins `glob` 14.0.6 for requests from 9.0.0 through
+  14.0.5, and updates `cross-spawn` to 7.1.2 for the critical Windows
+  batch-file advisory. `glob` 7.2.3 stays. The running app does not ship
+  these packages.
+
 ## [1.5.0] - 2026-11-19
 
 Saved history, quick reorder and quick launch, on top of 1.4.5.
