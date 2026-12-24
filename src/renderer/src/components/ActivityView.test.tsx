@@ -889,14 +889,17 @@ describe('ActivityView', () => {
     )
   })
 
-  it('reaches every match when more arrive at once than one page holds', async () => {
+  it.each([
+    { how: 'arrive', before: [5] },
+    { how: 'get a world name that matches', before: [10, 5] }
+  ])('reaches every match when more $how at once than one page holds', async ({ before }) => {
     const match = (id: number): ActivityEntry => ({
       ...entries[1]!,
       id,
       worldName: `Market ${id}`
     })
     // Pages of two, newest first, like main's.
-    let saved = [match(5)]
+    let saved = before.map(match)
     getActivityPage.mockImplementation((request: ActivityPageRequest) => {
       const before = request.scope.find((cursor) => cursor.platform === 'vrchat')?.beforeId ?? null
       const left = saved.filter((entry) => before === null || entry.id < before)

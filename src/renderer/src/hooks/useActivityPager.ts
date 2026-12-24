@@ -9,7 +9,7 @@
  * drops everything read so far; an answer for an older run is ignored. A
  * refresh (`refreshKey` changed) keeps it, and only reads the newest page
  * again, so a live arrival never folds up what the user has opened. When that
- * page does not reach what is shown, reading goes on below it.
+ * page ends in a row not shown yet, reading goes on below it.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
@@ -162,10 +162,10 @@ export function useActivityPager(options: ActivityPagerOptions): ActivityPager {
     void readAhead(restartKey, revealFirst)
   }, [restartKey, revealFirst, readAhead])
 
-  // A refresh leaves the cursors and the page read ahead alone, unless more
-  // arrived than one page holds: then rows lie between that page and the ones
-  // shown, and reading continues from its end. A failed refresh says nothing:
-  // the next change asks again.
+  // A refresh leaves the cursors and the page read ahead alone, unless its last
+  // row is new too: more arrived, or came to match, than one page holds, so
+  // others lie below it and reading continues from its end. A failed refresh
+  // says nothing: the next change asks again.
   useEffect(() => {
     if (refreshed.current === refreshKey) return
     refreshed.current = refreshKey
@@ -174,8 +174,8 @@ export function useActivityPager(options: ActivityPagerOptions): ActivityPager {
       (page) => {
         if (mine !== run.current) return
         const { start, shown } = latest.current
-        const oldest = page.entries.at(-1)?.id ?? 0
-        const gap = page.hasMore && (shown[0]?.id ?? 0) < oldest
+        const last = page.entries.at(-1)
+        const gap = page.hasMore && !shown.some((entry) => entry.id === last?.id)
         if (gap) {
           run.current += 1
           reading.current = false
