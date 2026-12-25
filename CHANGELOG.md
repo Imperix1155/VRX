@@ -42,13 +42,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Beta updates: a check no longer fails, or misses a new stable release, once
-  ten dev builds have been published since.
-- Saved history is no longer trimmed to 90 days when your settings file could
-  not be read, or was damaged and started over. VRX keeps everything until you
-  choose again how long to keep it. While the file can't be read, saved history
-  stays as it is: VRX adds nothing, since you may have turned it off, and
-  deletes nothing, since a choice made then can't be saved.
+- While your settings file can't be read, saved history stays as it is: VRX adds
+  nothing, since you may have turned it off, and deletes nothing, since a choice
+  made then can't be saved.
 - VRX stays in your computer's startup list when its settings file can't be
   read. Changing any setting then used to take it out.
 - Notes and stars stay in VRX when your settings file can't be read, or was
@@ -73,15 +69,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   friends list as it is now, not as it was when you searched.
 - Someone you unfriend on VRChat leaves your friends list at once, also while
   the live connection is down.
-- ChilloutVR: while you are signed out, VRX no longer wakes up every minute to
-  retry a live connection it has no account for.
 - ChilloutVR: a friend request, Unfriend or Block pressed just as the live
   connection closes says it was not sent. VRX used to say it was.
 - ChilloutVR: when VRX cannot read the list of who is online that comes with a
   new connection, it asks for it again. The next change used to show everyone
   else as offline.
-- A saved history file that another program holds open is left where it is.
-  VRX used to set it aside as damaged and start an empty one.
 - Setting your computer's clock back no longer holds up everything VRX loads
   until the clock has caught up. When a platform keeps failing, requests that
   were already waiting stop too.
@@ -94,12 +86,70 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   throws away the sign-in VRX had saved.
 - VRChat sign-in: when your code was right but VRChat doesn't answer right after
   it, press Verify again to finish. You used to have to start over.
-- ChilloutVR: one refused request no longer signs you out. VRX asks once more
-  whether your sign-in still works first.
+- ChilloutVR: one refused request no longer signs you out. VRX first asks once
+  more whether your sign-in still works.
 - When a platform asks VRX to slow down just as VRX starts, it tries again a
   minute later, also while VRX is hidden in the tray.
 - Friends in a few private worlds or groups in a row no longer keep VRX from
   asking VRChat for anything for a minute.
+- A linked friend's details no longer switch to one of the two accounts while
+  they slide out.
+- An invite or friend request that a mute kept quiet no longer counts toward
+  the limit on alerts, so the next one after the mute shows.
+- "Use my sign-in from VRCX" and "Bring in from VRCX" no longer fail because
+  another program saved something beside VRCX's folder, or because that folder
+  is a link to another drive. The sign-in also works when VRCX's database is
+  larger than 512 MB.
+- On Linux, "Use my sign-in from ChilloutVR" also finds the game when Steam was
+  installed as a Flatpak.
+- Dashboard: in a window with room for one column, reordering no longer offers
+  edges to drag on blocks that are always as wide as the page.
+- Changing the update channel while VRX is checking for updates now checks the
+  new channel as well. It used to wait for the next check, hours later.
+- Joining a friend who just moved no longer waits for their new instance forever
+  when the friends list can't be read. The confirmation says that you can't join
+  them there any more.
+- Choosing where to join a linked friend: a place they left and came back to can
+  be chosen again without opening the list anew.
+- Export says so when the file with your linked people can't be read. It used
+  to leave them out without a word.
+- Identities stays open when your other platform signs in meanwhile. Linking
+  works while a friends list VRX already has could not be refreshed.
+- Friends: a linked person who left your friends list is gone from it at once,
+  also under the pointer.
+- Escape no longer closes friend details while a dialog above them is saving.
+- Dialogs like Identities, History and Edit profile show their whole soft
+  shadow. It was cut off in square corners.
+- Activity:
+  - What you see is what is saved. Deleted entries leave every list at once, also
+    a search, Show older and a friend's History, and a world or a name VRX learns
+    later shows in all of them.
+  - A friend's History has a Retry button when it can't be loaded.
+  - VRX says that someone left your friends list only after two readings of the
+    list without them. It could count the same one twice.
+  - VRChat's instances are kept when another program holds the history file
+    for a moment, and when an older VRChat log cannot be read. A failed look
+    at what is running no longer ends the room you are in.
+- Automatic backups: old copies are cleared away only right after a new one was
+  made and checked. Choosing fewer copies to keep deletes nothing until then.
+  After you change the folder, Last backup no longer shows the time of a copy in
+  the old one.
+- Bring in from VRCX: a room whose end VRCX never saw now lasts until you left
+  it, not until the last other person was seen.
+
+## [1.6.0-dev.18] - 2026-12-25
+
+### Fixed
+
+- Beta updates: a check no longer fails, or misses a new stable release, once
+  ten dev builds have been published since.
+- Saved history is no longer trimmed to 90 days when your settings file could
+  not be read, or was damaged and started over. VRX keeps everything until you
+  choose again how long to keep it.
+- ChilloutVR: while you are signed out, VRX no longer wakes up every minute to
+  retry a live connection it has no account for.
+- A saved history file that another program holds open is left where it is.
+  VRX used to set it aside as damaged and start an empty one.
 - Settings → Accounts → Back up automatically:
   - A restore that fails no longer removes the safety copy from the restore
     before it.
@@ -110,10 +160,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     that could only fail. The list says it has no saved history.
   - Only copies of the history you have now are counted and cleared away. When a
     damaged history file is started over, or another installation used the same
-    folder, the copies made before stay until you delete them, and Last backup
-    no longer shows the time of one of those.
-  - Old copies are cleared away only right after a new one was made and checked.
-    Choosing fewer copies to keep deletes nothing until then.
+    folder, the copies made before stay until you delete them.
   - A chosen backup folder is no longer forgotten when VRX cannot read its own
     note of it. If the note is damaged, VRX asks you to choose the folder again.
   - The safety copy holds everything saved up to the moment a restore replaces
@@ -137,19 +184,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     from before. The earlier problem is gone too, also when you choose the same
     folder again, and a backup that is due is made at once.
 - Activity:
-  - What you see is what is saved. Entries that Clear, a shorter Keep activity
-    for, a restore, or turning the page off deleted leave every list at once and
-    don't come back. A world or a name VRX learns later shows everywhere. Some
-    of it used to stay behind in a search, under Show older, or in a friend's
-    History.
-  - Show older reaches every entry and a search every match, also after you
-    restore a backup or bring in VRCX history. Under Instances it no longer
-    skips a room entered in the same second as another. What you opened stays
-    on screen when something new happens, and a search no longer flashes
-    "Loading" with each new entry.
-  - A friend's History has a Retry button when it can't be loaded.
-  - VRX says that someone left your friends list only after two readings of the
-    list without them. It could count the same one twice.
   - Turning the Activity page off, pressing Clear, or choosing a shorter Keep
     activity for while another program holds the history file open deletes the
     saved history as soon as the file is free, or when VRX closes. It used to
@@ -158,17 +192,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     saved, as Settings → Appearance does.
   - Clear is off from the first letter of a search. Pressing it at once used to
     delete entries the search was about to hide.
+  - Clear also empties the page when something new arrives just as you press it.
+  - The older entries you opened stay on screen when something new happens, also
+    after an account signs in or out, and a search no longer flashes "Loading"
+    with each new entry.
+  - What a shorter Keep activity for deletes also leaves the list you are
+    looking at, and is never saved again, also when you choose it while VRCX
+    history is being brought in. The same goes for entries that get too old
+    while VRX is open.
   - A shorter Keep activity for also removes a room you were still in when VRX
-    closed, and what it removed is never saved again: not from VRChat's own log
-    file when you choose a longer one later, and not while VRCX history is
-    being brought in. Entries that get too old while VRX is open go too.
+    closed. Rooms it removed no longer come back from VRChat's own log file
+    when you choose a longer one later.
+  - The list no longer shows deleted entries again when you come back to it
+    after a restore, also one that is still running, or after turning the
+    Activity page off and on.
+  - Show older reaches every entry after you restore a history backup, and a
+    search every match, also one that starts to match while you are looking.
+    Under Instances it no longer skips a room entered in the same second as
+    another, and lists the rooms you bring in from VRCX right away.
   - A search finds a name or a world in small or capital letters in any
     alphabet, so "élodie" finds Élodie. It used to do so only for A to Z.
-  - VRChat's instances are kept when another program holds the history file
-    for a moment, and when an older VRChat log cannot be read. A failed look
-    at what is running no longer ends the room you are in.
-- A linked friend's details no longer switch to one of the two accounts while
-  they slide out.
 - The alert bell on a linked friend no longer reads On when neither account
   can alert you. Turning a type on or off with the keyboard keeps your place.
 - Activity → Instances, a friend's History and who was there no longer stop
@@ -204,38 +247,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Settings: Dashboard, Behavior and About fit the default window again without
   scrolling. Some of their notes are shorter.
 - Bringing in VRCX history says so when it could not save, instead of reporting
-  that nothing was new. A room whose end VRCX never saw now lasts until you left
-  it, not until the last other person was seen.
-- An invite or friend request that a mute kept quiet no longer counts toward
-  the limit on alerts, so the next one after the mute shows.
-- "Use my sign-in from VRCX" and "Bring in from VRCX" no longer fail because
-  another program saved something beside VRCX's folder, or because that folder
-  is a link to another drive. The sign-in also works when VRCX's database is
-  larger than 512 MB.
-- On Linux, "Use my sign-in from ChilloutVR" also finds the game when Steam was
-  installed as a Flatpak.
-- Dashboard: in a window with room for one column, reordering no longer offers
-  edges to drag on blocks that are always as wide as the page.
-- Changing the update channel while VRX is checking for updates now checks the
-  new channel as well. It used to wait for the next check, hours later.
+  that nothing was new.
 - VRX no longer rewrites an unchanged settings file each time it starts, and
   no longer says changes are unsaved when that file is read-only.
 - VRX no longer warns about a newer settings file just because a game start
   turned Do not disturb off.
-- Joining a friend who just moved no longer waits for their new instance forever
-  when the friends list can't be read. The confirmation says that you can't join
-  them there any more.
-- Choosing where to join a linked friend: a place they left and came back to can
-  be chosen again without opening the list anew.
-- Export says so when the file with your linked people can't be read. It used
-  to leave them out without a word.
-- Identities stays open when your other platform signs in meanwhile. Linking
-  works while a friends list VRX already has could not be refreshed.
-- Friends: a linked person who left your friends list is gone from it at once,
-  also under the pointer.
-- Escape no longer closes friend details while a dialog above them is saving.
-- Dialogs like Identities, History and Edit profile show their whole soft
-  shadow. It was cut off in square corners.
 
 ## [1.6.0-dev.17] - 2026-12-24
 
