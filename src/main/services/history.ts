@@ -151,9 +151,10 @@ export class History {
     return this.choice().keptFor !== 'session'
   }
 
-  /** Whether there is a file to back up, or to fill from somewhere else. */
+  /** Whether what happens now is saved in the file, so there is something to
+   *  back up and what comes from somewhere else can join it. */
   isInFile(): boolean {
-    return this.isKept() && this.database.storage === 'file'
+    return this.choice().saving && this.database.storage === 'file'
   }
 
   /** The oldest moment still kept, or null when nothing goes by age. */
@@ -251,8 +252,8 @@ export class History {
     return {
       listed: showActivityPage,
       keptFor,
-      // The user may have chosen to save nothing: until that can be read,
-      // nothing is added, and nothing saved goes.
+      // The user may have chosen to save nothing: until that can be read, the
+      // file stays as it is.
       saving: keptFor !== 'session' && !this.options.isSettingsFallback()
     }
   }
@@ -261,12 +262,14 @@ export class History {
    *  could not be reached when the choice was made is put right at the next
    *  launch that opens it. */
   private prune(): void {
+    // Nor is a choice made meanwhile the user's: it is not saved either.
+    if (this.options.isSettingsFallback()) return
     if (!this.isKept()) {
       this.rooms.forgetCurrent()
       this.database.deleteEverything(this.now())
       return
     }
-    if (this.choice().saving) this.activity.save()
+    this.activity.save()
     const cutoff = this.cutoff()
     this.database.pruneActivity(cutoff, ACTIVITY_MAX_SAVED_ROWS)
     this.database.pruneInstanceLog(cutoff, INSTANCE_LOG_MAX_SAVED_VISITS, this.rooms.inProgress())

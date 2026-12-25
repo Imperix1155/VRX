@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { AutoBackupStatus } from '@shared/autoBackup'
+import { askAgain } from './queryClient'
 
 const autoBackupKey = ['auto-backup'] as const
 
@@ -9,12 +10,7 @@ const autoBackupKey = ['auto-backup'] as const
 export function useAutoBackupStatus(): AutoBackupStatus | undefined {
   const client = useQueryClient()
   useEffect(
-    () =>
-      window.vrx.onAutoBackupChanged(() => {
-        const queryKey = autoBackupKey
-        // A read under way may have looked at the folder before the change.
-        void client.cancelQueries({ queryKey }).then(() => client.invalidateQueries({ queryKey }))
-      }),
+    () => window.vrx.onAutoBackupChanged(() => void askAgain(client, autoBackupKey)),
     [client]
   )
   return useQuery({

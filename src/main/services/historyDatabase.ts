@@ -369,22 +369,26 @@ export class HistoryDatabase {
   insertActivity(row: SavedActivityRow): boolean {
     return (
       this.attempt(() => {
-        this.statement(
-          `INSERT OR IGNORE INTO activity
-             (id, account_key, kind, user_id, display_name, world_name, previous_name, at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-        ).run(
-          row.id,
-          row.accountKey,
-          row.kind,
-          clip(row.platformUserId),
-          clip(row.displayName),
-          row.worldName === null ? null : clip(row.worldName),
-          row.previousName === null ? null : clip(row.previousName),
-          row.at
-        )
+        this.addActivity(row)
         return true
       }) ?? false
+    )
+  }
+
+  private addActivity(row: SavedActivityRow): void {
+    this.statement(
+      `INSERT OR IGNORE INTO activity
+         (id, account_key, kind, user_id, display_name, world_name, previous_name, at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      row.id,
+      row.accountKey,
+      row.kind,
+      clip(row.platformUserId),
+      clip(row.displayName),
+      row.worldName === null ? null : clip(row.worldName),
+      row.previousName === null ? null : clip(row.previousName),
+      row.at
     )
   }
 
@@ -450,17 +454,19 @@ export class HistoryDatabase {
 
   /**
    * Hand every entry to another file: what could not be saved when it
-   * happened, or was not to be until now. All of them stay here while that
-   * file cannot be written.
+   * happened, or was not to be until now. All of them stay here unless that
+   * file took them all.
    */
   moveActivityTo(file: HistoryDatabase): void {
     this.attempt(() => {
       const rows = this.statement('SELECT * FROM activity').all().map(parseActivityRow)
       if (rows.length === 0) return
-      const moved = file.batch(() => {
-        for (const row of rows) if (row !== null) file.insertActivity(row)
+      file.attempt(() => {
+        file.transaction(() => {
+          for (const row of rows) if (row !== null) file.addActivity(row)
+        })
+        this.statement('DELETE FROM activity').run()
       })
-      if (moved) this.statement('DELETE FROM activity').run()
     })
   }
 

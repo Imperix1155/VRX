@@ -322,7 +322,7 @@ describe('what Kept keeps', () => {
 })
 
 describe('a settings file that cannot be read', () => {
-  it('adds nothing and deletes nothing until the real choice is known', () => {
+  it('leaves the file as it is until the real choice is known', () => {
     const before = launch()
     comesOnline(before, 'usr_a')
     isInRoom(before, 'Museum')
@@ -337,10 +337,14 @@ describe('a settings file that cannot be read', () => {
     isInRoom(history, 'Beach')
     expect(listed(history)).toEqual(['usr_b', 'usr_a'])
     expect([saved(history), rooms(history)]).toEqual([['usr_a'], ['Museum']])
-    // A choice made meanwhile deletes what it says, and still nothing is added.
+    // A choice made meanwhile is not saved either, so it deletes nothing.
+    choose(history, { activityKeepFor: 'session' })
     choose(history, { activityKeepFor: '1y' })
     comesOnline(history, 'usr_c')
-    expect([listed(history), saved(history)]).toEqual([['usr_c', 'usr_b'], []])
+    expect(listed(history)).toEqual(['usr_c', 'usr_b', 'usr_a'])
+    expect([saved(history), rooms(history)]).toEqual([['usr_a'], ['Museum']])
+    // Nor may an import or a restore write to it.
+    expect(history.isInFile()).toBe(false)
 
     // The next save could read the file again.
     isSettingsFallback = false

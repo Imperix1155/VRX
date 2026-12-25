@@ -170,6 +170,17 @@ describe('main join policy wiring', () => {
   })
 })
 
+describe('main settings wiring', () => {
+  it('touches the startup entry only for settings the user chose', () => {
+    const executableSource = stripComments(source)
+
+    expect(executableSource.match(/loginItem\.follow\(/g)).toHaveLength(1)
+    expect(executableSource).toMatch(
+      /if \(!settingsStore\.isStandIn\(\)\) loginItem\.follow\(startWithComputer !== 'off'\)/
+    )
+  })
+})
+
 describe('main friend-action wiring', () => {
   it('takes an unfriend VRX sent off main’s roster, so Add friend follows it', () => {
     expect(optionsOf('new SocialActionService')).toMatch(

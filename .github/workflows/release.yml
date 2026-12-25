@@ -164,11 +164,11 @@ jobs:
     env:
       TAG: ${{ needs.prepare.outputs.tag }}
     steps:
-      # Checks out the tagged commit, so the version read below is the one this
-      # release will actually ship.
+      # Every job works on the commit prepare checked, whatever happens to the
+      # tag meanwhile, so the version read below is the one that ships.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.prepare.outputs.tag }}
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Verify tag, version and release channel
@@ -202,7 +202,7 @@ jobs:
       # (electron-builder publishes via GH_TOKEN env).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.prepare.outputs.tag }}
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -303,7 +303,7 @@ jobs:
       # Need the repo for scripts/extract-changelog.mjs + CHANGELOG.md + node.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.prepare.outputs.tag }}
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

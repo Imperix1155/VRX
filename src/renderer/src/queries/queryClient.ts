@@ -1,4 +1,4 @@
-import { QueryClient } from '@tanstack/react-query'
+import { QueryClient, type QueryKey } from '@tanstack/react-query'
 import { FriendEventReplayOverflowError } from './friendEventReplay'
 
 function isRateLimitedError(error: unknown): boolean {
@@ -46,3 +46,10 @@ export const queryClient = new QueryClient({
 // also pause the whole platform for a minute after a single Refresh press.
 // The key prefix matches `friendsQueryKey` for both platforms.
 queryClient.setQueryDefaults(['friends'], { retry: retryUpTo(1) })
+
+/** Main said this changed. An answer still on its way may be from before that,
+ *  so it is dropped and asked for again. */
+export async function askAgain(client: QueryClient, queryKey: QueryKey): Promise<void> {
+  await client.cancelQueries({ queryKey })
+  await client.invalidateQueries({ queryKey })
+}

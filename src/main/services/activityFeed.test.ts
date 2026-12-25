@@ -349,6 +349,35 @@ describe('ActivityFeed and the file', () => {
     expect(listed(feed)[0]?.id).toBe(before + 41)
   })
 
+  it('names no restored entry after a world that belonged to another one', () => {
+    const { feed, saved } = setup()
+    feed.seedRoster('vrchat', [vrcFriend('offline', null, 'usr_a')])
+    feed.consume(presence(vrcFriend('in-game', instance('wrld_1', '100', null), 'usr_a')))
+    const { id } = listed(feed)[0]!
+
+    // The backup came from another computer, where this id was someone else's.
+    saved.database.deleteEverything(0)
+    saved.database.insertActivity({
+      id,
+      accountKey: 'vrchat:usr_me',
+      kind: 'world',
+      platformUserId: 'usr_r',
+      displayName: 'Restored',
+      worldName: null,
+      previousName: null,
+      at: 5
+    })
+    feed.restored()
+    feed.consume({
+      type: 'world-metadata',
+      platform: 'vrchat',
+      worldId: 'wrld_1',
+      worldName: 'Pug Lounge',
+      thumbnailUrl: null
+    })
+    expect(listed(feed)).toMatchObject([{ id, displayName: 'Restored', worldName: null }])
+  })
+
   it.each([
     ['saved', true],
     ['not saved', false]

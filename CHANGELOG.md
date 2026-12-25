@@ -31,8 +31,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ten dev builds have been published since.
 - Saved history is no longer trimmed to 90 days when your settings file could
   not be read, or was damaged and started over. VRX keeps everything until you
-  choose again how long to keep it. While the file can't be read, VRX adds
-  nothing to saved history either, since you may have turned it off.
+  choose again how long to keep it. While the file can't be read, saved history
+  stays as it is: VRX adds nothing, since you may have turned it off, and
+  deletes nothing, since a choice made then can't be saved.
+- VRX stays in your computer's startup list when its settings file can't be
+  read. Changing any setting then used to take it out.
 - ChilloutVR: while you are signed out, VRX no longer wakes up every minute to
   retry a live connection it has no account for.
 - A saved history file that another program holds open is left where it is.

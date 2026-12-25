@@ -166,6 +166,7 @@ export class ActivityFeed {
    *  given again. */
   restored(): void {
     this.forget()
+    this.unnamed = []
     this.nextId = Math.max(this.nextId, this.options.saved.database.maxActivityId() + 1)
   }
 

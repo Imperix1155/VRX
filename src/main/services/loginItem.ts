@@ -115,25 +115,25 @@ export class LoginItem {
   }
 
   /**
-   * Make the operating system match `wanted`. Does nothing when it already
-   * does, so a normal launch writes nothing. Returns the status afterwards:
-   * `off` while `wanted` is true means the computer refused it.
+   * Make the operating system match `wanted`: at launch, and whenever a save
+   * changed the choice. Does nothing when it already does, so a normal launch
+   * writes nothing. `status` still says `off` when the computer refused it.
    */
-  sync(wanted: boolean): LoginItemStatus {
+  follow(wanted: boolean): void {
+    if (this.lastWanted === wanted) return
     this.lastWanted = wanted
     const target = this.target()
-    if (target === null) return 'unavailable'
-    const before = this.status()
+    if (target === null) return
     // An entry VRX wrote for another copy (an older AppImage name, another
     // folder) reads as `off` here, yet it would still start that copy.
     const stale = !wanted && target.kind === 'autostart' && this.hasManagedEntry(target.file)
-    if (before === (wanted ? 'on' : 'off') && !stale) return before
+    if (this.status() === (wanted ? 'on' : 'off') && !stale) return
     try {
       if (target.kind === 'autostart') {
         if (wanted) {
           this.deps.files.makeFolder(target.folder)
           this.deps.files.write(target.file, target.entry)
-        } else if (this.deps.files.read(target.file)?.includes(MANAGED_MARKER) === true) {
+        } else if (this.hasManagedEntry(target.file)) {
           this.deps.files.remove(target.file)
         }
       } else {
@@ -142,7 +142,6 @@ export class LoginItem {
     } catch {
       this.deps.warn('could not change the start-with-computer entry')
     }
-    return this.status()
   }
 
   /** True when the autostart file is one VRX wrote, whatever it starts. */
@@ -152,12 +151,6 @@ export class LoginItem {
     } catch {
       return false
     }
-  }
-
-  /** After a settings save: act only when the choice changed. */
-  follow(wanted: boolean): void {
-    if (this.lastWanted === wanted) return
-    this.sync(wanted)
   }
 
   private target():

@@ -148,6 +148,25 @@ describe('a list of saved history', () => {
     expect(getActivity.mock.lastCall?.[0].count).toBe(2 * HISTORY_LIST_STEP)
   })
 
+  it('takes no answer from before the change for one that came after it', async () => {
+    const cleared = rows(HISTORY_LIST_STEP + 5)
+    saved = cleared
+    const { result } = openList()
+    await waitFor(() => expect(result.current.hasMore).toBe(true))
+    let answer = (): void => undefined
+    getActivity.mockImplementationOnce(
+      (request) =>
+        new Promise((resolve) => (answer = () => resolve(activityListOf(cleared, request))))
+    )
+    act(() => result.current.showOlder())
+    await waitFor(() => expect(getActivity).toHaveBeenCalledTimes(2))
+
+    saved = []
+    act(() => changed())
+    act(() => answer())
+    await waitFor(() => expect(result.current).toMatchObject({ rows: [], isReading: false }))
+  })
+
   it("drops an account's rows before main answers for the next one", async () => {
     saved = rows(2)
     const { result } = openList()

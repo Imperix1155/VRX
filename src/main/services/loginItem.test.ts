@@ -16,6 +16,8 @@ const WIN_PORTABLE = ['X:', 'Downloads', 'vrx-portable.exe'].join('/')
 /** A stand-in computer: a login-item registry and a few files. */
 function rig(overrides: Partial<LoginItemDeps> = {}): {
   item: LoginItem
+  /** VRX started again on the same computer. */
+  relaunch: () => LoginItem
   files: Map<string, string>
   registry: Map<string, boolean>
   setLoginItemSettings: ReturnType<typeof vi.fn>
@@ -32,7 +34,7 @@ function rig(overrides: Partial<LoginItemDeps> = {}): {
   const write = vi.fn((path: string, content: string) => void files.set(path, content))
   const remove = vi.fn((path: string) => void files.delete(path))
   const warn = vi.fn()
-  const item = new LoginItem({
+  const deps: LoginItemDeps = {
     platform: 'win32',
     isPackaged: true,
     execPath: WIN_EXE,
@@ -49,8 +51,9 @@ function rig(overrides: Partial<LoginItemDeps> = {}): {
     },
     warn,
     ...overrides
-  })
-  return { item, files, registry, setLoginItemSettings, write, remove, warn }
+  }
+  const relaunch = (): LoginItem => new LoginItem(deps)
+  return { item: relaunch(), relaunch, files, registry, setLoginItemSettings, write, remove, warn }
 }
 
 // Joined the way the service joins it, so the tests also hold where the separator differs.
@@ -60,7 +63,7 @@ describe('LoginItem on Windows', () => {
   it('registers this copy with the launch marker, and reads it back as on', () => {
     const r = rig()
     expect(r.item.status()).toBe('off')
-    expect(r.item.sync(true)).toBe('on')
+    r.item.follow(true)
     expect(r.setLoginItemSettings).toHaveBeenCalledExactlyOnceWith({
       openAtLogin: true,
       path: WIN_EXE,
@@ -71,17 +74,18 @@ describe('LoginItem on Windows', () => {
 
   it('writes nothing when the computer already matches', () => {
     const r = rig()
-    r.item.sync(false)
+    r.item.follow(false)
     expect(r.setLoginItemSettings).not.toHaveBeenCalled()
-    r.item.sync(true)
-    r.item.sync(true)
+    r.item.follow(true)
+    r.relaunch().follow(true)
     expect(r.setLoginItemSettings).toHaveBeenCalledTimes(1)
   })
 
   it('turns it off again', () => {
     const r = rig()
-    r.item.sync(true)
-    expect(r.item.sync(false)).toBe('off')
+    r.item.follow(true)
+    r.item.follow(false)
+    expect(r.item.status()).toBe('off')
     expect(r.setLoginItemSettings).toHaveBeenLastCalledWith({
       openAtLogin: false,
       path: WIN_EXE,
@@ -91,7 +95,7 @@ describe('LoginItem on Windows', () => {
 
   it('starts the real file of a portable copy, not its unpacked one', () => {
     const r = rig({ env: { PORTABLE_EXECUTABLE_FILE: WIN_PORTABLE } })
-    r.item.sync(true)
+    r.item.follow(true)
     expect(r.setLoginItemSettings).toHaveBeenCalledWith(
       expect.objectContaining({ path: WIN_PORTABLE })
     )
@@ -103,7 +107,8 @@ describe('LoginItem on Windows', () => {
         throw new Error(`${WIN_EXE} denied`)
       }
     })
-    expect(r.item.sync(true)).toBe('off')
+    r.item.follow(true)
+    expect(r.item.status()).toBe('off')
     expect(r.warn).toHaveBeenCalledExactlyOnceWith('could not change the start-with-computer entry')
   })
 
@@ -123,7 +128,7 @@ describe('LoginItem on macOS', () => {
       platform: 'darwin',
       getLoginItemSettings: () => ({ openAtLogin: false, wasOpenedAtLogin: true })
     })
-    r.item.sync(true)
+    r.item.follow(true)
     expect(r.setLoginItemSettings).toHaveBeenCalledExactlyOnceWith({ openAtLogin: true })
     expect(r.item.wasLaunchedAtLogin()).toBe(true)
   })
@@ -135,7 +140,8 @@ describe('LoginItem on Linux', () => {
 
   it('writes an autostart entry for this copy and reads it back as on', () => {
     const r = linux()
-    expect(r.item.sync(true)).toBe('on')
+    r.item.follow(true)
+    expect(r.item.status()).toBe('on')
     expect(r.files.get(ENTRY_FILE)).toBe(buildAutostartEntry('/opt/VRX/vrx'))
     expect(r.files.get(ENTRY_FILE)).toContain(`Exec="/opt/VRX/vrx" ${LAUNCHED_AT_LOGIN_ARG}\n`)
     expect(r.setLoginItemSettings).not.toHaveBeenCalled()
@@ -146,7 +152,7 @@ describe('LoginItem on Linux', () => {
       execPath: '/tmp/.mount_vrxAbC/vrx',
       env: { APPIMAGE: '/apps/vrx-1.AppImage' }
     })
-    r.item.sync(true)
+    r.item.follow(true)
     expect(r.files.get(ENTRY_FILE)).toContain('Exec="/apps/vrx-1.AppImage" ')
   })
 
@@ -162,21 +168,23 @@ describe('LoginItem on Linux', () => {
       }
     })
     expect(r.item.status()).toBe('off')
-    expect(r.item.sync(true)).toBe('on')
+    r.item.follow(true)
+    expect(r.item.status()).toBe('on')
     expect(files.get(ENTRY_FILE)).toContain('vrx-2.AppImage')
   })
 
   it('does not touch the file on a launch that already matches', () => {
     const r = linux()
-    r.item.sync(true)
-    r.item.sync(true)
+    r.item.follow(true)
+    r.relaunch().follow(true)
     expect(r.write).toHaveBeenCalledTimes(1)
   })
 
   it('removes its own entry when turned off', () => {
     const r = linux()
-    r.item.sync(true)
-    expect(r.item.sync(false)).toBe('off')
+    r.item.follow(true)
+    r.item.follow(false)
+    expect(r.item.status()).toBe('off')
     expect(r.files.has(ENTRY_FILE)).toBe(false)
   })
 
@@ -194,11 +202,12 @@ describe('LoginItem on Linux', () => {
       }
     })
     expect(r.item.status()).toBe('off')
-    expect(r.item.sync(false)).toBe('off')
+    r.item.follow(false)
+    expect(r.item.status()).toBe('off')
     expect(remove).toHaveBeenCalledExactlyOnceWith(ENTRY_FILE)
     expect(files.has(ENTRY_FILE)).toBe(false)
     // Nothing left to do on the next launch.
-    r.item.sync(false)
+    r.relaunch().follow(false)
     expect(remove).toHaveBeenCalledTimes(1)
   })
 
@@ -213,13 +222,15 @@ describe('LoginItem on Linux', () => {
         remove: () => undefined
       }
     })
-    expect(r.item.sync(false)).toBe('off')
+    r.item.follow(false)
+    expect(r.item.status()).toBe('off')
   })
 
   it("leaves an entry it did not write, even one with VRX's file name", () => {
     const r = linux()
     r.files.set(ENTRY_FILE, '[Desktop Entry]\nType=Application\nExec=/usr/bin/other\n')
-    expect(r.item.sync(false)).toBe('off')
+    r.item.follow(false)
+    expect(r.item.status()).toBe('off')
     expect(r.remove).not.toHaveBeenCalled()
     expect(r.files.get(ENTRY_FILE)).toContain('/usr/bin/other')
   })
@@ -235,7 +246,8 @@ describe('LoginItem on Linux', () => {
         remove: () => undefined
       }
     })
-    expect(r.item.sync(true)).toBe('off')
+    r.item.follow(true)
+    expect(r.item.status()).toBe('off')
     expect(r.warn).toHaveBeenCalledTimes(1)
     expect(JSON.stringify(r.warn.mock.calls)).not.toContain('/config')
   })
@@ -243,7 +255,8 @@ describe('LoginItem on Linux', () => {
   it('is unavailable for a path it cannot write safely', () => {
     const r = linux({ execPath: '/opt/VRX\n/vrx' })
     expect(r.item.status()).toBe('unavailable')
-    expect(r.item.sync(true)).toBe('unavailable')
+    r.item.follow(true)
+    expect(r.item.status()).toBe('unavailable')
     expect(r.write).not.toHaveBeenCalled()
   })
 })
@@ -253,14 +266,17 @@ describe('LoginItem everywhere', () => {
     for (const platform of ['win32', 'darwin', 'linux'] as const) {
       const r = rig({ platform, isPackaged: false, execPath: '/opt/electron' })
       expect(r.item.status()).toBe('unavailable')
-      expect(r.item.sync(true)).toBe('unavailable')
+      r.item.follow(true)
+      expect(r.item.status()).toBe('unavailable')
       expect(r.setLoginItemSettings).not.toHaveBeenCalled()
       expect(r.write).not.toHaveBeenCalled()
     }
   })
 
   it('is unavailable on a system it has no startup entry for', () => {
-    expect(rig({ platform: 'freebsd' }).item.sync(true)).toBe('unavailable')
+    const r = rig({ platform: 'freebsd' })
+    r.item.follow(true)
+    expect(r.item.status()).toBe('unavailable')
   })
 
   it('knows a sign-in launch by its marker', () => {

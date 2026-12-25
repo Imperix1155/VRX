@@ -27,7 +27,7 @@ import type {
 import { HISTORY_LIST_STEP } from '@shared/constants'
 import type { InstanceVisit, InstanceVisitPerson } from '@shared/instanceLog'
 import { PLATFORMS, type Platform } from '@shared/types'
-import { queryClient } from './queryClient'
+import { askAgain, queryClient } from './queryClient'
 
 /** Not persisted in the renderer: only the `friends` namespace survives a
  *  restart here (cache.ts). Main saves history itself. */
@@ -158,9 +158,7 @@ export function useVisitPeople(
 /** Main says when any of it changed, and everything on screen is read again.
  *  Another account's rows go at once, before that read answers. */
 export function subscribeHistory(client: QueryClient): () => void {
-  const changed = window.vrx.onHistoryChanged(() => {
-    void client.invalidateQueries({ queryKey: historyKey })
-  })
+  const changed = window.vrx.onHistoryChanged(() => void askAgain(client, historyKey))
   const boundary = window.vrx.onIdentityBoundary(() => {
     void client.resetQueries({ queryKey: historyKey })
   })

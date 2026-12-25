@@ -140,6 +140,25 @@ describe('HistoryDatabase', () => {
     expect(ids(file, { accounts: everyone(CVR) })).toEqual([3])
   })
 
+  it('keeps every entry here when the file fills up part way', () => {
+    const file = database()
+    const held = new HistoryDatabase({ path: null })
+    open.push(held)
+    const all = Array.from({ length: 400 }, (_, index) => 400 - index)
+    for (const id of all) held.insertActivity(row(id, { displayName: 'x'.repeat(500) }))
+    // A full disk, seen from SQLite.
+    const { db } = file as unknown as { db: DatabaseSync }
+    const { page_count: pages } = db.prepare('PRAGMA page_count').get() as { page_count: number }
+    db.exec(`PRAGMA max_page_count = ${pages + 5}`)
+    const limit = all.length
+    held.moveActivityTo(file)
+    expect([ids(held, { limit }), ids(file, { limit })]).toEqual([all, []])
+
+    db.exec('PRAGMA max_page_count = 100000')
+    held.moveActivityTo(file)
+    expect([ids(held, { limit }), ids(file, { limit })]).toEqual([[], all])
+  })
+
   it('never saves an id twice and fills a world name only once', () => {
     const db = database()
     db.insertActivity(row(1, { kind: 'world' }))

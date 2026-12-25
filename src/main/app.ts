@@ -110,6 +110,7 @@ import { createAutoBackup } from './services/autoBackup'
 import { createSessionImporter } from './services/sessionImport'
 import { mt, setMainLocale } from './i18n'
 import { showFatalErrorBox } from './fatalErrorBox'
+import type { Settings } from '@shared/settings'
 
 // Set true by the before-quit handler below — the single source of truth for
 // every quit path (tray Quit, Cmd+Q, dock, app menu). before-quit always fires
@@ -459,9 +460,12 @@ app
       },
       warn: (message) => log.warn(message)
     })
-    // Defaults standing in for an unreadable settings file say nothing about
-    // what the user chose, so they never remove the entry.
-    if (!settingsStore.isStandIn()) loginItem.sync(settings.startWithComputer !== 'off')
+    const followStartWithComputer = ({ startWithComputer }: Settings): void => {
+      // Defaults standing in for an unreadable settings file say nothing about
+      // what the user chose, so they never remove the entry.
+      if (!settingsStore.isStandIn()) loginItem.follow(startWithComputer !== 'off')
+    }
+    followStartWithComputer(settings)
     startInTray = settings.startWithComputer === 'tray' && loginItem.wasLaunchedAtLogin()
 
     // Default open or close DevTools by F12 in development
@@ -988,7 +992,7 @@ app
         doNotDisturbWatch.sync()
         applyWindowTheme(saved.theme)
         applyUpdaterSettings(saved)
-        loginItem.follow(saved.startWithComputer !== 'off')
+        followStartWithComputer(saved)
         history.settingsApplied()
         void autoBackup.check()
       },
