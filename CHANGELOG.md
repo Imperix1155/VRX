@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- VRX takes about 8 MB less space: libraries it carried twice are in the app
+- VRX takes about 12 MB less space: libraries it carried twice are in the app
   once now.
 - Activity, Instances and a friend's History open with the newest 300 entries,
   and Show older adds 300 more.

@@ -43,7 +43,11 @@ describe('packaged application file boundary', () => {
     'node_modules/@tanstack/react-query/build/modern/index.js',
     'node_modules/i18next/dist/cjs/i18next.js',
     'node_modules/zustand/index.js',
-    'node_modules/zod/src/v4/classic/tests/string.test.ts'
+    // Built into out/main already.
+    'node_modules/atomically/dist/index.js',
+    'node_modules/when-exit/dist/node/index.js',
+    'node_modules/zod/index.js',
+    'node_modules/electron-updater/out/main.test.js'
   ])('excludes %s', (file) => {
     expect(isPackaged(file)).toBe(false)
   })
@@ -59,29 +63,36 @@ describe('packaged application file boundary', () => {
     'package.json',
     'LICENSE',
     'node_modules/electron-updater/out/main.js',
-    'node_modules/electron-updater/README.md',
-    'node_modules/zod/index.js'
+    'node_modules/electron-updater/README.md'
   ])('retains %s', (file) => {
     expect(isPackaged(file)).toBe(true)
   })
 
-  it('leaves out no library that main or the preload imports', () => {
-    const windowOnly = /^node_modules\/\{(.+)\}\/\*\*$/.exec(
-      config.files.find((pattern) => pattern.startsWith('!node_modules/')).slice(1)
-    )[1]
-    const imported = ['src/main', 'src/preload', 'src/shared'].flatMap((folder) =>
-      readdirSync(folder, { recursive: true })
-        .filter((file) => /\.ts$/.test(file) && !/\.test\.ts$/.test(file))
-        .flatMap((file) => readFileSync(join(folder, file), 'utf8').split('\n'))
-        .map((line) => /from '([^'.][^']*)'/.exec(line)?.[1])
-        .filter(Boolean)
+  it('packs every library main and the preload load when they run, and what those need', () => {
+    const lock = JSON.parse(readFileSync('package-lock.json', 'utf8')).packages
+    const [, builtIn] = /externalizeDepsPlugin\(\{ exclude: \[(.+?)\]/.exec(
+      readFileSync('electron.vite.config.ts', 'utf8')
     )
-    for (const name of windowOnly.split(',')) {
-      expect(
-        imported.filter((source) => source === name || source.startsWith(`${name}/`)),
-        name
-      ).toEqual([])
+    const loaded = new Set(
+      ['src/main', 'src/preload', 'src/shared']
+        .flatMap((folder) =>
+          readdirSync(folder, { recursive: true })
+            .filter((file) => /\.ts$/.test(file) && !/\.test\.ts$/.test(file))
+            .map((file) => readFileSync(join(folder, file), 'utf8'))
+        )
+        .flatMap((text) => [...text.matchAll(/from '((?:@[^/']+\/)?[^/'.]+)/g)])
+        .map(([, name]) => name)
+        // Electron runs the app; it is not packed with it.
+        .filter((name) => name !== 'electron' && `node_modules/${name}` in lock)
+        .filter((name) => !builtIn.includes(`'${name}'`))
+    )
+    // The loop also visits what it adds.
+    for (const name of loaded) {
+      expect(isPackaged(`node_modules/${name}/package.json`), name).toBe(true)
+      const needs = lock[`node_modules/${name}`]?.dependencies ?? {}
+      for (const needed of Object.keys(needs)) loaded.add(needed)
     }
+    expect([...loaded]).toEqual(expect.arrayContaining(['electron-updater', 'ws', 'xmlchars']))
   })
 })
 

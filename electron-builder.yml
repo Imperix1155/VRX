@@ -3,13 +3,15 @@ productName: VRX
 directories:
   buildResources: build
 # Only what the app runs. `package.json` and the production dependencies come
-# along on their own; the window's libraries are already built into out/renderer.
+# along on their own, except those already built into out/renderer, and into
+# out/main (`exclude` in electron.vite.config.ts, with what atomically needs).
 files:
   - out/**
   - '!out/credential-probe/**'
   - resources/**
   - LICENSE
   - '!node_modules/{@tanstack,html-parse-stringify,i18next,react-i18next,zustand}/**'
+  - '!node_modules/{atomically,stubborn-fs,stubborn-utils,when-exit,zod}/**'
   - '!**/*.{test,spec}.{ts,tsx,js,mjs,cjs}'
 asarUnpack:
   - resources/**
