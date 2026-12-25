@@ -7,7 +7,6 @@ directories:
 # out/main (`exclude` in electron.vite.config.ts, with what atomically needs).
 files:
   - out/**
-  - '!out/credential-probe/**'
   - resources/**
   - LICENSE
   - '!node_modules/{@tanstack,html-parse-stringify,i18next,react-i18next,zustand}/**'

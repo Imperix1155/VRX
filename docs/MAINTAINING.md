@@ -191,7 +191,7 @@ test, skip it or loosen the rule to get a green run.
 | Main imports window code, or `src/shared` imports either    | `npm run lint`, same rule                                                                           |
 | `console.log` left in app code                              | `npm run lint` (`no-console`). Use the logger in `src/main/logger.ts`.                              |
 | A page throws when it opens; a blank window                 | `npm run test:e2e`                                                                                  |
-| A sign-in that is forgotten after a restart                 | `npm run test:e2e`, and CI's saved-session probe on Linux                                           |
+| A sign-in that is forgotten after a restart                 | `npm run test:e2e`                                                                                  |
 | A real-looking cookie, token, key or home folder path       | `scripts/check-secrets.mjs` (pre-commit hook and `npm test`), gitleaks in CI                        |
 | An inline style or script that the shipped CSP would block  | `scripts/renderer-csp.test.mjs`, `scripts/dev-style-csp.test.ts`                                    |
 | Docs, tests or tools packed into the installer              | `scripts/package-files.test.mjs`                                                                    |

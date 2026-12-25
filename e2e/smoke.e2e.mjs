@@ -8,6 +8,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { launchVrx, removeUserData } from './app.mjs'
 import { startFakePlatforms } from './fake-platforms.mjs'
+import { signIn, waitUntilLive } from './sign-in.mjs'
 
 /** Sidebar pages, in sidebar order, with a line each one shows when it works. */
 const PAGES = [
@@ -42,38 +43,11 @@ const openPage = async (name) => {
   await expect.poll(() => vrx.page.locator('h1').first().innerText()).toBe(name)
 }
 
-/** The top bar's written connection state (the dot beside it is color only). */
-const waitUntilLive = () =>
-  vrx.page
-    .getByTestId('topbar-status')
-    .getByText('VRChat: Live; ChilloutVR: Live')
-    .waitFor({ state: 'attached' })
-
 describe('VRX smoke test', () => {
   it('walks the welcome setup and signs in to both platforms', async () => {
     const { page } = vrx
-    await page.getByRole('button', { name: 'Get started' }).click()
-
-    await page.getByLabel('Username or email').fill('tester')
-    await page.locator('input[type=password]').first().fill('password')
-    await page.getByRole('button', { name: 'Connect' }).first().click()
-    await page.getByText('Connected as Tester VRC').waitFor()
-
-    await page.getByLabel('Email address').fill('tester@example.com')
-    await page.locator('input[type=password]').last().fill('password')
-    await page.getByRole('button', { name: 'Connect' }).last().click()
-    await page.getByText(/Both connected/).waitFor()
-
-    // Pages, Dashboard, Alerts, Look, then the summary's "Open VRX". The
-    // loop presses Continue until that button shows, however many steps the
-    // setup has, and says so plainly if it never does.
-    const open = page.getByRole('button', { name: 'Open VRX' })
-    for (let step = 0; (await open.count()) === 0; step++) {
-      if (step === 12) throw new Error('the welcome setup never reached "Open VRX"')
-      await page.getByRole('button', { name: 'Continue' }).click()
-    }
-    await open.click()
-    await page.getByRole('heading', { name: 'Dashboard' }).waitFor()
+    await page.getByRole('button', { name: 'Get started' }).waitFor()
+    await signIn(page)
   })
 
   it('connects both live feeds and shows friends from both platforms', async () => {
@@ -81,7 +55,7 @@ describe('VRX smoke test', () => {
     await expect
       .poll(() => fake.sockets(), { timeout: 30_000 })
       .toEqual({ vrchat: 1, chilloutvr: 1 })
-    await waitUntilLive()
+    await waitUntilLive(vrx.page)
 
     await openPage('Friends')
     await page.getByText('Aria Vale').first().waitFor() // VRChat
@@ -436,7 +410,7 @@ describe('VRX smoke test', () => {
       .not.toBe('loading')
     expect(shows).toBe('rows')
 
-    await waitUntilLive()
+    await waitUntilLive(vrx.page)
     expect(vrx.rendererErrors).toEqual([])
     // The order dragged earlier was saved.
     const nav = vrx.page.getByRole('navigation', { name: 'Main navigation' })

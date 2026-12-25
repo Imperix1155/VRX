@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { launchVrx, removeUserData } from './app.mjs'
 import { e2eArtifactsDir } from './paths.mjs'
 import { startFakePlatforms } from './fake-platforms.mjs'
+import { signIn } from './sign-in.mjs'
 
 const SHOTS = e2eArtifactsDir()
 
@@ -22,66 +23,6 @@ afterAll(async () => {
   if (vrx) removeUserData(vrx.userData)
   await fake?.close()
 })
-
-async function signIn(page, copy) {
-  const started = page.getByRole('button', { name: copy.getStarted })
-  const dashboard = page.getByRole('heading', { name: copy.dashboard })
-  // The splash has no buttons while settings hydrate. A count of 0 there is
-  // a brand-new profile too, and returning skips sign-in. The Japanese case
-  // launches and checks at once, so a busy runner is still on the splash and
-  // the shell button never appears. Wait for the welcome button or the
-  // signed-in heading, then skip only the heading.
-  await started.or(dashboard).waitFor()
-  if ((await started.count()) === 0) return
-  await started.click()
-  await page.getByLabel(copy.username).fill('tester')
-  await page.locator('input[type=password]').first().fill('password')
-  await page.getByRole('button', { name: copy.connect }).first().click()
-  await page.getByText(copy.connectedAs).waitFor()
-  await page.getByLabel(copy.email).fill('tester@example.com')
-  await page.locator('input[type=password]').last().fill('password')
-  await page.getByRole('button', { name: copy.connect }).last().click()
-  await page.getByText(copy.bothConnected).waitFor()
-  const open = page.getByRole('button', { name: copy.openVrx })
-  for (let step = 0; (await open.count()) === 0; step++) {
-    if (step === 12) throw new Error('the welcome setup never reached the open button')
-    await page.getByRole('button', { name: copy.continue }).click()
-  }
-  await open.click()
-  await page.getByRole('heading', { name: copy.dashboard }).waitFor()
-}
-
-const EN = {
-  getStarted: 'Get started',
-  username: 'Username or email',
-  connect: 'Connect',
-  connectedAs: 'Connected as Tester VRC',
-  email: 'Email address',
-  bothConnected: /Both connected/,
-  openVrx: 'Open VRX',
-  continue: 'Continue',
-  dashboard: 'Dashboard',
-  settings: 'Settings',
-  reorder: 'Reorder',
-  reorderHeading: 'Reorder sections',
-  done: 'Done'
-}
-
-const JA = {
-  getStarted: 'はじめる',
-  username: 'ユーザー名またはメールアドレス',
-  connect: '接続',
-  connectedAs: 'Tester VRC として接続中',
-  email: 'メールアドレス',
-  bothConnected: /両方とも接続しました/,
-  openVrx: 'VRXを開く',
-  continue: '次へ',
-  dashboard: 'ダッシュボード',
-  settings: '設定',
-  reorder: '並べ替え',
-  reorderHeading: 'セクションの並べ替え',
-  done: '完了'
-}
 
 async function size(page, width, height) {
   await page.setViewportSize({ width, height })
@@ -167,20 +108,20 @@ async function setSpan(page, section, presses) {
   for (let i = 0; i < presses; i++) await page.keyboard.press('ArrowLeft')
 }
 
-async function openReorder(page, copy) {
-  const done = page.getByRole('main').getByRole('button', { name: copy.done })
+async function openReorderInJapanese(page) {
+  const done = page.getByRole('main').getByRole('button', { name: '完了' })
   if ((await done.count()) > 0) return
-  await page.getByRole('button', { name: copy.dashboard, exact: true }).first().click()
-  await page.getByRole('heading', { name: copy.dashboard }).waitFor()
+  await page.getByRole('button', { name: 'ダッシュボード', exact: true }).first().click()
+  await page.getByRole('heading', { name: 'ダッシュボード' }).waitFor()
   await page.locator('[data-dashboard-page]').click({ button: 'right' })
-  await page.getByRole('menuitem', { name: copy.reorder }).click()
-  await page.getByRole('heading', { name: copy.reorderHeading }).waitFor()
+  await page.getByRole('menuitem', { name: '並べ替え' }).click()
+  await page.getByRole('heading', { name: 'セクションの並べ替え' }).waitFor()
 }
 
 describe('Dashboard compact sections', () => {
   it('toggles Compact in Settings and Reorder, and keeps it across a restart', async () => {
     const { page } = vrx
-    await signIn(page, EN)
+    await signIn(page)
 
     // One friend is enough to show a Hot Instances card.
     await openDashboardSettings(page)
@@ -335,8 +276,8 @@ describe('Dashboard compact sections', () => {
     if (vrx) removeUserData(vrx.userData)
     vrx = await launchVrx({ fakePort: fake.port, locale: 'ja-JP', keepUserData: true })
     const { page } = vrx
-    await signIn(page, JA)
-    await openReorder(page, JA)
+    await signIn(page, 'ja')
+    await openReorderInJapanese(page)
     await size(page, 900, 670)
     await assertReorderCompactHeader(page)
     await page.screenshot({ path: `${SHOTS}/dashboard-reorder-header-ja-900x670.png` })

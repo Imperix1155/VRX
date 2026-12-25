@@ -14,16 +14,19 @@ const root = resolve(import.meta.dirname, '..')
 const PROXY_VARIABLES = /^(?:https?|all|no)_proxy$/i
 
 /**
- * Launch VRX against the fake platforms on `fakePort`.
+ * Launch VRX against the fake platforms on `fakePort`, with `args` as further
+ * command line switches.
  *
  * Every launch gets a fresh, empty profile folder (settings, sign-ins, cache,
- * and the app's log under `app-data/`), deleted again by `close()`. Pass the `userData` of an earlier launch to start
- * the app a second time with what that run saved, and `keepUserData: true` on
- * the first launch so its `close()` leaves the folder in place.
+ * and the app's log under `app-data/`), deleted again by `close()`. Pass the
+ * `userData` of an earlier launch to start the app a second time with what
+ * that run saved, and `keepUserData: true` on the first launch so its
+ * `close()` leaves the folder in place.
  */
 export async function launchVrx({
   fakePort,
   locale = 'en-US',
+  args = [],
   userData = e2eUserDataDir(),
   keepUserData = false
 }) {
@@ -49,6 +52,7 @@ export async function launchVrx({
       root,
       `--user-data-dir=${userData}`,
       `--lang=${locale}`,
+      ...args,
       // A Linux CI runner (and a container running as root) cannot start
       // Chromium's operating-system sandbox. The window's own `sandbox: true`
       // setting still applies. Windows and macOS run with the sandbox on.

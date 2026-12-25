@@ -16,8 +16,10 @@ npm run test:e2e    # about 30 seconds
 ```
 
 On Linux without a screen (a server, a container, CI) put `xvfb-run -a` in
-front: `xvfb-run -a npm run test:e2e`. CI runs them on Windows and Linux after
-the build step.
+front: `xvfb-run -a npm run test:e2e`. One test keeps a sign-in in the
+computer's keyring and needs one that is open; without a desktop session, start
+one the way [`ci.yml`](../.github/workflows/ci.yml) does. CI runs all of them on
+Windows and Linux after the build step.
 
 A test that fails once is retried once. A real break fails both times.
 
@@ -26,7 +28,10 @@ A test that fails once is retried once. A real break fails both times.
 | File                        | What it does                                                                                                                                                       |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `smoke.e2e.mjs`             | The test itself. Start here.                                                                                                                                       |
+| `saved-sign-in.e2e.mjs`     | A sign-in outlives a restart and is readable nowhere on disk; on Linux in the keyring and without one.                                                             |
 | `dashboard-compact.e2e.mjs` | Compact on Hot Instances and Popular now, from Settings and Reorder, kept after a restart. In Reorder the Compact pill sits in the header left of the width label. |
+| `dashboard-cards.e2e.mjs`   | The size of the Dashboard's cards and blocks, at a small window, 1080p and an ultrawide.                                                                           |
+| `sign-in.mjs`               | `signIn(page)` walks the welcome setup and signs in to both platforms; `waitUntilLive(page)` waits for both live connections.                                      |
 | `app.mjs`                   | `launchVrx()` starts the app with a fresh, empty profile (its log included) and returns Playwright's `page` (the window) and `app` (the main process).             |
 | `paths.mjs`                 | The temp-directory profile and screenshot folders. End-to-end files import these instead of choosing a path.                                                       |
 | `fake-platforms.mjs`        | `startFakePlatforms()` starts the fake VRChat and ChilloutVR and returns helpers: `state()`, `sockets()`, `setVrcFriend()`, `vrcEvent()`, `cvrEvent()`, `log()`.   |

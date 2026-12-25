@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { launchVrx, removeUserData } from './app.mjs'
 import { e2eArtifactsDir } from './paths.mjs'
 import { startFakePlatforms } from './fake-platforms.mjs'
+import { signIn } from './sign-in.mjs'
 
 const VIEWPORTS = [
   { width: 1024, height: 680, name: '1024x680' },
@@ -53,27 +54,6 @@ function placeTogether() {
   }
 }
 
-async function signIn() {
-  const { page } = vrx
-  if ((await page.getByRole('heading', { name: 'Dashboard' }).count()) > 0) return
-  await page.getByRole('button', { name: 'Get started' }).click()
-  await page.getByLabel('Username or email').fill('tester')
-  await page.locator('input[type=password]').first().fill('password')
-  await page.getByRole('button', { name: 'Connect' }).first().click()
-  await page.getByText('Connected as Tester VRC').waitFor()
-  await page.getByLabel('Email address').fill('tester@example.com')
-  await page.locator('input[type=password]').last().fill('password')
-  await page.getByRole('button', { name: 'Connect' }).last().click()
-  await page.getByText(/Both connected/).waitFor()
-  const open = page.getByRole('button', { name: 'Open VRX' })
-  for (let step = 0; (await open.count()) === 0; step++) {
-    if (step === 12) throw new Error('the welcome setup never reached "Open VRX"')
-    await page.getByRole('button', { name: 'Continue' }).click()
-  }
-  await open.click()
-  await page.getByRole('heading', { name: 'Dashboard' }).waitFor()
-}
-
 function placeFriends(count) {
   PEOPLE.forEach((id, index) => {
     const shown = index < count
@@ -110,7 +90,7 @@ async function pictureCards() {
 describe('dashboard card size', () => {
   it('keeps one, two and three hot pictures inside the size range at every window', async () => {
     const { page } = vrx
-    await signIn()
+    await signIn(vrx.page)
 
     await page.setViewportSize({ width: 1024, height: 680 })
     await page.getByTestId('topbar-status').getByText('VRChat: Live').waitFor()
@@ -192,7 +172,7 @@ describe('dashboard card size', () => {
 
   it('fills a half-and-half row, hides an empty partner, and photographs the layout', async () => {
     const { page } = vrx
-    await signIn()
+    await signIn(vrx.page)
     mkdirSync(ARTIFACTS, { recursive: true })
     if ((await page.locator('[data-dashboard-reorder]').count()) > 0) {
       await page.getByRole('main').getByRole('button', { name: 'Done' }).click()
@@ -375,7 +355,7 @@ describe('dashboard card size', () => {
 
   it('grows a right-hand third into a half and drops a block beside another', async () => {
     const { page } = vrx
-    await signIn()
+    await signIn(vrx.page)
     mkdirSync(ARTIFACTS, { recursive: true })
     if ((await page.locator('[data-dashboard-reorder]').count()) > 0) {
       await page.getByRole('main').getByRole('button', { name: 'Done' }).click()
@@ -472,7 +452,7 @@ describe('dashboard card size', () => {
 
   it('aligns half-width Hot Instances and Popular now, and caps each at two cards', async () => {
     const { page } = vrx
-    await signIn()
+    await signIn(vrx.page)
     mkdirSync(ARTIFACTS, { recursive: true })
     if ((await page.locator('[data-dashboard-reorder]').count()) > 0) {
       await page.getByRole('main').getByRole('button', { name: 'Done' }).click()

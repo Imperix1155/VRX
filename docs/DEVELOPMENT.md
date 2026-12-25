@@ -59,7 +59,6 @@ UI, use the [design guide](#design-guide) and its sample data instead.
 | `npm run secrets:check`                                            | Scans tracked files for credentials and personal paths (`npm test` does too).       |
 | `npm run design:tokens` / `design:tokens:check`                    | Regenerate, or check, the token tables in `DESIGN.md` from `main.css`.              |
 | `npm run icons:generate` / `icons:check`                           | Regenerate, or check, the app and tray icons ([App icon](APP-ICON.md)).             |
-| `npm run test:credential-persistence-*`                            | CI's saved-session probes. Never run them against real user data.                   |
 
 TypeScript: `npm run typecheck` uses the TypeScript 7 compiler (`tsc` from
 `@typescript/native`). ESLint and the design-token scanner use the TypeScript
@@ -182,10 +181,9 @@ for that commit; other pushes and PRs cancel a superseded run.
 [CodeQL](../.github/workflows/codeql.yml) runs on PRs to `main`, pushes to
 `main`, and weekly.
 
-On Ubuntu, CI also proves that saved sessions survive a restart: it runs
-separate Electron processes against throwaway data with a temporary Secret
-Service keyring, then tests the local-encryption fallback. The probe bundle,
-its sources, config and contract test must never ship in a release.
+On Ubuntu the end-to-end tests run in a session with an open keyring, so they
+also prove that a sign-in kept there, and one VRX encrypts itself, survive a
+restart.
 
 Treat a failure as evidence. Confirm the revision, environment and logs, and
 whether it also fails on the unchanged base. One re-run can help diagnose an
