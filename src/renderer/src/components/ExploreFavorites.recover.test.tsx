@@ -15,6 +15,7 @@ import { useFriendsStore } from '../stores/friends'
 import { useSettingsStore } from '../stores/settings'
 import type { RecoverWorlds } from '../hooks/useExploreWorldSelection'
 import ExploreFavorites from './ExploreFavorites'
+import { stubBridge } from '../test-utils/stubBridge'
 
 const lastRecover: { current: RecoverWorlds | null } = { current: null }
 
@@ -63,7 +64,7 @@ beforeEach(() => {
   useSettingsStore.setState((state) => ({
     settings: { ...state.settings, useGameFavorites: true }
   }))
-  window.vrx = {
+  window.vrx = stubBridge({
     getFavoriteWorlds: vi.fn(async ({ platform }: { platform: Platform }) => ({
       worlds: [world('wrld_star', 'ref-star')],
       revision: revision(platform)
@@ -81,7 +82,7 @@ beforeEach(() => {
         }
       })
     )
-  } as unknown as Window['vrx']
+  })
 })
 
 afterEach(() => {

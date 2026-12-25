@@ -41,22 +41,12 @@ async function fetchGameFavorites(
   accountId: string,
   refresh: boolean
 ): Promise<GameFavoritesResult> {
-  if (typeof window === 'undefined' || typeof window.vrx?.getGameFavorites !== 'function') {
-    return { state: 'not-authenticated' }
-  }
   const result = await window.vrx.getGameFavorites(refresh ? { platform, refresh } : { platform })
-  if (!result || typeof result !== 'object') return { state: 'unavailable' }
-  if (result.state !== 'ready') return { state: result.state }
   // An account swap can land between the key and the reply. Never keep
   // another account's favorites under this account's key.
-  if (result.revision?.platformAccountId !== accountId) return { state: 'not-authenticated' }
-  return {
-    ...result,
-    favorites: {
-      ...result.favorites,
-      worldList: result.favorites.worldList.filter((world) => world.platform === platform)
-    }
-  }
+  return result.state === 'ready' && result.revision.platformAccountId !== accountId
+    ? { state: 'not-authenticated' }
+    : result
 }
 
 /**
@@ -219,10 +209,7 @@ export function useSetGameFavorite(): (
   return useCallback(
     async (target, groupKey, on) => {
       const accountId = target.platform === 'vrchat' ? vrc : cvr
-      const bridge = window.vrx
-      if (accountId === null || typeof bridge?.setGameFavorite !== 'function') {
-        return 'not-authenticated'
-      }
+      if (accountId === null) return 'not-authenticated'
       const key = gameFavoritesKey(target.platform, accountId)
       const before = queryClient.getQueryData<GameFavoritesResult>(key)
       if (before?.state !== 'ready') return 'stale'
@@ -239,7 +226,7 @@ export function useSetGameFavorite(): (
       try {
         const result =
           target.kind === 'friend'
-            ? await bridge.setGameFavorite({
+            ? await window.vrx.setGameFavorite({
                 platform: target.platform,
                 kind: 'friend',
                 friendId: target.friendId,
@@ -247,7 +234,7 @@ export function useSetGameFavorite(): (
                 on,
                 revision: ready.revision
               })
-            : await bridge.setGameFavorite({
+            : await window.vrx.setGameFavorite({
                 platform: target.platform,
                 kind: 'world',
                 worldRef: target.world.worldRef,

@@ -154,9 +154,6 @@ export async function readWorldRating(
   if (flight) return { ok: true, value: flight.optimistic }
   const cached = cachedRating(accountId, worldRef)
   if (cached !== undefined) return { ok: true, value: cached }
-  if (typeof window === 'undefined' || !window.vrx?.getWorldRating) {
-    return { ok: false, reason: 'failed' }
-  }
   const revision = writeRevision.get(id) ?? 0
   try {
     const result = await window.vrx.getWorldRating({ platform: 'vrchat', worldRef })
@@ -179,9 +176,6 @@ export async function writeWorldRating(
   worldRef: string,
   value: WorldRating
 ): Promise<SetWorldRatingResult> {
-  if (typeof window === 'undefined' || !window.vrx?.setWorldRating) {
-    return { ok: false, reason: 'failed' }
-  }
   const id = ratingId(accountId, worldRef)
   if (inflight.has(id)) return { ok: false, reason: 'cooldown' }
   writeRevision.set(id, (writeRevision.get(id) ?? 0) + 1)

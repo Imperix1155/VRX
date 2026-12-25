@@ -122,22 +122,12 @@ export function useAuthFlow(
     twoFactorOverride === 'credentials' ? null : (twoFactorOverride ?? externalTwoFactor)
 
   /** Shared settlement for a password login, a 2FA code and a PC sign-in import. */
-  async function run(
-    request: (bridge: NonNullable<Window['vrx']>) => Promise<LoginResult>
-  ): Promise<void> {
+  async function run(request: () => Promise<LoginResult>): Promise<void> {
     setErrorKey(null)
-
-    const bridge = window.vrx
-    if (!bridge) {
-      setErrorKey(errorKeyForCode())
-      onSubmissionSettled?.(false)
-      return
-    }
-
     setIsSubmitting(true)
     let sessionWasCleared = false
     try {
-      const result = await request(bridge)
+      const result = await request()
 
       if (result.ok) {
         // LoginScreen reopens on the platform signed in to last.
@@ -191,10 +181,10 @@ export function useAuthFlow(
 
   async function handleSubmit(e: React.FormEvent): Promise<void> {
     e.preventDefault()
-    await run((bridge) =>
+    await run(() =>
       pending2fa
-        ? bridge.verify2fa({ platform, code: normalizeTwoFactorCode(twoFactorCode) })
-        : bridge
+        ? window.vrx.verify2fa({ platform, code: normalizeTwoFactorCode(twoFactorCode) })
+        : window.vrx
             // A pasted username or email often carries a space at either end;
             // the password is sent exactly as typed.
             .login({ platform, credentials: { username: username.trim(), password } })
@@ -217,7 +207,7 @@ export function useAuthFlow(
     setPassword('')
     setIsImporting(true)
     try {
-      await run((bridge) => bridge.importSession({ platform }))
+      await run(() => window.vrx.importSession({ platform }))
     } finally {
       setIsImporting(false)
     }

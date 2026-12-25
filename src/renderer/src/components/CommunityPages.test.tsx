@@ -28,6 +28,7 @@ import ExploreListPanel from './ExploreLists'
 import TopBarCounts from './TopBarCounts'
 import { usePlayerCounts } from '../hooks/usePlayerCounts'
 import ProfileDetails from './ProfileDetails'
+import { stubBridge } from '../test-utils/stubBridge'
 
 /** VRChat's website pages, spelled so the path guard does not read a folder. */
 const VRC_SITE = ['https://vrchat.com', 'home'].join('/')
@@ -221,7 +222,7 @@ const loadingLine = (platform: 'VRChat' | 'ChilloutVR'): string =>
   msg('community.loading', { platform })
 
 beforeEach(() => {
-  Object.defineProperty(window, 'vrx', { value: bridge, configurable: true, writable: true })
+  window.vrx = stubBridge(bridge)
   class Observer {
     observe = vi.fn()
     disconnect = vi.fn()
@@ -239,7 +240,6 @@ afterEach(() => {
   avatarPicture.current = null
   avatarPending.current = false
   useFriendsStore.setState({ platformFilter: 'all' })
-  Reflect.deleteProperty(window, 'vrx')
 })
 
 describe('interleave', () => {
@@ -1406,7 +1406,8 @@ describe('ProfileDetails', () => {
       ok: true,
       profile: { ...profile('chilloutvr'), isFriend: false }
     })
-    const withInbox = Object.assign(bridge, {
+    window.vrx = stubBridge({
+      ...bridge,
       getInbox: vi.fn(() =>
         Promise.resolve({
           items: [
@@ -1423,24 +1424,20 @@ describe('ProfileDetails', () => {
         })
       )
     })
-    try {
-      renderWith(<ProfileDetails platform="chilloutvr" userId={CVR_ID} />)
-      expect(await screen.findByText(msg('friendActions.incoming'))).toBeTruthy()
-      expect(screen.queryByText(msg('friendActions.add'))).toBeNull()
-      fireEvent.click(
-        screen.getByRole('button', { name: msg('friendActions.acceptAria', { name: 'Ember' }) })
-      )
-      await waitFor(() =>
-        expect(bridge.answerFriendRequest).toHaveBeenCalledWith({
-          platform: 'chilloutvr',
-          id: `friend-request:${CVR_ID}`,
-          answer: 'accept'
-        })
-      )
-      expect(bridge.sendFriendRequest).not.toHaveBeenCalled()
-    } finally {
-      Reflect.deleteProperty(withInbox, 'getInbox')
-    }
+    renderWith(<ProfileDetails platform="chilloutvr" userId={CVR_ID} />)
+    expect(await screen.findByText(msg('friendActions.incoming'))).toBeTruthy()
+    expect(screen.queryByText(msg('friendActions.add'))).toBeNull()
+    fireEvent.click(
+      screen.getByRole('button', { name: msg('friendActions.acceptAria', { name: 'Ember' }) })
+    )
+    await waitFor(() =>
+      expect(bridge.answerFriendRequest).toHaveBeenCalledWith({
+        platform: 'chilloutvr',
+        id: `friend-request:${CVR_ID}`,
+        answer: 'accept'
+      })
+    )
+    expect(bridge.sendFriendRequest).not.toHaveBeenCalled()
   })
 
   it('shows no friend action on the signed-in user’s own profile', async () => {
@@ -1457,7 +1454,8 @@ describe('ProfileDetails', () => {
     // Everyone in friend details is on the friends list until the platform
     // drops them (the details close then), and main answers Add friend for
     // anyone on it with "You're already friends."
-    const withActions = Object.assign(bridge, {
+    window.vrx = stubBridge({
+      ...bridge,
       getRelationship: vi.fn(() =>
         Promise.resolve({
           ok: true,
@@ -1471,24 +1469,19 @@ describe('ProfileDetails', () => {
         })
       )
     })
-    try {
-      renderWith(<ProfileDetails platform="vrchat" userId={VRC_ID} showFriendAction={false} />)
-      fireEvent.click(await screen.findByRole('button', { name: msg('profile.actions.show') }))
-      fireEvent.click(await screen.findByRole('button', { name: msg('profile.actions.unfriend') }))
-      fireEvent.click(
-        within(screen.getByRole('alertdialog')).getByRole('button', {
-          name: msg('profile.actions.unfriend')
-        })
-      )
-      await screen.findByText(msg('profile.actions.done.unfriend', { platform: 'VRChat' }))
-      // The profile now reads "not a friend": its toggle names blocking only.
-      expect(screen.getByRole('button', { name: msg('profile.actions.hideBlock') })).toBeTruthy()
-      expect(screen.queryByText(msg('friendActions.add'))).toBeNull()
-      expect(bridge.sendFriendRequest).not.toHaveBeenCalled()
-    } finally {
-      Reflect.deleteProperty(withActions, 'getRelationship')
-      Reflect.deleteProperty(withActions, 'socialAction')
-    }
+    renderWith(<ProfileDetails platform="vrchat" userId={VRC_ID} showFriendAction={false} />)
+    fireEvent.click(await screen.findByRole('button', { name: msg('profile.actions.show') }))
+    fireEvent.click(await screen.findByRole('button', { name: msg('profile.actions.unfriend') }))
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', {
+        name: msg('profile.actions.unfriend')
+      })
+    )
+    await screen.findByText(msg('profile.actions.done.unfriend', { platform: 'VRChat' }))
+    // The profile now reads "not a friend": its toggle names blocking only.
+    expect(screen.getByRole('button', { name: msg('profile.actions.hideBlock') })).toBeTruthy()
+    expect(screen.queryByText(msg('friendActions.add'))).toBeNull()
+    expect(bridge.sendFriendRequest).not.toHaveBeenCalled()
   })
 
   it.each(['vrchat', 'chilloutvr'] as const)(
@@ -1499,7 +1492,8 @@ describe('ProfileDetails', () => {
         ok: true,
         profile: { ...profile(platform), isFriend: false }
       })
-      const withActions = Object.assign(bridge, {
+      window.vrx = stubBridge({
+        ...bridge,
         getRelationship: vi.fn(() =>
           Promise.resolve({
             ok: true,
@@ -1513,27 +1507,22 @@ describe('ProfileDetails', () => {
           })
         )
       })
-      try {
-        renderWith(<ProfileDetails platform={platform} userId={userId} />)
-        expect(await screen.findByText(msg('friendActions.add'))).toBeTruthy()
-        fireEvent.click(screen.getByRole('button', { name: msg('profile.actions.showBlock') }))
-        fireEvent.click(await screen.findByRole('button', { name: msg('profile.actions.block') }))
-        fireEvent.click(
-          within(screen.getByRole('alertdialog')).getByRole('button', {
-            name: msg('profile.actions.block')
-          })
-        )
-        await screen.findByText(
-          msg('profile.actions.done.block', {
-            platform: platform === 'vrchat' ? 'VRChat' : 'ChilloutVR'
-          })
-        )
-        expect(screen.queryByText(msg('friendActions.add'))).toBeNull()
-        expect(bridge.sendFriendRequest).not.toHaveBeenCalled()
-      } finally {
-        Reflect.deleteProperty(withActions, 'getRelationship')
-        Reflect.deleteProperty(withActions, 'socialAction')
-      }
+      renderWith(<ProfileDetails platform={platform} userId={userId} />)
+      expect(await screen.findByText(msg('friendActions.add'))).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: msg('profile.actions.showBlock') }))
+      fireEvent.click(await screen.findByRole('button', { name: msg('profile.actions.block') }))
+      fireEvent.click(
+        within(screen.getByRole('alertdialog')).getByRole('button', {
+          name: msg('profile.actions.block')
+        })
+      )
+      await screen.findByText(
+        msg('profile.actions.done.block', {
+          platform: platform === 'vrchat' ? 'VRChat' : 'ChilloutVR'
+        })
+      )
+      expect(screen.queryByText(msg('friendActions.add'))).toBeNull()
+      expect(bridge.sendFriendRequest).not.toHaveBeenCalled()
     }
   )
 })

@@ -12,43 +12,33 @@ import type { Platform } from '@shared/types'
 
 export const inboxKey = ['inbox'] as const
 
-const EMPTY: InboxSnapshot = { items: [] }
-
-function bridgeAvailable(): boolean {
-  return typeof window !== 'undefined' && typeof window.vrx?.getInbox === 'function'
-}
-
 export function useInbox(): UseQueryResult<InboxSnapshot, Error> {
   return useQuery({
     queryKey: inboxKey,
-    queryFn: async (): Promise<InboxSnapshot> => {
-      if (!window.vrx) throw new Error('unavailable')
-      return (await window.vrx.getInbox()) ?? EMPTY
-    },
+    queryFn: () => window.vrx.getInbox(),
     staleTime: Infinity,
     retry: false,
     refetchOnReconnect: false,
     // Local IPC: never pause while the browser reports offline.
-    networkMode: 'always',
-    enabled: bridgeAvailable()
+    networkMode: 'always'
   })
 }
 
 /** App-wide: each main push re-reads the inbox. Mounted once by `App`. */
 export function useInboxEvents(): void {
   const client = useQueryClient()
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.vrx?.onInboxChanged !== 'function') return
-    return window.vrx.onInboxChanged(() => {
-      void client.invalidateQueries({ queryKey: inboxKey })
-    })
-  }, [client])
+  useEffect(
+    () =>
+      window.vrx.onInboxChanged(() => {
+        void client.invalidateQueries({ queryKey: inboxKey })
+      }),
+    [client]
+  )
 }
 
 /** Hide one row in VRX. Main pushes the change; a failed call changes nothing. */
 export async function dismissInboxItem(platform: Platform, id: string): Promise<boolean> {
   try {
-    if (!window.vrx) return false
     await window.vrx.dismissInboxItem({ platform, id })
     return true
   } catch {
@@ -60,7 +50,6 @@ export async function dismissInboxItem(platform: Platform, id: string): Promise<
 export async function clearInbox(platforms: Platform[]): Promise<boolean> {
   if (platforms.length === 0) return true
   try {
-    if (!window.vrx) return false
     await window.vrx.clearInbox({ platforms })
     return true
   } catch {

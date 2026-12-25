@@ -46,7 +46,7 @@ export default function LinkedDialog({
         : null
     const drawer = opener instanceof Element ? opener.closest('[data-friend-drawer]') : null
     let boundary = false
-    const unsubscribe = window.vrx?.onIdentityBoundary?.(() => {
+    const unsubscribe = window.vrx.onIdentityBoundary(() => {
       boundary = true
       closeRequest.current()
     })
@@ -63,7 +63,7 @@ export default function LinkedDialog({
     panel?.showModal()
     closeButton.current?.focus()
     return () => {
-      unsubscribe?.()
+      unsubscribe()
       panel?.removeEventListener('close', followClose)
       panel?.close()
       const search = document.querySelector<HTMLInputElement>('#friends-search')

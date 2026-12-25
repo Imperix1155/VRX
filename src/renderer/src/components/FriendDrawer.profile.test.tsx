@@ -16,6 +16,7 @@ import { useProfileSelection } from '../stores/profileSelection'
 import { useFriendsStore } from '../stores/friends'
 import { useSettingsStore } from '../stores/settings'
 import FriendsList from './FriendsList'
+import { stubBridge } from '../test-utils/stubBridge'
 
 const useFriendsMock = vi.hoisted(() => vi.fn())
 vi.mock('../queries/friends', async (importOriginal) => ({
@@ -100,14 +101,14 @@ beforeEach(() => {
     isFetching: false,
     refetch: vi.fn()
   }))
-  window.vrx = {
+  window.vrx = stubBridge({
     joinInstance: vi.fn().mockResolvedValue({ ok: true }),
     getFriendNote: vi
       .fn()
       .mockResolvedValue({ note: null, revision: { platformAccountId: 'self', epoch: 1 } }),
     setFriendNote: vi.fn().mockResolvedValue({ ok: true }),
     getAvatar: vi.fn().mockResolvedValue(null)
-  } as unknown as Window['vrx']
+  })
   useFriendsStore.setState({ search: '', platformFilter: 'all' })
   useProfileSelection.getState().select(null)
   useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS }, dirty: false })

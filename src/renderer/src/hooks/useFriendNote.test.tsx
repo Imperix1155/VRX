@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useFriendNote } from './useFriendNote'
 import { isOverNoteLimit, resetNoteEditsForTests } from './useNoteEditor'
 import { useLiveFriendEvents } from './useLiveFriendEvents'
+import { stubBridge } from '../test-utils/stubBridge'
 
 afterEach(() => {
   cleanup()
@@ -48,7 +49,7 @@ describe('useFriendNote', () => {
     identityBoundaryCallbacks = []
     getFriendNote = vi.fn().mockResolvedValue({ note: null })
     setFriendNote = vi.fn().mockResolvedValue({ ok: true })
-    window.vrx = {
+    window.vrx = stubBridge({
       getFriendNote,
       setFriendNote,
       onFriendEvent: vi.fn(() => () => {}),
@@ -58,7 +59,7 @@ describe('useFriendNote', () => {
           identityBoundaryCallbacks = identityBoundaryCallbacks.filter((c) => c !== cb)
         }
       })
-    } as unknown as Window['vrx']
+    })
   })
 
   const fireIdentityBoundary = (platform: 'vrchat' | 'chilloutvr'): void => {
@@ -277,8 +278,8 @@ describe('useFriendNote', () => {
     expect(setFriendNote.mock.calls[0]?.[0]).toMatchObject({ note: fits })
   })
 
-  it('renders empty and read-only when the preload bridge is absent', () => {
-    Object.defineProperty(window, 'vrx', { configurable: true, value: undefined })
+  it('is empty and read-only until main has answered', () => {
+    getFriendNote.mockReturnValue(new Promise(() => undefined))
     const { result } = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper()
     })
@@ -288,29 +289,7 @@ describe('useFriendNote', () => {
     act(() => result.current.setValue('Local only'))
     act(() => result.current.onBlur())
     expect(result.current.value).toBe('')
-    expect(getFriendNote).not.toHaveBeenCalled()
-  })
-
-  it('does not start a note query when the bridge exists without note methods', async () => {
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
-    })
-    window.vrx = {
-      onFriendEvent: vi.fn(() => () => {}),
-      onIdentityBoundary: vi.fn(() => () => {})
-    } as unknown as Window['vrx']
-
-    const { result } = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
-      wrapper: createWrapper(false, queryClient)
-    })
-
-    expect(result.current.isWritable).toBe(false)
-    await waitFor(() => {
-      expect(queryClient.getQueryState(['friend-note', 'vrchat', 'usr_a', 0])).toMatchObject({
-        fetchStatus: 'idle',
-        error: null
-      })
-    })
+    expect(setFriendNote).not.toHaveBeenCalled()
   })
 
   it('does not read or cache a note while the drawer has no selected friend', async () => {

@@ -13,6 +13,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import type { PerformanceSnapshot } from '@shared/performance'
 import { ISSUES_URL, releasesUrlFor } from '@shared/constants'
+import type { VrxBridge } from '@shared/bridge'
 import type { UpdaterSnapshot } from '@shared/ipc'
 import i18n from '../i18n'
 import { useSettingsStore } from '../stores/settings'
@@ -56,7 +57,7 @@ vi.mock('../hooks/useUpdater', () => ({
   useUpdater: () => updaterState
 }))
 
-function setBridge(parts: Parameters<typeof stubBridge>[0]): void {
+function setBridge(parts: Partial<VrxBridge>): void {
   window.vrx = stubBridge(parts)
 }
 
@@ -85,7 +86,6 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
-  Reflect.deleteProperty(window, 'vrx')
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS, dirty: false })
   useUiStore.setState({ settingsCategory: 'appearance' })
 })

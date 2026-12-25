@@ -15,6 +15,7 @@ import {
   type OpenHistoryList
 } from './history'
 import { queryClient } from './queryClient'
+import { stubBridge } from '../test-utils/stubBridge'
 
 const entry = (id: number, extra: Partial<ActivityEntry> = {}): ActivityEntry => ({
   id,
@@ -44,18 +45,15 @@ const getActivity = vi.fn((request: ActivityListRequest) =>
 let unsubscribe: () => void
 
 beforeEach(() => {
-  Object.defineProperty(window, 'vrx', {
-    configurable: true,
-    value: {
-      getActivity,
-      onHistoryChanged: (listener: () => void) => {
-        changed = listener
-        return offChanged
-      },
-      onIdentityBoundary: (listener: () => void) => {
-        accountChanged = listener
-        return offBoundary
-      }
+  window.vrx = stubBridge({
+    getActivity,
+    onHistoryChanged: (listener: () => void) => {
+      changed = listener
+      return offChanged
+    },
+    onIdentityBoundary: (listener: () => void) => {
+      accountChanged = listener
+      return offBoundary
     }
   })
   unsubscribe = subscribeHistory(queryClient)
@@ -66,7 +64,6 @@ afterEach(() => {
   unsubscribe()
   queryClient.clear()
   vi.clearAllMocks()
-  Reflect.deleteProperty(window, 'vrx')
 })
 
 const wrapper = ({ children }: { children: ReactNode }): React.JSX.Element => (

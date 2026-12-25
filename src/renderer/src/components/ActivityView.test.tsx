@@ -20,6 +20,7 @@ import { fullFriend } from '../test-utils/friendFixture'
 import { activityListOf } from '../test-utils/historyFixture'
 import { activityDateBounds } from '../utils/activityRange'
 import ActivityView from './ActivityView'
+import { stubBridge } from '../test-utils/stubBridge'
 
 const useFriendsMock = vi.hoisted(() => vi.fn())
 const authState = vi.hoisted(() => ({ value: 'authenticated', pending: false }))
@@ -160,17 +161,14 @@ beforeEach(() => {
     data: platform === 'vrchat' ? [alice] : [kai],
     isPending: false
   }))
-  Object.defineProperty(window, 'vrx', {
-    configurable: true,
-    value: {
-      getActivity,
-      clearActivity,
-      onHistoryChanged: (callback: () => void) => {
-        notify = callback
-        return () => undefined
-      },
-      onIdentityBoundary: () => () => undefined
-    }
+  window.vrx = stubBridge({
+    getActivity,
+    clearActivity,
+    onHistoryChanged: (callback: () => void) => {
+      notify = callback
+      return () => undefined
+    },
+    onIdentityBoundary: () => () => undefined
   })
 })
 
@@ -185,7 +183,6 @@ afterEach(() => {
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS, dirty: false, saveError: false })
   useUiStore.setState({ activeTab: 'activity' })
   useProfileSelection.setState({ target: null })
-  Reflect.deleteProperty(window, 'vrx')
 })
 
 describe('ActivityView', () => {

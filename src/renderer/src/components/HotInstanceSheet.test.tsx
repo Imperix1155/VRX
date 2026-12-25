@@ -21,6 +21,7 @@ import { useSettingsStore } from '../stores/settings'
 import { useJoinInstance } from '../hooks/useJoinInstance'
 import HotInstanceSheet from './HotInstanceSheet'
 import { getHotInstances, type HotInstance } from '../utils/dashboardAggregations'
+import { stubBridge } from '../test-utils/stubBridge'
 
 /** VRChat's website pages, spelled so the path guard does not read a folder. */
 const VRC_SITE = ['https://vrchat.com', 'home'].join('/')
@@ -141,9 +142,9 @@ function stubIntersectionObserver(): { trigger: () => void } {
 
 describe('HotInstanceSheet', () => {
   beforeEach(() => {
-    window.vrx = {
+    window.vrx = stubBridge({
       getAvatar: vi.fn().mockResolvedValue({ ok: true, dataUrl: 'data:image/png;base64,group' })
-    } as unknown as Window['vrx']
+    })
     useSettingsStore.setState({ settings: DEFAULT_SETTINGS, dirty: false })
   })
 

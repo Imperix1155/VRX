@@ -22,10 +22,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AuthStatus, Platform } from '@shared/types'
 import { authStatusQueryKey } from './auth'
 import { friendsQueryKey, useFriends } from './friends'
+import { stubBridge } from '../test-utils/stubBridge'
 
-afterEach(() => {
-  Object.assign(window, { vrx: undefined })
-})
+afterEach(() => {})
 
 describe('useFriends dead-session convergence (no doom loop)', () => {
   it.each(['vrchat', 'chilloutvr'] as const)(
@@ -37,7 +36,7 @@ describe('useFriends dead-session convergence (no doom loop)', () => {
       // The friends fetch hits the dead session and 401s (always — if the query
       // ever re-enables and retries, the count assertion below catches it).
       const getFriends = vi.fn(() => Promise.reject(new Error('auth_expired_401')))
-      Object.assign(window, { vrx: { getAuthStatus, getFriends } })
+      window.vrx = stubBridge({ getAuthStatus, getFriends })
 
       const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
       const wrapper = ({ children }: { children: React.ReactNode }): React.JSX.Element => (

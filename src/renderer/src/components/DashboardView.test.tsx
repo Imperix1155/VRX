@@ -35,6 +35,7 @@ import { queryClient } from '../queries/queryClient'
 import { exploreQueryKey } from '../queries/explore'
 import { instancePillFor } from '../utils/instancePill'
 import DashboardView from './DashboardView'
+import { stubBridge } from '../test-utils/stubBridge'
 
 const useFriendsMock = vi.hoisted(() => vi.fn())
 const avatarData = vi.hoisted(() => ({ current: null as string | null }))
@@ -173,6 +174,11 @@ afterEach(() => {
   queryClient.removeQueries({ queryKey: ['explore'] })
 })
 
+/** Every Join fails. */
+function failJoins(): void {
+  window.vrx = { ...window.vrx, joinInstance: () => Promise.reject(new Error('gone')) }
+}
+
 function seedExplorePreview(): void {
   const world: ExploreWorld = {
     platform: 'vrchat',
@@ -200,11 +206,11 @@ function seedExplorePreview(): void {
     roomsComplete: true
   }
   queryClient.setQueryData(exploreQueryKey('vrchat'), source)
-  window.vrx = {
+  window.vrx = stubBridge({
     getExploreWorld: vi.fn().mockResolvedValue(sheet),
     cancelExploreWorld: vi.fn().mockResolvedValue(undefined),
     getExploreImage: vi.fn().mockResolvedValue(null)
-  } as unknown as Window['vrx']
+  })
 }
 
 describe('DashboardView states (W5)', () => {
@@ -767,7 +773,7 @@ describe('HotInstanceCard Join (VRX-237)', () => {
     [false, 'picture']
   ] as const)(
     'with hot compact %s, a Join message gets its own line under the name and pill (%s cards)',
-    (hotCompact, layout) => {
+    async (hotCompact, layout) => {
       useSettingsStore.setState({
         settings: {
           ...DEFAULT_SETTINGS,
@@ -780,10 +786,10 @@ describe('HotInstanceCard Join (VRX-237)', () => {
         { data: [], isPending: false }
       )
       seedExplorePreview()
+      failJoins()
       const { container } = render(<DashboardView />)
       const card = container.querySelector<HTMLElement>(`[data-hot-card-layout="${layout}"]`)!
       try {
-        // This bridge has no join, so the press fails at once and says so.
         fireEvent.click(
           within(card).getByRole('button', {
             name: msg('friends.joinPillAria', {
@@ -793,8 +799,7 @@ describe('HotInstanceCard Join (VRX-237)', () => {
             })
           })
         )
-        const status = within(card).getByRole('status')
-        expect(status.textContent).toBe(msg('friends.joinFailed'))
+        const status = await within(card).findByText(msg('friends.joinFailed'))
         // Kept out of the pill's box, the message can't stretch the pill or
         // squeeze the world name: it is a full-width line beside the name.
         expect(status.closest('[data-join-pill]')).toBeNull()
@@ -1481,7 +1486,8 @@ describe('HotInstanceSheet live truth + presentation (VRX-250 review)', () => {
     expect(sheet.querySelector('.h-\\[24px\\]')).not.toBeNull()
   })
 
-  it('renders the join-failure message on its own line, not over the Join button', () => {
+  it('renders the join-failure message on its own line, not over the Join button', async () => {
+    failJoins()
     try {
       useSettingsStore.setState({
         settings: { ...DEFAULT_SETTINGS, confirmJoin: false }
@@ -1498,11 +1504,8 @@ describe('HotInstanceSheet live truth + presentation (VRX-250 review)', () => {
         name: msg('friends.joinAria', { name: 'Amy', world: 'SunDown' })
       })
 
-      // With no window.vrx and confirmation disabled, the join attempt fails
-      // immediately and shows the attributed blip.
       fireEvent.click(joinBtn)
-      const blip = within(sheet).getByRole('status')
-      expect(blip.textContent).not.toBe('')
+      const blip = await within(sheet).findByText(msg('friends.joinFailed'))
       const className = blip.className
       expect(className).not.toContain('absolute')
       expect(className).not.toContain('truncate')
@@ -1513,6 +1516,7 @@ describe('HotInstanceSheet live truth + presentation (VRX-250 review)', () => {
   })
 
   it('shows what a Join through another member said, on the card and in the sheet', async () => {
+    failJoins()
     try {
       useSettingsStore.setState({
         settings: { ...DEFAULT_SETTINGS, confirmJoin: false }
@@ -1525,7 +1529,7 @@ describe('HotInstanceSheet live truth + presentation (VRX-250 review)', () => {
       const store = renderHook(() => useJoinInstance())
 
       // A Join through Bo, not the card's first member Amy (the dialog's stand-in
-      // can be anyone still there). With no bridge it fails at once.
+      // can be anyone still there).
       await act(async () => {
         await store.result.current.join(publicWorld('usr_b', 'Bo'), { fromHotInstance: true })
       })

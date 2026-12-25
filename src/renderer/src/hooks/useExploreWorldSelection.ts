@@ -7,6 +7,7 @@ import type {
   ExploreWorldSnapshot
 } from '@shared/explore'
 import { observeExploreImage, readExploreSnapshot } from '../queries/explore'
+import { onSessionEnd } from '../utils/onSessionEnd'
 
 interface Selection {
   world: ExploreWorld
@@ -25,7 +26,7 @@ function cancel(selection: Selection | null): void {
   selection.stopImage?.()
   selection.stopImage = null
   void window.vrx
-    ?.cancelExploreWorld?.({
+    .cancelExploreWorld({
       platform: selection.world.platform,
       worldRef: selection.world.worldRef
     })
@@ -141,7 +142,7 @@ export function useExploreWorldSelection(
 
   const read = useCallback(
     async function readSelection(selection: Selection, reason: ExploreWorldReason): Promise<void> {
-      if (current.current !== selection || !window.vrx?.getExploreWorld) return
+      if (current.current !== selection) return
       if (reason === 'manual') {
         // A single explicit gesture may recover one expired reference. Further
         // clicks wait for that gesture to settle instead of overlapping reads.
@@ -185,14 +186,13 @@ export function useExploreWorldSelection(
                 readImage(selection)
                 // Renewal dropped main's selection of the old reference, so a
                 // sheet that is just being kept current reopens as open.
-                const reopened = await window.vrx?.getExploreWorld?.({
+                const reopened = await window.vrx.getExploreWorld({
                   platform: renewed.platform,
                   worldRef: renewed.worldRef,
                   reason: reason === 'snapshot' ? 'open' : reason
                 })
                 if (current.current !== selection || request !== selection.request) return
                 if (
-                  reopened !== undefined &&
                   reopened !== null &&
                   reopened.platform === renewed.platform &&
                   reopened.world.worldId === renewed.worldId
@@ -231,23 +231,18 @@ export function useExploreWorldSelection(
   )
 
   useEffect(() => {
-    const changed = window.vrx?.onExploreChanged?.(({ platform }) => {
+    const changed = window.vrx.onExploreChanged(({ platform }) => {
       const selection = current.current
       if (selection === null || selection.world.platform !== platform) return
       selection.dirty = true
       void readChanges(selection, () => current.current === selection, read)
     })
-    const boundary = window.vrx?.onIdentityBoundary?.(({ platform }) => {
+    const ended = onSessionEnd((platform) => {
       if (current.current?.world.platform === platform) close()
     })
-    const friend = window.vrx?.onFriendEvent?.((event) => {
-      if (event.type === 'auth-invalidated' && current.current?.world.platform === event.platform)
-        close()
-    })
     return () => {
-      changed?.()
-      boundary?.()
-      friend?.()
+      changed()
+      ended()
       const previous = current.current
       current.current = null
       cancel(previous)

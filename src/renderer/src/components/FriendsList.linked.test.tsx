@@ -12,6 +12,7 @@ import { useProfileSelection } from '../stores/profileSelection'
 import FriendsList from './FriendsList'
 import JoinConfirmDialog from './JoinConfirmDialog'
 import i18n from '../i18n'
+import { stubBridge } from '../test-utils/stubBridge'
 
 const mocks = vi.hoisted(() => ({
   friends: vi.fn(),
@@ -112,7 +113,6 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
-  Reflect.deleteProperty(window, 'vrx')
 })
 describe('linked roster integration', () => {
   it('keeps the roster available and offers a local linked-profile read retry', () => {
@@ -205,14 +205,14 @@ describe('linked roster integration', () => {
           finish = resolve
         })
     )
-    window.vrx = {
+    window.vrx = stubBridge({
       joinInstance,
       onIdentityBoundary: (listener: (event: { platform: 'chilloutvr' }) => void) => {
         listeners.add(listener)
         return () => listeners.delete(listener)
       },
       onFriendEvent: () => () => {}
-    } as unknown as Window['vrx']
+    })
     const tree = (
       <>
         <FriendsList />
@@ -276,9 +276,9 @@ describe('linked roster integration', () => {
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, confirmJoin: false, collapsedFriendSections: [] }
     })
-    window.vrx = {
+    window.vrx = stubBridge({
       joinInstance: vi.fn().mockResolvedValue({ ok: false, reason: 'cooldown' })
-    } as unknown as Window['vrx']
+    })
     render(<FriendsList />)
     const list = screen.getByRole('list', { name: 'Friends' })
     await act(async () => {
@@ -310,7 +310,7 @@ describe('linked roster integration', () => {
           finish = resolve
         })
     )
-    window.vrx = { joinInstance } as unknown as Window['vrx']
+    window.vrx = stubBridge({ joinInstance })
     const view = render(<FriendsList />)
     const list = screen.getByRole('list', { name: 'Friends' })
     fireEvent.click(within(list).getByRole('button', { name: /^2 locations: / }))
@@ -353,7 +353,7 @@ describe('linked roster integration', () => {
         settings: { ...DEFAULT_SETTINGS, confirmJoin: false, collapsedFriendSections: [] }
       })
       const joinInstance = vi.fn().mockResolvedValue({ ok: false, reason: 'cooldown' })
-      window.vrx = { joinInstance } as unknown as Window['vrx']
+      window.vrx = stubBridge({ joinInstance })
       render(<FriendsList />)
       const list = screen.getByRole('list', { name: 'Friends' })
       fireEvent.click(
@@ -373,7 +373,6 @@ describe('linked roster integration', () => {
       expect(
         within(screen.getByRole('dialog', { name: 'Combined' })).getByRole('status').textContent
       ).toContain(i18n.t('friends.joinFailure.cooldown'))
-      Reflect.deleteProperty(window, 'vrx')
     }
   )
 
@@ -501,12 +500,12 @@ describe('linked roster integration', () => {
   })
   it('cancels an outgoing account gesture synchronously and focuses search on a boundary', () => {
     const listeners = new Set<(event: { platform: 'vrchat' }) => void>()
-    window.vrx = {
+    window.vrx = stubBridge({
       onIdentityBoundary: (listener: (event: { platform: 'vrchat' }) => void) => {
         listeners.add(listener)
         return () => listeners.delete(listener)
       }
-    } as unknown as Window['vrx']
+    })
     render(<FriendsList />)
     const opener = screen.getByRole('button', { name: /^Combined/ })
     fireEvent.click(opener)
@@ -520,7 +519,6 @@ describe('linked roster integration', () => {
     fireEvent.pointerDown(opener)
     fireEvent.click(opener)
     expect(useProfileSelection.getState().target?.kind).toBe('person')
-    Reflect.deleteProperty(window, 'vrx')
   })
   it('releases a held combined row immediately when unlink changes person identity', () => {
     const view = render(<FriendsList />)

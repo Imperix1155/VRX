@@ -3,6 +3,7 @@ import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearExplorePlatform, setExploreImagePlatforms } from '../queries/explore'
 import { useExploreImage } from './useExploreImage'
+import { stubBridge } from '../test-utils/stubBridge'
 
 let observe!: (entry: { isIntersecting: boolean }) => void
 let getExploreImage: ReturnType<typeof vi.fn>
@@ -21,7 +22,7 @@ function Card({
 beforeEach(() => {
   setExploreImagePlatforms(['vrchat', 'chilloutvr'])
   getExploreImage = vi.fn().mockResolvedValue(null)
-  window.vrx = { getExploreImage } as unknown as Window['vrx']
+  window.vrx = stubBridge({ getExploreImage })
   class Observer {
     constructor(private readonly callback: (entries: Array<{ isIntersecting: boolean }>) => void) {
       observe = (entry) => this.callback([entry])

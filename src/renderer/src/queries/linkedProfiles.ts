@@ -32,8 +32,6 @@ export function retainNewestLinkSnapshot(previous: unknown, incoming: unknown): 
 }
 
 export async function fetchLinkedProfiles(signal?: AbortSignal): Promise<LinkSnapshot> {
-  if (typeof window === 'undefined' || typeof window.vrx?.getLinkedProfiles !== 'function')
-    throw new Error('unavailable')
   const result = await window.vrx.getLinkedProfiles()
   if (signal?.aborted) throw new Error('stale')
   if (!result.ok) throw new Error(result.reason)
@@ -51,7 +49,7 @@ export const linkedProfilesQuery = {
 } as const
 
 export function useLinkedProfiles(): UseQueryResult<LinkSnapshot, Error> {
-  return useQuery({ ...linkedProfilesQuery, enabled: window.vrx?.getLinkedProfiles !== undefined })
+  return useQuery(linkedProfilesQuery)
 }
 
 export async function changeLinkedProfile(
@@ -61,8 +59,6 @@ export async function changeLinkedProfile(
 ): Promise<LinkResult<LinkSnapshot>> {
   if (!lease || client.getQueryData<LinkSnapshot>(linkedProfilesKey)?.lease !== lease)
     return { ok: false, reason: 'stale' }
-  if (typeof window === 'undefined' || typeof window.vrx?.changeLinkedProfile !== 'function')
-    return { ok: false, reason: 'unavailable' }
   try {
     const result = await window.vrx.changeLinkedProfile({ lease, change })
     if (client.getQueryData<LinkSnapshot>(linkedProfilesKey)?.lease !== lease)
@@ -86,7 +82,6 @@ const LINKED_ROSTER_MAX_WAIT_MS = 3_000
 
 /** One app-lifetime subscription; shared notes never enter persisted friends caches. */
 export function subscribeLinkedProfiles(client: QueryClient): () => void {
-  if (typeof window === 'undefined') return () => {}
   // Friend rosters seen per query. Only an added, removed or renamed friend can
   // change linked-profile names, so live presence events (a new array whose
   // rows keep their identity through structural sharing) compare row by row
@@ -118,8 +113,8 @@ export function subscribeLinkedProfiles(client: QueryClient): () => void {
   // Renames and list changes arrive one live event at a time; a burst of them
   // becomes one read instead of using up the read budget.
   const rosterChange = coalesce(invalidate, LINKED_ROSTER_SETTLE_MS, LINKED_ROSTER_MAX_WAIT_MS)
-  const changed = window.vrx?.onLinkedProfilesChanged?.(invalidate)
-  const boundary = window.vrx?.onIdentityBoundary?.(() => {
+  const changed = window.vrx.onLinkedProfilesChanged(invalidate)
+  const boundary = window.vrx.onIdentityBoundary(() => {
     void client.cancelQueries({ queryKey: linkedProfilesKey })
     client.setQueryData(linkedProfilesKey, emptyLinkSnapshot)
     invalidate()

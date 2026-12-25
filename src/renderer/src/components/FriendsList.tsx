@@ -181,7 +181,7 @@ export default function FriendsList(): React.JSX.Element {
     openerIdentityRef.current = null
   }, [selectProfile])
   useEffect(() => {
-    const remove = window.vrx?.onIdentityBoundary?.(() => {
+    const remove = window.vrx.onIdentityBoundary(() => {
       // A null intent means keyboard/no preceding pointer and permits a click.
       // Keep a mismatching tombstone until a fresh gesture starts instead.
       pointerIntent.current = 'identity-boundary-invalidated'
@@ -194,7 +194,7 @@ export default function FriendsList(): React.JSX.Element {
       searchInputRef.current?.focus({ preventScroll: true })
     })
     return () => {
-      remove?.()
+      remove()
       selectProfile(null)
     }
   }, [selectProfile])
@@ -505,14 +505,13 @@ export default function FriendsList(): React.JSX.Element {
     }
 
     measureMargin()
-    const observer =
-      typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measureMargin)
-    observer?.observe(scrollElement)
-    if (list.parentElement !== null) observer?.observe(list.parentElement)
-    observer?.observe(list)
+    const observer = new ResizeObserver(measureMargin)
+    observer.observe(scrollElement)
+    if (list.parentElement !== null) observer.observe(list.parentElement)
+    observer.observe(list)
     window.addEventListener('resize', measureMargin)
     return () => {
-      observer?.disconnect()
+      observer.disconnect()
       window.removeEventListener('resize', measureMargin)
     }
   }, [getScrollElement, virtualRows.length])

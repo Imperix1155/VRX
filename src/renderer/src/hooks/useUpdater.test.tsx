@@ -3,6 +3,7 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useUpdater } from './useUpdater'
 import type { UpdaterSnapshot } from '@shared/ipc'
+import { stubBridge } from '../test-utils/stubBridge'
 
 const DEFAULT_SNAPSHOT: UpdaterSnapshot = {
   state: 'idle',
@@ -68,13 +69,13 @@ describe('useUpdater', () => {
 
   beforeEach(() => {
     bridge = createBridge()
-    window.vrx = {
+    window.vrx = stubBridge({
       getUpdaterState: bridge.getUpdaterState,
       onUpdaterStateChanged: bridge.onUpdaterStateChanged,
       checkForUpdates: bridge.checkForUpdates,
       downloadUpdate: bridge.downloadUpdate,
       installUpdate: bridge.installUpdate
-    } as unknown as Window['vrx']
+    })
   })
 
   it('hydrates from getUpdaterState', async () => {

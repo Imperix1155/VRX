@@ -20,6 +20,7 @@ import {
   useProfile
 } from './community'
 import { EMPTY_ROSTER_PLACEHOLDER, friendsQueryKey } from './friends'
+import { stubBridge } from '../test-utils/stubBridge'
 
 vi.mock('./auth', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./auth')>()),
@@ -60,14 +61,13 @@ function newClient(): QueryClient {
 }
 
 beforeEach(() => {
-  Object.defineProperty(window, 'vrx', { value: bridge, configurable: true, writable: true })
+  window.vrx = stubBridge(bridge)
 })
 
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
   vi.clearAllMocks()
-  Reflect.deleteProperty(window, 'vrx')
 })
 
 describe('useProfile', () => {

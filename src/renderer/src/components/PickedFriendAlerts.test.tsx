@@ -17,6 +17,7 @@ import SettingsView from './SettingsView'
 import AlertPickRow from './AlertPickRow'
 import FriendDrawer from './FriendDrawer'
 import FriendAlertBell from './FriendAlertBell'
+import { stubBridge } from '../test-utils/stubBridge'
 
 vi.stubGlobal(
   'ResizeObserver',
@@ -83,7 +84,7 @@ beforeEach(() => {
       return { ok: true }
     }
   )
-  window.vrx = {
+  window.vrx = stubBridge({
     getAuthStatus: vi.fn(async ({ platform }: { platform: Platform }) => ({
       platform,
       state: 'authenticated',
@@ -97,7 +98,7 @@ beforeEach(() => {
     setAlertPick,
     getFriendNote: vi.fn(async () => ({ note: null })),
     getAvatar: vi.fn(async () => null)
-  } as unknown as Window['vrx']
+  })
 })
 
 afterEach(() => {

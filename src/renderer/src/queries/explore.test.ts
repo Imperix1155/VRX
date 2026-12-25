@@ -11,6 +11,7 @@ import {
   requestExplore,
   requestExploreImage
 } from './explore'
+import { stubBridge } from '../test-utils/stubBridge'
 
 const snapshot: ExplorePlatformSnapshot = {
   platform: 'vrchat',
@@ -27,7 +28,7 @@ describe('Explore renderer requests', () => {
     clearExplorePlatform('vrchat')
     clearExplorePlatform('chilloutvr')
     setExploreImagePlatforms(['vrchat', 'chilloutvr'])
-    window.vrx = { getExplore: vi.fn().mockResolvedValue(snapshot) } as unknown as Window['vrx']
+    window.vrx = stubBridge({ getExplore: vi.fn().mockResolvedValue(snapshot) })
   })
   afterEach(() => {
     vi.useRealTimers()
@@ -62,14 +63,14 @@ describe('Explore renderer requests', () => {
 
   it('fences an old-account reply after a boundary clear', async () => {
     let resolve!: (value: ExplorePlatformSnapshot) => void
-    window.vrx = {
+    window.vrx = stubBridge({
       getExplore: vi.fn(
         () =>
           new Promise<ExplorePlatformSnapshot>((finish) => {
             resolve = finish
           })
       )
-    } as unknown as Window['vrx']
+    })
     const pending = requestExplore('vrchat', 'automatic')
     clearExplorePlatform('vrchat')
     resolve(snapshot)
@@ -80,7 +81,7 @@ describe('Explore renderer requests', () => {
   it('does not make a newly authenticated account wait on the old flight', async () => {
     let resolveOld!: (value: ExplorePlatformSnapshot) => void
     const fresh = { ...snapshot, updatedAt: 77 }
-    window.vrx = {
+    window.vrx = stubBridge({
       getExplore: vi
         .fn()
         .mockImplementationOnce(
@@ -90,7 +91,7 @@ describe('Explore renderer requests', () => {
             })
         )
         .mockResolvedValueOnce(fresh)
-    } as unknown as Window['vrx']
+    })
     const old = requestExplore('vrchat', 'automatic')
     clearExplorePlatform('vrchat')
     await expect(requestExplore('vrchat', 'automatic')).resolves.toEqual(fresh)
@@ -101,14 +102,14 @@ describe('Explore renderer requests', () => {
 
   it('drops an automatic or manual intent queued behind an old account snapshot read', async () => {
     let resolveSnapshot!: (value: ExplorePlatformSnapshot) => void
-    window.vrx = {
+    window.vrx = stubBridge({
       getExplore: vi.fn(
         () =>
           new Promise<ExplorePlatformSnapshot>((resolve) => {
             resolveSnapshot = resolve
           })
       )
-    } as unknown as Window['vrx']
+    })
     const staleSnapshotRead = requestExplore('vrchat', 'snapshot')
     const queuedManual = requestExplore('vrchat', 'manual')
     clearExplorePlatform('vrchat')
@@ -121,9 +122,9 @@ describe('Explore renderer requests', () => {
 
   it('finishes an invalidated discovery request with one cache-only snapshot read', async () => {
     const finalSnapshot = { ...snapshot, updatedAt: 2 }
-    window.vrx = {
+    window.vrx = stubBridge({
       getExplore: vi.fn().mockResolvedValueOnce(snapshot).mockResolvedValueOnce(finalSnapshot)
-    } as unknown as Window['vrx']
+    })
     const automatic = requestExplore('vrchat', 'automatic')
     const invalidation = requestExplore('vrchat', 'snapshot')
     await expect(automatic).resolves.toEqual(finalSnapshot)
@@ -142,7 +143,7 @@ describe('Explore renderer requests', () => {
     let resolveFirst!: (value: ExplorePlatformSnapshot) => void
     let resolveSecond!: (value: ExplorePlatformSnapshot) => void
     const final = { ...snapshot, updatedAt: 3 }
-    window.vrx = {
+    window.vrx = stubBridge({
       getExplore: vi
         .fn()
         .mockImplementationOnce(
@@ -158,7 +159,7 @@ describe('Explore renderer requests', () => {
             })
         )
         .mockResolvedValueOnce(final)
-    } as unknown as Window['vrx']
+    })
     const initial = requestExplore('vrchat', 'snapshot')
     const changedDuringInitial = requestExplore('vrchat', 'snapshot')
     resolveFirst(snapshot)
@@ -180,7 +181,7 @@ describe('Explore renderer requests', () => {
     vi.useFakeTimers()
     vi.setSystemTime(1_000)
     const fresh = { ...snapshot, updatedAt: 1_000 }
-    window.vrx = { getExplore: vi.fn().mockResolvedValue(fresh) } as unknown as Window['vrx']
+    window.vrx = stubBridge({ getExplore: vi.fn().mockResolvedValue(fresh) })
     await requestExplore('vrchat', 'automatic')
     await vi.advanceTimersByTimeAsync(60_000)
     expect(
@@ -193,7 +194,7 @@ describe('Explore renderer requests', () => {
     const getExploreImage = vi.fn(({ worldRef }: { worldRef: string }) =>
       Promise.resolve({ ok: true as const, dataUrl: `data:image/png;base64,${worldRef}` })
     )
-    window.vrx = { getExploreImage } as unknown as Window['vrx']
+    window.vrx = stubBridge({ getExploreImage })
     for (let index = 0; index < 13; index += 1) {
       await requestExploreImage('vrchat', `world-${index}`)
     }
@@ -209,7 +210,7 @@ describe('Explore renderer requests', () => {
       .fn()
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce({ ok: true as const, dataUrl: 'data:image/png;base64,fresh-account' })
-    window.vrx = { getExploreImage } as unknown as Window['vrx']
+    window.vrx = stubBridge({ getExploreImage })
 
     await expect(requestExploreImage('vrchat', 'denied-ref')).resolves.toBeUndefined()
     await expect(requestExploreImage('vrchat', 'denied-ref')).resolves.toBeUndefined()
@@ -233,7 +234,7 @@ describe('Explore renderer requests', () => {
           })
       )
       .mockResolvedValueOnce({ ok: true as const, dataUrl: 'data:image/png;base64,new-account' })
-    window.vrx = { getExploreImage } as unknown as Window['vrx']
+    window.vrx = stubBridge({ getExploreImage })
 
     const oldAccount = requestExploreImage('vrchat', 'shared-ref')
     clearExplorePlatform('vrchat')
@@ -256,7 +257,7 @@ describe('Explore renderer requests', () => {
         retryAfterMs: 60_000
       })
       .mockResolvedValueOnce({ ok: true as const, dataUrl: 'data:image/png;base64,recovered' })
-    window.vrx = { getExploreImage } as unknown as Window['vrx']
+    window.vrx = stubBridge({ getExploreImage })
     const listener = vi.fn()
     const stop = observeExploreImage('vrchat', 'window-ref', listener)
 
@@ -292,7 +293,7 @@ describe('Explore renderer requests', () => {
         })
       })
     })
-    window.vrx = { getExploreImage } as unknown as Window['vrx']
+    window.vrx = stubBridge({ getExploreImage })
     const stops = Array.from({ length: 6 }, (_, index) => {
       const ref = `visible-${index}`
       return observeExploreImage('vrchat', ref, (image) => delivered.set(ref, image))
@@ -333,7 +334,7 @@ describe('Explore renderer requests', () => {
       .mockResolvedValueOnce(busy)
       .mockResolvedValueOnce(busy)
       .mockResolvedValueOnce({ ok: true as const, dataUrl: 'data:image/png;base64,late' })
-    window.vrx = { getExploreImage } as unknown as Window['vrx']
+    window.vrx = stubBridge({ getExploreImage })
     const listener = vi.fn()
     const stop = observeExploreImage('vrchat', 'busy-ref', listener)
 
@@ -364,7 +365,7 @@ describe('Explore renderer requests', () => {
         })
       )
     })
-    window.vrx = { getExploreImage } as unknown as Window['vrx']
+    window.vrx = stubBridge({ getExploreImage })
     const delivered = new Map<string, string | undefined>()
     const stops = Array.from({ length: 12 }, (_, index) =>
       observeExploreImage('vrchat', `page-${index}`, (image) =>
@@ -397,7 +398,7 @@ describe('Explore renderer requests', () => {
       retryAfterMs: 2_000,
       wait: 'busy' as const
     })
-    window.vrx = { getExploreImage } as unknown as Window['vrx']
+    window.vrx = stubBridge({ getExploreImage })
     const listener = vi.fn()
     const stop = observeExploreImage('vrchat', 'stuck-ref', listener)
 
@@ -416,7 +417,7 @@ describe('Explore renderer requests', () => {
     const getExploreImage = vi
       .fn()
       .mockResolvedValue({ ok: false as const, reason: 'deferred' as const, retryAfterMs: 2_000 })
-    window.vrx = { getExploreImage } as unknown as Window['vrx']
+    window.vrx = stubBridge({ getExploreImage })
     const stopFirst = observeExploreImage('vrchat', 'hidden-ref', () => undefined)
     await vi.advanceTimersByTimeAsync(0)
     stopFirst()
@@ -447,7 +448,7 @@ describe('Explore renderer requests', () => {
           })
       )
       .mockResolvedValue({ ok: false as const, reason: 'deferred' as const, retryAfterMs: 2_000 })
-    window.vrx = { getExploreImage } as unknown as Window['vrx']
+    window.vrx = stubBridge({ getExploreImage })
 
     const stopFirst = observeExploreImage('vrchat', 'late-hidden-ref', () => undefined)
     stopFirst()
@@ -475,7 +476,7 @@ describe('Explore renderer requests', () => {
       ok: true as const,
       dataUrl: 'data:image/png;base64,visible'
     })
-    window.vrx = { getExploreImage } as unknown as Window['vrx']
+    window.vrx = stubBridge({ getExploreImage })
     const stop = observeExploreImage('vrchat', 'document-hidden-ref', () => undefined)
     await Promise.resolve()
     expect(getExploreImage).not.toHaveBeenCalled()
@@ -492,7 +493,7 @@ describe('Explore renderer requests', () => {
   it('does not retry a null or bridge failure through the visible recovery path', async () => {
     vi.useFakeTimers()
     const getExploreImage = vi.fn().mockResolvedValue(null)
-    window.vrx = { getExploreImage } as unknown as Window['vrx']
+    window.vrx = stubBridge({ getExploreImage })
     const stop = observeExploreImage('vrchat', 'terminal-ref', () => undefined)
     await vi.advanceTimersByTimeAsync(120_000)
     expect(getExploreImage).toHaveBeenCalledOnce()
@@ -508,7 +509,7 @@ describe('Explore renderer requests', () => {
         }) => Promise<{ ok: false; reason: 'deferred'; retryAfterMs: number }>
       >()
       .mockResolvedValue({ ok: false, reason: 'deferred', retryAfterMs: 2_000 })
-    window.vrx = { getExploreImage } as unknown as Window['vrx']
+    window.vrx = stubBridge({ getExploreImage })
     const stopVrc = observeExploreImage('vrchat', 'admitted-vrc', () => undefined)
     const stopCvr = observeExploreImage('chilloutvr', 'inactive-cvr', () => undefined)
     expect(getExploreImage).not.toHaveBeenCalled()

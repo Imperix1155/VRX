@@ -7,6 +7,7 @@ import type { Platform } from '@shared/types'
 import { translate as msg } from '../i18n/translate'
 import { authStatusQueryKey } from '../queries/auth'
 import AccountCard from './AccountCard'
+import { stubBridge } from '../test-utils/stubBridge'
 
 function stored(platform: Platform): OwnProfile {
   return platform === 'vrchat'
@@ -24,7 +25,7 @@ function setup(platform: Platform): {
     ok: true,
     profile: { ...stored(platform), ...changes }
   }))
-  window.vrx = {
+  window.vrx = stubBridge({
     getAuthStatus: vi.fn().mockResolvedValue({
       state: 'authenticated',
       accountId: `${platform}-account`,
@@ -33,7 +34,7 @@ function setup(platform: Platform): {
     getOwnProfile,
     saveOwnProfile,
     logout: vi.fn()
-  } as unknown as Window['vrx']
+  })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
@@ -63,7 +64,6 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
-  Reflect.deleteProperty(window, 'vrx')
 })
 
 describe.each(['vrchat', 'chilloutvr'] as const)('Edit profile — %s', (platform) => {
@@ -296,14 +296,14 @@ describe.each(['vrchat', 'chilloutvr'] as const)('Edit profile — %s', (platfor
 
 describe('Edit profile — welcome setup', () => {
   it('the setup cards keep to signing in: no Edit profile there', async () => {
-    window.vrx = {
+    window.vrx = stubBridge({
       getAuthStatus: vi.fn().mockResolvedValue({
         state: 'authenticated',
         accountId: 'vrchat-account',
         displayName: 'Neo'
       }),
       logout: vi.fn()
-    } as unknown as Window['vrx']
+    })
     render(
       <QueryClientProvider client={new QueryClient()}>
         <AccountCard platform="vrchat" />

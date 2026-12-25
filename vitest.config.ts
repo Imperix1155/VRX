@@ -26,6 +26,7 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
+    setupFiles: ['src/renderer/src/test-utils/setup.ts'],
     // GitHub's runners, Windows most of all, can be several times slower than
     // a developer's computer. A component test that renders a full list takes
     // about 2 s here and has gone past the default 5 s there. CI gets room;

@@ -17,6 +17,7 @@ import type {
 import type { AuthStatus, Platform } from '@shared/types'
 import { translate as msg } from '../i18n/translate'
 import ProfileActions from './ProfileActions'
+import { stubBridge } from '../test-utils/stubBridge'
 
 vi.mock('../queries/auth', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../queries/auth')>()),
@@ -85,13 +86,12 @@ function actionButtons(): string[] {
 
 beforeEach(() => {
   state = { isFriend: true, blocked: false }
-  Object.defineProperty(window, 'vrx', { value: bridge, configurable: true, writable: true })
+  window.vrx = stubBridge(bridge)
 })
 
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
-  Reflect.deleteProperty(window, 'vrx')
 })
 
 describe('ProfileActions', () => {

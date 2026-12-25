@@ -6,6 +6,7 @@ import '../i18n'
 import { queryClient } from '../queries/queryClient'
 import { homeWorldQueryKeyForPlatform } from '../queries/homeWorld'
 import HomeWorldControl from './HomeWorldControl'
+import { stubBridge } from '../test-utils/stubBridge'
 
 const WORLD = 'wrld_4cf554b4-430c-4f8f-b53e-1f294eed230b'
 const OTHER = 'wrld_00000000-0000-4000-8000-000000000002'
@@ -35,7 +36,7 @@ function control(worldId = WORLD, worldRef = 'ref-a'): React.JSX.Element {
 
 beforeEach(() => {
   setHomeWorld = vi.fn(async () => ({ ok: true, platform: 'vrchat', worldId: WORLD }) as const)
-  window.vrx = { setHomeWorld } as unknown as Window['vrx']
+  window.vrx = stubBridge({ setHomeWorld })
   signIn('usr_me')
 })
 

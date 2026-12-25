@@ -35,15 +35,10 @@ export function useApplyTheme(): void {
   useLayoutEffect(() => {
     if (!hydrated) return undefined
 
-    const mq =
-      typeof window !== 'undefined' && window.matchMedia
-        ? window.matchMedia('(prefers-color-scheme: light)')
-        : null
+    const mq = window.matchMedia('(prefers-color-scheme: light)')
+    applyTheme(theme, mq.matches)
 
-    const prefersLight = mq?.matches ?? false
-    applyTheme(theme, prefersLight)
-
-    if (theme === 'system' && mq) {
+    if (theme === 'system') {
       const onChange = (e: MediaQueryListEvent): void => applyTheme('system', e.matches)
       mq.addEventListener('change', onChange)
       return (): void => mq.removeEventListener('change', onChange)

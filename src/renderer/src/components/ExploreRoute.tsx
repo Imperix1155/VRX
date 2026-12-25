@@ -393,7 +393,7 @@ export function ExploreDashboardPreviewRoute({
         snapshot={sheet}
         image={image}
         opener={selected?.opener ?? null}
-        focusFallback={typeof document === 'undefined' ? null : document.querySelector('main')}
+        focusFallback={document.querySelector('main')}
         onClose={close}
         onRefresh={refreshSheet}
         onJoin={(room) => {

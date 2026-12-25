@@ -6,6 +6,7 @@ import type { LinkSnapshot } from '@shared/linkedProfiles'
 import { linkedProfilesKey, subscribeLinkedProfiles } from '../queries/linkedProfiles'
 import { resetNoteEditsForTests } from './useNoteEditor'
 import { usePersonNote } from './usePersonNote'
+import { stubBridge } from '../test-utils/stubBridge'
 
 function snapshot(
   lease: string,
@@ -85,7 +86,7 @@ describe('usePersonNote', () => {
         )
       })
     )
-    window.vrx = {
+    window.vrx = stubBridge({
       getLinkedProfiles,
       changeLinkedProfile,
       onIdentityBoundary: vi.fn((callback) => {
@@ -94,7 +95,7 @@ describe('usePersonNote', () => {
           boundaries = boundaries.filter((candidate) => candidate !== callback)
         }
       })
-    } as unknown as Window['vrx']
+    })
   })
 
   afterEach(() => {
@@ -106,15 +107,16 @@ describe('usePersonNote', () => {
   const fireBoundary = (): void =>
     boundaries.forEach((callback) => callback({ platform: 'vrchat' }))
 
-  it('loads the shared note without touching either account-note bridge', async () => {
+  it('loads the shared note without reading an account note', async () => {
+    const getFriendNote = vi.fn()
+    window.vrx = { ...window.vrx, getFriendNote }
     const client = createClient()
     const { result } = renderHook(() => usePersonNote('p1'), { wrapper: wrapper(client) })
 
     await waitFor(() => expect(result.current.value).toBe('Saved'))
     expect(result.current.isWritable).toBe(true)
     expect(getLinkedProfiles).toHaveBeenCalledOnce()
-    expect((window.vrx as unknown as Record<string, unknown>).getFriendNote).toBeUndefined()
-    expect((window.vrx as unknown as Record<string, unknown>).setFriendNote).toBeUndefined()
+    expect(getFriendNote).not.toHaveBeenCalled()
   })
 
   it('keeps a local draft when a live profile revision and name change', async () => {
@@ -399,23 +401,16 @@ describe('usePersonNote', () => {
     expect(result.current).toMatchObject({ value: '', isWritable: false, loadFailed: false })
   })
 
-  it('keeps bridge and read failures read-only until an explicit load retry succeeds', async () => {
-    const client = createClient()
-    Object.defineProperty(window, 'vrx', { configurable: true, value: undefined })
-    const absent = renderHook(() => usePersonNote('p1'), { wrapper: wrapper(client) })
-    await waitFor(() => expect(absent.result.current.loadFailed).toBe(true))
-    expect(absent.result.current).toMatchObject({ value: '', isWritable: false })
-    absent.unmount()
-
+  it('keeps a failed read read-only until an explicit load retry succeeds', async () => {
     getLinkedProfiles.mockRejectedValueOnce(new Error('read failed')).mockResolvedValueOnce({
       ok: true,
       value: snapshot('lease-1', 'p1', 'Recovered')
     })
-    window.vrx = {
+    window.vrx = stubBridge({
       getLinkedProfiles,
       changeLinkedProfile,
       onIdentityBoundary: vi.fn(() => () => {})
-    } as unknown as Window['vrx']
+    })
     const failed = renderHook(() => usePersonNote('p1'), { wrapper: wrapper(createClient()) })
     await waitFor(() => expect(failed.result.current.loadFailed).toBe(true))
     expect(failed.result.current.isWritable).toBe(false)

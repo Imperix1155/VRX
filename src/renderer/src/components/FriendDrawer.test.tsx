@@ -18,6 +18,7 @@ import { useFriendsStore } from '../stores/friends'
 import { useSettingsStore } from '../stores/settings'
 import FriendsList from './FriendsList'
 import { JOIN_FAILURE_MS } from '../hooks/useJoinInstance'
+import { stubBridge } from '../test-utils/stubBridge'
 
 const useFriendsMock = vi.hoisted(() => vi.fn())
 vi.mock('../queries/friends', async (importOriginal) => ({
@@ -122,12 +123,13 @@ beforeEach(() => {
     .fn()
     .mockResolvedValue({ note: null, revision: { platformAccountId: 'self', epoch: 1 } })
   setFriendNote = vi.fn().mockResolvedValue({ ok: true })
-  window.vrx = {
+  window.vrx = stubBridge({
     joinInstance,
     getFriendNote,
     setFriendNote,
+    syncFriendNote: vi.fn().mockResolvedValue({ ok: true, state: 'off' }),
     getAvatar: vi.fn().mockResolvedValue(null)
-  } as unknown as Window['vrx']
+  })
   useFriendsStore.setState({ search: '', platformFilter: 'all' })
   useProfileSelection.getState().select(null)
   // Drawer/row interactions here exercise the one-click join flow — the
@@ -917,21 +919,6 @@ describe('FriendDrawer (VRX-69)', () => {
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(document.activeElement).toBe(row)
-  })
-
-  it('renders empty without crashing when the preload bridge is absent', async () => {
-    Object.defineProperty(window, 'vrx', { configurable: true, value: undefined })
-    render(<FriendsList />)
-    openDrawerFor('Alex')
-
-    const scoped = within(dialog())
-    const textarea = await waitFor(() =>
-      scoped.getByRole('textbox', { name: 'Notes (yours, private)' })
-    )
-    expect((textarea as HTMLTextAreaElement).value).toBe('')
-    expect((textarea as HTMLTextAreaElement).readOnly).toBe(true)
-    fireEvent.change(textarea, { target: { value: 'Cannot save' } })
-    expect((textarea as HTMLTextAreaElement).value).toBe('')
   })
 
   describe('VRX-143 world composite preserves the VRX-251 privacy guards', () => {

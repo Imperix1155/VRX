@@ -14,6 +14,7 @@ import { translate as msg } from '../i18n/translate'
 import { useFriendsStore } from '../stores/friends'
 import GroupsView from './GroupsView'
 import SearchView from './SearchView'
+import { stubBridge } from '../test-utils/stubBridge'
 
 type ObserverCallback = ConstructorParameters<typeof IntersectionObserver>[0]
 
@@ -97,7 +98,7 @@ function renderGroups(groups: Record<Platform, CommunityGroup[]>): void {
     getAvatar,
     getKeptAvatar: vi.fn(() => Promise.resolve(null))
   }
-  Object.defineProperty(window, 'vrx', { value: bridge, configurable: true, writable: true })
+  window.vrx = stubBridge(bridge)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <StrictMode>
@@ -117,7 +118,6 @@ afterEach(() => {
   observers.length = 0
   vi.restoreAllMocks()
   useFriendsStore.setState({ platformFilter: 'all' })
-  Reflect.deleteProperty(window, 'vrx')
 })
 
 beforeEach(() => {
@@ -183,7 +183,7 @@ describe('Groups sheet banner', () => {
         getAvatar,
         getKeptAvatar: vi.fn(() => Promise.resolve(null))
       }
-      Object.defineProperty(window, 'vrx', { value: bridge, configurable: true, writable: true })
+      window.vrx = stubBridge(bridge)
       const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
       render(
         <StrictMode>
@@ -284,33 +284,29 @@ describe('Search person sheet picture', () => {
   it('shows the person picture on the sheet after the tile loaded it', async () => {
     const picture = 'https://files.example/person.png'
     const getAvatar = vi.fn(() => Promise.resolve({ ok: true as const, dataUrl: ICON_DATA }))
-    Object.defineProperty(window, 'vrx', {
-      value: {
-        searchCommunity: vi.fn(({ platform }: { platform: Platform }) =>
-          Promise.resolve({
-            ok: true,
-            platform,
-            query: 'lumen',
-            people: [
-              {
-                platform,
-                userId:
-                  platform === 'vrchat'
-                    ? 'usr_5a3c1e2d-0000-4000-8000-000000000001'
-                    : '5a3c1e2d-0000-4000-8000-000000000002',
-                displayName: platform === 'vrchat' ? 'Lumen' : 'Ember',
-                imageUrl: picture,
-                isFriend: false
-              }
-            ],
-            worlds: []
-          })
-        ),
-        getAvatar,
-        getKeptAvatar: vi.fn(() => Promise.resolve(null))
-      },
-      configurable: true,
-      writable: true
+    window.vrx = stubBridge({
+      searchCommunity: vi.fn(({ platform }: { platform: Platform }) =>
+        Promise.resolve({
+          ok: true,
+          platform,
+          query: 'lumen',
+          people: [
+            {
+              platform,
+              userId:
+                platform === 'vrchat'
+                  ? 'usr_5a3c1e2d-0000-4000-8000-000000000001'
+                  : '5a3c1e2d-0000-4000-8000-000000000002',
+              displayName: platform === 'vrchat' ? 'Lumen' : 'Ember',
+              imageUrl: picture,
+              isFriend: false
+            }
+          ],
+          worlds: []
+        })
+      ),
+      getAvatar,
+      getKeptAvatar: vi.fn(() => Promise.resolve(null))
     })
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(

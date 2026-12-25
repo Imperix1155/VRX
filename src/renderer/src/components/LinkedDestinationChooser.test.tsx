@@ -67,7 +67,6 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   join.mockReset()
-  Reflect.deleteProperty(window, 'vrx')
 })
 
 describe('LinkedDestinationChooser', () => {

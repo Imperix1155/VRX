@@ -367,12 +367,6 @@ function createJoinStore(): JoinStore {
     const friendKey = friendJoinKey(friend)
     const target = targetFor(friend)
     try {
-      // Guard the preload bridge explicitly — it is undefined in Preview and
-      // tests (house rule), and a missing bridge is user-equivalent to a denial.
-      if (!window.vrx) {
-        showFailureBlip(friendKey, 'unknown')
-        return
-      }
       if (target === null) {
         showFailureBlip(friendKey, 'not-joinable')
         return
@@ -469,7 +463,7 @@ function createJoinStore(): JoinStore {
     clearFailureBlip()
     const key = exploreJoinKey(world, room)
     try {
-      if (!window.vrx?.joinExploreRoom || room.action.state !== 'available') {
+      if (room.action.state !== 'available') {
         if (generation === sessionGeneration) showFailureBlip(key, 'not-joinable')
         return 'failed'
       }
@@ -532,10 +526,6 @@ function createJoinStore(): JoinStore {
     clearFailureBlip()
     const key = inviteJoinKey(item)
     try {
-      if (!window.vrx?.joinInvite) {
-        if (generation === sessionGeneration) showFailureBlip(key, 'unknown')
-        return 'failed'
-      }
       // Main looks the row up and builds the link; nothing here names a place.
       const result = await window.vrx.joinInvite({ platform: item.platform, id: item.id, mode })
       if (generation !== sessionGeneration) return 'failed'
@@ -622,14 +612,6 @@ function createJoinStore(): JoinStore {
     // friend standing in for them in the same hot instance.
     const friendKey = friendJoinKey(live)
     try {
-      if (!window.vrx) {
-        // The session may have been invalidated while we were not awaiting; do
-        // not resurrect UI state for a dead session.
-        if (generationAtStart !== sessionGeneration) return 'failed'
-        showFailureBlip(friendKey, 'unknown')
-        emit({ joining: false, pendingConfirm: null })
-        return 'failed'
-      }
       const result = await window.vrx.joinInstance({
         platform: pc.platform,
         friendId: live.platformUserId,

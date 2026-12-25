@@ -71,7 +71,6 @@ export async function setHomeWorld({
   worldRef,
   accountId
 }: SetHomeWorldInput): Promise<SetHomeWorldResult> {
-  if (typeof window === 'undefined' || !window.vrx) throw new Error('bridge_unavailable')
   const result = await window.vrx.setHomeWorld({ platform, worldRef })
   if (result.ok && result.platform === platform) {
     queryClient.setQueryData(homeWorldQueryKey(platform, accountId), result.worldId)

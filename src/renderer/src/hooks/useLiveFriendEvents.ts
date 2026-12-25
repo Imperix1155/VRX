@@ -25,8 +25,7 @@
  *   authenticated auth-status — NOT on connection:'live' (socket-open isn't proof
  *   of re-auth); a fresh 'live' while quarantined re-verifies auth instead.
  *
- * Mount ONCE for the authenticated app (App.tsx). Guards `window.vrx` absence
- * (Preview/tests) like every bridge consumer.
+ * Mount ONCE for the authenticated app (App.tsx).
  */
 import { useEffect } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
@@ -75,8 +74,6 @@ export function useLiveFriendEvents(): void {
   const queryClient = useQueryClient()
 
   useEffect(() => {
-    if (typeof window === 'undefined' || !window.vrx?.onFriendEvent) return
-
     // Buffer the latest FULL presence-snapshot per platform. CVR pushes it on WS
     // connect, which races — and usually beats — the slower REST roster fetch; a
     // snapshot that lands before the roster is cached would be dropped, leaving

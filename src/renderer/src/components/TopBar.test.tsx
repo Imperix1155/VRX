@@ -15,6 +15,7 @@ import { useUiStore } from '../stores/ui'
 import { useFriendsStore } from '../stores/friends'
 import TopBar from './TopBar'
 import { setConnectionHealth } from '../queries/appStatus'
+import { stubBridge } from '../test-utils/stubBridge'
 
 // The top bar's player counts read through their own queries (TopBarCounts.test.tsx).
 vi.mock('../queries/community', () => ({
@@ -75,14 +76,12 @@ beforeEach(() => {
     data: authenticated(platform)
   }))
   useFriendsStore.setState({ platformFilter: 'all' })
-  Object.assign(window, { vrx: undefined })
 })
 
 afterEach(() => {
   cleanup()
   useFriendsMock.mockReset()
   useAuthStatusMock.mockReset()
-  Object.assign(window, { vrx: undefined })
   useUiStore.setState({
     activeTab: 'dashboard',
     settingsCategory: 'appearance',
@@ -198,13 +197,11 @@ describe('TopBar contextual slot (VRX-186)', () => {
 
 describe('TopBar connection health (VRX-223)', () => {
   function stubAppStatus(vrchat: unknown, chilloutvr: unknown): void {
-    Object.assign(window, {
-      vrx: {
-        getAppStatus: vi.fn().mockResolvedValue({
-          ws: { vrchat, chilloutvr },
-          lastReconcileAt: { vrchat: null, chilloutvr: null }
-        })
-      } as unknown as Window['vrx']
+    window.vrx = stubBridge({
+      getAppStatus: vi.fn().mockResolvedValue({
+        ws: { vrchat, chilloutvr },
+        lastReconcileAt: { vrchat: null, chilloutvr: null }
+      })
     })
   }
 
@@ -297,7 +294,7 @@ describe('TopBar connection health (VRX-223)', () => {
     expect(down.className).not.toContain('rounded-full')
   })
 
-  it('ignores signed-out platform health and degrades unknown health to down', async () => {
+  it('ignores the health of a platform nobody is signed in to', async () => {
     stubFriends([], [])
     useAuthStatusMock.mockImplementation((platform: Platform) => ({
       data:
@@ -310,11 +307,11 @@ describe('TopBar connection health (VRX-223)', () => {
               displayName: null
             }
     }))
-    stubAppStatus('future-health', 'down')
+    stubAppStatus('live', 'down')
     render(<TopBar />)
 
-    const indicator = await findIndicator('VRChat: Down; ChilloutVR: Signed out')
-    expect(indicator.getAttribute('style')).toContain('var(--error)')
+    const indicator = await findIndicator('VRChat: Live; ChilloutVR: Signed out')
+    expect(indicator.getAttribute('style')).toContain('var(--ingame)')
   })
 
   it('counts a platform that signed the user out by itself as down until its notice is hidden', async () => {

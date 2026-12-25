@@ -33,6 +33,7 @@ import { queryClient } from '../queries/queryClient'
 import { friendsQueryKey } from '../queries/friends'
 import FriendsList from './FriendsList'
 import JoinConfirmDialog from './JoinConfirmDialog'
+import { stubBridge } from '../test-utils/stubBridge'
 
 const useFriendsMock = vi.hoisted(() => vi.fn())
 vi.mock('../queries/friends', async (importOriginal) => ({
@@ -256,8 +257,9 @@ beforeEach(() => {
   setFriendNote = vi.fn().mockResolvedValue({ ok: true })
   fireIdentityBoundary = null
   fireFriendEvent = null
-  window.vrx = {
+  window.vrx = stubBridge({
     getSettings: vi.fn().mockResolvedValue(DEFAULT_SETTINGS),
+    getJoinHandoff: vi.fn().mockResolvedValue('launch'),
     joinInstance,
     getFriendNote,
     setFriendNote,
@@ -273,7 +275,7 @@ beforeEach(() => {
         if (fireFriendEvent === cb) fireFriendEvent = null
       }
     }
-  } as unknown as Window['vrx']
+  })
   useFriendsStore.setState({ search: '', platformFilter: 'all' })
   useProfileSelection.getState().select(null)
   // confirmJoin defaults TRUE (the cautious default this feature ships with).
@@ -862,7 +864,7 @@ describe('mode picker — CVR only (research-settled)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'open join' }))
     const dialog = screen.getByRole('dialog', { name: 'Join this Friends+ instance?' })
 
-    const group = within(dialog).getByRole('radiogroup', { name: 'Launch mode' })
+    const group = await within(dialog).findByRole('radiogroup', { name: 'Launch mode' })
     fireEvent.click(within(group).getByRole('radio', { name: 'VR' }))
     await act(async () => {
       fireEvent.click(within(dialog).getByRole('button', { name: 'Join' }))
@@ -961,7 +963,8 @@ describe('a game that is already open', () => {
     return async (handoff) => {
       await act(async () => {
         answer(handoff)
-        await Promise.resolve()
+        // The query's own update arrives in the next task.
+        await new Promise((resolve) => setTimeout(resolve))
       })
     }
   }
@@ -1317,13 +1320,13 @@ describe('never-show-again footnote', () => {
     const saveSettings = vi
       .fn()
       .mockImplementation((req: { patch: typeof DEFAULT_SETTINGS }) => Promise.resolve(req.patch))
-    window.vrx = {
+    window.vrx = stubBridge({
       joinInstance,
       getFriendNote,
       setFriendNote,
       getSettings,
       saveSettings
-    } as unknown as Window['vrx']
+    })
     render(
       <>
         <WithPersistence />
@@ -1661,9 +1664,10 @@ describe('footnote persists a PICKED mode (CVR picker only)', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'open join' })[0]!)
     const dialog = screen.getByRole('dialog', { name: 'Join this Friends+ instance?' })
     fireEvent.click(
-      within(within(dialog).getByRole('radiogroup', { name: 'Launch mode' })).getByRole('radio', {
-        name: 'VR'
-      })
+      within(await within(dialog).findByRole('radiogroup', { name: 'Launch mode' })).getByRole(
+        'radio',
+        { name: 'VR' }
+      )
     )
 
     await act(async () => {
@@ -2469,7 +2473,7 @@ describe('VRX-239/241 liveness contract', () => {
     fireEvent.click(screen.getByRole('button', { name: 'open join' }))
     const dialog = screen.getByRole('dialog', { name: 'Join this Friends+ instance?' })
 
-    const group = within(dialog).getByRole('radiogroup', { name: 'Launch mode' })
+    const group = await within(dialog).findByRole('radiogroup', { name: 'Launch mode' })
     fireEvent.click(within(group).getByRole('radio', { name: 'VR' }))
 
     const movedInstance: InstanceInfo = {
@@ -2525,7 +2529,7 @@ describe('VRX-239/241 liveness contract', () => {
     fireEvent.click(screen.getByRole('button', { name: 'open join' }))
     const dialog = screen.getByRole('dialog', { name: 'Join this Friends+ instance?' })
 
-    const group = within(dialog).getByRole('radiogroup', { name: 'Launch mode' })
+    const group = await within(dialog).findByRole('radiogroup', { name: 'Launch mode' })
     fireEvent.click(within(group).getByRole('radio', { name: 'VR' }))
 
     const movedInstance: InstanceInfo = {

@@ -20,6 +20,7 @@ import { useSheetExpansion } from '../hooks/useSheetExpansion'
 import { joinFailureMessageKey, type JoinFeedback } from '../hooks/useJoinInstance'
 import { formatCount, regionLabelKey } from '../utils/exploreFormat'
 import { instancePillFor } from '../utils/instancePill'
+import { reveal } from '../utils/reveal'
 import { useSettingsStore } from '../stores/settings'
 
 /** Failures where "refresh and try again" is wrong advice; they keep their own copy.
@@ -242,9 +243,7 @@ export default function ExploreWorldSheet({
   // A failed Join's message sits under the room list; bring it into view so
   // it isn't left below the fold of a long list.
   useEffect(() => {
-    if (joinFailure === null) return
-    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
-    failureRef.current?.scrollIntoView?.({ block: 'nearest', behavior: still ? 'auto' : 'smooth' })
+    if (joinFailure !== null) reveal(failureRef.current)
   }, [joinFailure])
 
   useEffect(() => {

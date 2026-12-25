@@ -50,31 +50,15 @@ export function useSignedInAccount(platform: Platform): string | null {
 }
 
 async function fetchFriends(platform: Platform, accountId: string): Promise<FavoriteFriends> {
-  if (typeof window === 'undefined' || typeof window.vrx?.getFavoriteFriends !== 'function') {
-    return NO_FRIENDS
-  }
   const result = await window.vrx.getFavoriteFriends({ platform })
-  if (!result || !Array.isArray(result.friendIds)) return NO_FRIENDS
   // An account swap can land between the key and the reply. Never keep
   // another account's stars or revision under this account's key.
-  if (result.revision?.platformAccountId !== accountId) return NO_FRIENDS
-  return {
-    friendIds: result.friendIds.filter((id): id is string => typeof id === 'string'),
-    revision: result.revision
-  }
+  return result.revision?.platformAccountId === accountId ? result : NO_FRIENDS
 }
 
 async function fetchWorlds(platform: Platform, accountId: string): Promise<FavoriteWorlds> {
-  if (typeof window === 'undefined' || typeof window.vrx?.getFavoriteWorlds !== 'function') {
-    return NO_WORLDS
-  }
   const result = await window.vrx.getFavoriteWorlds({ platform })
-  if (!result || !Array.isArray(result.worlds)) return NO_WORLDS
-  if (result.revision?.platformAccountId !== accountId) return NO_WORLDS
-  return {
-    worlds: result.worlds.filter((world) => world.platform === platform),
-    revision: result.revision
-  }
+  return result.revision?.platformAccountId === accountId ? result : NO_WORLDS
 }
 
 /**
@@ -140,14 +124,13 @@ export function useSetFavoriteFriends(): (
   return useCallback(
     async (accounts, favorite) => {
       const accountIds: Record<Platform, string | null> = { vrchat: vrc, chilloutvr: cvr }
-      const bridge = window.vrx
       let failure: FavoriteSaveFailure | null = null
       for (const platform of PLATFORMS) {
         const ids = accounts.filter((a) => a.platform === platform).map((a) => a.platformUserId)
         if (ids.length === 0) continue
         const key = friendsKey(platform, accountIds[platform])
         const revision = queryClient.getQueryData<FavoriteFriends>(key)?.revision
-        if (accountIds[platform] === null || revision === undefined || !bridge?.setFavoriteFriend) {
+        if (accountIds[platform] === null || revision === undefined) {
           failure ??= 'not-authenticated'
           continue
         }
@@ -162,7 +145,7 @@ export function useSetFavoriteFriends(): (
         })
         let reason: FavoriteSaveFailure | null
         try {
-          const result = await bridge.setFavoriteFriend({
+          const result = await window.vrx.setFavoriteFriend({
             platform,
             friendIds: ids,
             favorite,
@@ -248,7 +231,6 @@ export function useSetFavoriteWorld(): (
     async (world, favorite) => {
       const accountId = world.platform === 'vrchat' ? vrc : cvr
       const key = worldsKey(world.platform, accountId)
-      const bridge = window.vrx
       let revision = queryClient.getQueryData<FavoriteWorlds>(key)?.revision
       if (accountId !== null && revision === undefined) {
         // The star can be pressed before the list was ever read. A failed
@@ -267,7 +249,7 @@ export function useSetFavoriteWorld(): (
           return 'invalid'
         }
       }
-      if (accountId === null || revision === undefined || !bridge?.setFavoriteWorld) {
+      if (accountId === null || revision === undefined) {
         return 'not-authenticated'
       }
       await queryClient.cancelQueries({ queryKey: key })
@@ -278,13 +260,13 @@ export function useSetFavoriteWorld(): (
       let reason: FavoriteSaveFailure | null
       try {
         const result = favorite
-          ? await bridge.setFavoriteWorld({
+          ? await window.vrx.setFavoriteWorld({
               platform: world.platform,
               favorite: true,
               worldRef: world.worldRef,
               revision
             })
-          : await bridge.setFavoriteWorld({
+          : await window.vrx.setFavoriteWorld({
               platform: world.platform,
               favorite: false,
               worldId: world.worldId,

@@ -12,15 +12,6 @@ export { authStatusQueryKey }
 export const AUTH_ERROR_RECHECK_MS = 60_000
 
 /**
- * Fetch auth status over the IPC bridge. Guards `window.vrx` being absent
- * (Preview/test env), mirroring the friends query pattern.
- */
-export async function fetchAuthStatus(platform: Platform): Promise<AuthStatus> {
-  if (typeof window === 'undefined' || !window.vrx) throw new Error('bridge_unavailable')
-  return window.vrx.getAuthStatus({ platform })
-}
-
-/**
  * Auth status query (VRX-158). Drives the auth gate in App.tsx. Extended (VRX-37)
  * to take a platform param — the Accounts settings page uses it for ChilloutVR.
  *
@@ -42,7 +33,7 @@ export function useAuthStatus(platform: Platform): UseQueryResult<AuthStatus, Er
     queryClient.getQueryData<AuthStatus>(authStatusQueryKey(platform))?.unreachable === true
   return useQuery({
     queryKey: authStatusQueryKey(platform),
-    queryFn: () => fetchAuthStatus(platform),
+    queryFn: () => window.vrx.getAuthStatus({ platform }),
     staleTime: Infinity,
     // The one exception to "not polled": an `error` status (the check failed,
     // e.g. VRX started offline or during an outage) is re-checked once a

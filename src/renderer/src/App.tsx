@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 import type { AuthState } from '@shared/types'
 import AppShell from './components/AppShell'
 import LoginScreen from './components/LoginScreen'
@@ -31,20 +31,10 @@ function App(): React.JSX.Element {
   useApplyGlow()
   const hydrated = useSettingsStore((s) => s.hydrated)
   const setupPending = useSettingsStore((s) => s.settings.setupPending)
-  const notifiedHydrated = useRef(false)
   // This passive effect is declared after both attribute layout effects, so
   // main cannot reveal the CSS canvas until the persisted look is in place.
   useEffect(() => {
-    if (
-      !hydrated ||
-      notifiedHydrated.current ||
-      typeof window === 'undefined' ||
-      !window.vrx?.notifyRendererHydrated
-    ) {
-      return
-    }
-    notifiedHydrated.current = true
-    window.vrx.notifyRendererHydrated()
+    if (hydrated) window.vrx.notifyRendererHydrated()
   }, [hydrated])
   // Live WS events + identity boundaries → query cache (VRX-146/24). Top-level
   // like useApplyTheme: the subscription is idempotent and event application
@@ -58,7 +48,6 @@ function App(): React.JSX.Element {
   // channel keeps its original name, but it opens the Hot Instances page: the
   // Dashboard's hot section can be switched off while the alert stays on.
   useEffect(() => {
-    if (typeof window === 'undefined' || !window.vrx?.onNavigateToDashboard) return
     return window.vrx.onNavigateToDashboard((event) => {
       // An alert can fire for the platform the filter hides; show both so the
       // gathering that was clicked is on the page.

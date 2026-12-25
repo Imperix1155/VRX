@@ -14,10 +14,6 @@ export const loginItemQueryKey = ['login-item'] as const
 /** What Settings says under the row, or null when the computer matches the choice. */
 export type LoginItemProblem = 'not-applied' | 'still-on' | 'unavailable'
 
-function parseStatus(value: unknown): LoginItemStatus | null {
-  return value === 'on' || value === 'off' || value === 'unavailable' ? value : null
-}
-
 /** Pure: the mismatch between the saved choice and the computer, if any. */
 export function loginItemProblem(
   choice: StartWithComputer,
@@ -36,17 +32,8 @@ export function useLoginItemProblem(choice: StartWithComputer): LoginItemProblem
   const { data } = useQuery({
     // Keyed by the choice: a new choice never shows the last one's answer.
     queryKey: [...loginItemQueryKey, choice],
-    queryFn: async (): Promise<LoginItemStatus | null> => {
-      const getLoginItem = window.vrx?.getLoginItem
-      if (!getLoginItem) return null
-      try {
-        return parseStatus(await getLoginItem())
-      } catch {
-        return null
-      }
-    },
-    enabled:
-      !unsaved && typeof window !== 'undefined' && typeof window.vrx?.getLoginItem === 'function',
+    queryFn: () => window.vrx.getLoginItem(),
+    enabled: !unsaved,
     staleTime: 0,
     gcTime: 0,
     retry: false,

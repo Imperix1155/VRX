@@ -16,6 +16,7 @@ import DashboardQuickLaunch, {
   QUICK_LAUNCH_NOTICE_MS,
   QUICK_LAUNCH_STARTING_MS
 } from './DashboardQuickLaunch'
+import { stubBridge } from '../test-utils/stubBridge'
 
 const authState = vi.hoisted((): Record<'vrchat' | 'chilloutvr', string> => ({
   vrchat: 'authenticated',
@@ -43,6 +44,13 @@ const label = (key: string, platform: Platform): string =>
 const launchButton = (platform: Platform): HTMLElement =>
   screen.getByRole('button', { name: label('launch', platform) })
 
+/** What the section says aloud. */
+const said = (): string =>
+  screen
+    .getAllByRole('status')
+    .map((line) => line.textContent)
+    .join('')
+
 const launchGame = vi.fn<(req: { platform: Platform }) => Promise<GameLaunchResult>>()
 
 /** Let the bridge's answer land. */
@@ -55,11 +63,7 @@ const settle = async (): Promise<void> => {
 beforeEach(() => {
   vi.useFakeTimers()
   launchGame.mockReset().mockResolvedValue({ ok: true, state: 'started' })
-  Object.defineProperty(window, 'vrx', {
-    value: { launchGame },
-    configurable: true,
-    writable: true
-  })
+  window.vrx = stubBridge({ launchGame })
   useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS } })
 })
 
@@ -68,7 +72,6 @@ afterEach(() => {
   vi.useRealTimers()
   authState.vrchat = 'authenticated'
   authState.chilloutvr = 'authenticated'
-  Reflect.deleteProperty(window, 'vrx')
 })
 
 describe('DashboardQuickLaunch: what shows', () => {
@@ -147,17 +150,17 @@ describe('DashboardQuickLaunch: pressing', () => {
     render(<DashboardQuickLaunch platforms={BOTH} />)
     fireEvent.click(launchButton('chilloutvr'))
     await settle()
-    expect(screen.getByRole('status').textContent).toBe(label('alreadyOpen', 'chilloutvr'))
+    expect(said()).toBe(label('alreadyOpen', 'chilloutvr'))
     expect(screen.queryByRole('alert')).toBeNull()
     act(() => {
       vi.advanceTimersByTime(QUICK_LAUNCH_NOTICE_MS - 1)
     })
-    expect(screen.getByRole('status').textContent).toBe(label('alreadyOpen', 'chilloutvr'))
+    expect(said()).toBe(label('alreadyOpen', 'chilloutvr'))
     act(() => {
       vi.advanceTimersByTime(1)
     })
     expect(launchButton('chilloutvr')).toBeTruthy()
-    expect(screen.getByRole('status').textContent).toBe('')
+    expect(said()).toBe('')
   })
 
   it('keeps saying Starting when main was asked moments ago', async () => {
@@ -165,7 +168,7 @@ describe('DashboardQuickLaunch: pressing', () => {
     render(<DashboardQuickLaunch platforms={BOTH} />)
     fireEvent.click(launchButton('vrchat'))
     await settle()
-    expect(screen.getByRole('status').textContent).toBe(label('starting', 'vrchat'))
+    expect(said()).toBe(label('starting', 'vrchat'))
   })
 
   it.each<[string, () => Promise<GameLaunchResult>, string]>([
@@ -196,27 +199,6 @@ describe('DashboardQuickLaunch: pressing', () => {
     fireEvent.click(launchButton('vrchat'))
     expect(screen.queryByRole('alert')).toBeNull()
     await settle()
-    expect(screen.getByRole('status').textContent).toBe(label('starting', 'vrchat'))
-  })
-
-  it('does nothing without the bridge, and nothing after it unmounts', async () => {
-    let answer: (result: GameLaunchResult) => void = () => undefined
-    launchGame.mockImplementation(
-      () =>
-        new Promise<GameLaunchResult>((resolve) => {
-          answer = resolve
-        })
-    )
-    const view = render(<DashboardQuickLaunch platforms={BOTH} />)
-    fireEvent.click(launchButton('vrchat'))
-    view.unmount()
-    answer({ ok: false, reason: 'launch-failed' })
-    await settle()
-    expect(vi.getTimerCount()).toBe(0)
-
-    Reflect.deleteProperty(window, 'vrx')
-    render(<DashboardQuickLaunch platforms={BOTH} />)
-    fireEvent.click(launchButton('vrchat'))
-    expect(launchButton('vrchat')).toBeTruthy()
+    expect(said()).toBe(label('starting', 'vrchat'))
   })
 })

@@ -4,7 +4,7 @@ Part of the [internal API catalog](../INTERNAL-API.md). The code is the source o
 
 The sandboxed renderer reaches the main process only through `window.vrx`. [`src/shared/bridge.ts`](../../src/shared/bridge.ts) lists every method with its channel and types the object as `VrxBridge`; [`src/preload/index.ts`](../../src/preload/index.ts) builds it from that list and exposes it with `contextBridge`. Every invoke method is a typed projection of one `IpcInvoke` channel, and [IPC channels](2-ipc-channels.md#2-ipc-channels) names the method for each channel. Every `on…` method subscribes to one push channel and returns an unsubscribe function.
 
-Rule: the global is declared optional (`vrx?: VrxBridge`) because unit tests, Preview and the design guide run without the preload. Every caller must handle a missing bridge or method. The bridge forwards requests and push payloads unchanged. It adds no authority or policy; its only transformation is the rate-limit error below.
+Rule: the bridge is always there, with every method, and main's typed answers are used as they are. Callers do not check for a missing bridge or parse an answer again. A unit test gets a whole one before each test ([`test-utils/setup.ts`](../../src/renderer/src/test-utils/setup.ts)) and gives the answers it needs with `stubBridge({…})`; the design guide installs its fixture bridge. The bridge forwards requests and push payloads unchanged. It adds no authority or policy; its only transformation is the rate-limit error below.
 
 | Symbol | File | Purpose |
 | --- | --- | --- |

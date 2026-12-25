@@ -9,6 +9,7 @@ import { linkedProfilesKey } from '../queries/linkedProfiles'
 import { resolveLinkedProfile } from '../utils/projectLinkedFriends'
 import i18n from '../i18n'
 import IdentitiesDialog from './IdentitiesDialog'
+import { stubBridge } from '../test-utils/stubBridge'
 
 const source = fullFriend('Origin', 'vrchat')
 const candidate = {
@@ -55,13 +56,13 @@ beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   client.setQueryData(linkedProfilesKey, snapshot)
   mutate = vi.fn().mockResolvedValue({ ok: false, reason: 'storage' })
-  window.vrx = {
+  window.vrx = stubBridge({
     getLinkedProfiles: vi
       .fn()
       .mockImplementation(() => Promise.resolve({ ok: true, value: snapshot })),
     changeLinkedProfile: mutate,
     onIdentityBoundary: () => () => {}
-  } as unknown as Window['vrx']
+  })
   navigate.mockClear()
   close.mockClear()
   // jsdom has no layout. virtual-core 3.19 reads the scrollport from

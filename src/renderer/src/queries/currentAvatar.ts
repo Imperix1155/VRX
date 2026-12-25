@@ -58,7 +58,6 @@ export function useWornAvatar(platform: Platform, enabled: boolean): WornAvatarS
       ) {
         return { ok: true, platform, current: state.data.current }
       }
-      if (typeof window === 'undefined' || !window.vrx) throw new Error('bridge_unavailable')
       return window.vrx.getCurrentAvatar({ platform })
     },
     enabled: enabled && accountId !== null,

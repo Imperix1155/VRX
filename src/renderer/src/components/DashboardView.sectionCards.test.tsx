@@ -21,6 +21,7 @@ import { useFriendsStore } from '../stores/friends'
 import { useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
 import DashboardView from './DashboardView'
+import { stubBridge } from '../test-utils/stubBridge'
 
 const useFriendsMock = vi.hoisted(() => vi.fn())
 const pane = vi.hoisted(() => ({ width: 0 }))
@@ -121,11 +122,11 @@ function seedWorlds(count: number): void {
     updatedAt: 1
   }
   queryClient.setQueryData(exploreQueryKey('vrchat'), source)
-  window.vrx = {
+  window.vrx = stubBridge({
     getExploreWorld: vi.fn(),
     cancelExploreWorld: vi.fn(),
     getExploreImage: vi.fn().mockResolvedValue(null)
-  } as unknown as Window['vrx']
+  })
 }
 
 function layoutWith(

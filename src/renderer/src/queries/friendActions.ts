@@ -24,7 +24,6 @@ async function answerFriendRequest(
   answer: FriendRequestAnswer
 ): Promise<FriendActionResult> {
   try {
-    if (typeof window.vrx?.answerFriendRequest !== 'function') return failed(null)
     return await window.vrx.answerFriendRequest({ platform, id, answer })
   } catch (error) {
     return failed(error)
@@ -56,7 +55,6 @@ export async function sendFriendRequest(
   userId: string
 ): Promise<FriendActionResult> {
   try {
-    if (typeof window.vrx?.sendFriendRequest !== 'function') return failed(null)
     return await window.vrx.sendFriendRequest({ platform, userId })
   } catch (error) {
     return failed(error)

@@ -13,6 +13,7 @@ import { queryClient } from '../queries/queryClient'
 import { useFriendsStore } from '../stores/friends'
 import { useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
+import { onSessionEnd } from '../utils/onSessionEnd'
 
 const PLATFORMS: readonly Platform[] = ['vrchat', 'chilloutvr']
 const AUTOMATIC_MIN_MS = 5 * 60_000
@@ -162,9 +163,7 @@ export function useExploreCoordinator(): void {
     cvr,
     cvrQuery.dataUpdatedAt ?? 0
   )
-  const [visible, setVisible] = useState(
-    () => typeof document === 'undefined' || document.visibilityState === 'visible'
-  )
+  const [visible, setVisible] = useState(() => document.visibilityState === 'visible')
   const [wake, setWake] = useState(0)
   const activeDeclaration = useRef<ActiveDeclarationState>({
     successful: undefined,
@@ -188,7 +187,6 @@ export function useExploreCoordinator(): void {
 
   useEffect(() => {
     setExploreImagePlatforms([])
-    if (typeof window === 'undefined' || !window.vrx?.setExploreActive) return
     let cancelled = false
     const capturedGenerations = { ...activationGenerations.current }
     const platforms = declared ? active : []
@@ -262,36 +260,27 @@ export function useExploreCoordinator(): void {
   }, [active, declared, relevant, statuses, wake])
 
   useEffect(() => {
-    if (typeof window === 'undefined' || !window.vrx) return
-    const changed = window.vrx.onExploreChanged?.(({ platform }) => {
+    const changed = window.vrx.onExploreChanged(({ platform }) => {
       void readExploreSnapshot(platform).catch(() => undefined)
     })
-    const boundary = window.vrx.onIdentityBoundary?.(({ platform }) => {
+    const ended = onSessionEnd((platform) => {
       activationGenerations.current[platform] += 1
       clearRetainedAccount(platform)
       clearExploreAutomaticGate(platform)
       clearExplorePlatform(platform)
     })
-    const friend = window.vrx.onFriendEvent?.((event) => {
-      if (event.type === 'auth-invalidated') {
-        activationGenerations.current[event.platform] += 1
-        clearRetainedAccount(event.platform)
-        clearExploreAutomaticGate(event.platform)
-        clearExplorePlatform(event.platform)
-      }
-      if (event.type === 'connection' && event.health === 'live') {
-        if (document.visibilityState === 'visible') setWake((value) => value + 1)
-      }
+    const connected = window.vrx.onFriendEvent((event) => {
+      if (event.type !== 'connection' || event.health !== 'live') return
+      if (document.visibilityState === 'visible') setWake((value) => value + 1)
     })
     return () => {
-      changed?.()
-      boundary?.()
-      friend?.()
+      changed()
+      ended()
+      connected()
     }
   }, [clearRetainedAccount])
 
   useEffect(() => {
-    if (typeof window === 'undefined') return
     const wakeIfVisible = (): void => {
       if (document.visibilityState === 'visible') setWake((value) => value + 1)
     }
@@ -317,10 +306,9 @@ export function useExploreCoordinator(): void {
 
   // Only AppShell unmount cancels all work. Dashboard→Explore keeps its jobs/cache.
   useEffect(() => {
-    const bridge = typeof window === 'undefined' ? undefined : window.vrx
     return () => {
       activeDeclaration.current = { successful: undefined, pending: undefined }
-      void bridge?.setExploreActive?.({ platforms: [] }).catch(() => undefined)
+      void window.vrx.setExploreActive({ platforms: [] }).catch(() => undefined)
     }
   }, [])
 }

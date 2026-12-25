@@ -16,6 +16,7 @@ import LinkConfirmDialog, { type LinkReview } from './LinkConfirmDialog'
 import { linkedProfilesKey } from '../queries/linkedProfiles'
 import { resetNoteEditsForTests } from '../hooks/useNoteEditor'
 import { usePersonNote } from '../hooks/usePersonNote'
+import { stubBridge } from '../test-utils/stubBridge'
 
 const copy = vi.hoisted(() => ({
   'linking.confirm.replace.question': 'Do these accounts belong to the same person?',
@@ -171,7 +172,6 @@ function renderReview(
 afterEach(() => {
   cleanup()
   resetNoteEditsForTests()
-  Reflect.deleteProperty(window, 'vrx')
 })
 
 describe('LinkConfirmDialog content', () => {
@@ -186,7 +186,7 @@ describe('LinkConfirmDialog content', () => {
     }
     client.setQueryData(linkedProfilesKey, saved)
     let finish!: (result: LinkResult<LinkSnapshot>) => void
-    window.vrx = {
+    window.vrx = stubBridge({
       getLinkedProfiles: vi.fn().mockResolvedValue({ ok: true, value: saved }),
       changeLinkedProfile: vi.fn().mockImplementation(
         () =>
@@ -195,7 +195,7 @@ describe('LinkConfirmDialog content', () => {
           })
       ),
       onIdentityBoundary: () => () => {}
-    } as unknown as Window['vrx']
+    })
     const editor = renderHook(() => usePersonNote('bob'), {
       wrapper: ({ children }) => (
         <QueryClientProvider client={client}>{children}</QueryClientProvider>
@@ -298,11 +298,11 @@ describe('LinkConfirmDialog content', () => {
         accountIds: {}
       }
       client.setQueryData(linkedProfilesKey, saved)
-      window.vrx = {
+      window.vrx = stubBridge({
         getLinkedProfiles: vi.fn().mockResolvedValue({ ok: true, value: saved }),
         changeLinkedProfile: vi.fn().mockResolvedValue({ ok: false, reason: 'storage' }),
         onIdentityBoundary: () => () => {}
-      } as unknown as Window['vrx']
+      })
       const editor = renderHook(() => usePersonNote('alice'), {
         wrapper: ({ children }) => (
           <QueryClientProvider client={client}>{children}</QueryClientProvider>

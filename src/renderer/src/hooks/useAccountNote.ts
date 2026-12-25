@@ -50,11 +50,6 @@ function update(key: string, entry: Entry): void {
 function keyFor({ platform, friendId, revision }: Target): string {
   return `${platform}:${revision.platformAccountId}:${revision.epoch}:${friendId}`
 }
-function bridge(): NonNullable<Window['vrx']>['syncFriendNote'] | null {
-  return typeof window !== 'undefined' && typeof window.vrx?.syncFriendNote === 'function'
-    ? window.vrx.syncFriendNote
-    : null
-}
 
 /**
  * One call to main for one friend. Results land in the shared map, so a call
@@ -66,13 +61,11 @@ async function runSync(
   mode: AccountNoteSyncMode,
   adopt?: (note: string) => void
 ): Promise<void> {
-  const sync = bridge()
-  if (sync === null) return
   const key = keyFor(target)
   update(key, { view: { kind: 'working', mode }, at: entries.get(key)?.at ?? 0 })
   let result: AccountNoteSyncResult
   try {
-    result = await sync({ ...target, mode })
+    result = await window.vrx.syncFriendNote({ ...target, mode })
   } catch {
     result = { ok: false, reason: 'unavailable' }
   }
@@ -144,9 +137,7 @@ export function useAccountNote(
   const enabled = useSettingsStore((s) => s.settings.saveNotesToAccounts)
   const { saved, revision, isEditing, adoptSaved } = note
   const target: Target | null =
-    enabled && bridge() !== null && friendId !== '' && revision !== undefined
-      ? { platform, friendId, revision }
-      : null
+    enabled && friendId !== '' && revision !== undefined ? { platform, friendId, revision } : null
   const key = target === null ? null : keyFor(target)
   useSyncExternalStore(
     subscribe,

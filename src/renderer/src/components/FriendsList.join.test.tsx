@@ -9,6 +9,7 @@ import { useProfileSelection } from '../stores/profileSelection'
 import { useFriendsStore } from '../stores/friends'
 import { useSettingsStore } from '../stores/settings'
 import FriendsList from './FriendsList'
+import { stubBridge } from '../test-utils/stubBridge'
 
 const useFriendsMock = vi.hoisted(() => vi.fn())
 vi.mock('../queries/friends', async (importOriginal) => ({
@@ -67,7 +68,7 @@ let joinInstance: ReturnType<typeof vi.fn>
 
 beforeEach(() => {
   joinInstance = vi.fn().mockResolvedValue({ ok: true })
-  window.vrx = { joinInstance } as unknown as Window['vrx']
+  window.vrx = stubBridge({ joinInstance })
   useFriendsStore.setState({ search: '', platformFilter: 'all' })
   useProfileSelection.getState().select(null)
   // The one-click join flow these tests pin is the `confirmJoin: false` path

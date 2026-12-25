@@ -11,6 +11,7 @@ import { useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
 import { queryClient } from '../queries/queryClient'
 import ExploreRoute, { ExploreDashboardPreviewRoute } from './ExploreRoute'
+import { stubBridge } from '../test-utils/stubBridge'
 
 const query = vi.hoisted(() => ({
   vrc: undefined as ExplorePlatformSnapshot | undefined,
@@ -161,7 +162,7 @@ beforeEach(() => {
   changed = undefined
   boundary = undefined
   worldReads = vi.fn().mockResolvedValue(loading)
-  window.vrx = {
+  window.vrx = stubBridge({
     getExploreWorld: worldReads,
     cancelExploreWorld: vi.fn().mockResolvedValue(undefined),
     onIdentityBoundary: (listener: typeof boundary) => {
@@ -176,7 +177,7 @@ beforeEach(() => {
         if (changed === listener) changed = undefined
       }
     }
-  } as unknown as Window['vrx']
+  })
   pane.width = 0
   useFriendsStore.setState({ platformFilter: 'all' })
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS, dirty: false })

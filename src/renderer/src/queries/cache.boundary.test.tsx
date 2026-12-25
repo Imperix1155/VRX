@@ -23,6 +23,7 @@ import FriendsList from '../components/FriendsList'
 import '../i18n'
 import { friendsQueryKey, useFriends } from './friends'
 import { buildPersistOptions, onPersistRestore, QUERY_CACHE_STORAGE_KEY } from './cache'
+import { stubBridge } from '../test-utils/stubBridge'
 
 const useAuthStatusMock = vi.hoisted(() => vi.fn())
 vi.mock('./auth', () => ({
@@ -87,7 +88,7 @@ function FriendsListProbe(): React.JSX.Element {
 let fireFriendEvent: ((e: unknown) => void) | undefined
 let fireIdentityBoundary: ((payload: { platform: 'vrchat' | 'chilloutvr' }) => void) | undefined
 
-function stubBridge(overrides: Record<string, unknown> = {}): void {
+function installBridge(overrides: Record<string, unknown> = {}): void {
   const onFriendEvent = (cb: (e: unknown) => void): (() => void) => {
     fireFriendEvent = cb
     return () => {
@@ -102,7 +103,7 @@ function stubBridge(overrides: Record<string, unknown> = {}): void {
       fireIdentityBoundary = undefined
     }
   }
-  Object.assign(window, { vrx: { onFriendEvent, onIdentityBoundary, ...overrides } })
+  window.vrx = stubBridge({ onFriendEvent, onIdentityBoundary, ...overrides })
 }
 
 function mountBoundary(
@@ -188,7 +189,6 @@ afterEach(() => {
   useAuthStatusMock.mockReset()
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS, dirty: false })
   window.localStorage.clear()
-  Object.assign(window, { vrx: undefined })
   fireFriendEvent = undefined
   fireIdentityBoundary = undefined
 })
@@ -200,7 +200,7 @@ describe('persisted cache boundaries', () => {
       const accountAVrc = [seededFriend('vrchat', 'VrcAccountA')]
       const accountBCvr = [seededFriend('chilloutvr', 'CvrAccountB')]
       const getFriends = vi.fn(() => new Promise<Friend[]>(() => {}))
-      stubBridge({ getFriends })
+      installBridge({ getFriends })
 
       const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
       queryClient.setQueryData(friendsQueryKey('vrchat'), accountAVrc)
@@ -245,7 +245,7 @@ describe('persisted cache boundaries', () => {
     mockAuthState('unauthenticated')
     const accountAVrc = [seededFriend('vrchat', 'VrcAccountA')]
     let calls = 0
-    stubBridge({
+    installBridge({
       // The first read (mount) never settles; the post-boundary read finds an
       // empty roster after a second.
       getFriends: vi.fn(() => {

@@ -31,7 +31,6 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
-  Reflect.deleteProperty(window, 'vrx')
   void i18n.changeLanguage('en')
 })
 

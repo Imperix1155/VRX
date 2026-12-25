@@ -15,6 +15,7 @@ import { useFriendsStore } from '../stores/friends'
 import { useUiStore } from '../stores/ui'
 import { inboxKey } from '../queries/inbox'
 import InboxView from './InboxView'
+import { stubBridge } from '../test-utils/stubBridge'
 
 const useFriendsMock = vi.hoisted(() => vi.fn())
 vi.mock('../queries/friends', async (importOriginal) => ({
@@ -103,7 +104,7 @@ beforeEach(() => {
       return { ok: true }
     })
   }
-  vi.stubGlobal('vrx', bridge)
+  window.vrx = stubBridge(bridge)
 })
 
 afterEach(() => {

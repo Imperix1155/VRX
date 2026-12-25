@@ -56,7 +56,7 @@ function put(key: string, edit: Edit | null): void {
 function subscribe(listener: () => void): () => void {
   // Once, and never undone by a closing drawer: a sign-out while nothing is
   // open still has to drop the old account's text.
-  stopWatching ??= window.vrx?.onIdentityBoundary?.(({ platform }) => {
+  stopWatching ??= window.vrx.onIdentityBoundary(({ platform }) => {
     epochs[platform] += 1
     for (const [key, edit] of edits) {
       if (edit.platform === null || edit.platform === platform) edits.delete(key)

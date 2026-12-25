@@ -9,6 +9,7 @@ import { resetNoteEditsForTests } from '../hooks/useNoteEditor'
 import { resolveLinkedProfile, type ProfileTarget } from '../utils/projectLinkedFriends'
 import '../i18n'
 import FriendDrawer from './FriendDrawer'
+import { stubBridge } from '../test-utils/stubBridge'
 
 const vrc = fullFriend('VRC', 'vrchat')
 const cvr = fullFriend('CVR', 'chilloutvr')
@@ -71,13 +72,13 @@ beforeEach(() => {
       revision: { platformAccountId: platform, epoch: 1 }
     })
   )
-  window.vrx = {
+  window.vrx = stubBridge({
     getLinkedProfiles: vi.fn().mockResolvedValue({ ok: true, value: snapshot }),
     changeLinkedProfile: change,
     getFriendNote: getAccountNote,
     setFriendNote: vi.fn().mockResolvedValue({ ok: true }),
     onIdentityBoundary: () => () => {}
-  } as unknown as Window['vrx']
+  })
   navigate.mockClear()
 })
 afterEach(() => {

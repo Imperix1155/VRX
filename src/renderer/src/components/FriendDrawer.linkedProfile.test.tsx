@@ -19,6 +19,7 @@ import { resetNoteEditsForTests } from '../hooks/useNoteEditor'
 import { resolveLinkedProfile, type ProfileTarget } from '../utils/projectLinkedFriends'
 import '../i18n'
 import FriendDrawer from './FriendDrawer'
+import { stubBridge } from '../test-utils/stubBridge'
 
 vi.mock('../queries/auth', () => ({
   useAuthStatus: (platform: Platform) => ({
@@ -86,7 +87,7 @@ beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const snapshot = { profiles: [profile], lease: 'lease' }
   client.setQueryData(linkedProfilesKey, snapshot)
-  window.vrx = {
+  window.vrx = stubBridge({
     getLinkedProfiles: vi.fn().mockResolvedValue({ ok: true, value: snapshot }),
     changeLinkedProfile: vi.fn(),
     getFriendNote: vi.fn().mockResolvedValue({ note: '', revision: null }),
@@ -124,7 +125,7 @@ beforeEach(() => {
       })
     ),
     getGameFavorites: vi.fn().mockResolvedValue({ state: 'not-authenticated' })
-  } as unknown as Window['vrx']
+  })
   // The star reads who is signed in from the app's own query cache.
   for (const platform of ['vrchat', 'chilloutvr'] as const) {
     queryClient.setQueryData(authStatusQueryKey(platform), {

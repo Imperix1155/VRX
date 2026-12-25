@@ -24,6 +24,7 @@ import { fullFriend } from '../test-utils/friendFixture'
 import { activityListOf, visitListOf } from '../test-utils/historyFixture'
 import ActivityView from './ActivityView'
 import FriendHistoryDialog from './FriendHistoryDialog'
+import { stubBridge } from '../test-utils/stubBridge'
 
 vi.mock('../queries/friends', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../queries/friends')>()),
@@ -120,20 +121,17 @@ beforeEach(() => {
   }
   savedVisits = visits
   savedActivity = []
-  Object.defineProperty(window, 'vrx', {
-    configurable: true,
-    value: {
-      getActivity,
-      getInstanceVisits,
-      getInstanceVisitPeople,
-      clearInstanceLog,
-      getFriendHistory,
-      onHistoryChanged: (callback: () => void) => {
-        notify = callback
-        return () => undefined
-      },
-      onIdentityBoundary: () => () => undefined
-    }
+  window.vrx = stubBridge({
+    getActivity,
+    getInstanceVisits,
+    getInstanceVisitPeople,
+    clearInstanceLog,
+    getFriendHistory,
+    onHistoryChanged: (callback: () => void) => {
+      notify = callback
+      return () => undefined
+    },
+    onIdentityBoundary: () => () => undefined
   })
 })
 

@@ -12,8 +12,7 @@ import { DEFAULT_SETTINGS, type Settings } from '@shared/settings'
  *
  * Hydration (VRX-212): `hydrated` starts false so the first paint cannot flash
  * a persisted non-default theme/glow. It flips true once the initial
- * `getSettings()` load resolves (success or failure), or immediately when the
- * preload bridge is absent (Preview/tests).
+ * `getSettings()` load settles (success or failure).
  */
 interface SettingsState {
   settings: Settings

@@ -359,7 +359,7 @@ function UpdaterSettingsRow(): React.JSX.Element {
     if (state.state === 'checking' || state.state === 'downloading') return
     setCheckedHere(false)
     if (state.state === 'unsupported') {
-      void window.vrx?.openUrl({ url: releasesUrlFor(__APP_VERSION__) })
+      void window.vrx.openUrl({ url: releasesUrlFor(__APP_VERSION__) })
       return
     }
     if (state.state === 'update-available') {
@@ -476,17 +476,12 @@ function OpenRow({
   description: string
   error: string
   button: React.ReactNode
-  open: () => Promise<unknown> | undefined
+  open: () => Promise<unknown>
 }): React.JSX.Element {
   const [failed, setFailed] = useState(false)
   const press = (): void => {
     setFailed(false)
-    const opening = open()
-    if (!opening) {
-      setFailed(true)
-      return
-    }
-    opening.catch(() => setFailed(true))
+    open().catch(() => setFailed(true))
   }
   return (
     <SettingRow
@@ -615,7 +610,7 @@ function LegalSettingsRow(): React.JSX.Element {
             {'report' in section && (
               <button
                 type="button"
-                onClick={() => void window.vrx?.openUrl({ url: ISSUES_URL })}
+                onClick={() => void window.vrx.openUrl({ url: ISSUES_URL })}
                 className={`${SETTINGS_BUTTON} mt-[var(--space-2)]`}
               >
                 {t('settings.legal.report')}
@@ -1020,7 +1015,7 @@ export default function SettingsView(): React.JSX.Element {
                   <IconExternalLink />
                 </>
               }
-              open={() => window.vrx?.openBugReport?.()}
+              open={() => window.vrx.openBugReport()}
             />
             {/* Main opens its own log folder; the path never crosses the bridge. */}
             <OpenRow
@@ -1028,7 +1023,7 @@ export default function SettingsView(): React.JSX.Element {
               description={t('settings.logs.description')}
               error={t('settings.logs.error')}
               button={t('settings.logs.open')}
-              open={() => window.vrx?.openLogsFolder?.()}
+              open={() => window.vrx.openLogsFolder()}
             />
             <LegalSettingsRow />
             <PerformanceSettingsRow />

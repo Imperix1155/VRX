@@ -10,6 +10,7 @@ import {
   useAvatar,
   useAvatarImage
 } from './useAvatar'
+import { stubBridge } from '../test-utils/stubBridge'
 
 type ObserverCallback = ConstructorParameters<typeof IntersectionObserver>[0]
 
@@ -60,7 +61,7 @@ describe('useAvatar', () => {
     const getAvatar = vi
       .fn()
       .mockResolvedValue({ ok: true, dataUrl: 'data:image/png;base64,YXZhdGFy' })
-    window.vrx = { getAvatar } as unknown as Window['vrx']
+    window.vrx = stubBridge({ getAvatar })
     const url = 'https://files.vrchat.cloud/avatar/hook-test.png'
 
     const first = render(<Harness url={url} />)
@@ -88,7 +89,7 @@ describe('useAvatar', () => {
             : 'data:image/png;base64,YmlnZw=='
       })
     )
-    window.vrx = { getAvatar } as unknown as Window['vrx']
+    window.vrx = stubBridge({ getAvatar })
     const url = 'https://files.vrchat.cloud/avatar/rendition-test.png'
 
     render(<Harness url={url} rendition="avatar" />)
@@ -104,20 +105,12 @@ describe('useAvatar', () => {
     expect(getAvatar).toHaveBeenCalledTimes(2)
   })
 
-  it('keeps the placeholder when the preload bridge is absent', () => {
-    Object.defineProperty(window, 'vrx', { configurable: true, value: undefined })
-    render(<Harness url="https://files.abinteractive.net/avatar/no-bridge.png" />)
-
-    observers[0]?.intersect(true)
-    expect(screen.getByTestId('target').textContent).toBe('placeholder')
-  })
-
   it('does not cache a null result, so a later mount retries successfully', async () => {
     const getAvatar = vi
       .fn()
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce({ ok: true, dataUrl: 'data:image/png;base64,cmV0cnk=' })
-    window.vrx = { getAvatar } as unknown as Window['vrx']
+    window.vrx = stubBridge({ getAvatar })
     const url = 'https://files.vrchat.cloud/avatar/retry-after-null.png'
 
     const first = render(<Harness url={url} />)
@@ -136,7 +129,7 @@ describe('useAvatar', () => {
       ok: true as const,
       dataUrl: `data:image/png;base64,${url}`
     }))
-    window.vrx = { getAvatar } as unknown as Window['vrx']
+    window.vrx = stubBridge({ getAvatar })
     const urls = Array.from(
       { length: 201 },
       (_, index) => `https://files.abinteractive.net/avatar/lru-${index}.png`
@@ -159,7 +152,7 @@ describe('useAvatar', () => {
     vi.useFakeTimers()
     try {
       const getAvatar = vi.fn().mockResolvedValue(null)
-      window.vrx = { getAvatar } as unknown as Window['vrx']
+      window.vrx = stubBridge({ getAvatar })
       const url = 'https://files.vrchat.cloud/avatar/retry-test.png'
       const view = render(<Harness url={url} />)
       const observer = observers[0]!
@@ -200,7 +193,7 @@ describe('useAvatar', () => {
     vi.useFakeTimers()
     try {
       const getAvatar = vi.fn().mockResolvedValue(null)
-      window.vrx = { getAvatar } as unknown as Window['vrx']
+      window.vrx = stubBridge({ getAvatar })
       const view = render(<Harness url="https://files.vrchat.cloud/avatar/unmount.png" />)
       const observer = observers[0]!
       await act(async () => {
@@ -235,7 +228,7 @@ describe('useAvatar with VRChat API-host pictures', () => {
     const getKeptAvatar = vi
       .fn()
       .mockResolvedValue({ ok: true, dataUrl: 'data:image/png;base64,a2VwdA==' })
-    window.vrx = { getAvatar, getKeptAvatar } as unknown as Window['vrx']
+    window.vrx = stubBridge({ getAvatar, getKeptAvatar })
     const url = apiUrl('kept')
 
     render(<StatusHarness url={url} />)
@@ -261,7 +254,7 @@ describe('useAvatar with VRChat API-host pictures', () => {
         new Promise<{ ok: true; dataUrl: string }>((resolve) => answers.set(url, resolve))
     )
     const getKeptAvatar = vi.fn().mockResolvedValue(null)
-    window.vrx = { getAvatar, getKeptAvatar } as unknown as Window['vrx']
+    window.vrx = stubBridge({ getAvatar, getKeptAvatar })
     const [one, two, three] = [apiUrl('one'), apiUrl('two'), apiUrl('three')]
 
     const first = render(<StatusHarness url={one} />)

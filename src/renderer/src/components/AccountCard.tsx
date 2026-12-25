@@ -138,11 +138,6 @@ export default function AccountCard({
 
   async function handleDisconnect(): Promise<void> {
     flow.setErrorKey(null)
-    if (!window.vrx) {
-      flow.setErrorKey('settings.accounts.error.unknown')
-      return
-    }
-
     setIsDisconnecting(true)
     try {
       await window.vrx.logout({ platform })

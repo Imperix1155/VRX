@@ -68,16 +68,11 @@ export default function IdentitiesDialog({
   const [nameDraft, setNameDraft] = useState<string | null>(null)
   const nameEditVersion = useRef(0)
   const [busy, setBusy] = useState(false)
-  const pending = useRef(false)
   const [error, setError] = useState<string | null>(null)
   const profile = snapshot?.profiles.find((person) => person.id === selection.profile?.id) ?? null
   const origin =
     selection.target.kind === 'person' ? selection.target.anchor : selection.target.account
-  const canWrite =
-    !!lease &&
-    snapshot?.lease === lease &&
-    !query.isError &&
-    typeof window.vrx?.changeLinkedProfile === 'function'
+  const canWrite = !!lease && snapshot?.lease === lease && !query.isError
   const bothReady =
     !!accountIds.vrchat &&
     !!accountIds.chilloutvr &&
@@ -94,11 +89,9 @@ export default function IdentitiesDialog({
   useEffect(() => {
     if (lease !== null && snapshot !== undefined && snapshot.lease !== lease) onClose()
   }, [snapshot, lease, onClose])
-  useEffect(() => window.vrx?.onIdentityBoundary?.(onClose), [onClose])
 
   async function submit(change: LinkRequest): Promise<LinkResult<LinkSnapshot>> {
-    if (pending.current || !canWrite || lease === null) return { ok: false, reason: 'unavailable' }
-    pending.current = true
+    if (busy || !canWrite || lease === null) return { ok: false, reason: 'unavailable' }
     setBusy(true)
     setError(null)
     try {
@@ -110,7 +103,6 @@ export default function IdentitiesDialog({
       }
       return result
     } finally {
-      pending.current = false
       setBusy(false)
     }
   }

@@ -8,6 +8,7 @@ import { queryClient } from '../queries/queryClient'
 import { WORLD_RATING_KEEP_MS, worldRatingQueryKeyForPlatform } from '../queries/worldRating'
 import ExploreWorldSheet from './ExploreWorldSheet'
 import WorldRatingControl, { WORLD_RATING_ERROR_MS } from './WorldRatingControl'
+import { stubBridge } from '../test-utils/stubBridge'
 
 let getWorldRating: ReturnType<typeof vi.fn<(req: unknown) => Promise<WorldRatingRead>>>
 let setWorldRating: ReturnType<typeof vi.fn<(req: unknown) => Promise<SetWorldRatingResult>>>
@@ -48,7 +49,7 @@ function sheet(platform: 'vrchat' | 'chilloutvr'): ExploreWorldSnapshot {
 beforeEach(() => {
   getWorldRating = vi.fn(async () => ({ ok: true, value: null }) as const)
   setWorldRating = vi.fn(async () => ({ ok: true, value: 'like' }) as const)
-  window.vrx = { getWorldRating, setWorldRating } as unknown as Window['vrx']
+  window.vrx = stubBridge({ getWorldRating, setWorldRating })
   signIn('usr_me')
 })
 

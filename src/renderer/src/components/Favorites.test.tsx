@@ -16,6 +16,7 @@ import { useSettingsStore } from '../stores/settings'
 import FriendFavoriteStar from './FriendFavoriteStar'
 import WorldFavoriteStar from './WorldFavoriteStar'
 import ExploreFavorites from './ExploreFavorites'
+import { stubBridge } from '../test-utils/stubBridge'
 
 vi.stubGlobal(
   'IntersectionObserver',
@@ -116,7 +117,7 @@ function signIn(platform: Platform): void {
 beforeEach(() => {
   friendStars = { vrchat: new Set(), chilloutvr: new Set() }
   worldStars = { vrchat: [], chilloutvr: [] }
-  window.vrx = {
+  window.vrx = stubBridge({
     getFavoriteFriends: vi.fn(async ({ platform }: { platform: Platform }) => ({
       friendIds: [...friendStars[platform]],
       revision: revision(platform)
@@ -142,7 +143,7 @@ beforeEach(() => {
         groups: req.on ? [req.groupKey] : []
       })
     )
-  } as unknown as Window['vrx']
+  })
   game = { vrchat: { state: 'not-authenticated' }, chilloutvr: { state: 'not-authenticated' } }
   useSettingsStore.setState((state) => ({
     settings: { ...state.settings, useGameFavorites: true }

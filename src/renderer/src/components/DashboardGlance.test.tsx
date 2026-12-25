@@ -27,6 +27,7 @@ import { useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
 import { useGlance } from '../hooks/useGlance'
 import DashboardGlance from './DashboardGlance'
+import { stubBridge } from '../test-utils/stubBridge'
 
 vi.mock('../hooks/useAvatar', () => ({ useAvatar: () => null }))
 vi.mock('../queries/friends', async (importOriginal) => ({
@@ -122,7 +123,7 @@ beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   inboxItems = []
   bridge.getCurrentAvatar.mockImplementation(wornFor)
-  Object.defineProperty(window, 'vrx', { value: bridge, configurable: true, writable: true })
+  window.vrx = stubBridge(bridge)
   useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS } })
   useUiStore.setState({ activeTab: 'dashboard' })
 })
@@ -132,7 +133,6 @@ afterEach(() => {
   vi.clearAllMocks()
   authState.vrchat = 'authenticated'
   authState.chilloutvr = 'authenticated'
-  Reflect.deleteProperty(window, 'vrx')
 })
 
 const wornRow = (item: AvatarItem): Promise<HTMLElement> =>

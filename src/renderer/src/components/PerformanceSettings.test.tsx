@@ -54,7 +54,6 @@ function renderPage(getPerformance: () => Promise<PerformanceSnapshot>): void {
 
 afterEach(() => {
   cleanup()
-  Reflect.deleteProperty(window, 'vrx')
   Reflect.deleteProperty(performance, 'memory')
   vi.useRealTimers()
 })

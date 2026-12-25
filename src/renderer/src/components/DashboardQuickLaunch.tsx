@@ -12,9 +12,10 @@
  * The press names the platform and nothing else: main owns the link, leaves a
  * game that is already open alone, and never calls either platform.
  */
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DASHBOARD_COLUMNS, cellGridColumn } from '@shared/dashboardLayout'
+import type { GameLaunchResult } from '@shared/ipc'
 import type { Platform } from '@shared/types'
 import { useAuthStatus } from '../queries/auth'
 import { useSettingsStore } from '../stores/settings'
@@ -44,13 +45,69 @@ const FAILURE_KEYS: Record<LaunchFailure['kind'], string> = {
   busy: 'dashboard.quickLaunch.busy'
 }
 
-const IDLE: Readonly<Record<Platform, LaunchStatus>> = { vrchat: 'idle', chilloutvr: 'idle' }
-
 function PlayIcon(): React.JSX.Element {
   return (
     <Glyph strokeLinejoin="round" className="h-[16px] w-[16px]">
       <path d="M8 5.5v13l10.5-6.5L8 5.5Z" />
     </Glyph>
+  )
+}
+
+function LaunchButton({
+  platform,
+  onFailure
+}: {
+  platform: Platform
+  /** Null when a new press starts. */
+  onFailure: (kind: LaunchFailure['kind'] | null) => void
+}): React.JSX.Element {
+  const { t } = useTranslation()
+  const [status, setStatus] = useState<LaunchStatus>('idle')
+  const busy = status !== 'idle'
+  const text = t(STATUS_KEYS[status], { platform: t(PLATFORM_NAME_KEYS[platform]) })
+
+  useEffect(() => {
+    if (status === 'idle') return
+    const ms = status === 'starting' ? QUICK_LAUNCH_STARTING_MS : QUICK_LAUNCH_NOTICE_MS
+    const timer = setTimeout(() => setStatus('idle'), ms)
+    return () => clearTimeout(timer)
+  }, [status])
+
+  const launch = async (): Promise<void> => {
+    onFailure(null)
+    // "Starting…" at once, so the press is answered before main replies.
+    setStatus('starting')
+    const result = await window.vrx
+      .launchGame({ platform })
+      .catch((): GameLaunchResult => ({ ok: false, reason: 'launch-failed' }))
+    if (!result.ok) {
+      setStatus('idle')
+      onFailure(result.reason === 'launch-failed' ? 'failed' : 'busy')
+    } else if (result.state === 'already-open') setStatus('already-open')
+  }
+
+  return (
+    <li className={`platform-row platform-row--${platform}`}>
+      <button
+        type="button"
+        aria-disabled={busy || undefined}
+        onClick={busy ? undefined : () => void launch()}
+        className={[
+          'flex min-h-[44px] w-full min-w-0 items-center justify-center gap-[var(--space-2)]',
+          'px-[var(--space-2)] py-[var(--space-2)] text-sm font-semibold text-[var(--text)]',
+          'focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--text-dim)]',
+          'motion-safe:transition-colors',
+          busy ? 'cursor-default' : 'hover:bg-[var(--surface-hover)]'
+        ].join(' ')}
+      >
+        {busy ? null : <PlayIcon />}
+        <span className="truncate">{text}</span>
+      </button>
+      {/* The button's own words change; this says the change aloud. */}
+      <p role="status" className="sr-only">
+        {busy ? text : ''}
+      </p>
+    </li>
   )
 }
 
@@ -71,66 +128,17 @@ export default function DashboardQuickLaunch({
   const shown = useSettingsStore((s) => s.settings.dashboardQuickLaunch)
   const vrcAuth = useAuthStatus('vrchat').data?.state
   const cvrAuth = useAuthStatus('chilloutvr').data?.state
-  const [status, setStatus] = useState(IDLE)
   const [failure, setFailure] = useState<LaunchFailure | null>(null)
-  const timers = useRef(new Map<Platform | 'failure', number>())
-  const mounted = useRef(true)
-
-  const after = useCallback((key: Platform | 'failure', ms: number, run: () => void): void => {
-    window.clearTimeout(timers.current.get(key))
-    timers.current.set(key, window.setTimeout(run, ms))
-  }, [])
 
   useEffect(() => {
-    const pending = timers.current
-    mounted.current = true
-    return () => {
-      mounted.current = false
-      for (const timer of pending.values()) window.clearTimeout(timer)
-      pending.clear()
-    }
-  }, [])
-
-  const launch = useCallback(
-    (platform: Platform): void => {
-      const launchGame = window.vrx?.launchGame
-      if (!launchGame) return
-      const settle = (next: LaunchStatus, holdMs: number): void => {
-        setStatus((current) => ({ ...current, [platform]: next }))
-        if (next !== 'idle') {
-          after(platform, holdMs, () =>
-            setStatus((current) => ({ ...current, [platform]: 'idle' }))
-          )
-        }
-      }
-      const fail = (kind: LaunchFailure['kind']): void => {
-        window.clearTimeout(timers.current.get(platform))
-        settle('idle', 0)
-        setFailure({ platform, kind })
-        after('failure', QUICK_LAUNCH_NOTICE_MS, () => setFailure(null))
-      }
-      setFailure((current) => (current?.platform === platform ? null : current))
-      // "Starting…" at once, so the press is answered before main replies.
-      settle('starting', QUICK_LAUNCH_STARTING_MS)
-      launchGame({ platform }).then(
-        (result) => {
-          if (!mounted.current) return
-          if (!result.ok) fail(result.reason === 'launch-failed' ? 'failed' : 'busy')
-          else if (result.state === 'already-open') settle('already-open', QUICK_LAUNCH_NOTICE_MS)
-        },
-        () => {
-          if (mounted.current) fail('failed')
-        }
-      )
-    },
-    [after]
-  )
+    if (failure === null) return
+    const timer = setTimeout(() => setFailure(null), QUICK_LAUNCH_NOTICE_MS)
+    return () => clearTimeout(timer)
+  }, [failure])
 
   const buttons = quickLaunchPlatforms(platforms, { vrchat: vrcAuth, chilloutvr: cvrAuth })
   if (!shown || buttons.length === 0) return null
   const sharesRow = span < DASHBOARD_COLUMNS && !narrow
-  const statusText = (platform: Platform): string =>
-    t(STATUS_KEYS[status[platform]], { platform: t(PLATFORM_NAME_KEYS[platform]) })
 
   return (
     <section
@@ -149,36 +157,14 @@ export default function DashboardQuickLaunch({
           row has no heading, so it does not. */}
       {sharesRow ? <div aria-hidden="true" className="dashboard-section-header" /> : null}
       <ul className="fit-row fit-row--launch">
-        {buttons.map((platform) => {
-          const busy = status[platform] !== 'idle'
-          return (
-            <li key={platform} className={`platform-row platform-row--${platform}`}>
-              <button
-                type="button"
-                aria-disabled={busy || undefined}
-                onClick={busy ? undefined : () => launch(platform)}
-                className={[
-                  'flex min-h-[44px] w-full min-w-0 items-center justify-center gap-[var(--space-2)]',
-                  'px-[var(--space-2)] py-[var(--space-2)] text-sm font-semibold text-[var(--text)]',
-                  'focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--text-dim)]',
-                  'motion-safe:transition-colors',
-                  busy ? 'cursor-default' : 'hover:bg-[var(--surface-hover)]'
-                ].join(' ')}
-              >
-                {busy ? null : <PlayIcon />}
-                <span className="truncate">{statusText(platform)}</span>
-              </button>
-            </li>
-          )
-        })}
+        {buttons.map((platform) => (
+          <LaunchButton
+            key={platform}
+            platform={platform}
+            onFailure={(kind) => setFailure(kind && { platform, kind })}
+          />
+        ))}
       </ul>
-      {/* The button's own words change; this says the change aloud. */}
-      <p role="status" className="sr-only">
-        {buttons
-          .filter((platform) => status[platform] !== 'idle')
-          .map(statusText)
-          .join(' ')}
-      </p>
       {failure === null ? null : (
         <p role="alert" className="mx-[2px] mt-[var(--space-2)] text-xs text-[var(--error)]">
           {t(FAILURE_KEYS[failure.kind], { platform: t(PLATFORM_NAME_KEYS[failure.platform]) })}

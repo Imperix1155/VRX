@@ -8,6 +8,7 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ExploreWorld } from '@shared/explore'
 import { useExploreWorldSelection } from './useExploreWorldSelection'
+import { stubBridge } from '../test-utils/stubBridge'
 
 const readExploreSnapshot = vi.hoisted(() => vi.fn())
 vi.mock('../queries/explore', () => ({
@@ -28,17 +29,15 @@ function world(worldRef: string): ExploreWorld {
 
 afterEach(() => {
   vi.clearAllMocks()
-  Reflect.deleteProperty(window, 'vrx')
 })
 
 describe('useExploreWorldSelection with its own recovery', () => {
   it('renews an expired reference from the given results and reopens the sheet', async () => {
     const snapshot = { platform: 'chilloutvr', world: { worldId: 'cvr-world-1' } }
     const getExploreWorld = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce(snapshot)
-    Object.defineProperty(window, 'vrx', {
-      value: { getExploreWorld, cancelExploreWorld: vi.fn().mockResolvedValue(undefined) },
-      configurable: true,
-      writable: true
+    window.vrx = stubBridge({
+      getExploreWorld,
+      cancelExploreWorld: vi.fn().mockResolvedValue(undefined)
     })
     const recover = vi.fn().mockResolvedValue([world('ref-new')])
     const { result } = renderHook(() => useExploreWorldSelection('all', recover))

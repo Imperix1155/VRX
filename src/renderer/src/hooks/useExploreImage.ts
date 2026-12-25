@@ -22,7 +22,7 @@ export function useExploreImage(
   const [resolved, setResolved] = useState<{ key: string; data: string } | null>(null)
 
   useEffect(() => {
-    if (eager || typeof IntersectionObserver === 'undefined') return
+    if (eager) return
     const element = elementRef.current
     if (element === null) return
     const observer = new IntersectionObserver(([entry]) => {
@@ -39,14 +39,10 @@ export function useExploreImage(
     })
   }, [eager, key, platform, visibleKey, worldRef])
 
-  const ref = useCallback(
-    (element: HTMLElement | null) => {
-      elementRef.current = element
-      if (element === null) setVisibleKey(null)
-      else if (typeof IntersectionObserver === 'undefined') setVisibleKey(key)
-    },
-    [key]
-  )
+  const ref = useCallback((element: HTMLElement | null) => {
+    elementRef.current = element
+    if (element === null) setVisibleKey(null)
+  }, [])
 
   return {
     ref,

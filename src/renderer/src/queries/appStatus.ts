@@ -15,44 +15,20 @@ export const appStatusQueryKey = ['app-status'] as const
 
 export type ConnectionHealthByPlatform = Readonly<Record<Platform, ConnectionHealth>>
 
-/** What the dot shows when main's answer is missing or unreadable. */
-const UNKNOWN_HEALTH: ConnectionHealthByPlatform = { vrchat: 'down', chilloutvr: 'down' }
-
 /**
- * What the dot shows for the instant before main's first answer. Nothing is
- * known to be down yet, so it reads as connecting, not as a failure.
+ * What the dot shows before main's first answer. Nothing is known to be down
+ * yet, so it reads as connecting, not as a failure.
  */
 const NOT_ASKED_YET: ConnectionHealthByPlatform = {
   vrchat: 'reconnecting',
   chilloutvr: 'reconnecting'
 }
 
-function parseConnectionHealth(value: unknown): ConnectionHealth {
-  return value === 'live' || value === 'reconnecting' || value === 'down' ? value : 'down'
-}
-
-async function readConnectionHealth(): Promise<ConnectionHealthByPlatform> {
-  const getAppStatus = window.vrx?.getAppStatus
-  if (!getAppStatus) return UNKNOWN_HEALTH
-  try {
-    const status: unknown = await getAppStatus()
-    if (typeof status !== 'object' || status === null || !('ws' in status)) return UNKNOWN_HEALTH
-    const ws: unknown = status.ws
-    if (typeof ws !== 'object' || ws === null) return UNKNOWN_HEALTH
-    return {
-      vrchat: parseConnectionHealth('vrchat' in ws ? ws.vrchat : undefined),
-      chilloutvr: parseConnectionHealth('chilloutvr' in ws ? ws.chilloutvr : undefined)
-    }
-  } catch {
-    return UNKNOWN_HEALTH
-  }
-}
-
 /** Each platform's socket health, as main last reported it. */
 export function useConnectionHealth(): ConnectionHealthByPlatform {
   const { data } = useQuery({
     queryKey: appStatusQueryKey,
-    queryFn: readConnectionHealth,
+    queryFn: async () => (await window.vrx.getAppStatus()).ws,
     refetchInterval: APP_STATUS_POLL_MS,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
@@ -67,11 +43,11 @@ export function useConnectionHealth(): ConnectionHealthByPlatform {
 export function setConnectionHealth(
   queryClient: QueryClient,
   platform: Platform,
-  health: unknown
+  health: ConnectionHealth
 ): void {
-  const next = parseConnectionHealth(health)
-  queryClient.setQueryData<ConnectionHealthByPlatform>(appStatusQueryKey, (current) => {
-    const base = current ?? UNKNOWN_HEALTH
-    return base[platform] === next ? base : { ...base, [platform]: next }
-  })
+  queryClient.setQueryData<ConnectionHealthByPlatform>(
+    appStatusQueryKey,
+    (current = NOT_ASKED_YET) =>
+      current[platform] === health ? current : { ...current, [platform]: health }
+  )
 }

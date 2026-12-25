@@ -27,6 +27,7 @@ import { inboxKey } from '../queries/inbox'
 import { useJoinInstance } from '../hooks/useJoinInstance'
 import InboxView from './InboxView'
 import JoinConfirmDialog from './JoinConfirmDialog'
+import { stubBridge } from '../test-utils/stubBridge'
 
 vi.mock('../queries/friends', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../queries/friends')>()),
@@ -89,10 +90,11 @@ beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
   snapshot = { items: [item(), cvrInvite] }
   joinInvite = vi.fn(async () => ({ ok: true, handoff: 'launch' }))
-  vi.stubGlobal('vrx', {
+  window.vrx = stubBridge({
     getInbox: vi.fn(async () => snapshot),
     dismissInboxItem: vi.fn(async () => undefined),
     clearInbox: vi.fn(async () => undefined),
+    getJoinHandoff: vi.fn(async () => 'launch'),
     joinInvite
   })
   settings({ confirmJoin: false })
@@ -301,7 +303,7 @@ describe('Inbox: Join on an invite, with the confirmation on', () => {
     await screen.findByText('Bob')
     fireEvent.click(joinButton('Bob'))
     const dialog = screen.getByRole('dialog', { name: 'Cafe' })
-    fireEvent.click(within(dialog).getByRole('radio', { name: msg('joinConfirm.mode.vr') }))
+    fireEvent.click(await within(dialog).findByRole('radio', { name: msg('joinConfirm.mode.vr') }))
     fireEvent.click(within(dialog).getByRole('button', { name: msg('joinConfirm.confirm') }))
     await waitFor(() =>
       expect(joinInvite).toHaveBeenCalledExactlyOnceWith({
@@ -318,7 +320,7 @@ describe('Inbox: Join on an invite, with the confirmation on', () => {
     await screen.findByText('Bob')
     fireEvent.click(joinButton('Bob'))
     const dialog = screen.getByRole('dialog', { name: 'Cafe' })
-    const radios = within(dialog).getAllByRole('radio')
+    const radios = await within(dialog).findAllByRole('radio')
     const stops = radios.filter((radio) => radio.getAttribute('tabindex') !== '-1')
     expect(radios.length).toBe(2)
     expect(stops.length).toBe(1)

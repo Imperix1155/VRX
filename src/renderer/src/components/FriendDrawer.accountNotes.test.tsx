@@ -16,6 +16,7 @@ import { useSettingsStore } from '../stores/settings'
 import { resetAccountNotesForTests } from '../hooks/useAccountNote'
 import { resetNoteEditsForTests } from '../hooks/useNoteEditor'
 import FriendsList from './FriendsList'
+import { stubBridge } from '../test-utils/stubBridge'
 
 const useFriendsMock = vi.hoisted(() => vi.fn())
 vi.mock('../queries/friends', async (importOriginal) => ({
@@ -78,12 +79,12 @@ beforeEach(() => {
   getFriendNote = vi.fn().mockResolvedValue({ note: 'Plays drums', revision })
   setFriendNote = vi.fn().mockResolvedValue({ ok: true })
   syncFriendNote = vi.fn(async () => ({ ok: true, state: 'saved', note: 'Plays drums' }) as const)
-  window.vrx = {
+  window.vrx = stubBridge({
     getFriendNote,
     setFriendNote,
     syncFriendNote,
     getAvatar: vi.fn().mockResolvedValue(null)
-  } as unknown as Window['vrx']
+  })
   useFriendsStore.setState({ search: '', platformFilter: 'all' })
   useProfileSelection.getState().select(null)
   useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS }, dirty: false })

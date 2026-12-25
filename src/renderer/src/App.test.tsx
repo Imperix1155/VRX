@@ -109,7 +109,7 @@ beforeEach(() => {
   document.documentElement.removeAttribute('data-theme')
   document.documentElement.removeAttribute('data-glow')
   window.vrx = stubBridge({
-    onNavigateToDashboard: (callback) => {
+    onNavigateToDashboard: (callback: typeof navigateToDashboard) => {
       navigateToDashboard = callback
       return () => {
         navigateToDashboard = undefined
@@ -121,7 +121,6 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   useAuthStatusMock.mockReset()
-  Reflect.deleteProperty(window, 'vrx')
   useUiStore.setState({ activeTab: 'dashboard', hotOpenedFromAlert: false })
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS, dirty: false, hydrated: false })
 })

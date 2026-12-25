@@ -17,6 +17,7 @@ import {
   onPersistRestore,
   QUERY_CACHE_STORAGE_KEY
 } from './cache'
+import { stubBridge } from '../test-utils/stubBridge'
 
 function staleFriend(): Friend {
   return {
@@ -69,22 +70,20 @@ function AppProbe(): React.JSX.Element {
   return <FriendsList />
 }
 
-function stubBridge(getFriends: ReturnType<typeof vi.fn>): void {
-  Object.assign(window, {
-    vrx: {
-      getAuthStatus: vi.fn(({ platform }: { platform: Platform }) =>
-        Promise.resolve({
-          platform,
-          state: platform === 'vrchat' ? ('needs-2fa' as const) : ('unauthenticated' as const),
-          accountId: null,
-          displayName: null,
-          ...(platform === 'vrchat' ? { twoFactorMethod: 'totp' as const } : {})
-        })
-      ),
-      getFriends,
-      onFriendEvent: () => () => {},
-      onIdentityBoundary: () => () => {}
-    }
+function installBridge(getFriends: ReturnType<typeof vi.fn>): void {
+  window.vrx = stubBridge({
+    getAuthStatus: vi.fn(({ platform }: { platform: Platform }) =>
+      Promise.resolve({
+        platform,
+        state: platform === 'vrchat' ? ('needs-2fa' as const) : ('unauthenticated' as const),
+        accountId: null,
+        displayName: null,
+        ...(platform === 'vrchat' ? { twoFactorMethod: 'totp' as const } : {})
+      })
+    ),
+    getFriends,
+    onFriendEvent: () => () => {},
+    onIdentityBoundary: () => () => {}
   })
 }
 
@@ -92,7 +91,6 @@ afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
   window.localStorage.clear()
-  Object.assign(window, { vrx: undefined })
   useFriendsStore.setState({ search: '', platformFilter: 'all' })
   useProfileSelection.getState().select(null)
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS, dirty: false })
@@ -103,7 +101,7 @@ describe('persisted roster under disabled auth', () => {
     useFriendsStore.setState({ platformFilter: 'vrchat' })
     window.localStorage.setItem(QUERY_CACHE_STORAGE_KEY, persistedRoster([staleFriend()]))
     const getFriends = vi.fn()
-    stubBridge(getFriends)
+    installBridge(getFriends)
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 
     render(

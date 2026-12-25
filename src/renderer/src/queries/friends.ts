@@ -64,10 +64,7 @@ export function friendsQueryKey(platform: Platform): readonly ['friends', Platfo
   return ['friends', platform] as const
 }
 
-/**
- * Fetch the friend list over the IPC bridge. Guards `window.vrx` being absent
- * (Preview/test env), mirroring the old store. Exported (pure) for unit tests.
- */
+/** Fetch the friend list over the IPC bridge. */
 export async function fetchFriends(
   platform: Platform,
   getCached?: () => Friend[] | undefined
@@ -105,7 +102,6 @@ export async function fetchFriendRoster(
   platform: Platform,
   getCached?: () => Friend[] | undefined
 ): Promise<FriendRosterResponse> {
-  if (typeof window === 'undefined' || !window.vrx) throw new Error('bridge_unavailable')
   const result = await window.vrx.getFriends({ platform })
   if (Array.isArray(result)) return { friends: result, completeness: 'complete' }
   validateRosterEnvelope(result)

@@ -16,16 +16,11 @@ function ownProfileQueryKey(
   return ['own-profile', platform, accountId] as const
 }
 
-function bridge(): NonNullable<Window['vrx']> {
-  if (typeof window === 'undefined' || !window.vrx) throw new Error('bridge_unavailable')
-  return window.vrx
-}
-
 export function useOwnProfile(platform: Platform): UseQueryResult<OwnProfileResult, Error> {
   const accountId = useAvatarAccount(platform)
   return useQuery({
     queryKey: ownProfileQueryKey(platform, accountId),
-    queryFn: () => bridge().getOwnProfile({ platform }),
+    queryFn: () => window.vrx.getOwnProfile({ platform }),
     enabled: accountId !== null,
     // Each opening asks main again; main decides whether that reaches the platform.
     staleTime: 0,
@@ -43,7 +38,7 @@ export async function saveOwnProfile(
   changes: OwnProfileChanges
 ): Promise<SaveOwnProfileResult> {
   try {
-    return await bridge().saveOwnProfile({ platform, changes })
+    return await window.vrx.saveOwnProfile({ platform, changes })
   } catch {
     return { ok: false, reason: 'unavailable' }
   }

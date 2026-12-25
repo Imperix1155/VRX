@@ -29,6 +29,7 @@ it('selects the settings save-error scene and resets only its isolated fixture',
   vi.stubGlobal('__GUIDE_REVISION__', 'synthetic-guide-revision')
   history.replaceState(null, '', '/glass.html?scene=settings&theme=dark')
   document.body.innerHTML = '<div id="root"></div>'
+  Reflect.deleteProperty(window, 'vrx')
   await act(async () => {
     await import('./scene-entry')
   })

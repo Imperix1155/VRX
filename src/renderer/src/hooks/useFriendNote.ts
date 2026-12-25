@@ -28,19 +28,14 @@ export function useFriendNote(platform: Platform, friendId: string): FriendNote 
   const epoch = useAccountEpoch(platform)
   const queryKey =
     friendId === '' ? ['friend-note-disabled'] : ['friend-note', platform, friendId, epoch]
-  const getFriendNote = window.vrx?.getFriendNote
-  const setFriendNote = window.vrx?.setFriendNote
   const query = useQuery({
     queryKey,
-    queryFn: (): Promise<NoteData> => {
-      if (!getFriendNote) throw new Error('unavailable')
-      return getFriendNote({ platform, friendId })
-    },
+    queryFn: () => window.vrx.getFriendNote({ platform, friendId }),
     staleTime: Infinity,
     retry: false,
     // Local IPC: never pause while the browser reports offline.
     networkMode: 'always',
-    enabled: getFriendNote !== undefined && friendId !== ''
+    enabled: friendId !== ''
   })
   const revision = query.data?.revision
   const accountId = revision?.platformAccountId
@@ -50,7 +45,7 @@ export function useFriendNote(platform: Platform, friendId: string): FriendNote 
     return data?.revision?.platformAccountId === accountId ? data : undefined
   }
   const editor = useNoteEditor(
-    revision === undefined || !setFriendNote
+    revision === undefined
       ? null
       : {
           key: `${platform}:${epoch}:${accountId}:${friendId}`,
@@ -58,7 +53,7 @@ export function useFriendNote(platform: Platform, friendId: string): FriendNote 
           isWritable: true,
           saved: () => held()?.note ?? '',
           save: async (note) => {
-            const result = await setFriendNote({ platform, friendId, note, revision })
+            const result = await window.vrx.setFriendNote({ platform, friendId, note, revision })
             if (result.ok) {
               const data = held()
               if (data !== undefined) queryClient.setQueryData(queryKey, { ...data, note })

@@ -10,13 +10,13 @@ import {
 } from '../queries/linkedProfiles'
 import '../i18n'
 import LinkedProfilesLoadError from './LinkedProfilesLoadError'
+import { stubBridge } from '../test-utils/stubBridge'
 
 function Feedback(): React.JSX.Element | null {
   return <LinkedProfilesLoadError query={useLinkedProfiles()} />
 }
 afterEach(() => {
   cleanup()
-  Reflect.deleteProperty(window, 'vrx')
 })
 
 it('fences an explicit retry when an identity boundary starts a fresh local read', async () => {
@@ -45,13 +45,13 @@ it('fences an explicit retry when an identity boundary starts a fresh local read
         })
     )
     .mockResolvedValueOnce({ ok: true, value: next })
-  window.vrx = {
+  window.vrx = stubBridge({
     getLinkedProfiles: read,
     onIdentityBoundary: (callback: () => void) => {
       boundary = callback
       return () => {}
     }
-  } as unknown as Window['vrx']
+  })
   const dispose = subscribeLinkedProfiles(client)
   render(
     <QueryClientProvider client={client}>
@@ -82,10 +82,10 @@ it('keeps keyboard focus on Retry while it reads, and there when the read fails 
           fail = resolve
         })
     )
-  window.vrx = {
+  window.vrx = stubBridge({
     getLinkedProfiles: read,
     onIdentityBoundary: () => () => {}
-  } as unknown as Window['vrx']
+  })
   const dispose = subscribeLinkedProfiles(client)
   render(
     <QueryClientProvider client={client}>

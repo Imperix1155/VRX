@@ -8,8 +8,7 @@ import {
   formatPerformanceReport,
   formatReadAt,
   formatWorkingSetKiB,
-  type PerformanceProcessKind,
-  type PerformanceSnapshot
+  type PerformanceProcessKind
 } from '@shared/performance'
 import { useCopy } from '../hooks/useCopy'
 import { SETTINGS_BUTTON, SettingRow, SettingText } from './SettingRow'
@@ -60,11 +59,7 @@ export default function PerformanceSettings({
   } = useQuery({
     queryKey: ['performance'],
     enabled: active,
-    queryFn: async (): Promise<PerformanceSnapshot> => {
-      const read = window.vrx?.getPerformance
-      if (!read) throw new Error('unavailable')
-      return read()
-    },
+    queryFn: () => window.vrx.getPerformance(),
     refetchInterval: active ? PERFORMANCE_POLL_MS : false,
     refetchIntervalInBackground: false,
     retry: false,

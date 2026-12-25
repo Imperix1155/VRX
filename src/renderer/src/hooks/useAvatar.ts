@@ -80,18 +80,13 @@ function cacheKey(url: string, rendition: AvatarRendition): string {
   return rendition === 'original' ? url : `${rendition}\u0000${url}`
 }
 
-type Bridge = NonNullable<Window['vrx']>
-
-function askMain(vrx: Bridge, url: string, rendition: AvatarRendition): Promise<string | null> {
-  return (rendition === 'original' ? vrx.getAvatar(url) : vrx.getAvatar(url, rendition))
-    .then((result) => result?.dataUrl ?? null)
-    .catch(() => null)
-}
-
-/** A copy main already keeps (memory or disk); never a download. */
-function askMainKept(vrx: Bridge, url: string, rendition: AvatarRendition): Promise<string | null> {
-  if (typeof vrx.getKeptAvatar !== 'function') return Promise.resolve(null)
-  return (rendition === 'original' ? vrx.getKeptAvatar(url) : vrx.getKeptAvatar(url, rendition))
+/** `getKeptAvatar` answers with a copy main already keeps (memory or disk), never a download. */
+function askMain(
+  method: 'getAvatar' | 'getKeptAvatar',
+  url: string,
+  rendition: AvatarRendition
+): Promise<string | null> {
+  return (rendition === 'original' ? window.vrx[method](url) : window.vrx[method](url, rendition))
     .then((result) => result?.dataUrl ?? null)
     .catch(() => null)
 }
@@ -109,15 +104,13 @@ function requestAvatar(url: string, rendition: AvatarRendition): Promise<QueuedR
   const pending = avatarRequests.get(key)
   if (pending) return pending
 
-  const vrx = typeof window === 'undefined' ? undefined : window.vrx
-  if (vrx === undefined) return Promise.resolve(null)
   const request: Promise<QueuedResult> = (
     isApiImageUrl(url)
-      ? askMainKept(vrx, url, rendition).then(
+      ? askMain('getKeptAvatar', url, rendition).then(
           (kept): Promise<QueuedResult> | QueuedResult =>
-            kept ?? apiImageQueue.enqueue(key, () => askMain(vrx, url, rendition))
+            kept ?? apiImageQueue.enqueue(key, () => askMain('getAvatar', url, rendition))
         )
-      : askMain(vrx, url, rendition)
+      : askMain('getAvatar', url, rendition)
   )
     .then((result) => {
       if (typeof result === 'string') avatarData.set(key, result)
@@ -172,7 +165,7 @@ export function useAvatarImage(
 
   useEffect(() => {
     const target = targetRef.current
-    if (!url || !target || typeof IntersectionObserver === 'undefined') return
+    if (!url || !target) return
     const key = cacheKey(url, rendition)
     if (avatarData.peek(key) !== undefined) return
 

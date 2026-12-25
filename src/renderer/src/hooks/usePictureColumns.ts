@@ -16,7 +16,6 @@ function useWidth<T extends number | boolean>(
 ): T {
   const [value, setValue] = useState(unmeasured)
   useEffect(() => {
-    if (typeof ResizeObserver === 'undefined') return
     const measured = element()
     if (measured === null) return
     const observer = new ResizeObserver((entries) => {

@@ -2,6 +2,7 @@
 import { cleanup, render, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CommunityTile } from './CommunityParts'
+import { stubBridge } from '../test-utils/stubBridge'
 
 type ObserverCallback = ConstructorParameters<typeof IntersectionObserver>[0]
 
@@ -36,7 +37,7 @@ describe('CommunityTile icon shape', () => {
     const getAvatar = vi.fn((url: string) =>
       Promise.resolve(url === icon ? null : { ok: true, dataUrl: 'data:image/png;base64,YmFubmVy' })
     )
-    window.vrx = { getAvatar } as unknown as Window['vrx']
+    window.vrx = stubBridge({ getAvatar })
 
     const { container } = render(
       <CommunityTile

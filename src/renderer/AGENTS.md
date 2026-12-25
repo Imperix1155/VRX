@@ -188,7 +188,8 @@ not authorize behavior changes.
 ## Verification
 
 Run focused tests for changed queries, hooks, components, accessibility, or
-fencing. For UI changes, inspect the production component or guide scene in
+fencing. `test-utils/setup.ts` gives each test a whole `window.vrx` that never
+answers; a test sets the answers it needs with `stubBridge({…})`. For UI changes, inspect the production component or guide scene in
 both themes at 900x670. Run the root gate for application changes.
 
 ## Child DOX Index

@@ -10,6 +10,7 @@ import {
   type GameFavoritesState
 } from '../queries/gameFavorites'
 import { useUiStore } from '../stores/ui'
+import { prefersReducedMotion, reveal } from '../utils/reveal'
 import { FavoriteStarButton, StarGlyph } from './FavoriteStar'
 
 export interface LocalStar {
@@ -82,15 +83,12 @@ export default function FavoriteMenu({
     // A sheet's body scrolls: bring the whole panel into view once it has
     // opened, so the last group is never cut off at the window's edge. With
     // motion on, the panel grows in, so wait until it is at full size.
-    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
-    const reveal = (): void =>
-      panel.scrollIntoView?.({ block: 'nearest', behavior: still ? 'auto' : 'smooth' })
-    if (still) {
-      const frame = requestAnimationFrame(reveal)
+    if (prefersReducedMotion()) {
+      const frame = requestAnimationFrame(() => reveal(panel))
       return () => cancelAnimationFrame(frame)
     }
     const onEnd = (event: TransitionEvent): void => {
-      if (event.target === panel && event.propertyName === 'transform') reveal()
+      if (event.target === panel && event.propertyName === 'transform') reveal(panel)
     }
     panel.addEventListener('transitionend', onEnd)
     return () => panel.removeEventListener('transitionend', onEnd)

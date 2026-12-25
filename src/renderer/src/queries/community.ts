@@ -67,11 +67,6 @@ export function communityQueryKeysForPlatform(
   return KINDS.map((kind) => [kind, platform] as const)
 }
 
-function bridge(): NonNullable<Window['vrx']> {
-  if (typeof window === 'undefined' || !window.vrx) throw new Error('bridge_unavailable')
-  return window.vrx
-}
-
 const READ_OPTIONS = {
   staleTime: COMMUNITY_CACHE_MS,
   refetchOnReconnect: false,
@@ -136,7 +131,7 @@ export function useProfile(
       // list is still loading, the profile keeps saying it is loading and is
       // asked again every couple of seconds, so it appears on its own.
       for (let tries = 1; ; tries += 1) {
-        const result = await bridge().getProfile({ platform, userId: userId! })
+        const result = await window.vrx.getProfile({ platform, userId: userId! })
         const waiting = !result.ok && result.reason === 'unknown-person'
         if (!waiting || tries >= PROFILE_WAIT_TRIES || signal.aborted) return result
         await pause(PROFILE_WAIT_MS, signal)
@@ -159,7 +154,7 @@ export function useProfileWorlds(
   const accountId = useAvatarAccount(platform)
   return useQuery({
     queryKey: communityQueryKey('profile-worlds', platform, accountId, userId ?? ''),
-    queryFn: () => bridge().getProfileWorlds({ platform, userId: userId! }),
+    queryFn: () => window.vrx.getProfileWorlds({ platform, userId: userId! }),
     enabled: enabled && accountId !== null && userId !== null,
     ...READ_OPTIONS
   })
@@ -174,7 +169,7 @@ export function useProfileGroups(
   const accountId = useAvatarAccount(platform)
   return useQuery({
     queryKey: communityQueryKey('profile-groups', platform, accountId, userId ?? ''),
-    queryFn: () => bridge().getProfileGroups({ platform, userId: userId! }),
+    queryFn: () => window.vrx.getProfileGroups({ platform, userId: userId! }),
     enabled: enabled && accountId !== null && userId !== null,
     ...READ_OPTIONS
   })
@@ -189,7 +184,7 @@ export function useCommunitySearch(
   const accountId = useAvatarAccount(platform)
   return useQuery({
     queryKey: communityQueryKey('community-search', platform, accountId, query?.toLowerCase()),
-    queryFn: () => bridge().searchCommunity({ platform, query: query! }),
+    queryFn: () => window.vrx.searchCommunity({ platform, query: query! }),
     enabled: enabled && accountId !== null && query !== null,
     ...READ_OPTIONS,
     // World references expire in main after 5 minutes; a shorter life keeps
@@ -249,7 +244,7 @@ export function useWorldList(
     queryFn: async ({ client, queryKey }) =>
       keepShown(
         client.getQueryData<Kept<WorldListResult>>(queryKey),
-        await bridge().getWorldList({ platform, list })
+        await window.vrx.getWorldList({ platform, list })
       ),
     enabled: enabled && accountId !== null,
     ...READ_OPTIONS,
@@ -267,7 +262,7 @@ export function useRefreshWorldList(): (platform: Platform, list: WorldList) => 
   return useCallback(
     (platform: Platform, list: WorldList) =>
       refresh('world-list', platform, list, () =>
-        bridge().getWorldList({ platform, list, refresh: true })
+        window.vrx.getWorldList({ platform, list, refresh: true })
       ),
     [refresh]
   )
@@ -281,7 +276,7 @@ export function usePlayersOnline(
   const accountId = useAvatarAccount(platform)
   return useQuery({
     queryKey: communityQueryKey('players-online', platform, accountId),
-    queryFn: () => bridge().getPlayersOnline({ platform }),
+    queryFn: () => window.vrx.getPlayersOnline({ platform }),
     enabled: enabled && accountId !== null,
     ...READ_OPTIONS
   })
@@ -301,7 +296,7 @@ export function useMyGroups(
     queryFn: async ({ client, queryKey }) =>
       keepShown(
         client.getQueryData<Kept<MyGroupsResult>>(queryKey),
-        await bridge().getMyGroups({ platform })
+        await window.vrx.getMyGroups({ platform })
       ),
     enabled: enabled && accountId !== null,
     ...READ_OPTIONS
@@ -313,7 +308,7 @@ export function useRefreshMyGroups(): (platform: Platform) => Promise<void> {
   const refresh = useCommunityRefresh()
   return useCallback(
     (platform: Platform) =>
-      refresh('my-groups', platform, '', () => bridge().getMyGroups({ platform, refresh: true })),
+      refresh('my-groups', platform, '', () => window.vrx.getMyGroups({ platform, refresh: true })),
     [refresh]
   )
 }
@@ -350,7 +345,7 @@ export function useRelationship(
   const accountId = useAvatarAccount(platform)
   return useQuery({
     queryKey: communityQueryKey('relationship', platform, accountId, userId),
-    queryFn: () => bridge().getRelationship({ platform, userId }),
+    queryFn: () => window.vrx.getRelationship({ platform, userId }),
     enabled: enabled && accountId !== null,
     ...READ_OPTIONS,
     // A failed or unanswered check is asked again the next time the options
@@ -450,7 +445,7 @@ export function useSocialAction(): (
       const accountId = accounts.current[platform]
       if (accountId === null) return { ok: false, reason: 'not-authenticated' }
       const key = communityQueryKey('relationship', platform, accountId, userId)
-      const result = await bridge().socialAction({ platform, userId, action })
+      const result = await window.vrx.socialAction({ platform, userId, action })
       if (result.ok && accounts.current[platform] === accountId) {
         // A read still out was asked before this change; its answer must not land.
         await client.cancelQueries({ queryKey: key, exact: true })

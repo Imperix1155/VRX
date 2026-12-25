@@ -9,7 +9,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { DEFAULT_SETTINGS } from '@shared/settings'
-import type { AuthStatus } from '@shared/types'
+import type { AuthStatus, Platform } from '@shared/types'
 import App from './App'
 import i18n from './i18n'
 import { useSettingsStore } from './stores/settings'
@@ -41,7 +41,6 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
-  Reflect.deleteProperty(window, 'vrx')
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS, dirty: false, hydrated: false })
 })
 
@@ -56,7 +55,7 @@ it('keeps the shell, the account notice and focus on Retry while a failed check 
   }
   window.vrx = stubBridge({
     getSettings: () => Promise.resolve({ ...DEFAULT_SETTINGS, setupPending: false }),
-    getAuthStatus: ({ platform }) => {
+    getAuthStatus: ({ platform }: { platform: Platform }) => {
       if (platform === 'chilloutvr') return Promise.resolve(signedOut)
       vrchatChecks++
       if (vrchatChecks === 1) return Promise.reject(new Error('check failed'))

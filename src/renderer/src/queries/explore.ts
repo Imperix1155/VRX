@@ -153,8 +153,6 @@ async function invoke(
   platform: Platform,
   reason: ExploreRefreshReason
 ): Promise<ExplorePlatformSnapshot> {
-  if (typeof window === 'undefined' || !window.vrx?.getExplore)
-    throw new Error('bridge_unavailable')
   return window.vrx.getExplore({ platform, reason })
 }
 
@@ -266,7 +264,6 @@ function requestExploreImageResult(
   if (pending !== undefined) return pending
   const generation = generations[platform]
   const request = (async () => {
-    if (typeof window === 'undefined' || !window.vrx?.getExploreImage) return null
     const response = await window.vrx.getExploreImage({ platform, worldRef })
     if (generations[platform] === generation) {
       if (response === null) cacheImage(platform, worldRef, null)
@@ -299,7 +296,7 @@ function notifyImage(observer: ImageObserverEntry, image: string | undefined): v
 }
 
 function isDocumentVisible(): boolean {
-  return typeof document === 'undefined' || document.visibilityState !== 'hidden'
+  return document.visibilityState !== 'hidden'
 }
 
 function clampImageRetryAfterMs(value: unknown): number | null {

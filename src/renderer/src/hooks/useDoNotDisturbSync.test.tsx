@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS, type Settings } from '@shared/settings'
 import { useSettingsStore } from '../stores/settings'
 import { useDoNotDisturbSync } from './useDoNotDisturbSync'
+import { stubBridge } from '../test-utils/stubBridge'
 
 type Ended = Pick<Settings, 'doNotDisturb' | 'doNotDisturbUntil'>
 
@@ -13,13 +14,10 @@ const ended: Ended = { doNotDisturb: 'off', doNotDisturbUntil: null }
 let push: (event: Ended) => void
 
 beforeEach(() => {
-  Object.defineProperty(window, 'vrx', {
-    configurable: true,
-    value: {
-      onDoNotDisturbChanged: (callback: (event: Ended) => void) => {
-        push = callback
-        return () => undefined
-      }
+  window.vrx = stubBridge({
+    onDoNotDisturbChanged: (callback: (event: Ended) => void) => {
+      push = callback
+      return () => undefined
     }
   })
   useSettingsStore.getState().setSettings(muted)

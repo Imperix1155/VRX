@@ -22,6 +22,7 @@ import {
   joinFailureMessageKey,
   useJoinInstance
 } from './useJoinInstance'
+import { stubBridge } from '../test-utils/stubBridge'
 
 const publicInstance: InstanceInfo = {
   worldId: 'wrld_fixture',
@@ -54,7 +55,7 @@ let joinInstance: ReturnType<typeof vi.fn>
 
 beforeEach(() => {
   joinInstance = vi.fn().mockResolvedValue({ ok: true })
-  window.vrx = { joinInstance } as unknown as Window['vrx']
+  window.vrx = stubBridge({ joinInstance })
   // These tests pin the JOIN MECHANICS (latch + blips), so they run with the
   // VRX-210 confirmation gate OFF — the gate itself is covered by
   // JoinConfirmDialog.test.tsx.
@@ -119,7 +120,7 @@ describe('useJoinInstance', () => {
 
   it('parks an explicit Explore source and invokes only its opaque selection reference', async () => {
     const joinExploreRoom = vi.fn().mockResolvedValue({ ok: true })
-    window.vrx = { joinExploreRoom } as unknown as Window['vrx']
+    window.vrx = stubBridge({ joinExploreRoom })
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, confirmJoin: true },
       dirty: false
@@ -168,7 +169,7 @@ describe('useJoinInstance', () => {
   })
   it('attributes a stale Explore room denial and clears it at that platform boundary', async () => {
     const joinExploreRoom = vi.fn().mockResolvedValue({ ok: true })
-    window.vrx = { joinExploreRoom } as unknown as Window['vrx']
+    window.vrx = stubBridge({ joinExploreRoom })
     const world: ExploreWorld = {
       platform: 'vrchat',
       worldId: 'wrld_stale',

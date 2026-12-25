@@ -87,14 +87,14 @@ export default function LinkedDestinationChooser({
   useEffect(() => {
     if (hadAccounts.current && accounts.length === 0) onClose()
   }, [accounts.length, onClose])
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.vrx?.onIdentityBoundary !== 'function')
-      return
-    return window.vrx.onIdentityBoundary(() => {
-      invalidatedRef.current = true
-      onClose()
-    })
-  }, [onClose])
+  useEffect(
+    () =>
+      window.vrx.onIdentityBoundary(() => {
+        invalidatedRef.current = true
+        onClose()
+      }),
+    [onClose]
+  )
 
   return (
     <LinkedDialog title={t('linking.chooseDestination')} busy={busy} onClose={onClose}>

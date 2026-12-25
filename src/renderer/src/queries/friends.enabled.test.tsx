@@ -15,6 +15,7 @@ import { DEFAULT_SETTINGS } from '@shared/settings'
 import { useSettingsStore } from '../stores/settings'
 import { fullFriend } from '../test-utils/friendFixture'
 import { useFriends, friendsQueryKey } from './friends'
+import { stubBridge } from '../test-utils/stubBridge'
 
 const useAuthStatusMock = vi.hoisted(() => vi.fn())
 vi.mock('./auth', () => ({
@@ -33,7 +34,7 @@ function renderFriends(): {
   queryClient: QueryClient
 } {
   const getFriends = vi.fn().mockResolvedValue([])
-  Object.assign(window, { vrx: { getFriends } })
+  window.vrx = stubBridge({ getFriends })
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const wrapper = ({ children }: { children: React.ReactNode }): React.JSX.Element => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
@@ -48,7 +49,6 @@ afterEach(() => {
   vi.restoreAllMocks()
   useAuthStatusMock.mockReset()
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS, dirty: false })
-  Object.assign(window, { vrx: undefined })
 })
 
 describe('useFriends enabled gate', () => {
@@ -99,7 +99,7 @@ describe('useFriends while the OS reports offline', () => {
     getFriends: ReturnType<typeof vi.fn>
   } {
     const getFriends = vi.fn().mockRejectedValue(new Error('network_error'))
-    Object.assign(window, { vrx: { getFriends } })
+    window.vrx = stubBridge({ getFriends })
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     if (cached) {
       queryClient.setQueryData(friendsQueryKey('vrchat'), cached, {
@@ -185,7 +185,7 @@ describe('useFriends background reconcile cadence (VRX-77)', () => {
       dirty: false
     })
     const getFriends = vi.fn().mockResolvedValue([fullFriend('usr_a', 'vrchat')])
-    Object.assign(window, { vrx: { getFriends } })
+    window.vrx = stubBridge({ getFriends })
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const wrapper = ({ children }: { children: React.ReactNode }): React.JSX.Element => (
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
@@ -267,7 +267,7 @@ describe('useFriends background reconcile cadence (VRX-77)', () => {
       dirty: false
     })
     const getFriends = vi.fn().mockResolvedValue([])
-    Object.assign(window, { vrx: { getFriends } })
+    window.vrx = stubBridge({ getFriends })
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const wrapper = ({ children }: { children: React.ReactNode }): React.JSX.Element => (
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
@@ -371,7 +371,7 @@ describe('useFriends cold-start merge (VRX-258)', () => {
     ]
 
     const getFriends = vi.fn().mockResolvedValue(fetched)
-    Object.assign(window, { vrx: { getFriends } })
+    window.vrx = stubBridge({ getFriends })
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     queryClient.setQueryData(['friends', 'vrchat'], seeded)
 
@@ -453,7 +453,7 @@ describe('useFriends world-name survival during in-flight refetch (VRX-258)', ()
       release = r
     })
     const getFriends = vi.fn().mockReturnValue(pending)
-    Object.assign(window, { vrx: { getFriends } })
+    window.vrx = stubBridge({ getFriends })
 
     const wrapper = ({ children }: { children: React.ReactNode }): React.JSX.Element => (
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>

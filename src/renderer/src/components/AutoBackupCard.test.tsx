@@ -68,7 +68,7 @@ beforeEach(() => {
     getAutoBackup,
     restoreAutoBackup,
     chooseAutoBackupFolder,
-    onAutoBackupChanged: (callback) => {
+    onAutoBackupChanged: (callback: () => void) => {
       changed = callback
       return () => undefined
     }
@@ -78,7 +78,6 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS, updateSettings: realUpdate })
-  Reflect.deleteProperty(window, 'vrx')
   void i18n.changeLanguage('en')
 })
 

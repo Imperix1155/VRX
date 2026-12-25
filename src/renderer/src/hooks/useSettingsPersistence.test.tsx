@@ -21,6 +21,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SETTINGS, type Settings } from '@shared/settings'
 import { useSettingsStore } from '../stores/settings'
 import { useSettingsPersistence } from './useSettingsPersistence'
+import { stubBridge } from '../test-utils/stubBridge'
 
 function Probe(): React.JSX.Element {
   useSettingsPersistence()
@@ -46,7 +47,7 @@ type Bridge = {
   saveSettings: ReturnType<typeof vi.fn>
 }
 
-function stubBridge(overrides: Partial<Bridge> = {}): Bridge {
+function installBridge(overrides: Partial<Bridge> = {}): Bridge {
   const bridge: Bridge = {
     getSettings: vi.fn().mockResolvedValue({ ...PERSISTED }),
     saveSettings: vi
@@ -54,7 +55,7 @@ function stubBridge(overrides: Partial<Bridge> = {}): Bridge {
       .mockImplementation((req: { patch: Settings }) => Promise.resolve(req.patch)),
     ...overrides
   }
-  Object.assign(window, { vrx: bridge })
+  window.vrx = stubBridge(bridge)
   return bridge
 }
 
@@ -87,12 +88,11 @@ afterEach(() => {
     loadFallback: false,
     saveError: false
   })
-  Reflect.deleteProperty(window, 'vrx')
 })
 
 describe('useSettingsPersistence', () => {
   it('loads persisted settings into the store on mount (dirty stays false)', async () => {
-    stubBridge()
+    installBridge()
     render(<Probe />)
     await waitFor(() => expect(storeState().settings.theme).toBe('dark'))
     expect(storeState().dirty).toBe(false)
@@ -101,7 +101,7 @@ describe('useSettingsPersistence', () => {
   })
 
   it('saves on a dirty change (after the load settles) and marks the store clean', async () => {
-    const bridge = stubBridge()
+    const bridge = installBridge()
     render(<Probe />)
     await waitFor(() => expect(storeState().settings.theme).toBe('dark'))
     act(() => useSettingsStore.getState().updateSettings({ labelScheme: 'platform-native' }))
@@ -118,7 +118,7 @@ describe('useSettingsPersistence', () => {
     const onDisk: Settings = { ...DEFAULT_SETTINGS, theme: 'light' }
     // The first save is still in flight when the second edit is made.
     const first = deferred<Settings>()
-    const bridge = stubBridge({
+    const bridge = installBridge({
       getSettings: vi.fn().mockResolvedValue({ ...DEFAULT_SETTINGS, fallback: true }),
       saveSettings: vi
         .fn()
@@ -160,7 +160,7 @@ describe('useSettingsPersistence', () => {
   it('resends a field reverted to its fallback value while an earlier fallback save is in flight', async () => {
     const onDisk: Settings = { ...DEFAULT_SETTINGS, theme: 'light' }
     const first = deferred<Settings>()
-    const bridge = stubBridge({
+    const bridge = installBridge({
       getSettings: vi.fn().mockResolvedValue({ ...DEFAULT_SETTINGS, fallback: true }),
       saveSettings: vi
         .fn()
@@ -186,7 +186,7 @@ describe('useSettingsPersistence', () => {
   })
 
   it('hands every rapid snapshot to main immediately, with the final state last', async () => {
-    const bridge = stubBridge()
+    const bridge = installBridge()
     render(<Probe />)
     await waitFor(() => expect(storeState().settings.theme).toBe('dark'))
 
@@ -204,7 +204,7 @@ describe('useSettingsPersistence', () => {
 
   it('hands the latest dirty snapshot to main before teardown can cancel persistence', async () => {
     vi.useFakeTimers()
-    const bridge = stubBridge()
+    const bridge = installBridge()
     const view = render(<Probe />)
     await act(() => Promise.resolve())
 
@@ -218,7 +218,7 @@ describe('useSettingsPersistence', () => {
   })
 
   it('persists drawerOpener through save-settings like its siblings (VRX-228)', async () => {
-    const bridge = stubBridge()
+    const bridge = installBridge()
     render(<Probe />)
     await waitFor(() => expect(storeState().settings.theme).toBe('dark'))
     act(() => useSettingsStore.getState().updateSettings({ drawerOpener: 'avatar' }))
@@ -230,7 +230,7 @@ describe('useSettingsPersistence', () => {
 
   it('GATES saves until the boot load lands, then merges boot-window edits over persisted values', async () => {
     const load = deferred<Settings>()
-    const bridge = stubBridge({ getSettings: vi.fn().mockReturnValue(load.promise) })
+    const bridge = installBridge({ getSettings: vi.fn().mockReturnValue(load.promise) })
     render(<Probe />)
 
     // Edit while the load is still in flight — must NOT trigger a save (a
@@ -260,7 +260,7 @@ describe('useSettingsPersistence', () => {
   it('a stale save resolving late never marks newer unsaved settings clean', async () => {
     const first = deferred<Settings>()
     const second = deferred<Settings>()
-    const bridge = stubBridge({
+    const bridge = installBridge({
       saveSettings: vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
     })
     render(<Probe />)
@@ -288,7 +288,7 @@ describe('useSettingsPersistence', () => {
   })
 
   it('leaves the store dirty when the save is refused', async () => {
-    const bridge = stubBridge({
+    const bridge = installBridge({
       saveSettings: vi.fn().mockRejectedValue(new Error('newer version'))
     })
     render(<Probe />)
@@ -301,7 +301,7 @@ describe('useSettingsPersistence', () => {
   })
 
   it('exposes a persistent save error and explicitly retries the latest unchanged draft', async () => {
-    const bridge = stubBridge({
+    const bridge = installBridge({
       saveSettings: vi
         .fn()
         .mockRejectedValueOnce(new Error('disk full'))
@@ -325,7 +325,7 @@ describe('useSettingsPersistence', () => {
     const first = new Promise<Settings>((_resolve, reject) => {
       rejectFirst = reject
     })
-    stubBridge({
+    installBridge({
       saveSettings: vi
         .fn()
         .mockReturnValueOnce(first)
@@ -344,7 +344,7 @@ describe('useSettingsPersistence', () => {
   })
 
   it('keeps a failed main snapshot visibly unsaved after renderer reload until retry succeeds', async () => {
-    const bridge = stubBridge({
+    const bridge = installBridge({
       getSettings: vi.fn().mockResolvedValue({ ...PERSISTED, theme: 'light', unsaved: true }),
       saveSettings: vi.fn().mockRejectedValue(new Error('disk full'))
     })
@@ -361,7 +361,7 @@ describe('useSettingsPersistence', () => {
 
   it('retries a boot rate_limited failure after a short backoff and then loads normally', async () => {
     vi.useFakeTimers()
-    const bridge = stubBridge({
+    const bridge = installBridge({
       getSettings: vi
         .fn()
         .mockRejectedValueOnce(new Error('rate_limited'))
@@ -383,7 +383,7 @@ describe('useSettingsPersistence', () => {
   })
 
   it('surfaces a terminal boot load failure instead of silently disabling persistence', async () => {
-    const bridge = stubBridge({
+    const bridge = installBridge({
       getSettings: vi.fn().mockRejectedValue(new Error('bridge broke'))
     })
     render(
@@ -403,7 +403,7 @@ describe('useSettingsPersistence', () => {
 
   it('surfaces rate_limited after the bounded boot retry budget is exhausted', async () => {
     vi.useFakeTimers()
-    const bridge = stubBridge({
+    const bridge = installBridge({
       getSettings: vi.fn().mockRejectedValue(new Error('rate_limited'))
     })
     render(
@@ -419,14 +419,6 @@ describe('useSettingsPersistence', () => {
 
     expect(bridge.getSettings).toHaveBeenCalledTimes(3)
     expect(screen.getByRole('alert').textContent).toBe('Settings failed to load')
-    expect(storeState().hydrated).toBe(true)
-  })
-
-  it('no-ops without the bridge (Preview/tests) — stays in-memory, never throws, and hydrates immediately', () => {
-    render(<Probe />)
-    act(() => useSettingsStore.getState().updateSettings({ theme: 'light' }))
-    expect(storeState().settings.theme).toBe('light')
-    expect(storeState().dirty).toBe(true)
     expect(storeState().hydrated).toBe(true)
   })
 })

@@ -22,6 +22,7 @@ import {
   eligibleExploreAutomatic,
   useExploreCoordinator
 } from './useExploreCoordinator'
+import { stubBridge } from '../test-utils/stubBridge'
 
 const auth: AuthStatus = {
   platform: 'vrchat',
@@ -74,7 +75,7 @@ describe('Explore automatic eligibility', () => {
     async (eventType) => {
       let resolveActivation!: () => void
       let boundary: ((event: { platform: 'vrchat' | 'chilloutvr' }) => void) | null = null
-      let friendEvent: ((event: AdapterEvent) => void) | null = null
+      const friendEvents = new Set<(event: AdapterEvent) => void>()
       const setExploreActive = vi
         .fn()
         .mockResolvedValueOnce(undefined)
@@ -89,7 +90,7 @@ describe('Explore automatic eligibility', () => {
       const getExplore = vi.fn(({ platform }: { platform: 'vrchat' | 'chilloutvr' }) =>
         Promise.resolve({ ...snapshot, platform })
       )
-      window.vrx = {
+      window.vrx = stubBridge({
         setExploreActive,
         getExplore,
         onExploreChanged: () => () => {},
@@ -100,12 +101,10 @@ describe('Explore automatic eligibility', () => {
           }
         },
         onFriendEvent: (listener: (event: AdapterEvent) => void) => {
-          friendEvent = listener
-          return () => {
-            friendEvent = null
-          }
+          friendEvents.add(listener)
+          return () => friendEvents.delete(listener)
         }
-      } as unknown as Window['vrx']
+      })
       queryClient.setQueryData(exploreQueryKey('vrchat'), { ...snapshot, updatedAt: Date.now() })
       render(
         <QueryClientProvider client={queryClient}>
@@ -122,7 +121,7 @@ describe('Explore automatic eligibility', () => {
 
       await act(async () => {
         if (eventType === 'identity-boundary') boundary?.({ platform: 'vrchat' })
-        else friendEvent?.({ type: 'auth-invalidated', platform: 'vrchat' })
+        else friendEvents.forEach((send) => send({ type: 'auth-invalidated', platform: 'vrchat' }))
         resolveActivation()
         await Promise.resolve()
         await Promise.resolve()
@@ -163,13 +162,13 @@ describe('Explore automatic eligibility', () => {
       expect(mainActive).toEqual(['vrchat'])
       return snapshot
     })
-    window.vrx = {
+    window.vrx = stubBridge({
       setExploreActive,
       getExplore,
       onExploreChanged: () => () => {},
       onIdentityBoundary: () => () => {},
       onFriendEvent: () => () => {}
-    } as unknown as Window['vrx']
+    })
     render(
       <StrictMode>
         <QueryClientProvider client={queryClient}>
@@ -189,13 +188,13 @@ describe('Explore automatic eligibility', () => {
 
   it('coalesces identical active declarations across separate visible wakes', async () => {
     const setExploreActive = vi.fn().mockResolvedValue(undefined)
-    window.vrx = {
+    window.vrx = stubBridge({
       setExploreActive,
       getExplore: vi.fn().mockResolvedValue(snapshot),
       onExploreChanged: () => () => {},
       onIdentityBoundary: () => () => {},
       onFriendEvent: () => () => {}
-    } as unknown as Window['vrx']
+    })
     queryClient.setQueryData(exploreQueryKey('vrchat'), { ...snapshot, updatedAt: Date.now() })
     render(
       <QueryClientProvider client={queryClient}>
@@ -215,13 +214,13 @@ describe('Explore automatic eligibility', () => {
     const setExploreActive = vi.fn(async ({ platforms }: { platforms: string[] }) => {
       mainActive = platforms
     })
-    window.vrx = {
+    window.vrx = stubBridge({
       setExploreActive,
       getExplore: vi.fn().mockResolvedValue(snapshot),
       onExploreChanged: () => () => {},
       onIdentityBoundary: () => () => {},
       onFriendEvent: () => () => {}
-    } as unknown as Window['vrx']
+    })
     queryClient.setQueryData(exploreQueryKey('vrchat'), { ...snapshot, updatedAt: Date.now() })
     render(
       <QueryClientProvider client={queryClient}>
@@ -251,13 +250,13 @@ describe('Explore automatic eligibility', () => {
     const setExploreActive = vi.fn(async ({ platforms }: { platforms: string[] }) => {
       mainActive = platforms
     })
-    window.vrx = {
+    window.vrx = stubBridge({
       setExploreActive,
       getExplore: vi.fn().mockResolvedValue(snapshot),
       onExploreChanged: () => () => {},
       onIdentityBoundary: () => () => {},
       onFriendEvent: () => () => {}
-    } as unknown as Window['vrx']
+    })
     queryClient.setQueryData(exploreQueryKey('vrchat'), { ...snapshot, updatedAt: Date.now() })
     render(
       <QueryClientProvider client={queryClient}>
@@ -288,13 +287,13 @@ describe('Explore automatic eligibility', () => {
       .mockRejectedValueOnce(new Error('bridge busy'))
       .mockResolvedValueOnce(undefined)
       .mockResolvedValue(undefined)
-    window.vrx = {
+    window.vrx = stubBridge({
       setExploreActive,
       getExplore: vi.fn().mockResolvedValue(snapshot),
       onExploreChanged: () => () => {},
       onIdentityBoundary: () => () => {},
       onFriendEvent: () => () => {}
-    } as unknown as Window['vrx']
+    })
     queryClient.setQueryData(authStatusQueryKey('vrchat'), { ...auth, state: 'error' })
     queryClient.setQueryData(exploreQueryKey('vrchat'), { ...snapshot, updatedAt: Date.now() })
     render(
@@ -327,13 +326,13 @@ describe('Explore automatic eligibility', () => {
       )
       .mockResolvedValue(undefined)
     const getExplore = vi.fn().mockResolvedValue({ ...snapshot, platform: 'chilloutvr' as const })
-    window.vrx = {
+    window.vrx = stubBridge({
       setExploreActive,
       getExplore,
       onExploreChanged: () => () => {},
       onIdentityBoundary: () => () => {},
       onFriendEvent: () => () => {}
-    } as unknown as Window['vrx']
+    })
     render(
       <QueryClientProvider client={queryClient}>
         <Coordinator />
@@ -366,13 +365,13 @@ describe('Explore automatic eligibility', () => {
 
   it('coalesces a 1000-event focus/online storm to one eligible automatic request', async () => {
     const getExplore = vi.fn().mockResolvedValue({ ...snapshot, isStale: true, updatedAt: 0 })
-    window.vrx = {
+    window.vrx = stubBridge({
       setExploreActive: vi.fn().mockResolvedValue(undefined),
       getExplore,
       onExploreChanged: () => () => {},
       onIdentityBoundary: () => () => {},
       onFriendEvent: () => () => {}
-    } as unknown as Window['vrx']
+    })
     render(
       <QueryClientProvider client={queryClient}>
         <Coordinator />
@@ -394,13 +393,13 @@ describe('Explore automatic eligibility', () => {
       isStale: true,
       updatedAt: null
     })
-    window.vrx = {
+    window.vrx = stubBridge({
       setExploreActive: vi.fn().mockResolvedValue(undefined),
       getExplore,
       onExploreChanged: () => () => {},
       onIdentityBoundary: () => () => {},
       onFriendEvent: () => () => {}
-    } as unknown as Window['vrx']
+    })
     render(
       <QueryClientProvider client={queryClient}>
         <Coordinator />
@@ -421,13 +420,13 @@ describe('Explore automatic eligibility', () => {
     vi.useFakeTimers()
     vi.setSystemTime(100_000)
     const getExplore = vi.fn().mockResolvedValue({ ...snapshot, isStale: true, updatedAt: 0 })
-    window.vrx = {
+    window.vrx = stubBridge({
       setExploreActive: vi.fn().mockResolvedValue(undefined),
       getExplore,
       onExploreChanged: () => () => {},
       onIdentityBoundary: () => () => {},
       onFriendEvent: () => () => {}
-    } as unknown as Window['vrx']
+    })
     render(
       <QueryClientProvider client={queryClient}>
         <Coordinator />
@@ -443,13 +442,13 @@ describe('Explore automatic eligibility', () => {
 
   it('does not request a fresh cache or an off-view cache', async () => {
     const getExplore = vi.fn().mockResolvedValue(snapshot)
-    window.vrx = {
+    window.vrx = stubBridge({
       setExploreActive: vi.fn().mockResolvedValue(undefined),
       getExplore,
       onExploreChanged: () => () => {},
       onIdentityBoundary: () => () => {},
       onFriendEvent: () => () => {}
-    } as unknown as Window['vrx']
+    })
     queryClient.setQueryData(exploreQueryKey('vrchat'), { ...snapshot, updatedAt: Date.now() })
     const view = render(
       <QueryClientProvider client={queryClient}>
@@ -477,13 +476,13 @@ describe('Explore automatic eligibility', () => {
       .fn()
       .mockResolvedValueOnce({ ...snapshot, isStale: true, updatedAt: 0 })
       .mockResolvedValueOnce({ ...snapshot, isStale: false, updatedAt: 310_000 })
-    window.vrx = {
+    window.vrx = stubBridge({
       setExploreActive: vi.fn().mockResolvedValue(undefined),
       getExplore,
       onExploreChanged: () => () => {},
       onIdentityBoundary: () => () => {},
       onFriendEvent: () => () => {}
-    } as unknown as Window['vrx']
+    })
     render(
       <QueryClientProvider client={queryClient}>
         <Coordinator />
@@ -507,7 +506,7 @@ describe('Explore automatic eligibility', () => {
     vi.setSystemTime(100_000)
     const getExplore = vi.fn().mockResolvedValue({ ...snapshot, isStale: true, updatedAt: 0 })
     let friendEvent: ((event: AdapterEvent) => void) | null = null
-    window.vrx = {
+    window.vrx = stubBridge({
       setExploreActive: vi.fn().mockResolvedValue(undefined),
       getExplore,
       onExploreChanged: () => () => {},
@@ -518,7 +517,7 @@ describe('Explore automatic eligibility', () => {
           friendEvent = null
         }
       }
-    } as unknown as Window['vrx']
+    })
     queryClient.setQueryData(exploreQueryKey('vrchat'), { ...snapshot, updatedAt: 100_000 })
     render(
       <QueryClientProvider client={queryClient}>
@@ -535,13 +534,13 @@ describe('Explore automatic eligibility', () => {
 
   it('retains only a known authenticated identity through a transient auth error', async () => {
     const getExplore = vi.fn().mockResolvedValue({ ...snapshot, isStale: true, updatedAt: 0 })
-    window.vrx = {
+    window.vrx = stubBridge({
       setExploreActive: vi.fn().mockResolvedValue(undefined),
       getExplore,
       onExploreChanged: () => () => {},
       onIdentityBoundary: () => () => {},
       onFriendEvent: () => () => {}
-    } as unknown as Window['vrx']
+    })
     queryClient.setQueryData(exploreQueryKey('vrchat'), { ...snapshot, updatedAt: Date.now() })
     render(
       <QueryClientProvider client={queryClient}>
@@ -563,7 +562,7 @@ describe('Explore automatic eligibility', () => {
   it('drops that retained identity at its boundary so a null error account cannot start work', async () => {
     const getExplore = vi.fn().mockResolvedValue({ ...snapshot, isStale: true, updatedAt: 0 })
     let boundary: ((event: { platform: 'vrchat' | 'chilloutvr' }) => void) | null = null
-    window.vrx = {
+    window.vrx = stubBridge({
       setExploreActive: vi.fn().mockResolvedValue(undefined),
       getExplore,
       onExploreChanged: () => () => {},
@@ -574,7 +573,7 @@ describe('Explore automatic eligibility', () => {
         }
       },
       onFriendEvent: () => () => {}
-    } as unknown as Window['vrx']
+    })
     queryClient.setQueryData(exploreQueryKey('vrchat'), { ...snapshot, updatedAt: Date.now() })
     render(
       <QueryClientProvider client={queryClient}>
@@ -597,7 +596,7 @@ describe('Explore automatic eligibility', () => {
   it('quarantines the same cached authenticated status until a later auth result arrives', async () => {
     const getExplore = vi.fn().mockResolvedValue({ ...snapshot, isStale: true, updatedAt: 0 })
     let boundary: ((event: { platform: 'vrchat' | 'chilloutvr' }) => void) | null = null
-    window.vrx = {
+    window.vrx = stubBridge({
       setExploreActive: vi.fn().mockResolvedValue(undefined),
       getExplore,
       onExploreChanged: () => () => {},
@@ -608,7 +607,7 @@ describe('Explore automatic eligibility', () => {
         }
       },
       onFriendEvent: () => () => {}
-    } as unknown as Window['vrx']
+    })
     queryClient.setQueryData(exploreQueryKey('vrchat'), { ...snapshot, updatedAt: Date.now() })
     render(
       <QueryClientProvider client={queryClient}>
@@ -635,7 +634,7 @@ describe('Explore artwork activation lifetime', () => {
       const getExploreImage = vi.fn(async () =>
         active ? { ok: true as const, dataUrl: 'data:image/png;base64,resumed' } : null
       )
-      window.vrx = {
+      window.vrx = stubBridge({
         setExploreActive: vi.fn(({ platforms }: { platforms: string[] }) => {
           if (delayed && platforms.length)
             return new Promise<void>((resolve, fail) => {
@@ -656,7 +655,7 @@ describe('Explore artwork activation lifetime', () => {
           return () => {}
         },
         onFriendEvent: () => () => {}
-      } as unknown as Window['vrx']
+      })
       const rendered = render(
         <QueryClientProvider client={queryClient}>
           <Coordinator />
@@ -698,7 +697,7 @@ it('does not admit artwork from an old activation during a batched hide/show', a
   const getExploreImage = vi.fn(async () =>
     active ? { ok: true as const, dataUrl: 'data:image/png;base64,current' } : null
   )
-  window.vrx = {
+  window.vrx = stubBridge({
     setExploreActive: vi.fn(({ platforms }: { platforms: string[] }) => {
       active = platforms.length > 0
       return delayed && active
@@ -710,7 +709,7 @@ it('does not admit artwork from an old activation during a batched hide/show', a
     onExploreChanged: () => () => {},
     onIdentityBoundary: () => () => {},
     onFriendEvent: () => () => {}
-  } as unknown as Window['vrx']
+  })
   const visibility = (value: string): void => {
     Object.defineProperty(document, 'visibilityState', { configurable: true, value })
     document.dispatchEvent(new Event('visibilitychange'))
@@ -749,13 +748,13 @@ it('does no discovery for a disabled Dashboard preview but preserves Explore and
   useSettingsStore.getState().updateSettings({ dashboardPopularNow: false })
   const getExplore = vi.fn().mockResolvedValue({ ...snapshot, updatedAt: Date.now() })
   const setExploreActive = vi.fn().mockResolvedValue(undefined)
-  window.vrx = {
+  window.vrx = stubBridge({
     setExploreActive,
     getExplore,
     onExploreChanged: () => () => {},
     onIdentityBoundary: () => () => {},
     onFriendEvent: () => () => {}
-  } as unknown as Window['vrx']
+  })
   render(
     <QueryClientProvider client={queryClient}>
       <Coordinator />
@@ -792,13 +791,13 @@ it('keeps Explore in use on Search for its world sheet without loading Popular n
   useUiStore.setState({ activeTab: 'search' })
   const getExplore = vi.fn().mockResolvedValue(snapshot)
   const setExploreActive = vi.fn().mockResolvedValue(undefined)
-  window.vrx = {
+  window.vrx = stubBridge({
     setExploreActive,
     getExplore,
     onExploreChanged: () => () => {},
     onIdentityBoundary: () => () => {},
     onFriendEvent: () => () => {}
-  } as unknown as Window['vrx']
+  })
   render(
     <QueryClientProvider client={queryClient}>
       <Coordinator />

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type {
   FriendRef,
@@ -109,7 +109,6 @@ export default function LinkConfirmDialog({
   const [pending, setPending] = useState(false)
   const [failure, setFailure] = useState<LinkFailure | 'unknown' | null>(null)
   const [reviewExpired, setReviewExpired] = useState(false)
-  const pendingRef = useRef(false)
   const affected =
     captured.review.kind === 'unlink' ? [captured.review.profile] : captured.review.affected
   const noteGuard = usePersonNoteGuard(affected.map((profile) => profile.id))
@@ -147,12 +146,11 @@ export default function LinkConfirmDialog({
   const submit = async (): Promise<void> => {
     if (
       (requiresAcknowledgement && !acknowledged) ||
-      pendingRef.current ||
+      pending ||
       reviewExpired ||
       noteGuard.isBlocked()
     )
       return
-    pendingRef.current = true
     setPending(true)
     setFailure(null)
     try {
@@ -166,7 +164,6 @@ export default function LinkConfirmDialog({
     } catch {
       setFailure('unknown')
     } finally {
-      pendingRef.current = false
       setPending(false)
     }
   }

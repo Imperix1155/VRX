@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { QueryClient } from '@tanstack/react-query'
 import type { LinkSnapshot } from '@shared/linkedProfiles'
 import { fullFriend } from '../test-utils/friendFixture'
+import { stubBridge } from '../test-utils/stubBridge'
 import {
   fetchLinkedProfiles,
   changeLinkedProfile,
@@ -12,7 +13,6 @@ import {
   retainNewestLinkSnapshot
 } from './linkedProfiles'
 
-afterEach(() => vi.unstubAllGlobals())
 describe('linked profile snapshots', () => {
   it('clears ownership at a boundary and cannot restore it from a late read', async () => {
     let boundary = (): void => {}
@@ -23,17 +23,15 @@ describe('linked profile snapshots', () => {
       storeRevision: 1,
       accountIds: { vrchat: 'old-owner' }
     }
-    vi.stubGlobal('window', {
-      vrx: {
-        onIdentityBoundary: (fn: () => void) => {
-          boundary = fn
-          return () => {}
-        },
-        getLinkedProfiles: () =>
-          new Promise((resolve) => {
-            finish = resolve
-          })
-      }
+    window.vrx = stubBridge({
+      onIdentityBoundary: (fn: () => void) => {
+        boundary = fn
+        return () => {}
+      },
+      getLinkedProfiles: () =>
+        new Promise((resolve) => {
+          finish = resolve
+        })
     })
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     client.setQueryData(linkedProfilesKey, old)
@@ -55,7 +53,6 @@ describe('linked profile snapshots', () => {
   })
   it('refreshes fallback names after friend-name changes but not presence-only updates', () => {
     vi.useFakeTimers()
-    vi.stubGlobal('window', {})
     const client = new QueryClient()
     const friend = fullFriend('First name', 'vrchat')
     client.setQueryData(['friends', 'vrchat'], [friend])
@@ -80,7 +77,6 @@ describe('linked profile snapshots', () => {
   })
   it('refreshes fallback names when a friend is added or removed', () => {
     vi.useFakeTimers()
-    vi.stubGlobal('window', {})
     const client = new QueryClient()
     const first = fullFriend('First', 'vrchat')
     const second = { ...fullFriend('Second', 'vrchat'), platformUserId: 'usr_second' }
@@ -102,7 +98,6 @@ describe('linked profile snapshots', () => {
   })
   it('reads linked profiles once for a burst of renames', () => {
     vi.useFakeTimers()
-    vi.stubGlobal('window', {})
     const client = new QueryClient()
     const friend = fullFriend('First name', 'vrchat')
     client.setQueryData(['friends', 'vrchat'], [friend])
@@ -121,14 +116,12 @@ describe('linked profile snapshots', () => {
   it('does not let an earlier read roll back a committed mutation', async () => {
     let finish!: (value: unknown) => void
     const newer = { profiles: [], lease: 'lease', storeRevision: 2 }
-    vi.stubGlobal('window', {
-      vrx: {
-        getLinkedProfiles: () =>
-          new Promise((resolve) => {
-            finish = resolve
-          }),
-        changeLinkedProfile: () => Promise.resolve({ ok: true, value: newer })
-      }
+    window.vrx = stubBridge({
+      getLinkedProfiles: () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+      changeLinkedProfile: () => Promise.resolve({ ok: true, value: newer })
     })
     const client = new QueryClient()
     const earlier = { ...newer, storeRevision: 1 }
@@ -149,8 +142,8 @@ describe('linked profile snapshots', () => {
   })
   it('does not publish an older mutation reply over a newer document', async () => {
     const replies: Array<(value: unknown) => void> = []
-    vi.stubGlobal('window', {
-      vrx: { changeLinkedProfile: () => new Promise((resolve) => replies.push(resolve)) }
+    window.vrx = stubBridge({
+      changeLinkedProfile: () => new Promise((resolve) => replies.push(resolve))
     })
     const client = new QueryClient()
     client.setQueryData(linkedProfilesKey, { profiles: [], lease: 'lease', storeRevision: 1 })
@@ -194,13 +187,9 @@ describe('linked profile snapshots', () => {
     const replacement = { ...structuredClone(current), lease: 'replacement' }
     expect(retainNewestLinkSnapshot(current, replacement)).toEqual(replacement)
   })
-  it('fails safely without a bridge', async () => {
-    vi.stubGlobal('window', {})
-    await expect(fetchLinkedProfiles()).rejects.toThrow('unavailable')
-  })
   it('returns typed storage failures without retrying the write', async () => {
     const change = vi.fn().mockResolvedValue({ ok: false, reason: 'storage' })
-    vi.stubGlobal('window', { vrx: { changeLinkedProfile: change } })
+    window.vrx = stubBridge({ changeLinkedProfile: change })
     const client = new QueryClient()
     client.setQueryData(linkedProfilesKey, { profiles: [], lease: 'lease' })
     expect(
@@ -215,18 +204,16 @@ describe('linked profile snapshots', () => {
   it('clears mounted data at an identity boundary and rejects an old write result', async () => {
     let boundary = (): void => {}
     let finish!: (value: unknown) => void
-    vi.stubGlobal('window', {
-      vrx: {
-        onIdentityBoundary: (fn: () => void) => {
-          boundary = fn
-          return () => {}
-        },
-        onLinkedProfilesChanged: () => () => {},
-        changeLinkedProfile: () =>
-          new Promise((resolve) => {
-            finish = resolve
-          })
-      }
+    window.vrx = stubBridge({
+      onIdentityBoundary: (fn: () => void) => {
+        boundary = fn
+        return () => {}
+      },
+      onLinkedProfilesChanged: () => () => {},
+      changeLinkedProfile: () =>
+        new Promise((resolve) => {
+          finish = resolve
+        })
     })
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     client.setQueryData(linkedProfilesKey, {

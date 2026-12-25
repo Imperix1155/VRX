@@ -10,12 +10,10 @@ function isRateLimitedError(error: unknown): boolean {
   return error instanceof Error && error.message === 'rate_limited'
 }
 
-async function loadSettingsWithRetry(
-  load: () => Promise<IpcInvoke['get-settings']['res']>
-): Promise<IpcInvoke['get-settings']['res']> {
+async function loadSettingsWithRetry(): Promise<IpcInvoke['get-settings']['res']> {
   for (let attempt = 0; attempt < SETTINGS_LOAD_MAX_ATTEMPTS; attempt += 1) {
     try {
-      return await load()
+      return await window.vrx.getSettings()
     } catch (error) {
       const canRetry = isRateLimitedError(error) && attempt < SETTINGS_LOAD_MAX_ATTEMPTS - 1
       if (!canRetry) throw error
@@ -25,6 +23,15 @@ async function loadSettingsWithRetry(
     }
   }
   throw new Error('Settings failed to load')
+}
+
+/** The fields of `current` that differ from `base`: the user's own edits. */
+function editsSince(base: Settings, current: Settings): Partial<Settings> {
+  return Object.fromEntries(
+    Object.entries(current).filter(
+      ([key, value]) => JSON.stringify(value) !== JSON.stringify(base[key as keyof Settings])
+    )
+  )
 }
 
 /**
@@ -41,8 +48,7 @@ async function loadSettingsWithRetry(
  * Hydration (VRX-212): the store's `hydrated` flag is set true once the initial
  * load settles. `rate_limited` gets two short exponential-backoff retries;
  * another failure is promoted into the top-level ErrorBoundary rather than
- * leaving a normal-looking session whose saves are silently disabled. If the
- * bridge is absent (Preview/tests), hydration happens immediately.
+ * leaving a normal-looking session whose saves are silently disabled.
  *
  * Change: whenever the store turns dirty, hands the current full snapshot to
  * main immediately; main owns disk-write coalescing and quit-time flushing.
@@ -59,18 +65,7 @@ async function loadSettingsWithRetry(
  * mark newer unsaved settings clean. A failed save (e.g. main's newer-version
  * rollback refusal) leaves the store dirty — the session keeps working
  * in-memory, shows a persistent warning, and explicit Retry or the next edit retries.
- *
- * Guards `window.vrx` absence (Preview/tests): everything stays in-memory.
  */
-/** The fields of `current` that differ from `base`: the user's own edits. */
-function editsSince(base: Settings, current: Settings): Partial<Settings> {
-  return Object.fromEntries(
-    Object.entries(current).filter(
-      ([key, value]) => JSON.stringify(value) !== JSON.stringify(base[key as keyof Settings])
-    )
-  )
-}
-
 export function useSettingsPersistence(): void {
   const setSettings = useSettingsStore((s) => s.setSettings)
   const hydrate = useSettingsStore((s) => s.hydrate)
@@ -88,13 +83,8 @@ export function useSettingsPersistence(): void {
   const fallbackSent = useRef<Set<string>>(new Set())
 
   useEffect(() => {
-    if (typeof window === 'undefined' || !window.vrx) {
-      hydrate()
-      return
-    }
     let cancelled = false
-    const bridge = window.vrx
-    void loadSettingsWithRetry(() => bridge.getSettings())
+    void loadSettingsWithRetry()
       .then(({ unsaved, fallback, newerFile, reset, ...persisted }) => {
         if (cancelled) return
         fallbackBase.current = fallback ? persisted : null
@@ -135,7 +125,7 @@ export function useSettingsPersistence(): void {
   }, [setSettings, hydrate])
 
   useEffect(() => {
-    if (!loaded || !dirty || typeof window === 'undefined' || !window.vrx) return
+    if (!loaded || !dirty) return
     let cancelled = false
     useSettingsStore.setState({ saving: true })
     const snapshot = settings
@@ -146,8 +136,7 @@ export function useSettingsPersistence(): void {
       for (const key of Object.keys(editsSince(base, snapshot))) sent.add(key)
       patch = Object.fromEntries(Object.entries(snapshot).filter(([key]) => sent.has(key)))
     }
-    const bridge = window.vrx
-    void bridge
+    void window.vrx
       .saveSettings({ patch })
       .then((saved) => {
         if (cancelled || useSettingsStore.getState().settings !== snapshot) return

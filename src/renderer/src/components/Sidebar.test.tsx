@@ -13,6 +13,7 @@ import { useFriendsStore, type PlatformFilter } from '../stores/friends'
 import type { UpdaterSnapshot } from '@shared/ipc'
 import type { InboxItem } from '@shared/inbox'
 import Sidebar from './Sidebar'
+import { stubBridge } from '../test-utils/stubBridge'
 
 type MockFn = ReturnType<typeof vi.fn>
 
@@ -136,7 +137,7 @@ describe('Sidebar inbox count (owner, 2026-10-27)', () => {
   })
 
   function stubInbox(): void {
-    vi.stubGlobal('vrx', {
+    window.vrx = stubBridge({
       getInbox: vi.fn(async () => ({
         items: [inboxItem('vrchat', 30), inboxItem('vrchat', 20), inboxItem('chilloutvr', 10)]
       }))

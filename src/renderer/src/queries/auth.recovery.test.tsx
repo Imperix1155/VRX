@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AUTH_ERROR_RECHECK_MS, useAuthStatus } from './auth'
 import type { AuthStatus } from '@shared/types'
+import { stubBridge } from '../test-utils/stubBridge'
 function NewObserver(): React.JSX.Element {
   useAuthStatus('vrchat')
   return <span>Recovery mounted</span>
@@ -24,14 +25,13 @@ function Gate(): React.JSX.Element {
 }
 afterEach(() => {
   cleanup()
-  Reflect.deleteProperty(window, 'vrx')
 })
 it('mounting recovery after initial auth rejection cannot restart requests; explicit Retry can', async () => {
   const getAuthStatus = vi
     .fn<() => Promise<AuthStatus>>()
     .mockRejectedValueOnce(new Error('ipc failure'))
     .mockReturnValue(new Promise(() => {}))
-  Object.assign(window, { vrx: { getAuthStatus } })
+  window.vrx = stubBridge({ getAuthStatus })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
@@ -71,7 +71,7 @@ it('re-checks an error status once a minute until it recovers, and stops after',
         accountId: 'usr_a',
         displayName: 'A'
       })
-    Object.assign(window, { vrx: { getAuthStatus } })
+    window.vrx = stubBridge({ getAuthStatus })
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
       <QueryClientProvider client={client}>
@@ -117,7 +117,7 @@ it('keeps re-checking an unreachable status while the window is hidden in the tr
         accountId: 'usr_a',
         displayName: 'A'
       })
-    Object.assign(window, { vrx: { getAuthStatus } })
+    window.vrx = stubBridge({ getAuthStatus })
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
       <QueryClientProvider client={client}>
@@ -145,7 +145,7 @@ it('still reads the sign-in state while the OS reports offline', async () => {
     accountId: null,
     displayName: null
   })
-  Object.assign(window, { vrx: { getAuthStatus } })
+  window.vrx = stubBridge({ getAuthStatus })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
@@ -178,7 +178,7 @@ it('does not re-check a settled sign-in when a page mounts later; invalidation s
       accountId: 'usr_a',
       displayName: 'A'
     })
-    Object.assign(window, { vrx: { getAuthStatus } })
+    window.vrx = stubBridge({ getAuthStatus })
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const view = (page: boolean): React.JSX.Element => (
       <QueryClientProvider client={client}>
@@ -215,7 +215,7 @@ it('asks a platform that answered and refused again only once the window shows',
       accountId: null,
       displayName: null
     })
-    Object.assign(window, { vrx: { getAuthStatus } })
+    window.vrx = stubBridge({ getAuthStatus })
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
       <QueryClientProvider client={client}>

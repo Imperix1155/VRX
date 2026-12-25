@@ -57,8 +57,6 @@ export default function WorldRatingControl({
   const accountId = useWorldRatingAccount()
   const shown = useWorldRatingValue(accountId, worldRef)
   const pending = useWorldRatingPending(accountId, worldRef)
-  const canRead = typeof window !== 'undefined' && typeof window.vrx?.getWorldRating === 'function'
-  const bridge = typeof window !== 'undefined' && typeof window.vrx?.setWorldRating === 'function'
   const [loadError, setLoadError] = useState<SetWorldRatingFailure | null>(null)
   // True once the read for this account and world has answered, either way.
   const [readOver, setReadOver] = useState(false)
@@ -79,8 +77,8 @@ export default function WorldRatingControl({
   // for a pause. Signing in again or refreshing the world is another step.
   const canRetryRead =
     accountId !== null && (readProblem === 'failed' || readProblem === 'rate-limited')
-  const loading = accountId !== null && canRead && shown === undefined && !pending && !readOver
-  const disabled = accountId === null || pending || loading || shown === undefined || !bridge
+  const loading = accountId !== null && shown === undefined && !pending && !readOver
+  const disabled = accountId === null || pending || loading || shown === undefined
   if (tracked.accountId !== accountId || tracked.worldRef !== worldRef) {
     setTracked({ accountId, worldRef })
     setLoadError(null)
@@ -90,7 +88,7 @@ export default function WorldRatingControl({
 
   useEffect(() => {
     const token = ++reads.current
-    if (accountId === null || !canRead) return
+    if (accountId === null) return
     void readWorldRating(accountId, worldRef).then((result) => {
       if (reads.current !== token) return
       setReadOver(true)
@@ -98,7 +96,7 @@ export default function WorldRatingControl({
       // other failure. A real account change resets this line above.
       setLoadError(result.ok ? null : result.reason === 'stale' ? 'failed' : result.reason)
     })
-  }, [accountId, canRead, worldRef, attempt])
+  }, [accountId, worldRef, attempt])
 
   // A press still on its way belongs to the account and world it was made
   // for. After either changes, its answer no longer shows a line here.

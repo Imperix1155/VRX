@@ -59,11 +59,6 @@ export function avatarQueryKeysForPlatform(
   ]
 }
 
-function bridge(): NonNullable<Window['vrx']> {
-  if (typeof window === 'undefined' || !window.vrx) throw new Error('bridge_unavailable')
-  return window.vrx
-}
-
 /** The signed-in account a platform's avatar data belongs to, or null. */
 export function useAvatarAccount(platform: Platform): string | null {
   const auth = useAuthStatus(platform)
@@ -86,7 +81,7 @@ export function useAvatarLibrary(
     queryKey: avatarLibraryQueryKey(platform, accountId),
     queryFn: async ({ client, queryKey }) => {
       const askedAt = Date.now()
-      const answer = await bridge().getAvatarLibrary({ platform })
+      const answer = await window.vrx.getAvatarLibrary({ platform })
       // A Wear that finished while this read was out is newer than the
       // platform's answer, which was read before the change.
       const wear = lastWear.get(queryKey.join('\u0000'))
@@ -113,7 +108,7 @@ export function useAvatarDetails(
   const accountId = useAvatarAccount(platform)
   return useQuery({
     queryKey: avatarDetailsQueryKey(platform, accountId, avatarId),
-    queryFn: () => bridge().getAvatarDetails({ platform, avatarId: avatarId! }),
+    queryFn: () => window.vrx.getAvatarDetails({ platform, avatarId: avatarId! }),
     enabled: accountId !== null && avatarId !== null,
     staleTime: AVATAR_LIBRARY_STALE_MS,
     gcTime: AVATAR_LIBRARY_GC_MS,
@@ -142,7 +137,7 @@ export function useSwitchAvatar(): UseMutationResult<AvatarSwitchResult, Error, 
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ avatar }) =>
-      bridge().switchAvatar({ platform: avatar.platform, avatarId: avatar.avatarId }),
+      window.vrx.switchAvatar({ platform: avatar.platform, avatarId: avatar.avatarId }),
     networkMode: 'always',
     onSuccess: (result, { avatar, accountId }) => {
       if (!result.ok) return

@@ -19,6 +19,8 @@ import { useScrimDismiss } from '../hooks/useScrimDismiss'
 import { useAvatarAccount } from '../queries/avatarLibrary'
 import { useRelationship, useSocialAction } from '../queries/community'
 import { keepTabInModal } from '../utils/modalTab'
+import { onSessionEnd } from '../utils/onSessionEnd'
+import { reveal } from '../utils/reveal'
 import GoToAccountsButton from './GoToAccountsButton'
 import PlatformPill from './PlatformPill'
 
@@ -115,9 +117,7 @@ export default function ProfileActions({
   useEffect(() => {
     // The options sit at the very end of a long profile: bring them into view
     // when they open and again when the buttons replace "Checking…".
-    if (shown === 'closed') return
-    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
-    panelRef.current?.scrollIntoView?.({ block: 'nearest', behavior: still ? 'auto' : 'smooth' })
+    if (shown !== 'closed') reveal(panelRef.current)
   }, [shown])
 
   let body: React.JSX.Element | null = null
@@ -266,7 +266,6 @@ function SocialConfirmDialog({
   const send = useSocialAction()
   const [pending, setPending] = useState(false)
   const [failure, setFailure] = useState<ActionFailure | null>(null)
-  const pendingRef = useRef(false)
   // False once the dialog has closed. Only an account change or the friend
   // details around it closing can close it while it sends.
   const openRef = useRef(true)
@@ -275,10 +274,6 @@ function SocialConfirmDialog({
   const titleId = useId()
   const bodyId = useId()
   const platformName = t(PLATFORM_KEYS[platform])
-  const close = useRef(onClose)
-  useEffect(() => {
-    close.current = onClose
-  }, [onClose])
   const { onPointerDown: onScrimPointerDown, onClick: onScrimClick } = useScrimDismiss(
     !pending,
     onClose
@@ -305,22 +300,16 @@ function SocialConfirmDialog({
   }, [])
 
   // An account change closes the dialog: the review was for the old account.
-  useEffect(() => {
-    const boundary = window.vrx?.onIdentityBoundary?.((event) => {
-      if (event.platform === platform) close.current()
-    })
-    const friend = window.vrx?.onFriendEvent?.((event) => {
-      if (event.type === 'auth-invalidated' && event.platform === platform) close.current()
-    })
-    return () => {
-      boundary?.()
-      friend?.()
-    }
-  }, [platform])
+  useEffect(
+    () =>
+      onSessionEnd((ended) => {
+        if (ended === platform) onClose()
+      }),
+    [platform, onClose]
+  )
 
   const confirm = async (): Promise<void> => {
-    if (pendingRef.current) return
-    pendingRef.current = true
+    if (pending) return
     setPending(true)
     setFailure(null)
     try {
@@ -338,7 +327,6 @@ function SocialConfirmDialog({
     } catch {
       setFailure('unknown')
     }
-    pendingRef.current = false
     setPending(false)
   }
 
@@ -347,7 +335,7 @@ function SocialConfirmDialog({
     // every key while it is open.
     event.stopPropagation()
     if (event.key === 'Escape') {
-      if (!pendingRef.current) onClose()
+      if (!pending) onClose()
       return
     }
     if (event.key !== 'Tab') return
@@ -412,7 +400,7 @@ function SocialConfirmDialog({
             type="button"
             aria-disabled={pending || undefined}
             onClick={() => {
-              if (!pendingRef.current) onClose()
+              if (!pending) onClose()
             }}
             className="rounded-control border border-[var(--border)] bg-[var(--control-fill)] px-[var(--space-4)] py-[var(--space-2)] text-sm font-medium text-[var(--text)] hover:bg-[var(--control-fill-hover)] focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] motion-safe:transition-colors aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:bg-[var(--control-fill)]"
           >

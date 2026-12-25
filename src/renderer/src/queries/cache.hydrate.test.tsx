@@ -26,6 +26,7 @@ import {
   onPersistRestore,
   QUERY_CACHE_STORAGE_KEY
 } from './cache'
+import { stubBridge } from '../test-utils/stubBridge'
 
 const useAuthStatusMock = vi.hoisted(() => vi.fn())
 vi.mock('./auth', () => ({
@@ -153,7 +154,6 @@ afterEach(() => {
   useFriendsStore.setState({ search: '', platformFilter: 'all' })
   useProfileSelection.getState().select(null)
   window.localStorage.clear()
-  Object.assign(window, { vrx: undefined })
 })
 
 beforeEach(() => {
@@ -169,7 +169,7 @@ describe('PersistQueryClientProvider hydrate', () => {
 
     // Hang the fetch so we can inspect the post-restore, pre-fetch state.
     const getFriends = vi.fn().mockImplementation(() => new Promise<Friend[]>(() => {}))
-    Object.assign(window, { vrx: { getFriends } })
+    window.vrx = stubBridge({ getFriends })
 
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     mountHydrate(queryClient, vi.fn())
@@ -193,7 +193,7 @@ describe('PersistQueryClientProvider hydrate', () => {
     const getFriends = vi
       .fn()
       .mockImplementation(() => Promise.resolve().then<Friend[]>(() => fetched))
-    Object.assign(window, { vrx: { getFriends } })
+    window.vrx = stubBridge({ getFriends })
 
     // Seed data is FRESH: only 60 seconds old against a 5-minute staleTime.
     // Without the onSuccess invalidation, useFriends would see this as not stale
@@ -246,7 +246,7 @@ describe('PersistQueryClientProvider hydrate', () => {
 
     // Hang the refetch so we inspect the pure hydrated state.
     const getFriends = vi.fn().mockImplementation(() => new Promise<Friend[]>(() => {}))
-    Object.assign(window, { vrx: { getFriends } })
+    window.vrx = stubBridge({ getFriends })
     await seedPersistedCache(
       buildPersistedPayload([cvrGroupFriend], {
         dataUpdatedAt: Date.now() - 1000,
@@ -313,7 +313,7 @@ describe('PersistQueryClientProvider hydrate', () => {
     const getFriends = vi
       .fn()
       .mockImplementation(() => Promise.resolve().then<Friend[]>(() => fetched))
-    Object.assign(window, { vrx: { getFriends } })
+    window.vrx = stubBridge({ getFriends })
 
     // Seed data is older than the 5-minute staleTime so it is stale on hydrate.
     const payload = buildPersistedPayload(seeded, {
@@ -359,7 +359,7 @@ describe('PersistQueryClientProvider hydrate', () => {
     ])
     await seedPersistedCache(payload)
     const getFriends = vi.fn().mockResolvedValue([])
-    Object.assign(window, { vrx: { getFriends } })
+    window.vrx = stubBridge({ getFriends })
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 
     mountFriendsListHydrate(queryClient)

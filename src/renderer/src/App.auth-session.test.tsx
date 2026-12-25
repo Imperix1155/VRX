@@ -69,7 +69,7 @@ function renderAppWithResult(
   }
   window.vrx = stubBridge({
     getSettings: () => Promise.resolve({ ...DEFAULT_SETTINGS }),
-    getAuthStatus: ({ platform }) => Promise.resolve(statuses[platform]),
+    getAuthStatus: ({ platform }: { platform: Platform }) => Promise.resolve(statuses[platform]),
     login,
     verify2fa
   })
@@ -96,7 +96,6 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
-  Reflect.deleteProperty(window, 'vrx')
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS, dirty: false, hydrated: false })
 })
 

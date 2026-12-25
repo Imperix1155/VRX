@@ -22,23 +22,10 @@ function alertPicksQueryKey(
 }
 
 async function fetchAlertPicks(platform: Platform, accountId: string): Promise<AlertPicks> {
-  if (typeof window === 'undefined' || typeof window.vrx?.getAlertPicks !== 'function') {
-    return NO_PICKS
-  }
   const result = await window.vrx.getAlertPicks({ platform })
-  if (!result || !Array.isArray(result.friendIds)) return NO_PICKS
   // An account swap can land between the key and the reply. Never keep
   // another account's picks or revision under this account's key.
-  if (result.revision?.platformAccountId !== accountId) return NO_PICKS
-  const bypassFriendIds = Array.isArray(result.bypassFriendIds) ? result.bypassFriendIds : []
-  const optOuts =
-    result.optOuts !== null && typeof result.optOuts === 'object' ? result.optOuts : {}
-  return {
-    friendIds: result.friendIds.filter((id): id is string => typeof id === 'string'),
-    bypassFriendIds: bypassFriendIds.filter((id): id is string => typeof id === 'string'),
-    optOuts,
-    revision: result.revision
-  }
+  return result.revision?.platformAccountId === accountId ? result : NO_PICKS
 }
 
 /**
@@ -137,12 +124,9 @@ function withFriendAlert(
   return { ...base, optOuts }
 }
 
-async function savePicks(
-  bridge: NonNullable<Window['vrx']>,
-  request: IpcInvoke['set-alert-pick']['req']
-): Promise<SaveReason | null> {
+async function savePicks(request: IpcInvoke['set-alert-pick']['req']): Promise<SaveReason | null> {
   try {
-    const result = await bridge.setAlertPick(request)
+    const result = await window.vrx.setAlertPick(request)
     return result.ok ? null : result.reason
   } catch {
     return 'invalid'
@@ -164,13 +148,10 @@ export function useSetAlertPicks(): (
     async (platform, accountId, friendIds, picked) => {
       const key = alertPicksQueryKey(platform, accountId)
       const revision = queryClient.getQueryData<AlertPicks>(key)?.revision
-      const bridge = window.vrx
-      if (accountId === null || revision === undefined || !bridge?.setAlertPick) {
-        return 'not-authenticated'
-      }
+      if (accountId === null || revision === undefined) return 'not-authenticated'
       await queryClient.cancelQueries({ queryKey: key })
       queryClient.setQueryData<AlertPicks>(key, (current) => withPicks(current, friendIds, picked))
-      const failure = await savePicks(bridge, {
+      const failure = await savePicks({
         platform,
         friendIds: [...friendIds],
         picked,
@@ -201,17 +182,14 @@ export function useSetFriendAlert(): (
     async (platform, accountId, friendIds, change) => {
       const key = alertPicksQueryKey(platform, accountId)
       const revision = queryClient.getQueryData<AlertPicks>(key)?.revision
-      const bridge = window.vrx
-      if (accountId === null || revision === undefined || !bridge?.setFriendAlert) {
-        return 'not-authenticated'
-      }
+      if (accountId === null || revision === undefined) return 'not-authenticated'
       await queryClient.cancelQueries({ queryKey: key })
       queryClient.setQueryData<AlertPicks>(key, (current) =>
         withFriendAlert(current, friendIds, change)
       )
       let failure: SaveReason | null
       try {
-        const result = await bridge.setFriendAlert({
+        const result = await window.vrx.setFriendAlert({
           platform,
           friendIds: [...friendIds],
           revision,

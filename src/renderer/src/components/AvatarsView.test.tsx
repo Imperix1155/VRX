@@ -13,6 +13,7 @@ import { translate as msg } from '../i18n/translate'
 import { useFriendsStore } from '../stores/friends'
 import { useUiStore } from '../stores/ui'
 import AvatarsView, { UPLOADS_FIRST_STEP } from './AvatarsView'
+import { stubBridge } from '../test-utils/stubBridge'
 
 vi.mock('../hooks/useAvatar', () => ({ useAvatar: () => null }))
 const authState = vi.hoisted(() => ({ vrchat: 'authenticated', chilloutvr: 'authenticated' }))
@@ -86,7 +87,7 @@ function renderView(): void {
 
 beforeEach(() => {
   bridge.getAvatarLibrary.mockImplementation(({ platform }) => Promise.resolve(library(platform)))
-  Object.defineProperty(window, 'vrx', { value: bridge, configurable: true, writable: true })
+  window.vrx = stubBridge(bridge)
   class Observer {
     observe = vi.fn()
     disconnect = vi.fn()
@@ -101,7 +102,6 @@ afterEach(() => {
   authState.vrchat = 'authenticated'
   authState.chilloutvr = 'authenticated'
   useFriendsStore.setState({ platformFilter: 'all' })
-  Reflect.deleteProperty(window, 'vrx')
 })
 
 const cardName = (item: AvatarItem): string =>

@@ -45,6 +45,7 @@ import {
 import { useJoinHandoff } from '../hooks/useJoinHandoff'
 import { useScrimDismiss } from '../hooks/useScrimDismiss'
 import { keepTabInModal } from '../utils/modalTab'
+import { onSessionEnd } from '../utils/onSessionEnd'
 import { useSettingsStore } from '../stores/settings'
 import { LABEL_KEYS_BY_SCHEME } from '../utils/instanceTypeLabels'
 import { policySpaceFor, type PolicySpace } from '../utils/instancePolicySpace'
@@ -129,15 +130,9 @@ export default function JoinConfirmDialog(): React.JSX.Element | null {
   // lines need the same cleanup as an open dialog, so this never unmounts. The
   // shared store ignores a platform nothing is pending, running or failed on.
   useEffect(() => {
-    const unsubscribeIdentity = window.vrx?.onIdentityBoundary?.(({ platform }) =>
-      invalidatePending(platform)
-    )
-    const unsubscribeFriend = window.vrx?.onFriendEvent?.((event) => {
-      if (event.type === 'auth-invalidated') invalidatePending(event.platform)
-    })
+    const unsubscribe = onSessionEnd(invalidatePending)
     return () => {
-      unsubscribeIdentity?.()
-      unsubscribeFriend?.()
+      unsubscribe()
       // Not cancelPending: a launch may still be settling, and that would leave
       // the latch alive.
       invalidatePending()

@@ -310,9 +310,8 @@ function persistedDataIdentity(client: PersistedClient): unknown[] {
 }
 
 /**
- * Create the sync storage persister. The persister is created on demand so
- * node-based unit tests can import the pure helpers above without requiring
- * `window.localStorage` to exist.
+ * The sync storage persister. Without storage (it can be blocked) nothing is
+ * saved.
  *
  * TanStack offers a save on EVERY query-cache event (avatar and Explore reads
  * included). A save whose persisted queries hold the same data references as
@@ -322,7 +321,7 @@ function persistedDataIdentity(client: PersistedClient): unknown[] {
 export function createQueryCachePersister(): Persister {
   let storage: Storage | undefined
   try {
-    storage = typeof window !== 'undefined' ? window.localStorage : undefined
+    storage = window.localStorage
   } catch {
     storage = undefined
   }
@@ -369,7 +368,6 @@ export function buildPersistOptions(): Omit<PersistQueryClientOptions, 'queryCli
 
 /** Persist the corrected current cache synchronously at an identity/auth boundary. */
 export function persistQueryCacheNow(queryClient: QueryClient): void {
-  if (typeof window === 'undefined') return
   try {
     const persistedClient: PersistedClient = {
       buster: buildCacheBuster(),
@@ -406,7 +404,6 @@ const pageHideRemovers = new WeakMap<QueryClient, () => void>()
  * overwrite the saved roster with nothing. Installing twice keeps one listener.
  */
 export function persistQueryCacheOnPageHide(queryClient: QueryClient): () => void {
-  if (typeof window === 'undefined') return () => undefined
   const existing = pageHideRemovers.get(queryClient)
   if (existing !== undefined) return existing
   const persist = (): void => persistQueryCacheNow(queryClient)
