@@ -91,7 +91,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its row, and the spoken message names the block you moved. A block dropped
   in a row's empty space joins that row, one let go over its own place stays
   there (both used to jump to the top), one dropped between rows gets a row of
-  its own, and the six dots move a block instead of resizing it.
+  its own, and the six dots move a block instead of resizing it. Reorder also
+  works while your friends are loading or cannot be loaded, and with the filter
+  on a platform you are not signed in to.
 - Dashboard: right-clicking an icon inside a block opens that block's menu.
   Move up and Move down go past blocks that are not on screen, and are dimmed
   when there is nowhere to go. The menu always opens where you can see all of it.

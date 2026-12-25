@@ -62,15 +62,18 @@ vi.mock('../hooks/useGlance', () => ({
     return glanceData.value
   }
 }))
+const signedOut = vi.hoisted(() => ({ value: false }))
 vi.mock('../queries/auth', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../queries/auth')>()),
   useAuthStatus: (platform: 'vrchat' | 'chilloutvr') => ({
-    data: {
-      platform,
-      state: 'authenticated',
-      accountId: `${platform}-test`,
-      displayName: 'Test User'
-    }
+    data: signedOut.value
+      ? { platform, state: 'unauthenticated' }
+      : {
+          platform,
+          state: 'authenticated',
+          accountId: `${platform}-test`,
+          displayName: 'Test User'
+        }
   })
 }))
 
@@ -2003,6 +2006,7 @@ describe('Dashboard quick reorder (owner, 2026-11-15)', () => {
   afterEach(() => {
     useUiStore.setState({ reorderMode: false })
     glanceData.value = SOME_GLANCE
+    signedOut.value = false
   })
 
   function renderReady(): HTMLElement {
@@ -2017,7 +2021,9 @@ describe('Dashboard quick reorder (owner, 2026-11-15)', () => {
   it('offers Reorder on a right-click and swaps the sections for the reorder list', () => {
     const container = renderReady()
     const sections = container.querySelector<HTMLElement>('[data-dashboard-sections]')
-    expect(sections?.hidden).toBe(false)
+    const hidden = (): boolean => sections?.closest('[hidden]') != null
+    expect(sections).not.toBeNull()
+    expect(hidden()).toBe(false)
     expect(container.querySelector('[data-dashboard-reorder]')).toBeNull()
 
     fireEvent.contextMenu(screen.getByText(msg('dashboard.statOnlineLabel')), {
@@ -2028,14 +2034,33 @@ describe('Dashboard quick reorder (owner, 2026-11-15)', () => {
     expect(useUiStore.getState().reorderMode).toBe(true)
     // The sections stay mounted, only hidden, so nothing loads again afterwards.
     expect(container.querySelector<HTMLElement>('[data-dashboard-sections]')).toBe(sections)
-    expect(sections?.hidden).toBe(true)
+    expect(hidden()).toBe(true)
     expect(container.querySelector('[data-dashboard-reorder]')).not.toBeNull()
     // The number row is a block in the reorder grid.
     expect(screen.getByRole('button', { name: msg('reorder.stats') })).toBeTruthy()
 
     act(() => useUiStore.getState().setReorderMode(false))
-    expect(sections?.hidden).toBe(false)
+    expect(hidden()).toBe(false)
     expect(container.querySelector('[data-dashboard-reorder]')).toBeNull()
+  })
+
+  it.each([
+    { when: 'signed out', out: true, query: { data: undefined, isPending: true } },
+    { when: 'still loading', out: false, query: { data: undefined, isPending: true } },
+    {
+      when: 'without a friends list',
+      out: false,
+      query: { data: undefined, isPending: false, isError: true }
+    }
+  ])('can be reordered while $when', ({ out, query }) => {
+    signedOut.value = out
+    stubQueries(query, query)
+    const { container } = render(<DashboardView />)
+    const [shown] = container.querySelectorAll('[data-page-panel] > div')
+    expect(shown?.textContent).not.toBe('')
+    act(() => useUiStore.getState().setReorderMode(true))
+    expect(container.querySelector('[data-dashboard-reorder]')).not.toBeNull()
+    expect(shown?.closest('[hidden]')).toBe(shown)
   })
 
   it('sets a block to half width from its own menu and leaves the other settings', () => {

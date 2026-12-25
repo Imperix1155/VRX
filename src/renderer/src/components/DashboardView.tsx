@@ -17,8 +17,9 @@
  *    Instances page, which shows every one.
  *  - Empty state when nothing is hot.
  *  - Quick reorder (owner, 2026-11-15): a right-click offers "Reorder"; while
- *    reorder mode is on, `DashboardReorderList` stands in for the sections,
- *    which stay mounted but hidden so nothing loads again afterwards.
+ *    reorder mode is on, `DashboardReorderList` stands in for all of it, also
+ *    while friends load, fail to load or need a platform to be connected. The
+ *    rest stays mounted but hidden, so nothing loads again afterwards.
  */
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -359,10 +360,9 @@ function DashboardContent(): React.JSX.Element {
         )
     }
   }
-  const sectionGrid = (hidden = false): React.JSX.Element => (
+  const sectionGrid = (
     <div
       className="dashboard-grid"
-      hidden={hidden}
       data-dashboard-sections=""
       data-narrow={narrow ? '' : undefined}
     >
@@ -394,7 +394,7 @@ function DashboardContent(): React.JSX.Element {
       return (
         <div>
           <p className="text-sm text-[var(--text-dim)]">{t('dashboard.loading')}</p>
-          {sectionGrid()}
+          {sectionGrid}
           {popularObserver}
         </div>
       )
@@ -413,7 +413,7 @@ function DashboardContent(): React.JSX.Element {
             {t('dashboard.retry')}
           </button>
         </div>
-        {sectionGrid()}
+        {sectionGrid}
         {popularObserver}
       </div>
     )
@@ -427,12 +427,10 @@ function DashboardContent(): React.JSX.Element {
         <FriendsSourceNotice failures={sourceFailures} wording="summary" />
       </div>
 
-      {/* Sections stay mounted but hidden in reorder mode, so nothing loads again.
-          This node stays the second child of the root so Popular now is reused
-          when friends finish loading. */}
-      {sectionGrid(reorderOn)}
+      {/* Stays the second child of the root so Popular now is reused when
+          friends finish loading. */}
+      {sectionGrid}
       {popularObserver}
-      {reorderOn ? <DashboardReorderList /> : null}
 
       <HotInstanceSheet instance={selectedInstance} onClose={closeSheet} />
     </div>
@@ -505,7 +503,10 @@ export default function DashboardView(): React.JSX.Element {
         data-page-panel=""
         className="glass-panel rounded-panel border border-[var(--glass-border)] p-[var(--space-4)]"
       >
-        <DashboardContent />
+        <div hidden={reorderOn}>
+          <DashboardContent />
+        </div>
+        {reorderOn ? <DashboardReorderList /> : null}
         <div className="mt-[var(--space-4)] flex justify-end">
           <button
             type="button"

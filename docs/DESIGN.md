@@ -1185,8 +1185,9 @@ that is. Empty space on the page still opens the one-item "Reorder"
 menu, the same one the sidebar uses (§8), including the empty space under a
 short Dashboard. "Quick reorder" off leaves the right-click alone.
 
-**Quick reorder.** While reorder mode is on, the sections give way to an
-edit grid of the same columns
+**Quick reorder.** While reorder mode is on, the page's content gives way to
+an edit grid of the same columns, whatever it was showing (the sections,
+loading, an error with Retry or the signed-out card)
 ([`DashboardReorderList.tsx`](../src/renderer/src/components/DashboardReorderList.tsx),
 `packEditRows`): a "REORDER SECTIONS" heading, "Reset order" and "Done",
 then one block per section drawn at the width it asked for, with a skeleton
