@@ -7,9 +7,10 @@
  * The next page is read ahead, so Show older appears only when there is
  * something to show and shows it at once. A restart (`restartKey` changed)
  * drops everything read so far; an answer for an older run is ignored. A
- * refresh (`refreshKey` changed) reads what is shown again, and the page after
- * it, in two reads however much is open. Both are replaced once they are here,
- * so a live arrival never folds up what the user has opened.
+ * refresh (`refreshKey` changed) reads what is shown again, a stretch at a
+ * time (one read up to `ACTIVITY_STRETCH_MAX` rows), and the page after it.
+ * Both are replaced once they are here, so a live arrival never folds up what
+ * the user has opened.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type {

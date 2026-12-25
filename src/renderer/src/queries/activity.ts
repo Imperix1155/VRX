@@ -39,7 +39,8 @@ export async function fetchFriendHistory(
   return window.vrx.getFriendHistory({ friends })
 }
 
-/** The list as it was last read, for the Friends list's Recent order only. */
+/** The list as it was last read, for the Friends list's Recent order only.
+ *  Forgotten by `historyMoved`, so it never outlives its account. */
 let lastRead: ActivityEntry[] | undefined
 
 /** The newest activity main keeps per platform, newest first. Main pushes a change
@@ -91,6 +92,7 @@ const useMoves = create<{ moves: number }>()(() => ({ moves: 0 }))
  *  whichever page is open by then. The list is put right first, because older
  *  pages continue below it. */
 export function historyMoved(): void {
+  lastRead = undefined
   useMoves.setState(({ moves }) => ({ moves: moves + 1 }))
 }
 

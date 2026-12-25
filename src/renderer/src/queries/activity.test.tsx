@@ -2,7 +2,8 @@
 import { cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
 import type { ActivityEntry } from '@shared/activity'
-import { activityKey, useActivityForFriendsOrder } from './activity'
+import type { Platform } from '@shared/types'
+import { activityKey, subscribeActivity, useActivityForFriendsOrder } from './activity'
 import { queryClient } from './queryClient'
 
 const entry = (id: number): ActivityEntry => ({
@@ -38,4 +39,32 @@ it('orders the Friends list by the last read until the next one answers', async 
   renderHook(() => seen.push(useActivityForFriendsOrder(true).data))
   expect(seen[0]).toEqual([entry(1)])
   await waitFor(() => expect(seen.at(-1)).toEqual([entry(2)]))
+})
+
+it('never orders by the list of an account that is gone', async () => {
+  let answer = [entry(1)]
+  const listeners: Array<(event: { platform: Platform }) => void> = []
+  Object.defineProperty(window, 'vrx', {
+    configurable: true,
+    value: {
+      getActivity: () => Promise.resolve(answer),
+      onIdentityBoundary: (listener: (typeof listeners)[number]) => {
+        listeners.push(listener)
+        return () => undefined
+      }
+    }
+  })
+  const unsubscribe = subscribeActivity(queryClient)
+  const first = renderHook(() => useActivityForFriendsOrder(true))
+  await waitFor(() => expect(first.result.current.data).toEqual([entry(1)]))
+  first.unmount()
+  await waitFor(() => expect(queryClient.getQueryData(activityKey)).toBeUndefined())
+
+  answer = []
+  listeners.forEach((listener) => listener({ platform: 'vrchat' }))
+  const seen: Array<ActivityEntry[] | undefined> = []
+  renderHook(() => seen.push(useActivityForFriendsOrder(true).data))
+  await waitFor(() => expect(seen.at(-1)).toEqual([]))
+  expect(seen).not.toContainEqual([entry(1)])
+  unsubscribe()
 })
