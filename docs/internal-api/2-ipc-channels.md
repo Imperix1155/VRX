@@ -11,9 +11,9 @@ Rule (rate budgets): `IPC_RATE_LIMIT_BUDGETS` in [`rate-limit.ts`](../../src/mai
 | Budget | Channels |
 | --- | --- |
 | 600 per 10 s | `get-avatar` |
-| 720 per minute | `get-activity-page` |
-| 240 per minute | `get-activity`, `get-inbox` |
-| 120 per minute | `set-explore-active`, `get-explore`, `get-explore-world`, `cancel-explore-world`, `get-explore-image`, `save-settings`, `dismiss-inbox-item`, `get-friend-history`, `get-instance-visits`, `get-instance-visit-people` |
+| 720 per minute | `get-activity-page`, `get-instance-visit-people` |
+| 240 per minute | `get-activity`, `get-inbox`, `get-friend-history`, `get-instance-visits` |
+| 120 per minute | `set-explore-active`, `get-explore`, `get-explore-world`, `cancel-explore-world`, `get-explore-image`, `save-settings`, `dismiss-inbox-item` |
 | 90 per minute | `get-friend-note`, `get-alert-picks`, `get-favorite-friends`, `get-favorite-worlds`, `get-game-favorites`, `get-linked-profiles` |
 | 60 per minute | `set-friend-note`, `sync-friend-note`, `set-alert-pick`, `set-friend-alert`, `set-favorite-friend`, `set-favorite-world`, `change-linked-profile`, `get-avatar-details`, `get-join-handoff`, `get-login-item`, `get-profile`, `search-community`, `get-world-list`, `get-world-rating` |
 | 30 per minute | `set-world-rating`, `set-game-favorite`, `open-url`, `get-avatar-library`, `get-current-avatar`, `clear-inbox`, `get-profile-worlds`, `get-profile-groups`, `get-players-online`, `get-my-groups`, `get-relationship`, `get-own-profile`, `answer-friend-request`, `get-auto-backup` |

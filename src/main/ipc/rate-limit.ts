@@ -98,9 +98,11 @@ export const IPC_RATE_LIMIT_BUDGETS = {
   // more for every 2,000 rows open: this covers 6,000 rows open at two pushes
   // a second, with room for presses.
   'get-activity-page': { max: 720, windowMs: 60_000 },
-  'get-friend-history': { max: 120, windowMs: 60_000 },
-  'get-instance-visits': { max: 120, windowMs: 60_000 },
-  'get-instance-visit-people': { max: 120, windowMs: 60_000 },
+  // Read again after each of those pushes while open, and once per press.
+  'get-friend-history': { max: 240, windowMs: 60_000 },
+  'get-instance-visits': { max: 240, windowMs: 60_000 },
+  // One for each room open in the list: room for five.
+  'get-instance-visit-people': { max: 720, windowMs: 60_000 },
   'clear-instance-log': { max: 20, windowMs: 60_000 },
   // A deliberate button press.
   'clear-activity': { max: 20, windowMs: 60_000 },
