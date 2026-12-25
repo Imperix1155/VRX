@@ -302,12 +302,8 @@ export class CvrAdapter
   // cached "unavailable" result, so lookups never feed the shared circuit
   // breaker (three of them would otherwise block the roster for a minute).
   private readonly instanceResolver = createCvrInstanceResolver({
-    fetcher: (path, schema, options) =>
-      this.get(path, schema, {
-        ...options,
-        recordCircuitFailure: false,
-        retry: options?.priority === 'interactive' ? 'bounded' : 'none'
-      })
+    fetcher: (path, schema) =>
+      this.get(path, schema, { recordCircuitFailure: false, retry: 'none' })
   })
   /** Last successful enrichment for instance ids in the current full snapshot.
    *  Survives resolver TTL expiry so a refresh never makes metadata blink. */
@@ -318,15 +314,6 @@ export class CvrAdapter
    *  as undefined, so without this every rapid delta snapshot would stack another
    *  callback on the same promise → N×M duplicate re-emits (Sol review, High). */
   private readonly pendingResolutions = new Set<string>()
-  /**
-   * Default-priority presence refreshes may overlap an interactive detail
-   * lookup for the same id. The resolver deliberately permits that bypass, so
-   * the adapter keeps a request-order fence for the last-known UI enrichment:
-   * an older background completion must not replace a newer interactive value.
-   */
-  private instanceResolutionRequestSequence = 0
-  private readonly latestBackgroundResolutionSequence = new Map<string, number>()
-  private readonly latestInteractiveResolutionSequence = new Map<string, number>()
   /** One best-effort REST name warm per session; failures remain retryable. */
   private rosterWarmStarted = false
 
@@ -1335,60 +1322,6 @@ export class CvrAdapter
   resolveFriendName(platformUserId: string): string | null {
     return this.friendNames.get(platformUserId) ?? null
   }
-  /**
-   * Resolve full instance details on demand (VRX-59) — the detail-panel path.
-   * CVR-only; not part of IPlatformAdapter and not yet exposed over IPC (VRChat
-   * has no equivalent yet). Unresolvable (private/hidden/gone/API failure)
-   * REJECTS (`Promise<InstanceInfo>` has no null); the enrichment path is the
-   * one with graceful-null semantics.
-   */
-  async getInstanceDetails(instanceId: string): Promise<InstanceInfo> {
-    for (;;) {
-      this.assertDurableSession()
-      const generation = this.sessionGeneration
-      const requestSequence = ++this.instanceResolutionRequestSequence
-      let resolved: ResolvedCvrInstance | null
-      try {
-        resolved = await this.instanceResolver.resolve(instanceId, { priority: 'interactive' })
-      } catch (error) {
-        // Only the session that issued this request owns its outcome.
-        if (generation !== this.sessionGeneration) {
-          throw new Error('Session ended') // eslint-disable-line preserve-caught-error -- the previous account's error stays behind the session boundary
-        }
-        if (error instanceof CVRAuthError) this.handleDataAuthFailure(error)
-        throw error
-      }
-      if (generation !== this.sessionGeneration) throw new Error('Session ended')
-      if (resolved === null) {
-        throw new CVRNetworkError('CVR instance is private or could not be resolved')
-      }
-      this.latestInteractiveResolutionSequence.set(instanceId, requestSequence)
-      // Keep a newer interactive answer available to the presence path while
-      // an older background refresh settles. It is pruned by the next full
-      // snapshot that omits this id, but must survive a temporary absence while
-      // the older request is still able to settle.
-      this.lastResolvedInstances.set(instanceId, resolved)
-      const access = parseCvrPrivacy(resolved.privacy)
-      return {
-        // True world id when the API supplied one; the instance id otherwise
-        // (same fallback the WS path uses — keys stay consistent either way).
-        worldId: resolved.worldId ?? instanceId,
-        instanceId,
-        worldName: resolved.worldName ?? resolved.instanceName,
-        thumbnailUrl: resolved.worldImageUrl,
-        type: access.type,
-        openness: access.openness,
-        ...(access.opennessUnknown === true ? { opennessUnknown: true } : {}),
-        isGroup: access.isGroup,
-        // Group identity comes from the REST instance detail (live-verified 2026-08-12).
-        groupName: resolved.groupName,
-        groupId: resolved.groupId,
-        groupImageUrl: resolved.groupImageUrl,
-        region: null,
-        userCount: resolved.playerCount
-      }
-    }
-  }
   buildJoinUrl(instance: InstanceInfo, mode: JoinMode): string | null {
     return buildCvrJoinUrl(instance.instanceId, mode)
   }
@@ -1512,18 +1445,6 @@ export class CvrAdapter
         this.lastResolvedInstances.delete(instanceId)
       }
     }
-    // The request-order maps also receive ids that never enriched (for example
-    // a failed first lookup), so prune them independently of the value cache.
-    for (const instanceId of this.latestBackgroundResolutionSequence.keys()) {
-      if (!currentInstanceIds.has(instanceId)) {
-        this.latestBackgroundResolutionSequence.delete(instanceId)
-      }
-    }
-    for (const instanceId of this.latestInteractiveResolutionSequence.keys()) {
-      if (!currentInstanceIds.has(instanceId)) {
-        this.latestInteractiveResolutionSequence.delete(instanceId)
-      }
-    }
 
     return {
       ...snapshot,
@@ -1531,23 +1452,11 @@ export class CvrAdapter
         if (entry.instance == null) return entry
         const instanceId = entry.instance.instanceId
         const resolved = this.instanceResolver.peek(instanceId)
-        const preferInteractive = this.hasNewerInteractiveResolution(instanceId)
-        if (resolved != null && !preferInteractive) {
-          this.lastResolvedInstances.set(instanceId, resolved)
-        } else if (resolved === null && !preferInteractive) {
-          this.lastResolvedInstances.delete(instanceId)
-        }
-        const retained = this.lastResolvedInstances.get(instanceId)
-        // Usually the newer interactive result is retained above. If the id
-        // left the full snapshot while that lookup settled, there is no
-        // retained value to protect on re-entry; use its valid resolver cache
-        // rather than degrading to the wire fallback indefinitely.
+        if (resolved != null) this.lastResolvedInstances.set(instanceId, resolved)
+        else if (resolved === null) this.lastResolvedInstances.delete(instanceId)
+        // Undefined: not read yet, or being read again. What the last read said stays.
         const enrichment =
-          preferInteractive && retained !== undefined
-            ? retained
-            : resolved === undefined
-              ? retained
-              : resolved
+          resolved === undefined ? this.lastResolvedInstances.get(instanceId) : resolved
         if (enrichment == null) {
           // Unresolved: keep the wire values — the creator-set Instance.Name
           // stays as the UI's world-line fallback (VRX-59 UX; display strips
@@ -1567,8 +1476,7 @@ export class CvrAdapter
     return {
       ...instance,
       // Defense in depth (VRX-240): carry the unknown-openness flag EXPLICITLY
-      // like the two construction sites (CvrPipeline WS parse + getInstanceDetails)
-      // instead of relying on the spread alone — a re-emit must never silently
+      // like CvrPipeline's WS parse does, instead of relying on the spread alone — a re-emit must never silently
       // drop the flag on an instance the parser degraded.
       ...(instance.opennessUnknown === true ? { opennessUnknown: true } : {}),
       worldId: resolved.worldId ?? instance.worldId,
@@ -1581,14 +1489,6 @@ export class CvrAdapter
       groupId: resolved.groupId,
       groupImageUrl: resolved.groupImageUrl
     }
-  }
-
-  /** True when an interactive result started after the latest background refresh. */
-  private hasNewerInteractiveResolution(instanceId: string): boolean {
-    return (
-      (this.latestInteractiveResolutionSequence.get(instanceId) ?? 0) >
-      (this.latestBackgroundResolutionSequence.get(instanceId) ?? 0)
-    )
   }
 
   /**
@@ -1610,8 +1510,6 @@ export class CvrAdapter
       }
     }
     for (const id of unseen) {
-      const requestSequence = ++this.instanceResolutionRequestSequence
-      this.latestBackgroundResolutionSequence.set(id, requestSequence)
       this.pendingResolutions.add(id)
       void this.instanceResolver
         .resolve(id)
@@ -1622,10 +1520,6 @@ export class CvrAdapter
           // Only re-emit if the id is still present in the current snapshot.
           const relevant = this.lastSnapshot.entries.some((e) => e.instance?.instanceId === id)
           if (!relevant) return
-          // The resolver permits an interactive lookup to bypass this pending
-          // refresh. If that newer lookup won, this older completion must not
-          // replace its enrichment (including by caching null on failure).
-          if (this.hasNewerInteractiveResolution(id)) return
           if (resolved === null && !this.lastResolvedInstances.delete(id)) return
           this.emit(this.enrichSnapshot(this.lastSnapshot))
         })
@@ -1911,9 +1805,6 @@ export class CvrAdapter
     this.lastResolvedInstances.clear()
     this.lastSnapshot = null
     this.pendingResolutions.clear()
-    this.instanceResolutionRequestSequence = 0
-    this.latestBackgroundResolutionSequence.clear()
-    this.latestInteractiveResolutionSequence.clear()
     this.rosterWarmStarted = false
     this.live?.onSessionBoundary?.({ identityRetained })
 

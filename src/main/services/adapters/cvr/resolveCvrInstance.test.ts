@@ -48,7 +48,6 @@ describe('createCvrInstanceResolver', () => {
     const resolved = await resolver.resolve('i+abc123')
     expect(resolved).toEqual({
       instanceId: 'i+abc123',
-      instanceName: withTag('SunDown', '816332'),
       worldId: 'wrld-guid-1',
       worldName: 'SunDown',
       worldImageUrl: 'https://files.abinteractive.net/w/1.png',
@@ -56,8 +55,7 @@ describe('createCvrInstanceResolver', () => {
       groupName: null,
       groupImageUrl: null,
       playerCount: 7,
-      members: null,
-      privacy: 0
+      members: null
     })
     expect(calls).toEqual(['/instances/i%2Babc123']) // URI-encoded path (VRX-51 class)
   })
@@ -69,7 +67,6 @@ describe('createCvrInstanceResolver', () => {
     const resolved = await resolver.resolve('i+bare')
     expect(resolved).toEqual({
       instanceId: 'i+bare',
-      instanceName: null,
       worldId: null,
       worldName: null,
       worldImageUrl: null,
@@ -77,8 +74,7 @@ describe('createCvrInstanceResolver', () => {
       groupName: null,
       groupImageUrl: null,
       playerCount: null,
-      members: null,
-      privacy: null
+      members: null
     })
   })
 

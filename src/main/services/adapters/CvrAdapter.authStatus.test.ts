@@ -43,20 +43,6 @@ describe('CvrAdapter', () => {
       expect(fetchMock).not.toHaveBeenCalled()
     })
 
-    it('quarantines a restored session from the instance REST consumer', async () => {
-      const fetchMock = vi.fn()
-      vi.stubGlobal('fetch', fetchMock)
-      const adapter = new CvrAdapter(
-        fakeStore({ username: 'trinity', accessKey: 'key-1' }),
-        instantAdmission()
-      )
-
-      await expect(adapter.getInstanceDetails('i_pending')).rejects.toBeInstanceOf(
-        AuthSessionPendingError
-      )
-      expect(fetchMock).not.toHaveBeenCalled()
-    })
-
     it('backfills the owner for the restored credential after validation', async () => {
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(envelope(authPayload()))))
       const restored = { username: 'trinity', accessKey: 'key-1' }

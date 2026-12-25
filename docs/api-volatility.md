@@ -957,7 +957,7 @@ Strings ignore case and punctuation but keep digits.
   `opennessUnknown: true`. The UI then shows neutral Unknown access and policy
   pills instead of the fallback.
 - Presence always shows the socket number. REST enrichment keeps that socket
-  value because it is fresher. `getInstanceDetails` reads the REST privacy.
+  value because it is fresher.
 - **Offline instances:** no raw value maps to the shared `offline` type. The type
   stays accepted for restored or future data. `IsOnline: false` removes the
   friend from the online set instead. Do not add a mapping without a live

@@ -11,7 +11,6 @@
  */
 
 import { z } from 'zod'
-import type { AdapterRequestOptions } from '../BaseAdapter'
 import { AuthError, RateLimitError, RequestCancelledError, RequestQueueFullError } from '../errors'
 import { profileThumbnail } from './fetchFriends'
 
@@ -50,10 +49,7 @@ export interface GroupResolver {
    * resolved (private/deleted/gone or a transient API failure). Authentication
    * errors propagate so the adapter can invalidate the dead session.
    */
-  resolve(
-    groupId: string,
-    options?: Pick<AdapterRequestOptions, 'priority'>
-  ): Promise<GroupMeta | null>
+  resolve(groupId: string): Promise<GroupMeta | null>
   /**
    * Cache-only lookup for synchronous enrichment paths: the resolved value,
    * `null` for a cached failure, or `undefined` when this id was never resolved
@@ -80,9 +76,7 @@ export interface GroupSnapshotEntry {
   expiresAt: number
 }
 
-export interface GroupFetcher {
-  (groupId: string, options?: Pick<AdapterRequestOptions, 'priority'>): Promise<unknown>
-}
+export type GroupFetcher = (groupId: string) => Promise<unknown>
 
 // ─── Cache tuning ─────────────────────────────────────────────────────────────
 
@@ -125,13 +119,6 @@ export function createGroupResolver(options: {
 
   const cache = new Map<string, CacheEntry>()
   const inFlight = new Map<string, Promise<GroupMeta | null>>()
-  /**
-   * Per-group write epoch: an interactive request may BYPASS a pending default
-   * request (two fetches in flight for one id), and whichever settles LAST
-   * would win the cache. Only the newest launch may write, so an older default
-   * settling late can never overwrite fresher metadata (CodeRabbit, VRX-260).
-   */
-  const writeEpoch = new Map<string, number>()
   let generation = 0
 
   function fresh(entry: CacheEntry | undefined): entry is CacheEntry {
@@ -156,15 +143,11 @@ export function createGroupResolver(options: {
 
   async function fetchAndCache(
     groupId: string,
-    requestGeneration: number,
-    options?: Pick<AdapterRequestOptions, 'priority'>
+    requestGeneration: number
   ): Promise<GroupMeta | null> {
-    const epoch = (writeEpoch.get(groupId) ?? 0) + 1
-    writeEpoch.set(groupId, epoch)
-    const mayWrite = (): boolean =>
-      requestGeneration === generation && writeEpoch.get(groupId) === epoch
+    const mayWrite = (): boolean => requestGeneration === generation
     try {
-      const raw = await fetcher(groupId, options)
+      const raw = await fetcher(groupId)
       const parsed = rawGroupSchema.safeParse(raw)
       if (!parsed.success) {
         // Treat an unparseable group body as a negative-cache miss so a bad
@@ -206,23 +189,15 @@ export function createGroupResolver(options: {
   }
 
   return {
-    resolve(
-      groupId: string,
-      options?: Pick<AdapterRequestOptions, 'priority'>
-    ): Promise<GroupMeta | null> {
+    resolve(groupId: string): Promise<GroupMeta | null> {
       const cached = cache.get(groupId)
       if (fresh(cached)) return Promise.resolve(cached.value)
 
       const pending = inFlight.get(groupId)
-      if (pending) {
-        if (options?.priority === 'interactive') {
-          return fetchAndCache(groupId, generation, options)
-        }
-        return pending
-      }
+      if (pending) return pending
 
       const requestGeneration = generation
-      const request = fetchAndCache(groupId, requestGeneration, options).finally(() => {
+      const request = fetchAndCache(groupId, requestGeneration).finally(() => {
         if (inFlight.get(groupId) === request) inFlight.delete(groupId)
       })
       inFlight.set(groupId, request)
@@ -239,7 +214,6 @@ export function createGroupResolver(options: {
       generation += 1
       cache.clear()
       inFlight.clear()
-      writeEpoch.clear()
     },
 
     snapshot(): GroupSnapshotEntry[] {

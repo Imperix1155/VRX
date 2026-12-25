@@ -20,7 +20,6 @@
 
 import { z } from 'zod'
 import { INSTANCE_CACHE_TTL_MS } from '@shared/constants'
-import type { AdapterRequestOptions } from '../BaseAdapter'
 import { AuthError, RateLimitError, RequestCancelledError, RequestQueueFullError } from '../errors'
 import { extractCvrPlatformUserId } from './cvrPlatformUserId'
 import type { CvrFetcher } from './fetchCvrFriends'
@@ -30,8 +29,6 @@ import type { CvrFetcher } from './fetchCvrFriends'
 const rawCvrInstanceDetailSchema = z
   .object({
     id: z.string(),
-    /** Creator-set instance label — may embed a "(#tag)" suffix; NOT the world name. */
-    name: z.string().nullable().catch(null).optional(),
     world: z
       .object({
         id: z.string(),
@@ -53,9 +50,7 @@ const rawCvrInstanceDetailSchema = z
       .optional(),
     currentPlayerCount: z.number().int().nonnegative().nullable().catch(null).optional(),
     /** Who is in the instance. Enrichment: anything unexpected reads as "not told". */
-    members: z.array(z.unknown()).nullable().catch(null).optional(),
-    /** Numeric on the WS wire, PascalCase string on `GET /instances/{id}` — parseCvrPrivacy takes both. */
-    instanceSettingPrivacy: z.union([z.string(), z.number()]).nullable().catch(null).optional()
+    members: z.array(z.unknown()).nullable().catch(null).optional()
   })
   /**
    * Passthrough keeps unknown keys on the parsed value so future enrichment
@@ -87,8 +82,6 @@ function parseMembers(raw: unknown[] | null | undefined): ResolvedCvrInstance['m
 
 export interface ResolvedCvrInstance {
   instanceId: string
-  /** Full creator-set instance label (keeps any "(#tag)") — for the detail panel. */
-  instanceName: string | null
   /** TRUE world id — the dashboard's cross-instance grouping key. */
   worldId: string | null
   /** Clean world name (no instance suffix) — display uses this verbatim. */
@@ -103,8 +96,6 @@ export interface ResolvedCvrInstance {
   playerCount: number | null
   /** Who was in the instance when it was read, or null when the API did not say. */
   members: Array<{ platformUserId: string; displayName: string }> | null
-  /** Raw privacy value for parseCvrPrivacy (getInstanceDetails); null when absent. */
-  privacy: string | number | null
 }
 
 export interface CvrInstanceResolver {
@@ -113,10 +104,7 @@ export interface CvrInstanceResolver {
    * resolved (private/hidden/gone or a transient API failure). Authentication
    * errors propagate so the adapter can invalidate the dead session.
    */
-  resolve(
-    instanceId: string,
-    options?: Pick<AdapterRequestOptions, 'priority'>
-  ): Promise<ResolvedCvrInstance | null>
+  resolve(instanceId: string): Promise<ResolvedCvrInstance | null>
   /**
    * Cache-only lookup for synchronous enrichment paths: the resolved value,
    * `null` for a cached failure, or `undefined` when this id was never resolved
@@ -193,23 +181,20 @@ export function createCvrInstanceResolver(options: {
 
   async function fetchAndCache(
     instanceId: string,
-    requestGeneration: number,
-    options?: Pick<AdapterRequestOptions, 'priority'>
+    requestGeneration: number
   ): Promise<ResolvedCvrInstance | null> {
     try {
       // Encode: the id arrives from the WS wire — it must never be able to
       // rewrite the authenticated request path (VRX-51 path-injection class).
       const raw = await fetcher(
         `/instances/${encodeURIComponent(instanceId)}`,
-        rawCvrInstanceDetailSchema,
-        options
+        rawCvrInstanceDetailSchema
       )
       const rawGroup = raw.group
       const groupNameRaw = typeof rawGroup?.name === 'string' ? rawGroup.name.trim() : null
       const hasGroup = rawGroup != null && groupNameRaw != null && groupNameRaw.length > 0
       const value: ResolvedCvrInstance = {
         instanceId,
-        instanceName: raw.name ?? null,
         worldId: raw.world?.id ?? null,
         worldName: raw.world?.name ?? null,
         worldImageUrl: raw.world?.imageUrl ?? null,
@@ -217,8 +202,7 @@ export function createCvrInstanceResolver(options: {
         groupName: hasGroup ? groupNameRaw : null,
         groupImageUrl: hasGroup ? (rawGroup.image ?? null) : null,
         playerCount: raw.currentPlayerCount ?? null,
-        members: parseMembers(raw.members),
-        privacy: raw.instanceSettingPrivacy ?? null
+        members: parseMembers(raw.members)
       }
       if (requestGeneration === generation) {
         store(instanceId, { expiresAt: clock() + ttlMs, value })
@@ -249,8 +233,6 @@ export function createCvrInstanceResolver(options: {
       // here — null-not-throw and negative-cached so repeated snapshots don't
       // hammer the API.
       if (requestGeneration === generation) {
-        // Known VRX-210 review interaction: dialogs opened during this 60s
-        // window reuse cached null without dispatching an interactive request.
         store(instanceId, { expiresAt: clock() + negativeTtlMs, value: null })
       }
       return null
@@ -258,26 +240,15 @@ export function createCvrInstanceResolver(options: {
   }
 
   return {
-    resolve(
-      instanceId: string,
-      options?: Pick<AdapterRequestOptions, 'priority'>
-    ): Promise<ResolvedCvrInstance | null> {
+    resolve(instanceId: string): Promise<ResolvedCvrInstance | null> {
       const cached = cache.get(instanceId)
       if (fresh(cached)) return Promise.resolve(cached.value)
 
       const pending = inFlight.get(instanceId)
-      if (pending) {
-        if (options?.priority === 'interactive') {
-          // Deliberately leave this bypass out of inFlight: the original
-          // request keeps ownership of its identity-guarded cleanup while the
-          // dialog gets a fresh interactive queue slot.
-          return fetchAndCache(instanceId, generation, options)
-        }
-        return pending
-      }
+      if (pending) return pending
 
       const requestGeneration = generation
-      const request = fetchAndCache(instanceId, requestGeneration, options).finally(() => {
+      const request = fetchAndCache(instanceId, requestGeneration).finally(() => {
         if (inFlight.get(instanceId) === request) inFlight.delete(instanceId)
       })
       inFlight.set(instanceId, request)
