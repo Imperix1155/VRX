@@ -22,9 +22,9 @@ import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseSettings } from '@shared/settings'
 import { AUTO_BACKUP_KEEP_MIN, type AutoBackupInterval } from '@shared/autoBackup'
-import type { HistoryRestoreResult } from '@shared/historyTransfer'
+import type { HistoryRestored } from '@shared/historyTransfer'
 import { HISTORY_FILE_NAME, HISTORY_SCHEMA_VERSION, HistoryDatabase } from './historyDatabase'
-import { restoreHistory, type HistoryTransferOptions } from './historyTransfer'
+import { inHistoryTurn, restoreHistory, type HistoryTransferOptions } from './historyTransfer'
 import {
   chosenFolder,
   createAutoBackup,
@@ -64,7 +64,7 @@ let autoBackup: boolean
 let autoBackupInterval: AutoBackupInterval
 let autoBackupKeep: number
 let now: number
-/** Checks and restores under way. */
+/** Checks, restores and folder changes under way or waiting. */
 let running = 0
 const open: HistoryDatabase[] = []
 
@@ -147,7 +147,7 @@ function copiesIn(folder: string): string[] {
 
 /** Choosing a folder backs up without being waited for, and flushing a copy to
  *  a busy disk can take seconds. The check goes on for a moment after its copy
- *  is there, and one asked for by then is skipped, so that end is awaited too. */
+ *  is there, so its end is awaited too. */
 async function copiesArrive(folder: string, count = 1): Promise<void> {
   await vi.waitFor(
     () => {
@@ -178,10 +178,10 @@ const restoreWith: AutoBackupOptions['restoreHistory'] = (source, beforeReplace)
 
 function service(overrides: Partial<AutoBackupOptions> = {}): AutoBackup {
   return createAutoBackup({
-    inTurn: async (run) => {
+    inTurn: async (run, failed) => {
       running += 1
       try {
-        return await run()
+        return await inHistoryTurn(run, failed)
       } finally {
         running -= 1
       }
@@ -576,17 +576,42 @@ describe('scheduled local backups', () => {
     expect(backupNames()).not.toContain(first)
     expect(safetyNames()).toEqual([safety])
 
+    // A moment short of a week old when the next backup is made: it stays.
     now += 7 * DAY - 2
     await service().check()
     expect(safetyNames()).toEqual([safety])
-    now += 1
-    autoBackupKeep = AUTO_BACKUP_KEEP_MIN + 1
+    now += DAY
+    autoBackupKeep = AUTO_BACKUP_KEEP_MIN + 2
     await service().check()
-    expect(backupNames()).toHaveLength(1)
     expect(safetyNames()).toEqual([safety])
+    now += DAY
     autoBackupKeep = AUTO_BACKUP_KEEP_MIN
     await service().check()
     expect(safetyNames()).toEqual([])
+  })
+
+  it('removes old copies only right after it made and read through a new one', async () => {
+    database.insertActivity(row(1, 'Original'))
+    autoBackup = true
+    autoBackupKeep = 3
+    for (let index = 0; index < 3; index += 1) {
+      now += DAY
+      await service().check()
+    }
+    const all = backupNames()
+    expect(all).toHaveLength(3)
+
+    // Nothing is due. Any of these may have been damaged since it was made.
+    autoBackupKeep = 1
+    await service().check()
+    expect(backupNames()).toEqual(all)
+    now += DAY
+    await service({ snapshotHistory: () => 'failed' }).check()
+    expect(backupNames()).toEqual(all)
+
+    await service().check()
+    expect(backupNames()).toHaveLength(1)
+    expect(all).not.toContain(backupNames()[0])
   })
 
   it.each([
@@ -668,13 +693,12 @@ describe('scheduled local backups', () => {
   it('does not count a copy with a missing file', async () => {
     database.insertActivity(row(1, 'Original'))
     autoBackup = true
-    autoBackupKeep = AUTO_BACKUP_KEEP_MIN
+    autoBackupKeep = 2
     const backups = service()
-    for (let index = 0; index < AUTO_BACKUP_KEEP_MIN + 1; index += 1) {
-      if (index > 0) now += DAY
-      await backups.check()
-    }
-    const whole = backupNames()
+    await backups.check()
+    now += DAY
+    await backups.check()
+    const [, second] = backupNames()
     // Cut short while it was being written to a drive that went away.
     const broken = 'vrx-backup-20261225T000000000Z'
     mkdirSync(join(backupFolder(), broken))
@@ -687,9 +711,11 @@ describe('scheduled local backups', () => {
         files: [HISTORY_FILE_NAME]
       })
     )
-    now += 60_000
+    now += DAY
     await backups.check()
-    expect(backupNames()).toEqual([...whole, broken].sort())
+    // The two newest whole ones stay, and it stays beside them.
+    expect(backupNames()).toHaveLength(3)
+    expect(backupNames()).toEqual(expect.arrayContaining([second, broken]))
     expect((await backups.status()).copies.map((copy) => copy.id)).not.toContain(broken)
     await expect(backups.restore(broken)).resolves.toEqual({ ok: false, reason: 'not-a-backup' })
   })
@@ -698,14 +724,13 @@ describe('scheduled local backups', () => {
     database.insertActivity(row(1, 'Original'))
     writeFileSync(join(userData, 'settings.json'), '{"language":"en"}')
     autoBackup = true
-    autoBackupKeep = AUTO_BACKUP_KEEP_MIN
+    autoBackupKeep = 2
     const backups = service()
-    for (let index = 0; index < AUTO_BACKUP_KEEP_MIN + 1; index += 1) {
-      if (index > 0) now += DAY
-      await backups.check()
-    }
-    const whole = backupNames()
-    const source = join(backupFolder(), whole[0] ?? '')
+    await backups.check()
+    now += DAY
+    await backups.check()
+    const [, second = ''] = backupNames()
+    const source = join(backupFolder(), second)
     const history = readFileSync(join(source, HISTORY_FILE_NAME))
     const plant = (name: string, change: (dir: string) => void): string => {
       const dir = join(backupFolder(), name)
@@ -743,12 +768,15 @@ describe('scheduled local backups', () => {
         )
       })
     ]
-    now += 60_000
+    now += DAY
     await backups.check()
-    expect(backupNames()).toEqual([...whole, ...broken].sort())
+    const whole = backupNames().filter((name) => !broken.includes(name))
+    expect(whole).toHaveLength(2)
+    expect(whole).toContain(second)
+    expect(backupNames()).toHaveLength(whole.length + broken.length)
     expect((await backups.status()).copies.map((copy) => copy.id)).toEqual([...whole].reverse())
     // A whole copy that recorded no sizes still counts.
-    const old = join(backupFolder(), whole[0] ?? '', 'manifest.json')
+    const old = join(backupFolder(), second, 'manifest.json')
     const manifest = JSON.parse(readFileSync(old, 'utf8')) as Record<string, unknown>
     delete manifest.sizes
     writeFileSync(old, JSON.stringify(manifest))
@@ -851,10 +879,15 @@ describe('scheduled local backups', () => {
     open.push(database)
     autoBackupKeep = 1
     now += 60_000
-    // A fresh copy of theirs says nothing about this history: one is due.
     const backups = service()
+    autoBackup = false
     await backups.setDirectory(shared)
-    await copiesArrive(shared, 2)
+    // A fresh copy of theirs says nothing about this history: one is due.
+    expect((await backups.status()).lastBackupAt).toBeNull()
+    autoBackup = true
+    await backups.check()
+    expect(copiesIn(shared)).toHaveLength(2)
+    expect((await backups.status()).lastBackupAt).toBe(now)
     now += DAY
     await backups.check()
     expect(copiesIn(shared)).toHaveLength(2)
@@ -1008,8 +1041,8 @@ describe('scheduled local backups', () => {
     database.insertActivity(row(1, 'Original'))
     autoBackup = true
     await service().check()
-    let finishRestore: (result: HistoryRestoreResult) => void = () => undefined
-    const restoring = new Promise<HistoryRestoreResult>((resolve) => {
+    let finishRestore: (result: HistoryRestored) => void = () => undefined
+    const restoring = new Promise<HistoryRestored>((resolve) => {
       finishRestore = resolve
     })
     const started = vi.fn(() => restoring)

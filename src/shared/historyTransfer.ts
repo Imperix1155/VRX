@@ -34,11 +34,10 @@ export type VrcxHistoryImportResult =
 export type HistoryBackupResult =
   { ok: true } | { ok: false; reason: 'off' | 'cancelled' | 'failed' | 'rate-limited' }
 
+/** What putting a backup's rows in place did. `not-a-backup`: the file is not a
+ *  VRX history backup. `newer`: it was made by a newer VRX. */
+export type HistoryRestored =
+  { ok: true } | { ok: false; reason: 'off' | 'not-a-backup' | 'newer' | 'failed' }
+
 export type HistoryRestoreResult =
-  | { ok: true }
-  | {
-      ok: false
-      /** `not-a-backup`: the file is not a VRX history backup. `newer`: it was
-       *  made by a newer VRX. */
-      reason: 'off' | 'cancelled' | 'not-a-backup' | 'newer' | 'failed' | 'rate-limited'
-    }
+  HistoryRestored | { ok: false; reason: 'cancelled' | 'rate-limited' }

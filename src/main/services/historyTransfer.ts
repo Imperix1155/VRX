@@ -10,7 +10,7 @@
  */
 import { copyFile, mkdtemp, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { HistoryBackupResult, HistoryRestoreResult } from '@shared/historyTransfer'
+import type { HistoryBackupResult, HistoryRestored } from '@shared/historyTransfer'
 import type { HistoryDatabase, HistoryJobWrites } from './historyDatabase'
 
 /** The largest file a restore reads. */
@@ -84,7 +84,7 @@ export async function restoreHistory(
   options: HistoryTransferOptions,
   sourcePath: string,
   beforeReplace: () => boolean = () => true
-): Promise<HistoryRestoreResult> {
+): Promise<HistoryRestored> {
   if (!options.isKeeping() || options.database.storage !== 'file') {
     return { ok: false, reason: 'off' }
   }

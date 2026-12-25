@@ -3,6 +3,8 @@
  * and the renderer. A path never crosses this module: main keeps the folder.
  */
 
+import type { HistoryRestored } from './historyTransfer'
+
 export const AUTO_BACKUP_INTERVALS = ['daily', '3d', 'weekly'] as const
 export type AutoBackupInterval = (typeof AUTO_BACKUP_INTERVALS)[number]
 export const AUTO_BACKUP_KEEP_MIN = 1
@@ -34,5 +36,4 @@ export type AutoBackupFolderResult =
   | { ok: false; reason: 'cancelled' | 'failed' | 'rate-limited' }
 
 export type AutoBackupRestoreResult =
-  | { ok: true }
-  | { ok: false; reason: 'off' | 'unknown' | 'not-a-backup' | 'newer' | 'failed' | 'rate-limited' }
+  HistoryRestored | { ok: false; reason: 'unknown' | 'rate-limited' }

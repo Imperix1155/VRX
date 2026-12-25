@@ -41,7 +41,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     that could only fail. The list says it has no saved history.
   - Only copies of the history you have now are counted and cleared away. When a
     damaged history file is started over, or another installation used the same
-    folder, the copies made before stay until you delete them.
+    folder, the copies made before stay until you delete them, and Last backup
+    no longer shows the time of one of those.
+  - Old copies are cleared away only right after a new one was made and checked.
+    Choosing fewer copies to keep deletes nothing until then.
   - A chosen backup folder is no longer forgotten when VRX cannot read its own
     note of it. If the note is damaged, VRX asks you to choose the folder again.
   - The safety copy holds everything saved up to the moment a restore replaces
