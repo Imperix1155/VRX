@@ -5,7 +5,7 @@ import { BACKGROUND_GLOWS, LABEL_SCHEMES, SIDEBAR_PAGES } from '@shared/types'
 import type { Settings } from '@shared/settings'
 import { useSettingsStore } from '../../stores/settings'
 import { SECTION_SETTINGS } from '../../utils/dashboardSections'
-import { focusRadioSibling, segArrowTarget } from '../../utils/segmented'
+import { pickByArrow } from '../../utils/pickByArrow'
 import AccountCard from '../AccountCard'
 import SegmentedControl from '../SegmentedControl'
 import { SettingRow, SwitchRow } from '../SettingRow'
@@ -325,7 +325,8 @@ export const LookStep = forwardRef<HTMLHeadingElement>(function LookStep(_props,
         aria-label={t('setup.look.aria')}
         className="grid grid-cols-3 gap-[var(--space-3)]"
       >
-        {THEME_CHOICES.map(([value, labelKey], index) => {
+        {THEME_CHOICES.map((choice) => {
+          const [value, labelKey] = choice
           const checked = theme === value
           return (
             <button
@@ -335,14 +336,9 @@ export const LookStep = forwardRef<HTMLHeadingElement>(function LookStep(_props,
               aria-checked={checked}
               tabIndex={checked ? 0 : -1}
               onClick={() => update({ theme: value })}
-              onKeyDown={(e) => {
-                const next = segArrowTarget(e.key, index, THEME_CHOICES.length)
-                const choice = next === null ? undefined : THEME_CHOICES[next]
-                if (next === null || choice === undefined) return
-                e.preventDefault()
-                update({ theme: choice[0] })
-                focusRadioSibling(e.currentTarget, next)
-              }}
+              onKeyDown={(event) =>
+                pickByArrow(event, THEME_CHOICES, choice, ([next]) => update({ theme: next }))
+              }
               className="setup-theme-choice"
             >
               {value === 'system' ? (

@@ -31,14 +31,6 @@ vi.mock('../queries/friends', async (importOriginal) => ({
   useFriends: () => ({ data: [], isPending: false })
 }))
 vi.mock('../hooks/useAvatar', () => ({ useAvatar: () => null }))
-vi.stubGlobal(
-  'ResizeObserver',
-  class {
-    observe = vi.fn()
-    unobserve = vi.fn()
-    disconnect = vi.fn()
-  }
-)
 
 const HOUR = 3_600_000
 const now = Date.now()

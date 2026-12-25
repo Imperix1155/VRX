@@ -30,14 +30,6 @@ import { newClient, render } from '../test-utils/render'
 import { detailsOf } from '../test-utils/friendFixture'
 import { stubBridge } from '../test-utils/stubBridge'
 
-vi.stubGlobal(
-  'ResizeObserver',
-  class {
-    observe = vi.fn()
-    unobserve = vi.fn()
-    disconnect = vi.fn()
-  }
-)
 vi.mock('../hooks/useUpdater', () => ({
   useUpdater: () => ({
     state: {

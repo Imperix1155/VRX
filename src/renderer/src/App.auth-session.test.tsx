@@ -23,13 +23,6 @@ vi.mock('./components/AppShell', () => ({
 
 const msg = (key: string): string => i18n.t(key)
 
-class ResizeObserverStub {
-  observe = vi.fn()
-  unobserve = vi.fn()
-  disconnect = vi.fn()
-}
-vi.stubGlobal('ResizeObserver', ResizeObserverStub)
-
 const needsTwoFactor: AuthStatus = {
   platform: 'vrchat',
   state: 'needs-2fa',

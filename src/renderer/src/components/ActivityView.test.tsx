@@ -41,16 +41,6 @@ vi.mock('../queries/auth', async (importOriginal) => ({
         }
 }))
 
-// jsdom has no ResizeObserver; the segmented control's bubble hook needs one.
-vi.stubGlobal(
-  'ResizeObserver',
-  class {
-    observe = vi.fn()
-    unobserve = vi.fn()
-    disconnect = vi.fn()
-  }
-)
-
 const alice = fullFriend('Alice', 'vrchat')
 const kai = fullFriend('Kai', 'chilloutvr')
 const now = Date.now()

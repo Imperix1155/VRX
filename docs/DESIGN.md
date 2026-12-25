@@ -947,8 +947,8 @@ One choice from a short list.
   no fill of their own. Chosen `--text`, others `--text-dim`, unless the
   caller gives fixed word colors.
 - The choice is shown by one sliding bubble (`.segmented-bubble`,
-  `--seg-bubble-bg` with `--seg-bubble-shadow`, radius 16 px), measured from
-  the chosen button. It slides in 200 ms; with reduced motion it jumps.
+  `--seg-bubble-bg` with `--seg-bubble-shadow`, radius 16 px), which CSS anchors
+  to the chosen button. It slides in 200 ms; with reduced motion it jumps.
 - Keyboard: one Tab stop on the chosen option. Left and Up choose the previous
   option, Right and Down the next, wrapping round; the choice applies at
   once.

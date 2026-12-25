@@ -23,19 +23,7 @@ vi.mock('../queries/friends', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../queries/friends')>()),
   useFriends: () => ({ data: [], isPending: false, isError: false })
 }))
-// The top bar's player counts read through their own queries (CommunityPages.test.tsx).
-vi.mock('../queries/community', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../queries/community')>()),
-  usePlayersOnline: () => ({ data: undefined, fetchStatus: 'idle', dataUpdatedAt: 0 })
-}))
 
-// jsdom has no ResizeObserver (the segmented bubble effects observe their tracks).
-class ResizeObserverStub {
-  observe = vi.fn()
-  unobserve = vi.fn()
-  disconnect = vi.fn()
-}
-vi.stubGlobal('ResizeObserver', ResizeObserverStub)
 // Sidebar renders the BUILD-INJECTED version (electron-vite `define`) — absent in vitest.
 vi.stubGlobal('__APP_VERSION__', '0.0.0-test')
 

@@ -10,16 +10,6 @@ import SetupWizard from './SetupWizard'
 import { layoutOf } from '../../test-utils/layoutOf'
 import { emptyClient, render } from '../../test-utils/render'
 
-// jsdom has no ResizeObserver; the segmented controls' bubble hook needs one.
-vi.stubGlobal(
-  'ResizeObserver',
-  class {
-    observe = vi.fn()
-    unobserve = vi.fn()
-    disconnect = vi.fn()
-  }
-)
-
 function setBridge(states: Record<Platform, AuthState>, extra: Record<string, unknown> = {}): void {
   ;(window as unknown as { vrx?: unknown }).vrx = {
     ...extra,

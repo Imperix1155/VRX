@@ -22,16 +22,6 @@ import { stubBridge } from '../test-utils/stubBridge'
 import SettingsView from './SettingsView'
 import { emptyClient, render } from '../test-utils/render'
 
-// jsdom has no ResizeObserver; the segmented controls' bubble hook needs one.
-vi.stubGlobal(
-  'ResizeObserver',
-  class {
-    observe = vi.fn()
-    unobserve = vi.fn()
-    disconnect = vi.fn()
-  }
-)
-
 const msg = (key: string): string => i18n.t(key)
 
 type MockFn = ReturnType<typeof vi.fn>

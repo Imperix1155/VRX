@@ -24,14 +24,6 @@ import { emptyClient, render } from '../test-utils/render'
 
 const msg = (key: string): string => i18n.t(key)
 
-// jsdom has no ResizeObserver (the segmented control's bubble measures the track).
-class ResizeObserverStub {
-  observe = vi.fn()
-  unobserve = vi.fn()
-  disconnect = vi.fn()
-}
-vi.stubGlobal('ResizeObserver', ResizeObserverStub)
-
 type VrxBridge = {
   login: ReturnType<typeof vi.fn>
   verify2fa: ReturnType<typeof vi.fn>

@@ -16,14 +16,6 @@ import { loginItemProblem } from '../queries/loginItem'
 import SettingsView from './SettingsView'
 import { emptyClient, render } from '../test-utils/render'
 
-vi.stubGlobal(
-  'ResizeObserver',
-  class {
-    observe = vi.fn()
-    unobserve = vi.fn()
-    disconnect = vi.fn()
-  }
-)
 vi.mock('../hooks/useUpdater', () => ({
   useUpdater: () => ({
     state: {
