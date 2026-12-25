@@ -39,13 +39,16 @@ export async function fetchFriendHistory(
   return window.vrx.getFriendHistory({ friends })
 }
 
+/** The list as it was last read, for the Friends list's Recent order only. */
+let lastRead: ActivityEntry[] | undefined
+
 /** The newest activity main keeps per platform, newest first. Main pushes a change
  *  notice; this query never polls and reading it makes no platform request. */
 const activityOptions = queryOptions({
   queryKey: activityKey,
   queryFn: async (): Promise<ActivityEntry[]> => {
     if (typeof window.vrx?.getActivity !== 'function') return []
-    return window.vrx.getActivity()
+    return (lastRead = await window.vrx.getActivity())
   },
   staleTime: Infinity,
   // Not kept once no view shows it: a list kept from before may hold rows a
@@ -65,11 +68,20 @@ export function useActivity(): UseQueryResult<ActivityEntry[], Error> {
 
 /** The same list for the Friends list's Recent order. It uses the shared
  *  client directly (like the favorites hooks) so the list renders without a
- *  provider, and reads nothing until `enabled`. */
+ *  provider, and reads nothing until `enabled`. Until that read answers, it
+ *  gives the last one, so the page does not open in one order and jump to
+ *  another. */
 export function useActivityForFriendsOrder(
   enabled: boolean
 ): UseQueryResult<ActivityEntry[], Error> {
-  return useQuery({ ...activityOptions, enabled: enabled && canReadActivity() }, queryClient)
+  return useQuery(
+    {
+      ...activityOptions,
+      enabled: enabled && canReadActivity(),
+      placeholderData: () => lastRead
+    },
+    queryClient
+  )
 }
 
 const useMoves = create<{ moves: number }>()(() => ({ moves: 0 }))
