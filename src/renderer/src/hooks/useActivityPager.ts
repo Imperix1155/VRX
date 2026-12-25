@@ -171,8 +171,8 @@ export function useActivityPager(options: ActivityPagerOptions): ActivityPager {
   /**
    * Read what is shown again, and the page after it. A row can come to match
    * anywhere (a late world name, a friend's new name), so the newest page alone
-   * would leave some out. When more came to match than one stretch holds, what
-   * was shown stays and Show older fills in what lies between.
+   * would leave some out. When far more came to match than was shown, what was
+   * shown stays and Show older fills in what lies between.
    */
   const refresh = useCallback(
     async (key: string): Promise<void> => {
@@ -185,12 +185,17 @@ export function useActivityPager(options: ActivityPagerOptions): ActivityPager {
           refreshed.current = latest.current.refreshKey
           const { start, shown } = latest.current
           const downTo = shown.at(-1)?.id
-          const again = await readPage(start, downTo)
-          if (mine !== run.current) return
-          const whole = downTo !== undefined && !again.hasMore
-          const below = whole
-            ? start.map(({ platform }) => ({ platform, beforeId: downTo }))
-            : advanceCursors(start, again.entries)
+          const again: ActivityEntry[] = []
+          let below: ActivityPageCursor[] = [...start]
+          let stretch: ActivityPage
+          do {
+            stretch = await readPage(below, downTo)
+            if (mine !== run.current) return
+            again.push(...stretch.entries)
+            below = advanceCursors(below, stretch.entries)
+          } while (stretch.hasMore && stretch.entries.length > 0 && again.length < 2 * shown.length)
+          const whole = downTo !== undefined && !stretch.hasMore
+          if (whole) below = start.map(({ platform }) => ({ platform, beforeId: downTo }))
           const ahead = await readPage(below)
           if (mine !== run.current) return
           cursors.current = advanceCursors(below, ahead.entries)
@@ -198,7 +203,7 @@ export function useActivityPager(options: ActivityPagerOptions): ActivityPager {
             if (prev.key !== key) return prev
             // Below `downTo` is only what Show older added meanwhile.
             const kept = whole ? prev.entries.filter((entry) => entry.id < downTo) : prev.entries
-            const listed = mergeActivity(kept, again.entries)
+            const listed = mergeActivity(kept, again)
             const oldest = listed.at(-1)?.id ?? Infinity
             const next = ahead.entries.filter((entry) => entry.id < oldest)
             return {

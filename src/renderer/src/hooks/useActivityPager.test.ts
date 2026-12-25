@@ -141,6 +141,24 @@ describe('useActivityPager during a search', () => {
     expect(ids(pager)).toEqual(saved.slice(0, 26))
   })
 
+  it('reads a list longer than one stretch as far as it is open, and no further', async () => {
+    saved = Array.from({ length: 40 }, (_, index) => 40 - index)
+    const pager = open()
+    for (let page = 0; page < 3; page += 1) await showOlder(pager)
+    await waitFor(() => expect(pager.result.current.canShowOlder).toBe(true))
+    expect(ids(pager)).toHaveLength(8)
+    stretch = 3
+    getActivityPage.mockClear()
+    saved = [41, ...saved]
+    pager.rerender({ refreshKey: 1 })
+    await waitFor(() => expect(ids(pager)).toEqual(saved.slice(0, 9)))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+    // Three stretches of three, then the page after them.
+    expect(getActivityPage).toHaveBeenCalledTimes(4)
+    await showOlder(pager)
+    expect(ids(pager)).toEqual(saved.slice(0, 11))
+  })
+
   it('keeps what is open, and the button, while it reads again', async () => {
     saved = [12, 10, 8, 6, 4]
     const pager = open()
