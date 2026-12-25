@@ -555,8 +555,8 @@ describe('SearchView', () => {
     expect(await screen.findByText(msg('community.notConnected.chilloutvr'))).toBeTruthy()
     expect(bridge.searchCommunity).not.toHaveBeenCalled()
     // Worded like every other way to Accounts.
-    expect(msg('community.openAccounts')).toBe(msg('avatars.notConnected.openAccounts'))
-    fireEvent.click(screen.getByRole('button', { name: msg('community.openAccounts') }))
+    expect(msg('common.goToAccounts')).toBe(msg('common.goToAccounts'))
+    fireEvent.click(screen.getByRole('button', { name: msg('common.goToAccounts') }))
     expect(useUiStore.getState().activeTab).toBe('settings')
     expect(useUiStore.getState().settingsCategory).toBe('accounts')
   })
@@ -714,7 +714,7 @@ describe('GroupsView', () => {
     renderWith(<GroupsView />)
     await screen.findByRole('region', { name: msg('groups.heading') })
     expect(bridge.getMyGroups).toHaveBeenCalledTimes(2)
-    fireEvent.click(screen.getByRole('button', { name: msg('groups.refresh') }))
+    fireEvent.click(screen.getByRole('button', { name: msg('common.refresh') }))
     await waitFor(() =>
       expect(bridge.getMyGroups).toHaveBeenCalledWith({ platform: 'vrchat', refresh: true })
     )
@@ -736,12 +736,12 @@ describe('GroupsView', () => {
     // don't wait on this test's unanswered reads.
     try {
       const button = screen.getByRole<HTMLButtonElement>('button', {
-        name: msg('groups.refresh')
+        name: msg('common.refresh')
       })
       button.focus()
       fireEvent.click(button)
       const busy = await screen.findByRole<HTMLButtonElement>('button', {
-        name: msg('groups.refreshing')
+        name: msg('common.refreshing')
       })
       // Off while it runs, yet still focusable, so keyboard focus stays on it.
       expect(busy.getAttribute('aria-disabled')).toBe('true')
@@ -752,7 +752,7 @@ describe('GroupsView', () => {
       expect(bridge.getMyGroups).toHaveBeenCalledTimes(4)
 
       await act(async () => waiting.forEach((answer) => answer()))
-      const idle = await screen.findByRole('button', { name: msg('groups.refresh') })
+      const idle = await screen.findByRole('button', { name: msg('common.refresh') })
       expect(idle.getAttribute('aria-disabled')).toBeNull()
       expect(bridge.getMyGroups).toHaveBeenCalledTimes(4)
     } finally {
@@ -775,7 +775,7 @@ describe('GroupsView', () => {
             complete: true
           })
     bridge.getMyGroups.mockImplementationOnce(failVrchat).mockImplementationOnce(failVrchat)
-    fireEvent.click(screen.getByRole('button', { name: msg('groups.refresh') }))
+    fireEvent.click(screen.getByRole('button', { name: msg('common.refresh') }))
     const line = await screen.findByText(msg('community.stale', { platform: 'VRChat' }))
     expect(line.className).toContain('text-[var(--text-dim)]')
     expect(
@@ -799,7 +799,7 @@ describe('GroupsView', () => {
             complete: true
           })
     bridge.getMyGroups.mockImplementationOnce(slowVrchat).mockImplementationOnce(slowVrchat)
-    fireEvent.click(screen.getByRole('button', { name: msg('groups.refresh') }))
+    fireEvent.click(screen.getByRole('button', { name: msg('common.refresh') }))
     const line = await screen.findByText(msg('community.staleRateLimited', { platform: 'VRChat' }))
     expect(line.className).toContain('text-[var(--text-dim)]')
     expect(screen.queryByText(msg('community.stale', { platform: 'VRChat' }))).toBeNull()
@@ -850,7 +850,7 @@ describe('GroupsView', () => {
     expect(screen.queryByRole('region', { name: msg('groups.heading') })).toBeNull()
   })
 
-  it('offers Accounts, not Try again, when a platform asks to sign in again', async () => {
+  it('offers Accounts, not Retry, when a platform asks to sign in again', async () => {
     const answer = ({ platform }: { platform: Platform }): Promise<MyGroupsResult> =>
       Promise.resolve(
         platform === 'vrchat'
@@ -863,8 +863,8 @@ describe('GroupsView', () => {
       msg('community.error.not-authenticated', { platform: 'VRChat' })
     )
     const line = within(notice.closest<HTMLElement>('[data-community-notice]')!)
-    expect(line.queryByRole('button', { name: msg('community.retry') })).toBeNull()
-    fireEvent.click(line.getByRole('button', { name: msg('community.openAccounts') }))
+    expect(line.queryByRole('button', { name: msg('common.retry') })).toBeNull()
+    fireEvent.click(line.getByRole('button', { name: msg('common.goToAccounts') }))
     expect(useUiStore.getState().activeTab).toBe('settings')
     expect(useUiStore.getState().settingsCategory).toBe('accounts')
   })
@@ -903,7 +903,7 @@ describe('ExploreListPanel', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  it('says it is loading while Try again asks again, then shows the new answer', async () => {
+  it('says it is loading while Retry asks again, then shows the new answer', async () => {
     useFriendsStore.setState({ platformFilter: 'vrchat' })
     bridge.getWorldList.mockResolvedValueOnce({ ok: false, reason: 'rate-limited' })
     renderWith(<ExploreListPanel list="new" />)
@@ -913,12 +913,12 @@ describe('ExploreListPanel', () => {
     bridge.getWorldList.mockImplementationOnce(
       () => new Promise<WorldListResult>((resolve) => (answer = resolve))
     )
-    const retry = screen.getByRole('button', { name: msg('community.retry') })
+    const retry = screen.getByRole('button', { name: msg('common.retry') })
     retry.focus()
     fireEvent.click(retry)
     expect(await screen.findByText(msg('community.loading', { platform: 'VRChat' }))).toBeTruthy()
     expect(screen.queryByText(failed)).toBeNull()
-    expect(screen.queryByRole('button', { name: msg('community.retry') })).toBeNull()
+    expect(screen.queryByRole('button', { name: msg('common.retry') })).toBeNull()
     // Keyboard focus stays on the platform's line, not the top of the window.
     const line = document.querySelector('[data-community-notice="vrchat"]')
     expect(document.activeElement).toBe(line)
@@ -1146,15 +1146,15 @@ describe('ProfileDetails', () => {
     bridge.getProfile.mockResolvedValueOnce({ ok: false, reason: 'not-found' } as never)
     renderWith(<ProfileDetails platform="vrchat" userId={VRC_ID} />)
     expect(await screen.findByText(msg('profile.error.not-found'))).toBeTruthy()
-    expect(screen.queryByRole('button', { name: msg('community.retry') })).toBeNull()
+    expect(screen.queryByRole('button', { name: msg('common.retry') })).toBeNull()
   })
 
   it('offers Go to Accounts when the platform asks to sign in again', async () => {
     bridge.getProfile.mockResolvedValueOnce({ ok: false, reason: 'not-authenticated' } as never)
     renderWith(<ProfileDetails platform="vrchat" userId={VRC_ID} />)
     expect(await screen.findByText(msg('profile.error.not-authenticated'))).toBeTruthy()
-    expect(screen.queryByRole('button', { name: msg('community.retry') })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: msg('community.openAccounts') }))
+    expect(screen.queryByRole('button', { name: msg('common.retry') })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: msg('common.goToAccounts') }))
     expect(useUiStore.getState().activeTab).toBe('settings')
     expect(useUiStore.getState().settingsCategory).toBe('accounts')
   })
@@ -1167,19 +1167,19 @@ describe('ProfileDetails', () => {
     expect((await screen.findByText(failed)).className).toContain('text-[var(--error)]')
     const next = deferred<unknown>()
     bridge.getProfile.mockImplementationOnce(() => next.promise as never)
-    const retry = screen.getByRole('button', { name: msg('community.retry') })
+    const retry = screen.getByRole('button', { name: msg('common.retry') })
     retry.focus()
     fireEvent.click(retry)
     // Loading words until the platform answers, so the press never looks ignored.
     expect(await screen.findByText(msg('profile.loading'))).toBeTruthy()
-    expect(screen.queryByRole('button', { name: msg('community.retry') })).toBeNull()
+    expect(screen.queryByRole('button', { name: msg('common.retry') })).toBeNull()
     const line = document.querySelector('[data-profile-line]')
     expect(document.activeElement).toBe(line)
     expect(line?.getAttribute('role')).toBeNull()
 
     await act(async () => next.resolve({ ok: false, reason: 'unavailable' }))
     expect(await screen.findByText(failed)).toBeTruthy()
-    expect(screen.getByRole('button', { name: msg('community.retry') })).toBeTruthy()
+    expect(screen.getByRole('button', { name: msg('common.retry') })).toBeTruthy()
     expect(document.activeElement).toBe(line)
     expect(bridge.getProfile).toHaveBeenCalledTimes(2)
   })
@@ -1192,7 +1192,7 @@ describe('ProfileDetails', () => {
     expect(failed.className).toContain('text-[var(--error)]')
     const next = deferred<unknown>()
     bridge.getProfile.mockImplementationOnce(() => next.promise as never)
-    const retry = screen.getByRole('button', { name: msg('community.retry') })
+    const retry = screen.getByRole('button', { name: msg('common.retry') })
     retry.focus()
     fireEvent.click(retry)
     expect(await screen.findByText(msg('profile.loading'))).toBeTruthy()
@@ -1201,7 +1201,7 @@ describe('ProfileDetails', () => {
     await act(async () => next.resolve({ ok: false, reason: 'not-found' }))
     const gone = await screen.findByText(msg('profile.error.not-found'))
     expect(gone.className).toContain('text-[var(--text-dim)]')
-    expect(screen.queryByRole('button', { name: msg('community.retry') })).toBeNull()
+    expect(screen.queryByRole('button', { name: msg('common.retry') })).toBeNull()
   })
 
   it('keeps keyboard focus on a failed list while its Retry asks again', async () => {
@@ -1212,7 +1212,7 @@ describe('ProfileDetails', () => {
     expect(failed.className).toContain('text-[var(--error)]')
     const next = deferred<unknown>()
     bridge.getProfileWorlds.mockImplementationOnce(() => next.promise as never)
-    const retry = screen.getByRole('button', { name: msg('community.retry') })
+    const retry = screen.getByRole('button', { name: msg('common.retry') })
     retry.focus()
     fireEvent.click(retry)
     expect(await screen.findByText(msg('profile.listLoading'))).toBeTruthy()
@@ -1231,7 +1231,7 @@ describe('ProfileDetails', () => {
     await screen.findByText(msg('profile.error.unavailable'))
     const next = deferred<unknown>()
     bridge.getProfile.mockImplementationOnce(() => next.promise as never)
-    const retry = screen.getByRole('button', { name: msg('community.retry') })
+    const retry = screen.getByRole('button', { name: msg('common.retry') })
     retry.focus()
     fireEvent.click(retry)
     expect(await screen.findByText(msg('profile.loading'))).toBeTruthy()
@@ -1247,7 +1247,7 @@ describe('ProfileDetails', () => {
     await screen.findByText(msg('profile.error.unavailable'))
     const next = deferred<unknown>()
     bridge.getProfile.mockImplementationOnce(() => next.promise as never)
-    const retry = screen.getByRole('button', { name: msg('community.retry') })
+    const retry = screen.getByRole('button', { name: msg('common.retry') })
     retry.focus()
     fireEvent.click(retry)
     const elsewhere = document.createElement('button')
@@ -1270,7 +1270,7 @@ describe('ProfileDetails', () => {
     await screen.findByText(msg('profile.listError'))
     const next = deferred<unknown>()
     bridge.getProfileWorlds.mockImplementationOnce(() => next.promise as never)
-    const retry = screen.getByRole('button', { name: msg('community.retry') })
+    const retry = screen.getByRole('button', { name: msg('common.retry') })
     retry.focus()
     fireEvent.click(retry)
     expect(await screen.findByText(msg('profile.listLoading'))).toBeTruthy()

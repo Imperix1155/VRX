@@ -4,8 +4,8 @@ import { SOCIAL_ACTIONS } from '@shared/socialActions'
 import type { IpcInvoke } from '@shared/ipc'
 import type { SocialActionService } from '../services/socialActionService'
 import { isTrustedIpcSender } from './security'
+import { platform } from './schemas'
 
-const platform = z.enum(['vrchat', 'chilloutvr'])
 // Shape only; the service acts only on a friend or a searched person.
 const personRequest = z.object({ platform, userId: z.string().min(1).max(64) }).strict()
 const actionRequest = z

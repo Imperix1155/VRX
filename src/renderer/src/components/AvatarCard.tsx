@@ -2,6 +2,8 @@ import { memo, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AvatarItem } from '@shared/avatarLibrary'
 import { useAvatar } from '../hooks/useAvatar'
+import { PLATFORM_NAMES } from '@shared/types'
+import PictureBadge from './PictureBadge'
 
 interface AvatarCardProps {
   avatar: AvatarItem
@@ -29,7 +31,7 @@ function AvatarCard({ avatar, worn, onOpen, layout = 'card' }: AvatarCardProps):
   const [failedImage, setFailedImage] = useState<string | null>(null)
   const wornId = useId()
   const isVrc = avatar.platform === 'vrchat'
-  const platformLabel = t(isVrc ? 'dashboard.platformVrc' : 'dashboard.platformCvr')
+  const platformLabel = PLATFORM_NAMES[avatar.platform]
   const bar = layout === 'bar'
   // The "Wearing now" line marks the worn avatar among the uploads. The bar
   // sits under a "Wearing now" heading already, so it doesn't repeat it.
@@ -59,19 +61,7 @@ function AvatarCard({ avatar, worn, onOpen, layout = 'card' }: AvatarCardProps):
               onError={() => setFailedImage(image)}
             />
           ) : null}
-          <span
-            aria-hidden="true"
-            className="glass-chip absolute left-[var(--space-2)] top-[var(--space-2)] rounded-[9px] border px-[var(--space-2)] py-[var(--space-0-5)] text-[10px] font-bold"
-            style={{
-              color: isVrc ? 'var(--plat-vrc-badge-text)' : 'var(--plat-cvr-badge-text)',
-              borderColor: isVrc ? 'var(--plat-vrc-badge-border)' : 'var(--plat-cvr-badge-border)',
-              background: isVrc
-                ? 'var(--plat-vrc-picture-badge-bg)'
-                : 'var(--plat-cvr-picture-badge-bg)'
-            }}
-          >
-            {t(isVrc ? 'friends.platform.vrchatShort' : 'friends.platform.chilloutvrShort')}
-          </span>
+          <PictureBadge platform={avatar.platform} />
         </div>
         <div
           className={`flex min-w-0 flex-1 flex-col gap-[var(--space-1)] p-[var(--space-3)] ${bar ? 'justify-center' : ''}`}

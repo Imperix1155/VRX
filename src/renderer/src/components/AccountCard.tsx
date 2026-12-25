@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
-import type { Platform } from '@shared/types'
+import { PLATFORM_NAMES, type Platform } from '@shared/types'
 import { authStatusQueryKey, useAuthStatus } from '../queries/auth'
 import { EMPTY_ROSTER_PLACEHOLDER, friendsQueryKey } from '../queries/friends'
 import { persistQueryCacheNow } from '../queries/cache'
@@ -168,7 +168,7 @@ export default function AccountCard({
 
   const signOutQuestion = confirmingSignOut ? (
     <SignOutQuestion
-      question={t('settings.accounts.signOutConfirm', { platform: t(config.labelKey) })}
+      question={t('settings.accounts.signOutConfirm', { platform: PLATFORM_NAMES[platform] })}
       busy={isDisconnecting}
       held={isRetrying || flow.isSubmitting}
       onConfirm={() => {
@@ -192,7 +192,7 @@ export default function AccountCard({
   // Both cards hold the same controls (Password, Connect, Sign out…), so each
   // is a group named by its platform and its forms say which sign-in they are.
   const nameId = useId()
-  const formAriaLabel = t('login.formAria', { platform: t(config.labelKey) })
+  const formAriaLabel = t('login.formAria', { platform: PLATFORM_NAMES[platform] })
 
   return (
     <div
@@ -204,7 +204,7 @@ export default function AccountCard({
           platform logo would go in front of it; do not restore PlatformGlyph. */}
       <div className="relative flex items-center gap-[var(--space-3)]">
         <p id={nameId} className="text-sm font-medium text-[var(--text)]">
-          {t(config.labelKey)}
+          {PLATFORM_NAMES[platform]}
         </p>
       </div>
 
@@ -266,7 +266,7 @@ export default function AccountCard({
             {profileSaved ? (
               <span className="mt-[var(--space-2)] block">
                 <span aria-hidden="true">✓ </span>
-                {t('settings.accounts.profile.saved', { platform: t(config.labelKey) })}
+                {t('settings.accounts.profile.saved', { platform: PLATFORM_NAMES[platform] })}
               </span>
             ) : null}
           </p>
@@ -289,7 +289,9 @@ export default function AccountCard({
             role="status"
           >
             <span aria-hidden="true">⚠</span>
-            <span>{t('settings.accounts.unreachable', { platform: t(config.labelKey) })}</span>
+            <span>
+              {t('settings.accounts.unreachable', { platform: PLATFORM_NAMES[platform] })}
+            </span>
           </p>
           <div className="mt-[var(--space-3)] flex items-center gap-[var(--space-3)]">
             {signOutQuestion ?? (
@@ -300,7 +302,7 @@ export default function AccountCard({
                   disabled={isRetrying || isDisconnecting}
                   className="rounded-control border border-[var(--border)] px-[var(--space-4)] py-[var(--space-2)] text-sm text-[var(--text)] hover:bg-[var(--surface-hover)] disabled:opacity-50 motion-safe:transition-colors"
                 >
-                  {isRetrying ? t('settings.accounts.retrying') : t('settings.accounts.retry')}
+                  {isRetrying ? t('settings.accounts.retrying') : t('common.retry')}
                 </button>
                 <button
                   ref={signOutRef}

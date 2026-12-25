@@ -1,30 +1,23 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
-import type { Friend, Platform } from '@shared/types'
+import { PLATFORM_NAMES, PLATFORMS, type Friend, type Platform } from '@shared/types'
 import { useAlertPicks, useSetAlertPicks } from '../queries/alertPicks'
 import { friendsQueryKey } from '../queries/friends'
+import { platformBadgeStyle } from '../utils/platformBadge'
 import LinkedDialog from './LinkedDialog'
-
-const PLATFORMS: readonly Platform[] = ['vrchat', 'chilloutvr']
 
 const REMOVE_CLASS =
   'shrink-0 rounded-pill px-[var(--space-2)] text-[12px] font-semibold text-[var(--text)] hover:bg-[var(--surface-hover)] focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] disabled:opacity-50'
 
 function PlatformHeading({ platform }: { platform: Platform }): React.JSX.Element {
-  const { t } = useTranslation()
-  const isVrc = platform === 'vrchat'
   return (
     <h3>
       <span
         className="glass-chip inline-flex h-[22px] items-center rounded-[9px] border px-[var(--space-2)] text-[11px] font-semibold"
-        style={{
-          color: isVrc ? 'var(--plat-vrc-badge-text)' : 'var(--plat-cvr-badge-text)',
-          borderColor: isVrc ? 'var(--plat-vrc-badge-border)' : 'var(--plat-cvr-badge-border)',
-          background: isVrc ? 'var(--plat-vrc-badge-bg)' : 'var(--plat-cvr-badge-bg)'
-        }}
+        style={platformBadgeStyle(platform)}
       >
-        {t(isVrc ? 'friends.platform.vrchat' : 'friends.platform.chilloutvr')}
+        {PLATFORM_NAMES[platform]}
       </span>
     </h3>
   )

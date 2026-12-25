@@ -11,7 +11,13 @@ import type {
   ExploreWorldSnapshot
 } from '@shared/explore'
 import type { InstanceActionResult } from '@shared/ipc'
-import type { AccountRevision, InstanceInfo, JoinMode, Platform } from '@shared/types'
+import {
+  PLATFORMS,
+  type AccountRevision,
+  type InstanceInfo,
+  type JoinMode,
+  type Platform
+} from '@shared/types'
 import { hotInstanceKey } from '@shared/hotInstanceKey'
 import { aggregateCvrExploreQualifiedRooms } from './adapters/cvr/parseExplore'
 import type { ApiAdmissionController, RequestPriority } from './adapters/ApiAdmissionController'
@@ -51,7 +57,6 @@ const IMAGE_CAPACITY_RETRY_MS = 2_000
 const IMAGE_RETRY_JITTER_MS = 750
 const IMAGE_RETRY_MIN_MS = 250
 const IMAGE_RETRY_MAX_MS = 60_000
-const PLATFORMS: readonly Platform[] = ['vrchat', 'chilloutvr']
 /**
  * Worlds adopted from search, the other lists and favorites, per platform
  * (oldest use drops first). Room for VRX's own favorites (100) and the game

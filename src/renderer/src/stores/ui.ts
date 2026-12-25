@@ -13,11 +13,6 @@ import type { Platform, SidebarPage } from '@shared/types'
  */
 export type ActiveTab = SidebarPage | 'settings'
 
-/**
- * Ephemeral UI view state (VRX-21). Holds only transient layout state — NOT
- * anything persisted. `density` is a persisted user setting, so it lives in the
- * settings store, not here.
- */
 /** Settings category mini-pages (VRX-186). Extend as sections are added —
  *  the array order is the nav's display order (THEMES pattern). */
 export const SETTINGS_CATEGORIES = [
@@ -30,6 +25,11 @@ export const SETTINGS_CATEGORIES = [
 ] as const
 export type SettingsCategory = (typeof SETTINGS_CATEGORIES)[number]
 
+/**
+ * Ephemeral UI view state (VRX-21). Holds only transient layout state — NOT
+ * anything persisted. `density` is a persisted user setting, so it lives in the
+ * settings store, not here.
+ */
 interface UiState {
   activeTab: ActiveTab
   /** Session-only (deliberately NOT a persisted setting): survives view
@@ -55,6 +55,8 @@ interface UiState {
   setActiveTab: (tab: ActiveTab) => void
   openHotFromAlert: () => void
   setSettingsCategory: (category: SettingsCategory) => void
+  /** Leaves the page for one of the settings categories. */
+  openSettings: (category: SettingsCategory) => void
 }
 
 export const useUiStore = create<UiState>((set) => ({
@@ -80,5 +82,7 @@ export const useUiStore = create<UiState>((set) => ({
     ),
   setActiveTab: (activeTab) => set({ activeTab, hotOpenedFromAlert: false }),
   openHotFromAlert: () => set({ activeTab: 'hot', hotOpenedFromAlert: true }),
-  setSettingsCategory: (settingsCategory) => set({ settingsCategory })
+  setSettingsCategory: (settingsCategory) => set({ settingsCategory }),
+  openSettings: (settingsCategory) =>
+    set({ activeTab: 'settings', settingsCategory, hotOpenedFromAlert: false })
 }))

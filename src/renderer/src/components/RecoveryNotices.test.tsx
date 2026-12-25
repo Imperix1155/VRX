@@ -108,7 +108,7 @@ it('exposes a platform-specific auth failure and retry alongside usable shell co
   expect(
     screen.getByText(i18n.t('settings.accounts.unreachable', { platform: 'VRChat' }))
   ).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: i18n.t('settings.accounts.retry') }))
+  fireEvent.click(screen.getByRole('button', { name: i18n.t('common.retry') }))
   expect(refetch).toHaveBeenCalledOnce()
 })
 
@@ -139,7 +139,7 @@ it('names a VRChat session waiting for a code and opens Accounts', () => {
   render(<RecoveryNotices />)
   const notice = screen.getByText(i18n.t('settings.accounts.needsCode', { platform: 'VRChat' }))
   expect(notice.closest('[role="status"]')).not.toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: i18n.t('settings.accounts.openAccounts') }))
+  fireEvent.click(screen.getByRole('button', { name: i18n.t('common.goToAccounts') }))
   expect(useUiStore.getState().activeTab).toBe('settings')
   expect(useUiStore.getState().settingsCategory).toBe('accounts')
   // Accounts already shows the code prompt, so the line steps aside there.
@@ -225,7 +225,7 @@ describe('settings persistence notice timing', () => {
 it('keeps the account notice and focus on Retry while a check that failed with nothing loaded runs again', () => {
   vrchatErrorUpdatedAt = 1
   const view = render(<RecoveryNotices />)
-  const retry = screen.getByRole('button', { name: i18n.t('settings.accounts.retry') })
+  const retry = screen.getByRole('button', { name: i18n.t('common.retry') })
   retry.focus()
   fireEvent.click(retry)
   expect(refetch).toHaveBeenCalledTimes(1)
@@ -259,7 +259,7 @@ describe('a platform that signed the user out by itself', () => {
     const notice = screen.getByRole('alert')
     expect(notice.textContent).toContain(signedOut('VRChat'))
     expect(notice.getAttribute('data-signed-out-notice')).toBe('vrchat')
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('settings.accounts.openAccounts') }))
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.goToAccounts') }))
     expect(useUiStore.getState().activeTab).toBe('settings')
     expect(useUiStore.getState().settingsCategory).toBe('accounts')
     expect(screen.queryByText(signedOut('VRChat'))).toBeNull()

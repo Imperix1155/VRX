@@ -1,6 +1,6 @@
 import { ipcMain } from 'electron'
 import type { IpcInvoke } from '@shared/ipc'
-import type { Friend, Platform } from '@shared/types'
+import { PLATFORMS, type Friend, type Platform } from '@shared/types'
 import type {
   FriendRoster,
   IPlatformAdapter,
@@ -16,7 +16,7 @@ import { createFriendRosterReader, type FriendRosterRead } from '../services/fri
 import type { LocationAuthority } from '../services/locationAuthority'
 import { isTrustedIpcSender } from './security'
 
-const VALID_PLATFORMS = new Set<Platform>(['vrchat', 'chilloutvr'])
+const VALID_PLATFORMS: ReadonlySet<unknown> = new Set(PLATFORMS)
 
 /** Encode the roster without changing its rows or the authority that produced it. */
 function serializeFriendRoster(

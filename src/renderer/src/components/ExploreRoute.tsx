@@ -7,15 +7,13 @@ import { DASHBOARD_COLUMNS, dashboardSectionWidth } from '@shared/dashboardLayou
 import { DEFAULT_EXPLORE_WORLD_TOTAL } from '@shared/explore'
 import { rankExploreWorlds, selectExploreWorlds } from '@shared/exploreRanking'
 import { useSettingsStore } from '../stores/settings'
-import { useFriendsStore } from '../stores/friends'
+import { useFriendsStore, shownPlatforms } from '../stores/friends'
 import { requestExplore, useExploreCachedSnapshot, useExploreSnapshot } from '../queries/explore'
 import { queryClient } from '../queries/queryClient'
 import { authStatusQueryKey } from '../queries/auth'
 import { useExploreWorldSelection } from '../hooks/useExploreWorldSelection'
 import { useJoinInstance } from '../hooks/useJoinInstance'
 import { isNotConnectedAuth } from '../hooks/useNotConnectedGate'
-import { useUiStore } from '../stores/ui'
-import { NOT_CONNECTED_KEY } from '../utils/notConnectedKeys'
 import { EXPLORE_SESSION_SEEDS } from '../utils/exploreSeeds'
 import { dashboardCardColumns, fillRows } from '../utils/pictureColumns'
 import { DASHBOARD_SECTION_CARDS } from '../utils/dashboardAggregations'
@@ -24,10 +22,11 @@ import ExploreView from './ExploreView'
 import { ResolvedCard } from './WorldResults'
 import ExploreListPanel from './ExploreLists'
 import ExploreFavorites from './ExploreFavorites'
+import NotConnectedCard from './NotConnectedCard'
+import RefreshButton from './RefreshButton'
 import SegmentedControl from './SegmentedControl'
 import { useRefreshWorldList } from '../queries/community'
 import { refreshGameFavorites } from '../queries/gameFavorites'
-import { shownPlatforms } from '../utils/community'
 import ExploreWorldSheet from './ExploreWorldSheet'
 import { PopularNowSection } from './ExploreDashboardPreview'
 import { isPopularNowHidden } from '../utils/popularNow'
@@ -109,8 +108,6 @@ export default function ExploreRoute(): React.JSX.Element {
   const cvr = useExploreSnapshot('chilloutvr')
   const vrcAuth = useCachedAuthState('vrchat')
   const cvrAuth = useCachedAuthState('chilloutvr')
-  const setActiveTab = useUiStore((state) => state.setActiveTab)
-  const setSettingsCategory = useUiStore((state) => state.setSettingsCategory)
   const vrcSource = sourceSnapshot('vrchat', vrc.data, vrcAuth?.data)
   const cvrSource = sourceSnapshot('chilloutvr', cvr.data, cvrAuth?.data)
   const snapshots = useMemo(
@@ -177,11 +174,9 @@ export default function ExploreRoute(): React.JSX.Element {
     )
   }, [platformFilter, track])
   const refresh = useCallback(() => {
-    const platforms =
-      platformFilter === 'all' ? (['vrchat', 'chilloutvr'] as const) : ([platformFilter] as const)
     track(
       'popular',
-      platforms.map((platform) => requestExplore(platform, 'manual'))
+      shownPlatforms(platformFilter).map((platform) => requestExplore(platform, 'manual'))
     )
   }, [platformFilter, track])
   // Popular now answers at once and keeps finding worlds after; it is busy
@@ -191,24 +186,7 @@ export default function ExploreRoute(): React.JSX.Element {
     (tab === 'popular' && snapshots.some((snapshot) => snapshot.status === 'loading'))
 
   if (notConnectedPlatform !== null) {
-    // The same Connect gate as the Dashboard and Hot Instances pages.
-    return (
-      <div className="glass glass-layer flex flex-col items-center justify-center gap-[var(--space-3)] p-[var(--space-10)] text-center min-h-[180px]">
-        <p className="text-sm font-semibold text-[var(--text-dim)]">
-          {t(NOT_CONNECTED_KEY.explore[notConnectedPlatform])}
-        </p>
-        <button
-          type="button"
-          onClick={() => {
-            setActiveTab('settings')
-            setSettingsCategory('accounts')
-          }}
-          className="rounded-control px-[var(--space-3)] py-[var(--space-2)] text-sm text-[var(--text)] bg-[var(--control-fill)] hover:bg-[var(--control-fill-hover)] motion-safe:transition-colors"
-        >
-          {t('explore.notConnected.openAccounts')}
-        </button>
-      </div>
-    )
+    return <NotConnectedCard page="explore" platform={notConnectedPlatform} />
   }
 
   const shell = (
@@ -228,21 +206,14 @@ export default function ExploreRoute(): React.JSX.Element {
         {/* On Favorites, Refresh reads the account's own favorites again
             (VRX's stars need none); hidden while game favorites are off. */}
         {tab !== 'favorites' || gameFavoritesOn ? (
-          <button
-            type="button"
-            onClick={() => {
-              if (refreshing) return
+          <RefreshButton
+            busy={refreshing}
+            onRefresh={() => {
               if (tab === 'popular') refresh()
               else if (tab === 'favorites') refreshFavorites()
               else refreshShownList()
             }}
-            // aria-disabled, not disabled: a pressed Refresh that turned itself
-            // off would drop keyboard focus to the page.
-            aria-disabled={refreshing || undefined}
-            className="shrink-0 rounded-control px-[var(--space-3)] py-[var(--space-2)] text-sm text-[var(--text)] bg-[var(--control-fill)] hover:bg-[var(--control-fill-hover)] disabled:cursor-default disabled:opacity-60 aria-disabled:cursor-default aria-disabled:opacity-60 motion-safe:transition-colors"
-          >
-            {refreshing ? t('explore.refreshing') : t('explore.refresh')}
-          </button>
+          />
         ) : null}
       </div>
       {tab === 'new' || tab === 'updated' ? <ExploreListPanel list={tab} /> : null}

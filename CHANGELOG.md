@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and Show older adds 300 more.
 - Choosing "Until VRX closes" for Keep activity for empties the lists at once.
   Activity used to go on showing what it had just deleted.
+- Every button that asks again says "Retry". Some said "Try again".
+- Avatars and the Dashboard's Wearing now say what is loading, missing or out of
+  date in the same words as Groups and Search.
 
 ### Fixed
 

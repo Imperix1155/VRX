@@ -14,7 +14,7 @@
  * platform is `null`.
  */
 import type { LinkedProfile } from '@shared/linkedProfiles'
-import type { Platform } from '@shared/types'
+import { PLATFORMS, type Platform } from '@shared/types'
 
 export const DATA_EXPORT_FORMAT = 1
 /** Longest an export waits for the once-per-sign-in favorites read. */
@@ -110,8 +110,6 @@ export type DataExportBuild =
     }
   /** `signed-out`: no account. `not-ready`: no friends list has arrived yet. */
   | { ok: false; reason: 'signed-out' | 'not-ready' }
-
-const PLATFORMS: readonly Platform[] = ['vrchat', 'chilloutvr']
 
 function byNameThenId<T extends { id: string; name: string | null }>(a: T, b: T): number {
   if (a.name === null && b.name !== null) return 1

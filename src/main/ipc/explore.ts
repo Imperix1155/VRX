@@ -4,8 +4,8 @@ import type { IpcInvoke } from '@shared/ipc'
 import type { ExploreService } from '../services/exploreService'
 import type { HomeWorldService } from '../services/homeWorldService'
 import { isTrustedIpcSender } from './security'
+import { platform } from './schemas'
 
-const platform = z.enum(['vrchat', 'chilloutvr'])
 const reference = z.string().min(1).max(128)
 const platformRequest = z
   .object({ platform, reason: z.enum(['snapshot', 'automatic', 'manual']) })

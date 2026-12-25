@@ -1,8 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import Glyph from './Glyph'
-import type { Friend } from '@shared/types'
-import type { Platform } from '@shared/types'
+import { PLATFORMS, type Friend } from '@shared/types'
 import { useAlertPicks, useSetFriendAlert, type FriendAlertChange } from '../queries/alertPicks'
 import { useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
@@ -18,7 +17,6 @@ const KINDS = [
 ] as const
 
 type FriendAlertKind = (typeof KINDS)[number]['type']
-const PLATFORMS: readonly Platform[] = ['vrchat', 'chilloutvr']
 
 /** Bell glyph (18×18, stroke 1.8, NavIcons dialect). On adds sound waves and
  *  Off adds a slash, so the state never rests on color alone. */
@@ -185,9 +183,7 @@ function AlertChoices({
 
   const openSettings = (): void => {
     onLeave()
-    const ui = useUiStore.getState()
-    ui.setSettingsCategory('notifications')
-    ui.setActiveTab('settings')
+    useUiStore.getState().openSettings('notifications')
   }
 
   return (

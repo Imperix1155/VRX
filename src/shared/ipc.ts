@@ -187,7 +187,7 @@ export type FriendEvent = BroadcastAdapterEvent & { rosterRevision?: number }
  * `ipcRenderer.invoke(channel, req)` ↔ `ipcMain.handle(channel, …) → res`.
  */
 export interface IpcInvoke {
-  'set-explore-active': { req: { platforms: Platform[] }; res: void }
+  'set-explore-active': { req: { platforms: readonly Platform[] }; res: void }
   'get-explore': {
     req: { platform: Platform; reason: ExploreRefreshReason }
     res: ExplorePlatformSnapshot
@@ -329,11 +329,11 @@ export interface IpcInvoke {
     res: InstanceVisitPerson[]
   }
   /** Forget these platforms' instance log for the accounts signed in. */
-  'clear-instance-log': { req: { platforms: Platform[] }; res: void }
+  'clear-instance-log': { req: { platforms: readonly Platform[] }; res: void }
   /** Forget the activity the page shows: these platforms' entries of the
    *  shown kind (`all` for every kind), saved ones included. Anything else
    *  stays. */
-  'clear-activity': { req: { platforms: Platform[]; filter: ActivityFilter }; res: void }
+  'clear-activity': { req: { platforms: readonly Platform[]; filter: ActivityFilter }; res: void }
   'open-url': { req: { url: string }; res: void }
   /** Reveal VRX's log directory in the OS file manager. Main owns the path. */
   'open-logs-folder': { req: void; res: void }
@@ -385,7 +385,7 @@ export interface IpcInvoke {
   /** Hide one row in VRX. Never answers or declines anything on the platform. */
   'dismiss-inbox-item': { req: { platform: Platform; id: string }; res: void }
   /** Hide every row for these platforms, in VRX only. */
-  'clear-inbox': { req: { platforms: Platform[] }; res: void }
+  'clear-inbox': { req: { platforms: readonly Platform[] }; res: void }
   /** Accept or decline one friend request row. Main looks the row up itself. */
   'answer-friend-request': { req: AnswerFriendRequest; res: FriendActionResult }
   /** Send a friend request to someone a search listed this session. */

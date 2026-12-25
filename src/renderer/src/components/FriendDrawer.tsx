@@ -51,7 +51,13 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { Friend, Platform, TrustRank } from '@shared/types'
+import {
+  PLATFORM_NAMES,
+  PLATFORM_SHORT_NAMES,
+  type Friend,
+  type Platform,
+  type TrustRank
+} from '@shared/types'
 import { isFriendJoinable } from '@shared/joinability'
 import { joinFailureMessageKey, useJoinInstance } from '../hooks/useJoinInstance'
 import { useFriendNote } from '../hooks/useFriendNote'
@@ -71,6 +77,7 @@ import FriendAlertBell from './FriendAlertBell'
 import FriendFavoriteStar from './FriendFavoriteStar'
 import PlatformPill from './PlatformPill'
 import ProfileDetails from './ProfileDetails'
+import { platformBadgeStyle } from '../utils/platformBadge'
 
 /** Status-band descriptor per ring label (quoted literals so the i18n
  *  key-existence scan sees them). Web-active has no owner-approved descriptor
@@ -249,7 +256,6 @@ export default function FriendDrawer({
       ? (shown.statusDescription ?? null)
       : null
   const joinable = shownAccounts.some(isFriendJoinable)
-  const isVrc = shown?.platform === 'vrchat'
 
   const accountNote = useFriendNote(
     shown?.platform ?? 'vrchat',
@@ -405,11 +411,7 @@ export default function FriendDrawer({
                           account.platform === member.platform &&
                           account.platformUserId === member.friendId
                       )
-                      const platformName = t(
-                        member.platform === 'vrchat'
-                          ? 'friends.platform.vrchat'
-                          : 'friends.platform.chilloutvr'
-                      )
+                      const platformName = PLATFORM_NAMES[member.platform]
                       // It looks like the platform badge, so its name says where it goes.
                       const view = t('linking.manage.view', { platform: platformName })
                       return (
@@ -421,20 +423,7 @@ export default function FriendDrawer({
                           aria-label={view}
                           title={available ? view : t('linking.unavailable')}
                           className="rounded-pill border px-[var(--space-2)] text-[11px] focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] disabled:opacity-50"
-                          style={{
-                            color:
-                              member.platform === 'vrchat'
-                                ? 'var(--plat-vrc-badge-text)'
-                                : 'var(--plat-cvr-badge-text)',
-                            borderColor:
-                              member.platform === 'vrchat'
-                                ? 'var(--plat-vrc-badge-border)'
-                                : 'var(--plat-cvr-badge-border)',
-                            background:
-                              member.platform === 'vrchat'
-                                ? 'var(--plat-vrc-badge-bg)'
-                                : 'var(--plat-cvr-badge-bg)'
-                          }}
+                          style={platformBadgeStyle(member.platform)}
                           onClick={() => {
                             navigationFocusRef.current = 'back'
                             onNavigate({
@@ -452,15 +441,9 @@ export default function FriendDrawer({
                 ) : (
                   <span
                     className="glass-chip mt-[var(--space-1)] inline-flex h-[24px] items-center rounded-[9px] border px-[var(--space-2-5)] text-[11px] font-semibold"
-                    style={{
-                      color: isVrc ? 'var(--plat-vrc-badge-text)' : 'var(--plat-cvr-badge-text)',
-                      borderColor: isVrc
-                        ? 'var(--plat-vrc-badge-border)'
-                        : 'var(--plat-cvr-badge-border)',
-                      background: isVrc ? 'var(--plat-vrc-badge-bg)' : 'var(--plat-cvr-badge-bg)'
-                    }}
+                    style={platformBadgeStyle(shown.platform)}
                   >
-                    {isVrc ? t('friends.platform.vrchat') : t('friends.platform.chilloutvr')}
+                    {PLATFORM_NAMES[shown.platform]}
                   </span>
                 )}
               </div>
@@ -484,11 +467,7 @@ export default function FriendDrawer({
               </span>
               {combined && (
                 <span className="text-[11px] text-[var(--text-dim)]">
-                  {t(
-                    shown.platform === 'vrchat'
-                      ? 'friends.platform.vrchatShort'
-                      : 'friends.platform.chilloutvrShort'
-                  )}
+                  {PLATFORM_SHORT_NAMES[shown.platform]}
                 </span>
               )}
               {descriptorKey && (
@@ -597,7 +576,7 @@ export default function FriendDrawer({
                       onClick={retryNote}
                       className="shrink-0 rounded-pill px-[var(--space-1)] font-semibold text-[var(--text)] hover:bg-[var(--surface-hover)] focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)]"
                     >
-                      {t('drawer.notes.retry')}
+                      {t('common.retry')}
                     </button>
                   </div>
                 )}
@@ -826,15 +805,7 @@ function DrawerFullProfile({
                 // Unfriend or block); the group name says which account each
                 // set acts on.
                 role={ordered.length > 1 ? 'group' : undefined}
-                aria-label={
-                  ordered.length > 1
-                    ? t(
-                        account.platform === 'vrchat'
-                          ? 'friends.platform.vrchat'
-                          : 'friends.platform.chilloutvr'
-                      )
-                    : undefined
-                }
+                aria-label={ordered.length > 1 ? PLATFORM_NAMES[account.platform] : undefined}
                 onFocus={() => {
                   focusedSection.current = section
                 }}

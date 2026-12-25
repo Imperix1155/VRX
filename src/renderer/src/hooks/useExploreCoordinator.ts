@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ExplorePlatformSnapshot } from '@shared/explore'
-import type { AuthStatus, Platform } from '@shared/types'
+import { PLATFORMS, type AuthStatus, type Platform } from '@shared/types'
 import {
   clearExplorePlatform,
   readExploreSnapshot,
@@ -15,7 +15,6 @@ import { useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
 import { onSessionEnd } from '../utils/onSessionEnd'
 
-const PLATFORMS: readonly Platform[] = ['vrchat', 'chilloutvr']
 const AUTOMATIC_MIN_MS = 5 * 60_000
 const automaticAttempts = new Map<string, number>()
 

@@ -6,18 +6,20 @@
  */
 import { memo, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { Platform } from '@shared/types'
+import { PLATFORM_NAMES, type Platform } from '@shared/types'
 import { useAvatar, useAvatarImage } from '../hooks/useAvatar'
 import GoToAccountsButton from './GoToAccountsButton'
-import { platformName, type CommunityNoticeReason, type CommunitySource } from '../utils/community'
+import PictureBadge from './PictureBadge'
+import RetryButton from './RetryButton'
 import { initialOf } from '../utils/initialOf'
+import type { PageSource, SourceFailure } from '../hooks/usePageSources'
 
 /** Quoted literals keep the locale parity scan aware of these key families. */
 const NOT_CONNECTED_KEYS: Record<Platform, string> = {
   vrchat: 'community.notConnected.vrchat',
   chilloutvr: 'community.notConnected.chilloutvr'
 }
-const ERROR_KEYS: Record<CommunityNoticeReason, string> = {
+const ERROR_KEYS: Record<SourceFailure, string> = {
   unavailable: 'community.error.unavailable',
   'rate-limited': 'community.error.rate-limited',
   'not-authenticated': 'community.error.not-authenticated',
@@ -30,48 +32,34 @@ const ERROR_KEYS: Record<CommunityNoticeReason, string> = {
  * show nothing. Failed is red (nothing loaded); stale is dim, because the
  * answer that loaded last still shows (DESIGN.md §9.4).
  */
-function CommunityNotice({
-  platform,
-  state,
-  onRetry
-}: {
-  platform: Platform
-  state: CommunitySource<unknown>
-  onRetry?: () => void
-}): React.JSX.Element | null {
+function CommunityNotice({ platform, state, query }: PageSource): React.JSX.Element {
   const { t } = useTranslation()
   const noticeRef = useRef<HTMLDivElement>(null)
-  if (state.kind === 'ready' || state.kind === 'idle' || state.kind === 'auth-pending') return null
-  const name = platformName(t, platform)
+  const name = PLATFORM_NAMES[platform]
 
   let text: string
   let action: React.JSX.Element | null = null
   let tone = 'text-[var(--text-dim)]'
-  const accountsButton = <GoToAccountsButton label={t('community.openAccounts')} />
   if (state.kind === 'not-connected') {
     text = t(NOT_CONNECTED_KEYS[platform])
-    action = accountsButton
+    action = <GoToAccountsButton />
   } else if (state.kind === 'failed') {
     text = t(ERROR_KEYS[state.reason], { platform: name })
     tone = 'text-[var(--error)]'
     // "Sign in again" is done in Accounts; another try would only fail the same way.
     action =
       state.reason === 'not-authenticated' ? (
-        accountsButton
-      ) : onRetry && state.reason !== 'invalid-query' ? (
-        <button
-          type="button"
-          onClick={() => {
-            onRetry()
+        <GoToAccountsButton />
+      ) : state.reason === 'invalid-query' ? null : (
+        <RetryButton
+          onRetry={() => {
+            void query.refetch()
             // The line turns into the loading line and this button leaves it;
-            // focus stays on the line, beside a Try again that comes back.
+            // focus stays on the line, beside a Retry that comes back.
             noticeRef.current?.focus({ preventScroll: true })
           }}
-          className="rounded-control px-[var(--space-2)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--surface-hover)] motion-safe:transition-colors"
-        >
-          {t('community.retry')}
-        </button>
-      ) : null
+        />
+      )
   } else if (state.kind === 'stale') {
     // The page's own Refresh is the way to try again.
     text = t(state.rateLimited ? 'community.staleRateLimited' : 'community.stale', {
@@ -109,27 +97,28 @@ function CommunityNotice({
   )
 }
 
-/** The notices of every platform that has one, stacked; nothing when none does. */
+/** The states with nothing to say above the page's content. */
+const QUIET: ReadonlySet<string> = new Set(['ready', 'idle', 'auth-pending'])
+
+/**
+ * The lines of every platform that has one, stacked; nothing when none does.
+ * With both platforms on the page, one that is not signed in is a choice, not
+ * missing data, so it adds no line.
+ */
 export function CommunityNotices({
-  sources,
-  onRetry
+  sources
 }: {
-  sources: ReadonlyArray<{ platform: Platform; state: CommunitySource<unknown> }>
-  onRetry?: (platform: Platform) => void
+  sources: readonly PageSource[]
 }): React.JSX.Element | null {
   const shown = sources.filter(
-    ({ state }) => !['ready', 'idle', 'auth-pending'].includes(state.kind)
+    ({ state }) =>
+      !QUIET.has(state.kind) && (sources.length === 1 || state.kind !== 'not-connected')
   )
   if (shown.length === 0) return null
   return (
     <div className="mb-[var(--space-4)] flex flex-col gap-[var(--space-2)]">
-      {shown.map(({ platform, state }) => (
-        <CommunityNotice
-          key={platform}
-          platform={platform}
-          state={state}
-          onRetry={onRetry ? () => onRetry(platform) : undefined}
-        />
+      {shown.map((source) => (
+        <CommunityNotice key={source.platform} {...source} />
       ))}
     </div>
   )
@@ -140,34 +129,6 @@ export function CommunityHeading({ children }: { children: React.ReactNode }): R
     <h2 className="mb-[var(--space-2)] text-[10.5px] font-semibold uppercase tracking-[1.4px] text-[var(--text-dim)]">
       {children}
     </h2>
-  )
-}
-
-/** The short platform badge drawn over a picture (VRC / CVR). */
-function PictureBadge({
-  platform,
-  inline = false
-}: {
-  platform: Platform
-  /** In the text beside a small picture instead of over a large one. */
-  inline?: boolean
-}): React.JSX.Element {
-  const { t } = useTranslation()
-  const isVrc = platform === 'vrchat'
-  return (
-    <span
-      aria-hidden="true"
-      className={`${
-        inline ? 'inline-block shrink-0' : 'absolute left-[var(--space-2)] top-[var(--space-2)]'
-      } glass-chip rounded-[9px] border px-[var(--space-2)] py-[var(--space-0-5)] text-[10px] font-bold`}
-      style={{
-        color: isVrc ? 'var(--plat-vrc-badge-text)' : 'var(--plat-cvr-badge-text)',
-        borderColor: isVrc ? 'var(--plat-vrc-badge-border)' : 'var(--plat-cvr-badge-border)',
-        background: isVrc ? 'var(--plat-vrc-picture-badge-bg)' : 'var(--plat-cvr-picture-badge-bg)'
-      }}
-    >
-      {t(isVrc ? 'friends.platform.vrchatShort' : 'friends.platform.chilloutvrShort')}
-    </span>
   )
 }
 

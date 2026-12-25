@@ -173,7 +173,7 @@ describe('App terminal auth reconciliation', () => {
     )
 
     const cvrTab = await screen.findByRole('radio', {
-      name: msg('settings.accounts.chilloutvr.label')
+      name: 'ChilloutVR'
     })
     fireEvent.click(cvrTab)
     expect(cvrTab.getAttribute('aria-checked')).toBe('true')
@@ -181,10 +181,6 @@ describe('App terminal auth reconciliation', () => {
     queryClient.setQueryData(authStatusQueryKey('vrchat'), needsTwoFactor)
 
     await screen.findByLabelText(msg('login.twoFactor.code'))
-    expect(
-      screen
-        .getByRole('radio', { name: msg('settings.accounts.vrchat.label') })
-        .getAttribute('aria-checked')
-    ).toBe('true')
+    expect(screen.getByRole('radio', { name: 'VRChat' }).getAttribute('aria-checked')).toBe('true')
   })
 })

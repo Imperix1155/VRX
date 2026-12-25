@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OwnProfile } from '@shared/ownProfile'
-import type { Platform } from '@shared/types'
+import { PLATFORM_NAMES, type Platform } from '@shared/types'
 import { translate as msg } from '../i18n/translate'
 import { authStatusQueryKey } from '../queries/auth'
 import AccountCard from './AccountCard'
@@ -105,7 +105,7 @@ describe.each(['vrchat', 'chilloutvr'] as const)('Edit profile — %s', (platfor
     expect(
       await screen.findByText(
         msg('settings.accounts.profile.saved', {
-          platform: msg(`settings.accounts.${platform}.label`)
+          platform: PLATFORM_NAMES[platform]
         })
       )
     ).toBeTruthy()
@@ -171,7 +171,7 @@ describe.each(['vrchat', 'chilloutvr'] as const)('Edit profile — %s', (platfor
       within(dialog).getByRole('button', { name: msg('settings.accounts.profile.save') })
     )
     const saved = msg('settings.accounts.profile.saved', {
-      platform: msg(`settings.accounts.${platform}.label`)
+      platform: PLATFORM_NAMES[platform]
     })
     expect(await screen.findByText(saved)).toBeTruthy()
 
@@ -230,7 +230,7 @@ describe.each(['vrchat', 'chilloutvr'] as const)('Edit profile — %s', (platfor
     expect(
       await within(dialog).findByText(
         msg('settings.accounts.profile.error.slowDown', {
-          platform: msg(`settings.accounts.${platform}.label`)
+          platform: PLATFORM_NAMES[platform]
         })
       )
     ).toBeTruthy()
@@ -249,7 +249,7 @@ describe.each(['vrchat', 'chilloutvr'] as const)('Edit profile — %s', (platfor
     expect(
       await within(dialog).findByText(
         msg('settings.accounts.profile.error.unavailable', {
-          platform: msg(`settings.accounts.${platform}.label`)
+          platform: PLATFORM_NAMES[platform]
         })
       )
     ).toBeTruthy()
@@ -268,9 +268,7 @@ describe.each(['vrchat', 'chilloutvr'] as const)('Edit profile — %s', (platfor
       await screen.findByRole('button', { name: msg('settings.accounts.profile.edit') })
     )
     const dialog = await screen.findByRole('dialog')
-    fireEvent.click(
-      await within(dialog).findByRole('button', { name: msg('settings.accounts.retry') })
-    )
+    fireEvent.click(await within(dialog).findByRole('button', { name: msg('common.retry') }))
     expect(await within(dialog).findByLabelText(msg('settings.accounts.profile.bio'))).toBeTruthy()
     expect(getOwnProfile).toHaveBeenCalledTimes(2)
   })

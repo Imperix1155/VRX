@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { isFriendJoinable } from '@shared/joinability'
-import type { Friend } from '@shared/types'
+import { PLATFORM_NAMES, type Friend } from '@shared/types'
 import { useJoinInstance } from '../hooks/useJoinInstance'
 import { useSettingsStore } from '../stores/settings'
 import { instancePillFor } from '../utils/instancePill'
@@ -17,11 +17,6 @@ interface ReviewedDestination {
   worldId: string
   instanceId: string
 }
-
-const PLATFORM_KEY = {
-  vrchat: 'friends.platform.vrchat',
-  chilloutvr: 'friends.platform.chilloutvr'
-} as const
 
 // Each choice looks like friend details' Join, which opened this chooser;
 // Cancel looks like the buttons of the other linking dialogs.
@@ -121,7 +116,7 @@ export default function LinkedDestinationChooser({
             >
               <div className="flex items-center justify-between gap-[var(--space-2)]">
                 <span className="text-sm font-semibold">
-                  {t(PLATFORM_KEY[destination.friend.platform])}
+                  {PLATFORM_NAMES[destination.friend.platform]}
                 </span>
                 <InstancePill label={t(pill.labelKey)} tier={pill.tier} />
               </div>
@@ -158,7 +153,7 @@ export default function LinkedDestinationChooser({
                 }}
               >
                 {t('linking.joinOn', {
-                  platform: t(PLATFORM_KEY[destination.friend.platform])
+                  platform: PLATFORM_NAMES[destination.friend.platform]
                 })}
               </button>
             </article>

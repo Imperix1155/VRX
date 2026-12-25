@@ -162,7 +162,8 @@ Turning off a Dashboard section keeps its child preferences, such as the thresho
 
 | Symbol | File | Purpose |
 | --- | --- | --- |
-| `Platform` | [`types.ts`](../../src/shared/types.ts) | `'vrchat'` \| `'chilloutvr'`. |
+| `PLATFORMS`, `Platform` | [`types.ts`](../../src/shared/types.ts) | `vrchat` and `chilloutvr`, in display order. Use the list wherever code goes over both. |
+| `PLATFORM_NAMES`, `PLATFORM_SHORT_NAMES` | [`types.ts`](../../src/shared/types.ts) | VRChat and ChilloutVR; VRC and CVR. The same in every language, so they are not in the locale files. |
 | `Friend` / `VrcFriend` / `CvrFriend` | [`types.ts`](../../src/shared/types.ts) | The normalized friend, discriminated by `platform`. `platformUserId` is the stable id, never the display name. ChilloutVR fields with no equivalent (`status`, `statusDescription`, `trustRank`) are null. |
 | `PresenceState` | [`types.ts`](../../src/shared/types.ts) | System presence: `in-game`, `active` (VRChat app or website, not in a world) or `offline`. ChilloutVR has no `active`. |
 | `UserStatus` | [`types.ts`](../../src/shared/types.ts) | VRChat's chosen status, a separate axis from presence: `join-me`, `online`, `ask-me`, `dnd`, or null. Ordered least to most private. Raw VRChat `active` maps to `online`. |

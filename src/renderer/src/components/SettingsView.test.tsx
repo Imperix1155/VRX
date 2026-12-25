@@ -577,8 +577,8 @@ describe('SettingsView — Accounts section (VRX-191)', () => {
     })
     renderAccountsPage()
 
-    expect(await screen.findByText(msg('settings.accounts.vrchat.label'))).toBeTruthy()
-    expect(screen.getByText(msg('settings.accounts.chilloutvr.label'))).toBeTruthy()
+    expect(await screen.findByText('VRChat')).toBeTruthy()
+    expect(screen.getByText('ChilloutVR')).toBeTruthy()
     expect(screen.queryByText(msg('settings.theme.label'))).toBeNull()
     // Same readable dim treatment as the sign-in screen's copy (DESIGN.md §2).
     expect(screen.getByText(msg('shell.unofficialNotice')).className).toContain(

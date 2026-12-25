@@ -80,7 +80,7 @@ export interface ActivityListQuery {
 /** What a list of saved history (the activity list, the instance log) is asked. */
 export interface HistoryListRequest {
   /** One or both platforms. Only the accounts signed in right now are read. */
-  platforms: Platform[]
+  platforms: readonly Platform[]
   /** Search and dates. Absent matches everything. */
   query?: ActivityListQuery
   /** How many rows, counted from the newest. A list is always one answer: to

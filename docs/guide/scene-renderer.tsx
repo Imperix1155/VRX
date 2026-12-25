@@ -2,7 +2,7 @@ import { createRoot } from 'react-dom/client'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { DEFAULT_SETTINGS } from '@shared/settings'
-import type { BackgroundGlow } from '@shared/types'
+import { PLATFORMS, type BackgroundGlow } from '@shared/types'
 import { isFriendJoinable } from '@shared/joinability'
 import AppShell from '@renderer/components/AppShell'
 import LoginScreen from '@renderer/components/LoginScreen'
@@ -186,7 +186,7 @@ export function mountScene(root: HTMLElement, params: URLSearchParams): void {
   // `needs-code`: a saved VRChat session waiting for a fresh sign-in code
   // while ChilloutVR stays signed in. Its roster is empty, as the app keeps it.
   const needsCode = name === 'dashboard' && variant === 'needs-code'
-  for (const platform of ['vrchat', 'chilloutvr'] as const) {
+  for (const platform of PLATFORMS) {
     queryClient.setQueryData(
       authStatusQueryKey(platform),
       // `signed-out` shows the setup sign-in step as a brand-new install sees it.

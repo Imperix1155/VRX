@@ -1,10 +1,10 @@
 import { ipcMain } from 'electron'
 import type { IpcInvoke } from '@shared/ipc'
-import type { Platform } from '@shared/types'
+import { PLATFORMS, type Platform } from '@shared/types'
 import type { GameLauncher } from '../services/gameLauncher'
 import { isTrustedIpcSender } from './security'
 
-const VALID_PLATFORMS = new Set<unknown>(['vrchat', 'chilloutvr'] satisfies Platform[])
+const VALID_PLATFORMS: ReadonlySet<unknown> = new Set(PLATFORMS)
 
 type GameLaunchLog = (message: string, meta: { platform: Platform; reason: string }) => void
 

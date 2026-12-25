@@ -8,7 +8,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { layoutFromUnknownSections } from '@shared/dashboardLayout'
-import type { Friend } from '@shared/types'
+import { PLATFORM_NAMES, type Friend, type Platform } from '@shared/types'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import { translate as msg } from '../i18n/translate'
 import { useFriendsStore } from '../stores/friends'
@@ -41,8 +41,8 @@ function stubQueries(vrc: QueryStub = loaded, cvr: QueryStub = loaded): void {
   useFriendsMock.mockImplementation((platform: string) => (platform === 'vrchat' ? vrc : cvr))
 }
 
-const launchLabel = (platform: 'Vrc' | 'Cvr'): string =>
-  msg('dashboard.quickLaunch.launch', { platform: msg(`dashboard.platform${platform}`) })
+const launchLabel = (platform: Platform): string =>
+  msg('dashboard.quickLaunch.launch', { platform: PLATFORM_NAMES[platform] })
 const launchRow = (): HTMLElement =>
   screen.getByRole('region', { name: msg('dashboard.quickLaunch.heading') })
 const buttonNames = (): (string | null)[] =>
@@ -64,7 +64,7 @@ describe('Dashboard Quick launch placement', () => {
     stubQueries()
     useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS } })
     render(<DashboardView />)
-    expect(buttonNames()).toEqual([launchLabel('Vrc'), launchLabel('Cvr')])
+    expect(buttonNames()).toEqual([launchLabel('vrchat'), launchLabel('chilloutvr')])
     expect(follows(screen.getByText(msg('dashboard.statOnlineLabel')), launchRow())).toBe(true)
     expect(follows(launchRow(), screen.getAllByTestId('dashboard-glance')[0]!)).toBe(true)
   })
@@ -91,7 +91,7 @@ describe('Dashboard Quick launch placement', () => {
     stubQueries()
     useFriendsStore.setState({ platformFilter: 'chilloutvr' })
     const filtered = render(<DashboardView />)
-    expect(buttonNames()).toEqual([launchLabel('Cvr')])
+    expect(buttonNames()).toEqual([launchLabel('chilloutvr')])
     filtered.unmount()
 
     useFriendsStore.setState({ platformFilter: 'all' })
@@ -105,13 +105,13 @@ describe('Dashboard Quick launch placement', () => {
     stubQueries(pending, pending)
     const loading = render(<DashboardView />)
     expect(screen.getByText(msg('dashboard.loading'))).toBeTruthy()
-    expect(buttonNames()).toEqual([launchLabel('Vrc'), launchLabel('Cvr')])
+    expect(buttonNames()).toEqual([launchLabel('vrchat'), launchLabel('chilloutvr')])
     loading.unmount()
 
     const failed: QueryStub = { data: undefined, isPending: false, isError: true }
     stubQueries(failed, failed)
     render(<DashboardView />)
     expect(screen.getByText(msg('dashboard.error'))).toBeTruthy()
-    expect(buttonNames()).toEqual([launchLabel('Vrc'), launchLabel('Cvr')])
+    expect(buttonNames()).toEqual([launchLabel('vrchat'), launchLabel('chilloutvr')])
   })
 })

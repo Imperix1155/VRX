@@ -8,7 +8,7 @@ import type {
   LinkSnapshot,
   LinkedProfile
 } from '@shared/linkedProfiles'
-import type { Platform } from '@shared/types'
+import { PLATFORM_NAMES, type Platform } from '@shared/types'
 import { usePersonNoteGuard } from '../hooks/usePersonNote'
 import { inPlatformOrder } from '../utils/platformOrder'
 
@@ -30,11 +30,6 @@ export interface LinkConfirmDialogProps {
   onBack: () => void
   onSuccess: (snapshot: LinkSnapshot) => void
   onReviewNote?: (profile: LinkedProfile) => void
-}
-
-const PLATFORM_LABEL_KEYS: Record<Platform, string> = {
-  vrchat: 'linking.confirm.platform.vrchat',
-  chilloutvr: 'linking.confirm.platform.chilloutvr'
 }
 
 const ERROR_KEYS: Record<LinkFailure, string> = {
@@ -391,7 +386,7 @@ export default function LinkConfirmDialog({
                 disabled={pending || reviewExpired}
                 onChange={() => setPreferredPlatform(member.platform)}
               />
-              {t(PLATFORM_LABEL_KEYS[member.platform])}
+              {PLATFORM_NAMES[member.platform]}
             </label>
           ))}
         </div>

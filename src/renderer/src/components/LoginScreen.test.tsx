@@ -84,7 +84,7 @@ describe('LoginScreen (W6)', () => {
     expect(notice).toContain('VRChat')
     expect(notice).toContain('ChilloutVR')
     expect(screen.getByText(notice).className).toContain('text-[var(--text-dim)]')
-    fireEvent.click(screen.getByRole('radio', { name: msg('settings.accounts.chilloutvr.label') }))
+    fireEvent.click(screen.getByRole('radio', { name: 'ChilloutVR' }))
     expect(screen.getByText(notice)).toBeTruthy()
   })
 
@@ -159,7 +159,7 @@ describe('LoginScreen (W6)', () => {
       .mockResolvedValue({ ok: false, needs2fa: false, error: SESSION_IMPORT_NOT_FOUND })
     setBridge({ login: vi.fn(), verify2fa: vi.fn(), importSession })
     renderLogin()
-    fireEvent.click(screen.getByRole('radio', { name: msg('settings.accounts.chilloutvr.label') }))
+    fireEvent.click(screen.getByRole('radio', { name: 'ChilloutVR' }))
 
     fireEvent.click(
       screen.getByRole('button', { name: msg('settings.accounts.import.chilloutvr') })
@@ -606,8 +606,8 @@ describe('LoginScreen (W6)', () => {
     })
     expect(invalidate).not.toHaveBeenCalled()
 
-    fireEvent.click(screen.getByRole('radio', { name: msg('settings.accounts.chilloutvr.label') }))
-    fireEvent.click(screen.getByRole('radio', { name: msg('settings.accounts.vrchat.label') }))
+    fireEvent.click(screen.getByRole('radio', { name: 'ChilloutVR' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'VRChat' }))
     expect(screen.getByLabelText(msg('login.username'))).toBeTruthy()
     expect(screen.queryByLabelText(msg('login.twoFactor.code'))).toBeNull()
   })
@@ -645,8 +645,8 @@ describe('LoginScreen (W6)', () => {
       state: 'unauthenticated'
     })
 
-    fireEvent.click(screen.getByRole('radio', { name: msg('settings.accounts.chilloutvr.label') }))
-    fireEvent.click(screen.getByRole('radio', { name: msg('settings.accounts.vrchat.label') }))
+    fireEvent.click(screen.getByRole('radio', { name: 'ChilloutVR' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'VRChat' }))
     expect(screen.getByLabelText(msg('login.username'))).toBeTruthy()
     expect(screen.queryByLabelText(msg('login.twoFactor.code'))).toBeNull()
   })
@@ -719,10 +719,10 @@ describe('LoginScreen (W6)', () => {
 
 describe('LoginScreen — platform tabs (VRX-217)', () => {
   function cvrTab(): HTMLElement {
-    return screen.getByRole('radio', { name: msg('settings.accounts.chilloutvr.label') })
+    return screen.getByRole('radio', { name: 'ChilloutVR' })
   }
   function vrcTab(): HTMLElement {
-    return screen.getByRole('radio', { name: msg('settings.accounts.vrchat.label') })
+    return screen.getByRole('radio', { name: 'VRChat' })
   }
 
   it('renders the tabs as a radiogroup with VRChat preselected on first run and roving tabindex', () => {

@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import type { FriendSourceFailure } from '../queries/friends'
+import { PLATFORM_NAMES } from '@shared/types'
 
 const SOURCE_STATE_KEY = {
   list: {
@@ -42,9 +43,7 @@ export default function FriendsSourceNotice({
     <div role="status" data-testid="friends-source-notice" className="mb-[var(--space-3)]">
       <ul className="m-0 grid list-none gap-[var(--space-1)] p-0 text-sm">
         {failures.map((failure) => {
-          const platform = t(
-            failure.platform === 'vrchat' ? 'dashboard.platformVrc' : 'dashboard.platformCvr'
-          )
+          const platform = PLATFORM_NAMES[failure.platform]
           return (
             <li
               key={failure.platform}

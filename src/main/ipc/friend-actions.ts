@@ -3,8 +3,8 @@ import { z } from 'zod'
 import type { IpcInvoke } from '@shared/ipc'
 import type { FriendActionsService } from '../services/friendActions'
 import { isTrustedIpcSender } from './security'
+import { platform } from './schemas'
 
-const platform = z.enum(['vrchat', 'chilloutvr'])
 // Shape only: the service answers only a friend request row it holds itself.
 const answerRequest = z
   .object({

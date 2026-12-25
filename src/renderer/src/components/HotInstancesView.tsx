@@ -18,26 +18,19 @@ import { getHotInstances } from '../utils/dashboardAggregations'
 import FriendsSourceNotice from './FriendsSourceNotice'
 import HotInstanceCard from './HotInstanceCard'
 import HotInstanceSheet from './HotInstanceSheet'
-import HotInstancesHeader, { HotInstancesEmpty } from './HotInstancesHeader'
+import HotInstancesHeader from './HotInstancesHeader'
+import EmptyCard from './EmptyCard'
+import LoadFailed from './LoadFailed'
 import NotConnectedCard from './NotConnectedCard'
 
 export default function HotInstancesView(): React.JSX.Element {
   const { t } = useTranslation()
   const threshold = useSettingsStore((s) => s.settings.hotInstanceThreshold)
   // The same sources and loading rules as the Dashboard.
-  const {
-    friends,
-    hasData,
-    isLoading,
-    retry,
-    sourceFailures,
-    isAuthStatusPending,
-    isNotConnected,
-    notConnectedKey,
-    openAccounts
-  } = useFriendSummary()
+  const { friends, hasData, isLoading, retry, sourceFailures, isAuthStatusPending, notConnected } =
+    useFriendSummary()
   const hotInstances = getHotInstances(friends, threshold, Infinity)
-  const { selectedInstance, openSheet, closeSheet, fallbackFocusRef } =
+  const { selectedInstance, openSheet, closeSheet, focusFallbackRef } =
     useHotInstanceSheet(hotInstances)
   // A card that leaves by itself (its friends moved on) hands keyboard focus
   // to the card in its place, not the page.
@@ -45,36 +38,18 @@ export default function HotInstancesView(): React.JSX.Element {
     attach: attachHotGrid,
     onFocus: onHotGridFocus,
     onBlur: onHotGridBlur
-  } = useHotGridFocus(hotInstances, fallbackFocusRef)
+  } = useHotGridFocus(hotInstances, focusFallbackRef)
 
   if (isAuthStatusPending) {
     return <p className="text-sm text-[var(--text-dim)]">{t('dashboard.loading')}</p>
   }
-  if (isNotConnected) {
-    return (
-      <NotConnectedCard
-        message={notConnectedKey === null ? null : t(notConnectedKey)}
-        onOpenAccounts={openAccounts}
-      />
-    )
-  }
+  if (notConnected) return <NotConnectedCard page="friends" platform={notConnected} />
   // Same gate as the Dashboard: a sign-in's empty placeholder is not a roster.
   if (!hasData) {
     if (isLoading) {
       return <p className="text-sm text-[var(--text-dim)]">{t('dashboard.loading')}</p>
     }
-    return (
-      <div className="flex items-center gap-[var(--space-3)]">
-        <p className="text-sm text-[var(--error)]">{t('dashboard.error')}</p>
-        <button
-          type="button"
-          onClick={retry}
-          className="rounded-control px-[var(--space-2)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--surface-hover)] motion-safe:transition-colors"
-        >
-          {t('dashboard.retry')}
-        </button>
-      </div>
-    )
+    return <LoadFailed message={t('dashboard.error')} onRetry={retry} />
   }
 
   return (
@@ -87,10 +62,13 @@ export default function HotInstancesView(): React.JSX.Element {
           {t('dashboard.sectionHotInstances')}
         </h2>
         <div className="mb-[12px]">
-          <HotInstancesHeader ref={fallbackFocusRef} />
+          <HotInstancesHeader ref={focusFallbackRef} />
         </div>
         {hotInstances.length === 0 ? (
-          <HotInstancesEmpty threshold={threshold} />
+          <EmptyCard
+            heading={t('dashboard.emptyHeading')}
+            hint={t('dashboard.emptyHint', { threshold })}
+          />
         ) : (
           <div className="picture-gridwrap">
             <div

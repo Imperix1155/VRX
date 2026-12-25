@@ -1,9 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { canAddToGroup, type GameFavoriteWriteFailure } from '@shared/gameFavorites'
-import type { Platform } from '@shared/types'
+import { PLATFORM_NAMES, type Platform } from '@shared/types'
 import {
-  GAME_FAVORITES_HEADING,
   useGameFavorites,
   useSetGameFavorite,
   type GameFavoriteTarget,
@@ -223,7 +222,7 @@ function GameSection({
   const [saving, setSaving] = useState<string | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   if (state.state === 'hidden' || state.state === 'not-authenticated') return null
-  const platformName = t(GAME_FAVORITES_HEADING[target.platform])
+  const platformName = PLATFORM_NAMES[target.platform]
   const current = groupsOf(state, target)
   const favorites = state.favorites
 
@@ -237,9 +236,7 @@ function GameSection({
 
   const openSettings = (): void => {
     onLeave?.()
-    const ui = useUiStore.getState()
-    ui.setSettingsCategory('behavior')
-    ui.setActiveTab('settings')
+    useUiStore.getState().openSettings('behavior')
   }
 
   let body: React.ReactNode
@@ -267,7 +264,7 @@ function GameSection({
           onClick={() => void state.refresh()}
           className="self-start rounded-pill px-[var(--space-1)] text-[12px] font-semibold text-[var(--text)] hover:bg-[var(--surface-hover)] focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--text-dim)]"
         >
-          {t('favorites.menu.retry')}
+          {t('common.retry')}
         </button>
       </>
     )
@@ -316,7 +313,9 @@ function GameSection({
       style={step(index)}
       data-game-favorites={target.platform}
     >
-      <h4 className="text-[11.5px] font-semibold text-[var(--text-dim)]">{platformName}</h4>
+      <h4 className="text-[11.5px] font-semibold text-[var(--text-dim)]">
+        {t('favorites.menu.game', { platform: platformName })}
+      </h4>
       {body}
       {failure && (
         <p role="alert" className="text-[11.5px] text-[var(--text-dim)]">

@@ -1,8 +1,19 @@
 import { create } from 'zustand'
-import type { Platform } from '@shared/types'
+import { PLATFORMS, type Platform } from '@shared/types'
 
 /** Platform filter for the friends list; 'all' shows both platforms. */
 export type PlatformFilter = Platform | 'all'
+
+const ONLY: Record<Platform, readonly Platform[]> = {
+  vrchat: ['vrchat'],
+  chilloutvr: ['chilloutvr']
+}
+
+/** The platforms a page shows under the filter: the same array for the same
+ *  filter, so it can be a hook's dependency. */
+export function shownPlatforms(filter: PlatformFilter): readonly Platform[] {
+  return filter === 'all' ? PLATFORMS : ONLY[filter]
+}
 
 /**
  * Friends VIEW state (VRX-21/22). Server-side friends data lives in the TanStack

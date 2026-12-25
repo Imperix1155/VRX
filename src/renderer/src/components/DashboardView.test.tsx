@@ -287,7 +287,7 @@ describe('DashboardView states (W5)', () => {
       { data: [], isPending: false, dataUpdatedAt: 5, refetch: cvrRefetch }
     )
     render(<DashboardView />)
-    const platform = msg('dashboard.platformVrc')
+    const platform = 'VRChat'
     expect(screen.getByText(msg('dashboard.sourceState.missing', { platform }))).toBeTruthy()
     // The numbers still show for the platform that loaded.
     expect(screen.getByText(msg('dashboard.statOnlineLabel'))).toBeTruthy()
@@ -304,9 +304,7 @@ describe('DashboardView states (W5)', () => {
       { data: [], isPending: false, dataUpdatedAt: 5 }
     )
     render(<DashboardView />)
-    const line = screen.getByText(
-      msg('dashboard.sourceState.stale', { platform: msg('dashboard.platformVrc') })
-    )
+    const line = screen.getByText(msg('dashboard.sourceState.stale', { platform: 'VRChat' }))
     expect(line.closest('li')?.className).toContain('text-[var(--text-dim)]')
   })
 
@@ -318,7 +316,7 @@ describe('DashboardView states (W5)', () => {
       { data: undefined, isPending: false, refetch: cvrRefetch }
     )
     render(<DashboardView />)
-    fireEvent.click(screen.getByRole('button', { name: msg('dashboard.retry') }))
+    fireEvent.click(screen.getByRole('button', { name: msg('common.retry') }))
     expect(vrcRefetch).toHaveBeenCalledTimes(1)
     expect(cvrRefetch).toHaveBeenCalledTimes(1)
   })
@@ -454,7 +452,7 @@ describe('DashboardView states (W5)', () => {
     expect(screen.getByText('Amy, GrayCoat, Kettle, Nyx')).toBeTruthy()
     expect(screen.getByText(msg('dashboard.friendsOverflow', { count: 2 }))).toBeTruthy()
     // The quiet platform pill carries the full platform name (a11y label).
-    expect(screen.getByText(msg('dashboard.platformVrc'))).toBeTruthy()
+    expect(screen.getByText('VRChat')).toBeTruthy()
   })
 
   it("hot card lists names with the UI language's punctuation", async () => {
@@ -990,7 +988,7 @@ describe('HotInstanceSheet (VRX-250)', () => {
     // The shared PlatformPill (non-color platform signifier) sits on the banner.
     const platformPill = banner.querySelector('[data-platform-pill]')
     expect(platformPill).toBeTruthy()
-    expect(platformPill?.textContent).toBe(msg('dashboard.platformVrc'))
+    expect(platformPill?.textContent).toBe('VRChat')
     // The old hosted-by line is fully removed — no "Hosted by" anywhere.
     expect(screen.queryByText(/Hosted by/)).toBeNull()
 
@@ -1009,7 +1007,7 @@ describe('HotInstanceSheet (VRX-250)', () => {
     expect(publicInstancePill?.textContent).toBe('Public')
     const publicPlatformPill = publicBanner.querySelector('[data-platform-pill]')
     expect(publicPlatformPill).toBeTruthy()
-    expect(publicPlatformPill?.textContent).toBe(msg('dashboard.platformVrc'))
+    expect(publicPlatformPill?.textContent).toBe('VRChat')
     expect(screen.queryByText(/Hosted by/)).toBeNull()
   })
 
@@ -1316,7 +1314,7 @@ describe('HotInstanceCard keyboard (VRX-250 review)', () => {
       const access = msg(instancePillFor({ type: 'public' }, DEFAULT_SETTINGS.labelScheme).labelKey)
       const opener = within(card).getByRole('button', {
         name: msg('hotSheet.ariaLabel', { world: 'SunDown' }),
-        description: [msg('dashboard.platformVrc'), access, friendsHere].join(msg('listSeparator'))
+        description: ['VRChat', access, friendsHere].join(msg('listSeparator'))
       })
       const joinPill = within(card).getByRole('button', {
         name: msg('friends.joinPillAria', { access: 'Public', name: 'Amy', world: 'SunDown' })

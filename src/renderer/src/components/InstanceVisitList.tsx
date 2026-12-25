@@ -12,6 +12,7 @@ import { useVisitPeople } from '../queries/history'
 import { formatActivityTime, formatStay, type ActivityTimeFormats } from '../utils/activityText'
 import { stripInstanceSuffix } from '../utils/worldName'
 import PlatformPill from './PlatformPill'
+import { PLATFORM_NAMES } from '@shared/types'
 
 function VisitPeople({
   visit,
@@ -100,9 +101,7 @@ function VisitRow({
         aria-expanded={open}
         aria-label={t('instances.rowAria', {
           world,
-          platform: t(
-            visit.platform === 'vrchat' ? 'dashboard.platformVrc' : 'dashboard.platformCvr'
-          ),
+          platform: PLATFORM_NAMES[visit.platform],
           summary,
           time
         })}

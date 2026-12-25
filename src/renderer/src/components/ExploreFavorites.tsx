@@ -9,9 +9,9 @@
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ExploreWorld } from '@shared/explore'
-import type { Platform } from '@shared/types'
+import { PLATFORM_NAMES, type Platform } from '@shared/types'
 import { useFavoriteWorlds } from '../queries/favorites'
-import { GAME_FAVORITES_HEADING, useGameFavorites } from '../queries/gameFavorites'
+import { useGameFavorites } from '../queries/gameFavorites'
 import { useFriendsStore } from '../stores/friends'
 import { interleave } from '../utils/community'
 import WorldResults from './WorldResults'
@@ -78,12 +78,12 @@ export default function ExploreFavorites(): React.JSX.Element {
           (DESIGN.md Locked rule 5). The list isn't known to be empty then. */}
       {starsFailed.map((platform) => (
         <p key={`stars-${platform}`} className="mb-[var(--space-2)] text-sm text-[var(--error)]">
-          {t('explore.lists.favoritesStarsFailed', { platform: t(PLATFORM_LABEL[platform]) })}
+          {t('explore.lists.favoritesStarsFailed', { platform: PLATFORM_NAMES[platform] })}
         </p>
       ))}
       {failed.map((platform) => (
         <p key={platform} className="mb-[var(--space-2)] text-sm text-[var(--error)]">
-          {t('favorites.menu.loadFailed', { platform: t(GAME_FAVORITES_HEADING[platform]) })}
+          {t('favorites.menu.loadFailed', { platform: PLATFORM_NAMES[platform] })}
         </p>
       ))}
       {!loading && worlds.length === 0 && failed.length === 0 && starsFailed.length === 0 ? (
@@ -92,11 +92,6 @@ export default function ExploreFavorites(): React.JSX.Element {
       {worlds.length > 0 ? <WorldResults worlds={worlds} recover={recover} /> : null}
     </section>
   )
-}
-
-const PLATFORM_LABEL: Record<Platform, string> = {
-  vrchat: 'dashboard.platformVrc',
-  chilloutvr: 'dashboard.platformCvr'
 }
 
 function unreadable(state: string): boolean {

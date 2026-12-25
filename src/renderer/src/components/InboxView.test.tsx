@@ -128,11 +128,11 @@ describe('InboxView', () => {
     expect(inviteRows[0]!.textContent).toContain('Alice')
     expect(inviteRows[0]!.textContent).toContain(msg('inbox.invite', { world: 'Pug Lounge' }))
     expect(inviteRows[0]!.textContent).toContain('5 minutes ago')
-    expect(inviteRows[0]!.textContent).toContain(msg('dashboard.platformVrc'))
+    expect(inviteRows[0]!.textContent).toContain('VRChat')
     // A missing name reads as "Someone", never a blank.
     expect(inviteRows[1]!.textContent).toContain(msg('inbox.someone'))
     expect(inviteRows[1]!.textContent).toContain(msg('inbox.inviteRequest'))
-    expect(inviteRows[1]!.textContent).toContain(msg('dashboard.platformCvr'))
+    expect(inviteRows[1]!.textContent).toContain('ChilloutVR')
 
     const requestRow = within(requests).getByRole('listitem')
     expect(requestRow.textContent).toContain('Bob')

@@ -9,8 +9,8 @@ import {
 import type { IpcInvoke } from '@shared/ipc'
 import type { OwnProfileService } from '../services/ownProfileService'
 import { isTrustedIpcSender } from './security'
+import { platform } from './schemas'
 
-const platform = z.enum(['vrchat', 'chilloutvr'])
 const profileRequest = z.object({ platform }).strict()
 // Shape and an outer length bound only; the service normalizes the text,
 // checks each platform editor's limit, and refuses status on ChilloutVR.

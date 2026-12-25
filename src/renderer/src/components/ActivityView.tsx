@@ -22,7 +22,7 @@ import {
   type ActivityFilter
 } from '@shared/activity'
 import type { LinkSnapshot } from '@shared/linkedProfiles'
-import type { Friend, Platform } from '@shared/types'
+import { PLATFORM_NAMES, type Friend } from '@shared/types'
 import { asTranslate } from '../i18n/translate'
 import { useAuthStatus } from '../queries/auth'
 import { useFriends } from '../queries/friends'
@@ -30,13 +30,12 @@ import { useActivityList, useInstanceVisits } from '../queries/history'
 import { useLinkedProfiles } from '../queries/linkedProfiles'
 import { useAppliedSearch } from '../hooks/useAppliedSearch'
 import { useNotConnectedGate } from '../hooks/useNotConnectedGate'
-import { useFriendsStore } from '../stores/friends'
+import { useFriendsStore, shownPlatforms } from '../stores/friends'
 import { useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
 import { useProfileSelection } from '../stores/profileSelection'
 import type { PlatformFilter } from '../stores/friends'
 import type { ProfileTarget } from '../utils/projectLinkedFriends'
-import { NOT_CONNECTED_KEY } from '../utils/notConnectedKeys'
 import {
   ACTIVITY_KEEP_LABEL_KEYS,
   activityTimeFormats,
@@ -170,9 +169,7 @@ function ActivityRow({
       className={`${rowClass} cursor-pointer rounded-control hover:bg-[var(--surface-hover)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--text-dim)] motion-safe:transition-colors`}
       aria-label={t('activity.rowAria', {
         name,
-        platform: t(
-          entry.platform === 'vrchat' ? 'dashboard.platformVrc' : 'dashboard.platformCvr'
-        ),
+        platform: PLATFORM_NAMES[entry.platform],
         description,
         time
       })}
@@ -196,7 +193,7 @@ export default function ActivityView(): React.JSX.Element {
     useProfileSelection.getState().select(profileTargetFor(entry, links, platformFilter))
     useUiStore.getState().setActiveTab('friends')
   }
-  const { selectedPlatform, isNotConnected, openAccounts } = useNotConnectedGate(platformFilter)
+  const { notConnected } = useNotConnectedGate(platformFilter)
   const friendsByKey = useMemo(() => {
     const byKey = new Map<string, Friend>()
     for (const friend of [...(vrcFriends ?? []), ...(cvrFriends ?? [])]) {
@@ -222,8 +219,7 @@ export default function ActivityView(): React.JSX.Element {
   // the sign-in check answers, a few seconds after launch. Until then an empty
   // list means "not known yet", never "nothing saved".
   const auth = { vrchat: useAuthStatus('vrchat'), chilloutvr: useAuthStatus('chilloutvr') }
-  const platforms: Platform[] =
-    platformFilter === 'all' ? ['vrchat', 'chilloutvr'] : [platformFilter]
+  const platforms = shownPlatforms(platformFilter)
   const isSigningIn = platforms.some((platform) => auth[platform].isPending)
   // Which list is open is not saved: the page opens on the Activity list.
   const [showInstances, setShowInstances] = useState(false)
@@ -247,14 +243,7 @@ export default function ActivityView(): React.JSX.Element {
   const language = i18n.language
   const formats = useMemo(() => activityTimeFormats(language), [language])
 
-  if (isNotConnected) {
-    return (
-      <NotConnectedCard
-        message={selectedPlatform === null ? null : t(NOT_CONNECTED_KEY.activity[selectedPlatform])}
-        onOpenAccounts={openAccounts}
-      />
-    )
-  }
+  if (notConnected) return <NotConnectedCard page="activity" platform={notConnected} />
 
   let empty: React.JSX.Element
   if (filtering) {

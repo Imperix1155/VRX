@@ -3,7 +3,6 @@ import { signInProblem, type SignInProblem } from './loginError'
 
 export interface AccountCardConfig {
   platform: Platform
-  labelKey: string
   tintClass: string
   focusClass: string
   actionClass: string
@@ -17,7 +16,6 @@ export interface AccountCardConfig {
 export const ACCOUNT_CARD_CONFIG: Record<Platform, AccountCardConfig> = {
   vrchat: {
     platform: 'vrchat',
-    labelKey: 'settings.accounts.vrchat.label',
     tintClass: 'tint-vrc',
     focusClass: 'focus:ring-[var(--vrc)]',
     actionClass:
@@ -29,7 +27,6 @@ export const ACCOUNT_CARD_CONFIG: Record<Platform, AccountCardConfig> = {
   },
   chilloutvr: {
     platform: 'chilloutvr',
-    labelKey: 'settings.accounts.chilloutvr.label',
     tintClass: 'tint-cvr',
     focusClass: 'focus:ring-[var(--cvr)]',
     actionClass:

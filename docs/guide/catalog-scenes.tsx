@@ -375,7 +375,7 @@ function ControlsScene(): React.JSX.Element {
             type="button"
             className="rounded-control bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-2)] text-[12px] font-semibold text-[var(--text)] hover:bg-[var(--control-fill-hover)] focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] motion-safe:transition-colors"
           >
-            {t('settings.accounts.retry')}
+            {t('common.retry')}
           </button>
         </span>
         <span className="fixture-control-name">FRIEND_ACTION_BUTTON</span>
@@ -405,7 +405,7 @@ function ControlsScene(): React.JSX.Element {
         NotConnectedCard
       </p>
       <div className="max-w-[420px]">
-        <NotConnectedCard message="ChilloutVR isn't connected." onOpenAccounts={() => undefined} />
+        <NotConnectedCard page="friends" platform="chilloutvr" />
       </div>
     </SceneFrame>
   )

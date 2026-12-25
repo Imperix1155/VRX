@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import type { ExplorePlatformSnapshot } from '@shared/explore'
-import type { Platform } from '@shared/types'
+import { PLATFORM_NAMES, type Platform } from '@shared/types'
 
 /** Shared initial loading and named failures for Explore and Dashboard. */
 export default function ExploreSourceState({
@@ -40,9 +40,7 @@ export default function ExploreSourceState({
         <li className="text-[var(--text-dim)]">{t('explore.sourceState.loading')}</li>
       ) : null}
       {states.map(({ source, key }) => {
-        const platform = t(
-          source.platform === 'vrchat' ? 'dashboard.platformVrc' : 'dashboard.platformCvr'
-        )
+        const platform = PLATFORM_NAMES[source.platform]
         const retry = source.status === 'error' && onRetry !== undefined
         return (
           <li

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import Glyph from './Glyph'
+import RetryButton from './RetryButton'
 import type { SetWorldRatingFailure, WorldRating } from '@shared/worldRating'
 import {
   readWorldRating,
@@ -202,15 +203,7 @@ export default function WorldRatingControl({
           <p role="alert" className="text-xs text-[var(--error)]">
             {alertText}
           </p>
-          {canRetryRead ? (
-            <button
-              type="button"
-              onClick={retryRead}
-              className="rounded-control px-[var(--space-2)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--surface-hover)] motion-safe:transition-colors"
-            >
-              {t('explore.rating.retry')}
-            </button>
-          ) : null}
+          {canRetryRead ? <RetryButton onRetry={retryRead} /> : null}
         </div>
       ) : null}
     </div>

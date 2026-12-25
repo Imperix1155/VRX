@@ -4,7 +4,9 @@ import type { ExploreCount, ExploreWorld } from '@shared/explore'
 import InstancePill from './InstancePill'
 import PlatformPill from './PlatformPill'
 import { CardPictureBackdrop, PictureBackedPill } from './CardPictureBackdrop'
+import PictureBadge from './PictureBadge'
 import { formatCount } from '../utils/exploreFormat'
+import { PLATFORM_NAMES } from '@shared/types'
 
 export interface ExploreWorldCardProps {
   world: ExploreWorld
@@ -53,7 +55,7 @@ export default function ExploreWorldCard({
   const { t } = useTranslation()
   const [failedImage, setFailedImage] = useState<string | null>(null)
   const isVrc = world.platform === 'vrchat'
-  const platformLabel = t(isVrc ? 'dashboard.platformVrc' : 'dashboard.platformCvr')
+  const platformLabel = PLATFORM_NAMES[world.platform]
   // The button's name is the world and platform; the People line is its description.
   const peopleId = useId()
 
@@ -135,19 +137,7 @@ export default function ExploreWorldCard({
             onError={() => setFailedImage(image)}
           />
         ) : null}
-        <span
-          aria-hidden="true"
-          className="glass-chip absolute left-[var(--space-2)] top-[var(--space-2)] rounded-[9px] border px-[var(--space-2)] py-[var(--space-0-5)] text-[10px] font-bold"
-          style={{
-            color: isVrc ? 'var(--plat-vrc-badge-text)' : 'var(--plat-cvr-badge-text)',
-            borderColor: isVrc ? 'var(--plat-vrc-badge-border)' : 'var(--plat-cvr-badge-border)',
-            background: isVrc
-              ? 'var(--plat-vrc-picture-badge-bg)'
-              : 'var(--plat-cvr-picture-badge-bg)'
-          }}
-        >
-          {t(isVrc ? 'friends.platform.vrchatShort' : 'friends.platform.chilloutvrShort')}
-        </span>
+        <PictureBadge platform={world.platform} />
       </div>
       <div className="picture-card-body">
         <div className="picture-card-title">

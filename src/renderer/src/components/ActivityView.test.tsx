@@ -193,9 +193,9 @@ describe('ActivityView', () => {
     expect(rows).toHaveLength(4)
     expect(rows[0]).toContain('Kai')
     expect(rows[0]).toContain(msg('activity.offline'))
-    expect(rows[0]).toContain(msg('dashboard.platformCvr'))
+    expect(rows[0]).toContain('ChilloutVR')
     expect(rows[1]).toContain(joined('Night Market'))
-    expect(rows[1]).toContain(msg('dashboard.platformVrc'))
+    expect(rows[1]).toContain('VRChat')
     // ChilloutVR's "(#…)" instance tag is trimmed from the world name.
     expect(rows[2]).toContain(msg('activity.onlineIn', { world: 'Sunset Bay' }))
     expect(rows[3]).toContain(msg('activity.online'))
@@ -227,8 +227,8 @@ describe('ActivityView', () => {
     await openView(both)
     const [cvrRow, vrcRow] = screen.getAllByRole('button', { name: /^Alice, / })
     // One person's two rows no longer sound the same: each says its platform.
-    expect(cvrRow!.getAttribute('aria-label')).toContain(msg('dashboard.platformCvr'))
-    expect(vrcRow!.getAttribute('aria-label')).toContain(msg('dashboard.platformVrc'))
+    expect(cvrRow!.getAttribute('aria-label')).toContain('ChilloutVR')
+    expect(vrcRow!.getAttribute('aria-label')).toContain('VRChat')
     expect(cvrRow!.getAttribute('aria-label')).not.toBe(vrcRow!.getAttribute('aria-label'))
 
     await act(() => i18n.changeLanguage('ja'))
@@ -279,7 +279,7 @@ describe('ActivityView', () => {
     })
     const rows = rowTexts()
     expect(rows).toHaveLength(2)
-    for (const row of rows) expect(row).toContain(msg('dashboard.platformCvr'))
+    for (const row of rows) expect(row).toContain('ChilloutVR')
   })
 
   it('opens a friend on the Friends page, and leaves a removed friend as plain text', async () => {
@@ -342,7 +342,7 @@ describe('ActivityView', () => {
     await openView()
     expect(screen.getByText(msg('activity.error'))).toBeTruthy()
     expect(rowTexts()).toHaveLength(0)
-    fireEvent.click(button('dashboard.retry'))
+    fireEvent.click(button('common.retry'))
     await waitFor(() => expect(rowTexts()).toHaveLength(4))
   })
 

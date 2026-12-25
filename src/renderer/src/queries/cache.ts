@@ -13,7 +13,7 @@ import type {
 import { createSyncStoragePersister } from '@tanstack/query-sync-storage-persister'
 import { z } from 'zod'
 import { MAX_FRIENDS } from '@shared/constants'
-import type { Friend } from '@shared/types'
+import { PLATFORMS, type Friend } from '@shared/types'
 
 /**
  * Schema version for the TanStack Query persisted cache (VRX-155).
@@ -82,7 +82,7 @@ export function shouldDehydrateQuery(query: Query<unknown, Error, unknown, Query
   return PERSISTED_NAMESPACES.includes(namespace as (typeof PERSISTED_NAMESPACES)[number])
 }
 
-const platformSchema = z.enum(['vrchat', 'chilloutvr'])
+const platformSchema = z.enum(PLATFORMS)
 const instanceSchema = z
   .object({
     worldId: z.string(),

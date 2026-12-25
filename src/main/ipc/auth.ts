@@ -5,12 +5,12 @@ import {
   MAX_USERNAME_LENGTH
 } from '@shared/constants'
 import type { IpcInvoke } from '@shared/ipc'
-import type { LoginResult, Platform } from '@shared/types'
+import { PLATFORMS, type LoginResult, type Platform } from '@shared/types'
 import type { IPlatformAdapter } from '../services/adapters/IPlatformAdapter'
 import log from '../logger'
 import { isTrustedIpcSender } from './security'
 
-const VALID_PLATFORMS = new Set<Platform>(['vrchat', 'chilloutvr'])
+const VALID_PLATFORMS: ReadonlySet<unknown> = new Set(PLATFORMS)
 
 function isBoundedString(value: unknown, maxLength: number): value is string {
   return typeof value === 'string' && value.length <= maxLength

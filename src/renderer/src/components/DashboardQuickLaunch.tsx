@@ -16,7 +16,7 @@ import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DASHBOARD_COLUMNS, cellGridColumn } from '@shared/dashboardLayout'
 import type { GameLaunchResult } from '@shared/ipc'
-import type { Platform } from '@shared/types'
+import { PLATFORM_NAMES, type Platform } from '@shared/types'
 import { useAuthStatus } from '../queries/auth'
 import { useSettingsStore } from '../stores/settings'
 import { quickLaunchPlatforms } from '../utils/dashboardSections'
@@ -30,10 +30,6 @@ export const QUICK_LAUNCH_NOTICE_MS = 10_000
 type LaunchStatus = 'idle' | 'starting' | 'already-open'
 type LaunchFailure = { platform: Platform; kind: 'failed' | 'busy' }
 
-const PLATFORM_NAME_KEYS: Record<Platform, string> = {
-  vrchat: 'dashboard.platformVrc',
-  chilloutvr: 'dashboard.platformCvr'
-}
 /** Quoted literals keep the locale parity scan aware of these keys. */
 const STATUS_KEYS: Record<LaunchStatus, string> = {
   idle: 'dashboard.quickLaunch.launch',
@@ -64,7 +60,7 @@ function LaunchButton({
   const { t } = useTranslation()
   const [status, setStatus] = useState<LaunchStatus>('idle')
   const busy = status !== 'idle'
-  const text = t(STATUS_KEYS[status], { platform: t(PLATFORM_NAME_KEYS[platform]) })
+  const text = t(STATUS_KEYS[status], { platform: PLATFORM_NAMES[platform] })
 
   useEffect(() => {
     if (status === 'idle') return
@@ -167,7 +163,7 @@ export default function DashboardQuickLaunch({
       </ul>
       {failure === null ? null : (
         <p role="alert" className="mx-[2px] mt-[var(--space-2)] text-xs text-[var(--error)]">
-          {t(FAILURE_KEYS[failure.kind], { platform: t(PLATFORM_NAME_KEYS[failure.platform]) })}
+          {t(FAILURE_KEYS[failure.kind], { platform: PLATFORM_NAMES[failure.platform] })}
         </p>
       )}
     </section>

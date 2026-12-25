@@ -8,7 +8,7 @@
  * One unified page: under ALL the two platforms' results alternate in each
  * section, so neither platform leads.
  */
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   COMMUNITY_QUERY_MAX_LENGTH,
@@ -16,48 +16,31 @@ import {
   type PersonSummary
 } from '@shared/community'
 import type { ExploreWorld } from '@shared/explore'
-import { useAuthStatus } from '../queries/auth'
 import { useCommunitySearch, useSearchAgainIfRefused } from '../queries/community'
-import { useFriendsStore } from '../stores/friends'
-import {
-  communitySource,
-  interleave,
-  platformName,
-  shownPlatforms,
-  sourcesSettled
-} from '../utils/community'
+import { useFriendsStore, shownPlatforms } from '../stores/friends'
+import { interleave } from '../utils/community'
+import { usePageSources } from '../hooks/usePageSources'
+import { PLATFORM_NAMES } from '@shared/types'
 import CommunitySheet from './CommunitySheet'
 import { CommunityHeading, CommunityNotices, CommunityTile, TileGrid } from './CommunityParts'
 import ProfileDetails from './ProfileDetails'
 import type { RecoverWorlds } from '../hooks/useExploreWorldSelection'
 import WorldResults from './WorldResults'
 import { personCopyLink } from '../utils/copyLinks'
+import { useSheetSelection } from '../hooks/useSheetSelection'
 
 export default function SearchView(): React.JSX.Element {
   const { t } = useTranslation()
-  const platformFilter = useFriendsStore((state) => state.platformFilter)
-  const showVrc = platformFilter !== 'chilloutvr'
-  const showCvr = platformFilter !== 'vrchat'
+  const shown = shownPlatforms(useFriendsStore((state) => state.platformFilter))
   const [draft, setDraft] = useState('')
   const [query, setQuery] = useState<string | null>(null)
   const [tooShort, setTooShort] = useState(false)
-  const vrcAuth = useAuthStatus('vrchat')
-  const cvrAuth = useAuthStatus('chilloutvr')
-  const vrc = useCommunitySearch('vrchat', query, showVrc)
-  const cvr = useCommunitySearch('chilloutvr', query, showCvr)
+  const vrc = useCommunitySearch('vrchat', query, shown.includes('vrchat'))
+  const cvr = useCommunitySearch('chilloutvr', query, shown.includes('chilloutvr'))
   const searchAgainIfRefused = useSearchAgainIfRefused()
-  const vrcState = communitySource(vrcAuth, vrc)
-  const cvrState = communitySource(cvrAuth, cvr)
-  const sources = [
-    ...(showVrc ? [{ platform: 'vrchat' as const, state: vrcState }] : []),
-    ...(showCvr ? [{ platform: 'chilloutvr' as const, state: cvrState }] : [])
-  ]
-  // Under ALL, a platform the user isn't signed in to adds no line.
-  const noticed = sources.filter(
-    ({ state }) => platformFilter !== 'all' || state.kind !== 'not-connected'
-  )
-  const vrcResult = showVrc && vrc.data?.ok ? vrc.data : null
-  const cvrResult = showCvr && cvr.data?.ok ? cvr.data : null
+  const { sources, loaded, settled } = usePageSources(vrc, cvr)
+  const vrcResult = loaded.vrchat
+  const cvrResult = loaded.chilloutvr
   const people = useMemo(
     () => interleave([vrcResult?.people ?? [], cvrResult?.people ?? []]),
     [vrcResult, cvrResult]
@@ -69,7 +52,6 @@ export default function SearchView(): React.JSX.Element {
   const answered = vrcResult !== null || cvrResult !== null
   // A section with nothing in it yet waits for every shown platform, so "No
   // people found." is never just the first platform's answer.
-  const settled = sourcesSettled(sources)
   const showPeople = answered && (people.length > 0 || settled)
   const showWorlds = answered && (worlds.length > 0 || settled)
   // An expired world card renews its reference by reading these same results
@@ -79,7 +61,13 @@ export default function SearchView(): React.JSX.Element {
     return result.data?.ok ? result.data.worlds : []
   }
 
-  const [person, setPerson] = useState<PersonSummary | null>(null)
+  const {
+    selected: person,
+    open: openPerson,
+    close: closePerson,
+    drop: dropPerson,
+    focusFallbackRef
+  } = useSheetSelection<PersonSummary, HTMLInputElement>()
   // The open sheet follows the latest result for the same person, so an
   // Unfriend from the profile clears its "Friend" tag at once.
   const shownPerson = useMemo(
@@ -91,36 +79,26 @@ export default function SearchView(): React.JSX.Element {
           ) ?? person),
     [person, people]
   )
-  const openerRef = useRef<HTMLElement | null>(null)
-  const topRef = useRef<HTMLFormElement>(null)
-  const closePerson = useCallback(() => {
-    const opener = openerRef.current
-    openerRef.current = null
-    setPerson(null)
-    if (opener?.isConnected) opener.focus()
-    else topRef.current?.querySelector('input')?.focus()
-  }, [])
-
   function submit(event: React.FormEvent): void {
     event.preventDefault()
     const next = normalizeCommunityQuery(draft)
     setTooShort(next === null && draft.trim().length > 0)
     if (next === null) return
-    setPerson(null)
+    dropPerson()
     setQuery(next)
     // Pressing Search again after "One moment" (or another refusal) asks again.
-    searchAgainIfRefused(next, shownPlatforms(platformFilter))
+    searchAgainIfRefused(next, shown)
   }
 
   return (
     <div>
       <form
-        ref={topRef}
         role="search"
         onSubmit={submit}
         className="mb-[var(--space-2)] flex items-center gap-[var(--space-2)]"
       >
         <input
+          ref={focusFallbackRef}
           type="search"
           value={draft}
           maxLength={COMMUNITY_QUERY_MAX_LENGTH}
@@ -148,10 +126,7 @@ export default function SearchView(): React.JSX.Element {
         {tooShort ? t('community.error.invalid-query') : t('search.hint')}
       </p>
 
-      <CommunityNotices
-        sources={noticed}
-        onRetry={(platform) => void (platform === 'vrchat' ? vrc : cvr).refetch()}
-      />
+      <CommunityNotices sources={sources} />
 
       <SearchResults
         people={people}
@@ -159,10 +134,7 @@ export default function SearchView(): React.JSX.Element {
         showPeople={showPeople}
         showWorlds={showWorlds}
         recover={recover}
-        onOpenPerson={(item, opener) => {
-          openerRef.current = opener
-          setPerson(item)
-        }}
+        onOpenPerson={openPerson}
       />
 
       <CommunitySheet
@@ -174,7 +146,7 @@ export default function SearchView(): React.JSX.Element {
           imageUrl: item.imageUrl,
           ariaLabel: t('profile.aria', {
             name: item.displayName,
-            platform: platformName(t, item.platform)
+            platform: PLATFORM_NAMES[item.platform]
           }),
           tags: item.isFriend ? [t('search.friend')] : [],
           more: [
@@ -266,7 +238,7 @@ function PersonTile({
       onOpen={onOpen}
       ariaLabel={t('search.openPersonAria', {
         name: person.displayName,
-        platform: platformName(t, person.platform)
+        platform: PLATFORM_NAMES[person.platform]
       })}
     />
   )

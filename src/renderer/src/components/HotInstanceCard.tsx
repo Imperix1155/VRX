@@ -33,6 +33,8 @@ import type { HotInstance } from '../utils/dashboardAggregations'
 import InstancePill from './InstancePill'
 import PlatformPill from './PlatformPill'
 import { CardPictureBackdrop, PictureBackedPill } from './CardPictureBackdrop'
+import PictureBadge from './PictureBadge'
+import { PLATFORM_NAMES } from '@shared/types'
 
 /** How many friend names show on a card before collapsing to "+N" (VRX-198). */
 const WHO_HERE_MAX_NAMES = 4
@@ -86,7 +88,7 @@ export default function HotInstanceCard({
   const worldName = instance.worldName
     ? stripInstanceSuffix(instance.worldName)
     : t('friends.instance.unknownWorld')
-  const platformName = t(isVrc ? 'dashboard.platformVrc' : 'dashboard.platformCvr')
+  const platformName = PLATFORM_NAMES[instance.platform]
   const tintClass = isVrc ? 'tint-vrc' : 'tint-cvr'
 
   // Who's-here: first WHO_HERE_MAX_NAMES names, then "+N". The full list feeds the
@@ -264,21 +266,8 @@ export default function HotInstanceCard({
               onError={markImageFailed}
             />
           ) : null}
-          <span
-            className="glass-chip absolute left-[var(--space-2)] top-[var(--space-2)] rounded-[9px] border px-[var(--space-2)] py-[var(--space-0-5)] text-[10px] font-bold"
-            style={{
-              color: isVrc ? 'var(--plat-vrc-badge-text)' : 'var(--plat-cvr-badge-text)',
-              borderColor: isVrc ? 'var(--plat-vrc-badge-border)' : 'var(--plat-cvr-badge-border)',
-              background: isVrc
-                ? 'var(--plat-vrc-picture-badge-bg)'
-                : 'var(--plat-cvr-picture-badge-bg)'
-            }}
-          >
-            <span aria-hidden="true">
-              {t(isVrc ? 'friends.platform.vrchatShort' : 'friends.platform.chilloutvrShort')}
-            </span>
-            <span className="sr-only">{platformName}</span>
-          </span>
+          <PictureBadge platform={instance.platform} />
+          <span className="sr-only">{platformName}</span>
         </div>
         <div className="picture-card-body">
           <div className="min-w-0">

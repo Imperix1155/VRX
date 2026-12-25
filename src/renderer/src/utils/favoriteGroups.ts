@@ -1,5 +1,5 @@
 import type { GameFavorites } from '@shared/gameFavorites'
-import type { Friend, Platform } from '@shared/types'
+import { PLATFORMS, type Friend, type Platform } from '@shared/types'
 
 /** One part of the Favorites section: an account's favorite group, or VRX's own stars. */
 export interface FavoriteSubgroup<Row> {
@@ -11,8 +11,6 @@ export interface FavoriteSubgroup<Row> {
   name: string | null
   rows: Row[]
 }
-
-const PLATFORMS: readonly Platform[] = ['vrchat', 'chilloutvr']
 
 /**
  * Splits the Favorites rows by the favorite groups in the user's accounts:

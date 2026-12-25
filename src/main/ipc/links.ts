@@ -8,7 +8,7 @@ import type {
   LinkResult,
   LinkSnapshot
 } from '@shared/linkedProfiles'
-import type { Platform } from '@shared/types'
+import { PLATFORMS, type Platform } from '@shared/types'
 import type { AccountSession } from '../services/accountSession'
 import { StaleLinkError, type LinkGraphStore } from '../services/linkGraphStore'
 import type { LocationAuthority } from '../services/locationAuthority'
@@ -72,8 +72,7 @@ export function registerLinksHandlers(options: LinksHandlerOptions): void {
   const { accountSession, linkGraph } = options
   let lease = ''
   let sessionKey = ''
-  const currentKey = (): string =>
-    JSON.stringify((['vrchat', 'chilloutvr'] as const).map((p) => accountSession.resolve(p)))
+  const currentKey = (): string => JSON.stringify(PLATFORMS.map((p) => accountSession.resolve(p)))
   const currentLease = (): string => {
     const key = currentKey()
     if (key !== sessionKey || !lease) {
@@ -84,7 +83,7 @@ export function registerLinksHandlers(options: LinksHandlerOptions): void {
   }
   const scopedSnapshot = (current: LinkProfileSnapshot): LinkSnapshot => {
     const accountIds: LinkSnapshot['accountIds'] = {}
-    for (const platform of ['vrchat', 'chilloutvr'] as const) {
+    for (const platform of PLATFORMS) {
       const account = accountSession.resolve(platform)
       if (account) accountIds[platform] = account.platformAccountId
     }

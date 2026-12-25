@@ -1,10 +1,8 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { Friend, Platform } from '@shared/types'
+import { PLATFORMS, type Friend } from '@shared/types'
 import { useAlertPicks, useSetAlertPicks } from '../queries/alertPicks'
 import Toggle from './Toggle'
-
-const PLATFORMS: readonly Platform[] = ['vrchat', 'chilloutvr']
 
 /**
  * "Alert me about this friend" in the friend details bell panel

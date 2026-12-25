@@ -1,5 +1,11 @@
 {
   "listSeparator": "、",
+  "common": {
+    "retry": "再試行",
+    "refresh": "更新",
+    "refreshing": "更新中…",
+    "goToAccounts": "アカウントを開く"
+  },
   "linking": {
     "chooser": {
       "none": "現在参加できる場所はありません。"
@@ -45,10 +51,6 @@
         "unavailable": "現在リンクできません。もう一度試すか、キャンセルしてください。",
         "rateLimited": "試行回数が多すぎます。少し待ってから、もう一度試してください。",
         "unknown": "保存できませんでした。既存のリンクとメモは変更されていません。もう一度試すか、キャンセルしてください。"
-      },
-      "platform": {
-        "vrchat": "VRChat",
-        "chilloutvr": "ChilloutVR"
       },
       "identityUnavailable": "データを利用できません",
       "back": "戻る",
@@ -486,7 +488,6 @@
       "connectedAs": "{{name}} として接続中",
       "disconnecting": "サインアウト中…",
       "unreachable": "現在{{platform}}に接続できません — セッションは安全です。",
-      "retry": "再試行",
       "retrying": "再試行中…",
       "signOut": "サインアウト",
       "signOutConfirm": "{{platform}} からサインアウトしますか？",
@@ -520,12 +521,6 @@
         "importRejectedVrchat": "VRCX が保存したサインインは VRChat で使えなくなっています。パスワードでサインインしてください。",
         "importRejectedChilloutvr": "この PC に保存されたサインインは ChilloutVR で使えなくなっています。パスワードでサインインしてください。"
       },
-      "vrchat": {
-        "label": "VRChat"
-      },
-      "chilloutvr": {
-        "label": "ChilloutVR"
-      },
       "import": {
         "vrchat": "VRCX のサインインを使う",
         "chilloutvr": "ChilloutVR のサインインを使う",
@@ -537,7 +532,6 @@
       "signedOutByPlatform": "{{platform}}からサインアウトされました。{{platform}}のフレンドを表示するには、もう一度サインインしてください。",
       "hideNotice": "非表示",
       "hideSignedOut": "{{platform}}のサインアウトのお知らせを非表示",
-      "openAccounts": "アカウントを開く",
       "profile": {
         "edit": "プロフィールを編集",
         "title": "{{platform}} のプロフィール",
@@ -777,8 +771,7 @@
     },
     "notConnected": {
       "vrchat": "ここでフレンドを確認するにはVRChatに接続してください",
-      "chilloutvr": "ここでフレンドを確認するにはChilloutVRに接続してください",
-      "openAccounts": "アカウントを開く"
+      "chilloutvr": "ここでフレンドを確認するにはChilloutVRに接続してください"
     },
     "status": {
       "joinMe": "Join Me",
@@ -821,12 +814,6 @@
         "offline": "オフラインインスタンス",
         "unknown": "不明"
       }
-    },
-    "platform": {
-      "vrchat": "VRChat",
-      "chilloutvr": "ChilloutVR",
-      "vrchatShort": "VRC",
-      "chilloutvrShort": "CVR"
     }
   },
   "activity": {
@@ -1030,7 +1017,6 @@
       "counter": "{{current}}/500",
       "loadFailed": "このメモを読み込めませんでした。変更を安全に保存できるよう、編集する前に再試行してください。",
       "saveFailed": "このメモを保存できませんでした。最新の下書きはこの端末に残りますが、VRX を閉じると失われます。",
-      "retry": "再試行",
       "overLimit": "このメモは500文字を超えています。変更を保存するには短くしてください。",
       "account": {
         "saved": "{{platform}} アカウントにも保存済み",
@@ -1119,22 +1105,14 @@
   "dashboard": {
     "loading": "読み込み中…",
     "error": "フレンドを読み込めませんでした",
-    "retry": "再試行",
     "sourceState": {
       "missing": "{{platform}} のフレンドを読み込めなかったため、ここには含まれていません。",
       "stale": "{{platform}} のフレンドを更新できませんでした。最後に読み込んだ内容を表示しています。"
-    },
-    "notConnected": {
-      "vrchat": "ここでフレンドを確認するにはVRChatに接続してください",
-      "chilloutvr": "ここでフレンドを確認するにはChilloutVRに接続してください",
-      "openAccounts": "アカウントを開く"
     },
     "statOnlineLabel": "オンラインのフレンド",
     "statInGameLabel": "ゲーム中",
     "statHotLabel": "ホットインスタンス",
     "sectionHotInstances": "ホットインスタンス",
-    "platformVrc": "VRChat",
-    "platformCvr": "ChilloutVR",
     "friendsOverflow": "+{{count}}",
     "friendsHereAria_other": "{{count}}人がここにいます: {{names}}",
     "emptyHeading": "ホットインスタンスはありません",
@@ -1198,7 +1176,9 @@
       "back": "戻る"
     },
     "tabs": {
-      "aria": "サインインするプラットフォーム"
+      "aria": "サインインするプラットフォーム",
+      "vrchat": "VRChat",
+      "chilloutvr": "ChilloutVR"
     },
     "formAria": "{{platform}} にサインイン",
     "disclaimerShortChilloutvr": "VRXがあなたに代わってChilloutVRに接続し、サインイン情報はこの端末に暗号化して保存します。",
@@ -1215,8 +1195,6 @@
     "worldsShownAria": "表示するワールド数",
     "openWorldAria": "{{world}}（{{platform}}）。ルームを見る",
     "viewRooms": "ルームを見る",
-    "refresh": "更新",
-    "refreshing": "更新中…",
     "joinFailed": "このルームに参加できませんでした。更新してからもう一度お試しください。",
     "visiblePublicRooms": "表示可能なパブリックルーム",
     "unknownCount": "不明",
@@ -1259,8 +1237,7 @@
     },
     "notConnected": {
       "vrchat": "ここで人気のワールドを確認するにはVRChatに接続してください",
-      "chilloutvr": "ここで人気のワールドを確認するにはChilloutVRに接続してください",
-      "openAccounts": "アカウントを開く"
+      "chilloutvr": "ここで人気のワールドを確認するにはChilloutVRに接続してください"
     },
     "lists": {
       "aria": "表示するワールド",
@@ -1319,7 +1296,6 @@
       "loading": "あなたの評価を読み込み中…",
       "saving": "評価を保存しています…",
       "loadFailed": "評価を読み込めませんでした。",
-      "retry": "再試行",
       "failed": {
         "cooldown": "少し待ってからもう一度評価を変更してください。",
         "rate-limited": "VRChat から間隔をあけるよう求められました。1分ほどしてからもう一度お試しください。",
@@ -1332,31 +1308,15 @@
     }
   },
   "avatars": {
-    "refresh": "更新",
-    "refreshing": "更新中…",
     "wearingNow": "着用中",
     "yourUploads": "アップロードしたアバター",
     "uploadCount_other": "{{count, number}}体",
-    "loadingPlatform": "{{platform}} のアバターを読み込み中…",
-    "stale": "{{platform}} のアバターを更新できませんでした。最後に読み込んだ内容を表示しています。",
-    "staleRateLimited": "{{platform}} から間隔をあけるよう求められました。最後に読み込んだ内容を表示しています。1分ほどしてからもう一度お試しください。",
     "empty": "アップロードしたアバターはまだありません。",
     "noCurrent": {
       "vrchat": "着用中の VRChat アバターを確認できませんでした。",
       "chilloutvr": "着用中の ChilloutVR アバターを確認できませんでした。"
     },
     "partial": "一部のアバターを表示できませんでした。",
-    "retry": "再試行",
-    "error": {
-      "unavailable": "{{platform}} のアバターを読み込めませんでした。",
-      "rate-limited": "{{platform}} から間隔をあけるよう求められました。1分ほどしてからもう一度お試しください。",
-      "not-authenticated": "アバターを表示するには {{platform}} にもう一度サインインしてください。"
-    },
-    "notConnected": {
-      "vrchat": "ここでアバターを確認するにはVRChatに接続してください",
-      "chilloutvr": "ここでアバターを確認するにはChilloutVRに接続してください",
-      "openAccounts": "アカウントを開く"
-    },
     "openAria": "{{name}}（{{platform}} のアバター）。詳細を表示",
     "sheet": {
       "aria": "{{name}}（{{platform}} のアバター）",
@@ -1568,8 +1528,6 @@
   },
   "community": {
     "loading": "{{platform}} を読み込み中…",
-    "retry": "再試行",
-    "openAccounts": "アカウントを開く",
     "notConnected": {
       "vrchat": "ここで確認するにはVRChatに接続してください",
       "chilloutvr": "ここで確認するにはChilloutVRに接続してください"
@@ -1671,8 +1629,6 @@
   "groups": {
     "heading": "参加しているグループ",
     "hint": "参加しているグループ。表示のみです。",
-    "refresh": "更新",
-    "refreshing": "更新中…",
     "count_other": "{{count}}件",
     "empty": "まだどのグループにも参加していません。",
     "partial": "一部のグループを表示できませんでした。",
@@ -1728,12 +1684,10 @@
       "labelOn": "{{name}} のお気に入り（星付き）",
       "vrx": "VRX",
       "vrxStar": "VRX で星を付ける（この PC のみ）",
-      "vrchat": "VRChat のお気に入り",
-      "chilloutvr": "ChilloutVR のお気に入り",
+      "game": "{{platform}} のお気に入り",
       "count": "{{count}}/{{capacity}}",
-      "loading": "{{platform}}を読み込み中…",
-      "loadFailed": "{{platform}}を読み込めませんでした。",
-      "retry": "再試行",
+      "loading": "{{platform}} のお気に入りを読み込み中…",
+      "loadFailed": "{{platform}} のお気に入りを読み込めませんでした。",
       "noGroups": "グループがまだありません。ゲームで作成してから、もう一度開いてください。",
       "oneGroup": "VRChat ではお気に入りは 1 つのグループにだけ入ります。移すには、先にいまのグループから外してください。",
       "groupFull": "このグループはいっぱいです。ゲームで空きを作るか、別のグループを選んでください。",

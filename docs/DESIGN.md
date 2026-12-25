@@ -1262,7 +1262,7 @@ reaches Hot Instances.
   avatar picture (radius 8 px), the avatar name (14 px / 600) and the
   platform pill. A row opens the Avatars page. The heading has an "Avatars"
   button. A platform that is loading, failed or not connected says so in its
-  row, with "Try again" or "Go to Accounts".
+  row, with "Retry" or "Go to Accounts".
 - Latest invites: the newest invite from each platform since VRX opened,
   one `.platform-row` each: sender name and platform pill, then the action
   and its age ("Invited you to {world} · Just now") in 12 px. A row opens
@@ -1429,7 +1429,7 @@ Favorite panel above it: a 300 px `.glass.glass-information` panel (radius
   Settings." with a "Settings" link.
 - A choice is a row with a 16 px box that shows "✓" in `--favorite` when
   chosen.
-- Messages, in 12 px: loading, "Couldn't load your …" with "Try again", "No
+- Messages, in 12 px: loading, "Couldn't load your …" with "Retry", "No
   groups yet. Make one in the game, then check back.", "VRChat keeps a
   favorite in one group…", "That group is full…", "That was a lot of changes
   at once. Wait a moment, then try again."
@@ -1641,7 +1641,7 @@ in the shared sheet frame (§9.3):
   shown clears it. While that request runs, both buttons stay disabled.
   A failed change puts the previous rating back and shows a short error
   that clears on its own. If the rating could not be read, the buttons stay
-  disabled, a line says so, and "Try again" under it reads once more.
+  disabled, a line says so, and "Retry" under it reads once more.
   ChilloutVR has no world rating, so those buttons are not on a ChilloutVR
   sheet. There is no public like count.
 - "Visible public rooms", then one bordered row per room (radius 13 px,
@@ -1917,7 +1917,7 @@ platform gives none), "BIO" ("No bio."), "BADGES" as small bordered pills
 with a 16 px picture ("No badges shown."), and two quiet buttons, "Show
 worlds" and "Show groups", that load those lists only when pressed. Loading
 reads "Loading profile…"; a failure reads "Couldn't load this profile." with
-Try again. "This profile is no longer available." is only when the platform
+"Retry". "This profile is no longer available." is only when the platform
 says the profile is gone.
 
 **Friend actions** ([`ProfileActions.tsx`](../src/renderer/src/components/ProfileActions.tsx)):
@@ -1970,9 +1970,10 @@ person's own avatars. "Refresh" sits at the top right.
   picture on top with the platform badge, the name in 14.5 px / 700, and
   "Wearing now" in 12 px / 600 on the one in use. A long list is drawn 48
   cards at a time so it never holds up the page.
-- Per-platform lines say what is wrong: "Couldn't load your {platform}
-  avatars.", "Couldn't refresh your {platform} avatars. Showing what loaded
-  last.", "You haven't uploaded any avatars yet."
+- Per-platform lines say what is wrong, as on Groups and Search: "Couldn't
+  reach {platform}. Try again in a moment." with "Retry", "Couldn't get the
+  latest from {platform}. Showing what loaded last." With none uploaded: "You
+  haven't uploaded any avatars yet."
 
 **Avatar sheet** ([`AvatarSheet.tsx`](../src/renderer/src/components/AvatarSheet.tsx)),
 in the shared frame: a banner with the name and pills, and at its lower
@@ -2875,7 +2876,7 @@ platform words (the sign-in tabs). Never draw a second kind of switch.
 // Notice line above a page (RecoveryNotices.tsx)
 <div role="status" className="glass glass-layer mb-[var(--space-2)] flex items-center gap-[var(--space-3)] px-[var(--space-3)] py-[var(--space-2)] text-xs leading-snug text-[var(--text-dim)]">
   <span className="min-w-0 flex-1">{message}</span>
-  <button className="shrink-0 rounded-control border border-[var(--border)] px-[var(--space-3)] py-[var(--space-1)] text-xs …">{t('settings.accounts.retry')}</button>
+  <button className="shrink-0 rounded-control border border-[var(--border)] px-[var(--space-3)] py-[var(--space-1)] text-xs …">{t('common.retry')}</button>
 </div>
 ```
 
@@ -2885,19 +2886,11 @@ A notice that reports a failure starts with a glyph in `--error` ("⚠" or
 ### B.7 Empty and not-connected state
 
 ```tsx
-// NotConnectedCard.tsx
-<div className="glass glass-layer flex flex-col items-center justify-center gap-[var(--space-3)] p-[var(--space-10)] text-center min-h-[180px]">
-  <p className="text-sm font-semibold text-[var(--text-dim)]">{message}</p>
-  <button className="rounded-control px-[var(--space-3)] py-[var(--space-2)] text-sm text-[var(--text)] bg-[var(--control-fill)] hover:bg-[var(--control-fill-hover)] motion-safe:transition-colors">
-    {t('friends.notConnected.openAccounts')}
-  </button>
-</div>
+// NotConnectedCard.tsx: every page's card for a platform that is not signed in
+<NotConnectedCard page="friends" platform="chilloutvr" />
 
-// Empty (HotInstancesEmpty in HotInstancesHeader.tsx)
-<div className="glass glass-layer flex flex-col items-center justify-center text-center p-[var(--space-10)] min-h-[180px]">
-  <p className="text-[var(--text-dim)] text-sm font-semibold">{t('dashboard.emptyHeading')}</p>
-  <p className="text-[var(--text-dim)] text-xs mt-[var(--space-1)]">{t('dashboard.emptyHint', { threshold })}</p>
-</div>
+// EmptyCard.tsx: nothing to list, and what would show here
+<EmptyCard heading={t('dashboard.emptyHeading')} hint={t('dashboard.emptyHint', { threshold })} />
 ```
 
 An empty state says what will show up here and, when there is one, the

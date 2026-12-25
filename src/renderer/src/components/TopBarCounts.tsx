@@ -12,9 +12,8 @@
  */
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { Platform } from '@shared/types'
+import { PLATFORM_NAMES, type Platform } from '@shared/types'
 import type { PlayerCount } from '../hooks/usePlayerCounts'
-import { platformName } from '../utils/community'
 
 const WORD: Record<Platform, { key: string; color: string }> = {
   vrchat: { key: 'shell.seg.vrchatShort', color: 'var(--plat-vrc-word)' },
@@ -106,7 +105,7 @@ export default function TopBarCounts({
                 >
                   {t(WORD[platform].key)}
                 </span>
-                <span className="text-[var(--text-dim)]">{platformName(t, platform)}</span>
+                <span className="text-[var(--text-dim)]">{PLATFORM_NAMES[platform]}</span>
                 <span className="ml-auto font-semibold text-[var(--text)]">
                   {format.format(count)}
                 </span>

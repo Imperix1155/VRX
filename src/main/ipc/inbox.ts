@@ -1,10 +1,10 @@
 import { ipcMain } from 'electron'
 import type { IpcInvoke } from '@shared/ipc'
-import type { Platform } from '@shared/types'
+import { PLATFORMS } from '@shared/types'
 import type { InboxService } from '../services/inbox'
 import { isTrustedIpcSender } from './security'
 
-const VALID_PLATFORMS: ReadonlySet<unknown> = new Set<Platform>(['vrchat', 'chilloutvr'])
+const VALID_PLATFORMS: ReadonlySet<unknown> = new Set(PLATFORMS)
 /** `<kind>:<platform record ID>`, as `InboxService` issues it. */
 const MAX_ITEM_ID_LENGTH = 160
 const ITEM_ID_PATTERN = /^(invite|invite-request|friend-request):[A-Za-z0-9_:.-]+$/

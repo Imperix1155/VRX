@@ -22,8 +22,6 @@ export function scopeInboxItems(items: readonly InboxItem[], filter: PlatformFil
   return filter === 'all' ? [...items] : items.filter((item) => item.platform === filter)
 }
 
-const INVITE_PLATFORMS: readonly Platform[] = ['vrchat', 'chilloutvr']
-
 /**
  * The Dashboard's latest invites: the newest invite or invite request per
  * platform in scope (VRChat's row first), and how many there are in all.
@@ -35,7 +33,7 @@ export function latestInvitePerPlatform(
   const invites = items.filter(
     (item) => item.kind !== 'friend-request' && platforms.includes(item.platform)
   )
-  const latest = INVITE_PLATFORMS.flatMap((platform) => {
+  const latest = platforms.flatMap((platform) => {
     const newest = invites
       .filter((item) => item.platform === platform)
       .reduce<InboxItem | undefined>(

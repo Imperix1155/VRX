@@ -22,6 +22,7 @@ import { formatCount, regionLabelKey } from '../utils/exploreFormat'
 import { instancePillFor } from '../utils/instancePill'
 import { reveal } from '../utils/reveal'
 import { useSettingsStore } from '../stores/settings'
+import { PLATFORM_NAMES } from '@shared/types'
 
 /** Failures where "refresh and try again" is wrong advice; they keep their own copy.
  *  Explore's `stale` means an expired selection, so refreshing is the right advice.
@@ -367,7 +368,7 @@ export default function ExploreWorldSheet({
         role="dialog"
         aria-label={t('explore.sheetAria', {
           world: world.name,
-          platform: t(isVrc ? 'dashboard.platformVrc' : 'dashboard.platformCvr')
+          platform: PLATFORM_NAMES[world.platform]
         })}
         data-sheet-expanded={expansion.expanded ? '' : undefined}
         className={`glass-sheet [--glass-clip-radius:var(--radius-panel)_var(--radius-panel)_0_0] fixed bottom-0 left-[var(--content-inset-left)] right-[var(--content-inset-right)] z-50 flex flex-col rounded-t-[var(--radius-panel)] border border-[var(--glass-border)] shadow-[var(--hot-sheet-shadow)] motion-safe:transition-[translate,min-height,max-height] motion-safe:duration-[220ms] motion-safe:ease-[cubic-bezier(0.32,0.72,0.29,1)] ${open ? 'translate-y-0' : 'translate-y-full'}`}
@@ -455,7 +456,7 @@ export default function ExploreWorldSheet({
                       onClick={onRefresh}
                       className="text-xs text-[var(--text)] underline"
                     >
-                      {t('explore.refresh')}
+                      {t('common.refresh')}
                     </button>
                   ) : null}
                 </div>

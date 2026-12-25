@@ -21,7 +21,7 @@
 import { execFile } from 'node:child_process'
 import { readdir, readFile } from 'node:fs/promises'
 import { connect } from 'node:net'
-import type { JoinHandoff, Platform, VrchatOpenGameJoin } from '@shared/types'
+import { PLATFORMS, type JoinHandoff, type Platform, type VrchatOpenGameJoin } from '@shared/types'
 
 /** Image names as Windows reports them; Wine/Proton uses the same `comm`. */
 const GAME_PROCESS_NAMES: Record<Platform, string> = {
@@ -117,7 +117,7 @@ export class RunningGames {
     const names = await this.names(options?.fresh === true)
     if (names === null) return null
     const running = new Set<Platform>()
-    for (const platform of ['vrchat', 'chilloutvr'] as const) {
+    for (const platform of PLATFORMS) {
       if (names.has(GAME_PROCESS_NAMES[platform])) running.add(platform)
     }
     return running

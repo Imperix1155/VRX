@@ -14,7 +14,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { RelationshipResult, SocialAction, SocialActionResult } from '@shared/socialActions'
-import type { Platform } from '@shared/types'
+import { PLATFORM_NAMES, type Platform } from '@shared/types'
 import { useScrimDismiss } from '../hooks/useScrimDismiss'
 import { useAvatarAccount } from '../queries/avatarLibrary'
 import { useRelationship, useSocialAction } from '../queries/community'
@@ -22,6 +22,7 @@ import { keepTabInModal } from '../utils/modalTab'
 import { onSessionEnd } from '../utils/onSessionEnd'
 import { reveal } from '../utils/reveal'
 import GoToAccountsButton from './GoToAccountsButton'
+import RetryButton from './RetryButton'
 import PlatformPill from './PlatformPill'
 
 type ActionFailure = Extract<SocialActionResult, { ok: false }>['reason'] | 'unknown'
@@ -56,10 +57,6 @@ const ERROR_KEYS: Record<ActionFailure, string> = {
   busy: 'profile.actions.error.busy',
   'not-connected': 'profile.actions.error.not-connected',
   unknown: 'profile.actions.error.unknown'
-}
-const PLATFORM_KEYS: Record<Platform, string> = {
-  vrchat: 'dashboard.platformVrc',
-  chilloutvr: 'dashboard.platformCvr'
 }
 
 const QUIET_BUTTON =
@@ -102,7 +99,7 @@ export default function ProfileActions({
   const panelRef = useRef<HTMLDivElement>(null)
   const relationship = useRelationship(platform, userId, open)
   const signedIn = useAvatarAccount(platform) !== null
-  const platformName = t(PLATFORM_KEYS[platform])
+  const platformName = PLATFORM_NAMES[platform]
   const result: RelationshipResult | undefined = signedIn
     ? relationship.data
     : { ok: false, reason: 'not-authenticated' }
@@ -138,15 +135,9 @@ export default function ProfileActions({
           </p>
           {result?.ok === false && result.reason === 'not-authenticated' ? (
             // Signing in again happens in Accounts; another check would fail the same way.
-            <GoToAccountsButton label={t('community.openAccounts')} />
+            <GoToAccountsButton />
           ) : (
-            <button
-              type="button"
-              onClick={() => void relationship.refetch()}
-              className="rounded-control px-[var(--space-2)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--surface-hover)] motion-safe:transition-colors"
-            >
-              {t('community.retry')}
-            </button>
+            <RetryButton onRetry={() => void relationship.refetch()} />
           )}
         </div>
       )
@@ -273,7 +264,7 @@ function SocialConfirmDialog({
   const cancelRef = useRef<HTMLButtonElement>(null)
   const titleId = useId()
   const bodyId = useId()
-  const platformName = t(PLATFORM_KEYS[platform])
+  const platformName = PLATFORM_NAMES[platform]
   const { onPointerDown: onScrimPointerDown, onClick: onScrimClick } = useScrimDismiss(
     !pending,
     onClose

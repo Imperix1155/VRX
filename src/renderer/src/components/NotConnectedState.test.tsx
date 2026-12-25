@@ -242,8 +242,6 @@ describe('not-connected social states (VRX-192)', () => {
     useFriendsStore.setState({ platformFilter: 'vrchat' })
     setQueries(failedQuery(), failedQuery())
     unauthenticated('vrchat')
-    const setActiveTab = vi.spyOn(useUiStore.getState(), 'setActiveTab')
-    const setSettingsCategory = vi.spyOn(useUiStore.getState(), 'setSettingsCategory')
 
     render(<Component />)
 
@@ -251,8 +249,6 @@ describe('not-connected social states (VRX-192)', () => {
     expect(screen.queryByText('Could not load friends')).toBeNull()
     expect(screen.queryByText('Could not load your friends right now')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: accountCta }))
-    expect(setActiveTab).toHaveBeenCalledWith('settings')
-    expect(setSettingsCategory).toHaveBeenCalledWith('accounts')
     expect(useUiStore.getState()).toMatchObject({
       activeTab: 'settings',
       settingsCategory: 'accounts'

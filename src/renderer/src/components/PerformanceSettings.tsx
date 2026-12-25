@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import type { ConnectionHealth, Platform } from '@shared/types'
+import { PLATFORMS, PLATFORM_NAMES, type ConnectionHealth } from '@shared/types'
 import {
   formatByteSize,
   formatCpuPercent,
@@ -27,11 +27,6 @@ const SOCKET_KEYS: Record<ConnectionHealth, string> = {
   live: 'shell.connection.live',
   reconnecting: 'shell.connection.reconnecting',
   down: 'shell.connection.down'
-}
-
-const PLATFORM_LABEL_KEYS: Record<Platform, string> = {
-  vrchat: 'friends.platform.vrchat',
-  chilloutvr: 'friends.platform.chilloutvr'
 }
 
 function readRendererJsHeapBytes(): number | null {
@@ -124,7 +119,7 @@ export default function PerformanceSettings({
                   : ` · ${t('settings.performance.rendererHeap')} ${formatByteSize(rendererHeapBytes)}`}
               </p>
               <p className="mt-[var(--space-1)] text-xs text-[var(--text)]">
-                {`${t('settings.performance.sockets')}: ${t(PLATFORM_LABEL_KEYS.vrchat)} ${t(SOCKET_KEYS[snapshot.sockets.vrchat])} · ${t(PLATFORM_LABEL_KEYS.chilloutvr)} ${t(SOCKET_KEYS[snapshot.sockets.chilloutvr])}`}
+                {`${t('settings.performance.sockets')}: ${PLATFORMS.map((platform) => `${PLATFORM_NAMES[platform]} ${t(SOCKET_KEYS[snapshot.sockets[platform]])}`).join(' · ')}`}
               </p>
             </>
           ) : (

@@ -17,11 +17,6 @@ import { queryClient } from './queryClient'
 type Ready = Extract<GameFavoritesResult, { state: 'ready' }>
 
 /** Section heading per platform (quoted keys for the i18n key scan). */
-export const GAME_FAVORITES_HEADING: Record<Platform, string> = {
-  vrchat: 'favorites.menu.vrchat',
-  chilloutvr: 'favorites.menu.chilloutvr'
-}
-
 /** Prefix key for every account's game favorites on one platform (boundary clearing). */
 export function gameFavoritesPlatformKey(
   platform: Platform

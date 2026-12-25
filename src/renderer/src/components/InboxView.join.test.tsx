@@ -264,7 +264,7 @@ describe('Inbox: Join on an invite, with the confirmation on', () => {
     fireEvent.click(joinButton('Alice'))
     const dialog = screen.getByRole('dialog', { name: 'Pug Lounge' })
     expect(within(dialog).getByText(msg('inbox.join.context', { name: 'Alice' }))).toBeTruthy()
-    expect(within(dialog).getByText(msg('dashboard.platformVrc'))).toBeTruthy()
+    expect(within(dialog).getByText('VRChat')).toBeTruthy()
     // What is not known is not shown: no access pill, no people count.
     expect(dialog.textContent).not.toContain(msg('explore.countUnknown'))
     expect(joinInvite).not.toHaveBeenCalled()

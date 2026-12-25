@@ -1,6 +1,6 @@
 import { ipcMain, shell } from 'electron'
 import type { InstanceActionResult, IpcInvoke } from '@shared/ipc'
-import type { JoinMode, Platform } from '@shared/types'
+import { PLATFORMS, type JoinMode, type Platform } from '@shared/types'
 import { isFriendJoinable } from '@shared/joinability'
 import { hotInstanceKey } from '@shared/hotInstanceKey'
 import type { InstanceInfo } from '@shared/types'
@@ -13,7 +13,7 @@ import { isTrustedIpcSender } from './security'
 import { isAllowedLaunchUrl } from './url-allowlist'
 import { JoinCoordinator } from '../services/joinCoordinator'
 
-const VALID_PLATFORMS = new Set<Platform>(['vrchat', 'chilloutvr'])
+const VALID_PLATFORMS: ReadonlySet<unknown> = new Set(PLATFORMS)
 const VALID_JOIN_MODES = new Set<JoinMode>(['desktop', 'vr'])
 const MAX_TARGET_FIELD_LENGTH = 2_048
 const MAX_FRIEND_ID_LENGTH = 128

@@ -26,7 +26,7 @@ import type {
 } from '@shared/activity'
 import { HISTORY_LIST_STEP } from '@shared/constants'
 import type { InstanceVisit, InstanceVisitPerson } from '@shared/instanceLog'
-import type { Platform } from '@shared/types'
+import { PLATFORMS, type Platform } from '@shared/types'
 import { queryClient } from './queryClient'
 
 /** Not persisted in the renderer: only the `friends` namespace survives a
@@ -112,9 +112,8 @@ export function useActivityForFriendsOrder(enabled: boolean): ActivityEntry[] | 
       ...localRead,
       queryKey: [...historyKey, 'friends-order'],
       queryFn: async () => {
-        const platforms: Platform[] = ['vrchat', 'chilloutvr']
         const lists = await Promise.all(
-          platforms.map((platform) =>
+          PLATFORMS.map((platform) =>
             window.vrx.getActivity({
               platforms: [platform],
               filter: 'all',

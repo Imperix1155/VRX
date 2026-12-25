@@ -19,7 +19,7 @@ import {
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { AvatarItem, AvatarLibraryResult, CurrentAvatarResult } from '@shared/avatarLibrary'
 import type { InboxItem } from '@shared/inbox'
-import type { AuthStatus, Platform } from '@shared/types'
+import { PLATFORM_NAMES, type AuthStatus, type Platform } from '@shared/types'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import { translate as msg } from '../i18n/translate'
 import { avatarLibraryQueryKey } from '../queries/avatarLibrary'
@@ -46,9 +46,6 @@ vi.mock('../queries/auth', async (importOriginal) => ({
     return { data, isSuccess: true, isFetching: false, isPending: false }
   }
 }))
-
-const platformName = (platform: Platform): string =>
-  msg(platform === 'vrchat' ? 'dashboard.platformVrc' : 'dashboard.platformCvr')
 
 function avatar(platform: Platform, index: number, name: string): AvatarItem {
   const guid = `5a3c1e2d-0000-4000-8000-${String(index).padStart(12, '0')}`
@@ -139,7 +136,7 @@ const wornRow = (item: AvatarItem): Promise<HTMLElement> =>
   screen.findByRole('button', {
     name: msg('dashboard.glance.wornAria', {
       name: item.name,
-      platform: platformName(item.platform)
+      platform: PLATFORM_NAMES[item.platform]
     })
   })
 
@@ -156,8 +153,8 @@ describe('DashboardGlance: Wearing now', () => {
     renderGlance()
     const vrc = await wornRow(vrcWorn)
     const cvr = await wornRow(cvrWorn)
-    expect(within(vrc).getByText(platformName('vrchat'))).toBeTruthy()
-    expect(within(cvr).getByText(platformName('chilloutvr'))).toBeTruthy()
+    expect(within(vrc).getByText(PLATFORM_NAMES.vrchat)).toBeTruthy()
+    expect(within(cvr).getByText(PLATFORM_NAMES.chilloutvr)).toBeTruthy()
     expect(bridge.getCurrentAvatar).toHaveBeenCalledTimes(2)
     expect(bridge.getAvatarLibrary).not.toHaveBeenCalled()
 
@@ -200,12 +197,12 @@ describe('DashboardGlance: Wearing now', () => {
     authState.chilloutvr = 'unauthenticated'
     renderGlance()
     await wornRow(vrcWorn)
-    expect(screen.queryByText(platformName('chilloutvr'))).toBeNull()
+    expect(screen.queryByText(PLATFORM_NAMES.chilloutvr)).toBeNull()
     expect(bridge.getCurrentAvatar).toHaveBeenCalledTimes(1)
     expect(bridge.getCurrentAvatar).toHaveBeenCalledWith({ platform: 'vrchat' })
   })
 
-  it('says when the platform did not report one, and offers Try again on a failure', async () => {
+  it('says when the platform did not report one, and offers Retry on a failure', async () => {
     useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, dashboardHideEmpty: false } })
     bridge.getCurrentAvatar.mockImplementation(({ platform }) =>
       Promise.resolve(
@@ -218,18 +215,18 @@ describe('DashboardGlance: Wearing now', () => {
     expect(await screen.findByText(msg('avatars.noCurrent.vrchat'))).toBeTruthy()
     const failure = await screen.findByRole('alert')
     expect(failure.textContent).toContain(
-      msg('avatars.error.rate-limited', { platform: platformName('chilloutvr') })
+      msg('community.error.rate-limited', { platform: PLATFORM_NAMES.chilloutvr })
     )
     bridge.getCurrentAvatar.mockImplementation(({ platform }) =>
       Promise.resolve({ ok: true, platform, current: cvrWorn })
     )
-    fireEvent.click(within(failure).getByRole('button', { name: msg('avatars.retry') }))
+    fireEvent.click(within(failure).getByRole('button', { name: msg('common.retry') }))
     await wornRow(cvrWorn)
   })
 })
 
 describe('DashboardGlance: Wearing now sign-in', () => {
-  it('offers Accounts, not Try again, when a platform asks to sign in again', async () => {
+  it('offers Accounts, not Retry, when a platform asks to sign in again', async () => {
     useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, dashboardHideEmpty: false } })
     bridge.getCurrentAvatar.mockImplementation(({ platform }) =>
       Promise.resolve(
@@ -241,12 +238,10 @@ describe('DashboardGlance: Wearing now sign-in', () => {
     renderGlance()
     const failure = await screen.findByRole('alert')
     expect(failure.textContent).toContain(
-      msg('avatars.error.not-authenticated', { platform: platformName('chilloutvr') })
+      msg('community.error.not-authenticated', { platform: PLATFORM_NAMES.chilloutvr })
     )
-    expect(within(failure).queryByRole('button', { name: msg('avatars.retry') })).toBeNull()
-    fireEvent.click(
-      within(failure).getByRole('button', { name: msg('avatars.notConnected.openAccounts') })
-    )
+    expect(within(failure).queryByRole('button', { name: msg('common.retry') })).toBeNull()
+    fireEvent.click(within(failure).getByRole('button', { name: msg('common.goToAccounts') }))
     expect(useUiStore.getState().activeTab).toBe('settings')
     expect(useUiStore.getState().settingsCategory).toBe('accounts')
   })
@@ -270,8 +265,8 @@ describe('DashboardGlance: Latest invites', () => {
     expect(within(region).queryByText('Friendly')).toBeNull()
     // VRChat's row comes first, each with its platform as a word.
     const rows = within(region).getAllByRole('listitem')
-    expect(within(rows[0]!).getByText(platformName('vrchat'))).toBeTruthy()
-    expect(within(rows[1]!).getByText(platformName('chilloutvr'))).toBeTruthy()
+    expect(within(rows[0]!).getByText(PLATFORM_NAMES.vrchat)).toBeTruthy()
+    expect(within(rows[1]!).getByText(PLATFORM_NAMES.chilloutvr)).toBeTruthy()
 
     fireEvent.click(
       within(region).getByRole('button', {

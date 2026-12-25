@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { Platform } from '@shared/types'
+import { PLATFORM_NAMES, type Platform } from '@shared/types'
 import { useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
 import { useAuthStatus } from '../queries/auth'
 import { isAuthCheckFailing } from '../queries/authCheck'
 import { useSignedOutByPlatform } from '../hooks/useSignedOutByPlatform'
-import { ACCOUNT_CARD_CONFIG } from '../utils/accountCard'
 
 // A compact one-row strip: text and its action share the row, so a notice
 // costs Settings (no scrolling at the default size, DESIGN.md §8) as little
@@ -33,7 +32,7 @@ function AuthNotice({ platform }: { platform: Platform }): React.JSX.Element | n
     <div className={noticeClass} role="status">
       <span className="min-w-0 flex-1">
         {t('settings.accounts.unreachable', {
-          platform: t(ACCOUNT_CARD_CONFIG[platform].labelKey)
+          platform: PLATFORM_NAMES[platform]
         })}
       </span>
       <button
@@ -44,7 +43,7 @@ function AuthNotice({ platform }: { platform: Platform }): React.JSX.Element | n
           if (!isFetching) void refetch()
         }}
       >
-        {t(isFetching ? 'settings.accounts.retrying' : 'settings.accounts.retry')}
+        {t(isFetching ? 'settings.accounts.retrying' : 'common.retry')}
       </button>
     </div>
   )
@@ -61,25 +60,20 @@ function TwoFactorNotice({ platform }: { platform: Platform }): React.JSX.Elemen
   const onAccounts = useUiStore(
     (s) => s.activeTab === 'settings' && s.settingsCategory === 'accounts'
   )
-  const setActiveTab = useUiStore((s) => s.setActiveTab)
-  const setSettingsCategory = useUiStore((s) => s.setSettingsCategory)
   if (!needsCode || onAccounts) return null
   return (
     <div className={noticeClass} role="status">
       <span>
         {t('settings.accounts.needsCode', {
-          platform: t(ACCOUNT_CARD_CONFIG[platform].labelKey)
+          platform: PLATFORM_NAMES[platform]
         })}
       </span>
       <button
         type="button"
         className={buttonClass}
-        onClick={() => {
-          setActiveTab('settings')
-          setSettingsCategory('accounts')
-        }}
+        onClick={() => useUiStore.getState().openSettings('accounts')}
       >
-        {t('settings.accounts.openAccounts')}
+        {t('common.goToAccounts')}
       </button>
     </div>
   )
@@ -98,11 +92,9 @@ function SignedOutNotice({ platform }: { platform: Platform }): React.JSX.Elemen
   const onAccounts = useUiStore(
     (s) => s.activeTab === 'settings' && s.settingsCategory === 'accounts'
   )
-  const setActiveTab = useUiStore((s) => s.setActiveTab)
-  const setSettingsCategory = useUiStore((s) => s.setSettingsCategory)
   const setHidden = useUiStore((s) => s.setSignOutNoticeHidden)
   if (!signedOut || onAccounts) return null
-  const name = t(ACCOUNT_CARD_CONFIG[platform].labelKey)
+  const name = PLATFORM_NAMES[platform]
   return (
     <div className={noticeClass} role="alert" data-signed-out-notice={platform}>
       {/* The non-color cue (R2): a warning glyph before the words. */}
@@ -116,12 +108,11 @@ function SignedOutNotice({ platform }: { platform: Platform }): React.JSX.Elemen
         type="button"
         className={buttonClass}
         onClick={() => {
-          setActiveTab('settings')
-          setSettingsCategory('accounts')
+          useUiStore.getState().openSettings('accounts')
           focusPage()
         }}
       >
-        {t('settings.accounts.openAccounts')}
+        {t('common.goToAccounts')}
       </button>
       <button
         type="button"

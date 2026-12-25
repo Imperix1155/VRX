@@ -2,7 +2,13 @@ import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { IpcInvoke } from '@shared/ipc'
 import type { ExploreWorld } from '@shared/explore'
-import type { AccountSaveResult, AuthStatus, Friend, Platform } from '@shared/types'
+import {
+  PLATFORMS,
+  type AccountSaveResult,
+  type AuthStatus,
+  type Friend,
+  type Platform
+} from '@shared/types'
 import { authStatusQueryKey } from './authKey'
 import { queryClient } from './queryClient'
 
@@ -10,7 +16,6 @@ type FavoriteFriends = IpcInvoke['get-favorite-friends']['res']
 type FavoriteWorlds = IpcInvoke['get-favorite-worlds']['res']
 export type FavoriteSaveFailure = Extract<AccountSaveResult, { ok: false }>['reason']
 
-const PLATFORMS: readonly Platform[] = ['vrchat', 'chilloutvr']
 const NO_FRIENDS: FavoriteFriends = { friendIds: [] }
 const NO_WORLDS: FavoriteWorlds = { worlds: [] }
 

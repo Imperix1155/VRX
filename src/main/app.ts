@@ -57,7 +57,7 @@ import { VrcAdapter, type VrcCredentialStore } from './services/adapters/VrcAdap
 import { CvrAdapter, type CvrCredentialStore } from './services/adapters/CvrAdapter'
 import type { CVRCredentials } from './services/adapters/CvrApiClient'
 import type { RosterCompleteness } from './services/adapters/IPlatformAdapter'
-import type { Friend, Platform } from '@shared/types'
+import { PLATFORMS, type Friend, type Platform } from '@shared/types'
 import { INSTANCE_LOG_MAX_SAVED_VISITS } from '@shared/constants'
 import { registerIpcHandlers } from './ipc'
 import { applyWindowTheme, watchSystemTheme, windowBackgroundColor } from './windowTheme'
@@ -978,15 +978,13 @@ app
           now: () => new Date()
         },
         sessions: () =>
-          (['vrchat', 'chilloutvr'] as const)
-            .map((platform) => accountSession.resolve(platform)?.epoch ?? '-')
-            .join('/'),
+          PLATFORMS.map((platform) => accountSession.resolve(platform)?.epoch ?? '-').join('/'),
         // The same once-per-sign-in read the Friends page starts; an answer
         // already in memory returns at once, and nothing is ever refreshed.
         prepare: async () => {
           if (!getSettingsSnapshot().useGameFavorites) return
           let timer: ReturnType<typeof setTimeout> | undefined
-          const reads = (['vrchat', 'chilloutvr'] as const).map((platform) =>
+          const reads = PLATFORMS.map((platform) =>
             gameFavorites.get(platform).catch(() => undefined)
           )
           await Promise.race([

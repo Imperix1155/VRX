@@ -1,5 +1,11 @@
 {
   "listSeparator": ", ",
+  "common": {
+    "retry": "Retry",
+    "refresh": "Refresh",
+    "refreshing": "Refreshing…",
+    "goToAccounts": "Go to Accounts"
+  },
   "linking": {
     "chooser": {
       "none": "No joinable locations are currently available."
@@ -45,10 +51,6 @@
         "unavailable": "Linking is unavailable. Try again or cancel.",
         "rateLimited": "Too many attempts. Wait a moment, then try again.",
         "unknown": "Save failed. Existing links and notes are unchanged. Try again or cancel."
-      },
-      "platform": {
-        "vrchat": "VRChat",
-        "chilloutvr": "ChilloutVR"
       },
       "identityUnavailable": "Data unavailable",
       "back": "Back",
@@ -489,7 +491,6 @@
       "connectedAs": "Connected as {{name}}",
       "disconnecting": "Signing out…",
       "unreachable": "Can't reach {{platform}} right now — your session is safe.",
-      "retry": "Retry",
       "retrying": "Retrying…",
       "signOut": "Sign out",
       "signOutConfirm": "Sign out of {{platform}}?",
@@ -523,12 +524,6 @@
         "importRejectedVrchat": "VRChat no longer accepts the sign-in VRCX saved. Sign in with your password instead.",
         "importRejectedChilloutvr": "ChilloutVR no longer accepts the sign-in saved on this PC. Sign in with your password instead."
       },
-      "vrchat": {
-        "label": "VRChat"
-      },
-      "chilloutvr": {
-        "label": "ChilloutVR"
-      },
       "import": {
         "vrchat": "Use my sign-in from VRCX",
         "chilloutvr": "Use my sign-in from ChilloutVR",
@@ -540,7 +535,6 @@
       "signedOutByPlatform": "{{platform}} signed you out. Sign in again to see your {{platform}} friends.",
       "hideNotice": "Hide",
       "hideSignedOut": "Hide the {{platform}} sign-out notice",
-      "openAccounts": "Go to Accounts",
       "profile": {
         "edit": "Edit profile",
         "title": "Your {{platform}} profile",
@@ -780,8 +774,7 @@
     },
     "notConnected": {
       "vrchat": "Connect VRChat to see your friends here",
-      "chilloutvr": "Connect ChilloutVR to see your friends here",
-      "openAccounts": "Go to Accounts"
+      "chilloutvr": "Connect ChilloutVR to see your friends here"
     },
     "status": {
       "joinMe": "Join Me",
@@ -824,12 +817,6 @@
         "offline": "Offline Instance",
         "unknown": "Unknown"
       }
-    },
-    "platform": {
-      "vrchat": "VRChat",
-      "chilloutvr": "ChilloutVR",
-      "vrchatShort": "VRC",
-      "chilloutvrShort": "CVR"
     }
   },
   "activity": {
@@ -1034,7 +1021,6 @@
       "counter": "{{current}}/500",
       "loadFailed": "Couldn't load this note. Retry before editing so VRX can save changes safely.",
       "saveFailed": "Couldn't save this note. Your newest draft remains local and will not survive closing VRX.",
-      "retry": "Retry",
       "overLimit": "This note is over 500 characters. Shorten it to save your changes.",
       "account": {
         "saved": "Also saved to your {{platform}} account",
@@ -1124,22 +1110,14 @@
   "dashboard": {
     "loading": "Loading…",
     "error": "Could not load your friends right now",
-    "retry": "Retry",
     "sourceState": {
       "missing": "{{platform}} friends could not load, so they are left out here.",
       "stale": "{{platform}} friends could not refresh. Showing what loaded last."
-    },
-    "notConnected": {
-      "vrchat": "Connect VRChat to see your friends here",
-      "chilloutvr": "Connect ChilloutVR to see your friends here",
-      "openAccounts": "Go to Accounts"
     },
     "statOnlineLabel": "Friends online",
     "statInGameLabel": "In game right now",
     "statHotLabel": "Hot instances",
     "sectionHotInstances": "Hot Instances",
-    "platformVrc": "VRChat",
-    "platformCvr": "ChilloutVR",
     "friendsOverflow": "+{{count}}",
     "friendsHereAria_one": "{{count}} friend here: {{names}}",
     "friendsHereAria_other": "{{count}} friends here: {{names}}",
@@ -1206,7 +1184,9 @@
       "back": "Back"
     },
     "tabs": {
-      "aria": "Sign-in platform"
+      "aria": "Sign-in platform",
+      "vrchat": "VRChat",
+      "chilloutvr": "ChilloutVR"
     },
     "formAria": "{{platform}} sign-in",
     "disclaimerShortChilloutvr": "Connects to ChilloutVR for you and keeps your sign-in encrypted on this device.",
@@ -1223,8 +1203,6 @@
     "worldsShownAria": "Worlds shown",
     "openWorldAria": "{{world}} on {{platform}}. View rooms",
     "viewRooms": "View rooms",
-    "refresh": "Refresh",
-    "refreshing": "Refreshing…",
     "joinFailed": "Couldn’t join this room. Try again after refreshing.",
     "visiblePublicRooms": "Visible public rooms",
     "unknownCount": "Unknown",
@@ -1267,8 +1245,7 @@
     },
     "notConnected": {
       "vrchat": "Connect VRChat to see popular worlds here",
-      "chilloutvr": "Connect ChilloutVR to see popular worlds here",
-      "openAccounts": "Go to Accounts"
+      "chilloutvr": "Connect ChilloutVR to see popular worlds here"
     },
     "lists": {
       "aria": "Which worlds to show",
@@ -1327,7 +1304,6 @@
       "loading": "Loading your rating…",
       "saving": "Saving your rating…",
       "loadFailed": "Couldn't load your rating.",
-      "retry": "Try again",
       "failed": {
         "cooldown": "Wait a moment before changing your rating again.",
         "rate-limited": "VRChat asked VRX to slow down. Try again in a minute.",
@@ -1340,32 +1316,16 @@
     }
   },
   "avatars": {
-    "refresh": "Refresh",
-    "refreshing": "Refreshing…",
     "wearingNow": "Wearing now",
     "yourUploads": "Your uploads",
     "uploadCount_one": "{{count, number}} avatar",
     "uploadCount_other": "{{count, number}} avatars",
-    "loadingPlatform": "Loading your {{platform}} avatars…",
-    "stale": "Couldn't refresh your {{platform}} avatars. Showing what loaded last.",
-    "staleRateLimited": "{{platform}} asked VRX to slow down. Showing what loaded last; try again in a minute.",
     "empty": "You haven't uploaded any avatars yet.",
     "noCurrent": {
       "vrchat": "VRX couldn't tell which VRChat avatar you're wearing.",
       "chilloutvr": "VRX couldn't tell which ChilloutVR avatar you're wearing."
     },
     "partial": "Some avatars couldn't be shown.",
-    "retry": "Try again",
-    "error": {
-      "unavailable": "Couldn't load your {{platform}} avatars.",
-      "rate-limited": "{{platform}} asked VRX to slow down. Try again in a minute.",
-      "not-authenticated": "Sign in to {{platform}} again to see your avatars."
-    },
-    "notConnected": {
-      "vrchat": "Connect VRChat to see your avatars here",
-      "chilloutvr": "Connect ChilloutVR to see your avatars here",
-      "openAccounts": "Go to Accounts"
-    },
     "openAria": "{{name}}, {{platform}} avatar. Show details",
     "sheet": {
       "aria": "{{name}}, {{platform}} avatar",
@@ -1577,8 +1537,6 @@
   },
   "community": {
     "loading": "Loading {{platform}}…",
-    "retry": "Try again",
-    "openAccounts": "Go to Accounts",
     "notConnected": {
       "vrchat": "Connect VRChat to see it here",
       "chilloutvr": "Connect ChilloutVR to see it here"
@@ -1680,8 +1638,6 @@
   "groups": {
     "heading": "Your groups",
     "hint": "The groups you belong to. View only.",
-    "refresh": "Refresh",
-    "refreshing": "Refreshing…",
     "count_one": "{{count}} group",
     "count_other": "{{count}} groups",
     "empty": "You aren't in any groups yet.",
@@ -1739,12 +1695,10 @@
       "labelOn": "Favorites for {{name}}, starred",
       "vrx": "VRX",
       "vrxStar": "Star in VRX (this PC only)",
-      "vrchat": "VRChat favorites",
-      "chilloutvr": "ChilloutVR favorites",
+      "game": "{{platform}} favorites",
       "count": "{{count}}/{{capacity}}",
-      "loading": "Loading your {{platform}}…",
-      "loadFailed": "Couldn't load your {{platform}}.",
-      "retry": "Try again",
+      "loading": "Loading your {{platform}} favorites…",
+      "loadFailed": "Couldn't load your {{platform}} favorites.",
       "noGroups": "No groups yet. Make one in the game, then check back.",
       "oneGroup": "VRChat keeps a favorite in one group. To move it, take it out of this one first.",
       "groupFull": "That group is full. Make room in the game, or pick another group.",

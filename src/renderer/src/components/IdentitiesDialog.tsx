@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import type { Friend, Platform } from '@shared/types'
+import { PLATFORM_NAMES, type Friend, type Platform } from '@shared/types'
 import type {
   FriendRef,
   LinkedProfile,
@@ -248,8 +248,7 @@ export default function IdentitiesDialog({
     }
     return keys
   }, [snapshot, accountIds])
-  const platformName = (platform: Platform): string =>
-    t(platform === 'vrchat' ? 'friends.platform.vrchat' : 'friends.platform.chilloutvr')
+  const platformName = (platform: Platform): string => PLATFORM_NAMES[platform]
   const title =
     flow.kind === 'picker'
       ? t('linking.manage.link')

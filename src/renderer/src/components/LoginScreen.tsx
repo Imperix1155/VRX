@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { Platform, TwoFactorMethod } from '@shared/types'
+import { PLATFORM_NAMES, PLATFORMS, type Platform, type TwoFactorMethod } from '@shared/types'
 import { useAuthFlow } from '../hooks/useAuthFlow'
 import { useAuthStatus } from '../queries/auth'
 import { ACCOUNT_CARD_CONFIG, importErrorKey } from '../utils/accountCard'
@@ -35,12 +35,9 @@ import FinePrint from './FinePrint'
  * systems (CVR's "username" is an email).
  */
 
-// Display order: VRChat | ChilloutVR.
-const LOGIN_PLATFORMS: readonly Platform[] = ['vrchat', 'chilloutvr']
-
 const PLATFORM_TAB_LABEL_KEYS: Record<Platform, string> = {
-  vrchat: 'settings.accounts.vrchat.label',
-  chilloutvr: 'settings.accounts.chilloutvr.label'
+  vrchat: 'login.tabs.vrchat',
+  chilloutvr: 'login.tabs.chilloutvr'
 }
 
 // Platform color on the WORD (§9.1), via the AA-verified login-tab tokens
@@ -101,7 +98,7 @@ function PlatformLoginForm({
     onTabsLockChange(tabsLocked)
   }, [tabsLocked, onTabsLockChange])
 
-  const formAriaLabel = t('login.formAria', { platform: t(config.labelKey) })
+  const formAriaLabel = t('login.formAria', { platform: PLATFORM_NAMES[platform] })
   const submitClassName = `${SUBMIT_BASE_CLASS} ${PLATFORM_SUBMIT_CLASS[platform]}`
 
   return flow.pending2fa === null ? (
@@ -252,11 +249,11 @@ export default function LoginScreen({
                 </span>
                 {endedBoth
                   ? t('login.signedOutByBoth', {
-                      vrchat: t(ACCOUNT_CARD_CONFIG.vrchat.labelKey),
-                      chilloutvr: t(ACCOUNT_CARD_CONFIG.chilloutvr.labelKey)
+                      vrchat: PLATFORM_NAMES.vrchat,
+                      chilloutvr: PLATFORM_NAMES.chilloutvr
                     })
                   : t('login.signedOutByPlatform', {
-                      platform: t(ACCOUNT_CARD_CONFIG[endedPlatform].labelKey)
+                      platform: PLATFORM_NAMES[endedPlatform]
                     })}
               </p>
             ) : null}
@@ -265,7 +262,7 @@ export default function LoginScreen({
           {/* Platform tabs — radiogroup + roving tabindex (the house pattern) */}
           <div className="mb-[var(--space-6)]">
             <SegmentedControl
-              values={LOGIN_PLATFORMS}
+              values={PLATFORMS}
               active={platform}
               labelKeys={PLATFORM_TAB_LABEL_KEYS}
               textColors={PLATFORM_TAB_TEXT_COLORS}

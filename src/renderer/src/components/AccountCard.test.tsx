@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AuthStatus, Friend, Platform } from '@shared/types'
+import { PLATFORM_NAMES, type AuthStatus, type Friend, type Platform } from '@shared/types'
 import {
   AUTH_IDENTITY_UNAVAILABLE,
   CREDENTIAL_PERSISTENCE_FAILED,
@@ -45,7 +45,7 @@ function renderCard(
 }
 
 const signOutQuestion = (platform: Platform): string =>
-  msg('settings.accounts.signOutConfirm', { platform: msg(`settings.accounts.${platform}.label`) })
+  msg('settings.accounts.signOutConfirm', { platform: PLATFORM_NAMES[platform] })
 
 /** Sign out asks once, in place; this answers it. */
 async function confirmSignOut(platform: Platform): Promise<void> {
@@ -98,7 +98,7 @@ describe.each([
     })
     bridge.getAuthStatus.mockRejectedValueOnce(new Error('ipc failed'))
     renderCard(platform, bridge)
-    const retry = await screen.findByRole('button', { name: msg('settings.accounts.retry') })
+    const retry = await screen.findByRole('button', { name: msg('common.retry') })
     expect(screen.queryByLabelText(msg('settings.accounts.password'))).toBeNull()
     fireEvent.click(retry)
     expect(await screen.findByLabelText(msg('settings.accounts.password'))).toBeTruthy()
@@ -109,7 +109,7 @@ describe.each([
       platform,
       bridgeFor({ platform, state: 'unauthenticated', accountId: null, displayName: null })
     )
-    const platformName = msg(`settings.accounts.${platform}.label`)
+    const platformName = PLATFORM_NAMES[platform]
     const card = await screen.findByRole('group', { name: platformName })
     const form = await within(card).findByRole('form', {
       name: msg('login.formAria', { platform: platformName })
@@ -348,11 +348,11 @@ describe.each([
     })
     renderCard(platform, bridge)
 
-    const platformName = msg(`settings.accounts.${platform}.label`)
+    const platformName = PLATFORM_NAMES[platform]
     expect(
       await screen.findByText(msg('settings.accounts.unreachable', { platform: platformName }))
     ).toBeTruthy()
-    expect(screen.getByRole('button', { name: msg('settings.accounts.retry') })).toBeTruthy()
+    expect(screen.getByRole('button', { name: msg('common.retry') })).toBeTruthy()
     expect(screen.getByRole('button', { name: msg('settings.accounts.signOut') })).toBeTruthy()
     // The session may be alive — a Connect form here would invite a duplicate
     // login. It must NOT render.
@@ -366,9 +366,9 @@ describe.each([
     bridge.getAuthStatus.mockImplementation(() => Promise.resolve(state))
     renderCard(platform, bridge)
 
-    await screen.findByRole('button', { name: msg('settings.accounts.retry') })
+    await screen.findByRole('button', { name: msg('common.retry') })
     state = { platform, state: 'authenticated', accountId: `${platform}-account`, displayName }
-    fireEvent.click(screen.getByRole('button', { name: msg('settings.accounts.retry') }))
+    fireEvent.click(screen.getByRole('button', { name: msg('common.retry') }))
 
     expect(
       await screen.findByText(msg('settings.accounts.connectedAs', { name: displayName }))
@@ -526,7 +526,7 @@ describe('AccountCard — VRChat two-factor flow', () => {
       })
     )
     const form = await screen.findByRole('form', {
-      name: msg('login.formAria', { platform: msg('settings.accounts.vrchat.label') })
+      name: msg('login.formAria', { platform: 'VRChat' })
     })
     expect(within(form).getByLabelText(msg('settings.accounts.twoFactor.code'))).toBeTruthy()
   })

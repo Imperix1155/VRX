@@ -21,7 +21,7 @@
  *    while friends load, fail to load or need a platform to be connected. The
  *    rest stays mounted but hidden, so nothing loads again afterwards.
  */
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useFriendSummary } from '../hooks/useFriendSummary'
 import { useHotInstanceSheet } from '../hooks/useHotInstanceSheet'
@@ -35,7 +35,6 @@ import {
   type DashboardBlock,
   type PackedCell
 } from '@shared/dashboardLayout'
-import type { Platform } from '@shared/types'
 import {
   getDashboardStats,
   getHotInstances,
@@ -51,7 +50,9 @@ import { useUiStore } from '../stores/ui'
 import FriendsSourceNotice from './FriendsSourceNotice'
 import HotInstanceSheet from './HotInstanceSheet'
 import HotInstanceCard from './HotInstanceCard'
-import HotInstancesHeader, { HotInstancesEmpty } from './HotInstancesHeader'
+import HotInstancesHeader from './HotInstancesHeader'
+import EmptyCard from './EmptyCard'
+import LoadFailed from './LoadFailed'
 import { ExploreDashboardPreviewRoute } from './ExploreRoute'
 import DashboardGlance from './DashboardGlance'
 import DashboardQuickLaunch from './DashboardQuickLaunch'
@@ -60,6 +61,7 @@ import DashboardReorderList from './DashboardReorderList'
 import { DashboardSectionMenu } from './DashboardSectionMenu'
 import { ReorderMenu } from './ReorderControls'
 import { useReorderMode, type MenuPoint } from '../hooks/useReorderMode'
+import { shownPlatforms } from '../stores/friends'
 
 // ─── StatCard ─────────────────────────────────────────────────────────────────
 
@@ -141,14 +143,9 @@ function DashboardContent(): React.JSX.Element {
     retry,
     sourceFailures,
     isAuthStatusPending,
-    isNotConnected,
-    notConnectedKey,
-    openAccounts
+    notConnected
   } = useFriendSummary()
-  const scopedPlatforms = useMemo(
-    (): Platform[] => (platformFilter === 'all' ? ['vrchat', 'chilloutvr'] : [platformFilter]),
-    [platformFilter]
-  )
+  const scopedPlatforms = shownPlatforms(platformFilter)
   const narrow = useDashboardNarrow()
   const glance = useGlance(scopedPlatforms)
   const vrcAuth = useAuthStatus('vrchat').data?.state
@@ -201,7 +198,7 @@ function DashboardContent(): React.JSX.Element {
   // The Dashboard has two contained, non-modal sheets. Opening one always
   // clears the other selection so keyboard activation cannot stack panels.
   const dismissExplore = useCallback(() => setExploreDismissSignal((signal) => signal + 1), [])
-  const { selectedInstance, openSheet, closeSheet, clearSelection, fallbackFocusRef } =
+  const { selectedInstance, openSheet, closeSheet, clearSelection, focusFallbackRef } =
     useHotInstanceSheet(hotInstances, dismissExplore)
   // As on the Hot Instances page: a card that leaves by itself hands keyboard
   // focus to the card in its place, not the page.
@@ -209,7 +206,7 @@ function DashboardContent(): React.JSX.Element {
     attach: attachHotGrid,
     onFocus: onHotGridFocus,
     onBlur: onHotGridBlur
-  } = useHotGridFocus(shownHot, fallbackFocusRef)
+  } = useHotGridFocus(shownHot, focusFallbackRef)
 
   // Quick reorder: no sheet left open over the reorder list once the mode
   // starts. The right-click menu belongs to the whole page (`DashboardView`).
@@ -226,14 +223,7 @@ function DashboardContent(): React.JSX.Element {
   if (isAuthStatusPending) {
     return <p className="text-sm text-[var(--text-dim)]">{t('dashboard.loading')}</p>
   }
-  if (isNotConnected) {
-    return (
-      <NotConnectedCard
-        message={notConnectedKey === null ? null : t(notConnectedKey)}
-        onOpenAccounts={openAccounts}
-      />
-    )
-  }
+  if (notConnected) return <NotConnectedCard page="friends" platform={notConnected} />
   // Every branch below keeps Popular now in the same slot, a keyed child of
   // the sections grid (always the second child of the root <div>), so React
   // reuses it when friends finish loading: an Explore sheet opened during the
@@ -305,7 +295,7 @@ function DashboardContent(): React.JSX.Element {
             style={{ gridColumn: cellGridColumn(span, narrow) }}
           >
             <HotInstancesHeader
-              ref={fallbackFocusRef}
+              ref={focusFallbackRef}
               heading={
                 <SectionHeading
                   labelKey="dashboard.sectionHotInstances"
@@ -341,7 +331,10 @@ function DashboardContent(): React.JSX.Element {
                 onBlur={onHotGridBlur}
               >
                 {shownHot.length === 0 ? (
-                  <HotInstancesEmpty threshold={hotThreshold} />
+                  <EmptyCard
+                    heading={t('dashboard.emptyHeading')}
+                    hint={t('dashboard.emptyHint', { threshold: hotThreshold })}
+                  />
                 ) : (
                   shownHot.map((inst) => (
                     <HotInstanceCard
@@ -401,16 +394,7 @@ function DashboardContent(): React.JSX.Element {
     // only recovery is the background re-sync (hourly by default) or a view remount.
     return (
       <div>
-        <div className="flex items-center gap-[var(--space-3)]">
-          <p className="text-sm text-[var(--error)]">{t('dashboard.error')}</p>
-          <button
-            type="button"
-            onClick={retry}
-            className="rounded-control px-[var(--space-2)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--surface-hover)] motion-safe:transition-colors"
-          >
-            {t('dashboard.retry')}
-          </button>
-        </div>
+        <LoadFailed message={t('dashboard.error')} onRetry={retry} />
         {sectionGrid}
         {popularObserver}
       </div>
@@ -509,11 +493,7 @@ export default function DashboardView(): React.JSX.Element {
           <button
             type="button"
             className="rounded-control bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-2)] text-xs text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)]"
-            onClick={() => {
-              const { setSettingsCategory, setActiveTab } = useUiStore.getState()
-              setSettingsCategory('dashboard')
-              setActiveTab('settings')
-            }}
+            onClick={() => useUiStore.getState().openSettings('dashboard')}
           >
             {t('settings.dashboard.shortcut')}
           </button>

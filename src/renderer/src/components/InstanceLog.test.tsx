@@ -329,7 +329,7 @@ describe('a friend’s History', () => {
     getActivity.mockRejectedValueOnce(new Error('no answer'))
     renderWith(<FriendHistoryDialog accounts={[alice]} name="Alice" onClose={() => undefined} />)
     expect(await screen.findByText(msg('history.error'))).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: msg('dashboard.retry') }))
+    fireEvent.click(screen.getByRole('button', { name: msg('common.retry') }))
     expect(await screen.findByText(msg('history.emptyHeading'))).toBeTruthy()
   })
 

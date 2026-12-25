@@ -3,8 +3,8 @@ import { z } from 'zod'
 import type { IpcInvoke } from '@shared/ipc'
 import type { WorldRatingService } from '../services/worldRatingService'
 import { isTrustedIpcSender } from './security'
+import { platform } from './schemas'
 
-const platform = z.enum(['vrchat', 'chilloutvr'])
 const reference = z.string().min(1).max(128)
 const readRequest = z.object({ platform, worldRef: reference }).strict()
 const writeRequest = readRequest.extend({ value: z.enum(['like', 'dislike']).nullable() }).strict()

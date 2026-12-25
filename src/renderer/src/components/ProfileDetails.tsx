@@ -19,7 +19,7 @@ import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CommunityGroup, PersonProfile, ProfileBadge, ProfileResult } from '@shared/community'
 import type { FriendActionResult, FriendRequestAnswer } from '@shared/friendActions'
-import type { Platform, TrustRank } from '@shared/types'
+import { PLATFORM_NAMES, type Platform, type TrustRank } from '@shared/types'
 import { useAvatar } from '../hooks/useAvatar'
 import { useAuthStatus } from '../queries/auth'
 import {
@@ -31,12 +31,12 @@ import {
 } from '../queries/community'
 import { sendFriendRequest, useAnswerFriendRequest } from '../queries/friendActions'
 import { useInbox } from '../queries/inbox'
-import { platformName } from '../utils/community'
 import { personCopyLink } from '../utils/copyLinks'
 import { FRIEND_ACTION_BUTTON, FRIEND_ACTION_ERROR_KEYS } from '../utils/friendActions'
 import { CommunityTile, TileGrid } from './CommunityParts'
 import CopyLinkButton from './CopyLinkButton'
 import GoToAccountsButton from './GoToAccountsButton'
+import RetryButton from './RetryButton'
 import ProfileActions from './ProfileActions'
 
 /** Quoted literals keep the locale parity scan aware of these keys. */
@@ -106,7 +106,7 @@ export default function ProfileDetails({
       // Nothing to press until the platform answers.
     } else if (reason === 'not-authenticated') {
       // Signing in happens in Settings → Accounts, as on the pages.
-      action = <GoToAccountsButton label={t('community.openAccounts')} />
+      action = <GoToAccountsButton />
     } else if (reason === 'unavailable' || reason === 'rate-limited') {
       action = (
         <RetryButton
@@ -208,19 +208,6 @@ function useFocusLanding(landing: React.RefObject<HTMLElement | null>): React.Re
     }
   })
   return leftFocused
-}
-
-function RetryButton({ onRetry }: { onRetry: () => void }): React.JSX.Element {
-  const { t } = useTranslation()
-  return (
-    <button
-      type="button"
-      onClick={onRetry}
-      className="rounded-control px-[var(--space-2)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--surface-hover)] motion-safe:transition-colors"
-    >
-      {t('community.retry')}
-    </button>
-  )
 }
 
 type Translate = ReturnType<typeof useTranslation>['t']
@@ -403,7 +390,7 @@ function FriendAction({
         )
       : state.kind === 'failed'
         ? t(FRIEND_ACTION_ERROR_KEYS[state.result.reason], {
-            platform: platformName(t, platform)
+            platform: PLATFORM_NAMES[platform]
           })
         : null
 
@@ -442,7 +429,7 @@ function FriendAction({
         type="button"
         onClick={() => void run('add', () => sendFriendRequest(platform, userId))}
         aria-disabled={sending !== null}
-        aria-label={t('friendActions.addAria', { name, platform: platformName(t, platform) })}
+        aria-label={t('friendActions.addAria', { name, platform: PLATFORM_NAMES[platform] })}
         className={FRIEND_ACTION_BUTTON}
       >
         {sending === 'add' ? t('friendActions.adding') : t('friendActions.add')}

@@ -13,7 +13,20 @@
 import type { InboxChange } from './inbox'
 
 // ─── Platform ────────────────────────────────────────────────────────────────
-export type Platform = 'vrchat' | 'chilloutvr'
+/** Both platforms, in the order a list shows them. */
+export const PLATFORMS = ['vrchat', 'chilloutvr'] as const
+export type Platform = (typeof PLATFORMS)[number]
+
+/** Their names, which are the same in every language. */
+export const PLATFORM_NAMES: Record<Platform, string> = {
+  vrchat: 'VRChat',
+  chilloutvr: 'ChilloutVR'
+}
+/** For a badge with no room for the name. */
+export const PLATFORM_SHORT_NAMES: Record<Platform, string> = {
+  vrchat: 'VRC',
+  chilloutvr: 'CVR'
+}
 
 // ─── Presence: TWO separate axes (DESIGN.md §5) ──────────────────────────────
 // VRChat splits presence across two API fields; DO NOT conflate them.

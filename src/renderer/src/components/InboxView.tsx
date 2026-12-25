@@ -15,11 +15,10 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 're
 import { useTranslation } from 'react-i18next'
 import type { FriendRequestAnswer } from '@shared/friendActions'
 import type { InboxItem, InboxKind } from '@shared/inbox'
-import type { Friend, Platform } from '@shared/types'
+import { PLATFORM_NAMES, PLATFORMS, type Friend, type Platform } from '@shared/types'
 import { asTranslate } from '../i18n/translate'
 import { useInbox, dismissInboxItem, clearInbox } from '../queries/inbox'
 import { useAnswerFriendRequest } from '../queries/friendActions'
-import { platformName } from '../utils/community'
 import { FRIEND_ACTION_ERROR_KEYS, FRIEND_ACTION_BUTTON } from '../utils/friendActions'
 import { useFriends } from '../queries/friends'
 import { useNotConnectedGate } from '../hooks/useNotConnectedGate'
@@ -27,10 +26,11 @@ import { inviteJoinMessageKey, useJoinInstance } from '../hooks/useJoinInstance'
 import { useAvatar } from '../hooks/useAvatar'
 import { useFriendsStore } from '../stores/friends'
 import { useUiStore } from '../stores/ui'
-import { NOT_CONNECTED_KEY } from '../utils/notConnectedKeys'
 import { inboxActionText, relativeInboxTime, scopeInboxItems } from '../utils/inbox'
 import PlatformPill from './PlatformPill'
 import { initialOf } from '../utils/initialOf'
+import EmptyCard from './EmptyCard'
+import LoadFailed from './LoadFailed'
 import NotConnectedCard from './NotConnectedCard'
 
 /** Ages refresh once a minute while the page is open; no data is read. */
@@ -89,8 +89,7 @@ export default function InboxView(): React.JSX.Element {
   const cvrFriends = useFriends('chilloutvr')
   const platformFilter = useFriendsStore((s) => s.platformFilter)
   const markInboxSeen = useUiStore((s) => s.markInboxSeen)
-  const { selectedPlatform, isAuthStatusPending, isNotConnected, openAccounts } =
-    useNotConnectedGate(platformFilter)
+  const { isAuthStatusPending, notConnected } = useNotConnectedGate(platformFilter)
   const [helpOpen, setHelpOpen] = useState(false)
   const [hideFailed, setHideFailed] = useState(false)
   /** Rows whose answer is on its way, by row key. */
@@ -133,7 +132,7 @@ export default function InboxView(): React.JSX.Element {
 
   // Everything on screen counts as seen, per platform.
   useEffect(() => {
-    for (const platform of ['vrchat', 'chilloutvr'] as const) {
+    for (const platform of PLATFORMS) {
       const newest = items.find((item) => item.platform === platform)
       if (newest) markInboxSeen(platform, newest.receivedAt)
     }
@@ -199,7 +198,7 @@ export default function InboxView(): React.JSX.Element {
     setNotice({
       tone: 'error',
       text: t(FRIEND_ACTION_ERROR_KEYS[result.reason], {
-        platform: platformName(t, item.platform)
+        platform: PLATFORM_NAMES[item.platform]
       })
     })
   }
@@ -218,27 +217,9 @@ export default function InboxView(): React.JSX.Element {
   if (isAuthStatusPending) {
     return <p className="text-sm text-[var(--text-dim)]">{t('dashboard.loading')}</p>
   }
-  if (isNotConnected) {
-    return (
-      <NotConnectedCard
-        message={selectedPlatform === null ? null : t(NOT_CONNECTED_KEY.inbox[selectedPlatform])}
-        onOpenAccounts={openAccounts}
-      />
-    )
-  }
+  if (notConnected) return <NotConnectedCard page="inbox" platform={notConnected} />
   if (inbox.isError && inbox.data === undefined) {
-    return (
-      <div className="flex items-center gap-[var(--space-3)]">
-        <p className="text-sm text-[var(--error)]">{t('inbox.loadError')}</p>
-        <button
-          type="button"
-          onClick={() => void inbox.refetch()}
-          className="rounded-control px-[var(--space-2)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--surface-hover)] motion-safe:transition-colors"
-        >
-          {t('dashboard.retry')}
-        </button>
-      </div>
-    )
+    return <LoadFailed message={t('inbox.loadError')} onRetry={() => void inbox.refetch()} />
   }
 
   const section = (headingKey: string, rows: InboxItem[]): React.JSX.Element | null => {
@@ -409,12 +390,7 @@ export default function InboxView(): React.JSX.Element {
         {notice?.text}
       </p>
       {items.length === 0 ? (
-        <div className="glass glass-layer flex flex-col items-center justify-center text-center p-[var(--space-10)] min-h-[180px]">
-          <p className="text-sm font-semibold text-[var(--text-dim)]">{t('inbox.emptyHeading')}</p>
-          <p className="mt-[var(--space-1)] max-w-[52ch] text-balance text-xs text-[var(--text-dim)]">
-            {t('inbox.emptyHint')}
-          </p>
-        </div>
+        <EmptyCard heading={t('inbox.emptyHeading')} hint={t('inbox.emptyHint')} />
       ) : (
         <>
           {section('inbox.invitesHeading', invites)}

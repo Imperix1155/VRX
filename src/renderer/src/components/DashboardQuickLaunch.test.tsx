@@ -8,7 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { GameLaunchResult } from '@shared/ipc'
-import type { AuthState, AuthStatus, Platform } from '@shared/types'
+import { PLATFORM_NAMES, type AuthState, type AuthStatus, type Platform } from '@shared/types'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import { translate as msg } from '../i18n/translate'
 import { useSettingsStore } from '../stores/settings'
@@ -37,10 +37,8 @@ vi.mock('../queries/auth', async (importOriginal) => ({
 }))
 
 const BOTH: Platform[] = ['vrchat', 'chilloutvr']
-const name = (platform: Platform): string =>
-  msg(platform === 'vrchat' ? 'dashboard.platformVrc' : 'dashboard.platformCvr')
 const label = (key: string, platform: Platform): string =>
-  msg(`dashboard.quickLaunch.${key}`, { platform: name(platform) })
+  msg(`dashboard.quickLaunch.${key}`, { platform: PLATFORM_NAMES[platform] })
 const launchButton = (platform: Platform): HTMLElement =>
   screen.getByRole('button', { name: label('launch', platform) })
 

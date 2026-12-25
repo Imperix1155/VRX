@@ -12,70 +12,12 @@ import {
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { LinkResult, LinkSnapshot, LinkedProfile } from '@shared/linkedProfiles'
+import '../i18n'
 import LinkConfirmDialog, { type LinkReview } from './LinkConfirmDialog'
 import { linkedProfilesKey } from '../queries/linkedProfiles'
 import { resetNoteEditsForTests } from '../hooks/useNoteEditor'
 import { usePersonNote } from '../hooks/usePersonNote'
 import { stubBridge } from '../test-utils/stubBridge'
-
-const copy = vi.hoisted(() => ({
-  'linking.confirm.replace.question': 'Do these accounts belong to the same person?',
-  'linking.confirm.replace.warningTitle': 'Existing links will be replaced',
-  'linking.confirm.replace.oldPair': '{{first}} + {{second}}',
-  'linking.confirm.replace.oldPairEffect':
-    'Remove this link and permanently delete its shared note.',
-  'linking.confirm.replace.newPairLabel': 'New linked pair',
-  'linking.confirm.replace.unlinkedLabel': 'Accounts left unlinked',
-  'linking.confirm.replace.unlinkedEffect': '{{name}} will become unlinked, not deleted.',
-  'linking.confirm.replace.accountNotes': 'All individual account notes stay unchanged.',
-  'linking.confirm.replace.blankNote': 'The new shared note starts blank.',
-  'linking.confirm.replace.saveWarning':
-    'Save any shared-note text you want to keep before continuing.',
-  'linking.confirm.replace.acknowledge':
-    'I understand that the listed shared notes will be permanently deleted.',
-  'linking.confirm.replace.submit': 'Replace and link',
-  'linking.confirm.replace.linkSubmit': 'Link accounts',
-  'linking.confirm.preferred.label': 'Preferred platform',
-  'linking.confirm.preferred.help':
-    'We selected the account you started from. You can change it now or later in Identities.',
-  'linking.confirm.combinedName': 'Combined name',
-  'linking.confirm.combinedHelp': 'You can set a custom VRX name later.',
-  'linking.confirm.sharedNote.summary': 'Shared note for {{name}}',
-  'linking.confirm.sharedNote.empty': 'No shared note',
-  'linking.confirm.sharedNote.unsaved':
-    'A shared note has unsaved changes. Return to its profile and save or restore the saved text before changing this link.',
-  'linking.confirm.sharedNote.return': 'Return to {{name}}',
-  'linking.confirm.unlink.warning':
-    'The shared note will be permanently deleted. Save any text you want to keep before unlinking.',
-  'linking.confirm.unlink.accountNotes': 'Both original account notes stay unchanged.',
-  'linking.confirm.unlink.acknowledge': 'I understand the shared note will be deleted.',
-  'linking.confirm.unlink.submit': 'Unlink and delete shared note',
-  'linking.confirm.error.stale': 'The existing link changed. Go back and review it again.',
-  'linking.confirm.error.storage':
-    'Save failed. Existing links and notes are unchanged. Try again or cancel.',
-  'linking.confirm.error.invalid':
-    'The reviewed link is no longer valid. Go back and review it again.',
-  'linking.confirm.error.unavailable': 'Linking is unavailable. Try again or cancel.',
-  'linking.confirm.error.rateLimited': 'Too many attempts. Wait a moment, then try again.',
-  'linking.confirm.error.unknown':
-    'Save failed. Existing links and notes are unchanged. Try again or cancel.',
-  'linking.confirm.platform.vrchat': 'VRChat',
-  'linking.confirm.platform.chilloutvr': 'ChilloutVR',
-  'linking.confirm.identityUnavailable': 'Data unavailable',
-  'linking.confirm.back': 'Back',
-  'linking.confirm.cancel': 'Cancel',
-  'linking.confirm.pending': 'Saving…'
-}))
-
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key: keyof typeof copy, values?: Record<string, string>) =>
-      Object.entries(values ?? {}).reduce(
-        (message, [name, value]) => message.replace(`{{${name}}}`, value),
-        copy[key]
-      )
-  })
-}))
 
 const identities = [
   { ref: { platform: 'vrchat' as const, friendId: 'alice-vrc' }, name: 'Alice VRC' },

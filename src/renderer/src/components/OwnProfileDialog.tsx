@@ -10,7 +10,7 @@ import {
   type OwnStatus,
   type SaveOwnProfileResult
 } from '@shared/ownProfile'
-import type { Platform } from '@shared/types'
+import { PLATFORM_NAMES, type Platform } from '@shared/types'
 import { saveOwnProfile, useOwnProfile } from '../queries/ownProfile'
 import { ACCOUNT_CARD_CONFIG } from '../utils/accountCard'
 import { AUTH_INPUT_CLASS } from './auth/AuthInput'
@@ -226,7 +226,7 @@ function ProfileForm({
       className="flex flex-col gap-[var(--space-3)]"
     >
       <p className="text-[12.5px] text-[var(--text-dim)]">
-        {t('settings.accounts.profile.intro', { platform: t(config.labelKey) })}
+        {t('settings.accounts.profile.intro', { platform: PLATFORM_NAMES[platform] })}
       </p>
 
       <div>
@@ -313,7 +313,7 @@ function ProfileForm({
               <span aria-hidden="true" className="font-bold text-[var(--error)]">
                 !{' '}
               </span>
-              {t(FAILURE_KEY[failure], { platform: t(config.labelKey) })}
+              {t(FAILURE_KEY[failure], { platform: PLATFORM_NAMES[platform] })}
             </>
           ) : saving ? (
             t('settings.accounts.profile.saving')
@@ -356,7 +356,7 @@ export default function OwnProfileDialog({
   // Typed changes are only dropped on purpose: ✕ or Cancel, never a stray
   // press outside the dialog or Escape.
   const [dirty, setDirty] = useState(false)
-  const label = t(ACCOUNT_CARD_CONFIG[platform].labelKey)
+  const label = PLATFORM_NAMES[platform]
   const result = query.data
 
   return (
@@ -399,7 +399,7 @@ export default function OwnProfileDialog({
               {t('settings.accounts.profile.cancel')}
             </button>
             <button type="button" onClick={() => void query.refetch()} className={NEUTRAL_BUTTON}>
-              {t('settings.accounts.retry')}
+              {t('common.retry')}
             </button>
           </div>
         </div>

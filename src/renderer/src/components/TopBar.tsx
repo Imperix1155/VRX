@@ -1,8 +1,8 @@
 import { useMemo } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
-import type { ConnectionHealth, Platform } from '@shared/types'
+import type { ConnectionHealth } from '@shared/types'
 import { SETTINGS_CATEGORIES, useUiStore, type SettingsCategory } from '../stores/ui'
-import { useFriendsStore, type PlatformFilter } from '../stores/friends'
+import { useFriendsStore, shownPlatforms, type PlatformFilter } from '../stores/friends'
 import { useFriends, scopeByPlatformFilter } from '../queries/friends'
 import { useAuthStatus } from '../queries/auth'
 import { useLinkedProfiles } from '../queries/linkedProfiles'
@@ -225,11 +225,7 @@ export default function TopBar(): React.JSX.Element {
 
   // Player counts follow the same filter (owner, 2026-11-01).
   const showPlayerCounts = useSettingsStore((s) => s.settings.dashboardPlayersOnline)
-  const countPlatforms = useMemo(
-    (): Platform[] => (platform === 'all' ? ['vrchat', 'chilloutvr'] : [platform]),
-    [platform]
-  )
-  const playerCounts = usePlayerCounts(countPlatforms, showPlayerCounts, activeTab)
+  const playerCounts = usePlayerCounts(shownPlatforms(platform), showPlayerCounts, activeTab)
 
   // Reserve a three-digit cell so the contextual dock stays fixed as the live
   // count changes. Tabular figures and right alignment mirror the

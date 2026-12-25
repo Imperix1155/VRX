@@ -146,9 +146,7 @@ describe('HotInstancesView', () => {
     render(<HotInstancesView />)
     // A failed first read keeps only the placeholder, so it is missing, not stale.
     expect(
-      screen.getByText(
-        msg('dashboard.sourceState.missing', { platform: msg('dashboard.platformCvr') })
-      )
+      screen.getByText(msg('dashboard.sourceState.missing', { platform: 'ChilloutVR' }))
     ).toBeTruthy()
     expect(screen.getByRole('button', { name: /Lake hot instance details/ })).toBeTruthy()
   })
@@ -163,7 +161,7 @@ describe('HotInstancesView', () => {
     )
     render(<HotInstancesView />)
     expect(screen.getByText(msg('dashboard.error'))).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: msg('dashboard.retry') }))
+    fireEvent.click(screen.getByRole('button', { name: msg('common.retry') }))
     expect(vrcRefetch).toHaveBeenCalledTimes(1)
     expect(cvrRefetch).not.toHaveBeenCalled()
   })

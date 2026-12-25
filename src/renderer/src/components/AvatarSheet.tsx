@@ -16,6 +16,7 @@ import { useAvatarAccount, useAvatarDetails, useSwitchAvatar } from '../queries/
 import { PictureBackedPill } from './CardPictureBackdrop'
 import PlatformPill from './PlatformPill'
 import SheetGrabBar from './SheetGrabBar'
+import { PLATFORM_NAMES } from '@shared/types'
 
 type SwitchFailure = Exclude<AvatarSwitchResult, { ok: true }>['reason']
 
@@ -130,8 +131,7 @@ function AvatarSheetPanel({
   onClose: () => void
 }): React.JSX.Element {
   const { t, i18n } = useTranslation()
-  const isVrc = avatar.platform === 'vrchat'
-  const platformName = t(isVrc ? 'dashboard.platformVrc' : 'dashboard.platformCvr')
+  const platformName = PLATFORM_NAMES[avatar.platform]
   const accountId = useAvatarAccount(avatar.platform)
   const details = useAvatarDetails(avatar.platform, avatar.avatarId)
   const shown = details.data?.ok ? details.data.avatar : avatar

@@ -9,7 +9,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AvatarItem, AvatarLibraryFailure } from '@shared/avatarLibrary'
 import type { InboxItem } from '@shared/inbox'
-import type { Friend, Platform } from '@shared/types'
+import { PLATFORM_NAMES, type Friend, type Platform } from '@shared/types'
 import { asTranslate } from '../i18n/translate'
 import { cellGridColumn } from '@shared/dashboardLayout'
 import type { GlanceSection } from '../utils/dashboardAggregations'
@@ -20,6 +20,7 @@ import type { Glance } from '../hooks/useGlance'
 import { useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
 import GoToAccountsButton from './GoToAccountsButton'
+import RetryButton from './RetryButton'
 import { inboxActionText, relativeInboxTime } from '../utils/inbox'
 import { InboxAvatar } from './InboxView'
 import PlatformPill from './PlatformPill'
@@ -28,9 +29,9 @@ import PlatformPill from './PlatformPill'
 const AGE_TICK_MS = 60_000
 
 const ERROR_KEYS: Record<AvatarLibraryFailure, string> = {
-  unavailable: 'avatars.error.unavailable',
-  'rate-limited': 'avatars.error.rate-limited',
-  'not-authenticated': 'avatars.error.not-authenticated'
+  unavailable: 'community.error.unavailable',
+  'rate-limited': 'community.error.rate-limited',
+  'not-authenticated': 'community.error.not-authenticated'
 }
 /** Quoted literals keep the locale parity scan aware of these key families. */
 const NO_CURRENT_KEYS: Record<Platform, string> = {
@@ -44,10 +45,6 @@ const ROW =
 const ROW_BUTTON = `${ROW} text-left hover:bg-[var(--surface-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--text-dim)] motion-safe:transition-colors`
 const HEADER_BUTTON =
   'shrink-0 whitespace-nowrap rounded-control bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)]'
-
-function platformName(platform: Platform, t: (key: string) => string): string {
-  return t(platform === 'vrchat' ? 'dashboard.platformVrc' : 'dashboard.platformCvr')
-}
 
 /** One section as its own cell on the dashboard's column grid. */
 export default function DashboardGlance({
@@ -151,7 +148,7 @@ function WornRow({
   onOpen: () => void
 }): React.JSX.Element {
   const { t } = useTranslation()
-  const name = platformName(platform, t)
+  const name = PLATFORM_NAMES[platform]
   const result = state.result
   if (result?.ok === true && result.current !== null) {
     return <WornAvatarButton avatar={result.current} onOpen={onOpen} />
@@ -161,7 +158,7 @@ function WornRow({
   let tone = 'text-[var(--text-dim)]'
   let action: 'retry' | 'accounts' | null = null
   if (result === undefined && !state.isError) {
-    text = t('avatars.loadingPlatform', { platform: name })
+    text = t('community.loading', { platform: name })
   } else if (result?.ok === true) {
     text = t(NO_CURRENT_KEYS[platform])
   } else {
@@ -179,15 +176,9 @@ function WornRow({
         <PlatformPill platform={platform} />
       </div>
       {action === 'accounts' ? (
-        <GoToAccountsButton className="shrink-0" label={t('avatars.notConnected.openAccounts')} />
+        <GoToAccountsButton />
       ) : action === 'retry' ? (
-        <button
-          type="button"
-          onClick={state.refetch}
-          className="shrink-0 rounded-control px-[var(--space-2)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--surface-hover)] motion-safe:transition-colors"
-        >
-          {t('avatars.retry')}
-        </button>
+        <RetryButton onRetry={state.refetch} />
       ) : null}
     </div>
   )
@@ -207,7 +198,7 @@ function WornAvatarButton({
       onClick={onOpen}
       aria-label={t('dashboard.glance.wornAria', {
         name: avatar.name,
-        platform: platformName(avatar.platform, t)
+        platform: PLATFORM_NAMES[avatar.platform]
       })}
       className={ROW_BUTTON}
     >
@@ -361,7 +352,7 @@ function LatestInvites({
                       aria-label={t('dashboard.glance.inviteAria', {
                         name,
                         action,
-                        platform: platformName(item.platform, t),
+                        platform: PLATFORM_NAMES[item.platform],
                         age
                       })}
                       className={ROW_BUTTON}

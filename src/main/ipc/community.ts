@@ -4,8 +4,8 @@ import { COMMUNITY_QUERY_MAX_LENGTH, WORLD_LISTS } from '@shared/community'
 import type { IpcInvoke } from '@shared/ipc'
 import type { CommunityService } from '../services/communityService'
 import { isTrustedIpcSender } from './security'
+import { platform } from './schemas'
 
-const platform = z.enum(['vrchat', 'chilloutvr'])
 const platformRequest = z.object({ platform }).strict()
 // Shape only; the service reads a profile only for a friend or a searched person.
 const personRequest = z.object({ platform, userId: z.string().min(1).max(64) }).strict()

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import type { LinkedPersonMember } from '@shared/types'
+import { PLATFORMS, type LinkedPersonMember } from '@shared/types'
 import type {
   LinkChange,
   LinkedProfile,
@@ -12,7 +12,7 @@ import { JsonFile, type JsonFileLog, type JsonFileStorage } from './jsonFile'
 
 const MAX_PEOPLE = 5_000
 
-const platformSchema = z.enum(['vrchat', 'chilloutvr'])
+const platformSchema = z.enum(PLATFORMS)
 const idSchema = z.string().refine(isPlatformId)
 const memberSchema = z.strictObject({
   platform: platformSchema,

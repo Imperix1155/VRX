@@ -1,6 +1,6 @@
 import { forwardRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { AuthState, Platform, Theme } from '@shared/types'
+import { PLATFORM_NAMES, PLATFORMS, type AuthState, type Platform, type Theme } from '@shared/types'
 import {
   BACKGROUND_GLOWS,
   DASHBOARD_SECTION_ORDERS,
@@ -26,18 +26,13 @@ import { BackgroundPictureControls, BackgroundPictureMessage } from '../Backgrou
 import { useBackgroundPicturePicker } from '../../hooks/useBackgroundPicturePicker'
 import FinePrint from '../FinePrint'
 import { useAppBackground } from '../../queries/appBackground'
-import { SECONDARY_BUTTON, SETUP_PLATFORMS } from './setupModel'
+import { SECONDARY_BUTTON } from './setupModel'
 
 /**
  * The questions the welcome setup asks (owner, 2026-10-20). Each step edits the
  * real settings directly, so every choice applies the moment it is made and
  * leaving setup early keeps whatever was already picked.
  */
-
-const PLATFORM_LABEL_KEYS: Record<Platform, string> = {
-  vrchat: 'settings.accounts.vrchat.label',
-  chilloutvr: 'settings.accounts.chilloutvr.label'
-}
 
 const ORDER_LABEL_KEYS = {
   'popular-first': 'settings.dashboard.order.popularFirst',
@@ -155,7 +150,7 @@ export const SignInStep = forwardRef<HTMLHeadingElement, { skipping: boolean; re
         <StepHeading ref={ref} title={t('setup.signin.title')} lead={lead} leadLive />
         {/* The same cards as Settings → Accounts: equal size, side by side. */}
         <div className="grid grid-cols-2 gap-[var(--space-3)]">
-          {SETUP_PLATFORMS.map((platform) => (
+          {PLATFORMS.map((platform) => (
             <AccountCard key={platform} platform={platform} />
           ))}
         </div>
@@ -430,9 +425,9 @@ export const DoneStep = forwardRef<
   const s = useSettingsStore((state) => state.settings)
   const { data: picture } = useAppBackground()
 
-  const accounts = SETUP_PLATFORMS.map((platform) => {
+  const accounts = PLATFORMS.map((platform) => {
     const state = authStates[platform]
-    const name = t(PLATFORM_LABEL_KEYS[platform])
+    const name = PLATFORM_NAMES[platform]
     return t(
       state === 'authenticated'
         ? 'setup.done.connected'

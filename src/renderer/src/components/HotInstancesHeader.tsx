@@ -81,17 +81,3 @@ const HotInstancesHeader = forwardRef<HTMLElement, HotInstancesHeaderProps>(
 )
 
 export default HotInstancesHeader
-
-/** Empty state when nothing reaches the threshold (Dashboard and Hot Instances page). */
-export function HotInstancesEmpty({ threshold }: { threshold: number }): React.JSX.Element {
-  const { t } = useTranslation()
-  return (
-    <div className="glass glass-layer flex flex-col items-center justify-center text-center p-[var(--space-10)] min-h-[180px]">
-      <p className="text-[var(--text-dim)] text-sm font-semibold">{t('dashboard.emptyHeading')}</p>
-      <p className="text-[var(--text-dim)] text-xs mt-[var(--space-1)]">
-        {/* `threshold` (not `count`) — interpolation only, no plural-suffix lookup. */}
-        {t('dashboard.emptyHint', { threshold })}
-      </p>
-    </div>
-  )
-}

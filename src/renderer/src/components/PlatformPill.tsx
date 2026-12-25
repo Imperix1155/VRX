@@ -8,9 +8,9 @@
  * ghost outline in dark (WCAG AA: CVR 6.2:1, VRC 5.5:1), a solid platform fill
  * with a white word in light, where an outline alone reads too faint to scan.
  */
-import { useTranslation } from 'react-i18next'
-import type { Platform } from '@shared/types'
+import { PLATFORM_NAMES, type Platform } from '@shared/types'
 import { PILL_BASE } from '../utils/instancePill'
+import { platformBadgeStyle } from '../utils/platformBadge'
 
 interface PlatformPillProps {
   platform: Platform
@@ -22,19 +22,13 @@ export default function PlatformPill({
   platform,
   className = ''
 }: PlatformPillProps): React.JSX.Element {
-  const { t } = useTranslation()
-  const isVrc = platform === 'vrchat'
   return (
     <span
       data-platform-pill=""
       className={`${PILL_BASE} ${className}`}
-      style={{
-        color: isVrc ? 'var(--plat-vrc-badge-text)' : 'var(--plat-cvr-badge-text)',
-        borderColor: isVrc ? 'var(--plat-vrc-badge-border)' : 'var(--plat-cvr-badge-border)',
-        background: isVrc ? 'var(--plat-vrc-badge-bg)' : 'var(--plat-cvr-badge-bg)'
-      }}
+      style={platformBadgeStyle(platform)}
     >
-      {isVrc ? t('dashboard.platformVrc') : t('dashboard.platformCvr')}
+      {PLATFORM_NAMES[platform]}
     </span>
   )
 }

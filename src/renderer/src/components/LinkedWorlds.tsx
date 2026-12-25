@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isHotInstanceMember } from '@shared/hotInstanceKey'
-import type { Friend, Platform } from '@shared/types'
+import { PLATFORM_SHORT_NAMES, type Friend, type Platform } from '@shared/types'
 import { useAvatar } from '../hooks/useAvatar'
 import { useSettingsStore } from '../stores/settings'
 import { instancePillFor } from '../utils/instancePill'
@@ -26,11 +26,7 @@ function RowWorld({
   return (
     <span data-linked-world-group="" className="linked-world-group">
       <span className={`linked-world-platform linked-platform-${friend.platform}`}>
-        {t(
-          friend.platform === 'vrchat'
-            ? 'friends.platform.vrchatShort'
-            : 'friends.platform.chilloutvrShort'
-        )}
+        {PLATFORM_SHORT_NAMES[friend.platform]}
       </span>
       {pill && (
         <span
@@ -71,11 +67,7 @@ function WorldTags({
           data-linked-world-platform=""
           className={`linked-world-platform linked-platform-${platform}`}
         >
-          {t(
-            platform === 'vrchat'
-              ? 'friends.platform.vrchatShort'
-              : 'friends.platform.chilloutvrShort'
-          )}
+          {PLATFORM_SHORT_NAMES[platform]}
         </span>
       )}
       {pill && (

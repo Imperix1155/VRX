@@ -12,9 +12,8 @@
  */
 import { useTranslation } from 'react-i18next'
 import { FRIEND_NOTE_MAX_LENGTH, VRCHAT_ACCOUNT_NOTE_MAX_LENGTH } from '@shared/accountNotes'
-import type { Platform } from '@shared/types'
+import { PLATFORM_NAMES, type Platform } from '@shared/types'
 import type { UseAccountNoteResult } from '../hooks/useAccountNote'
-import { platformName } from '../utils/community'
 
 const ACTION =
   'shrink-0 rounded-pill px-[var(--space-1)] font-semibold text-[var(--text)] hover:bg-[var(--surface-hover)] focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--text-dim)]'
@@ -35,7 +34,7 @@ export default function AccountNoteStatus({
   focusOnPress: React.RefObject<HTMLElement | null>
 }): React.JSX.Element | null {
   const { t } = useTranslation()
-  const name = platformName(t, platform)
+  const name = PLATFORM_NAMES[platform]
   const { view } = account
   const press = (action: () => void) => (): void => {
     focusOnPress.current?.focus()
@@ -128,7 +127,7 @@ export default function AccountNoteStatus({
       text = t(view.slowDown ? 'drawer.notes.account.slowDown' : 'drawer.notes.account.failed', {
         platform: name
       })
-      action = { label: t('drawer.notes.retry'), onClick: account.retry }
+      action = { label: t('common.retry'), onClick: account.retry }
       break
     default:
       return null

@@ -71,7 +71,7 @@ it('keeps the shell, the account notice and focus on Retry while a failed check 
       <App />
     </QueryClientProvider>
   )
-  const retry = await screen.findByRole('button', { name: i18n.t('settings.accounts.retry') })
+  const retry = await screen.findByRole('button', { name: i18n.t('common.retry') })
   retry.focus()
   fireEvent.click(retry)
 
@@ -84,7 +84,7 @@ it('keeps the shell, the account notice and focus on Retry while a failed check 
   expect(document.activeElement).toBe(retry)
 
   await act(async () => failAgain())
-  await waitFor(() => expect(retry.textContent).toBe(i18n.t('settings.accounts.retry')))
+  await waitFor(() => expect(retry.textContent).toBe(i18n.t('common.retry')))
   expect(retry.isConnected).toBe(true)
   expect(retry.hasAttribute('aria-disabled')).toBe(false)
   expect(document.activeElement).toBe(retry)

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import Glyph from './Glyph'
 import type { SetHomeWorldFailure } from '@shared/homeWorld'
-import type { Platform } from '@shared/types'
+import { PLATFORM_NAMES, type Platform } from '@shared/types'
 import { setHomeWorld, useHomeWorldAccount, useHomeWorldId } from '../queries/homeWorld'
 
 const FAILURE_KEYS: Readonly<Record<SetHomeWorldFailure, string>> = {
@@ -76,7 +76,7 @@ export default function HomeWorldControl({
     liveAccountRef.current = accountId
   }, [accountId])
   const returnFocusRef = useRef(false)
-  const platformName = t(platform === 'vrchat' ? 'dashboard.platformVrc' : 'dashboard.platformCvr')
+  const platformName = PLATFORM_NAMES[platform]
   const isHome = homeId === worldId
   const pending = step.state === 'pending'
 

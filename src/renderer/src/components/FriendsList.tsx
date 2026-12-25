@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import {
   FRIEND_LIST_SECTIONS,
   FRIEND_SORTS,
+  PLATFORM_SHORT_NAMES,
   type Friend,
   type FriendListSection,
   type FriendSort,
@@ -32,11 +33,11 @@ import { useStableLinkedRows } from '../hooks/useStableLinkedRows'
 import LinkedDestinationChooser from './LinkedDestinationChooser'
 import FriendDrawer from './FriendDrawer'
 import { useJoinInstance } from '../hooks/useJoinInstance'
-import { NOT_CONNECTED_KEY } from '../utils/notConnectedKeys'
 import { readPixelDesignToken, RENDERER_PIXEL_TOKENS } from '../utils/designTokens'
 import { splitFavoritesByGroup } from '../utils/favoriteGroups'
 import { latestActivityByFriend, sortFriendRows } from '../utils/friendSort'
 import { useActivityForFriendsOrder } from '../queries/history'
+import NotConnectedCard from './NotConnectedCard'
 import SearchBox from './SearchBox'
 import SegmentedControl from './SegmentedControl'
 import { COMPACT_FRIEND_ROW_ESTIMATE, FriendRow } from './FriendRow'
@@ -198,10 +199,7 @@ export default function FriendsList(): React.JSX.Element {
       selectProfile(null)
     }
   }, [selectProfile])
-  const { selectedPlatform, isAuthStatusPending, isNotConnected, openAccounts } =
-    useNotConnectedGate(platformFilter)
-  const notConnectedKey =
-    selectedPlatform === null ? null : NOT_CONNECTED_KEY.friends[selectedPlatform]
+  const { isAuthStatusPending, notConnected } = useNotConnectedGate(platformFilter)
   const searchQuery = useAppliedSearch(search)
   const vrcFriends = useFriends('vrchat')
   const cvrFriends = useFriends('chilloutvr')
@@ -838,7 +836,7 @@ export default function FriendsList(): React.JSX.Element {
         </button>
       </div>
       <LinkedProfilesLoadError query={links} />
-      {!isAuthStatusPending && !isNotConnected ? (
+      {!isAuthStatusPending && !notConnected ? (
         <FriendsSourceNotice failures={sourceFailures} />
       ) : null}
       <div className="mb-[var(--space-3)]">
@@ -854,19 +852,8 @@ export default function FriendsList(): React.JSX.Element {
       </div>
       {isAuthStatusPending ? (
         <p className="text-sm text-[var(--text-dim)]">{t('friends.loading')}</p>
-      ) : isNotConnected ? (
-        <div className="glass glass-layer flex flex-col items-center justify-center gap-[var(--space-3)] p-[var(--space-6)] text-center">
-          <p className="text-sm font-semibold text-[var(--text-dim)]">
-            {notConnectedKey === null ? null : t(notConnectedKey)}
-          </p>
-          <button
-            type="button"
-            onClick={openAccounts}
-            className="rounded-control px-[var(--space-3)] py-[var(--space-2)] text-sm text-[var(--text)] bg-[var(--control-fill)] hover:bg-[var(--control-fill-hover)] motion-safe:transition-colors"
-          >
-            {t('friends.notConnected.openAccounts')}
-          </button>
-        </div>
+      ) : notConnected ? (
+        <NotConnectedCard page="friends" platform={notConnected} />
       ) : (
         <>
           {isPending && <p className="text-sm text-[var(--text-dim)]">{t('friends.loading')}</p>}
@@ -972,11 +959,7 @@ export default function FriendsList(): React.JSX.Element {
                           ? t('friends.favoriteGroup.vrx', { count })
                           : t('friends.favoriteGroup.game', {
                               name: row.name,
-                              platform: t(
-                                row.platform === 'vrchat'
-                                  ? 'friends.platform.vrchatShort'
-                                  : 'friends.platform.chilloutvrShort'
-                              ),
+                              platform: PLATFORM_SHORT_NAMES[row.platform],
                               count
                             })}
                       </p>

@@ -4,8 +4,8 @@ import type { IpcInvoke } from '@shared/ipc'
 import type { AvatarLibraryService } from '../services/avatarLibraryService'
 import type { CurrentAvatarService } from '../services/currentAvatarService'
 import { isTrustedIpcSender } from './security'
+import { platform } from './schemas'
 
-const platform = z.enum(['vrchat', 'chilloutvr'])
 const libraryRequest = z.object({ platform }).strict()
 // Shape only; the service accepts an ID only when it listed that avatar itself.
 const avatarRequest = z.object({ platform, avatarId: z.string().min(1).max(64) }).strict()

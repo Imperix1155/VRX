@@ -1,8 +1,6 @@
-import type { AuthState, Platform } from '@shared/types'
+import type { AuthState } from '@shared/types'
 
 /** Shared values for the welcome setup steps and frame. */
-
-export const SETUP_PLATFORMS: readonly Platform[] = ['vrchat', 'chilloutvr']
 
 /** Signed in, or connected but unreachable: the same states that open the
  *  shell (App.tsx), so setup never asks for credentials over a live session. */

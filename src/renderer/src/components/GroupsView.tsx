@@ -5,18 +5,17 @@
  * description. View only: nothing here joins, leaves or changes a group. Data
  * loads when the page opens and on Refresh, never on a timer.
  */
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { CommunityGroup, MyGroupsResult } from '@shared/community'
-import type { Platform } from '@shared/types'
-import { useAuthStatus } from '../queries/auth'
+import type { CommunityGroup } from '@shared/community'
+import { PLATFORM_NAMES } from '@shared/types'
 import { useMyGroups, useRefreshMyGroups } from '../queries/community'
-import { useFriendsStore } from '../stores/friends'
-import { communitySource, platformName, sourcesSettled } from '../utils/community'
+import { useFriendsStore, shownPlatforms } from '../stores/friends'
+import { usePageSources } from '../hooks/usePageSources'
 import CommunitySheet from './CommunitySheet'
+import RefreshButton from './RefreshButton'
 import { CommunityHeading, CommunityNotices, CommunityTile, TileGrid } from './CommunityParts'
-
-type ReadyGroups = Extract<MyGroupsResult, { ok: true }>
+import { useSheetSelection } from '../hooks/useSheetSelection'
 
 const ROLE_KEYS: Record<NonNullable<CommunityGroup['role']>, string> = {
   owner: 'groups.role.owner',
@@ -25,25 +24,12 @@ const ROLE_KEYS: Record<NonNullable<CommunityGroup['role']>, string> = {
 
 export default function GroupsView(): React.JSX.Element {
   const { t, i18n } = useTranslation()
-  const platformFilter = useFriendsStore((state) => state.platformFilter)
-  const showVrc = platformFilter !== 'chilloutvr'
-  const showCvr = platformFilter !== 'vrchat'
-  const vrcAuth = useAuthStatus('vrchat')
-  const cvrAuth = useAuthStatus('chilloutvr')
-  const vrc = useMyGroups('vrchat', showVrc)
-  const cvr = useMyGroups('chilloutvr', showCvr)
-  const queries: Record<Platform, typeof vrc> = { vrchat: vrc, chilloutvr: cvr }
-  const sources = [
-    ...(showVrc ? [{ platform: 'vrchat' as const, state: communitySource(vrcAuth, vrc) }] : []),
-    ...(showCvr ? [{ platform: 'chilloutvr' as const, state: communitySource(cvrAuth, cvr) }] : [])
-  ]
-  const noticed = sources.filter(
-    ({ state }) => platformFilter !== 'all' || state.kind !== 'not-connected'
-  )
-  const vrcReady: ReadyGroups | null = showVrc && vrc.data?.ok ? vrc.data : null
-  const cvrReady: ReadyGroups | null = showCvr && cvr.data?.ok ? cvr.data : null
+  const shown = shownPlatforms(useFriendsStore((state) => state.platformFilter))
+  const vrc = useMyGroups('vrchat', shown.includes('vrchat'))
+  const cvr = useMyGroups('chilloutvr', shown.includes('chilloutvr'))
+  const { sources, loaded, settled } = usePageSources(vrc, cvr)
   const { groups, anyIncomplete, anyReady } = useMemo(() => {
-    const ready = [vrcReady, cvrReady].filter((value): value is ReadyGroups => value !== null)
+    const ready = [loaded.vrchat, loaded.chilloutvr].filter((answer) => answer !== null)
     const collator = new Intl.Collator(i18n.language, { sensitivity: 'base', numeric: true })
     return {
       groups: ready
@@ -52,35 +38,26 @@ export default function GroupsView(): React.JSX.Element {
       anyIncomplete: ready.some((result) => !result.complete),
       anyReady: ready.length > 0
     }
-  }, [vrcReady, cvrReady, i18n.language])
+  }, [loaded.vrchat, loaded.chilloutvr, i18n.language])
   // With nothing to list yet, the section (its count and "no groups" line)
   // waits for every shown platform, so one platform's empty answer never
   // reads as none at all while the other is still loading.
-  const showList = anyReady && (groups.length > 0 || sourcesSettled(sources))
+  const showList = anyReady && (groups.length > 0 || settled)
 
   const refreshGroups = useRefreshMyGroups()
   const [refreshing, setRefreshing] = useState(false)
-  const refreshable = sources
-    .filter(({ state }) => state.kind !== 'not-connected' && state.kind !== 'auth-pending')
-    .map(({ platform }) => platform)
+  const refreshable = sources.filter(({ query }) => query.isEnabled)
   const refresh = (): void => {
     setRefreshing(true)
-    void Promise.allSettled(refreshable.map((platform) => refreshGroups(platform))).finally(() =>
-      setRefreshing(false)
+    void Promise.allSettled(refreshable.map(({ platform }) => refreshGroups(platform))).finally(
+      () => setRefreshing(false)
     )
   }
-  const busy = refreshing || refreshable.some((platform) => queries[platform].isFetching)
 
-  const [selected, setSelected] = useState<CommunityGroup | null>(null)
-  const openerRef = useRef<HTMLElement | null>(null)
-  const topRef = useRef<HTMLDivElement>(null)
-  const close = useCallback(() => {
-    const opener = openerRef.current
-    openerRef.current = null
-    setSelected(null)
-    if (opener?.isConnected) opener.focus()
-    else topRef.current?.focus()
-  }, [])
+  const { selected, open, close, focusFallbackRef } = useSheetSelection<
+    CommunityGroup,
+    HTMLDivElement
+  >()
   const members = (group: CommunityGroup): string | null =>
     group.memberCount === null
       ? null
@@ -92,30 +69,19 @@ export default function GroupsView(): React.JSX.Element {
   return (
     <div>
       <div
-        ref={topRef}
+        ref={focusFallbackRef}
         tabIndex={-1}
         className="mb-[var(--space-4)] flex items-center justify-between gap-[var(--space-3)] focus:outline-none"
       >
         <p className="text-sm text-[var(--text-dim)]">{t('groups.hint')}</p>
-        <button
-          type="button"
-          onClick={() => {
-            if (!busy) refresh()
-          }}
-          // A pressed Refresh stays focusable while it runs (aria-disabled), so
-          // keyboard focus stays on it; with nothing to refresh it is off.
-          aria-disabled={busy || undefined}
+        <RefreshButton
+          busy={refreshing || refreshable.some(({ query }) => query.isFetching)}
           disabled={refreshable.length === 0}
-          className="shrink-0 rounded-control px-[var(--space-3)] py-[var(--space-2)] text-sm text-[var(--text)] bg-[var(--control-fill)] hover:bg-[var(--control-fill-hover)] disabled:cursor-default disabled:opacity-60 aria-disabled:cursor-default aria-disabled:opacity-60 motion-safe:transition-colors"
-        >
-          {busy ? t('groups.refreshing') : t('groups.refresh')}
-        </button>
+          onRefresh={refresh}
+        />
       </div>
 
-      <CommunityNotices
-        sources={noticed}
-        onRetry={(platform) => void queries[platform].refetch()}
-      />
+      <CommunityNotices sources={sources} />
 
       {showList ? (
         <section aria-label={t('groups.heading')}>
@@ -147,13 +113,10 @@ export default function GroupsView(): React.JSX.Element {
                   imageUrl={group.imageUrl}
                   bannerUrl={group.bannerUrl}
                   shape="icon"
-                  onOpen={(opener) => {
-                    openerRef.current = opener
-                    setSelected(group)
-                  }}
+                  onOpen={(opener) => open(group, opener)}
                   ariaLabel={t('groups.openAria', {
                     name: group.name,
-                    platform: platformName(t, group.platform)
+                    platform: PLATFORM_NAMES[group.platform]
                   })}
                 />
               ))}
@@ -181,7 +144,7 @@ export default function GroupsView(): React.JSX.Element {
           fallbackRendition: 'original',
           ariaLabel: t('groups.sheetAria', {
             name: group.name,
-            platform: platformName(t, group.platform)
+            platform: PLATFORM_NAMES[group.platform]
           }),
           tags: group.role === null ? [] : [t(ROLE_KEYS[group.role])],
           more: [{ label: t('groups.groupId'), value: group.groupId, mono: true }]

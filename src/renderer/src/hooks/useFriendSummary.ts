@@ -1,4 +1,4 @@
-import type { Friend } from '@shared/types'
+import type { Friend, Platform } from '@shared/types'
 import {
   isRosterPlaceholder,
   scopeByPlatformFilter,
@@ -7,7 +7,6 @@ import {
   type FriendSourceFailure
 } from '../queries/friends'
 import { useFriendsStore, type PlatformFilter } from '../stores/friends'
-import { NOT_CONNECTED_KEY } from '../utils/notConnectedKeys'
 import { useNotConnectedGate } from './useNotConnectedGate'
 
 export interface FriendSummary {
@@ -23,9 +22,8 @@ export interface FriendSummary {
   /** A shown platform that failed while another loaded (its own line). */
   sourceFailures: FriendSourceFailure[]
   isAuthStatusPending: boolean
-  isNotConnected: boolean
-  notConnectedKey: string | null
-  openAccounts: () => void
+  /** The platform the filter shows alone, while it is not signed in. */
+  notConnected: Platform | null
 }
 
 /**
@@ -41,8 +39,7 @@ export function useFriendSummary(): FriendSummary {
   const platformFilter = useFriendsStore((s) => s.platformFilter)
   const scoped = scopeByPlatformFilter(platformFilter, vrcQuery, cvrQuery)
   const enabled = scoped.filter((q) => q.isEnabled !== false)
-  const { selectedPlatform, isAuthStatusPending, isNotConnected, openAccounts } =
-    useNotConnectedGate(platformFilter)
+  const gate = useNotConnectedGate(platformFilter)
   const { sourceFailures } = useCombineFriendQueries(platformFilter, vrcQuery, cvrQuery)
   return {
     platformFilter,
@@ -53,10 +50,6 @@ export function useFriendSummary(): FriendSummary {
       for (const q of enabled) void q.refetch()
     },
     sourceFailures,
-    isAuthStatusPending,
-    isNotConnected,
-    notConnectedKey:
-      selectedPlatform === null ? null : NOT_CONNECTED_KEY.dashboard[selectedPlatform],
-    openAccounts
+    ...gate
   }
 }

@@ -6,7 +6,7 @@ import type {
   RefCallback
 } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { Friend, Platform } from '@shared/types'
+import { PLATFORM_NAMES, PLATFORM_SHORT_NAMES, type Friend, type Platform } from '@shared/types'
 import { isFriendJoinable } from '@shared/joinability'
 import type { LinkedProfile } from '@shared/linkedProfiles'
 import { useSettingsStore } from '../stores/settings'
@@ -63,20 +63,12 @@ function PlatformTab({
    *  into its accessible name via aria-labelledby (VRX-69 re-review). */
   labelId?: string
 }): React.JSX.Element {
-  const { t } = useTranslation()
-  const isVrc = platform === 'vrchat'
-  const pkey = isVrc ? 'vrc' : 'cvr'
+  const pkey = platform === 'vrchat' ? 'vrc' : 'cvr'
   return (
     <span
       id={labelId}
       role="img"
-      aria-label={
-        platform === 'vrx'
-          ? 'VRX'
-          : isVrc
-            ? t('friends.platform.vrchat')
-            : t('friends.platform.chilloutvr')
-      }
+      aria-label={platform === 'vrx' ? 'VRX' : PLATFORM_NAMES[platform]}
       className={`glass-chip grid place-items-center self-stretch -mt-[5px] -mb-[5px] -ml-[7px] w-[calc(100%+7px)] rounded-[9px] border text-[10.5px] font-semibold tracking-[0.09em] [writing-mode:vertical-rl] rotate-180 ${platform === 'vrx' ? 'linked-platform-rail' : ''}`}
       style={{
         background:
@@ -89,10 +81,8 @@ function PlatformTab({
     >
       {platform === 'vrx' ? (
         <span className="linked-gradient-text">VRX</span>
-      ) : isVrc ? (
-        t('friends.platform.vrchatShort')
       ) : (
-        t('friends.platform.chilloutvrShort')
+        PLATFORM_SHORT_NAMES[platform]
       )}
     </span>
   )
@@ -495,7 +485,7 @@ export const FriendRow = memo(function FriendRow({
             title={inPlatformOrder(destinations)
               .map(
                 (account) =>
-                  `${t(account.platform === 'vrchat' ? 'dashboard.platformVrc' : 'dashboard.platformCvr')}: ${t(instancePillFor(account.instance!, labelScheme).labelKey)}`
+                  `${PLATFORM_NAMES[account.platform]}: ${t(instancePillFor(account.instance!, labelScheme).labelKey)}`
               )
               .join(' · ')}
             style={Object.fromEntries(
