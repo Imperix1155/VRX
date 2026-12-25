@@ -102,7 +102,7 @@ export interface ActivityPageQuery {
   limit: number
   /** The oldest entry id to read. Null or omitted means no lower bound. */
   downTo?: number | null
-  /** Substring matched without regard to ASCII case. Null or omitted matches every row. */
+  /** Substring matched without regard to case. Null or omitted matches every row. */
   text?: string | null
   /** Inclusive lower bound on `at`. Null or omitted means no lower bound. */
   from?: number | null
@@ -161,6 +161,28 @@ const RESTORE_SQL = `
            joined_at, left_at
     FROM backup.encounters;
 `
+
+/**
+ * How a search reads a column. SQLite's own LIKE ignores the case of A to Z
+ * alone, so any other text is compared in lower case, which is slower.
+ */
+function textMatch(needle: string): { pattern: string; matches: (column: string) => string } {
+  // eslint-disable-next-line no-control-regex -- the ASCII range itself
+  const plain = /^[\x00-\x7F]*$/.test(needle)
+  return {
+    pattern: activityLikePattern(plain ? needle : needle.toLowerCase()),
+    matches: (column) => `${plain ? column : `lower_text(${column})`} LIKE ? ESCAPE '\\'`
+  }
+}
+
+/** Every connection a search can run on. */
+function openDatabase(path: string): DatabaseSync {
+  const db = new DatabaseSync(path)
+  db.function('lower_text', { deterministic: true }, (text) =>
+    typeof text === 'string' ? text.toLowerCase() : text
+  )
+  return db
+}
 
 interface RawActivityRow {
   id?: unknown
@@ -369,30 +391,30 @@ export class HistoryDatabase {
         }
         const needle = activitySearchText(query.text ?? undefined)
         if (needle !== null) {
-          const pattern = activityLikePattern(needle)
+          const { pattern, matches } = textMatch(needle)
           const accountKeys = [...new Set(query.accounts.map((account) => account.accountKey))]
           const accountList = accountKeys.map(() => '?').join(', ')
           // Names are gathered once. A match on any saved name then includes
           // every row for that friend, without scanning those rows per candidate.
           where.push(`(
-            IFNULL(world_name, '') LIKE ? ESCAPE '\\' COLLATE NOCASE
+            ${matches("IFNULL(world_name, '')")}
             OR (CASE WHEN account_key LIKE 'chilloutvr:%' THEN 'chilloutvr cvr' ELSE 'vrchat vrc' END)
-              LIKE ? ESCAPE '\\' COLLATE NOCASE
+              LIKE ? ESCAPE '\\'
             OR (account_key, user_id) IN (
               SELECT named.account_key, named.user_id FROM activity AS named
               WHERE named.account_key IN (${accountList})
                 AND (
-                  named.display_name LIKE ? ESCAPE '\\' COLLATE NOCASE
-                  OR IFNULL(named.previous_name, '') LIKE ? ESCAPE '\\' COLLATE NOCASE
+                  ${matches('named.display_name')}
+                  OR ${matches("IFNULL(named.previous_name, '')")}
                 )
               UNION
               SELECT roster.account_key, roster.user_id FROM friend_roster AS roster
               WHERE roster.account_key IN (${accountList})
-                AND roster.display_name LIKE ? ESCAPE '\\' COLLATE NOCASE
+                AND ${matches('roster.display_name')}
               UNION
               SELECT earlier.account_key, earlier.user_id FROM friend_names AS earlier
               WHERE earlier.account_key IN (${accountList})
-                AND earlier.previous_name LIKE ? ESCAPE '\\' COLLATE NOCASE
+                AND ${matches('earlier.previous_name')}
             )
           )`)
           params.push(
@@ -698,7 +720,7 @@ export class HistoryDatabase {
   pageVisits(query: {
     accounts: ReadonlyArray<{ accountKey: string; before: InstanceVisitCursor['before'] }>
     limit: number
-    /** Substring matched without regard to ASCII case. Null or omitted matches every visit. */
+    /** Substring matched without regard to case. Null or omitted matches every visit. */
     text?: string | null
     /** Inclusive lower bound on the moment the visit started. */
     from?: number | null
@@ -722,27 +744,27 @@ export class HistoryDatabase {
         const where = [`(${clauses.join(' OR ')})`]
         const needle = activitySearchText(query.text ?? undefined)
         if (needle !== null) {
-          const pattern = activityLikePattern(needle)
+          const { pattern, matches } = textMatch(needle)
           where.push(`(
-            IFNULL(v.world_name, '') LIKE ? ESCAPE '\\' COLLATE NOCASE
+            ${matches("IFNULL(v.world_name, '')")}
             OR (CASE WHEN v.account_key LIKE 'chilloutvr:%' THEN 'chilloutvr cvr' ELSE 'vrchat vrc' END)
-              LIKE ? ESCAPE '\\' COLLATE NOCASE
+              LIKE ? ESCAPE '\\'
             OR EXISTS (
               SELECT 1 FROM encounters AS person
               WHERE person.visit_id = v.id
                 AND (
-                  person.display_name LIKE ? ESCAPE '\\' COLLATE NOCASE
+                  ${matches('person.display_name')}
                   OR EXISTS (
                     SELECT 1 FROM friend_roster AS roster
                     WHERE roster.account_key = person.account_key
                       AND roster.user_id = person.user_id
-                      AND roster.display_name LIKE ? ESCAPE '\\' COLLATE NOCASE
+                      AND ${matches('roster.display_name')}
                   )
                   OR EXISTS (
                     SELECT 1 FROM friend_names AS earlier
                     WHERE earlier.account_key = person.account_key
                       AND earlier.user_id = person.user_id
-                      AND earlier.previous_name LIKE ? ESCAPE '\\' COLLATE NOCASE
+                      AND ${matches('earlier.previous_name')}
                   )
                 )
             )
@@ -1195,7 +1217,7 @@ export class HistoryDatabase {
   private tryOpenFile(path: string): 'opened' | 'newer' | 'damaged' | 'unavailable' {
     let db: DatabaseSync | null = null
     try {
-      db = new DatabaseSync(path)
+      db = openDatabase(path)
       // Another program (a virus scan, a backup) may hold the file for a moment.
       db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`)
       const version = readUserVersion(db)
@@ -1229,7 +1251,7 @@ export class HistoryDatabase {
 
   private openInMemory(kind: HistoryStorage): void {
     try {
-      const db = new DatabaseSync(':memory:')
+      const db = openDatabase(':memory:')
       migrate(db, 0)
       this.db = db
     } catch {

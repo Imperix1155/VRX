@@ -587,6 +587,15 @@ describe('activity search and dates', () => {
     expect(ids(db, { text: '%' })).toEqual([])
     db.insertActivity(row(5, { displayName: '100%', platformUserId: 'usr_pct', at: 50 }))
     expect(ids(db, { text: '%' })).toEqual([5])
+
+    // Letters outside A to Z, in either case, wherever a search looks.
+    db.insertActivity(row(6, { displayName: 'ÉLODIE', platformUserId: 'usr_e', at: 60 }))
+    db.insertActivity(row(7, { displayName: 'x', worldName: 'Кафе', platformUserId: 'usr_x' }))
+    db.insertNameChange(VRC, 'usr_x', 'ΑΛΕΞ', 6)
+    expect(ids(db, { text: 'élodie' })).toEqual([6])
+    expect(ids(db, { text: 'КАФЕ' })).toEqual([7])
+    expect(ids(db, { text: 'αλεξ' })).toEqual([7])
+    expect(ids(db, { text: 'é%' })).toEqual([])
   })
 
   it('includes the first and last moment, and pages inside a kind', () => {
@@ -702,24 +711,24 @@ describe('activity search and dates', () => {
              SELECT id FROM activity
              WHERE (account_key = ?)
                AND (
-                 IFNULL(world_name, '') LIKE ? ESCAPE '\\' COLLATE NOCASE
+                 IFNULL(world_name, '') LIKE ? ESCAPE '\\'
                  OR (CASE WHEN account_key LIKE 'chilloutvr:%' THEN 'chilloutvr cvr' ELSE 'vrchat vrc' END)
-                   LIKE ? ESCAPE '\\' COLLATE NOCASE
+                   LIKE ? ESCAPE '\\'
                  OR (account_key, user_id) IN (
                    SELECT named.account_key, named.user_id FROM activity AS named
                    WHERE named.account_key IN (?)
                      AND (
-                       named.display_name LIKE ? ESCAPE '\\' COLLATE NOCASE
-                       OR IFNULL(named.previous_name, '') LIKE ? ESCAPE '\\' COLLATE NOCASE
+                       named.display_name LIKE ? ESCAPE '\\'
+                       OR IFNULL(named.previous_name, '') LIKE ? ESCAPE '\\'
                      )
                    UNION
                    SELECT roster.account_key, roster.user_id FROM friend_roster AS roster
                    WHERE roster.account_key IN (?)
-                     AND roster.display_name LIKE ? ESCAPE '\\' COLLATE NOCASE
+                     AND roster.display_name LIKE ? ESCAPE '\\'
                    UNION
                    SELECT earlier.account_key, earlier.user_id FROM friend_names AS earlier
                    WHERE earlier.account_key IN (?)
-                     AND earlier.previous_name LIKE ? ESCAPE '\\' COLLATE NOCASE
+                     AND earlier.previous_name LIKE ? ESCAPE '\\'
                  )
                )
              ORDER BY id DESC LIMIT ?`
@@ -774,6 +783,12 @@ describe('activity search and dates', () => {
     expect(visits({ text: 'night' })).toEqual(['Night Market'])
     expect(visits({ text: 'alice' })).toEqual(['Night Market'])
     expect(visits({ text: 'vrc' })).toEqual(['Quiet Hall', 'Night Market'])
+    db.encounterJoined(VRC, hall ?? 0, {
+      platformUserId: 'usr_e',
+      displayName: 'ÉLODIE',
+      at: 2_000
+    })
+    expect(visits({ text: 'élo' })).toEqual(['Quiet Hall'])
     expect(visits({ from: 2_000, to: 2_000 })).toEqual(['Quiet Hall'])
     expect(visits({ from: 1_000, to: 1_000 })).toEqual(['Night Market'])
     expect(visits({ from: 1_001, to: 1_999 })).toEqual([])
