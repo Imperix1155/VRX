@@ -194,7 +194,6 @@ interface JoinActions {
   acknowledgePendingTarget: (presentedKey?: string) => boolean
   cancelPending: () => void
   invalidatePending: (platform?: Platform) => void
-  invalidateFriendPending: () => void
 }
 
 interface JoinStore extends JoinActions {
@@ -742,12 +741,6 @@ function createJoinStore(): JoinStore {
     }
   }
 
-  function invalidateFriendPending(): void {
-    const source = snapshot.pendingConfirm?.source
-    if (source === 'explore' || source === 'invite') return
-    invalidatePending()
-  }
-
   return {
     subscribe: (listener) => {
       listeners.add(listener)
@@ -760,8 +753,7 @@ function createJoinStore(): JoinStore {
     confirmPending,
     acknowledgePendingTarget,
     cancelPending,
-    invalidatePending,
-    invalidateFriendPending
+    invalidatePending
   }
 }
 
@@ -830,7 +822,6 @@ export function useJoinInstance(): JoinActions & {
     confirmPending: sharedJoinStore.confirmPending,
     acknowledgePendingTarget: sharedJoinStore.acknowledgePendingTarget,
     cancelPending: sharedJoinStore.cancelPending,
-    invalidatePending: sharedJoinStore.invalidatePending,
-    invalidateFriendPending: sharedJoinStore.invalidateFriendPending
+    invalidatePending: sharedJoinStore.invalidatePending
   }
 }
