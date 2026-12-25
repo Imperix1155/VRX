@@ -19,9 +19,9 @@ Pages, top to bottom in the sidebar:
 - **Dashboard**: friends online, friends in game and hot instances at a glance,
   then Quick launch buttons that start VRChat or ChilloutVR, the avatar you're
   wearing, your latest invites, Popular now worlds and Hot Instances. Sections
-  with nothing to show step aside. Move, hide or resize any section in
-  Settings → Dashboard, or right-click the Dashboard and pick Reorder to drag
-  them.
+  with nothing to show step aside. Hide a section in Settings → Dashboard. To
+  move or resize one, press Reorder there, or right-click the Dashboard and
+  pick Reorder.
 - **Friends**: one list for both platforms, grouped into Favorites, In-Game,
   Online and Offline, with search and an **Order** control (Name, Recent, World
   or Joinable). Favorites lists the starred friends who are in a game right
