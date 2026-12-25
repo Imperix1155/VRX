@@ -114,7 +114,7 @@ function parseListQuery(value: unknown): ActivityListQuery | undefined | null {
   if (typeof text === 'string' && text.trim() !== '') query.text = text.trim()
   if (lower !== undefined) query.from = lower
   if (upper !== undefined) query.to = upper
-  return query
+  return Object.keys(query).length === 0 ? undefined : query
 }
 
 /** An inclusive moment, or absent. `null` is a bad request. */
@@ -167,10 +167,7 @@ export function registerActivityHandlers(
         filter: req.filter,
         ...(friends === undefined ? {} : { friends }),
         ...(req.downTo === undefined ? {} : { downTo: req.downTo }),
-        ...(query === undefined ||
-        (query.text === undefined && query.from === undefined && query.to === undefined)
-          ? {}
-          : { query })
+        ...(query === undefined ? {} : { query })
       })
     }
   )
@@ -203,10 +200,7 @@ export function registerActivityHandlers(
       if (scope === null || query === null) throw new Error('Invalid get-instance-visits request')
       return instanceLog.page({
         scope,
-        ...(query === undefined ||
-        (query.text === undefined && query.from === undefined && query.to === undefined)
-          ? {}
-          : { query })
+        ...(query === undefined ? {} : { query })
       })
     }
   )

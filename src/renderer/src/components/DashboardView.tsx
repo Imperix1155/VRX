@@ -249,7 +249,6 @@ function DashboardContent(): React.JSX.Element {
             data-section="stats"
             data-span={span}
             data-asked={cell.span}
-            data-alone={cell.alone}
             className="min-w-0"
             style={{ gridColumn: cellGridColumn(span, narrow) }}
           >
@@ -303,7 +302,6 @@ function DashboardContent(): React.JSX.Element {
             data-section="hot"
             data-span={span}
             data-asked={cell.span}
-            data-alone={cell.alone}
             style={{ gridColumn: cellGridColumn(span, narrow) }}
           >
             <HotInstancesHeader
