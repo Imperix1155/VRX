@@ -211,9 +211,6 @@ export default function ActivityView(): React.JSX.Element {
   const now = new Date()
   const dates = activityDateBounds(datePreset, now, customFrom, customTo)
   const filtering = text !== '' || dates.from !== undefined || dates.to !== undefined
-  // Clear takes everything in the filters above, so it is off from the first
-  // letter of a search, not only once the search is applied.
-  const canClear = !filtering && search.trim() === ''
 
   // Saved history belongs to an account, and main learns the account only when
   // the sign-in check answers, a few seconds after launch. Until then an empty
@@ -228,6 +225,11 @@ export default function ActivityView(): React.JSX.Element {
   const visits = useInstanceVisits(asked, { enabled: showInstances, isSigningIn })
   const list = showInstances ? visits : activity
 
+  // Clear takes everything in the filters above, not what a search or dates
+  // leave of it, so it is off from the first letter of a search. So is it while
+  // the rows on screen are still from before the last filter.
+  const narrowed = filtering || search.trim() !== ''
+  const clearIsOff = narrowed || list.isReading || list.rows.length === 0
   const [keepOpen, setKeepOpen] = useState(false)
   const [clearOpen, setClearOpen] = useState(false)
   const clearShown = (): void => {
@@ -292,14 +294,14 @@ export default function ActivityView(): React.JSX.Element {
               type="button"
               // Not `disabled`: once the list it cleared is empty, a disabled
               // button would drop keyboard focus to the page.
-              aria-disabled={list.rows.length === 0 || !canClear}
+              aria-disabled={clearIsOff}
               aria-label={
-                canClear
-                  ? t(showInstances ? 'instances.clearAria' : 'activity.clearAria')
-                  : t('activity.clearFiltered')
+                narrowed
+                  ? t('activity.clearFiltered')
+                  : t(showInstances ? 'instances.clearAria' : 'activity.clearAria')
               }
               onClick={() => {
-                if (list.rows.length === 0 || !canClear) return
+                if (clearIsOff) return
                 // Saved history is deleted for good, so ask first. With nothing
                 // saved, Clear acts at once as it always did.
                 if (keepFor === 'session') clearShown()

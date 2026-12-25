@@ -9,13 +9,7 @@
  * was deleted, renamed or filled in meanwhile stays on screen.
  */
 import { useEffect, useState } from 'react'
-import {
-  hashKey,
-  keepPreviousData,
-  useQuery,
-  useQueryClient,
-  type QueryClient
-} from '@tanstack/react-query'
+import { hashKey, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type {
   ActivityEntry,
   ActivityFriendRef,
@@ -66,14 +60,20 @@ function useOpenList<Request extends Omit<HistoryListRequest, 'count'>, Row>(
   read: (request: Request & { count: number }) => Promise<HistoryList<Row>>,
   { enabled = true, isSigningIn = false }: OpenOptions
 ): OpenHistoryList<Row> {
-  // What is asked. Another question opens at its newest rows again.
-  const scope = hashKey([list, request, isSigningIn])
+  // Goes up when an account changes: the rows on screen are the last one's.
+  const [accounts, setAccounts] = useState(0)
+  useEffect(() => window.vrx.onIdentityBoundary(() => setAccounts((count) => count + 1)), [])
+  // What is asked. Another question opens at its newest rows, also one asked
+  // before.
+  const scope = hashKey([list, request, isSigningIn, accounts])
   const [open, setOpen] = useState({ scope, count: HISTORY_LIST_STEP })
+  if (open.scope !== scope) setOpen({ scope, count: HISTORY_LIST_STEP })
   const count = open.scope === scope ? open.count : HISTORY_LIST_STEP
   const { data, isPending, isPlaceholderData, isLoadingError, refetch } = useQuery({
-    queryKey: [...historyKey, scope, count],
+    queryKey: [...historyKey, accounts, scope, count],
     queryFn: () => read({ ...request, count }),
-    placeholderData: keepPreviousData,
+    // The rows from before stay until these come, but never another account's.
+    placeholderData: (rows, query) => (query?.queryKey[1] === accounts ? rows : undefined),
     enabled,
     ...localRead
   })

@@ -1756,16 +1756,18 @@ asks neither platform for anything.
   filter is remembered, except Instances.
 - **Search.** Under that row, a field: "Names, worlds, platforms". It
   matches a friend's name (the name on the entry, their current name, and
-  earlier names VRX has saved), a world or instance name, and the platform
-  name (VRChat, ChilloutVR, VRC, CVR). The list updates after a short pause
-  while typing. Clearing the field applies at once.
+  earlier names VRX has saved), a world or instance name, and a whole platform
+  name (VRChat, ChilloutVR, VRC, CVR), which lists everything on that
+  platform. The list updates after a short pause while typing. Clearing the
+  field applies at once.
 - **Dates.** A segmented control named "Dates": "Today", "Last 7 days",
   "Last 30 days", "All" and "Custom". All is the default and leaves the
   list as it was. The others include the first and last moment of each
   day, and the last 7 and 30 days include today. Custom shows "From" and
   "To" date fields. Search, dates and Show apply together, on everything
   saved. From the first letter of a search, and while dates narrow the list,
-  Clear is off, so it cannot delete rows the list is hiding.
+  Clear is off, so it cannot delete rows the list is hiding. So is it for the
+  moment another filter's rows are still being read.
 - **No matches.** When a search or a date range is on and nothing matches:
   "No matches", and "Nothing in this list matches the search or the dates."
   This is separate from "Nothing to show with these filters." and from

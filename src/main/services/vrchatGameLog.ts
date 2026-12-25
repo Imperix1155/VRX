@@ -131,7 +131,7 @@ export function vrchatLogDirectories(host: NodeJS.Platform, home: string): strin
 
 /** What the reader tells: the instance log's own steps. */
 export interface VrchatGameLogSink {
-  /** False when nothing can be saved right now: `step` has not run then. */
+  /** False when none of it could be saved: then it was never told. */
   batch(step: () => void): boolean
   enter(
     platform: 'vrchat',
@@ -346,11 +346,13 @@ export class VrchatGameLog {
     }
   }
 
-  /** Tell the sink what whole lines say. False when it could take none now. */
-  private tell(lines: string, state: FileState, accountId: string): boolean {
-    const sink = this.options.sink
+  /** Tell the sink what whole lines say. False when it could save none of it:
+   *  the file is still where it was before them. */
+  private tell(lines: string, file: FileState, accountId: string): boolean {
+    const { sink } = this.options
     const own = accountId.toLowerCase()
-    return sink.batch(() => {
+    const state = structuredClone(file)
+    const isSaved = sink.batch(() => {
       for (const raw of lines.split('\n')) {
         const event = parseVrchatLogLine(raw.endsWith('\r') ? raw.slice(0, -1) : raw)
         if (event === null) continue
@@ -411,6 +413,8 @@ export class VrchatGameLog {
         }
       }
     })
+    if (isSaved) Object.assign(file, state)
+    return isSaved
   }
 
   private tellPerson(event: Extract<VrchatLogEvent, { type: 'joined' | 'left' }>): void {

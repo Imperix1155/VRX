@@ -410,6 +410,26 @@ describe('ActivityView', () => {
     expect(saved.map((entry) => entry.id)).toEqual([4, 3, 2])
   })
 
+  it('clears nothing while the rows on screen are still the ones from another filter', async () => {
+    useSettingsStore.setState({ settings: SESSION_ONLY })
+    useFriendsStore.setState({ platformFilter: 'vrchat' })
+    await openView()
+    let answer = (): void => undefined
+    getActivity.mockImplementationOnce(
+      (request) =>
+        new Promise((resolve) => (answer = () => resolve(activityListOf(saved, request))))
+    )
+    act(() => useFriendsStore.setState({ platformFilter: 'chilloutvr' }))
+    const clear = button('activity.clearAria')
+    expect(rowTexts()).toHaveLength(2)
+    expect(clear.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(clear)
+    expect(clearActivity).not.toHaveBeenCalled()
+
+    act(() => answer())
+    await waitFor(() => expect(clear.getAttribute('aria-disabled')).toBe('false'))
+  })
+
   it('asks before Clear deletes saved activity, and Cancel deletes nothing', async () => {
     await openView()
     const clear = button('activity.clearAria')

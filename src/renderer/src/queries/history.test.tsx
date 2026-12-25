@@ -36,7 +36,8 @@ const ids = (entries: readonly ActivityEntry[] | undefined): number[] | undefine
 /** Main: what it has saved, its notice and an account that changed. */
 let saved: ActivityEntry[]
 let changed: () => void
-let accountChanged: () => void
+const onAccountChanged = new Set<() => void>()
+const accountChanged = (): void => onAccountChanged.forEach((listener) => listener())
 const offChanged = vi.fn()
 const offBoundary = vi.fn()
 const getActivity = vi.fn((request: ActivityListRequest) =>
@@ -52,8 +53,11 @@ beforeEach(() => {
       return offChanged
     },
     onIdentityBoundary: (listener: () => void) => {
-      accountChanged = listener
-      return offBoundary
+      onAccountChanged.add(listener)
+      return () => {
+        onAccountChanged.delete(listener)
+        offBoundary()
+      }
     }
   })
   unsubscribe = subscribeHistory(queryClient)
@@ -131,6 +135,10 @@ describe('a list of saved history', () => {
       filter: 'offline',
       count: HISTORY_LIST_STEP
     })
+
+    // So does one asked before, however far it was open then.
+    rerender({ filter: 'all' })
+    await waitFor(() => expect(result.current.rows).toHaveLength(HISTORY_LIST_STEP))
   })
 
   it('is read again, as long as it was open, when main says something changed', async () => {
@@ -167,19 +175,24 @@ describe('a list of saved history', () => {
     await waitFor(() => expect(result.current).toMatchObject({ rows: [], isReading: false }))
   })
 
-  it("drops an account's rows before main answers for the next one", async () => {
+  it.each([
+    ['as it is', false],
+    ['while another filter is read', true]
+  ])("drops an account's rows before main answers for the next one, %s", async (_name, filters) => {
     saved = rows(2)
-    const { result } = openList()
+    const { result, rerender } = openList()
     await waitFor(() => expect(ids(result.current.rows)).toEqual([2, 1]))
-    let answer = (): void => undefined
-    getActivity.mockImplementationOnce(
-      (request) =>
-        new Promise((resolve) => (answer = () => resolve(activityListOf(saved, request))))
-    )
+    getActivity.mockImplementation(() => new Promise(() => undefined))
+    if (filters) {
+      rerender({ filter: 'online' })
+      expect(ids(result.current.rows)).toEqual([2, 1])
+    }
     act(() => accountChanged())
-    await waitFor(() => expect(result.current).toMatchObject({ rows: [], isReading: true }))
+    expect(result.current).toMatchObject({ rows: [], isReading: true })
+
     saved = [entry(7, { platformUserId: 'usr_b' })]
-    act(() => answer())
+    getActivity.mockImplementation((request) => Promise.resolve(activityListOf(saved, request)))
+    act(() => changed())
     await waitFor(() => expect(ids(result.current.rows)).toEqual([7]))
   })
 

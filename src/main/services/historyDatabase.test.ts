@@ -266,6 +266,26 @@ describe('HistoryDatabase', () => {
     expect(visits(db)).toEqual([10])
   })
 
+  it('says a batch was not saved when the disk refuses the end of it', () => {
+    const db = database()
+    const { exec } = DatabaseSync.prototype
+    const refusing = vi.spyOn(DatabaseSync.prototype, 'exec').mockImplementation(function (
+      this: DatabaseSync,
+      sql
+    ) {
+      if (sql === 'COMMIT') throw new Error('disk full')
+      exec.call(this, sql)
+    })
+    const step = (): void => {
+      db.openVisit(VRC, { instanceId: 'wrld_a:1', worldName: 'Pug', enteredAt: 10 })
+    }
+    expect(db.batch(step)).toBe(false)
+    refusing.mockRestore()
+    expect(visits(db)).toEqual([])
+    expect(db.batch(step)).toBe(true)
+    expect(visits(db)).toEqual([10])
+  })
+
   it('still removes what a shorter choice deleted when a longer one follows during a lock', () => {
     const db = database()
     for (let id = 1; id <= 3; id++) db.insertActivity(row(id, { at: id * 100 }))
@@ -584,6 +604,9 @@ describe('search and dates', () => {
     expect(search(db, 'carol')).toEqual([2, 1])
     expect(search(db, 'vrchat', both)).toEqual([3, 2, 1])
     expect(search(db, 'cvr', both)).toEqual([4])
+    // Part of a platform's name is looked for in names and worlds, like any text.
+    expect(search(db, 'cha', both)).toEqual([])
+    expect(search(db, 'car', both)).toEqual([4, 2, 1])
     expect(search(db, '%')).toEqual([])
     db.insertActivity(row(5, { displayName: '100%', platformUserId: 'usr_pct', at: 50 }))
     expect(search(db, '%')).toEqual([5])

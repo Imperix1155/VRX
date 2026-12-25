@@ -192,6 +192,27 @@ describe('VrchatGameLog', () => {
     expect(steps).toEqual(['enter wrld_a:1~region(us) Pug Lounge', 'join Me', 'join Alice'])
   })
 
+  it('tells the same lines again, from the same room, when the disk refused them at the end', async () => {
+    const name = 'output_log_2026-11-15_12-00-00.txt'
+    write(name, session)
+    const log = reader()
+    await log.pass()
+    steps = []
+    appendFileSync(
+      join(dir, name),
+      `${line('12:05:00', `[Behaviour] OnPlayerLeft Alice (${ALICE})`)}\r\n${line('12:06:00', '[Behaviour] OnLeftRoom')}\r\n`
+    )
+    sink.batch = (step) => {
+      step()
+      return false
+    }
+    await log.pass()
+    const told = [`leave ${ALICE}`, `exit ${at('12:06:00')}`]
+    expect(steps).toEqual(told)
+    await log.pass()
+    expect(steps).toEqual([...told, ...told])
+  })
+
   it('passes over a line longer than one read', async () => {
     write('output_log_2026-11-15_12-00-00.txt', [
       ...session,

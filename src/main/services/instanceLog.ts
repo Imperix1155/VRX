@@ -40,14 +40,17 @@ interface CurrentVisit {
 
 export class InstanceLog {
   /** The room the user is in on each platform. */
-  private readonly current = new Map<Platform, CurrentVisit>()
+  private current = new Map<Platform, CurrentVisit>()
 
   constructor(private readonly options: InstanceLogOptions) {}
 
   /** Many steps as one write on disk (a game log read at launch). False when
-   *  the file cannot be written right now: `step` has not run then. */
+   *  none of them could be saved: everything is as it was before them. */
   batch(step: () => void): boolean {
-    return this.options.saved.database.batch(step)
+    const before = new Map(this.current)
+    const isSaved = this.options.saved.database.batch(step)
+    if (!isSaved) this.current = before
+    return isSaved
   }
 
   /** The user entered a room. Any room they were in before has ended. */

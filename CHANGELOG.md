@@ -39,6 +39,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Notes and stars stay in VRX when your settings file can't be read, or was
   damaged and started over, until you turn on saving them to your accounts
   again. You may have turned that off, and VRX used to go by the default, on.
+- Searching Activity for a few letters that happen to be in "VRChat" or
+  "ChilloutVR", like "cha", no longer lists everything on that platform. The
+  whole name does, and so do "VRC" and "CVR".
 - ChilloutVR: while you are signed out, VRX no longer wakes up every minute to
   retry a live connection it has no account for.
 - A saved history file that another program holds open is left where it is.

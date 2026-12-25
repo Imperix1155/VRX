@@ -165,11 +165,11 @@ type Bind = (value: string | number) => string
 /** A column holds the searched text. */
 type Matches = (column: string) => string
 
-/** What a search for the platform itself matches: the name on its pill, and
- *  the short form. */
-const PLATFORM_WORDS: Record<Platform, string> = {
-  vrchat: 'vrchat vrc',
-  chilloutvr: 'chilloutvr cvr'
+/** A search for the platform itself finds all of its rows: the name on its
+ *  pill, or the short form. */
+const PLATFORM_WORDS: Record<Platform, readonly string[]> = {
+  vrchat: ['vrchat', 'vrc'],
+  chilloutvr: ['chilloutvr', 'cvr']
 }
 
 /** Text as a search compares it: in lower case, with the small sigma a Greek
@@ -190,7 +190,7 @@ function searchOf(
 ): Matches | null {
   const text = query?.text?.trim() ?? ''
   const folded = searchFold(text)
-  if (PLATFORM_WORDS[platformOfAccountKey(accountKey)].includes(folded)) return null
+  if (text === '' || PLATFORM_WORDS[platformOfAccountKey(accountKey)].includes(folded)) return null
   // eslint-disable-next-line no-control-regex -- the ASCII range itself
   const plain = /^[\x00-\x7F]*$/.test(text)
   const escaped = (plain ? text : folded).replace(/[\\%_]/g, (character) => `\\${character}`)
@@ -604,19 +604,17 @@ export class HistoryDatabase {
 
   // ── Instance log ──────────────────────────────────────────────────────────
 
-  /** Run many instance log writes as one step on disk (a whole game log read
-   *  at launch). A write that fails inside is skipped; the rest still land.
-   *  False when the file cannot be written right now: `step` has not run then. */
+  /** Run many writes as one step on disk (a whole game log read at launch). A
+   *  write that fails inside is skipped; the rest still land. False when none
+   *  of them did, because the file cannot be written right now. */
   batch(step: () => void): boolean {
-    let ran = false
-    // Asking for the file first tells a locked one before anything is told.
-    this.attempt(() =>
-      this.transaction(() => {
-        ran = true
-        step()
-      }, 'BEGIN IMMEDIATE')
+    return (
+      this.attempt(() => {
+        // Asking for the file first tells a locked one from rows already there.
+        this.transaction(step, 'BEGIN IMMEDIATE')
+        return true
+      }) ?? false
     )
-    return ran
   }
 
   /**
@@ -903,16 +901,7 @@ export class HistoryDatabase {
   job(holds: () => boolean): HistoryJobWrites {
     return {
       holds,
-      batch: (step) => {
-        if (!holds()) return false
-        // Asking for the file first tells a locked one from rows already there.
-        return (
-          this.attempt(() => {
-            this.transaction(step, 'BEGIN IMMEDIATE')
-            return true
-          }) ?? false
-        )
-      },
+      batch: (step) => holds() && this.batch(step),
       importFriendSince: (accountKey, platformUserId, since) =>
         holds() && this.importFriendSince(accountKey, platformUserId, since),
       importNameChange: (accountKey, platformUserId, previousName, at) =>

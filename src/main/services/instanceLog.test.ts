@@ -129,6 +129,20 @@ describe('InstanceLog', () => {
     expect(restarted.met('vrchat', 'usr_nobody')).toBeNull()
   })
 
+  it('is still in the room from before the steps the disk refused', () => {
+    const world = setup()
+    const log = world.log()
+    log.enter('vrchat', { instanceId: 'wrld_a:1', worldName: 'Pug Lounge', at: 1_000 })
+    vi.spyOn(world.saved.database, 'batch').mockImplementationOnce((step) => {
+      step()
+      return false
+    })
+    expect(log.batch(() => log.exit('vrchat', 4_000))).toBe(false)
+    expect(log.inProgress()).toHaveLength(1)
+    log.join('vrchat', { platformUserId: 'usr_a', displayName: 'Alice', at: 3_000 })
+    expect(visits(log)[0]).toMatchObject({ current: true, people: 1 })
+  })
+
   it('ends an earlier visit whose end was never seen, at the last moment seen in it', () => {
     const world = setup()
     const first = world.log()
