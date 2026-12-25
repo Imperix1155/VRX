@@ -46,6 +46,8 @@ const BACKUP_PARTIAL = new RegExp(`^vrx-backup-${STAMP}\\.partial$`)
 const SAFETY_DIR = new RegExp(`^vrx-safety-${STAMP}$`)
 const SAFETY_PARTIAL = new RegExp(`^vrx-safety-${STAMP}\\.partial$`)
 const DAY_MS = 24 * 60 * 60 * 1000
+/** How long at least the copy a restore made of what it replaced stays. */
+const SAFETY_STAYS_MS = 7 * DAY_MS
 const INTERVAL_MS: Record<AutoBackupInterval, number> = {
   daily: DAY_MS,
   '3d': 3 * DAY_MS,
@@ -115,6 +117,8 @@ interface ReadCopy {
 
 interface ListedCopy extends ReadCopy {
   name: string
+  /** A safety copy: what a restore was about to replace. */
+  beforeRestore: boolean
 }
 
 type CopyPrefix = 'vrx-backup' | 'vrx-safety'
@@ -192,7 +196,7 @@ function newestFirst(copies: readonly ListedCopy[], now: number): ListedCopy[] {
 
 /** A backup id is only the directory name. Anything else is not a copy. */
 export function isBackupId(id: string): boolean {
-  return BACKUP_DIR.test(id)
+  return BACKUP_DIR.test(id) || SAFETY_DIR.test(id)
 }
 
 function parseState(raw: unknown): BackupState {
@@ -434,14 +438,17 @@ async function readCopy(dir: string): Promise<ReadCopy | null> {
   return { createdAt, history, bytes, hasHistory: files.includes(HISTORY_FILE) }
 }
 
-async function listBackupCopies(folder: string): Promise<ListedCopy[]> {
+/** Every whole copy in the folder, safety copies included. */
+async function listCopies(folder: string): Promise<ListedCopy[]> {
   const found: ListedCopy[] = []
   for (const entry of await readEntries(folder)) {
-    if (!BACKUP_DIR.test(entry.name) || entry.isSymbolicLink() || !entry.isDirectory()) continue
+    if (!isBackupId(entry.name) || entry.isSymbolicLink() || !entry.isDirectory()) continue
     const dir = join(folder, entry.name)
     if (!(await contained(folder, dir))) continue
     const copy = await readCopy(dir)
-    if (copy !== null) found.push({ name: entry.name, ...copy })
+    if (copy !== null) {
+      found.push({ name: entry.name, beforeRestore: SAFETY_DIR.test(entry.name), ...copy })
+    }
   }
   return found
 }
@@ -625,17 +632,24 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
     }
   }
 
-  /** Remove the oldest copies past the number to keep. Switched off, or told
-   *  to keep more, while this runs: what is left stays. */
+  /**
+   * Remove the oldest copies past the number to keep. Switched off, or told to
+   * keep more, while this runs: what is left stays. A safety copy is not one of
+   * that number, and goes once that many newer backups exist. Not within a week,
+   * though: the next backup may come minutes after the restore it can undo.
+   */
   const rotate = async (folder: string): Promise<boolean> => {
-    const copies = newestFirst(ofThisHistory(await listBackupCopies(folder)), options.now())
+    const copies = newestFirst(ofThisHistory(await listCopies(folder)), options.now())
     let removed = false
-    for (let index = copies.length - 1; index >= AUTO_BACKUP_KEEP_MIN; index -= 1) {
+    for (const [index, copy] of [...copies.entries()].reverse()) {
+      const newer = copies.slice(0, index).filter((other) => !other.beforeRestore).length
+      // More than a week ahead is a wrong clock, so that is old too.
+      if (copy.beforeRestore && Math.abs(options.now() - copy.createdAt) < SAFETY_STAYS_MS) continue
       const extra = (): boolean => {
         const { autoBackup, autoBackupKeep } = options.settings()
-        return autoBackup && index >= keepCount(autoBackupKeep)
+        return autoBackup && newer >= keepCount(autoBackupKeep)
       }
-      if (await removeContainedDirectory(folder, copies[index]!.name, extra)) removed = true
+      if (await removeContainedDirectory(folder, copy.name, extra)) removed = true
     }
     return removed
   }
@@ -668,7 +682,7 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
     }
     await removePartials(folder)
     const now = options.now()
-    const listed = await listBackupCopies(folder)
+    const listed = (await listCopies(folder)).filter((copy) => !copy.beforeRestore)
     // History that cannot be read this session has no copies to tell apart:
     // any recent one means there is nothing to try yet.
     const outOfReach = options.keepsHistory() && options.historyId() === null
@@ -733,18 +747,19 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
     const state = await readState(userData)
     const directory = state.directory
     const folder = shownFolder(userData, directory)
-    const listed = folder === null ? [] : await listBackupCopies(folder)
+    const listed = folder === null ? [] : await listCopies(folder)
     const copies = newestFirst(listed, options.now())
     return {
       usingDefaultFolder: directory === null,
       folderName: folder === null ? '' : shownFolderName(folder),
-      lastBackupAt: copies[0]?.createdAt ?? null,
+      lastBackupAt: copies.find((copy) => !copy.beforeRestore)?.createdAt ?? null,
       lastError: state.lastError,
       copies: copies.map((copy) => ({
         id: copy.name,
         createdAt: copy.createdAt,
         bytes: copy.bytes,
-        hasHistory: copy.hasHistory
+        hasHistory: copy.hasHistory,
+        beforeRestore: copy.beforeRestore
       }))
     }
   }

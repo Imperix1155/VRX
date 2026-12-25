@@ -10,10 +10,12 @@ import {
   render,
   renderHook,
   screen,
-  waitFor
+  waitFor,
+  within
 } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
+  AutoBackupCopy,
   AutoBackupFolderResult,
   AutoBackupRestoreResult,
   AutoBackupStatus
@@ -39,6 +41,15 @@ const idle = (): AutoBackupStatus => ({
   lastBackupAt: null,
   lastError: null,
   copies: []
+})
+
+const copyOf = (given: Partial<AutoBackupCopy> = {}): AutoBackupCopy => ({
+  id: 'vrx-backup-20261125T053301123Z',
+  createdAt: Date.UTC(2026, 10, 25, 5, 33),
+  bytes: 1536,
+  hasHistory: true,
+  beforeRestore: false,
+  ...given
 })
 
 beforeEach(() => {
@@ -136,7 +147,7 @@ describe('Back up automatically', () => {
     const id = 'vrx-backup-20261125T053301123Z'
     getAutoBackup.mockResolvedValue({
       ...idle(),
-      copies: [{ id, createdAt: Date.UTC(2026, 10, 25, 5, 33), bytes: 1536, hasHistory: true }]
+      copies: [copyOf({ id })]
     })
     render(<AutoBackupCard />)
     await waitFor(() => expect(getAutoBackup).toHaveBeenCalled())
@@ -167,7 +178,7 @@ describe('Back up automatically', () => {
     )
     getAutoBackup.mockResolvedValue({
       ...idle(),
-      copies: [{ id: 'copy', createdAt: 1, bytes: 1536, hasHistory: true }]
+      copies: [copyOf()]
     })
     for (const [result, told] of [
       [{ ok: false, reason: 'failed' }, before],
@@ -212,17 +223,27 @@ describe('Back up automatically', () => {
     expect(screen.getByText(/NewFolder/)).toBeTruthy()
   })
 
+  it('names the copy from before the last restore, and says the next one replaces it', async () => {
+    const id = 'vrx-safety-20261126T053301123Z'
+    getAutoBackup.mockResolvedValue({
+      ...idle(),
+      copies: [copyOf({ id, beforeRestore: true }), copyOf()]
+    })
+    render(<AutoBackupCard />)
+    fireEvent.click(screen.getByRole('button', { name: msg('settings.autoBackup.restoreButton') }))
+    const label = await screen.findByText(msg('settings.autoBackup.list.beforeRestore'))
+    const row = within(screen.getAllByRole('listitem')[0]!)
+    expect(row.getByText(label.textContent)).toBe(label)
+    fireEvent.click(row.getByRole('button', { name: msg('settings.autoBackup.list.restore') }))
+    expect(row.getByText(msg('settings.autoBackup.list.askAgain'))).toBeTruthy()
+    fireEvent.click(row.getByRole('button', { name: msg('settings.autoBackup.list.confirm') }))
+    await waitFor(() => expect(restoreAutoBackup).toHaveBeenCalledWith({ id }))
+  })
+
   it('lists a copy without history but offers no restore for it', async () => {
     getAutoBackup.mockResolvedValue({
       ...idle(),
-      copies: [
-        {
-          id: 'vrx-backup-20261125T053301123Z',
-          createdAt: Date.UTC(2026, 10, 25, 5, 33),
-          bytes: 1536,
-          hasHistory: false
-        }
-      ]
+      copies: [copyOf({ hasHistory: false })]
     })
     render(<AutoBackupCard />)
     fireEvent.click(screen.getByRole('button', { name: msg('settings.autoBackup.restoreButton') }))

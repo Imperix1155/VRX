@@ -33,6 +33,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     note of it. If the note is damaged, VRX asks you to choose the folder again.
   - The safety copy holds everything saved up to the moment a restore replaces
     it, also what came in while the restore was getting ready.
+  - The safety copy is in the Restore… list, as "What you had before the last
+    restore", so you can undo a restore. It is cleared away in time, like the
+    other copies. It used to stay in the folder unseen.
   - A backup dated by a wrong clock no longer stops new backups.
   - A folder that belongs to a game, VRCX or CVRX is refused, and so is one VRX
     can write to but not list, which used to get a new backup every 15 minutes.
@@ -75,7 +78,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - A search finds a name or a world in small or capital letters in any
     alphabet, so "élodie" finds Élodie. It used to do so only for A to Z.
 - The alert bell on a linked friend no longer reads On when neither account
-  can alert you.
+  can alert you. Turning a type on or off with the keyboard keeps your place.
 - Follow my status notices a VRChat status you changed while VRX was offline,
   and an answer that comes late no longer undoes a newer one.
 - Dashboard: the number cards and the Launch buttons stack in a narrow

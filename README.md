@@ -81,7 +81,7 @@ Across the app:
   While VRX is open it keeps copies of your history, settings, notes, stars and
   linked people on this computer, daily, every 3 days or weekly, in VRX's own
   folder or one you pick. **Restore…** puts the saved history of a copy back
-  and keeps a copy of what you had.
+  and keeps a copy of what you had, in the same list, so you can undo it.
 - **Notes**: a friend's note is saved to your VRChat or ChilloutVR account as
   well as in VRX, so it matches the game. Turn that off in Settings → Behavior.
 - **Copy link**: a quiet button beside the ID under Show more (worlds, hot

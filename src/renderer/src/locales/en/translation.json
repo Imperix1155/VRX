@@ -303,7 +303,9 @@
         "empty": "No backups yet.",
         "restore": "Restore",
         "noHistory": "No saved history",
+        "beforeRestore": "What you had before the last restore",
         "ask": "Replace saved history with this backup? A copy of what you have now is kept first.",
+        "askAgain": "Replace saved history with this backup? A copy of what you have now is kept first, in place of the one from your last restore.",
         "confirm": "Restore",
         "cancel": "Cancel"
       },
@@ -311,7 +313,7 @@
       "restoreFailed": "Couldn't restore this backup.",
       "restoreNotBackup": "That backup can't be read.",
       "restoreNewer": "That backup is from a newer VRX.",
-      "restoreOff": "History isn't being saved, so there's nothing to restore.",
+      "restoreOff": "VRX isn't saving history right now, so it can't restore any.",
       "tooMany": "Too many tries. Wait a minute, then try again.",
       "unknown": "That backup is no longer there."
     },
@@ -1150,7 +1152,7 @@
     "hotThresholdLabel": "Min. friends",
     "hotHelp": {
       "label": "About Hot Instances",
-      "description": "Hot Instances show friends together in the same instance. Only in-game friends with visible locations count. VRChat and ChilloutVR are counted separately, using your platform filter. The Dashboard shows the busiest few, starting with the top one from each platform. The Hot Instances page shows all of them, with the most friends first.",
+      "description": "Hot Instances show friends together in the same instance. Only in-game friends with visible locations count. VRChat and ChilloutVR are counted separately, using your platform filter. The Dashboard shows the busiest ones that fit, one from each platform when there is room for two. The Hot Instances page shows all of them, with the most friends first.",
       "threshold": "Use − and + to set the minimum number of friends from {{min}} to {{max}}. This also sets the threshold for Hot Instances alerts when you turn them on in Settings → Notifications."
     },
     "seeAll_one": "See {{count}}",

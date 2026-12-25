@@ -315,7 +315,11 @@ export default function AutoBackupCard(): React.JSX.Element {
                   {askingId === copy.id ? (
                     <div>
                       <p className="text-xs text-[var(--text)]">
-                        {t('settings.autoBackup.list.ask')}
+                        {t(
+                          status.copies.some((other) => other.beforeRestore)
+                            ? 'settings.autoBackup.list.askAgain'
+                            : 'settings.autoBackup.list.ask'
+                        )}
                       </p>
                       <div className="mt-[var(--space-2)] flex flex-wrap gap-[var(--space-2)]">
                         <button
@@ -340,6 +344,11 @@ export default function AutoBackupCard(): React.JSX.Element {
                         {formatWhen(copy.createdAt, i18n.language)}
                         {' · '}
                         {formatBytes(copy.bytes)}
+                        {copy.beforeRestore ? (
+                          <span className="mt-[var(--space-0-5)] block text-[var(--text-dim)]">
+                            {t('settings.autoBackup.list.beforeRestore')}
+                          </span>
+                        ) : null}
                       </span>
                       {copy.hasHistory ? (
                         <button

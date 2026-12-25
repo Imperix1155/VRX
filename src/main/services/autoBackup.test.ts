@@ -520,6 +520,58 @@ describe('scheduled local backups', () => {
     expect(backupNames()).toHaveLength(AUTO_BACKUP_KEEP_MIN + 1)
   })
 
+  it('lists what a restore replaced, and can bring it back', async () => {
+    database.insertActivity(row(1, 'Original'))
+    autoBackup = true
+    const backups = service()
+    await backups.check()
+    const madeAt = now
+    now += DAY / 2
+    database.insertActivity(row(2, 'Later'))
+    await expect(backups.restore(backupNames()[0] ?? '')).resolves.toEqual({ ok: true })
+    expect(liveNames()).toEqual(['Original'])
+
+    const { copies, lastBackupAt } = await backups.status()
+    expect(copies.map((copy) => copy.beforeRestore)).toEqual([true, false])
+    expect(copies[0]).toMatchObject({ id: safetyNames()[0], createdAt: now, hasHistory: true })
+    expect(lastBackupAt).toBe(madeAt)
+
+    now += 60_000
+    await expect(backups.restore(copies[0]!.id)).resolves.toEqual({ ok: true })
+    expect(liveNames()).toEqual(['Later', 'Original'])
+    expect(safetyNames()).toHaveLength(1)
+    expect(safetyNames()).not.toContain(copies[0]!.id)
+  })
+
+  it('clears the copy from before a restore away in time, beside the number to keep', async () => {
+    database.insertActivity(row(1, 'Original'))
+    autoBackup = true
+    autoBackupKeep = AUTO_BACKUP_KEEP_MIN
+    await service().check()
+    const [first] = backupNames()
+    now += DAY - 1
+    await expect(service().restore(first ?? '')).resolves.toEqual({ ok: true })
+    const [safety] = safetyNames()
+    // It is no backup itself: the next one is due a moment later, as it was.
+    now += 1
+    await service().check()
+    expect(backupNames()).toHaveLength(1)
+    expect(backupNames()).not.toContain(first)
+    expect(safetyNames()).toEqual([safety])
+
+    now += 7 * DAY - 2
+    await service().check()
+    expect(safetyNames()).toEqual([safety])
+    now += 1
+    autoBackupKeep = AUTO_BACKUP_KEEP_MIN + 1
+    await service().check()
+    expect(backupNames()).toHaveLength(1)
+    expect(safetyNames()).toEqual([safety])
+    autoBackupKeep = AUTO_BACKUP_KEEP_MIN
+    await service().check()
+    expect(safetyNames()).toEqual([])
+  })
+
   it.each([
     { change: 'switched off', kept: 'both', apply: () => (autoBackup = false) },
     {
