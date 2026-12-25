@@ -9,7 +9,7 @@ import {
 } from 'react'
 import { QueryClient, QueryClientContext, useMutation, useQuery } from '@tanstack/react-query'
 import type { IpcInvoke } from '@shared/ipc'
-import type { Platform } from '@shared/types'
+import type { AccountRevision, Platform } from '@shared/types'
 
 const MAX_NOTE_LENGTH = 500
 
@@ -78,7 +78,7 @@ export interface FriendNoteSaved {
   platform: Platform
   friendId: string
   note: string
-  revision: { platformAccountId: string; epoch: number }
+  revision: AccountRevision
 }
 
 // A saved note can outlive its drawer (closing it or picking another friend
@@ -239,7 +239,7 @@ export interface UseFriendNoteResult {
 /** The extra the account-note sync needs from VRX's own copy. */
 export interface UseAccountFriendNoteResult extends UseFriendNoteResult {
   /** VRX's saved copy and the read's revision, or null until it loads. */
-  persisted: { note: string; revision: { platformAccountId: string; epoch: number } } | null
+  persisted: { note: string; revision: AccountRevision } | null
   /** The draft differs from the saved copy, or a save is running. */
   isEditing: boolean
   /** Show a copy main already saved (the account copy the user took). */

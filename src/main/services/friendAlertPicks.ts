@@ -1,105 +1,21 @@
-import type { Platform } from '@shared/types'
-import { sameRevision, type AccountRevision, type AccountSession } from './accountSession'
-import {
-  FAVORITES_MAX,
-  PER_FRIEND_OPT_OUTS_MAX,
-  type DoNotDisturbBypassData,
-  type PerFriendOptOutsData,
-  type SocialPrefsData,
-  type SocialStore
-} from './socialStore'
+import type { AccountRevision, AccountSaveResult, Platform } from '@shared/types'
+import type { AccountSession } from './accountSession'
+import type { SocialData, SocialNamespace, SocialStore } from './socialStore'
 
-const FRIEND_ALERT_KINDS = ['online', 'in-game', 'offline'] as const
-export type FriendAlertKind = (typeof FRIEND_ALERT_KINDS)[number]
-const STORED_ALERT_TYPES = new Set<string>([...FRIEND_ALERT_KINDS, 'hot-instance'])
+export type FriendAlertKind = 'online' | 'in-game' | 'offline'
 
+/** One alert type, or the Do not disturb bypass, turned on or off. */
 export type FriendAlertChange =
   { kind: 'type'; type: FriendAlertKind; enabled: boolean } | { kind: 'bypass'; enabled: boolean }
 
-const FRIEND_ID_PATTERN = /^[A-Za-z0-9_-]+$/
-const MAX_FRIEND_ID_LENGTH = 128
-const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
-
-/** Most friends one account can pick for alerts (the SocialStore cap). */
-export const ALERT_PICKS_MAX = FAVORITES_MAX
-
-export type AlertPicksRevision = AccountRevision
-
-export type AlertPickWriteResult =
-  { ok: true } | { ok: false; reason: 'not-authenticated' | 'invalid' | 'stale' | 'full' }
-
-interface CachedPicks {
-  /** Moves on every account change, so it alone says whose picks these are. */
-  epoch: number
-  ids: Set<string>
-  bypassIds: Set<string>
-  /** Types this friend turned off. A missing friend has every type on. */
-  optOuts: Map<string, Set<string>>
-}
-
-export function isValidAlertFriendId(friendId: unknown): friendId is string {
-  return (
-    typeof friendId === 'string' &&
-    friendId.length > 0 &&
-    friendId.length <= MAX_FRIEND_ID_LENGTH &&
-    !FORBIDDEN_KEYS.has(friendId) &&
-    FRIEND_ID_PATTERN.test(friendId)
-  )
-}
-
-function isFriendIdList(friendIds: unknown): friendIds is string[] {
-  return (
-    Array.isArray(friendIds) &&
-    friendIds.length > 0 &&
-    friendIds.length <= ALERT_PICKS_MAX &&
-    friendIds.every(isValidAlertFriendId)
-  )
-}
-
-function isValidRequest(friendIds: unknown, picked: unknown): friendIds is string[] {
-  return isFriendIdList(friendIds) && typeof picked === 'boolean'
-}
-
-function isFriendAlertKind(value: unknown): value is FriendAlertKind {
-  return typeof value === 'string' && (FRIEND_ALERT_KINDS as readonly string[]).includes(value)
-}
-
-export function isFriendAlertChange(value: unknown): value is FriendAlertChange {
-  if (typeof value !== 'object' || value === null) return false
-  const change = value as { kind?: unknown; enabled?: unknown; type?: unknown }
-  if (typeof change.enabled !== 'boolean') return false
-  if (change.kind === 'bypass') return true
-  return change.kind === 'type' && isFriendAlertKind(change.type)
-}
-
-function applyPicks(
-  before: ReadonlySet<string>,
-  friendIds: readonly string[],
-  picked: unknown
-): Set<string> {
-  const ids = new Set(before)
-  for (const friendId of friendIds) {
-    if (picked === true) ids.add(friendId)
-    else ids.delete(friendId)
-  }
-  return ids
-}
-
-function sameIds(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
-  return a.size === b.size && [...a].every((id) => b.has(id))
-}
-
 /**
- * Per-account friend alert choices, kept only in SocialStore. Picks are
+ * Per-account friend alert choices, kept only in `social.json`. Picks are
  * `socialPrefs.followedFriendIds`. Types a friend turned off are
  * `perFriendOptOuts` (a missing friend still has every type on, which is how
  * alerts worked before the toggles). Friends who bypass Do not disturb are
- * `doNotDisturbBypass`. Nothing is sent to a platform. Reads are cached per
- * account and epoch because the alert engine asks on every friend transition.
+ * `doNotDisturbBypass`. Nothing is sent to a platform.
  */
 export class FriendAlertPicks {
-  private readonly cache = new Map<Platform, CachedPicks>()
-
   constructor(
     private readonly accountSession: AccountSession,
     private readonly socialStore: SocialStore
@@ -109,30 +25,22 @@ export class FriendAlertPicks {
   list(platform: Platform): {
     friendIds: string[]
     bypassFriendIds: string[]
-    optOuts: PerFriendOptOutsData
-    revision?: AlertPicksRevision
+    optOuts: SocialData<'perFriendOptOuts'>
+    revision?: AccountRevision
   } {
-    const revision = this.accountSession.resolve(platform)
-    if (revision === null) return { friendIds: [], bypassFriendIds: [], optOuts: {} }
-    const cached = this.cached(platform, revision)
-    const optOuts: PerFriendOptOutsData = {}
-    for (const [friendId, types] of cached.optOuts) {
-      const stored = storedTypes(types)
-      if (stored.length > 0) optOuts[friendId] = stored
-    }
+    const revision = this.accountSession.resolve(platform) ?? undefined
     return {
-      friendIds: [...cached.ids],
-      bypassFriendIds: [...cached.bypassIds],
-      optOuts,
-      revision
+      friendIds: this.saved(platform, 'socialPrefs').followedFriendIds ?? [],
+      bypassFriendIds: Object.keys(this.saved(platform, 'doNotDisturbBypass')),
+      optOuts: this.saved(platform, 'perFriendOptOuts'),
+      ...(revision && { revision })
     }
   }
 
   /** Whether the current account picked this friend. Signed out is never picked. */
   isPicked(platform: Platform, friendId: string): boolean {
-    const revision = this.accountSession.resolve(platform)
-    if (revision === null) return false
-    return this.cached(platform, revision).ids.has(friendId)
+    const { followedFriendIds = [] } = this.savedOrNone(platform, 'socialPrefs')
+    return followedFriendIds.includes(friendId)
   }
 
   /**
@@ -141,154 +49,80 @@ export class FriendAlertPicks {
    * invents a mute, and alerts are not sent without an account anyway.
    */
   isTypeEnabled(platform: Platform, friendId: string, type: FriendAlertKind): boolean {
-    const revision = this.accountSession.resolve(platform)
-    if (revision === null) return true
-    return !this.cached(platform, revision).optOuts.get(friendId)?.has(type)
+    const optOuts = this.savedOrNone(platform, 'perFriendOptOuts')
+    return !Object.hasOwn(optOuts, friendId) || !optOuts[friendId]!.includes(type)
   }
 
   /** Whether this friend's alerts still go out during Do not disturb. Default off. */
   bypassesDoNotDisturb(platform: Platform, friendId: string): boolean {
-    const revision = this.accountSession.resolve(platform)
-    if (revision === null) return false
-    return this.cached(platform, revision).bypassIds.has(friendId)
+    return Object.hasOwn(this.savedOrNone(platform, 'doNotDisturbBypass'), friendId)
   }
 
   /** Pick or unpick one or more friends in one write. */
   set(
     platform: Platform,
-    friendIds: unknown,
-    picked: unknown,
-    revision: AlertPicksRevision | undefined
-  ): AlertPickWriteResult {
-    const current = this.accountSession.resolve(platform)
-    if (current === null) return { ok: false, reason: 'not-authenticated' }
-    if (!isValidRequest(friendIds, picked)) return { ok: false, reason: 'invalid' }
-    if (!sameRevision(revision, current)) return { ok: false, reason: 'stale' }
-
-    const cached = this.cached(platform, current)
-    const ids = applyPicks(cached.ids, friendIds, picked)
-    if (sameIds(cached.ids, ids)) return { ok: true }
-    if (ids.size > ALERT_PICKS_MAX) return { ok: false, reason: 'full' }
-
-    const failure = this.writeNamespace(platform, current, 'socialPrefs', {
-      followedFriendIds: [...ids]
+    friendIds: readonly string[],
+    picked: boolean,
+    revision: AccountRevision | undefined
+  ): AccountSaveResult {
+    return this.socialStore.update(platform, revision, 'socialPrefs', (saved) => {
+      const ids = new Set(saved.followedFriendIds)
+      for (const id of friendIds) {
+        if (picked) ids.add(id)
+        else ids.delete(id)
+      }
+      return { followedFriendIds: [...ids] }
     })
-    if (failure !== null) return { ok: false, reason: failure }
-    cached.ids = ids
-    return { ok: true }
   }
 
   /** Turn one alert type or Do not disturb bypass on or off for these friends. */
   setFriendAlert(
     platform: Platform,
-    friendIds: unknown,
-    change: unknown,
-    revision: AlertPicksRevision | undefined
-  ): AlertPickWriteResult {
-    const current = this.accountSession.resolve(platform)
-    if (current === null) return { ok: false, reason: 'not-authenticated' }
-    if (!isFriendIdList(friendIds) || !isFriendAlertChange(change)) {
-      return { ok: false, reason: 'invalid' }
-    }
-    if (!sameRevision(revision, current)) return { ok: false, reason: 'stale' }
-
-    const cached = this.cached(platform, current)
-    if (change.kind === 'bypass')
-      return this.writeBypass(platform, current, cached, friendIds, change.enabled)
-    return this.writeType(platform, current, cached, friendIds, change.type, change.enabled)
-  }
-
-  private writeBypass(
-    platform: Platform,
-    current: AlertPicksRevision,
-    cached: CachedPicks,
     friendIds: readonly string[],
-    enabled: boolean
-  ): AlertPickWriteResult {
-    const next = applyPicks(cached.bypassIds, friendIds, enabled)
-    if (sameIds(cached.bypassIds, next)) return { ok: true }
-    if (next.size > ALERT_PICKS_MAX) return { ok: false, reason: 'full' }
-    const data: DoNotDisturbBypassData = {}
-    for (const friendId of next) data[friendId] = true
-    const failure = this.writeNamespace(platform, current, 'doNotDisturbBypass', data)
-    if (failure !== null) return { ok: false, reason: failure }
-    cached.bypassIds = next
-    return { ok: true }
+    change: FriendAlertChange,
+    revision: AccountRevision | undefined
+  ): AccountSaveResult {
+    if (change.kind === 'bypass') {
+      return this.socialStore.update(platform, revision, 'doNotDisturbBypass', (saved) => {
+        const next = { ...saved }
+        for (const id of friendIds) {
+          if (change.enabled) next[id] = true
+          else delete next[id]
+        }
+        return next
+      })
+    }
+    return this.socialStore.update(platform, revision, 'perFriendOptOuts', (saved) => {
+      const next = { ...saved }
+      for (const id of friendIds) {
+        const off = (next[id] ?? []).filter((type) => type !== change.type)
+        if (!change.enabled) off.push(change.type)
+        if (off.length > 0) next[id] = off
+        else delete next[id]
+      }
+      return next
+    })
   }
 
-  private writeType(
+  /** Nothing while signed out. Throws while the file can't be read. */
+  private saved<N extends SocialNamespace>(
     platform: Platform,
-    current: AlertPicksRevision,
-    cached: CachedPicks,
-    friendIds: readonly string[],
-    type: FriendAlertKind,
-    enabled: boolean
-  ): AlertPickWriteResult {
-    const next = new Map(cached.optOuts)
-    let changed = false
-    for (const friendId of friendIds) {
-      const types = new Set(next.get(friendId) ?? [])
-      const had = types.has(type)
-      if (enabled && had) types.delete(type)
-      else if (!enabled && !had) types.add(type)
-      else continue
-      changed = true
-      if (types.size === 0) next.delete(friendId)
-      else next.set(friendId, types)
-    }
-    if (!changed) return { ok: true }
-    if (next.size > PER_FRIEND_OPT_OUTS_MAX) return { ok: false, reason: 'full' }
-    const data: PerFriendOptOutsData = {}
-    for (const [friendId, types] of next) {
-      const stored = storedTypes(types)
-      if (stored.length > 0) data[friendId] = stored
-    }
-    const failure = this.writeNamespace(platform, current, 'perFriendOptOuts', data)
-    if (failure !== null) return { ok: false, reason: failure }
-    cached.optOuts = next
-    return { ok: true }
+    namespace: N
+  ): Readonly<SocialData<N>> {
+    const account = this.accountSession.resolve(platform)
+    if (account === null) return {} as SocialData<N>
+    return this.socialStore.read(platform, account.platformAccountId, namespace)
   }
 
-  private writeNamespace(
+  /** For the alerts themselves: a file that can't be read must not stop them. */
+  private savedOrNone<N extends SocialNamespace>(
     platform: Platform,
-    current: AlertPicksRevision,
-    namespace: 'socialPrefs' | 'perFriendOptOuts' | 'doNotDisturbBypass',
-    data: SocialPrefsData | PerFriendOptOutsData | DoNotDisturbBypassData
-  ): 'stale' | 'invalid' | null {
+    namespace: N
+  ): Readonly<SocialData<N>> {
     try {
-      this.socialStore.write({ platform, ...current }, namespace, data)
-      return null
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      return message.includes('stale account epoch') ? 'stale' : 'invalid'
+      return this.saved(platform, namespace)
+    } catch {
+      return {} as SocialData<N>
     }
   }
-
-  private cached(platform: Platform, revision: AlertPicksRevision): CachedPicks {
-    const cached = this.cache.get(platform)
-    if (cached?.epoch === revision.epoch) return cached
-    const account = revision.platformAccountId
-    const prefs = this.socialStore.read(platform, account, 'socialPrefs')
-    const bypass = this.socialStore.read(platform, account, 'doNotDisturbBypass')
-    const opted = this.socialStore.read(platform, account, 'perFriendOptOuts')
-    const optOuts = new Map<string, Set<string>>()
-    for (const [friendId, types] of Object.entries(opted?.data ?? {})) {
-      if (!isValidAlertFriendId(friendId)) continue
-      optOuts.set(friendId, new Set(types))
-    }
-    const next: CachedPicks = {
-      epoch: revision.epoch,
-      ids: new Set((prefs?.data?.followedFriendIds ?? []).filter(isValidAlertFriendId)),
-      bypassIds: new Set(Object.keys(bypass?.data ?? {}).filter(isValidAlertFriendId)),
-      optOuts
-    }
-    this.cache.set(platform, next)
-    return next
-  }
-}
-
-function storedTypes(types: ReadonlySet<string>): PerFriendOptOutsData[string] {
-  return [...types].filter((type): type is PerFriendOptOutsData[string][number] =>
-    STORED_ALERT_TYPES.has(type)
-  )
 }

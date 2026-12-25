@@ -1,24 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { FAVORITE_WORLDS_MAX } from '@shared/favorites'
 import { AccountSession } from './accountSession'
-import { SocialStore, type SocialStoreStorage } from './socialStore'
+import { SocialStore } from './socialStore'
 import { Favorites } from './favorites'
-
-vi.mock('electron-store', () => ({ default: class {} }))
-
-class MemorySocialStorage implements SocialStoreStorage {
-  value: unknown = {}
-  writes = 0
-
-  read(): unknown {
-    return this.value
-  }
-
-  write(value: unknown): void {
-    this.value = structuredClone(value)
-    this.writes += 1
-  }
-}
+import { MemoryJson } from './__testutils__/memoryJson'
 
 const world = (
   n: number,
@@ -31,14 +16,14 @@ const world = (
 
 describe('Favorites', () => {
   let accountSession: AccountSession
-  let storage: MemorySocialStorage
+  let storage: MemoryJson
   let socialStore: SocialStore
   let now: number
   let favorites: Favorites
 
   beforeEach(() => {
     accountSession = new AccountSession()
-    storage = new MemorySocialStorage()
+    storage = new MemoryJson()
     socialStore = new SocialStore(accountSession, storage)
     now = 1_000
     favorites = new Favorites(accountSession, socialStore, () => now)
@@ -92,19 +77,9 @@ describe('Favorites', () => {
     expect(storage.writes).toBe(writes)
   })
 
-  it('refuses bad ids, a stale revision and a switched account', () => {
+  it('refuses a stale revision and a switched account', () => {
     accountSession.setIdentity('vrchat', 'usr_me')
     const revision = favorites.listFriends('vrchat').revision
-    for (const ids of [[], ['__proto__'], ['has space'], ['x'.repeat(129)], 'usr_a', [1]]) {
-      expect(favorites.setFriends('vrchat', ids, true, revision)).toEqual({
-        ok: false,
-        reason: 'invalid'
-      })
-    }
-    expect(favorites.setFriends('vrchat', ['usr_a'], 'yes', revision)).toEqual({
-      ok: false,
-      reason: 'invalid'
-    })
     expect(
       favorites.setFriends('vrchat', ['usr_a'], true, { platformAccountId: 'usr_me', epoch: 99 })
     ).toEqual({ ok: false, reason: 'stale' })
@@ -141,10 +116,6 @@ describe('Favorites', () => {
     expect(favorites.removeWorld('vrchat', 'wrld_0001', revision)).toEqual({ ok: true })
     expect(favorites.listWorlds('vrchat').worlds.map((item) => item.worldId)).toEqual(['wrld_0002'])
     expect(favorites.removeWorld('vrchat', 'wrld_9999', revision)).toEqual({ ok: true })
-    expect(favorites.removeWorld('vrchat', '__proto__', revision)).toEqual({
-      ok: false,
-      reason: 'invalid'
-    })
     // Worlds are per platform account.
     accountSession.setIdentity('chilloutvr', 'cvr-me')
     expect(favorites.listWorlds('chilloutvr').worlds).toEqual([])

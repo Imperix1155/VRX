@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AccountSession } from '../services/accountSession'
 import { LocationAuthority } from '../services/locationAuthority'
 import { fullFriend } from '../../renderer/src/test-utils/friendFixture'
-import { LinkGraphStore, type LinkGraphStorage } from '../services/linkGraphStore'
+import { LinkGraphStore } from '../services/linkGraphStore'
+import { MemoryJson } from '../services/__testutils__/memoryJson'
 import { registerLinksHandlers } from './links'
 import type { LinkSnapshot } from '@shared/linkedProfiles'
 
@@ -30,20 +31,14 @@ beforeEach(() => {
 function setup(locationAuthority?: LocationAuthority): {
   session: AccountSession
   graph: LinkGraphStore
-  storage: LinkGraphStorage
+  storage: MemoryJson
   changed: ReturnType<typeof vi.fn>
 } {
-  let data: unknown = {}
-  const storage: LinkGraphStorage = {
-    read: () => data,
-    write: (value) => {
-      data = structuredClone(value)
-    }
-  }
+  const storage = new MemoryJson()
   const session = new AccountSession()
   session.setIdentity('vrchat', 'owner_vrc')
   session.setIdentity('chilloutvr', 'owner_cvr')
-  const graph = new LinkGraphStore(storage, () => 'person')
+  const graph = new LinkGraphStore(storage, undefined, () => 'person')
   const changed = vi.fn()
   registerLinksHandlers({
     accountSession: session,
@@ -75,9 +70,7 @@ describe('scoped linked profile IPC', () => {
       const saved = create().value
       const before = structuredClone(storage.read())
       changed.mockClear()
-      storage.write = () => {
-        throw new Error(failure)
-      }
+      storage.writeError = new Error(failure)
       authority.consume({ type: 'connection', platform: 'vrchat', health: 'live' })
       authority.seed(
         'vrchat',
@@ -137,16 +130,12 @@ describe('scoped linked profile IPC', () => {
     expect(after.storeRevision).toBe(before.storeRevision + 1)
     expect(invoke('get-linked-profiles').value).toEqual(after)
   })
-  it('returns the committed snapshot even when a later read fails', () => {
-    const { storage, changed } = setup()
-    changed.mockImplementation(() => {
-      storage.read = () => {
-        throw new Error('read failure')
-      }
-    })
-    const result = create()
-    expect(result.ok).toBe(true)
-    expect(result.value.profiles[0]?.revision).toBe(1)
+  it('answers storage while the saved links cannot be read, and works again after', () => {
+    const { storage } = setup()
+    storage.readError = new Error('locked')
+    expect(invoke('get-linked-profiles')).toEqual({ ok: false, reason: 'storage' })
+    storage.readError = null
+    expect(create().ok).toBe(true)
   })
   it('qualifies both selected identities in main and publishes successful changes', () => {
     const { changed } = setup()

@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { lstat, mkdir, readdir, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { errorCode } from './errorCode'
 
 /**
  * Disk tier behind `AvatarCache` for credentialed VRChat images (api.vrchat.cloud).
@@ -55,12 +56,6 @@ export interface ImageDiskStoreOptions {
   maxBytes?: number
   ttlMs?: number
   log?: (message: string, meta?: Record<string, unknown>) => void
-}
-
-function errorCode(error: unknown): string {
-  return typeof error === 'object' && error !== null && 'code' in error
-    ? String(error.code)
-    : 'unknown'
 }
 
 export class ImageDiskStore {

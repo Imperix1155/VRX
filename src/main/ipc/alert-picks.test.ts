@@ -56,7 +56,15 @@ describe('alert picks handlers', () => {
 
   it('rejects an unknown platform', () => {
     expect(() => handlers.get('get-alert-picks')!(event, { platform: 'steam' })).toThrow()
-    expect(() => handlers.get('set-alert-pick')!(event, null)).toThrow()
+    for (const channel of ['set-alert-pick', 'set-friend-alert']) {
+      const refused = { ok: false, reason: 'invalid' }
+      expect(handlers.get(channel)!(event, null)).toEqual(refused)
+      expect(handlers.get(channel)!(event, { platform: 'steam', friendIds: ['a'] })).toEqual(
+        refused
+      )
+    }
+    expect(picks.set).not.toHaveBeenCalled()
+    expect(picks.setFriendAlert).not.toHaveBeenCalled()
   })
 
   it('passes a valid request through to the picks service', () => {
@@ -82,7 +90,7 @@ describe('alert picks handlers', () => {
     expect(picks.setFriendAlert).toHaveBeenCalledWith(
       'vrchat',
       ['usr_a'],
-      expect.objectContaining({ kind: 'bypass', enabled: true }),
+      { kind: 'bypass', enabled: true },
       revision
     )
   })

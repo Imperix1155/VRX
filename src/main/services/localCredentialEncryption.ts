@@ -16,6 +16,7 @@ import {
 import type { Stats } from 'node:fs'
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import { dirname, join } from 'node:path'
+import { errorCode } from './errorCode'
 
 export const LOCAL_CREDENTIAL_PREFIX = '!vrx-local-v1!'
 
@@ -86,7 +87,7 @@ function ensurePrivateDirectory(): string {
       }
     }
   } catch (error) {
-    if (!(error instanceof Error) || !('code' in error) || error.code !== 'EEXIST') return fail()
+    if (errorCode(error) !== 'EEXIST') return fail()
   }
   assertPrivateDirectory(path)
   if (created && !isWindows()) syncDirectory(dirname(path))
@@ -191,10 +192,7 @@ function getKey(create: boolean): Buffer {
   try {
     lstatSync(keyPath)
   } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-      return createKey(privateDirectory, keyPath)
-    }
-    return fail()
+    return errorCode(error) === 'ENOENT' ? createKey(privateDirectory, keyPath) : fail()
   }
   try {
     return readExistingKey(keyPath)

@@ -1,4 +1,3 @@
-import type { FavoritesRevision } from '@shared/favorites'
 import {
   GAME_FAVORITE_FAILURE_BACKOFF_MS,
   GAME_FAVORITE_REFRESH_COOLDOWN_MS,
@@ -11,7 +10,7 @@ import {
   type GameFavoriteWriteFailure,
   type GameFavoriteWriteResult
 } from '@shared/gameFavorites'
-import type { Platform } from '@shared/types'
+import type { AccountRevision, Platform } from '@shared/types'
 import type { ExploreWorldEvidence } from './adapters/ExploreAdapter'
 import {
   GameFavoritesDataError,
@@ -52,7 +51,7 @@ export interface GameFavoritesView {
 }
 
 export type GameFavoritesGet =
-  | { state: 'ready'; view: GameFavoritesView; revision: FavoritesRevision }
+  | { state: 'ready'; view: GameFavoritesView; revision: AccountRevision }
   | { state: GameFavoritesUnavailable }
 
 export interface GameFavoriteWriteRequest {
@@ -61,7 +60,7 @@ export interface GameFavoriteWriteRequest {
   id: string
   groupKey: string
   on: boolean
-  revision: FavoritesRevision
+  revision: AccountRevision
   /** For a world being added: main's own record of it, so Explore can list it. */
   world?: ExploreWorldEvidence
 }
@@ -245,7 +244,7 @@ export class GameFavoritesService {
   private async load(
     adapter: GameFavoritesAdapter,
     lease: RequestLease,
-    revision: FavoritesRevision,
+    revision: AccountRevision,
     pressed: boolean
   ): Promise<GameFavoritesGet> {
     const platform = adapter.platform
@@ -286,7 +285,7 @@ export class GameFavoritesService {
   private ready(
     adapter: GameFavoritesAdapter,
     loaded: Loaded,
-    revision: FavoritesRevision
+    revision: AccountRevision
   ): GameFavoritesGet {
     return { state: 'ready', view: this.view(adapter, loaded.read), revision }
   }

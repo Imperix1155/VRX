@@ -11,29 +11,33 @@ import {
   type AccountNoteSyncMode,
   type AccountNoteSyncResult
 } from '@shared/accountNotes'
-import type { Platform } from '@shared/types'
+import type { AccountRevision, AccountSaveResult, Platform } from '@shared/types'
 import type { AccountNoteAdapter } from './adapters/AccountNoteAdapter'
 import { CommunityDataError } from './adapters/CommunityAdapter'
 import { commonFailure, RequestCancelledError } from './adapters/errors'
 import { assertRequestLease, type RequestLease } from './adapters/RequestLease'
 import { sameRevision, type AccountSession } from './accountSession'
-import type { NoteSyncData, NotesData, SocialStore } from './socialStore'
+import type { SocialStore } from './socialStore'
 
 type AccountNoteLog = (
   message: 'account note request failed',
   meta: { platform: Platform; kind: 'read' | 'write'; reason: AccountNoteSyncFailure }
 ) => void
 
-export interface AccountNoteRequest {
+/** A friend's note and the account it belongs to, as the page was shown it. */
+export interface NoteTarget {
   platform: Platform
   friendId: string
-  revision: { platformAccountId: string; epoch: number }
+  revision: AccountRevision
+}
+
+export interface AccountNoteRequest extends NoteTarget {
   mode: AccountNoteSyncMode
 }
 
 export interface AccountNoteServiceOptions {
   adapters: ReadonlyMap<Platform, AccountNoteAdapter>
-  socialStore: Pick<SocialStore, 'read' | 'write'>
+  socialStore: Pick<SocialStore, 'read' | 'update'>
   accountSession: Pick<AccountSession, 'resolve'>
   /** Whether the person is on the signed-in user's friends list now. */
   isFriend: (platform: Platform, userId: string) => boolean
@@ -78,6 +82,18 @@ export class AccountNoteService {
     this.log = options.log ?? (() => undefined)
   }
 
+  /** VRX's own copy, null without one. No revision while signed out. */
+  read(platform: Platform, friendId: string): { note: string | null; revision?: AccountRevision } {
+    const revision = this.options.accountSession.resolve(platform)
+    if (revision === null) return { note: null }
+    return { note: this.text('notes', { platform, friendId, revision }) || null, revision }
+  }
+
+  /** Saves VRX's own copy; an empty note removes it. */
+  save(target: NoteTarget, note: string): AccountSaveResult {
+    return this.saveText('notes', target, note.trimEnd())
+  }
+
   sync(request: AccountNoteRequest): Promise<AccountNoteSyncResult> {
     const key = `${request.platform}:${request.revision.platformAccountId}:${request.friendId}`
     const previous = this.running.get(key) ?? Promise.resolve()
@@ -103,8 +119,7 @@ export class AccountNoteService {
     if (!sameRevision(this.options.accountSession.resolve(platform), request.revision)) {
       return { ok: false, reason: 'stale' }
     }
-    const { platformAccountId, epoch } = request.revision
-    const local = this.localNote(platform, platformAccountId, friendId)
+    const local = this.text('notes', request)
     if (!this.options.isEnabled()) return { ok: true, state: 'off', note: local }
     if (!this.options.isFriend(platform, friendId)) return { ok: false, reason: 'not-friend' }
 
@@ -112,7 +127,6 @@ export class AccountNoteService {
     const lease = adapter?.captureLease()
     if (!adapter || !lease) return { ok: false, reason: 'not-authenticated' }
 
-    const context = { platform, platformAccountId, epoch }
     const seen = this.seen.get(key)
     const seenNow = seen !== undefined && seen.generation === lease.generation ? seen : undefined
 
@@ -126,7 +140,8 @@ export class AccountNoteService {
         return { ok: true, state: 'account-too-long', note: local }
       }
       const note = readableAccountNote(platform, seenNow.note)
-      return this.storeLocally(context, friendId, note)
+      const saved = this.save(request, note)
+      return saved.ok ? this.agree(request, comparableNote(platform, note), note) : saved
     }
 
     let account: string
@@ -143,10 +158,9 @@ export class AccountNoteService {
       this.remember(key, { generation: lease.generation, note: account, at: this.clock() })
     }
 
-    const agreed = this.agreedNote(platform, platformAccountId, friendId)
     const localForm = comparableNote(platform, local)
     const accountForm = comparableNote(platform, account)
-    let decision = decideAccountNote(localForm, accountForm, agreed)
+    let decision = decideAccountNote(localForm, accountForm, this.text('noteSync', request))
 
     if (mode === 'keep-mine') {
       if (seenNow === undefined) return { ok: false, reason: 'stale' }
@@ -164,7 +178,7 @@ export class AccountNoteService {
 
     switch (decision) {
       case 'in-sync':
-        return this.storeAgreed(context, friendId, localForm, local)
+        return this.agree(request, localForm, local)
       case 'take-account':
       case 'conflict':
         if (decision === 'take-account' && !fitsVrxNote(platform, account)) {
@@ -184,63 +198,34 @@ export class AccountNoteService {
         if (written === 'off') return { ok: true, state: 'off', note: local }
         if (!written.ok) return written
         this.remember(key, { generation: lease.generation, note: sent, at: this.clock() })
-        return this.storeAgreed(context, friendId, localForm, local)
+        return this.agree(request, localForm, local)
       }
     }
   }
 
-  private localNote(platform: Platform, platformAccountId: string, friendId: string): string {
-    const notes = this.options.socialStore.read(platform, platformAccountId, 'notes')?.data
-    return notes !== undefined && Object.hasOwn(notes, friendId) ? (notes[friendId] ?? '') : ''
+  /** Both copies hold the same note now; remember it to see later which one changed. */
+  private agree(target: NoteTarget, agreed: string, note: string): AccountNoteSyncResult {
+    const saved = this.saveText('noteSync', target, agreed)
+    return saved.ok ? { ok: true, state: 'saved', note } : saved
   }
 
-  private agreedNote(
-    platform: Platform,
-    platformAccountId: string,
-    friendId: string
-  ): string | undefined {
-    const agreed = this.options.socialStore.read(platform, platformAccountId, 'noteSync')?.data
-    return agreed !== undefined && Object.hasOwn(agreed, friendId) ? agreed[friendId] : undefined
+  private text(list: 'notes' | 'noteSync', target: NoteTarget): string {
+    const { platform, friendId, revision } = target
+    const saved = this.options.socialStore.read(platform, revision.platformAccountId, list)
+    return Object.hasOwn(saved, friendId) ? saved[friendId]! : ''
   }
 
-  private storeAgreed(
-    context: { platform: Platform; platformAccountId: string; epoch: number },
-    friendId: string,
-    agreed: string,
-    local: string
-  ): AccountNoteSyncResult {
-    const { platform, platformAccountId } = context
-    if (this.agreedNote(platform, platformAccountId, friendId) === agreed) {
-      return { ok: true, state: 'saved', note: local }
-    }
-    const envelope = this.options.socialStore.read(platform, platformAccountId, 'noteSync')
-    const data = Object.assign(Object.create(null), envelope?.data ?? {}) as NoteSyncData
-    data[friendId] = agreed
-    try {
-      this.options.socialStore.write(context, 'noteSync', { ...data })
-    } catch {
-      return { ok: false, reason: 'stale' }
-    }
-    return { ok: true, state: 'saved', note: local }
-  }
-
-  private storeLocally(
-    context: { platform: Platform; platformAccountId: string; epoch: number },
-    friendId: string,
-    note: string
-  ): AccountNoteSyncResult {
-    const { platform, platformAccountId } = context
-    const envelope = this.options.socialStore.read(platform, platformAccountId, 'notes')
-    const notes = Object.assign(Object.create(null), envelope?.data ?? {}) as NotesData
-    const trimmed = note.trimEnd()
-    if (trimmed.length === 0) delete notes[friendId]
-    else notes[friendId] = trimmed
-    try {
-      this.options.socialStore.write(context, 'notes', { ...notes })
-    } catch {
-      return { ok: false, reason: 'stale' }
-    }
-    return this.storeAgreed(context, friendId, comparableNote(platform, trimmed), trimmed)
+  private saveText(
+    list: 'notes' | 'noteSync',
+    { platform, friendId, revision }: NoteTarget,
+    text: string
+  ): AccountSaveResult {
+    return this.options.socialStore.update(platform, revision, list, (saved) => {
+      const next = { ...saved }
+      if (text === '') delete next[friendId]
+      else next[friendId] = text
+      return next
+    })
   }
 
   private async readAccount(

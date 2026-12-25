@@ -121,10 +121,10 @@ them there, not here.
   saves are refused while it stays unreadable. Only a truly empty store loads
   `freshInstallSettings` (which queues the welcome setup). Read fire-time
   policy from `getSettingsSnapshot()`.
-- `SocialStore` (notes, alert picks, favorites, `noteSync`) and the link graph
-  validate bounded data and check account, epoch
-  or revision before a change. They write a cloned snapshot, publish memory
-  only after the write succeeds, and refuse newer-format or unloadable files.
+- `SocialStore` and the link graph check account, epoch or revision before a
+  change. Their `JsonFile` validates the whole file, publishes memory only
+  after a successful write, sets a damaged file aside, and refuses a newer or
+  unreadable one.
 
 **Events, alerts and activity**
 

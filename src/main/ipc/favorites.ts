@@ -5,29 +5,18 @@ import type { ExploreWorld } from '@shared/explore'
 import type { Platform } from '@shared/types'
 import type { ExploreWorldEvidence } from '../services/adapters/ExploreAdapter'
 import type { FavoriteWorld, Favorites } from '../services/favorites'
+import { accountRevision, friendIds, platform, platformId, platformRequest } from './schemas'
 import { isTrustedIpcSender } from './security'
 
-const platform = z.enum(['vrchat', 'chilloutvr'])
-const revision = z
-  .object({ platformAccountId: z.string().min(1).max(256), epoch: z.number().int() })
-  .strict()
-const platformRequest = z.object({ platform }).strict()
-const friendsRequest = z
-  .object({
-    platform,
-    // Shape only here; Favorites checks each id and the cap.
-    friendIds: z.array(z.string()).min(1).max(5_000),
-    favorite: z.boolean(),
-    revision
-  })
-  .strict()
+const account = { platform, revision: accountRevision }
+const friendsRequest = z.strictObject({ ...account, friendIds, favorite: z.boolean() })
 const worldRequest = z.discriminatedUnion('favorite', [
-  z
-    .object({ platform, favorite: z.literal(true), worldRef: z.string().min(1).max(128), revision })
-    .strict(),
-  z
-    .object({ platform, favorite: z.literal(false), worldId: z.string().min(1).max(128), revision })
-    .strict()
+  z.strictObject({
+    ...account,
+    favorite: z.literal(true),
+    worldRef: z.string().min(1).max(128)
+  }),
+  z.strictObject({ ...account, favorite: z.literal(false), worldId: platformId })
 ])
 
 /** The two Explore calls favorites need, so tests can stand in for the service. */
@@ -101,10 +90,6 @@ export function registerFavoritesHandlers(
     if (evidence === null || evidence.platform !== request.platform) {
       return { ok: false, reason: 'stale' }
     }
-    return favorites.addWorld(
-      request.platform,
-      { worldId: evidence.worldId, name: evidence.name, thumbnailUrl: evidence.thumbnailUrl },
-      request.revision
-    )
+    return favorites.addWorld(request.platform, evidence, request.revision)
   })
 }

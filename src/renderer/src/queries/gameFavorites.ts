@@ -8,8 +8,7 @@ import type {
   GameFavoritesUnavailable,
   GameFavoriteWriteFailure
 } from '@shared/gameFavorites'
-import type { FavoritesRevision } from '@shared/favorites'
-import type { AuthStatus, Platform } from '@shared/types'
+import type { AccountRevision, AuthStatus, Platform } from '@shared/types'
 import { useSettingsStore } from '../stores/settings'
 import { authStatusQueryKey } from './authKey'
 import { useSignedInAccount } from './favorites'
@@ -84,7 +83,7 @@ export interface GameFavoritesState {
   /** `loading` until the first answer; `hidden` while signed out. */
   state: 'loading' | 'hidden' | 'ready' | GameFavoritesUnavailable
   favorites: GameFavorites | null
-  revision: FavoritesRevision | null
+  revision: AccountRevision | null
   /** A Refresh press: main reads the account again after its cooldown. */
   refresh: () => Promise<void>
   /**

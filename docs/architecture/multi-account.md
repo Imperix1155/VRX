@@ -79,16 +79,16 @@ synchronously.
 Async work can finish after the account it belongs to is gone. Each layer
 checks ownership at the point of the write:
 
-| Layer               | Fence                                                                                                                        |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Network requests    | A request lease bound to the adapter's session generation, checked before admission, after admission, and after the response |
-| `SocialStore.write` | `{ platform, platformAccountId, epoch }` must equal the current `resolve()` result, or it throws `stale account epoch`       |
-| Friend notes IPC    | `get-friend-note` returns `{ platformAccountId, epoch }`; `set-friend-note` must echo it, or the result is `stale`           |
-| Alert picks IPC     | `get-alert-picks` returns the same revision; `set-alert-pick` must echo it, or the result is `stale`                         |
-| Favorites IPC       | `get-favorite-*` and `get-game-favorites` return the same revision; every `set-*favorite*` must echo it, or it is `stale`    |
-| Note sync IPC       | `sync-friend-note` carries the revision; a changed account or epoch answers `stale` and nothing is sent                      |
-| Linked profiles IPC | A lease that rotates whenever either platform's resolution changes, plus a per-profile revision on every change              |
-| `ExploreService`    | Per-platform state tied to `accountKey` and epoch; work from an older state is cancelled and discarded                       |
+| Layer                | Fence                                                                                                                        |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Network requests     | A request lease bound to the adapter's session generation, checked before admission, after admission, and after the response |
+| `SocialStore.update` | `{ platformAccountId, epoch }` must equal the current `resolve()` result, or the answer is `stale`                           |
+| Friend notes IPC     | `get-friend-note` returns `{ platformAccountId, epoch }`; `set-friend-note` must echo it, or the result is `stale`           |
+| Alert picks IPC      | `get-alert-picks` returns the same revision; `set-alert-pick` must echo it, or the result is `stale`                         |
+| Favorites IPC        | `get-favorite-*` and `get-game-favorites` return the same revision; every `set-*favorite*` must echo it, or it is `stale`    |
+| Note sync IPC        | `sync-friend-note` carries the revision; a changed account or epoch answers `stale` and nothing is sent                      |
+| Linked profiles IPC  | A lease that rotates whenever either platform's resolution changes, plus a per-profile revision on every change              |
+| `ExploreService`     | Per-platform state tied to `accountKey` and epoch; work from an older state is cancelled and discarded                       |
 
 ## What is stored, and where
 
@@ -115,8 +115,8 @@ expires after 24 hours.
 ### Social store
 
 `social.json` (format version 1) holds small, bounded overlays per account.
-Each namespace is an `AccountScoped<T>` envelope (`schemaVersion`, `platform`,
-`platformAccountId`, `data`) validated by a bounded Zod schema.
+Each namespace is saved as `{ schemaVersion, platform, platformAccountId, data }`
+and its data validated by a bounded Zod schema.
 
 | Namespace            | Bound                                        | Used today |
 | -------------------- | -------------------------------------------- | ---------- |
@@ -138,12 +138,13 @@ held only in memory by `GameFavoritesService`. Alert picks live in
 `socialPrefs.followedFriendIds`. `perFriendOptOuts` holds the alert types a
 friend turned off (a missing friend still has every type on). `doNotDisturbBypass`
 holds the friends whose enabled alerts still go out during Do not disturb.
-A read that fails validation or names a different account returns nothing.
+A namespace that fails validation reads as empty.
 
 A file this build cannot read (damaged JSON or the wrong shape) is renamed to
 `social.corrupt-<time>.json`, never deleted, and the store starts empty, as
 `settings.json` does. A file written by a newer build, or one that could not
-be read at all, stays untouched and the store refuses writes.
+be read at all, stays untouched, and reading or changing it fails until it can
+be read. `link-graph.json` follows the same rule.
 
 ### Linked profiles
 
@@ -160,12 +161,6 @@ profiles.
   member's `platformAccountId`.
 - A profile's shared note (500 characters) belongs to the profile. It is
   separate from the per-account friend notes in `social.json`.
-- Writes go to a temporary file, are synced, and replace the file with one
-  rename. A version 1 file is converted once and its original kept as
-  `link-graph.v1.backup.json`.
-- At launch a damaged file is renamed to `link-graph.corrupt-<time>.json`,
-  never deleted, and linking starts fresh. A file from a newer VRX, or one
-  that cannot be read at all, is left in place.
 
 ### Credentials
 

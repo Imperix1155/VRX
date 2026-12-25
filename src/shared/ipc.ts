@@ -9,6 +9,8 @@
  * ⚠️ Pure types — bundled into the sandboxed renderer. No electron/node imports.
  */
 import type {
+  AccountRevision,
+  AccountSaveResult,
   AdapterEvent,
   AppStatus,
   AuthStatus,
@@ -68,7 +70,6 @@ import type {
   InstanceVisitPageRequest,
   InstanceVisitPerson
 } from './instanceLog'
-import type { FavoriteWriteResult, FavoritesRevision } from './favorites'
 import type { GameFavoritesResult, GameFavoriteWriteResult } from './gameFavorites'
 import type { PerformanceSnapshot } from './performance'
 import type {
@@ -407,18 +408,16 @@ export interface IpcInvoke {
   'updater:install': { req: void; res: void }
   'get-friend-note': {
     req: { platform: Platform; friendId: string }
-    res: { note: string | null; revision?: { platformAccountId: string; epoch: number } }
+    res: { note: string | null; revision?: AccountRevision }
   }
   'set-friend-note': {
     req: {
       platform: Platform
       friendId: string
       note: string
-      revision: { platformAccountId: string; epoch: number }
+      revision: AccountRevision
     }
-    res:
-      | { ok: true }
-      | { ok: false; reason: 'not-authenticated' | 'invalid' | 'stale' | 'rate-limited' }
+    res: AccountSaveResult
   }
   /** Compare (and, on a save or a choice, update) the note on the user's own
    *  account with VRX's copy. Echo the note read's revision. */
@@ -426,7 +425,7 @@ export interface IpcInvoke {
     req: {
       platform: Platform
       friendId: string
-      revision: { platformAccountId: string; epoch: number }
+      revision: AccountRevision
       mode: AccountNoteSyncMode
     }
     res: AccountNoteSyncResult
@@ -441,7 +440,7 @@ export interface IpcInvoke {
       bypassFriendIds: string[]
       /** Types a friend turned off. A missing friend still has every type on. */
       optOuts: Record<string, Array<'online' | 'in-game' | 'offline' | 'hot-instance'>>
-      revision?: { platformAccountId: string; epoch: number }
+      revision?: AccountRevision
     }
   }
   /** Pick or unpick friends for alerts in one write; echo the read's revision. */
@@ -450,28 +449,24 @@ export interface IpcInvoke {
       platform: Platform
       friendIds: string[]
       picked: boolean
-      revision: { platformAccountId: string; epoch: number }
+      revision: AccountRevision
     }
-    res:
-      | { ok: true }
-      | { ok: false; reason: 'not-authenticated' | 'invalid' | 'stale' | 'full' | 'rate-limited' }
+    res: AccountSaveResult
   }
   /** Turn one alert type, or Do not disturb bypass, on or off for these friends. */
   'set-friend-alert': {
     req: {
       platform: Platform
       friendIds: string[]
-      revision: { platformAccountId: string; epoch: number }
+      revision: AccountRevision
       enabled: boolean
     } & ({ kind: 'type'; type: 'online' | 'in-game' | 'offline' } | { kind: 'bypass' })
-    res:
-      | { ok: true }
-      | { ok: false; reason: 'not-authenticated' | 'invalid' | 'stale' | 'full' | 'rate-limited' }
+    res: AccountSaveResult
   }
   /** The signed-in account's favorite friends. Kept only in VRX. */
   'get-favorite-friends': {
     req: { platform: Platform }
-    res: { friendIds: string[]; revision?: FavoritesRevision }
+    res: { friendIds: string[]; revision?: AccountRevision }
   }
   /** Star or unstar friends in one write; echo the read's revision. */
   'set-favorite-friend': {
@@ -479,9 +474,9 @@ export interface IpcInvoke {
       platform: Platform
       friendIds: string[]
       favorite: boolean
-      revision: FavoritesRevision
+      revision: AccountRevision
     }
-    res: FavoriteWriteResult
+    res: AccountSaveResult
   }
   /**
    * The signed-in account's favorite worlds, newest first, as Explore worlds
@@ -489,7 +484,7 @@ export interface IpcInvoke {
    */
   'get-favorite-worlds': {
     req: { platform: Platform }
-    res: { worlds: ExploreWorld[]; revision?: FavoritesRevision }
+    res: { worlds: ExploreWorld[]; revision?: AccountRevision }
   }
   /**
    * Star a world by the reference main handed out, or unstar it by id; echo
@@ -497,9 +492,9 @@ export interface IpcInvoke {
    */
   'set-favorite-world': {
     req:
-      | { platform: Platform; favorite: true; worldRef: string; revision: FavoritesRevision }
-      | { platform: Platform; favorite: false; worldId: string; revision: FavoritesRevision }
-    res: FavoriteWriteResult
+      | { platform: Platform; favorite: true; worldRef: string; revision: AccountRevision }
+      | { platform: Platform; favorite: false; worldId: string; revision: AccountRevision }
+    res: AccountSaveResult
   }
   /**
    * The favorites in the signed-in user's own game account: groups, who and
@@ -523,7 +518,7 @@ export interface IpcInvoke {
           friendId: string
           groupKey: string
           on: boolean
-          revision: FavoritesRevision
+          revision: AccountRevision
         }
       | {
           platform: Platform
@@ -531,7 +526,7 @@ export interface IpcInvoke {
           worldRef: string
           groupKey: string
           on: boolean
-          revision: FavoritesRevision
+          revision: AccountRevision
         }
     res: GameFavoriteWriteResult
   }

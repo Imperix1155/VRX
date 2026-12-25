@@ -106,6 +106,7 @@ import { PendingNavigation } from './pendingNavigation'
 import { LocationAuthority } from './services/locationAuthority'
 import { AccountSession, accountKey } from './services/accountSession'
 import { SocialStore } from './services/socialStore'
+import { StoredJson } from './services/storedJson'
 import { FriendAlertPicks } from './services/friendAlertPicks'
 import { Favorites } from './services/favorites'
 import { LinkGraphStore } from './services/linkGraphStore'
@@ -539,14 +540,12 @@ app
     const worldRatingBoundary: { current?: WorldRatingService } = {}
     const friendActionsBoundary: { current?: FriendActionsService } = {}
     const accountSession = new AccountSession()
-    const socialStore = new SocialStore(accountSession, undefined, (message, detail) =>
-      log.warn(message, detail)
-    )
+    const warn = (message: string, detail?: string): void => log.warn(message, detail)
+    const socialStore = new SocialStore(accountSession, new StoredJson('social'), warn)
     const alertPicks = new FriendAlertPicks(accountSession, socialStore)
     // Favorite friends and worlds: local stars, never sent to a platform.
     const favorites = new Favorites(accountSession, socialStore)
-    const linkGraph = new LinkGraphStore()
-    linkGraph.recoverDamagedFile((message, detail) => log.warn(message, detail))
+    const linkGraph = new LinkGraphStore(new StoredJson('link-graph'), warn)
     const locationAuthority = new LocationAuthority({
       clock: () => performance.now(),
       log: (level, message, meta) => log[level](message, meta)
@@ -1214,8 +1213,7 @@ app
           roster: (platform) => locationAuthority.roster(platform),
           favoriteFriendIds: (platform) => favorites.listFriends(platform).friendIds,
           favoriteWorlds: (platform) => favorites.listWorlds(platform).worlds,
-          notes: (platform, accountId) =>
-            socialStore.read(platform, accountId, 'notes')?.data ?? {},
+          notes: (platform, accountId) => socialStore.read(platform, accountId, 'notes'),
           gameFavorites: (platform) => {
             if (!getSettingsSnapshot().useGameFavorites) return 'off'
             const view = gameFavorites.peek(platform)
@@ -1351,7 +1349,6 @@ app
         }
       },
       accountSession,
-      socialStore,
       accountNotes,
       gameFavorites,
       alertPicks,

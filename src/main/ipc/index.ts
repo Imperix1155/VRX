@@ -57,7 +57,6 @@ import type { AuthHandlerOptions } from './auth'
 import type { LocationAuthority } from '../services/locationAuthority'
 import type { InstanceHandlerOptions } from './instance'
 import type { AccountSession } from '../services/accountSession'
-import type { SocialStore } from '../services/socialStore'
 import type { AccountNoteService } from '../services/accountNotes'
 import type { AppStatusService } from '../services/appStatus'
 import type { LoginItem } from '../services/loginItem'
@@ -98,8 +97,7 @@ interface IpcRateLimitOptions {
 export interface IpcHandlerOptions extends AuthHandlerOptions {
   accountSession: AccountSession
   locationAuthority: LocationAuthority
-  socialStore: SocialStore
-  accountNotes?: AccountNoteService
+  accountNotes: AccountNoteService
   alertPicks: FriendAlertPicks
   favorites: Favorites
   gameFavorites: GameFavoritesService
@@ -195,11 +193,7 @@ export function registerIpcHandlers(
     )
     registerAvatarHandlers()
     registerAuthHandlers(adapters, options)
-    registerNotesHandlers({
-      accountSession: options.accountSession,
-      socialStore: options.socialStore,
-      accountNotes: options.accountNotes
-    })
+    registerNotesHandlers(options.accountNotes)
     registerAlertPicksHandlers(options.alertPicks)
     registerLinksHandlers({
       ...options.links,

@@ -4,6 +4,7 @@ import { isAbsolute, join } from 'node:path'
 import { backgroundPictureRefusal } from '@shared/backgroundPicture'
 import type { AppBackgroundResult } from '@shared/ipc'
 import { isOpaque, type RenditionImage } from './avatarRendition'
+import { errorCode } from './errorCode'
 
 /**
  * The user's own background picture (Settings → Appearance).
@@ -221,8 +222,7 @@ async function readBounded(
     if (total > limit) return { error: 'too-large' }
     return { bytes: buffer.subarray(0, total) }
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException | undefined)?.code
-    return { error: code === 'ENOENT' ? 'missing' : 'unreadable' }
+    return { error: errorCode(error) === 'ENOENT' ? 'missing' : 'unreadable' }
   } finally {
     await handle?.close().catch(() => undefined)
   }

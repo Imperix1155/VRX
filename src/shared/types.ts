@@ -157,13 +157,16 @@ export interface LinkedPersonMember {
 }
 
 // ─── Multi-account (VRX-24) ───────────────────────────────────────────────────
-/** Versioned envelope for data owned by one canonical platform account. */
-export interface AccountScoped<T> {
-  schemaVersion: number
-  platform: Platform
+/** Which account a read or a change belongs to. The epoch moves on every identity change. */
+export interface AccountRevision {
   platformAccountId: string
-  data: T
+  epoch: number
 }
+
+/** What became of a change to what VRX keeps for the signed-in account (notes, stars, alerts). */
+export type AccountSaveResult =
+  | { ok: true }
+  | { ok: false; reason: 'not-authenticated' | 'stale' | 'full' | 'invalid' | 'rate-limited' }
 
 // ─── App-level status / health (dashboard — VRX-79) ──────────────────────────
 /** Platform live-feed health reported by the reconnecting pipelines. */

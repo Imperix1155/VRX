@@ -1,367 +1,129 @@
-import { readFileSync, renameSync } from 'node:fs'
-import { join } from 'node:path'
-import { app } from 'electron'
-import Store from 'electron-store'
+import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
-import type { AccountScoped, Platform } from '@shared/types'
+import type { AccountRevision, AccountSaveResult, Platform } from '@shared/types'
 import { FAVORITE_WORLD_NAME_MAX, FAVORITE_WORLDS_MAX } from '@shared/favorites'
-import {
-  AccountSession,
-  accountKey,
-  isPlatformAccountId,
-  sameRevision,
-  type AccountRevision
-} from './accountSession'
+import { accountKey, isPlatformId, sameRevision, type AccountSession } from './accountSession'
+import { JsonFile, type JsonFileLog, type JsonFileStorage } from './jsonFile'
 
-export const SOCIAL_STORE_FORMAT_VERSION = 1
-export const SOCIAL_NAMESPACE_SCHEMA_VERSION = 1
-export const FAVORITES_MAX = 5_000
-export const NOTES_MAX = 5_000
-export const PER_FRIEND_OPT_OUTS_MAX = 5_000
+/** Most friends one account can have in any one of these lists. */
+export const SOCIAL_LIST_MAX = 5_000
 
-const FRIEND_ID_PATTERN = /^[A-Za-z0-9_-]+$/
-const SERIALIZED_FORMAT_VERSION_PATTERN = /["']storeFormatVersion["']\s*:\s*(\d+)/
-const PLATFORM_VALUES = ['vrchat', 'chilloutvr'] as const satisfies readonly Platform[]
-const platformAccountIdSchema = z.string().refine(isPlatformAccountId)
-const friendIdSchema = z.string().min(1).max(256).regex(FRIEND_ID_PATTERN)
-const platformSchema = z.enum(PLATFORM_VALUES)
+const FULL = 'full'
+const idSchema = z.string().refine(isPlatformId)
 
-function cappedRecordSchema<T extends z.ZodType>(valueSchema: T, maximum: number): z.ZodType {
-  return z.record(friendIdSchema, valueSchema).superRefine((value, context) => {
-    if (Object.keys(value).length > maximum) {
-      context.addIssue({ code: 'custom', message: `must contain at most ${maximum} entries` })
-    }
-  })
+/** Friend or world id → value, up to a cap. */
+function capped<T extends z.ZodType>(
+  value: T,
+  maximum = SOCIAL_LIST_MAX
+): z.ZodType<Record<string, z.output<T>>> {
+  return z.record(idSchema, value).refine((entries) => Object.keys(entries).length <= maximum, FULL)
 }
 
-const favoritesSchema = cappedRecordSchema(z.literal(true), FAVORITES_MAX)
-const favoriteWorldsSchema = cappedRecordSchema(
-  z
-    .object({
+const namespaceSchemas = {
+  favorites: capped(z.literal(true)),
+  favoriteWorlds: capped(
+    z.strictObject({
       name: z.string().max(FAVORITE_WORLD_NAME_MAX),
       thumbnailUrl: z.string().max(2_048).nullable(),
       addedAt: z.number().int().nonnegative()
-    })
-    .strict(),
-  FAVORITE_WORLDS_MAX
-)
-const notesSchema = cappedRecordSchema(z.string().max(10_000), NOTES_MAX)
-const noteSyncSchema = cappedRecordSchema(z.string().max(10_000), NOTES_MAX)
-const socialPrefsSchema = z
-  .object({ followedFriendIds: z.array(friendIdSchema).max(FAVORITES_MAX).optional() })
-  .strict()
-const alertTypeSchema = z.enum(['online', 'in-game', 'offline', 'hot-instance'])
-const perFriendOptOutsSchema = cappedRecordSchema(
-  z.array(alertTypeSchema).max(alertTypeSchema.options.length),
-  PER_FRIEND_OPT_OUTS_MAX
-)
-/** Friends whose alerts still go out during Do not disturb. Missing means none. */
-const doNotDisturbBypassSchema = cappedRecordSchema(z.literal(true), FAVORITES_MAX)
-
-export type FavoritesData = Record<string, true>
-export interface FavoriteWorldRecord {
-  name: string
-  thumbnailUrl: string | null
-  addedAt: number
-}
-export type FavoriteWorldsData = Record<string, FavoriteWorldRecord>
-export type NotesData = Record<string, string>
-/** Per friend: the last note text VRX's copy and the account copy agreed on. */
-export type NoteSyncData = Record<string, string>
-export interface SocialPrefsData {
-  followedFriendIds?: string[]
-}
-export type PerFriendOptOutsData = Record<
-  string,
-  Array<'online' | 'in-game' | 'offline' | 'hot-instance'>
->
-/** Friend id → true. An id that is absent does not bypass Do not disturb. */
-export type DoNotDisturbBypassData = Record<string, true>
-
-export interface SocialNamespaceDataMap {
-  favorites: FavoritesData
-  favoriteWorlds: FavoriteWorldsData
-  notes: NotesData
-  noteSync: NoteSyncData
-  socialPrefs: SocialPrefsData
-  perFriendOptOuts: PerFriendOptOutsData
-  doNotDisturbBypass: DoNotDisturbBypassData
+    }),
+    FAVORITE_WORLDS_MAX
+  ),
+  notes: capped(z.string().max(10_000)),
+  /** Per friend: the last note text VRX's copy and the account copy agreed on. */
+  noteSync: capped(z.string().max(10_000)),
+  socialPrefs: z.strictObject({
+    followedFriendIds: z.array(idSchema).max(SOCIAL_LIST_MAX, FULL).optional()
+  }),
+  /** Alert types a friend turned off. A friend who is not named has every type on. */
+  perFriendOptOuts: capped(
+    z.array(z.enum(['online', 'in-game', 'offline', 'hot-instance'])).max(4)
+  ),
+  /** Friends whose alerts still go out during Do not disturb. */
+  doNotDisturbBypass: capped(z.literal(true))
 }
 
-export type SocialNamespace = keyof SocialNamespaceDataMap
+type Schemas = typeof namespaceSchemas
+export type SocialNamespace = keyof Schemas
+export type SocialData<N extends SocialNamespace> = z.output<Schemas[N]>
 
-export interface AccountWriteContext extends AccountRevision {
-  platform: Platform
-}
-
-export interface SocialStoreFile {
-  storeFormatVersion: number
-  accounts: Record<string, unknown>
-}
-
-export interface SocialStoreStorage {
-  read(): unknown
-  write(value: SocialStoreFile): void
-  /**
-   * Move a damaged file aside (renamed, never deleted) so the next write
-   * starts a fresh one. Throws when the file could not be moved.
-   */
-  setAside?(): void
-}
-
-function createEnvelopeSchema<T extends z.ZodType>(
-  dataSchema: T
-): z.ZodType<{
-  schemaVersion: typeof SOCIAL_NAMESPACE_SCHEMA_VERSION
-  platform: Platform
-  platformAccountId: string
-  data?: z.output<T>
-}> {
-  return z.object({
-    schemaVersion: z.literal(SOCIAL_NAMESPACE_SCHEMA_VERSION),
-    platform: platformSchema,
-    platformAccountId: platformAccountIdSchema,
-    data: dataSchema
-  })
-}
-
-const envelopeSchemas = {
-  favorites: createEnvelopeSchema(favoritesSchema),
-  favoriteWorlds: createEnvelopeSchema(favoriteWorldsSchema),
-  notes: createEnvelopeSchema(notesSchema),
-  noteSync: createEnvelopeSchema(noteSyncSchema),
-  socialPrefs: createEnvelopeSchema(socialPrefsSchema),
-  perFriendOptOuts: createEnvelopeSchema(perFriendOptOutsSchema),
-  doNotDisturbBypass: createEnvelopeSchema(doNotDisturbBypassSchema)
-} satisfies Record<SocialNamespace, z.ZodType>
-
-const rootSchema = z
-  .object({
-    storeFormatVersion: z.number().int().nonnegative(),
-    accounts: z.record(z.string(), z.unknown())
-  })
-  .passthrough()
-const formatVersionSchema = z
-  .object({ storeFormatVersion: z.number().int().nonnegative() })
-  .passthrough()
-
-class ElectronSocialStoreStorage implements SocialStoreStorage {
-  private store: Store<Record<string, unknown>> | null = null
-
-  read(): unknown {
-    try {
-      return this.getStore().store
-    } catch (error) {
-      // Not JSON: hand back the text, so the store can still tell whether a
-      // newer build wrote it before deciding what to do.
-      if (!(error instanceof SyntaxError)) throw error
-      return readFileSync(this.filePath(), 'utf8')
-    }
-  }
-
-  write(value: SocialStoreFile): void {
-    this.getStore().store = { ...value }
-  }
-
-  setAside(): void {
-    renameSync(this.filePath(), join(app.getPath('userData'), `social.corrupt-${Date.now()}.json`))
-    this.store = null
-  }
-
-  private filePath(): string {
-    return join(app.getPath('userData'), 'social.json')
-  }
-
-  private getStore(): Store<Record<string, unknown>> {
-    this.store ??= new Store<Record<string, unknown>>({
-      name: 'social',
-      accessPropertiesByDotNotation: false
-    })
-    return this.store
-  }
-}
-
-interface SocialStoreLoadResult {
-  file: SocialStoreFile
-  loadValid: boolean
-}
-
-function emptySocialStoreFile(storeFormatVersion = SOCIAL_STORE_FORMAT_VERSION): SocialStoreFile {
-  return { storeFormatVersion, accounts: {} }
-}
-
-function serializedFormatVersion(raw: string): number | null {
-  const match = SERIALIZED_FORMAT_VERSION_PATTERN.exec(raw)
-  if (!match) return null
-  const version = Number(match[1])
-  return Number.isSafeInteger(version) ? version : null
-}
-
-function parseRoot(raw: unknown): SocialStoreLoadResult {
-  if (isRecord(raw) && Object.keys(raw).length === 0) {
-    return { file: emptySocialStoreFile(), loadValid: true }
-  }
-
-  let candidate = raw
-  if (typeof raw === 'string') {
-    try {
-      candidate = JSON.parse(raw) as unknown
-    } catch {
-      return {
-        file: emptySocialStoreFile(serializedFormatVersion(raw) ?? SOCIAL_STORE_FORMAT_VERSION),
-        loadValid: false
-      }
-    }
-  }
-
-  const parsed = rootSchema.safeParse(candidate)
-  if (!parsed.success) {
-    const formatVersion = formatVersionSchema.safeParse(candidate)
-    return {
-      file: emptySocialStoreFile(
-        formatVersion.success ? formatVersion.data.storeFormatVersion : SOCIAL_STORE_FORMAT_VERSION
-      ),
-      loadValid: false
-    }
-  }
-  return {
-    file: {
-      storeFormatVersion: parsed.data.storeFormatVersion,
-      accounts: parsed.data.accounts
-    },
-    loadValid: true
-  }
-}
-
-/** A bounded reason for the log: the system error code, never a message that may hold a path. */
-function errorCode(error: unknown): string {
-  const code =
-    typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
-  return typeof code === 'string' && /^E[A-Z0-9_]{1,31}$/.test(code) ? code : 'unknown'
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function requirePlatformAccountId(platformAccountId: string): void {
-  if (!isPlatformAccountId(platformAccountId)) {
-    throw new Error('social store: invalid platform account id')
-  }
-}
-
-type SocialStoreLog = (message: string, detail?: string) => void
+/** Namespaces are checked one by one as they are read, so a bad one does not hide the rest. */
+const fileSchema = z.object({
+  storeFormatVersion: z.literal(1),
+  accounts: z.record(z.string(), z.record(z.string(), z.unknown()).catch({}))
+})
+const savedSchema = z.object({ schemaVersion: z.literal(1), data: z.unknown() })
 
 /**
- * Versioned, bounded persistence for small account-scoped social overlays.
- *
- * A file this build can't read (damaged JSON or the wrong shape) is moved
- * aside as `social.corrupt-<time>.json` and the store starts empty, like
- * settings.json; otherwise every later write would fail with no way back.
- * A file from a newer build, or one that could not be read at all (I/O,
- * permissions), stays untouched and the store stays read-only.
+ * What VRX keeps for each account in `social.json`: notes, stars and alert
+ * picks. Nothing here is sent to a platform.
  */
 export class SocialStore {
-  private readonly storage: SocialStoreStorage
-  private file: SocialStoreFile
-  private readonly loadValid: boolean
+  private readonly file: JsonFile<z.infer<typeof fileSchema>>
+  /** Checked lists by account and namespace: alerts ask on every friend change. */
+  private readonly checked = new Map<string, unknown>()
 
   constructor(
     private readonly accountSession: AccountSession,
-    storage?: SocialStoreStorage,
-    private readonly log: SocialStoreLog = () => undefined
+    storage: JsonFileStorage,
+    log?: JsonFileLog
   ) {
-    this.storage = storage ?? new ElectronSocialStoreStorage()
-    let loaded: SocialStoreLoadResult
-    try {
-      loaded = parseRoot(this.storage.read())
-    } catch (error) {
-      log('social store: could not read the file; keeping it', errorCode(error))
-      this.file = emptySocialStoreFile()
-      this.loadValid = false
-      return
-    }
-    // A rejected file from a newer build is kept as it is (see write()).
-    if (loaded.loadValid || loaded.file.storeFormatVersion > SOCIAL_STORE_FORMAT_VERSION) {
-      this.file = loaded.file
-      this.loadValid = loaded.loadValid
-      return
-    }
-    try {
-      if (!this.storage.setAside) throw new Error('no set-aside in this storage')
-      this.storage.setAside()
-      log('social store: damaged file kept as social.corrupt-*.json; starting fresh')
-      this.file = emptySocialStoreFile()
-      this.loadValid = true
-    } catch (error) {
-      log('social store: could not move the damaged file aside', errorCode(error))
-      this.file = loaded.file
-      this.loadValid = false
-    }
+    this.file = new JsonFile(storage, fileSchema, { storeFormatVersion: 1, accounts: {} }, log)
   }
 
+  /** Empty when nothing is saved. Throws while the file can't be read. */
   read<N extends SocialNamespace>(
     platform: Platform,
     platformAccountId: string,
     namespace: N
-  ): AccountScoped<SocialNamespaceDataMap[N]> | null {
-    requirePlatformAccountId(platformAccountId)
-    const key = accountKey(platform, platformAccountId)
-    const account = this.file.accounts[key]
-    if (!isRecord(account)) return null
-
-    const parsed = envelopeSchemas[namespace].safeParse(account[namespace])
-    if (
-      !parsed.success ||
-      parsed.data.platform !== platform ||
-      parsed.data.platformAccountId !== platformAccountId
-    ) {
-      return null
+  ): Readonly<SocialData<N>> {
+    const account = accountKey(platform, platformAccountId)
+    const key = `${account}:${namespace}`
+    if (!this.checked.has(key)) {
+      const saved = savedSchema.safeParse(this.file.read().accounts[account]?.[namespace])
+      const parsed = namespaceSchemas[namespace].safeParse(saved.data?.data)
+      this.checked.set(key, parsed.success ? parsed.data : {})
     }
-    return structuredClone(parsed.data) as AccountScoped<SocialNamespaceDataMap[N]>
+    return this.checked.get(key) as SocialData<N>
   }
 
-  write<N extends SocialNamespace>(
-    context: AccountWriteContext,
+  /**
+   * Changes one list of the account the caller was shown. `change` gets what
+   * is saved now and answers what to save instead.
+   */
+  update<N extends SocialNamespace>(
+    platform: Platform,
+    revision: AccountRevision | undefined,
     namespace: N,
-    data: SocialNamespaceDataMap[N]
-  ): AccountScoped<SocialNamespaceDataMap[N]> {
-    requirePlatformAccountId(context.platformAccountId)
-    const key = accountKey(context.platform, context.platformAccountId)
-    if (!sameRevision(this.accountSession.resolve(context.platform), context)) {
-      throw new Error('social store: stale account epoch')
-    }
-    if (this.file.storeFormatVersion > SOCIAL_STORE_FORMAT_VERSION) {
-      throw new Error('social store: refusing to overwrite social data written by a newer version')
-    }
-    if (!this.loadValid) {
-      throw new Error('social store: storage could not be loaded; explicit recovery/reset required')
-    }
-
-    const parsed = envelopeSchemas[namespace].safeParse({
-      schemaVersion: SOCIAL_NAMESPACE_SCHEMA_VERSION,
-      platform: context.platform,
-      platformAccountId: context.platformAccountId,
-      data
-    })
-    if (!parsed.success) throw new Error(`social store: invalid ${namespace} data`)
-
-    const envelope = parsed.data as AccountScoped<SocialNamespaceDataMap[N]>
-    const existing = this.file.accounts[key]
-    const account = isRecord(existing) ? { ...existing } : {}
-    account[namespace] = envelope
-    const next: SocialStoreFile = {
-      storeFormatVersion: SOCIAL_STORE_FORMAT_VERSION,
-      accounts: { ...this.file.accounts, [key]: account }
-    }
+    change: (saved: Readonly<SocialData<N>>) => SocialData<N>
+  ): AccountSaveResult {
+    const current = this.accountSession.resolve(platform)
+    if (current === null) return { ok: false, reason: 'not-authenticated' }
+    if (!sameRevision(current, revision)) return { ok: false, reason: 'stale' }
+    const { platformAccountId } = current
+    const account = accountKey(platform, platformAccountId)
     try {
-      this.storage.write(structuredClone(next))
-    } catch (error) {
-      // Callers answer the renderer with a plain failure; the cause lands here.
-      this.log('social store: could not save the file', errorCode(error))
-      throw error
+      const before = this.read(platform, platformAccountId, namespace)
+      const next = namespaceSchemas[namespace].safeParse(change(before))
+      if (!next.success) {
+        const full = next.error.issues.some((issue) => issue.message === FULL)
+        return { ok: false, reason: full ? 'full' : 'invalid' }
+      }
+      if (isDeepStrictEqual(next.data, before)) return { ok: true }
+      const file = this.file.read()
+      // VRX 1.5 reads a list only when it names its account too.
+      const saved = { schemaVersion: 1, platform, platformAccountId, data: next.data }
+      this.file.write({
+        ...file,
+        accounts: {
+          ...file.accounts,
+          [account]: { ...file.accounts[account], [namespace]: saved }
+        }
+      })
+      this.checked.set(`${account}:${namespace}`, next.data)
+      return { ok: true }
+    } catch {
+      return { ok: false, reason: 'invalid' }
     }
-    this.file = next
-    return structuredClone(envelope)
   }
 }

@@ -1,13 +1,4 @@
-import type { Platform } from '@shared/types'
-
-/** Which account a read or write belongs to. The epoch moves on every identity change. */
-export interface AccountRevision {
-  platformAccountId: string
-  epoch: number
-}
-
-const PLATFORM_ACCOUNT_ID_PATTERN = /^[A-Za-z0-9_-]+$/
-const PLATFORM_ACCOUNT_ID_MAX_LENGTH = 128
+import type { AccountRevision, Platform } from '@shared/types'
 
 /**
  * Main-process registry of the identity currently authenticated per platform.
@@ -44,13 +35,14 @@ export function sameRevision(
 
 /** Stable namespace for account-scoped data; the account id is identity, not a credential key. */
 export function accountKey(platform: Platform, platformAccountId: string): string {
-  if (!isPlatformAccountId(platformAccountId)) throw new Error('invalid platformAccountId')
+  if (!isPlatformId(platformAccountId)) throw new Error('invalid platformAccountId')
   return `${platform}:${platformAccountId}`
 }
 
-export function isPlatformAccountId(platformAccountId: string): boolean {
+/** An account, friend or world id as either platform writes them, safe as a key in a saved file. */
+export function isPlatformId(value: unknown): value is string {
   return (
-    platformAccountId.length <= PLATFORM_ACCOUNT_ID_MAX_LENGTH &&
-    PLATFORM_ACCOUNT_ID_PATTERN.test(platformAccountId)
+    typeof value === 'string' &&
+    /^(?!(?:__proto__|constructor|prototype)$)[A-Za-z0-9_-]{1,128}$/.test(value)
   )
 }

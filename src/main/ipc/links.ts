@@ -10,8 +10,9 @@ import type {
 } from '@shared/linkedProfiles'
 import type { Platform } from '@shared/types'
 import type { AccountSession } from '../services/accountSession'
-import type { LinkGraphStore } from '../services/linkGraphStore'
+import { StaleLinkError, type LinkGraphStore } from '../services/linkGraphStore'
 import type { LocationAuthority } from '../services/locationAuthority'
+import { platform, platformId } from './schemas'
 import { isTrustedIpcSender } from './security'
 
 export interface LinksHandlerOptions {
@@ -21,19 +22,12 @@ export interface LinksHandlerOptions {
   onChanged?: () => void
 }
 
-const platform = z.enum(['vrchat', 'chilloutvr'])
-const id = z
-  .string()
-  .min(1)
-  .max(256)
-  .regex(/^[A-Za-z0-9_-]+$/)
-  .refine((value) => !['__proto__', 'constructor', 'prototype'].includes(value))
 const revision = z
   .number()
   .int()
   .min(1)
   .max(Number.MAX_SAFE_INTEGER - 1)
-const friendRef = z.object({ platform, friendId: id }).strict()
+const friendRef = z.object({ platform, friendId: platformId }).strict()
 const requestSchema = z
   .object({
     lease: z.string().min(1).max(128),
@@ -44,16 +38,16 @@ const requestSchema = z
           members: z.tuple([friendRef, friendRef]),
           preferredPlatform: platform,
           defaultName: z.string().max(256),
-          expectedPeople: z.array(z.object({ id: id.max(128), revision }).strict()).max(2)
+          expectedPeople: z.array(z.object({ id: platformId, revision }).strict()).max(2)
         })
         .strict(),
       z
-        .object({ kind: z.literal('unlink'), personId: id.max(128), expectedRevision: revision })
+        .object({ kind: z.literal('unlink'), personId: platformId, expectedRevision: revision })
         .strict(),
       z
         .object({
           kind: z.literal('update'),
-          personId: id.max(128),
+          personId: platformId,
           expectedRevision: revision,
           patch: z
             .object({
@@ -106,45 +100,31 @@ export function registerLinksHandlers(options: LinksHandlerOptions): void {
     }
   }
   const snapshot = (): LinkResult<LinkSnapshot> => {
+    let current: LinkProfileSnapshot
     try {
-      let current = linkGraph.snapshot()
-      const updates = current.profiles.flatMap((person) => {
-        const member = person.members.find((entry) => entry.platform === person.preferredPlatform)!
-        if (accountSession.resolve(member.platform)?.platformAccountId !== member.platformAccountId)
-          return []
-        const resolved = options.locationAuthority?.resolve(member.platform, member.friendId)
-        if (
-          !resolved?.ok ||
-          !resolved.friend.displayName ||
-          resolved.friend.displayName.length > 256 ||
-          resolved.friend.displayName === person.defaultName
-        )
-          return []
-        return [
-          {
-            personId: person.id,
-            expectedRevision: person.revision,
-            member,
-            defaultName: resolved.friend.displayName
-          }
-        ]
-      })
-      if (updates.length > 0) {
-        try {
-          current = linkGraph.refreshDefaultNames(updates)
-          options.onChanged?.()
-        } catch {
-          // Name refresh is best-effort. Keep the readable snapshot on write
-          // failure, or the committed snapshot if only notification failed.
-        }
-      }
-      return {
-        ok: true,
-        value: scopedSnapshot(current)
-      }
+      current = linkGraph.snapshot()
     } catch {
       return { ok: false, reason: 'storage' }
     }
+    const names = new Map<string, string>()
+    for (const person of current.profiles) {
+      const member = person.members.find((entry) => entry.platform === person.preferredPlatform)!
+      if (accountSession.resolve(member.platform)?.platformAccountId !== member.platformAccountId)
+        continue
+      const known = options.locationAuthority?.resolve(member.platform, member.friendId)
+      const name = known?.ok ? known.friend.displayName : ''
+      if (name && name.length <= 256 && name !== person.defaultName) names.set(person.id, name)
+    }
+    if (names.size > 0) {
+      try {
+        current = linkGraph.refreshDefaultNames(names)
+        options.onChanged?.()
+      } catch {
+        // Name refresh is best-effort. Keep the readable snapshot on write
+        // failure, or the committed snapshot if only notification failed.
+      }
+    }
+    return { ok: true, value: scopedSnapshot(current) }
   }
 
   ipcMain.handle('get-linked-profiles', (event): LinkResult<LinkSnapshot> => {
@@ -193,8 +173,7 @@ export function registerLinksHandlers(options: LinksHandlerOptions): void {
       committed = linkGraph.apply(qualified)
     } catch (error) {
       if (error instanceof z.ZodError) return { ok: false, reason: 'invalid' }
-      if (error instanceof Error && error.message === 'link graph: stale confirmation')
-        return { ok: false, reason: 'stale' }
+      if (error instanceof StaleLinkError) return { ok: false, reason: 'stale' }
       return { ok: false, reason: 'storage' }
     }
     // The committed write owns the result. A notification failure must not ask

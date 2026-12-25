@@ -10,9 +10,9 @@ import {
 
 describe('decideAccountNote', () => {
   it('does nothing when both copies match', () => {
-    expect(decideAccountNote('a', 'a', undefined)).toBe('in-sync')
+    expect(decideAccountNote('a', 'a', '')).toBe('in-sync')
     expect(decideAccountNote('a', 'a', 'old')).toBe('in-sync')
-    expect(decideAccountNote('', '', undefined)).toBe('in-sync')
+    expect(decideAccountNote('', '', '')).toBe('in-sync')
   })
 
   it('lets the only side that changed win', () => {
@@ -28,9 +28,9 @@ describe('decideAccountNote', () => {
   })
 
   it('never lets an empty side wipe a note when the copies never matched', () => {
-    expect(decideAccountNote('', 'theirs', undefined)).toBe('take-account')
-    expect(decideAccountNote('mine', '', undefined)).toBe('send-local')
-    expect(decideAccountNote('mine', 'theirs', undefined)).toBe('conflict')
+    expect(decideAccountNote('', 'theirs', '')).toBe('take-account')
+    expect(decideAccountNote('mine', '', '')).toBe('send-local')
+    expect(decideAccountNote('mine', 'theirs', '')).toBe('conflict')
   })
 })
 

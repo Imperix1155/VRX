@@ -10,24 +10,14 @@ import type { OwnStatus } from '@shared/ownProfile'
 import { AccountSession } from './services/accountSession'
 import { FriendAlerts } from './services/friendAlerts'
 import { FriendAlertPicks } from './services/friendAlertPicks'
-import { SocialStore, type SocialStoreStorage } from './services/socialStore'
+import { SocialStore } from './services/socialStore'
+import { MemoryJson } from './services/__testutils__/memoryJson'
 import { createShowAlert, isFriendAlertEnabled, type NativeAlert } from './friendNotifications'
 
 vi.mock('electron', () => {
   const api = { Notification: class {}, app: {}, ipcMain: {}, shell: {} }
   return { default: api, ...api }
 })
-vi.mock('electron-store', () => ({ default: class {} }))
-
-class MemorySocialStorage implements SocialStoreStorage {
-  value: unknown = {}
-  read(): unknown {
-    return this.value
-  }
-  write(value: unknown): void {
-    this.value = structuredClone(value)
-  }
-}
 
 const NOW = 1_700_000_000_000
 
@@ -76,9 +66,10 @@ function harness(input: { settings: Settings; ownStatus?: OwnStatus | null; stor
 } {
   const session = new AccountSession()
   session.setIdentity('vrchat', 'usr_me')
-  const storage = new MemorySocialStorage()
-  if (input.storage !== undefined) storage.value = input.storage
-  const picks = new FriendAlertPicks(session, new SocialStore(session, storage))
+  const picks = new FriendAlertPicks(
+    session,
+    new SocialStore(session, new MemoryJson(input.storage))
+  )
   const desktop: NativeAlert[] = []
   const vr: NativeAlert[] = []
   const show = createShowAlert({

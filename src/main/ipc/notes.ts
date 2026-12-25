@@ -1,119 +1,41 @@
 import { ipcMain } from 'electron'
+import { z } from 'zod'
+import { FRIEND_NOTE_MAX_LENGTH } from '@shared/accountNotes'
 import type { IpcInvoke } from '@shared/ipc'
-import type { Platform } from '@shared/types'
-import { sameRevision, type AccountSession } from '../services/accountSession'
-import type { NotesData, SocialStore } from '../services/socialStore'
 import type { AccountNoteService } from '../services/accountNotes'
+import { accountRevision, platform, platformId } from './schemas'
 import { isTrustedIpcSender } from './security'
 
-const VALID_PLATFORMS = new Set<Platform>(['vrchat', 'chilloutvr'])
-const VALID_SYNC_MODES = new Set(['check', 'save', 'keep-mine', 'use-account'])
-const MAX_NOTE_LENGTH = 500
-const MAX_FRIEND_ID_LENGTH = 128
-const FRIEND_ID_PATTERN = /^[A-Za-z0-9_-]+$/
+const getRequest = z.strictObject({ platform, friendId: platformId })
+const target = { platform, friendId: platformId, revision: accountRevision }
+const setRequest = z.strictObject({
+  ...target,
+  note: z.string().refine((note) => note.trimEnd().length <= FRIEND_NOTE_MAX_LENGTH)
+})
+const syncRequest = z.strictObject({
+  ...target,
+  mode: z.enum(['check', 'save', 'keep-mine', 'use-account'])
+})
 
-const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
-
-export interface NotesHandlerOptions {
-  accountSession: AccountSession
-  socialStore: SocialStore
-  /** Copies on the user's own accounts; absent in tests that cover local notes only. */
-  accountNotes?: AccountNoteService
-}
-
-function isValidFriendId(friendId: unknown): friendId is string {
-  if (typeof friendId !== 'string') return false
-  if (friendId.length === 0 || friendId.length > MAX_FRIEND_ID_LENGTH) return false
-  if (FORBIDDEN_KEYS.has(friendId)) return false
-  return FRIEND_ID_PATTERN.test(friendId)
-}
-
-export function registerNotesHandlers(options: NotesHandlerOptions): void {
+export function registerNotesHandlers(notes: AccountNoteService): void {
   ipcMain.handle('get-friend-note', (event, req: IpcInvoke['get-friend-note']['req']) => {
     if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
-    if (!req || !VALID_PLATFORMS.has(req.platform)) {
-      throw new Error('Invalid get-friend-note request')
-    }
-
-    if (!isValidFriendId(req.friendId)) {
-      return { note: null }
-    }
-
-    const revision = options.accountSession.resolve(req.platform)
-    if (revision === null) {
-      return { note: null }
-    }
-
-    const envelope = options.socialStore.read(req.platform, revision.platformAccountId, 'notes')
-    const notes = Object.assign(Object.create(null), envelope?.data ?? {}) as NotesData
-    const note = Object.hasOwn(notes, req.friendId) ? notes[req.friendId] : null
-    return { note, revision }
+    const parsed = getRequest.safeParse(req)
+    if (!parsed.success) throw new Error('Invalid get-friend-note request')
+    return notes.read(parsed.data.platform, parsed.data.friendId)
   })
 
   ipcMain.handle('set-friend-note', (event, req: IpcInvoke['set-friend-note']['req']) => {
     if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
-    if (!req || !VALID_PLATFORMS.has(req.platform)) {
-      throw new Error('Invalid set-friend-note request')
-    }
-
-    const current = options.accountSession.resolve(req.platform)
-    if (current === null) return { ok: false, reason: 'not-authenticated' as const }
-
-    if (
-      !isValidFriendId(req.friendId) ||
-      typeof req.note !== 'string' ||
-      req.note.trimEnd().length > MAX_NOTE_LENGTH
-    ) {
-      return { ok: false, reason: 'invalid' as const }
-    }
-
-    if (!sameRevision(req.revision, current)) return { ok: false, reason: 'stale' as const }
-
-    const envelope = options.socialStore.read(req.platform, current.platformAccountId, 'notes')
-    const notes = Object.assign(Object.create(null), envelope?.data ?? {}) as NotesData
-    const trimmed = req.note.trimEnd()
-    if (trimmed.length === 0) {
-      delete notes[req.friendId]
-    } else {
-      notes[req.friendId] = trimmed
-    }
-
-    try {
-      options.socialStore.write({ platform: req.platform, ...current }, 'notes', notes)
-      return { ok: true as const }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      if (message.includes('stale account epoch')) {
-        return { ok: false, reason: 'stale' as const }
-      }
-      // Any remaining SocialStore throw is a validation/serialization problem.
-      return { ok: false, reason: 'invalid' as const }
-    }
+    const parsed = setRequest.safeParse(req)
+    if (!parsed.success) return { ok: false, reason: 'invalid' }
+    return notes.save(parsed.data, parsed.data.note)
   })
 
   ipcMain.handle('sync-friend-note', (event, req: IpcInvoke['sync-friend-note']['req']) => {
     if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
-    if (!req || !VALID_PLATFORMS.has(req.platform) || !VALID_SYNC_MODES.has(req.mode)) {
-      throw new Error('Invalid sync-friend-note request')
-    }
-    if (
-      !isValidFriendId(req.friendId) ||
-      typeof req.revision !== 'object' ||
-      req.revision === null ||
-      typeof req.revision.platformAccountId !== 'string' ||
-      typeof req.revision.epoch !== 'number'
-    ) {
-      return { ok: false, reason: 'invalid' as const }
-    }
-    if (options.accountNotes === undefined) return { ok: false, reason: 'unavailable' as const }
-    return options.accountNotes.sync({
-      platform: req.platform,
-      friendId: req.friendId,
-      revision: {
-        platformAccountId: req.revision.platformAccountId,
-        epoch: req.revision.epoch
-      },
-      mode: req.mode
-    })
+    const parsed = syncRequest.safeParse(req)
+    if (!parsed.success) return { ok: false, reason: 'invalid' }
+    return notes.sync(parsed.data)
   })
 }

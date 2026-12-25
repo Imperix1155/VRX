@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import type { AccountNoteSyncMode, AccountNoteSyncResult } from '@shared/accountNotes'
-import type { Platform } from '@shared/types'
+import type { AccountRevision, Platform } from '@shared/types'
 import { useSettingsStore } from '../stores/settings'
 import { subscribeFriendNoteSaved, type UseAccountFriendNoteResult } from './useFriendNote'
 
@@ -29,7 +29,7 @@ interface Entry {
 interface Target {
   platform: Platform
   friendId: string
-  revision: { platformAccountId: string; epoch: number }
+  revision: AccountRevision
 }
 
 // Renderer-lifetime only. Keys carry the account and its epoch, so nothing

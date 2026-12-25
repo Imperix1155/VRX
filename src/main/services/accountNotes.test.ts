@@ -2,10 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Platform } from '@shared/types'
 import { ACCOUNT_NOTE_WRITE_SPACING_MS } from '@shared/accountNotes'
 
-vi.mock('electron-store', () => ({ default: class {} }))
-
 import { AccountSession } from './accountSession'
-import { SocialStore, type SocialStoreStorage } from './socialStore'
+import { SocialStore } from './socialStore'
+import { MemoryJson } from './__testutils__/memoryJson'
 import { AccountNoteService, type AccountNoteRequest } from './accountNotes'
 import type { AccountNoteAdapter } from './adapters/AccountNoteAdapter'
 import type { RequestLease } from './adapters/RequestLease'
@@ -13,16 +12,6 @@ import { AuthError, RateLimitError } from './adapters/errors'
 
 const ME = 'usr_me'
 const FRIEND = 'usr_friend'
-
-class MemorySocialStorage implements SocialStoreStorage {
-  value: unknown = {}
-  read(): unknown {
-    return this.value
-  }
-  write(value: { storeFormatVersion: number; accounts: Record<string, unknown> }): void {
-    this.value = structuredClone(value)
-  }
-}
 
 class FakeAdapter implements AccountNoteAdapter {
   readonly platform: Platform = 'vrchat'
@@ -58,6 +47,7 @@ class FakeAdapter implements AccountNoteAdapter {
 
 describe('AccountNoteService', () => {
   let session: AccountSession
+  let storage: MemoryJson
   let store: SocialStore
   let adapter: FakeAdapter
   let enabled: boolean
@@ -76,23 +66,21 @@ describe('AccountNoteService', () => {
       mode
     }
   }
-  function context(): { platform: Platform; platformAccountId: string; epoch: number } {
-    return { platform: 'vrchat', platformAccountId: ME, epoch: request('check').revision.epoch }
-  }
   function setLocal(note: string): void {
-    store.write(context(), 'notes', note === '' ? {} : { [FRIEND]: note })
+    service.save(request('check'), note)
   }
-  function local(): string | undefined {
-    return store.read('vrchat', ME, 'notes')?.data?.[FRIEND]
+  function local(): string | null {
+    return service.read('vrchat', FRIEND).note
   }
   function agreed(): string | undefined {
-    return store.read('vrchat', ME, 'noteSync')?.data?.[FRIEND]
+    return store.read('vrchat', ME, 'noteSync')?.[FRIEND]
   }
 
   beforeEach(() => {
     session = new AccountSession()
     session.setIdentity('vrchat', ME)
-    store = new SocialStore(session, new MemorySocialStorage())
+    storage = new MemoryJson()
+    store = new SocialStore(session, storage)
     adapter = new FakeAdapter()
     enabled = true
     friends = new Set([FRIEND])
@@ -109,6 +97,40 @@ describe('AccountNoteService', () => {
         slept.push(ms)
         now += ms
       }
+    })
+  })
+
+  it("keeps VRX's own copy per account, trimmed at the end, and drops an empty one", () => {
+    expect(service.read('vrchat', FRIEND)).toEqual({
+      note: null,
+      revision: request('check').revision
+    })
+    setLocal('Plays drums\n')
+    expect(local()).toBe('Plays drums')
+    const before = request('check')
+    session.setIdentity('vrchat', 'usr_other')
+    expect(local()).toBeNull()
+    expect(service.save(before, 'leaked')).toEqual({ ok: false, reason: 'stale' })
+    session.setIdentity('vrchat', ME)
+    expect(local()).toBe('Plays drums')
+    setLocal('  ')
+    expect(local()).toBeNull()
+    session.setIdentity('vrchat', null)
+    expect(service.read('vrchat', FRIEND)).toEqual({ note: null })
+  })
+
+  it('saves nothing for a friend without a note on either side', async () => {
+    await expect(service.sync(request('check'))).resolves.toMatchObject({ state: 'saved' })
+    expect(storage.writes).toBe(0)
+  })
+
+  it('says so when a copy could not be saved', async () => {
+    adapter.account = 'Met at the club'
+    await service.sync(request('check'))
+    storage.writeError = new Error('disk full')
+    await expect(service.sync(request('use-account'))).resolves.toEqual({
+      ok: false,
+      reason: 'invalid'
     })
   })
 
@@ -246,7 +268,7 @@ describe('AccountNoteService', () => {
       state: 'account-too-long',
       note: ''
     })
-    expect(local()).toBeUndefined()
+    expect(local()).toBeNull()
     // A note typed in VRX afterwards is a choice for the user, never a silent write.
     setLocal('short')
     await expect(service.sync(request('save'))).resolves.toMatchObject({ state: 'conflict' })

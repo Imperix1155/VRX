@@ -31,6 +31,7 @@ import {
   type AutoBackupStatus
 } from '@shared/autoBackup'
 import type { HistoryRestoreResult } from '@shared/historyTransfer'
+import { errorCode } from './errorCode'
 
 const HISTORY_FILE = 'history.sqlite3'
 const JSON_FILES = ['settings.json', 'social.json', 'link-graph.json'] as const
@@ -141,11 +142,6 @@ function unknownState(): BackupState {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function errorCode(error: unknown): string | undefined {
-  if (typeof error !== 'object' || error === null || !('code' in error)) return undefined
-  return typeof error.code === 'string' ? error.code : undefined
 }
 
 function formatStamp(ms: number): string {
@@ -382,7 +378,7 @@ async function regularFileSize(file: string): Promise<number | null> {
 }
 
 /** What a flush answers when the bytes did not reach the disk. */
-const LOST_WRITE = new Set<string | undefined>(['EIO', 'ENOSPC', 'EDQUOT'])
+const LOST_WRITE = new Set(['EIO', 'ENOSPC', 'EDQUOT'])
 
 /**
  * Put a written file on the disk itself, so a power cut cannot leave a listed

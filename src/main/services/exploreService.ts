@@ -11,7 +11,7 @@ import type {
   ExploreWorldSnapshot
 } from '@shared/explore'
 import type { InstanceActionResult } from '@shared/ipc'
-import type { InstanceInfo, JoinMode, Platform } from '@shared/types'
+import type { AccountRevision, InstanceInfo, JoinMode, Platform } from '@shared/types'
 import { hotInstanceKey } from '@shared/hotInstanceKey'
 import { aggregateCvrExploreQualifiedRooms } from './adapters/cvr/parseExplore'
 import type { ApiAdmissionController, RequestPriority } from './adapters/ApiAdmissionController'
@@ -31,7 +31,7 @@ import type {
 } from './adapters/ExploreAdapter'
 import { ExploreDataError } from './adapters/ExploreAdapter'
 import { assertRequestLease, type RequestLease } from './adapters/RequestLease'
-import { sameRevision, type AccountRevision, type AccountSession } from './accountSession'
+import { sameRevision, type AccountSession } from './accountSession'
 import type { JoinCoordinator } from './joinCoordinator'
 import type { HandoffResult } from './gameHandoff'
 import { isAllowedLaunchUrl } from '../ipc/url-allowlist'

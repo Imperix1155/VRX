@@ -110,7 +110,7 @@ through `@shared`.
   instances.
 - Linked snapshots carry a `storeRevision` and main-owned `accountIds`. Shared
   notes belong to the installation-global person; per-friend notes stay
-  account-scoped. `AccountScoped<T>` is a versioned envelope with no person ID.
+  account-scoped.
   Never mix linked-person, account cache, and installation-global data.
 - Changed unofficial API assumptions belong in
   [`docs/api-volatility.md`](../../docs/api-volatility.md); etiquette changes

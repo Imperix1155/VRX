@@ -19,7 +19,7 @@
  * dropped.
  */
 import type { ExploreWorld } from './explore'
-import type { FavoritesRevision } from './favorites'
+import type { AccountRevision } from './types'
 
 export type GameFavoriteKind = 'friend' | 'world'
 
@@ -66,7 +66,7 @@ export type GameFavoritesUnavailable =
   'off' | 'not-authenticated' | 'rate-limited' | 'unavailable'
 
 export type GameFavoritesResult =
-  | { state: 'ready'; favorites: GameFavorites; revision: FavoritesRevision }
+  | { state: 'ready'; favorites: GameFavorites; revision: AccountRevision }
   | { state: GameFavoritesUnavailable }
 
 export type GameFavoriteWriteFailure =

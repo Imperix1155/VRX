@@ -7,6 +7,7 @@ import { WORLD_CACHE_TTL_MS } from '@shared/constants'
 import type { GroupSnapshotEntry } from './adapters/vrchat/GroupResolver'
 import { GROUP_CACHE_MAX, GROUP_CACHE_TTL_MS } from './adapters/vrchat/GroupResolver'
 import { WORLD_CACHE_MAX, type WorldSnapshotEntry } from './adapters/vrchat/WorldResolver'
+import { errorCode } from './errorCode'
 
 /**
  * Launch-to-launch copy of VRChat world and group names (WorldResolver and
@@ -75,12 +76,6 @@ export interface VrcMetadataStoreOptions {
   directory: string
   now?: () => number
   log?: (message: string, meta?: Record<string, unknown>) => void
-}
-
-function errorCode(error: unknown): string {
-  return typeof error === 'object' && error !== null && 'code' in error
-    ? String(error.code)
-    : 'unknown'
 }
 
 /** Keep the entries that expire last; the caps match the in-memory caches. */

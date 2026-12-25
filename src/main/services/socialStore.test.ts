@@ -1,330 +1,141 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
+import type { AccountRevision } from '@shared/types'
 import { AccountSession } from './accountSession'
-import {
-  FAVORITES_MAX,
-  NOTES_MAX,
-  SOCIAL_STORE_FORMAT_VERSION,
-  SocialStore,
-  type SocialStoreFile,
-  type SocialStoreStorage
-} from './socialStore'
-
-vi.mock('electron-store', () => ({ default: class {} }))
-
-class MemorySocialStorage implements SocialStoreStorage {
-  value: unknown = {}
-  readError: Error | null = null
-  writeError: Error | null = null
-  writes: SocialStoreFile[] = []
-
-  read(): unknown {
-    if (this.readError) throw this.readError
-    return this.value
-  }
-
-  write(value: SocialStoreFile): void {
-    if (this.writeError) throw this.writeError
-    this.value = structuredClone(value)
-    this.writes.push(structuredClone(value))
-  }
-}
+import { SOCIAL_LIST_MAX, SocialStore } from './socialStore'
+import { MemoryJson } from './__testutils__/memoryJson'
 
 describe('SocialStore', () => {
   let session: AccountSession
-  let storage: MemorySocialStorage
+  let storage: MemoryJson
   let store: SocialStore
 
   beforeEach(() => {
     session = new AccountSession()
-    storage = new MemorySocialStorage()
+    storage = new MemoryJson()
     store = new SocialStore(session, storage)
     session.setIdentity('vrchat', 'usr_a')
   })
 
-  const currentEpoch = (): number => {
-    const resolution = session.resolve('vrchat')
-    if (resolution === null) throw new Error('test identity did not resolve')
-    return resolution.epoch
-  }
+  const revision = (): AccountRevision => session.resolve('vrchat')!
 
-  it('writes and reads a versioned AccountScoped namespace by canonical account key', () => {
-    store.write(
-      { platform: 'vrchat', platformAccountId: 'usr_a', epoch: currentEpoch() },
-      'favorites',
-      { friend_a: true }
-    )
+  it('keeps each list under its platform account, and the others beside it', () => {
+    expect(store.read('vrchat', 'usr_a', 'favorites')).toEqual({})
+    expect(
+      store.update('vrchat', revision(), 'favorites', (saved) => ({ ...saved, friend_a: true }))
+    ).toEqual({ ok: true })
+    expect(
+      store.update('vrchat', revision(), 'notes', () => ({ friend_a: 'Plays drums' }))
+    ).toEqual({ ok: true })
 
-    expect(store.read('vrchat', 'usr_a', 'favorites')).toEqual({
-      schemaVersion: 1,
-      platform: 'vrchat',
-      platformAccountId: 'usr_a',
-      data: { friend_a: true }
+    expect(store.read('vrchat', 'usr_a', 'favorites')).toEqual({ friend_a: true })
+    expect(store.read('vrchat', 'usr_b', 'favorites')).toEqual({})
+    expect(store.read('chilloutvr', 'usr_a', 'favorites')).toEqual({})
+    const saved = { schemaVersion: 1, platform: 'vrchat', platformAccountId: 'usr_a' }
+    expect(storage.value).toEqual({
+      storeFormatVersion: 1,
+      accounts: {
+        'vrchat:usr_a': {
+          favorites: { ...saved, data: { friend_a: true } },
+          notes: { ...saved, data: { friend_a: 'Plays drums' } }
+        }
+      }
     })
-    expect(storage.writes.at(-1)).toMatchObject({
-      storeFormatVersion: SOCIAL_STORE_FORMAT_VERSION,
-      accounts: { 'vrchat:usr_a': expect.any(Object) }
+    expect(new SocialStore(session, storage).read('vrchat', 'usr_a', 'notes')).toEqual({
+      friend_a: 'Plays drums'
     })
   })
 
-  it('does not publish rejected notes or persist them through an unrelated write or restart', () => {
-    const context = {
-      platform: 'vrchat' as const,
-      platformAccountId: 'usr_a',
-      epoch: currentEpoch()
-    }
-    store.write(context, 'notes', { friend_a: 'saved' })
-    vi.spyOn(storage, 'write').mockImplementationOnce(() => {
-      throw new Error('disk full')
-    })
-    expect(() => store.write(context, 'notes', { friend_a: 'rejected' })).toThrow('disk full')
-    expect(store.read('vrchat', 'usr_a', 'notes')?.data).toEqual({ friend_a: 'saved' })
-    store.write(context, 'favorites', { friend_b: true })
-    expect(new SocialStore(session, storage).read('vrchat', 'usr_a', 'notes')?.data).toEqual({
-      friend_a: 'saved'
-    })
-    session.setIdentity('vrchat', 'usr_b')
-    expect(() => store.write(context, 'notes', { friend_a: 'retry' })).toThrow(
-      'stale account epoch'
-    )
-    expect(store.read('vrchat', 'usr_b', 'notes')).toBeNull()
-  })
-
-  it('rejects a stale write issued before an account switch', () => {
-    const staleEpoch = currentEpoch()
+  it('refuses a change for another account, an earlier sign-in or no account', () => {
+    const before = revision()
+    const star = (): unknown => store.update('vrchat', before, 'favorites', () => ({ a: true }))
     session.setIdentity('vrchat', null)
-    session.setIdentity('vrchat', 'usr_b')
-
-    expect(() =>
-      store.write(
-        { platform: 'vrchat', platformAccountId: 'usr_a', epoch: staleEpoch },
-        'favorites',
-        { friend_a: true }
-      )
-    ).toThrow('stale account epoch')
-    expect(storage.writes).toHaveLength(0)
-  })
-
-  it('rejects a stale write issued before a same-account relogin', () => {
-    const staleEpoch = currentEpoch()
-    session.setIdentity('vrchat', null)
+    expect(star()).toEqual({ ok: false, reason: 'not-authenticated' })
     session.setIdentity('vrchat', 'usr_a')
-
-    expect(() =>
-      store.write(
-        { platform: 'vrchat', platformAccountId: 'usr_a', epoch: staleEpoch },
-        'favorites',
-        { friend_a: true }
-      )
-    ).toThrow('stale account epoch')
-    expect(storage.writes).toHaveLength(0)
+    expect(star()).toEqual({ ok: false, reason: 'stale' })
+    session.setIdentity('vrchat', 'usr_b')
+    expect(star()).toEqual({ ok: false, reason: 'stale' })
+    expect(store.update('vrchat', undefined, 'favorites', () => ({ a: true }))).toEqual({
+      ok: false,
+      reason: 'stale'
+    })
+    expect(storage.writes).toBe(0)
   })
 
-  it.each(['account:id', 'account id', 'account\nid', ''])(
-    'strictly rejects unsafe platform account ids (%j)',
+  it('does not write what is already saved', () => {
+    store.update('vrchat', revision(), 'favorites', () => ({}))
+    expect(storage.writes).toBe(0)
+    store.update('vrchat', revision(), 'favorites', () => ({ a: true, b: true }))
+    expect(store.update('vrchat', revision(), 'favorites', () => ({ b: true, a: true }))).toEqual({
+      ok: true
+    })
+    expect(storage.writes).toBe(1)
+  })
+
+  it.each(['account:id', 'account id', 'account\nid', '', '__proto__', 'x'.repeat(129)])(
+    'refuses an unsafe account id (%j)',
     (platformAccountId) => {
       expect(() => store.read('vrchat', platformAccountId, 'favorites')).toThrow(
-        'invalid platform account id'
+        'invalid platformAccountId'
       )
     }
   )
 
-  it('enforces the favorites cardinality cap at runtime', () => {
-    const favorites = Object.fromEntries(
-      Array.from({ length: FAVORITES_MAX + 1 }, (_, index) => [`friend_${index}`, true as const])
-    )
-
-    expect(() =>
-      store.write(
-        { platform: 'vrchat', platformAccountId: 'usr_a', epoch: currentEpoch() },
-        'favorites',
-        favorites
-      )
-    ).toThrow('invalid favorites data')
-  })
-
-  it('enforces the notes cardinality cap at runtime', () => {
-    const notes = Object.fromEntries(
-      Array.from({ length: NOTES_MAX + 1 }, (_, index) => [`friend_${index}`, 'note'])
-    )
-
-    expect(() =>
-      store.write(
-        { platform: 'vrchat', platformAccountId: 'usr_a', epoch: currentEpoch() },
-        'notes',
-        notes
-      )
-    ).toThrow('invalid notes data')
-  })
-
-  it('runtime-validates social preferences and per-friend opt-outs', () => {
-    const context = {
-      platform: 'vrchat' as const,
-      platformAccountId: 'usr_a',
-      epoch: currentEpoch()
-    }
-
-    expect(() =>
-      store.write(context, 'socialPrefs', { followedFriendIds: 'usr_a' } as never)
-    ).toThrow('invalid socialPrefs data')
-    expect(() =>
-      store.write(context, 'perFriendOptOuts', { friend_a: ['unknown'] } as never)
-    ).toThrow('invalid perFriendOptOuts data')
-  })
-
-  it('refuses to overwrite a store written by a newer build', () => {
-    storage.value = { storeFormatVersion: 999, accounts: {}, futureField: 'preserve' }
-    store = new SocialStore(session, storage)
-
-    expect(() =>
-      store.write(
-        { platform: 'vrchat', platformAccountId: 'usr_a', epoch: currentEpoch() },
-        'favorites',
-        {}
-      )
-    ).toThrow('refusing to overwrite social data written by a newer version')
-    expect(storage.writes).toHaveLength(0)
-  })
-
-  it('preserves a newer format marker when its payload shape is incompatible', () => {
-    storage.value = { storeFormatVersion: 999, accounts: [] }
-    store = new SocialStore(session, storage)
-
-    expect(() =>
-      store.write(
-        { platform: 'vrchat', platformAccountId: 'usr_a', epoch: currentEpoch() },
-        'favorites',
-        {}
-      )
-    ).toThrow('refusing to overwrite social data written by a newer version')
-    expect(storage.writes).toHaveLength(0)
-  })
-
-  it('stays read-only after storage read throws and refuses every subsequent write', () => {
-    storage.readError = new Error('corrupt storage')
-    store = new SocialStore(session, storage)
-
-    expect(store.read('vrchat', 'usr_a', 'favorites')).toBeNull()
-    const attempts: Array<Record<string, true>> = [{ friend_a: true }, { friend_b: true }]
-    for (const data of attempts) {
-      expect(() =>
-        store.write(
-          { platform: 'vrchat', platformAccountId: 'usr_a', epoch: currentEpoch() },
-          'favorites',
-          data
-        )
-      ).toThrow('storage could not be loaded')
-    }
-    expect(storage.writes).toHaveLength(0)
-  })
-
-  it('moves a damaged file aside and starts fresh, so later writes work', () => {
-    const log = vi.fn()
-    const setAside = vi.fn(() => {
-      storage.value = {}
+  it('says when a list is full, and saves nothing that breaks its schema', () => {
+    const tooMany = Array.from({ length: SOCIAL_LIST_MAX + 1 }, (_, index) => `friend_${index}`)
+    const notes = Object.fromEntries(tooMany.map((id) => [id, 'note']))
+    expect(store.update('vrchat', revision(), 'notes', () => notes)).toEqual({
+      ok: false,
+      reason: 'full'
     })
-    for (const damaged of [
-      '{"storeFormatVersion":1,"accounts":{"vrchat:usr_x":',
-      { storeFormatVersion: 1, accounts: [] }
-    ]) {
-      storage.value = damaged
-      store = new SocialStore(session, Object.assign(storage, { setAside }), log)
-      expect(() =>
-        store.write(
-          { platform: 'vrchat', platformAccountId: 'usr_a', epoch: currentEpoch() },
-          'favorites',
-          { friend_a: true }
-        )
-      ).not.toThrow()
-    }
-    expect(setAside).toHaveBeenCalledTimes(2)
-    expect(storage.writes).toHaveLength(2)
-    expect(log).toHaveBeenCalledWith(
-      'social store: damaged file kept as social.corrupt-*.json; starting fresh'
-    )
-  })
-
-  it('logs why a save failed, by error code only, and keeps the old data', () => {
-    const log = vi.fn()
-    store = new SocialStore(session, storage, log)
-    storage.writeError = Object.assign(
-      new Error("ENOSPC: no space left on device, write '/srv/vrx-data/social.json'"),
-      { code: 'ENOSPC' }
-    )
-    expect(() =>
-      store.write(
-        { platform: 'vrchat', platformAccountId: 'usr_a', epoch: currentEpoch() },
-        'favorites',
-        { friend_a: true }
-      )
-    ).toThrow('ENOSPC')
-    expect(log).toHaveBeenCalledWith('social store: could not save the file', 'ENOSPC')
-    expect(store.read('vrchat', 'usr_a', 'favorites')).toBeNull()
-  })
-
-  it('stays read-only when a damaged file cannot be moved aside', () => {
-    const log = vi.fn()
-    storage.value = '{"storeFormatVersion":1,"accounts":'
-    const setAside = vi.fn(() => {
-      throw Object.assign(new Error("EBUSY: resource busy, rename '/srv/vrx-data/social.json'"), {
-        code: 'EBUSY'
-      })
+    expect(
+      store.update('vrchat', revision(), 'socialPrefs', () => ({ followedFriendIds: tooMany }))
+    ).toEqual({ ok: false, reason: 'full' })
+    expect(
+      store.update('vrchat', revision(), 'perFriendOptOuts', () => ({ a: ['unknown' as never] }))
+    ).toEqual({ ok: false, reason: 'invalid' })
+    expect(store.update('vrchat', revision(), 'favorites', () => ({ 'a b': true }))).toEqual({
+      ok: false,
+      reason: 'invalid'
     })
-    store = new SocialStore(session, Object.assign(storage, { setAside }), log)
-    expect(() =>
-      store.write(
-        { platform: 'vrchat', platformAccountId: 'usr_a', epoch: currentEpoch() },
-        'favorites',
-        {}
-      )
-    ).toThrow('storage could not be loaded')
-    expect(log).toHaveBeenCalledWith('social store: could not move the damaged file aside', 'EBUSY')
+    expect(storage.writes).toBe(0)
   })
 
-  it('preserves a newer marker in malformed serialized content and never overwrites it', () => {
-    storage.value = '{"storeFormatVersion":999,"accounts":'
-    store = new SocialStore(session, storage)
-
-    expect(store.read('vrchat', 'usr_a', 'favorites')).toBeNull()
-    expect(() =>
-      store.write(
-        { platform: 'vrchat', platformAccountId: 'usr_a', epoch: currentEpoch() },
-        'favorites',
-        {}
-      )
-    ).toThrow('refusing to overwrite social data written by a newer version')
-    expect(storage.writes).toHaveLength(0)
+  it('keeps the old list when a save fails', () => {
+    store.update('vrchat', revision(), 'notes', () => ({ friend_a: 'saved' }))
+    storage.writeError = new Error('disk full')
+    expect(store.update('vrchat', revision(), 'notes', () => ({ friend_a: 'lost' }))).toEqual({
+      ok: false,
+      reason: 'invalid'
+    })
+    expect(store.read('vrchat', 'usr_a', 'notes')).toEqual({ friend_a: 'saved' })
   })
 
-  it('initializes a positively absent file as a writable empty store', () => {
-    storage.value = {}
-    store = new SocialStore(session, storage)
-
-    expect(() =>
-      store.write(
-        { platform: 'vrchat', platformAccountId: 'usr_a', epoch: currentEpoch() },
-        'favorites',
-        { friend_a: true }
-      )
-    ).not.toThrow()
-    expect(storage.writes).toHaveLength(1)
-  })
-
-  it('treats malformed persisted namespace data as absent', () => {
+  it('reads a bad list as nothing saved, and the lists beside it as usual', () => {
     storage.value = {
-      storeFormatVersion: SOCIAL_STORE_FORMAT_VERSION,
+      storeFormatVersion: 1,
       accounts: {
         'vrchat:usr_a': {
-          favorites: {
-            schemaVersion: 1,
-            platform: 'vrchat',
-            platformAccountId: 'usr_a',
-            data: { friend_a: false }
-          }
-        }
+          favorites: { schemaVersion: 1, data: { friend_a: false } },
+          notes: { schemaVersion: 1, data: { friend_a: 'kept' } }
+        },
+        'vrchat:usr_b': 'damaged'
       }
     }
     store = new SocialStore(session, storage)
+    expect(store.read('vrchat', 'usr_a', 'favorites')).toEqual({})
+    expect(store.read('vrchat', 'usr_a', 'notes')).toEqual({ friend_a: 'kept' })
+    expect(store.read('vrchat', 'usr_b', 'notes')).toEqual({})
+    expect(storage.aside).toEqual([])
+  })
 
-    expect(store.read('vrchat', 'usr_a', 'favorites')).toBeNull()
+  it('throws instead of showing nothing while the file cannot be read, and changes nothing', () => {
+    storage.value = { storeFormatVersion: 999, accounts: {} }
+    store = new SocialStore(session, storage)
+    expect(() => store.read('vrchat', 'usr_a', 'notes')).toThrow('newer version')
+    expect(store.update('vrchat', revision(), 'notes', () => ({ friend_a: 'new' }))).toEqual({
+      ok: false,
+      reason: 'invalid'
+    })
+    expect(storage.writes).toBe(0)
   })
 })

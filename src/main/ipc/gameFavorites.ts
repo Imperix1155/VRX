@@ -5,12 +5,9 @@ import type { GameFavoritesResult } from '@shared/gameFavorites'
 import type { Platform } from '@shared/types'
 import type { GameFavoritesService } from '../services/gameFavorites'
 import type { FavoriteWorldsExplore } from './favorites'
+import { accountRevision, platform, platformId } from './schemas'
 import { isTrustedIpcSender } from './security'
 
-const platform = z.enum(['vrchat', 'chilloutvr'])
-const revision = z
-  .object({ platformAccountId: z.string().min(1).max(256), epoch: z.number().int() })
-  .strict()
 const getRequest = z.object({ platform, refresh: z.boolean().optional() }).strict()
 const groupKey = z.string().min(1).max(160)
 const setRequest = z.discriminatedUnion('kind', [
@@ -18,11 +15,11 @@ const setRequest = z.discriminatedUnion('kind', [
     .object({
       platform,
       kind: z.literal('friend'),
-      // Shape only here; the service checks the id against the platform.
-      friendId: z.string().min(1).max(128),
+      // The service checks the id against the platform.
+      friendId: platformId,
       groupKey,
       on: z.boolean(),
-      revision
+      revision: accountRevision
     })
     .strict(),
   z
@@ -32,7 +29,7 @@ const setRequest = z.discriminatedUnion('kind', [
       worldRef: z.string().min(1).max(128),
       groupKey,
       on: z.boolean(),
-      revision
+      revision: accountRevision
     })
     .strict()
 ])

@@ -1,33 +1,18 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { AccountSession } from './accountSession'
-import { SocialStore, type SocialStoreStorage } from './socialStore'
-import { ALERT_PICKS_MAX, FriendAlertPicks } from './friendAlertPicks'
-
-vi.mock('electron-store', () => ({ default: class {} }))
-
-class MemorySocialStorage implements SocialStoreStorage {
-  value: unknown = {}
-  writes = 0
-
-  read(): unknown {
-    return this.value
-  }
-
-  write(value: unknown): void {
-    this.value = structuredClone(value)
-    this.writes += 1
-  }
-}
+import { SOCIAL_LIST_MAX, SocialStore } from './socialStore'
+import { FriendAlertPicks } from './friendAlertPicks'
+import { MemoryJson } from './__testutils__/memoryJson'
 
 describe('FriendAlertPicks', () => {
   let accountSession: AccountSession
-  let storage: MemorySocialStorage
+  let storage: MemoryJson
   let socialStore: SocialStore
   let picks: FriendAlertPicks
 
   beforeEach(() => {
     accountSession = new AccountSession()
-    storage = new MemorySocialStorage()
+    storage = new MemoryJson()
     socialStore = new SocialStore(accountSession, storage)
     picks = new FriendAlertPicks(accountSession, socialStore)
   })
@@ -87,36 +72,9 @@ describe('FriendAlertPicks', () => {
     expect(storage.writes).toBe(0)
   })
 
-  it('refuses invalid ids and values without writing', () => {
-    accountSession.setIdentity('vrchat', 'usr_me')
-    const revision = picks.list('vrchat').revision
-    for (const friendIds of [
-      [],
-      [''],
-      ['__proto__'],
-      ['a b'],
-      ['x'.repeat(129)],
-      [7],
-      'usr_a',
-      null,
-      ['usr_a', 'bad id']
-    ]) {
-      expect(picks.set('vrchat', friendIds, true, revision)).toEqual({
-        ok: false,
-        reason: 'invalid'
-      })
-    }
-    expect(picks.set('vrchat', ['usr_a'], 'yes', revision)).toEqual({
-      ok: false,
-      reason: 'invalid'
-    })
-    expect(storage.writes).toBe(0)
-  })
-
   it('does not rewrite the file when nothing changes', () => {
     accountSession.setIdentity('vrchat', 'usr_me')
     const revision = picks.list('vrchat').revision
-    picks.set('vrchat', ['usr_a'], false, revision)
     picks.set('vrchat', ['usr_a'], true, revision)
     picks.set('vrchat', ['usr_a'], true, revision)
     expect(storage.writes).toBe(1)
@@ -133,7 +91,7 @@ describe('FriendAlertPicks', () => {
             schemaVersion: 1,
             platform: 'vrchat',
             platformAccountId: 'usr_me',
-            data: { followedFriendIds: Array.from({ length: ALERT_PICKS_MAX }, (_, i) => `u${i}`) }
+            data: { followedFriendIds: Array.from({ length: SOCIAL_LIST_MAX }, (_, i) => `u${i}`) }
           }
         }
       }
@@ -143,11 +101,16 @@ describe('FriendAlertPicks', () => {
     expect(full.set('vrchat', ['u0'], false, revision)).toEqual({ ok: true })
   })
 
-  it('reports a storage it could not load as invalid instead of overwriting it', () => {
-    storage.value = 'not json'
-    const broken = new FriendAlertPicks(accountSession, new SocialStore(accountSession, storage))
+  it('keeps alerts going while the file cannot be read, and changes nothing', () => {
     accountSession.setIdentity('vrchat', 'usr_me')
-    expect(broken.set('vrchat', ['usr_a'], true, broken.list('vrchat').revision)).toEqual({
+    storage.readError = new Error('locked')
+    const locked = new FriendAlertPicks(accountSession, new SocialStore(accountSession, storage))
+    expect(locked.isTypeEnabled('vrchat', 'usr_a', 'online')).toBe(true)
+    expect(locked.isPicked('vrchat', 'usr_a')).toBe(false)
+    expect(locked.bypassesDoNotDisturb('vrchat', 'usr_a')).toBe(false)
+    expect(() => locked.list('vrchat')).toThrow('locked')
+    const revision = accountSession.resolve('vrchat')!
+    expect(locked.set('vrchat', ['usr_a'], true, revision)).toEqual({
       ok: false,
       reason: 'invalid'
     })

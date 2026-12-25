@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { TextDecoder } from 'node:util'
 import { isValidVrcSessionCookie } from './adapters/credentialValidation'
 import { copyOpenFile } from './vrcxSnapshotCopy'
+import { errorCode } from './errorCode'
 
 const MAX_COOKIE_STORAGE_BYTES = 256 * 1024
 const MAX_COOKIE_STORAGE_ROWS = 64
@@ -169,11 +170,6 @@ function readCookieStorage(databasePath: string): unknown {
   }
 }
 
-function isMissing(error: unknown): boolean {
-  if (typeof error !== 'object' || error === null || !('code' in error)) return false
-  return (error as { code?: unknown }).code === 'ENOENT'
-}
-
 function isRetryableSnapshotError(error: unknown): boolean {
   if (error instanceof TransientSnapshotError) return true
   if (error instanceof RejectedSnapshotError) return false
@@ -183,11 +179,7 @@ function isRetryableSnapshotError(error: unknown): boolean {
     const errcode = (error as { errcode?: unknown }).errcode
     if (errcode === 5 || errcode === 6) return true
   }
-  if ('code' in error) {
-    const code = (error as { code?: unknown }).code
-    return code === 'EACCES' || code === 'EBUSY' || code === 'EPERM'
-  }
-  return false
+  return ['EACCES', 'EBUSY', 'EPERM'].includes(errorCode(error))
 }
 
 function delay(milliseconds: number): Promise<void> {
@@ -208,7 +200,7 @@ async function isOwnedDirectory(path: string): Promise<boolean> {
     if (!value.isDirectory() || value.isSymbolicLink()) return false
     return typeof process.getuid !== 'function' || value.uid === process.getuid()
   } catch (error) {
-    if (isMissing(error)) return false
+    if (errorCode(error) === 'ENOENT') return false
     throw error
   }
 }
@@ -262,8 +254,7 @@ function isProcessRunning(pid: number): boolean {
     process.kill(pid, 0)
     return true
   } catch (error) {
-    if (typeof error !== 'object' || error === null || !('code' in error)) return true
-    return (error as { code?: unknown }).code !== 'ESRCH'
+    return errorCode(error) !== 'ESRCH'
   }
 }
 
@@ -289,7 +280,7 @@ async function sourceFileVersion(
     if (!value.isFile() || value.nlink !== 1n) throw new RejectedSnapshotError()
     return sourceVersion(value)
   } catch (error) {
-    if (optional && isMissing(error)) return null
+    if (optional && errorCode(error) === 'ENOENT') return null
     throw error
   }
 }

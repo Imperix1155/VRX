@@ -34,7 +34,7 @@ export const ACCOUNT_NOTE_CHECK_REUSE_MS = 5 * 60_000
 export type AccountNoteSyncMode = 'check' | 'save' | 'keep-mine' | 'use-account'
 
 export type AccountNoteSyncFailure =
-  'not-authenticated' | 'rate-limited' | 'unavailable' | 'stale' | 'invalid' | 'not-friend'
+  'not-authenticated' | 'rate-limited' | 'unavailable' | 'stale' | 'full' | 'invalid' | 'not-friend'
 
 export type AccountNoteSyncResult =
   | {
@@ -140,22 +140,17 @@ export function fitsAccountNote(platform: Platform, note: string): boolean {
 
 /**
  * Three-way decision between VRX's copy, the account copy, and the last text
- * both agreed on (`agreed`, undefined when they never matched). All three are
- * in {@link comparableNote} form.
+ * both agreed on, all in {@link comparableNote} form. `agreed` is empty when
+ * the copies never matched: an empty side then loses nothing, and the other
+ * copy wins.
  */
 export function decideAccountNote(
   local: string,
   account: string,
-  agreed: string | undefined
+  agreed: string
 ): AccountNoteDecision {
   if (local === account) return 'in-sync'
-  if (agreed !== undefined) {
-    if (local === agreed) return 'take-account'
-    if (account === agreed) return 'send-local'
-    return 'conflict'
-  }
-  // Never matched before. An empty side loses nothing, so the other copy wins.
-  if (local === '') return 'take-account'
-  if (account === '') return 'send-local'
+  if (local === agreed) return 'take-account'
+  if (account === agreed) return 'send-local'
   return 'conflict'
 }

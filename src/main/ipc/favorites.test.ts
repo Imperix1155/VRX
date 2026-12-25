@@ -136,7 +136,11 @@ describe('favorites handlers', () => {
     ).toEqual({ ok: true })
     expect(favorites.addWorld).toHaveBeenCalledWith(
       'vrchat',
-      { worldId: 'wrld_a', name: 'A', thumbnailUrl: 'https://files.example/a.png' },
+      expect.objectContaining({
+        worldId: 'wrld_a',
+        name: 'A',
+        thumbnailUrl: 'https://files.example/a.png'
+      }),
       revision
     )
     expect(
