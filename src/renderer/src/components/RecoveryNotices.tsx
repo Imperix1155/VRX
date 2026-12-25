@@ -198,7 +198,7 @@ export function SettingsPersistenceNotice(): React.JSX.Element | null {
             if (!saving) retrySave()
           }}
         >
-          {t(saving ? 'settings.persistence.saving' : 'settings.persistence.retry')}
+          {t(saving ? 'common.saving' : 'settings.persistence.retry')}
         </button>
       )}
     </div>

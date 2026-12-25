@@ -147,7 +147,7 @@ describe('SetupWizard', () => {
     fireEvent.click(open)
     expect(settings().setupPending).toBe(true)
     // Back returns to the full setup.
-    fireEvent.click(button('setup.back'))
+    fireEvent.click(button('common.back'))
     expect(screen.getByRole('heading', { name: msg('setup.welcome.title') })).toBeTruthy()
   })
 
@@ -174,15 +174,15 @@ describe('SetupWizard', () => {
 
     fireEvent.click(button('setup.continue'))
     const explore = screen.getByRole('radiogroup', { name: msg('settings.pages.explore.label') })
-    fireEvent.click(within(explore).getByRole('radio', { name: msg('settings.boolean.off') }))
+    fireEvent.click(within(explore).getByRole('radio', { name: msg('common.off') }))
     expect(settings().showExplorePage).toBe(false)
     const activity = screen.getByRole('radiogroup', { name: msg('settings.pages.activity.label') })
-    fireEvent.click(within(activity).getByRole('radio', { name: msg('settings.boolean.off') }))
+    fireEvent.click(within(activity).getByRole('radio', { name: msg('common.off') }))
     expect(settings().showActivityPage).toBe(false)
-    fireEvent.click(within(activity).getByRole('radio', { name: msg('settings.boolean.on') }))
+    fireEvent.click(within(activity).getByRole('radio', { name: msg('common.on') }))
     expect(settings().showActivityPage).toBe(true)
     const groups = screen.getByRole('radiogroup', { name: msg('settings.pages.groups.label') })
-    fireEvent.click(within(groups).getByRole('radio', { name: msg('settings.boolean.off') }))
+    fireEvent.click(within(groups).getByRole('radio', { name: msg('common.off') }))
     expect(settings().showGroupsPage).toBe(false)
 
     fireEvent.click(button('setup.continue'))
@@ -191,7 +191,7 @@ describe('SetupWizard', () => {
       screen.getByRole('radiogroup', { name: msg('setup.dashboard.order.label') })
     ).toBeTruthy()
     const hot = screen.getByRole('radiogroup', { name: msg('setup.dashboard.hotAria') })
-    fireEvent.click(within(hot).getByRole('radio', { name: msg('settings.boolean.off') }))
+    fireEvent.click(within(hot).getByRole('radio', { name: msg('common.off') }))
     expect(settings().hotInstancesEnabled).toBe(false)
     // The order only matters while both sections show.
     expect(
@@ -219,10 +219,10 @@ describe('SetupWizard', () => {
     fireEvent.click(within(themes).getByRole('radio', { name: msg('settings.theme.light') }))
     expect(settings().theme).toBe('light')
     // Instance labels are asked too, starting on the VRChat default.
-    const labels = screen.getByRole('radiogroup', { name: msg('settings.labelScheme.aria') })
+    const labels = screen.getByRole('radiogroup', { name: msg('settings.labelScheme.label') })
     expect(
       within(labels)
-        .getByRole('radio', { name: msg('settings.labelScheme.vrchat') })
+        .getByRole('radio', { name: msg('common.vrchat') })
         .getAttribute('aria-checked')
     ).toBe('true')
     fireEvent.click(
@@ -237,10 +237,10 @@ describe('SetupWizard', () => {
     expect(
       within(summary).getByText(
         [
-          msg('settings.dashboard.quickLaunch.label'),
-          msg('settings.dashboard.wearingNow.label'),
-          msg('settings.dashboard.invites.label'),
-          msg('settings.dashboard.popular.label')
+          msg('dashboard.quickLaunch.heading'),
+          msg('avatars.wearingNow'),
+          msg('dashboard.glance.invites'),
+          msg('explore.popularNow')
         ].join(', ')
       )
     ).toBeTruthy()
@@ -346,7 +346,7 @@ describe('SetupWizard', () => {
     ).toBeTruthy()
 
     // Back on Look, Remove forgets it and the summary drops it again.
-    fireEvent.click(button('setup.back'))
+    fireEvent.click(button('common.back'))
     fireEvent.click(button('settings.backgroundPicture.remove'))
     await vi.waitFor(() => expect(clearAppBackground).toHaveBeenCalledTimes(1))
     expect(
@@ -373,13 +373,13 @@ describe('SetupWizard', () => {
     renderWizard(signedIn)
     await goToLook()
     fireEvent.click(button('setup.continue'))
-    const row = screen.getByText(msg('setup.done.dashboard')).parentElement as HTMLElement
+    const row = screen.getByText(msg('shell.nav.dashboard')).parentElement as HTMLElement
     expect(within(row).getByRole('definition').textContent).toBe(
       [
-        msg('settings.dashboard.hot.label'),
-        msg('settings.dashboard.popular.label'),
-        msg('settings.dashboard.invites.label'),
-        msg('settings.dashboard.quickLaunch.label')
+        msg('shell.nav.hot'),
+        msg('explore.popularNow'),
+        msg('dashboard.glance.invites'),
+        msg('dashboard.quickLaunch.heading')
       ].join(', ')
     )
 
@@ -394,16 +394,14 @@ describe('SetupWizard', () => {
     )
     expect(within(row).getByRole('definition').textContent).toBe(msg('setup.done.dashboardNone'))
     act(() => useSettingsStore.getState().updateSettings({ dashboardInvites: true }))
-    expect(within(row).getByRole('definition').textContent).toBe(
-      msg('settings.dashboard.invites.label')
-    )
+    expect(within(row).getByRole('definition').textContent).toBe(msg('dashboard.glance.invites'))
   })
 
   it('reads "no glow" in the summary when the glow is off', async () => {
     renderWizard(signedIn)
     await goToLook()
-    const glow = screen.getByRole('radiogroup', { name: msg('settings.backgroundGlow.aria') })
-    fireEvent.click(within(glow).getByRole('radio', { name: msg('settings.backgroundGlow.off') }))
+    const glow = screen.getByRole('radiogroup', { name: msg('settings.backgroundGlow.label') })
+    fireEvent.click(within(glow).getByRole('radio', { name: msg('common.off') }))
     expect(settings().backgroundGlow).toBe('off')
 
     fireEvent.click(button('setup.continue'))
@@ -417,7 +415,7 @@ describe('SetupWizard', () => {
     expect(summary.textContent).not.toContain(
       msg('setup.done.lookValue', {
         theme: msg('setup.look.system'),
-        glow: msg('settings.backgroundGlow.off')
+        glow: msg('common.off')
       })
     )
   })

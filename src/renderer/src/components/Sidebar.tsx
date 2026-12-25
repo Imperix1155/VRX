@@ -27,30 +27,24 @@ function SidebarUpdateButton(): React.JSX.Element | null {
   const isDownloading = state.state === 'downloading'
   const isDownloaded = state.state === 'downloaded'
 
-  // Sidebar has no percent display; the collapsed pill always shows the
-  // indeterminate "Updating…" label while downloading (R5).
-  const label = isDownloading
-    ? t('updater.sidebar.downloadingIndeterminate')
-    : isDownloaded
-      ? t('updater.sidebar.restart')
-      : t('updater.sidebar.update')
-
   // Only a download or install that failed asks to try again; a background
   // re-check that failed leaves the offer as it was.
   const retry = state.failure === 'download-write' || state.failure === 'staged-install'
-  const suffix = retry ? ` ${t('updater.sidebar.retrySuffix')}` : ''
-
-  const ariaLabel = isDownloading
-    ? t('updater.sidebar.downloadingAria', { percent: state.progressPercent })
+  // What it does, for the tooltip and a screen reader, and the short word it
+  // opens out to show.
+  const [name, word] = isDownloading
+    ? [
+        t('updater.sidebar.downloadingAria', { percent: state.progressPercent }),
+        state.progressPercent > 0
+          ? `${state.progressPercent}%`
+          : t('updater.sidebar.downloadingIndeterminate')
+      ]
     : isDownloaded
-      ? t('updater.sidebar.restartAria')
-      : t('updater.sidebar.downloadAria') + suffix
-
-  const title = isDownloading
-    ? ariaLabel
-    : isDownloaded
-      ? t('updater.sidebar.restartTitle')
-      : t('updater.sidebar.downloadTitle') + suffix
+      ? [t('updater.sidebar.install'), t('updater.sidebar.restart')]
+      : [
+          `${t('updater.sidebar.download')}${retry ? ` ${t('updater.sidebar.retrySuffix')}` : ''}`,
+          t('updater.sidebar.update')
+        ]
 
   const handleClick = (): void => {
     if (isDownloading) return
@@ -65,8 +59,8 @@ function SidebarUpdateButton(): React.JSX.Element | null {
     <button
       type="button"
       onClick={handleClick}
-      aria-label={ariaLabel}
-      title={title}
+      aria-label={name}
+      title={name}
       aria-disabled={isDownloading}
       // VRX-255 footer grid: top-[14px] = the footer's pt-[12px] + ~2px line-box lead
       // above the 16px mono wordmark's cap — the button's top edge sits on the
@@ -99,7 +93,7 @@ function SidebarUpdateButton(): React.JSX.Element | null {
           'motion-safe:transition-all motion-safe:duration-200'
         ].join(' ')}
       >
-        {isDownloading && state.progressPercent > 0 ? `${state.progressPercent}%` : label}
+        {word}
       </span>
     </button>
   )
@@ -304,7 +298,7 @@ export default function Sidebar(): React.JSX.Element {
           </span>
           <br />
           {/* Version is build-injected from package.json (never hardcode — it drifts) */}
-          {t('shell.footer')} · <span className="whitespace-nowrap">v{__APP_VERSION__}</span>
+          {t('shell.subtitle')} · <span className="whitespace-nowrap">v{__APP_VERSION__}</span>
         </div>
       )}
     </aside>

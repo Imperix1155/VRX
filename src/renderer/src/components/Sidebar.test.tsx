@@ -225,7 +225,7 @@ describe('Sidebar update button (VRX-113)', () => {
     }
     render(<Sidebar />)
 
-    const button = screen.getByRole('button', { name: i18n.t('updater.sidebar.downloadAria') })
+    const button = screen.getByRole('button', { name: i18n.t('updater.sidebar.download') })
     expect(button).toBeTruthy()
     // Collapsed width (36px, the footer text-block grid height) — the label is hidden.
     expect(button.className).toContain('w-[36px]')
@@ -250,7 +250,7 @@ describe('Sidebar update button (VRX-113)', () => {
     }
     render(<Sidebar />)
 
-    const button = screen.getByRole('button', { name: i18n.t('updater.sidebar.downloadAria') })
+    const button = screen.getByRole('button', { name: i18n.t('updater.sidebar.download') })
     const footer = button.parentElement as HTMLElement
     // The reserve is right-[10px] + w-[36px] and applies only while the button is a child.
     expect(footer.className).toContain('has-[>button]:pr-[46px]')
@@ -270,8 +270,8 @@ describe('Sidebar update button (VRX-113)', () => {
       }
       render(<Sidebar />)
 
-      const expectedAria = `${i18n.t('updater.sidebar.downloadAria')} ${i18n.t('updater.sidebar.retrySuffix')}`
-      const expectedTitle = `${i18n.t('updater.sidebar.downloadTitle')} ${i18n.t('updater.sidebar.retrySuffix')}`
+      const expectedAria = `${i18n.t('updater.sidebar.download')} ${i18n.t('updater.sidebar.retrySuffix')}`
+      const expectedTitle = `${i18n.t('updater.sidebar.download')} ${i18n.t('updater.sidebar.retrySuffix')}`
       const button = screen.getByRole('button', { name: expectedAria })
       expect(button.getAttribute('title')).toBe(expectedTitle)
     }
@@ -288,8 +288,8 @@ describe('Sidebar update button (VRX-113)', () => {
     }
     render(<Sidebar />)
 
-    const button = screen.getByRole('button', { name: i18n.t('updater.sidebar.downloadAria') })
-    expect(button.getAttribute('title')).toBe(i18n.t('updater.sidebar.downloadTitle'))
+    const button = screen.getByRole('button', { name: i18n.t('updater.sidebar.download') })
+    expect(button.getAttribute('title')).toBe(i18n.t('updater.sidebar.download'))
   })
 
   it('expands to show the label on focus', () => {
@@ -302,7 +302,7 @@ describe('Sidebar update button (VRX-113)', () => {
     }
     render(<Sidebar />)
 
-    const button = screen.getByRole('button', { name: i18n.t('updater.sidebar.downloadAria') })
+    const button = screen.getByRole('button', { name: i18n.t('updater.sidebar.download') })
     expect(button.className).toContain('focus-visible:w-[104px]')
   })
 
@@ -354,7 +354,7 @@ describe('Sidebar update button (VRX-113)', () => {
     }
     render(<Sidebar />)
 
-    const button = screen.getByRole('button', { name: i18n.t('updater.sidebar.restartAria') })
+    const button = screen.getByRole('button', { name: i18n.t('updater.sidebar.install') })
     expect(button).toBeTruthy()
     fireEvent.click(button)
     expect(updaterState.install).toHaveBeenCalledOnce()

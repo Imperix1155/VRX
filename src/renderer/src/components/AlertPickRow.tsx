@@ -48,7 +48,7 @@ export default function AlertPickRow({
     if (reason !== null) {
       setFailure({
         owner,
-        key: reason === 'full' ? 'drawer.alerts.full' : 'drawer.alerts.saveFailed'
+        key: reason === 'full' ? 'drawer.alerts.full' : 'common.saveFailed'
       })
     }
   }

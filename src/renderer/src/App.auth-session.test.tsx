@@ -132,7 +132,7 @@ describe('App terminal auth reconciliation', () => {
     })
 
     await screen.findByLabelText(msg('login.twoFactor.code'))
-    fireEvent.click(screen.getByRole('button', { name: msg('login.twoFactor.back') }))
+    fireEvent.click(screen.getByRole('button', { name: msg('common.back') }))
     fireEvent.change(screen.getByLabelText(msg('login.username')), {
       target: { value: 'neo' }
     })
@@ -162,7 +162,7 @@ describe('App terminal auth reconciliation', () => {
     queryClient.setQueryData(authStatusQueryKey('vrchat'), needsTwoFactor)
 
     await screen.findByLabelText(msg('login.twoFactor.code'))
-    fireEvent.click(screen.getByRole('button', { name: msg('login.twoFactor.back') }))
+    fireEvent.click(screen.getByRole('button', { name: msg('common.back') }))
     expect(screen.getByLabelText<HTMLInputElement>(msg('login.password')).value).toBe('')
   })
 

@@ -18,16 +18,16 @@ export const SECTION_SETTINGS: Readonly<
   Record<DashboardSection, { labelKey: string; setting: ShowSetting }>
 > = {
   'quick-launch': {
-    labelKey: 'settings.dashboard.quickLaunch.label',
+    labelKey: 'dashboard.quickLaunch.heading',
     setting: 'dashboardQuickLaunch'
   },
   'wearing-now': {
-    labelKey: 'settings.dashboard.wearingNow.label',
+    labelKey: 'avatars.wearingNow',
     setting: 'dashboardWearingNow'
   },
-  invites: { labelKey: 'settings.dashboard.invites.label', setting: 'dashboardInvites' },
-  popular: { labelKey: 'settings.dashboard.popular.label', setting: 'dashboardPopularNow' },
-  hot: { labelKey: 'settings.dashboard.hot.label', setting: 'hotInstancesEnabled' }
+  invites: { labelKey: 'dashboard.glance.invites', setting: 'dashboardInvites' },
+  popular: { labelKey: 'explore.popularNow', setting: 'dashboardPopularNow' },
+  hot: { labelKey: 'shell.nav.hot', setting: 'hotInstancesEnabled' }
 }
 
 /** What each block width is called while the Dashboard is arranged. */

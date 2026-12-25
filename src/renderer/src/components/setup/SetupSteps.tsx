@@ -90,8 +90,8 @@ export const WelcomeStep = forwardRef<HTMLHeadingElement>(function WelcomeStep(_
   const { t } = useTranslation()
   const lines = [
     ['friends', 'setup.welcome.friends.title', 'setup.welcome.friends.body'],
-    ['hot', 'setup.welcome.hot.title', 'setup.welcome.hot.body'],
-    ['explore', 'setup.welcome.explore.title', 'setup.welcome.explore.body']
+    ['hot', 'shell.nav.hot', 'setup.welcome.hot.body'],
+    ['explore', 'shell.nav.explore', 'setup.welcome.explore.body']
   ] as const
   return (
     <div className="flex flex-col items-center gap-[var(--space-3)] pt-[var(--space-2)]">
@@ -199,7 +199,7 @@ export const DashboardStep = forwardRef<HTMLHeadingElement>(function DashboardSt
       <div className="settings-cards">
         <Card>
           <SwitchRow
-            label={t('settings.dashboard.popular.label')}
+            label={t('explore.popularNow')}
             description={t('setup.dashboard.popular')}
             ariaLabel={t('setup.dashboard.popularAria')}
             checked={popular}
@@ -208,7 +208,7 @@ export const DashboardStep = forwardRef<HTMLHeadingElement>(function DashboardSt
         </Card>
         <Card>
           <SwitchRow
-            label={t('settings.dashboard.hot.label')}
+            label={t('shell.nav.hot')}
             description={t('setup.dashboard.hot')}
             ariaLabel={t('setup.dashboard.hotAria')}
             checked={hot}
@@ -371,7 +371,7 @@ export const LookStep = forwardRef<HTMLHeadingElement>(function LookStep(_props,
             values={BACKGROUND_GLOWS}
             active={glow}
             labelKeys={GLOW_LABEL_KEYS}
-            ariaLabel={t('settings.backgroundGlow.aria')}
+            ariaLabel={t('settings.backgroundGlow.label')}
             onChange={(value) => update({ backgroundGlow: value })}
           />
         </SettingRow>
@@ -398,7 +398,7 @@ export const LookStep = forwardRef<HTMLHeadingElement>(function LookStep(_props,
             values={LABEL_SCHEMES}
             active={labelScheme}
             labelKeys={SCHEME_LABEL_KEYS}
-            ariaLabel={t('settings.labelScheme.aria')}
+            ariaLabel={t('settings.labelScheme.label')}
             onChange={(value) => update({ labelScheme: value })}
           />
         </SettingRow>
@@ -467,11 +467,11 @@ export const DoneStep = forwardRef<
   )
 
   const rows: Array<[string, string]> = [
-    ['setup.done.accounts', accounts],
-    ['setup.done.pages', pages],
-    ['setup.done.dashboard', dashboard],
-    ['setup.done.alerts', alerts],
-    ['setup.done.look', look],
+    ['settings.accounts.heading', accounts],
+    ['setup.steps.pages', pages],
+    ['shell.nav.dashboard', dashboard],
+    ['setup.steps.alerts', alerts],
+    ['setup.steps.look', look],
     ['settings.labelScheme.label', t(SCHEME_LABEL_KEYS[s.labelScheme])]
   ]
   return (

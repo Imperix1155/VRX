@@ -53,7 +53,7 @@ export default function FriendFavoriteStar({
         toggle: async () => {
           const reason = await setFavorite(accounts, !on)
           if (reason === null) return null
-          return reason === 'full' ? 'favorites.friendsFull' : 'favorites.saveFailed'
+          return reason === 'full' ? 'favorites.friendsFull' : 'common.saveFailed'
         }
       }}
       games={accounts.map((a) => ({

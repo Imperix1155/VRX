@@ -85,7 +85,7 @@ describe('Back up automatically', () => {
   it('starts off and hides how often until it is on', () => {
     render(<AutoBackupCard />)
     expect(
-      screen.getByRole('radio', { name: msg('settings.boolean.off') }).getAttribute('aria-checked')
+      screen.getByRole('radio', { name: msg('common.off') }).getAttribute('aria-checked')
     ).toBe('true')
     expect(
       screen.queryByRole('radiogroup', { name: msg('settings.autoBackup.interval.aria') })
@@ -101,14 +101,14 @@ describe('Back up automatically', () => {
       await screen.findByRole('button', { name: msg('settings.autoBackup.folder.useDefault') })
     )
     expect(await screen.findByText(msg('settings.autoBackup.error.folder'))).toBeTruthy()
-    expect(screen.queryByText(msg('settings.autoBackup.tooMany'))).toBeNull()
+    expect(screen.queryByText(msg('common.tooManyTries'))).toBeNull()
   })
 
   it('turns automatic backup on', () => {
     const updateSettings = vi.fn()
     useSettingsStore.setState({ updateSettings })
     render(<AutoBackupCard />)
-    fireEvent.click(screen.getByRole('radio', { name: msg('settings.boolean.on') }))
+    fireEvent.click(screen.getByRole('radio', { name: msg('common.on') }))
     expect(updateSettings).toHaveBeenCalledWith({ autoBackup: true })
   })
 
@@ -147,7 +147,7 @@ describe('Back up automatically', () => {
       await screen.findByRole('button', { name: msg('settings.autoBackup.list.restore') })
     )
     expect(screen.getByText(msg('settings.autoBackup.list.ask'))).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: msg('settings.autoBackup.list.cancel') }))
+    fireEvent.click(screen.getByRole('button', { name: msg('common.cancel') }))
     expect(restoreAutoBackup).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole('button', { name: msg('settings.autoBackup.list.restore') }))
@@ -207,8 +207,8 @@ describe('Back up automatically', () => {
     }
 
     press(0, 'settings.autoBackup.list.restore')
-    expect(document.activeElement).toBe(inRow(0, 'settings.autoBackup.list.cancel'))
-    press(0, 'settings.autoBackup.list.cancel')
+    expect(document.activeElement).toBe(inRow(0, 'common.cancel'))
+    press(0, 'common.cancel')
     expect(document.activeElement).toBe(inRow(0, 'settings.autoBackup.list.restore'))
 
     // Asking about another copy closes the first question, whichever is higher.
@@ -218,8 +218,8 @@ describe('Back up automatically', () => {
     ] as const) {
       press(first, 'settings.autoBackup.list.restore')
       press(second, 'settings.autoBackup.list.restore')
-      expect(document.activeElement).toBe(inRow(second, 'settings.autoBackup.list.cancel'))
-      press(second, 'settings.autoBackup.list.cancel')
+      expect(document.activeElement).toBe(inRow(second, 'common.cancel'))
+      press(second, 'common.cancel')
     }
 
     // The copy that was restored may be gone afterwards: focus goes to Close.

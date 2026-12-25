@@ -66,7 +66,9 @@ check named in [What catches what](#what-catches-what) fails.
 2. Make the same change in `locales/ja/translation.json`. Every key exists in
    both files.
 3. A new key is used in a component with `t('section.key')`. Never write
-   user-visible text straight into a component.
+   user-visible text straight into a component. A word that shows up in many
+   places (Cancel, Loading…, On) already has one key under `common`, and a
+   page's name is its `shell.nav` key.
 4. Keep it short and plain. Name the platforms (VRChat, ChilloutVR), never the
    companies behind them.
 5. Look at the Japanese text at the smallest window (900×670); it is often

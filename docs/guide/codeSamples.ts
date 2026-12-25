@@ -77,10 +77,10 @@ export const JSX_SAMPLES = {
   values={['vrchat', 'platform-native', 'chilloutvr'] as const}
   active={scheme}
   labelKeys={LABEL_KEYS}
-  ariaLabel={t('settings.labelScheme.aria')}
+  ariaLabel={t('settings.labelScheme.label')}
   onChange={setScheme}
 />
-<Toggle checked={on} onChange={setOn} ariaLabel={t('settings.dashboard.popular.label')} />
+<Toggle checked={on} onChange={setOn} ariaLabel={t('explore.popularNow')} />
 <NumberStepper value={threshold} min={1} max={10} onChange={setThreshold} ariaLabel={t('dashboard.hotThresholdAria')} />`,
   buttons: `// Quiet (most buttons)
 <button className="rounded-control bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-2)] text-[12px] font-semibold text-[var(--text)] hover:bg-[var(--control-fill-hover)] focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)]">

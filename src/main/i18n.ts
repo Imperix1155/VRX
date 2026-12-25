@@ -6,8 +6,6 @@
  * via `setMainLocale(app.getLocale())`, so native surfaces match the window.
  * Kept free of electron imports so presenters stay unit-testable.
  */
-export type MainLocale = 'en' | 'ja'
-
 const en = {
   'tray.show': 'Show VRX',
   'tray.hide': 'Hide VRX',
@@ -109,28 +107,16 @@ const ja: Record<MainStringKey, string> = {
   'historyTransfer.dialogFilter': 'VRX の履歴のバックアップ'
 }
 
-const TABLES: Record<MainLocale, Record<MainStringKey, string>> = { en, ja }
+let current: Record<MainStringKey, string> = en
 
-let current: MainLocale = 'en'
-
-/** Map an Electron/BCP-47 locale (e.g. `ja-JP`) to a supported main locale. */
-export function resolveMainLocale(locale: string | undefined | null): MainLocale {
-  return locale?.toLowerCase().split(/[-_]/)[0] === 'ja' ? 'ja' : 'en'
+/** Japanese for an Electron locale such as `ja-JP`, English for every other. */
+export function setMainLocale(locale: string): void {
+  current = locale.toLowerCase().split(/[-_]/)[0] === 'ja' ? ja : en
 }
 
-export function setMainLocale(locale: string | undefined | null): MainLocale {
-  current = resolveMainLocale(locale)
-  return current
-}
-
-export function getMainLocale(): MainLocale {
-  return current
-}
-
-/** Translate with `{{var}}` interpolation; missing keys fall back to English. */
+/** Translate with `{{var}}` interpolation. */
 export function mt(key: MainStringKey, vars: Record<string, string | number> = {}): string {
-  const template = TABLES[current][key] ?? en[key]
-  return template.replace(/\{\{(\w+)\}\}/g, (match, name: string) =>
+  return current[key].replace(/\{\{(\w+)\}\}/g, (match, name: string) =>
     name in vars ? String(vars[name]) : match
   )
 }

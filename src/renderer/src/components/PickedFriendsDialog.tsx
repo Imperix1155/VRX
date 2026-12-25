@@ -224,7 +224,7 @@ export default function PickedFriendsDialog({
           />
         ))}
         <p role="status" className="min-h-[16px] text-[12px] text-[var(--text-dim)]">
-          {failed ? t('drawer.alerts.saveFailed') : ''}
+          {failed ? t('common.saveFailed') : ''}
         </p>
       </div>
     </LinkedDialog>

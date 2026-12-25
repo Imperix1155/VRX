@@ -146,7 +146,7 @@ export default function HistoryTransfer({
               className={buttonClass}
               onClick={() => setAsking(false)}
             >
-              {t('activity.transfer.cancel')}
+              {t('common.cancel')}
             </button>
             <button
               type="button"

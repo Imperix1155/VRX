@@ -81,7 +81,7 @@ export default function ExploreView({
     if (next !== undefined) onTotalChange(next)
   }
   return (
-    <section aria-label={t('explore.heading')}>
+    <section aria-label={t('shell.nav.explore')}>
       <div className="flex flex-wrap items-center justify-between gap-[var(--space-4)]">
         {/* Each Explore list says what it holds, Popular now included. */}
         <p className="text-sm text-[var(--text-dim)]">{t('explore.lists.popularHint')}</p>

@@ -395,7 +395,7 @@ function SocialConfirmDialog({
             }}
             className="rounded-control border border-[var(--border)] bg-[var(--control-fill)] px-[var(--space-4)] py-[var(--space-2)] text-sm font-medium text-[var(--text)] hover:bg-[var(--control-fill-hover)] focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] motion-safe:transition-colors aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:bg-[var(--control-fill)]"
           >
-            {t('profile.actions.confirm.cancel')}
+            {t('common.cancel')}
           </button>
           <button
             type="button"
@@ -413,7 +413,7 @@ function SocialConfirmDialog({
                 : DESTRUCTIVE_STYLE
             }
           >
-            {pending ? t('profile.actions.confirm.sending') : t(ACTION_KEYS[action])}
+            {pending ? t('common.sending') : t(ACTION_KEYS[action])}
           </button>
         </div>
       </div>

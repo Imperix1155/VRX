@@ -5,9 +5,8 @@
  * bundled (imported JSON), so they resolve synchronously — no async backend and
  * therefore no React Suspense to manage. The initial language comes from the OS
  * via the renderer's only available signal, `navigator.language` (Electron sets it
- * from the OS locale); anything unsupported falls back to English. When the IPC
- * layer lands (VRX-18/20), this can move to the main process's `app.getLocale()`
- * for a more authoritative locale.
+ * from the OS locale); anything unsupported falls back to English. The main
+ * process reads the same locale for its own words (`src/main/i18n.ts`).
  *
  * `supportedLngs` keeps `i18n.language` itself on English or Japanese. Times and
  * numbers are formatted with it, so an OS language VRX doesn't ship (German,

@@ -202,9 +202,9 @@ export default function FriendHistoryDialog({
           ))}
         </section>
       )}
-      <section aria-label={t('history.activityHeading')}>
+      <section aria-label={t('shell.nav.activity')}>
         <h3 className="mb-[var(--space-2)] text-[10.5px] font-semibold tracking-widest text-[var(--text-dim)] uppercase">
-          {t('history.activityHeading')}
+          {t('shell.nav.activity')}
         </h3>
         <div className="max-h-[min(360px,50vh)] overflow-y-auto pr-[var(--space-1)]">
           <HistoryListBody

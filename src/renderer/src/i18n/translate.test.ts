@@ -8,7 +8,7 @@ afterEach(async () => {
 
 describe('translate', () => {
   it('reads a dynamic key from the shared catalog', () => {
-    const key = 'greeting'
+    const key = 'setup.welcome.title'
     expect(translate(key)).toBe('Welcome to VRX')
   })
 

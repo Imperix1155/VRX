@@ -71,8 +71,8 @@ const RECONCILE_LABEL_KEYS: Record<ReconcileInterval, string> = {
 }
 
 const START_WITH_COMPUTER_LABEL_KEYS: Record<StartWithComputer, string> = {
-  off: 'settings.startWithComputer.off',
-  window: 'settings.startWithComputer.window',
+  off: 'common.off',
+  window: 'common.on',
   tray: 'settings.startWithComputer.tray'
 }
 
@@ -103,7 +103,7 @@ type OpenGameChoice = (typeof OPEN_GAME_CHOICES)[number]
 const OPEN_GAME_LABEL_KEYS: Record<OpenGameChoice, string> = {
   go: 'settings.openGameJoin.go',
   invite: 'settings.openGameJoin.invite',
-  off: 'settings.openGameJoin.off'
+  off: 'common.off'
 }
 
 const UPDATER_FAILURE_KEYS: Record<UpdaterFailure, string> = {
@@ -238,7 +238,7 @@ function AlertsCard(): React.JSX.Element {
             values={FRIEND_ALERT_SCOPES}
             active={scope}
             labelKeys={FRIEND_ALERT_SCOPE_LABEL_KEYS}
-            ariaLabel={t('settings.notifications.scope.aria')}
+            ariaLabel={t('settings.notifications.scope.label')}
             onChange={(value) => updateSettings({ friendAlertScope: value })}
           />
         </SettingRow>
@@ -263,7 +263,7 @@ const VR_ALERT_DURATION_LABEL_KEYS: Record<VrAlertDuration, string> = {
 type VrAlertTest = 'idle' | 'sending' | 'sent' | 'failed'
 
 const VR_ALERT_TEST_KEYS: Record<Exclude<VrAlertTest, 'idle'>, string> = {
-  sending: 'settings.vrAlerts.test.sending',
+  sending: 'common.sending',
   sent: 'settings.vrAlerts.test.sent',
   failed: 'settings.vrAlerts.test.failed'
 }
@@ -660,7 +660,7 @@ function BackgroundPictureCard(): React.JSX.Element {
           values={BACKGROUND_PICTURE_FADES}
           active={fade}
           labelKeys={PICTURE_FADE_LABEL_KEYS}
-          ariaLabel={t('settings.backgroundPicture.fade.aria')}
+          ariaLabel={t('settings.backgroundPicture.fade.label')}
           onChange={(value) => updateSettings({ backgroundPictureFade: value })}
         />
       </SettingRow>
@@ -703,7 +703,7 @@ export default function SettingsView(): React.JSX.Element {
                 values={THEMES}
                 active={settings.theme}
                 labelKeys={THEME_LABEL_KEYS}
-                ariaLabel={t('settings.theme.aria')}
+                ariaLabel={t('settings.theme.label')}
                 onChange={(value) => updateSettings({ theme: value })}
               />
             </SettingRow>
@@ -718,7 +718,7 @@ export default function SettingsView(): React.JSX.Element {
                 values={BACKGROUND_GLOWS}
                 active={settings.backgroundGlow}
                 labelKeys={GLOW_LABEL_KEYS}
-                ariaLabel={t('settings.backgroundGlow.aria')}
+                ariaLabel={t('settings.backgroundGlow.label')}
                 onChange={(value) => updateSettings({ backgroundGlow: value })}
               />
             </SettingRow>
@@ -735,7 +735,7 @@ export default function SettingsView(): React.JSX.Element {
                 values={LABEL_SCHEMES}
                 active={settings.labelScheme}
                 labelKeys={SCHEME_LABEL_KEYS}
-                ariaLabel={t('settings.labelScheme.aria')}
+                ariaLabel={t('settings.labelScheme.label')}
                 onChange={(value) => updateSettings({ labelScheme: value })}
               />
             </SettingRow>
@@ -752,7 +752,7 @@ export default function SettingsView(): React.JSX.Element {
         {category === 'dashboard' && (
           <section className="settings-cards" aria-labelledby="settings-dashboard-heading">
             <h2 id="settings-dashboard-heading" className="sr-only">
-              {t('settings.dashboard.heading')}
+              {t('shell.nav.dashboard')}
             </h2>
             {/* Hide empty sections (owner, 2026-10-27): the whole Dashboard
                 shifts to what has something to show. */}
@@ -787,7 +787,7 @@ export default function SettingsView(): React.JSX.Element {
                 min={HOT_INSTANCE_THRESHOLD_MIN}
                 max={HOT_INSTANCE_THRESHOLD_MAX}
                 onChange={(next) => updateSettings({ hotInstanceThreshold: next })}
-                ariaLabel={t('settings.hotThreshold.aria')}
+                ariaLabel={t('settings.hotThreshold.label')}
               />
             </SettingRow>
           </section>
@@ -814,7 +814,7 @@ export default function SettingsView(): React.JSX.Element {
                 values={DRAWER_OPENERS}
                 active={settings.drawerOpener}
                 labelKeys={OPENER_LABEL_KEYS}
-                ariaLabel={t('settings.drawerOpener.aria')}
+                ariaLabel={t('settings.drawerOpener.label')}
                 onChange={(value) => updateSettings({ drawerOpener: value })}
               />
             </SettingRow>
@@ -853,7 +853,7 @@ export default function SettingsView(): React.JSX.Element {
                 values={RECONCILE_INTERVALS}
                 active={settings.reconcileInterval}
                 labelKeys={RECONCILE_LABEL_KEYS}
-                ariaLabel={t('settings.reconcileInterval.aria')}
+                ariaLabel={t('settings.reconcileInterval.label')}
                 onChange={(value) => updateSettings({ reconcileInterval: value })}
               />
             </SettingRow>
@@ -864,7 +864,7 @@ export default function SettingsView(): React.JSX.Element {
                 <SwitchRow
                   label={t('settings.allowJoinInstances.label')}
                   description={t('settings.allowJoinInstances.description')}
-                  ariaLabel={t('settings.allowJoinInstances.aria')}
+                  ariaLabel={t('settings.allowJoinInstances.label')}
                   checked={settings.allowJoinInstances}
                   onChange={(checked) => updateSettings({ allowJoinInstances: checked })}
                 />
@@ -873,7 +873,7 @@ export default function SettingsView(): React.JSX.Element {
               <SwitchRow
                 label={t('settings.confirmJoin.label')}
                 description={t('settings.confirmJoin.description')}
-                ariaLabel={t('settings.confirmJoin.aria')}
+                ariaLabel={t('settings.confirmJoin.label')}
                 checked={settings.confirmJoin}
                 onChange={(checked) => updateSettings({ confirmJoin: checked })}
               />
@@ -886,7 +886,7 @@ export default function SettingsView(): React.JSX.Element {
                   values={JOIN_MODE_DISPLAY}
                   active={settings.joinMode}
                   labelKeys={JOIN_MODE_LABEL_KEYS}
-                  ariaLabel={t('settings.joinMode.aria')}
+                  ariaLabel={t('settings.joinMode.label')}
                   onChange={(value) => updateSettings({ joinMode: value })}
                 />
               </SettingRow>
@@ -899,7 +899,7 @@ export default function SettingsView(): React.JSX.Element {
                   values={OPEN_GAME_CHOICES}
                   active={settings.joinOpenGame ? settings.vrchatOpenGameJoin : 'off'}
                   labelKeys={OPEN_GAME_LABEL_KEYS}
-                  ariaLabel={t('settings.openGameJoin.aria')}
+                  ariaLabel={t('settings.openGameJoin.label')}
                   onChange={(value) =>
                     updateSettings(
                       value === 'off'
@@ -982,7 +982,7 @@ export default function SettingsView(): React.JSX.Element {
                 values={START_WITH_COMPUTER}
                 active={settings.startWithComputer}
                 labelKeys={START_WITH_COMPUTER_LABEL_KEYS}
-                ariaLabel={t('settings.startWithComputer.aria')}
+                ariaLabel={t('settings.startWithComputer.label')}
                 onChange={(value) => updateSettings({ startWithComputer: value })}
               />
             </SettingRow>

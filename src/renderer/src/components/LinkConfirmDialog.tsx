@@ -257,17 +257,17 @@ export default function LinkConfirmDialog({
 
         <div className="flex justify-end gap-[var(--space-2)]">
           <button type="button" className={buttonClass} disabled={pending} onClick={onBack}>
-            {t('linking.confirm.back')}
+            {t('common.back')}
           </button>
           <button type="button" className={buttonClass} disabled={pending} onClick={onClose}>
-            {t('linking.confirm.cancel')}
+            {t('common.cancel')}
           </button>
           <button
             type="submit"
             className={buttonClass}
             disabled={!acknowledged || pending || reviewExpired || notesBlocked}
           >
-            {pending ? t('linking.confirm.pending') : t('linking.confirm.unlink.submit')}
+            {pending ? t('common.saving') : t('linking.confirm.unlink.submit')}
           </button>
         </div>
       </form>
@@ -421,10 +421,10 @@ export default function LinkConfirmDialog({
 
       <div className="flex justify-end gap-[var(--space-2)]">
         <button type="button" className={buttonClass} disabled={pending} onClick={onBack}>
-          {t('linking.confirm.back')}
+          {t('common.back')}
         </button>
         <button type="button" className={buttonClass} disabled={pending} onClick={onClose}>
-          {t('linking.confirm.cancel')}
+          {t('common.cancel')}
         </button>
         <button
           type="submit"
@@ -434,7 +434,7 @@ export default function LinkConfirmDialog({
           }
         >
           {pending
-            ? t('linking.confirm.pending')
+            ? t('common.saving')
             : t(
                 requiresAcknowledgement
                   ? 'linking.confirm.replace.submit'

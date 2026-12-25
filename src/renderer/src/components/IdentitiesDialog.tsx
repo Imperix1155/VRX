@@ -326,7 +326,7 @@ export default function IdentitiesDialog({
                 />
               </label>
               <LinkPickerList
-                label={t('friends.title')}
+                label={t('shell.nav.friends')}
                 candidates={pickerCandidates}
                 linkedKeys={linkedCandidateKeys}
                 linkedLabel={t('linking.manage.linkedCandidate')}
@@ -524,7 +524,7 @@ export default function IdentitiesDialog({
                   </button>
                 )}
                 <button type="button" className={buttonClass} disabled={busy} onClick={onClose}>
-                  {profile ? t('linking.manage.done') : t('drawer.close')}
+                  {profile ? t('common.done') : t('drawer.close')}
                 </button>
               </div>
             </div>

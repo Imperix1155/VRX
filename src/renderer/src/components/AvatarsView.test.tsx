@@ -242,7 +242,7 @@ describe('AvatarsView', () => {
       )
     )
     renderView()
-    const text = msg('community.error.rate-limited', { platform: 'VRChat' })
+    const text = msg('common.slowDown', { platform: 'VRChat' })
     expect(await screen.findByText(text)).toBeTruthy()
     expect(screen.getByRole('button', { name: cardName(cvrOther) })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: msg('common.retry') }))

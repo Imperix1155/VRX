@@ -7,7 +7,7 @@ import { setHomeWorld, useHomeWorldAccount, useHomeWorldId } from '../queries/ho
 
 const FAILURE_KEYS: Readonly<Record<SetHomeWorldFailure, string>> = {
   cooldown: 'explore.home.failed.cooldown',
-  'rate-limited': 'explore.home.failed.rate-limited',
+  'rate-limited': 'common.slowDown',
   failed: 'explore.home.failed.failed',
   'not-authenticated': 'explore.home.failed.not-authenticated',
   'unknown-world': 'explore.home.failed.unknown-world'
@@ -180,7 +180,7 @@ export default function HomeWorldControl({
               aria-disabled={pending}
               className={BUTTON}
             >
-              {t('explore.home.cancel')}
+              {t('common.cancel')}
             </button>
           </div>
         </div>

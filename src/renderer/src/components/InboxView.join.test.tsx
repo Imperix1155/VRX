@@ -268,7 +268,7 @@ describe('Inbox: Join on an invite, with the confirmation on', () => {
     // What is not known is not shown: no access pill, no people count.
     expect(dialog.textContent).not.toContain(msg('explore.countUnknown'))
     expect(joinInvite).not.toHaveBeenCalled()
-    fireEvent.click(within(dialog).getByRole('button', { name: msg('joinConfirm.cancel') }))
+    fireEvent.click(within(dialog).getByRole('button', { name: msg('common.cancel') }))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(joinInvite).not.toHaveBeenCalled()
   })

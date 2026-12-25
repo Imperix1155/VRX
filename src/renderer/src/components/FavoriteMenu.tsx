@@ -231,7 +231,7 @@ function GameSection({
     setSaving(groupKey)
     const reason = await setGameFavorite(target, groupKey, add)
     setSaving(null)
-    if (reason !== null) setFailure(FAILURE_KEYS[reason] ?? 'favorites.saveFailed')
+    if (reason !== null) setFailure(FAILURE_KEYS[reason] ?? 'common.saveFailed')
   }
 
   const openSettings = (): void => {
@@ -251,7 +251,7 @@ function GameSection({
           onClick={openSettings}
           className="self-start rounded-pill px-[var(--space-1)] text-[12px] font-semibold text-[var(--text)] hover:bg-[var(--surface-hover)] focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--text-dim)]"
         >
-          {t('favorites.menu.settings')} <span aria-hidden="true">→</span>
+          {t('shell.nav.settings')} <span aria-hidden="true">→</span>
         </button>
       </>
     )

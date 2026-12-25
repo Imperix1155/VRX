@@ -89,7 +89,7 @@ export function ActivityKeepDialog({
           </p>
           <div className="mt-[var(--space-2)] flex flex-wrap gap-[var(--space-2)]">
             <button type="button" className={buttonClass} onClick={() => setAsking(null)}>
-              {t('activity.keep.askCancel')}
+              {t('common.cancel')}
             </button>
             <button
               type="button"
@@ -106,7 +106,7 @@ export function ActivityKeepDialog({
       )}
       <div className="mt-[var(--space-4)] flex justify-end">
         <button type="button" className={buttonClass} onClick={onClose}>
-          {t('activity.keep.done')}
+          {t('common.done')}
         </button>
       </div>
     </LinkedDialog>
@@ -132,7 +132,7 @@ export function ActivityClearDialog({
       </p>
       <div className="mt-[var(--space-4)] flex justify-end gap-[var(--space-2)]">
         <button type="button" className={buttonClass} onClick={onClose}>
-          {t('activity.clearConfirm.cancel')}
+          {t('common.cancel')}
         </button>
         <button
           type="button"

@@ -10,17 +10,17 @@ describe('i18n', () => {
   })
 
   it('renders a string via t() in the default (English) language', () => {
-    expect(i18n.t('greeting')).toBe('Welcome to VRX')
+    expect(i18n.t('setup.welcome.title')).toBe('Welcome to VRX')
   })
 
   it('changes rendered text when the language switches', async () => {
     await i18n.changeLanguage('ja')
-    expect(i18n.t('greeting')).toBe('VRXへようこそ')
+    expect(i18n.t('setup.welcome.title')).toBe('VRXへようこそ')
   })
 
   it('falls back to English for an unsupported language', async () => {
     await i18n.changeLanguage('xx')
-    expect(i18n.t('greeting')).toBe('Welcome to VRX')
+    expect(i18n.t('setup.welcome.title')).toBe('Welcome to VRX')
     // Times and numbers are formatted with i18n.language, so it says English too.
     expect(i18n.language).toBe('en')
   })

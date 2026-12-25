@@ -117,13 +117,13 @@ describe('SettingsView — category mini-pages (VRX-186)', () => {
 
   it('keeps nested segmented controls and steppers on bare glass', () => {
     renderSettings()
-    const theme = screen.getByRole('radiogroup', { name: msg('settings.theme.aria') })
+    const theme = screen.getByRole('radiogroup', { name: msg('settings.theme.label') })
     expect(theme.className.split(/\s+/)).toContain('glass')
     expect(theme.className.split(/\s+/)).not.toContain('glass-panel')
 
     act(() => useUiStore.setState({ settingsCategory: 'dashboard' }))
     const stepper = screen.getByRole('spinbutton', {
-      name: msg('settings.hotThreshold.aria')
+      name: msg('settings.hotThreshold.label')
     }).parentElement
     expect(stepper?.className.split(/\s+/)).toContain('glass')
     expect(stepper?.className.split(/\s+/)).not.toContain('glass-panel')
@@ -144,19 +144,19 @@ describe('SettingsView — category mini-pages (VRX-186)', () => {
 
   it('renders the label-scheme options in VRChat | Per-platform | ChilloutVR order (center-neutral rule)', () => {
     renderSettings()
-    const group = screen.getByRole('radiogroup', { name: msg('settings.labelScheme.aria') })
+    const group = screen.getByRole('radiogroup', { name: msg('settings.labelScheme.label') })
     const labels = [...group.querySelectorAll('[role="radio"]')].map((b) => b.textContent)
     expect(labels).toEqual([
-      msg('settings.labelScheme.vrchat'),
+      msg('common.vrchat'),
       msg('settings.labelScheme.platformNative'),
-      msg('settings.labelScheme.chilloutvr')
+      msg('common.chilloutvr')
     ])
   })
 
   it('renders the drawer-opener row in Whole card | Avatar only order and writes through updateSettings (VRX-228)', () => {
     useUiStore.setState({ settingsCategory: 'behavior' })
     renderSettings()
-    const group = screen.getByRole('radiogroup', { name: msg('settings.drawerOpener.aria') })
+    const group = screen.getByRole('radiogroup', { name: msg('settings.drawerOpener.label') })
     const radios = [...group.querySelectorAll('[role="radio"]')]
     expect(radios.map((radio) => radio.textContent)).toEqual([
       msg('settings.drawerOpener.card'),
@@ -179,7 +179,7 @@ describe('SettingsView — category mini-pages (VRX-186)', () => {
 
   it('renders the theme options in Dark | System | Light order (System center, VRX-186)', () => {
     renderSettings()
-    const themeGroup = screen.getByRole('radiogroup', { name: msg('settings.theme.aria') })
+    const themeGroup = screen.getByRole('radiogroup', { name: msg('settings.theme.label') })
     const labels = [...themeGroup.querySelectorAll('[role="radio"]')].map((b) => b.textContent)
     expect(labels).toEqual([
       msg('settings.theme.dark'),
@@ -190,10 +190,10 @@ describe('SettingsView — category mini-pages (VRX-186)', () => {
 
   it('renders the background-glow options in Off | Muted | Standard | Vivid order (Standard default)', () => {
     renderSettings()
-    const glowGroup = screen.getByRole('radiogroup', { name: msg('settings.backgroundGlow.aria') })
+    const glowGroup = screen.getByRole('radiogroup', { name: msg('settings.backgroundGlow.label') })
     const labels = [...glowGroup.querySelectorAll('[role="radio"]')].map((b) => b.textContent)
     expect(labels).toEqual([
-      msg('settings.backgroundGlow.off'),
+      msg('common.off'),
       msg('settings.backgroundGlow.muted'),
       msg('settings.backgroundGlow.standard'),
       msg('settings.backgroundGlow.vivid')
@@ -204,7 +204,7 @@ describe('SettingsView — category mini-pages (VRX-186)', () => {
     useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, backgroundGlow: 'vivid' } })
     renderSettings()
 
-    const glowGroup = screen.getByRole('radiogroup', { name: msg('settings.backgroundGlow.aria') })
+    const glowGroup = screen.getByRole('radiogroup', { name: msg('settings.backgroundGlow.label') })
     expect(glowGroup.querySelector('[aria-checked="true"]')?.textContent).toBe(
       msg('settings.backgroundGlow.vivid')
     )
@@ -220,8 +220,8 @@ describe('SettingsView — category mini-pages (VRX-186)', () => {
 
   it('turns the background glow off through updateSettings', () => {
     renderSettings()
-    const glowGroup = screen.getByRole('radiogroup', { name: msg('settings.backgroundGlow.aria') })
-    fireEvent.click(within(glowGroup).getByText(msg('settings.backgroundGlow.off')))
+    const glowGroup = screen.getByRole('radiogroup', { name: msg('settings.backgroundGlow.label') })
+    fireEvent.click(within(glowGroup).getByText(msg('common.off')))
     expect(useSettingsStore.getState().settings.backgroundGlow).toBe('off')
   })
 
@@ -245,8 +245,8 @@ describe('SettingsView — category mini-pages (VRX-186)', () => {
       'settings.dashboard.playersOnline.label',
       'settings.dashboard.playersOnline.description'
     ],
-    ['behavior', 'settings.allowJoinInstances.aria', 'settings.allowJoinInstances.description'],
-    ['behavior', 'settings.confirmJoin.aria', 'settings.confirmJoin.description'],
+    ['behavior', 'settings.allowJoinInstances.label', 'settings.allowJoinInstances.description'],
+    ['behavior', 'settings.confirmJoin.label', 'settings.confirmJoin.description'],
     ['notifications', 'settings.vrAlerts.aria', 'settings.vrAlerts.description'],
     ['about', 'updater.settings.label', 'updater.settings.description']
   ] as const)('reads the %s switch “%s” with its note', (category, name, note) => {
@@ -268,7 +268,7 @@ describe('SettingsView — category mini-pages (VRX-186)', () => {
     expect(screen.getByText(msg('settings.reconcileInterval.label'))).toBeTruthy()
     expect(screen.getByText(msg('settings.reconcileInterval.note'))).toBeTruthy()
     const group = screen.getByRole('radiogroup', {
-      name: msg('settings.reconcileInterval.aria')
+      name: msg('settings.reconcileInterval.label')
     })
     const radios = [...group.querySelectorAll('[role="radio"]')]
     expect(radios.map((radio) => radio.textContent)).toEqual([
@@ -287,7 +287,7 @@ describe('SettingsView — category mini-pages (VRX-186)', () => {
     renderSettings()
 
     const group = screen.getByRole('radiogroup', {
-      name: msg('settings.reconcileInterval.aria')
+      name: msg('settings.reconcileInterval.label')
     })
     expect(group.querySelector('[aria-checked="true"]')?.textContent).toBe(
       msg('settings.reconcileInterval.30m')
@@ -353,7 +353,7 @@ describe('SettingsView — Behavior section (VRX-78/231)', () => {
     useUiStore.setState({ settingsCategory: 'dashboard' })
     renderSettings()
     expect(screen.getByText(msg('settings.hotThreshold.label'))).toBeTruthy()
-    const spin = screen.getByRole('spinbutton', { name: msg('settings.hotThreshold.aria') })
+    const spin = screen.getByRole('spinbutton', { name: msg('settings.hotThreshold.label') })
     expect(spin.getAttribute('aria-valuenow')).toBe('7')
   })
 
@@ -370,11 +370,9 @@ describe('SettingsView — Behavior section (VRX-78/231)', () => {
     useUiStore.setState({ settingsCategory: 'behavior' })
     renderSettings()
     const toggle = screen.getByRole('radiogroup', {
-      name: msg('settings.allowJoinInstances.aria')
+      name: msg('settings.allowJoinInstances.label')
     })
-    expect(toggle.querySelector('[aria-checked="true"]')?.textContent).toBe(
-      msg('settings.boolean.on')
-    )
+    expect(toggle.querySelector('[aria-checked="true"]')?.textContent).toBe(msg('common.on'))
 
     fireEvent.click(toggle.querySelector('[aria-checked="false"]')!)
     expect(useSettingsStore.getState().settings.allowJoinInstances).toBe(false)
@@ -384,25 +382,25 @@ describe('SettingsView — Behavior section (VRX-78/231)', () => {
   it('keeps both open-game choices in one row and Off keeps the VRChat choice', () => {
     useUiStore.setState({ settingsCategory: 'behavior' })
     renderSettings()
-    const group = screen.getByRole('radiogroup', { name: msg('settings.openGameJoin.aria') })
+    const group = screen.getByRole('radiogroup', { name: msg('settings.openGameJoin.label') })
     const option = (key: string): HTMLElement =>
-      within(group).getByRole('radio', { name: msg(`settings.openGameJoin.${key}`) })
-    expect(option('go').getAttribute('aria-checked')).toBe('true')
+      within(group).getByRole('radio', { name: msg(key) })
+    expect(option('settings.openGameJoin.go').getAttribute('aria-checked')).toBe('true')
 
-    fireEvent.click(option('invite'))
+    fireEvent.click(option('settings.openGameJoin.invite'))
     expect(useSettingsStore.getState().settings).toMatchObject({
       joinOpenGame: true,
       vrchatOpenGameJoin: 'invite'
     })
 
-    fireEvent.click(option('off'))
+    fireEvent.click(option('common.off'))
     expect(useSettingsStore.getState().settings).toMatchObject({
       joinOpenGame: false,
       vrchatOpenGameJoin: 'invite'
     })
-    expect(option('off').getAttribute('aria-checked')).toBe('true')
+    expect(option('common.off').getAttribute('aria-checked')).toBe('true')
 
-    fireEvent.click(option('go'))
+    fireEvent.click(option('settings.openGameJoin.go'))
     expect(useSettingsStore.getState().settings).toMatchObject({
       joinOpenGame: true,
       vrchatOpenGameJoin: 'go'
@@ -412,16 +410,11 @@ describe('SettingsView — Behavior section (VRX-78/231)', () => {
   it('renders the confirm-before-joining row (On default) and writes confirmJoin (VRX-210)', () => {
     useUiStore.setState({ settingsCategory: 'behavior' })
     renderSettings()
-    const group = screen.getByRole('radiogroup', { name: msg('settings.confirmJoin.aria') })
+    const group = screen.getByRole('radiogroup', { name: msg('settings.confirmJoin.label') })
     const radios = [...group.querySelectorAll('[role="radio"]')]
-    expect(radios.map((radio) => radio.textContent)).toEqual([
-      msg('settings.boolean.on'),
-      msg('settings.boolean.off')
-    ])
+    expect(radios.map((radio) => radio.textContent)).toEqual([msg('common.on'), msg('common.off')])
     // Cautious-by-default (owner ruling): On.
-    expect(group.querySelector('[aria-checked="true"]')?.textContent).toBe(
-      msg('settings.boolean.on')
-    )
+    expect(group.querySelector('[aria-checked="true"]')?.textContent).toBe(msg('common.on'))
 
     fireEvent.click(radios[1]!)
     expect(useSettingsStore.getState().settings.confirmJoin).toBe(false)
@@ -431,7 +424,7 @@ describe('SettingsView — Behavior section (VRX-78/231)', () => {
   it('renders the join-mode row in VR | Always ask | Desktop order (center-neutral) and writes joinMode (VRX-210)', () => {
     useUiStore.setState({ settingsCategory: 'behavior' })
     renderSettings()
-    const group = screen.getByRole('radiogroup', { name: msg('settings.joinMode.aria') })
+    const group = screen.getByRole('radiogroup', { name: msg('settings.joinMode.label') })
     const radios = [...group.querySelectorAll('[role="radio"]')]
     // 'ask' DEFERS the choice to join time — the §8 center-neutral seat.
     expect(radios.map((radio) => radio.textContent)).toEqual([
@@ -469,15 +462,15 @@ describe('SettingsView — Notifications section (VRX-84/85)', () => {
     for (const group of [online, inGame, offline, hotAlert]) {
       expect(
         within(group)
-          .getByRole('radio', { name: msg('settings.boolean.off') })
+          .getByRole('radio', { name: msg('common.off') })
           .getAttribute('aria-checked')
       ).toBe('true')
     }
-    fireEvent.click(within(online).getByRole('radio', { name: msg('settings.boolean.on') }))
-    fireEvent.click(within(offline).getByRole('radio', { name: msg('settings.boolean.on') }))
+    fireEvent.click(within(online).getByRole('radio', { name: msg('common.on') }))
+    fireEvent.click(within(offline).getByRole('radio', { name: msg('common.on') }))
     expect(useSettingsStore.getState().settings.notifyFriendOnline).toBe(true)
     expect(useSettingsStore.getState().settings.notifyFriendOffline).toBe(true)
-    fireEvent.click(within(hotAlert).getByRole('radio', { name: msg('settings.boolean.on') }))
+    fireEvent.click(within(hotAlert).getByRole('radio', { name: msg('common.on') }))
     expect(useSettingsStore.getState().settings.notifyHotInstance).toBe(true)
     expect(useSettingsStore.getState().dirty).toBe(true)
   })
@@ -485,10 +478,10 @@ describe('SettingsView — Notifications section (VRX-84/85)', () => {
   it('mutes every alert for a chosen duration and turns the optional switches on', () => {
     useUiStore.setState({ settingsCategory: 'notifications' })
     renderSettings()
-    const group = screen.getByRole('radiogroup', { name: msg('settings.doNotDisturb.aria') })
+    const group = screen.getByRole('radiogroup', { name: msg('settings.doNotDisturb.label') })
     expect(
       within(group)
-        .getByRole('radio', { name: msg('settings.doNotDisturb.off') })
+        .getByRole('radio', { name: msg('common.off') })
         .getAttribute('aria-checked')
     ).toBe('true')
     const before = Date.now()
@@ -502,12 +495,12 @@ describe('SettingsView — Notifications section (VRX-84/85)', () => {
     fireEvent.click(
       within(
         screen.getByRole('radiogroup', { name: msg('settings.doNotDisturb.endOnGameStart.aria') })
-      ).getByRole('radio', { name: msg('settings.boolean.on') })
+      ).getByRole('radio', { name: msg('common.on') })
     )
     fireEvent.click(
       within(
         screen.getByRole('radiogroup', { name: msg('settings.doNotDisturb.followStatus.aria') })
-      ).getByRole('radio', { name: msg('settings.boolean.on') })
+      ).getByRole('radio', { name: msg('common.on') })
     )
     expect(useSettingsStore.getState().settings.doNotDisturbEndOnGameStart).toBe(true)
     expect(useSettingsStore.getState().settings.doNotDisturbFollowStatus).toBe(true)
@@ -521,14 +514,14 @@ describe('SettingsView — Alerts in VR (owner, 2026-10-31)', () => {
     const vr = screen.getByRole('radiogroup', { name: msg('settings.vrAlerts.aria') })
     expect(
       within(vr)
-        .getByRole('radio', { name: msg('settings.boolean.off') })
+        .getByRole('radio', { name: msg('common.off') })
         .getAttribute('aria-checked')
     ).toBe('true')
     expect(
       screen.queryByRole('radiogroup', { name: msg('settings.vrAlerts.duration.aria') })
     ).toBeNull()
 
-    fireEvent.click(within(vr).getByRole('radio', { name: msg('settings.boolean.on') }))
+    fireEvent.click(within(vr).getByRole('radio', { name: msg('common.on') }))
     expect(useSettingsStore.getState().settings.vrOverlayAlerts).toBe(true)
     const duration = screen.getByRole('radiogroup', {
       name: msg('settings.vrAlerts.duration.aria')
@@ -670,9 +663,7 @@ describe('SettingsView — Automatic updates row (VRX-113)', () => {
     expect(screen.getByText(msg('updater.settings.description'))).toBeTruthy()
 
     const toggle = screen.getByRole('radiogroup', { name: msg('updater.settings.label') })
-    expect(toggle.querySelector('[aria-checked="true"]')?.textContent).toBe(
-      msg('settings.boolean.off')
-    )
+    expect(toggle.querySelector('[aria-checked="true"]')?.textContent).toBe(msg('common.off'))
 
     fireEvent.click(toggle.querySelector('[aria-checked="false"]')!)
     expect(useSettingsStore.getState().settings.autoUpdate).toBe(true)
@@ -893,7 +884,7 @@ describe('SettingsView — Automatic updates row (VRX-113)', () => {
     const channel = screen.getByRole('radiogroup', { name: msg('updater.settings.channel.aria') })
     const toggle = screen.getByRole('radiogroup', { name: msg('updater.settings.label') })
     const beta = within(channel).getByRole('radio', { name: msg('updater.settings.channel.beta') })
-    const on = within(toggle).getByRole('radio', { name: msg('settings.boolean.on') })
+    const on = within(toggle).getByRole('radio', { name: msg('common.on') })
     expect(beta.getAttribute('aria-disabled')).toBe('true')
     expect(on.getAttribute('aria-disabled')).toBe('true')
 
@@ -946,9 +937,9 @@ describe('Settings dependency cards', () => {
     })
     renderSettings()
     const parent = screen.getByRole('radiogroup', {
-      name: (accessibleName) => accessibleName === msg('settings.dashboard.hot.label')
+      name: (accessibleName) => accessibleName === msg('shell.nav.hot')
     })
-    fireEvent.click(within(parent).getByRole('radio', { name: msg('settings.boolean.off') }))
+    fireEvent.click(within(parent).getByRole('radio', { name: msg('common.off') }))
     expect(screen.getByRole('spinbutton').getAttribute('aria-valuenow')).toBe('7')
     expect(
       screen.queryByRole('radiogroup', { name: msg('settings.notifications.hotInstance.aria') })
@@ -969,19 +960,19 @@ describe('Settings dependency cards', () => {
         .getAllByRole('listitem')
         .map((row) => row.querySelector('p')?.textContent ?? '')
     expect(names()).toEqual([
-      msg('settings.dashboard.quickLaunch.label'),
-      msg('settings.dashboard.wearingNow.label'),
-      msg('settings.dashboard.invites.label'),
-      msg('settings.dashboard.hot.label'),
-      msg('settings.dashboard.popular.label')
+      msg('dashboard.quickLaunch.heading'),
+      msg('avatars.wearingNow'),
+      msg('dashboard.glance.invites'),
+      msg('shell.nav.hot'),
+      msg('explore.popularNow')
     ])
     expect(screen.queryByRole('button', { name: /move/i })).toBeNull()
-    const hot = msg('settings.dashboard.hot.label')
-    const popular = msg('settings.dashboard.popular.label')
+    const hot = msg('shell.nav.hot')
+    const popular = msg('explore.popularNow')
     expect(
       screen.queryByRole('radiogroup', {
         name: i18n.t('settings.dashboard.sections.compactAria', {
-          name: msg('settings.dashboard.quickLaunch.label')
+          name: msg('dashboard.quickLaunch.heading')
         })
       })
     ).toBeNull()
@@ -990,16 +981,14 @@ describe('Settings dependency cards', () => {
     })
     expect(
       within(hotCompact)
-        .getByRole('radio', { name: msg('settings.boolean.off') })
+        .getByRole('radio', { name: msg('common.off') })
         .getAttribute('aria-checked')
     ).toBe('true')
-    fireEvent.click(within(hotCompact).getByRole('radio', { name: msg('settings.boolean.on') }))
+    fireEvent.click(within(hotCompact).getByRole('radio', { name: msg('common.on') }))
     const popularCompact = screen.getByRole('radiogroup', {
       name: i18n.t('settings.dashboard.sections.compactAria', { name: popular })
     })
-    fireEvent.click(
-      within(popularCompact).getByRole('radio', { name: msg('settings.boolean.off') })
-    )
+    fireEvent.click(within(popularCompact).getByRole('radio', { name: msg('common.off') }))
     expect(useSettingsStore.getState().settings.dashboardCompact).toEqual({
       hot: true,
       popular: false
@@ -1012,11 +1001,11 @@ describe('Settings dependency cards', () => {
       'popular'
     ])
     expect(useSettingsStore.getState().settings.hotInstancesEnabled).toBe(true)
-    const wearing = msg('settings.dashboard.wearingNow.label')
+    const wearing = msg('avatars.wearingNow')
     const toggle = screen.getByRole('radiogroup', {
       name: (accessibleName) => accessibleName === wearing
     })
-    fireEvent.click(within(toggle).getByRole('radio', { name: msg('settings.boolean.off') }))
+    fireEvent.click(within(toggle).getByRole('radio', { name: msg('common.off') }))
     expect(useSettingsStore.getState().settings.dashboardWearingNow).toBe(false)
     expect(useSettingsStore.getState().settings.dashboardCompact).toEqual({
       hot: true,
@@ -1039,18 +1028,20 @@ describe('Settings dependency cards', () => {
       settings: { ...DEFAULT_SETTINGS, confirmJoin: false, joinMode: 'desktop' }
     })
     renderSettings()
-    const confirmation = screen.getByRole('radiogroup', { name: msg('settings.confirmJoin.aria') })
+    const confirmation = screen.getByRole('radiogroup', { name: msg('settings.confirmJoin.label') })
     within(confirmation)
-      .getByRole('radio', { name: msg('settings.boolean.off') })
+      .getByRole('radio', { name: msg('common.off') })
       .focus()
     act(() => useSettingsStore.getState().updateSettings({ allowJoinInstances: false }))
-    expect(screen.queryByRole('radiogroup', { name: msg('settings.confirmJoin.aria') })).toBeNull()
-    expect(screen.queryByRole('radiogroup', { name: msg('settings.joinMode.aria') })).toBeNull()
-    const parent = screen.getByRole('radiogroup', { name: msg('settings.allowJoinInstances.aria') })
+    expect(screen.queryByRole('radiogroup', { name: msg('settings.confirmJoin.label') })).toBeNull()
+    expect(screen.queryByRole('radiogroup', { name: msg('settings.joinMode.label') })).toBeNull()
+    const parent = screen.getByRole('radiogroup', {
+      name: msg('settings.allowJoinInstances.label')
+    })
     expect(document.activeElement).toBe(
-      within(parent).getByRole('radio', { name: msg('settings.boolean.off') })
+      within(parent).getByRole('radio', { name: msg('common.off') })
     )
-    fireEvent.click(within(parent).getByRole('radio', { name: msg('settings.boolean.on') }))
+    fireEvent.click(within(parent).getByRole('radio', { name: msg('common.on') }))
     expect(useSettingsStore.getState().settings).toMatchObject({
       confirmJoin: false,
       joinMode: 'desktop'
@@ -1072,10 +1063,10 @@ describe('Accounts sign-in from this PC', () => {
     // switch, which stays off until someone turns it on.
     const groups = screen.queryAllByRole('radiogroup')
     expect(groups).toHaveLength(1)
-    expect(groups[0]?.getAttribute('aria-label')).toBe(msg('settings.autoBackup.aria'))
+    expect(groups[0]?.getAttribute('aria-label')).toBe(msg('settings.autoBackup.label'))
     expect(
       within(groups[0]!)
-        .getByRole('radio', { name: msg('settings.boolean.off') })
+        .getByRole('radio', { name: msg('common.off') })
         .getAttribute('aria-checked')
     ).toBe('true')
   })
@@ -1128,7 +1119,7 @@ describe('SettingsView — optional pages and welcome setup (owner, 2026-10-20)'
     })
     renderSettings()
     const group = screen.getByRole('radiogroup', { name: msg('settings.pages.doNotDisturb.label') })
-    fireEvent.click(within(group).getByRole('radio', { name: msg('settings.boolean.off') }))
+    fireEvent.click(within(group).getByRole('radio', { name: msg('common.off') }))
     const settings = useSettingsStore.getState().settings
     expect(settings.showSidebarDoNotDisturb).toBe(false)
     expect(settings.doNotDisturb).toBe('until-off')
@@ -1142,7 +1133,7 @@ describe('SettingsView — optional pages and welcome setup (owner, 2026-10-20)'
       ['settings.pages.explore.label', 'showExplorePage']
     ] as const) {
       const group = screen.getByRole('radiogroup', { name: msg(label) })
-      fireEvent.click(within(group).getByRole('radio', { name: msg('settings.boolean.off') }))
+      fireEvent.click(within(group).getByRole('radio', { name: msg('common.off') }))
       expect(useSettingsStore.getState().settings[key]).toBe(false)
     }
     // Hiding a page leaves its Dashboard section alone.
@@ -1159,7 +1150,7 @@ describe('SettingsView — optional pages and welcome setup (owner, 2026-10-20)'
       ['settings.pages.groups.label', 'showGroupsPage']
     ] as const) {
       const group = screen.getByRole('radiogroup', { name: msg(label) })
-      fireEvent.click(within(group).getByRole('radio', { name: msg('settings.boolean.off') }))
+      fireEvent.click(within(group).getByRole('radio', { name: msg('common.off') }))
       expect(useSettingsStore.getState().settings[key]).toBe(false)
     }
     expect(useSettingsStore.getState().settings).toMatchObject({
@@ -1204,7 +1195,7 @@ describe('SettingsView — background picture', () => {
       screen.queryByRole('button', { name: msg('settings.backgroundPicture.remove') })
     ).toBeNull()
     const fade = screen.getByRole('radiogroup', {
-      name: msg('settings.backgroundPicture.fade.aria'),
+      name: msg('settings.backgroundPicture.fade.label'),
       hidden: true
     })
     expect(fade.closest('[inert]')).toBeTruthy()
@@ -1222,7 +1213,7 @@ describe('SettingsView — background picture', () => {
     expect(bridge.chooseAppBackground).toHaveBeenCalledTimes(1)
     expect(screen.getByTestId('background-picture-thumb').getAttribute('src')).toBe(PICTURE)
     const fade = screen.getByRole('radiogroup', {
-      name: msg('settings.backgroundPicture.fade.aria')
+      name: msg('settings.backgroundPicture.fade.label')
     })
     fireEvent.click(within(fade).getByText(msg('settings.backgroundPicture.fade.high')))
     expect(useSettingsStore.getState().settings.backgroundPictureFade).toBe('high')

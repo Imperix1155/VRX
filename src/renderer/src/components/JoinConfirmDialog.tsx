@@ -318,7 +318,7 @@ function JoinDialogFrame({
             disabled={isJoining}
             className="rounded-control border border-[var(--border)] bg-[var(--control-fill)] px-[var(--space-4)] py-[var(--space-2)] text-sm font-medium text-[var(--text)] hover:bg-[var(--control-fill-hover)] focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] motion-safe:transition-colors disabled:pointer-events-none disabled:opacity-50"
           >
-            {t('joinConfirm.cancel')}
+            {t('common.cancel')}
           </button>
           {/* Visually primary (the drawer Join recipe) but never auto-focused. */}
           <button

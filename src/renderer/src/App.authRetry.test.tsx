@@ -78,7 +78,7 @@ it('keeps the shell, the account notice and focus on Retry while a failed check 
   await waitFor(() => expect(retry.textContent).toBe(i18n.t('settings.accounts.retrying')))
   expect(vrchatChecks).toBe(2)
   expect(screen.getByTestId('app-shell')).toBeTruthy()
-  expect(screen.queryByText(i18n.t('boot.connecting'))).toBeNull()
+  expect(screen.queryByText(i18n.t('common.connecting'))).toBeNull()
   expect(retry.isConnected).toBe(true)
   expect(retry.getAttribute('aria-disabled')).toBe('true')
   expect(document.activeElement).toBe(retry)

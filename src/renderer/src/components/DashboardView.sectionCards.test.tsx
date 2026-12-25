@@ -181,7 +181,7 @@ describe('dashboard sections that share a row', () => {
       spans: { hot: 3, popular: 3 },
       compact: { hot: false, popular: false }
     })
-    const hot = screen.getByRole('region', { name: msg('dashboard.sectionHotInstances') })
+    const hot = screen.getByRole('region', { name: msg('shell.nav.hot') })
     const popular = screen.getByRole('region', { name: 'Popular now' })
     expect(cardCount(hot, '[data-hot-card-layout="picture"]')).toBe(2)
     expect(cardCount(popular, '[data-explore-sheet-opener]')).toBe(2)
@@ -212,10 +212,9 @@ describe('dashboard sections that share a row', () => {
       compact: { hot: false, popular: false }
     })
     const seeAll = (): HTMLElement =>
-      within(screen.getByRole('region', { name: msg('dashboard.sectionHotInstances') })).getByRole(
-        'button',
-        { name: msg('dashboard.seeAllAria', { count: 4 }) }
-      )
+      within(screen.getByRole('region', { name: msg('shell.nav.hot') })).getByRole('button', {
+        name: msg('dashboard.seeAllAria', { count: 4 })
+      })
     try {
       expect(seeAll().querySelector('.hot-header-see-all-full')?.textContent).toBe('See all 4')
       expect(seeAll().querySelector('.hot-header-see-all-short')?.textContent).toBe('All 4')
@@ -235,7 +234,7 @@ describe('dashboard sections that share a row', () => {
       spans: { hot: 6, popular: 6 },
       compact: { hot: false, popular: false }
     })
-    const hot = screen.getByRole('region', { name: msg('dashboard.sectionHotInstances') })
+    const hot = screen.getByRole('region', { name: msg('shell.nav.hot') })
     const popular = screen.getByRole('region', { name: 'Popular now' })
     expect(cardCount(hot, '[data-hot-card-layout="picture"]')).toBe(4)
     expect(cardCount(popular, '[data-explore-sheet-opener]')).toBeGreaterThan(2)
@@ -247,7 +246,7 @@ describe('dashboard sections that share a row', () => {
       spans: { hot: 6, popular: 6 },
       compact: { hot: true, popular: true }
     })
-    const hot = screen.getByRole('region', { name: msg('dashboard.sectionHotInstances') })
+    const hot = screen.getByRole('region', { name: msg('shell.nav.hot') })
     const popular = screen.getByRole('region', { name: 'Popular now' })
     expect(cardCount(hot, '[data-hot-card-layout="bar"]')).toBe(2)
     expect(cardCount(popular, '[data-explore-card-layout="bar"]')).toBe(2)

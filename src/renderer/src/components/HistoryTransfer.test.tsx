@@ -136,7 +136,7 @@ describe('Move your history', () => {
     fireEvent.click(button('activity.transfer.restore'))
     expect(screen.getByText(msg('activity.transfer.restoreAsk'))).toBeTruthy()
     expect(restoreHistory).not.toHaveBeenCalled()
-    fireEvent.click(button('activity.transfer.cancel'))
+    fireEvent.click(button('common.cancel'))
     expect(screen.queryByText(msg('activity.transfer.restoreAsk'))).toBeNull()
     expect(restoreHistory).not.toHaveBeenCalled()
   })
@@ -144,12 +144,12 @@ describe('Move your history', () => {
   it('keeps keyboard focus on the question and hands it back', async () => {
     render(<HistoryTransfer saving />)
     for (const [answer, focused] of [
-      ['activity.transfer.cancel', 'activity.transfer.restore'],
+      ['common.cancel', 'activity.transfer.restore'],
       ['activity.transfer.restoreConfirm', 'activity.transfer.restore']
     ] as const) {
       button('activity.transfer.restore').focus()
       fireEvent.click(button('activity.transfer.restore'))
-      expect(document.activeElement).toBe(button('activity.transfer.cancel'))
+      expect(document.activeElement).toBe(button('common.cancel'))
       button(answer).focus()
       fireEvent.click(button(answer))
       expect(document.activeElement).toBe(button(focused))

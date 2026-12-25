@@ -215,7 +215,7 @@ export default function InboxView(): React.JSX.Element {
   }
 
   if (isAuthStatusPending) {
-    return <p className="text-sm text-[var(--text-dim)]">{t('dashboard.loading')}</p>
+    return <p className="text-sm text-[var(--text-dim)]">{t('common.loading')}</p>
   }
   if (notConnected) return <NotConnectedCard page="inbox" platform={notConnected} />
   if (inbox.isError && inbox.data === undefined) {

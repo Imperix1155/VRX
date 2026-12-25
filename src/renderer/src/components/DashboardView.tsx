@@ -221,7 +221,7 @@ function DashboardContent(): React.JSX.Element {
   }
 
   if (isAuthStatusPending) {
-    return <p className="text-sm text-[var(--text-dim)]">{t('dashboard.loading')}</p>
+    return <p className="text-sm text-[var(--text-dim)]">{t('common.loading')}</p>
   }
   if (notConnected) return <NotConnectedCard page="friends" platform={notConnected} />
   // Every branch below keeps Popular now in the same slot, a keyed child of
@@ -296,12 +296,7 @@ function DashboardContent(): React.JSX.Element {
           >
             <HotInstancesHeader
               ref={focusFallbackRef}
-              heading={
-                <SectionHeading
-                  labelKey="dashboard.sectionHotInstances"
-                  id="dashboard-hot-heading"
-                />
-              }
+              heading={<SectionHeading labelKey="shell.nav.hot" id="dashboard-hot-heading" />}
               extra={
                 allHotCount > 0 && showHotInstancesPage ? (
                   <button
@@ -384,7 +379,7 @@ function DashboardContent(): React.JSX.Element {
     if (isLoading) {
       return (
         <div>
-          <p className="text-sm text-[var(--text-dim)]">{t('dashboard.loading')}</p>
+          <p className="text-sm text-[var(--text-dim)]">{t('common.loading')}</p>
           {sectionGrid}
           {popularObserver}
         </div>
@@ -495,7 +490,7 @@ export default function DashboardView(): React.JSX.Element {
             className="rounded-control bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-2)] text-xs text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)]"
             onClick={() => useUiStore.getState().openSettings('dashboard')}
           >
-            {t('settings.dashboard.shortcut')}
+            {t('shell.nav.settings')}
           </button>
         </div>
       </div>

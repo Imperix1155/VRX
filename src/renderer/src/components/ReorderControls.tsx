@@ -110,7 +110,7 @@ export function ReorderMenu({
         }}
       >
         <GripIcon className="text-[var(--text-dim)]" />
-        {t(on ? 'reorder.done' : 'reorder.start')}
+        {t(on ? 'common.done' : 'reorder.start')}
       </button>
     </div>
   )
@@ -152,7 +152,7 @@ export function ReorderActions({ fill = false }: { fill?: boolean }): React.JSX.
         className={`${ACTION_CLASS} ${grow} font-semibold text-[var(--text)]`}
         onClick={stop}
       >
-        {t('reorder.done')}
+        {t('common.done')}
       </button>
       <p aria-live="polite" className="sr-only">
         {announcement}

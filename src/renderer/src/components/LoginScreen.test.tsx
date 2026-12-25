@@ -295,7 +295,7 @@ describe('LoginScreen (W6)', () => {
 
     // Go Back — the credentials form must come back with the password GONE
     // (dropped on the needs2fa transition, not merely hidden).
-    fireEvent.click(screen.getByRole('button', { name: msg('login.twoFactor.back') }))
+    fireEvent.click(screen.getByRole('button', { name: msg('common.back') }))
     const passwordInput = screen.getByLabelText<HTMLInputElement>(msg('login.password'))
     expect(passwordInput.value).toBe('')
     // Username is kept (not a secret; re-typing it would be pure friction).
@@ -317,7 +317,7 @@ describe('LoginScreen (W6)', () => {
     const code = await screen.findByLabelText(msg('login.twoFactor.code'))
     await waitFor(() => expect(document.activeElement).toBe(code))
 
-    const back = screen.getByRole('button', { name: msg('login.twoFactor.back') })
+    const back = screen.getByRole('button', { name: msg('common.back') })
     back.focus()
     fireEvent.click(back)
     // The username is kept and the password dropped, so the password is next.
@@ -616,7 +616,7 @@ describe('LoginScreen (W6)', () => {
     })
     const { queryClient } = renderLogin('totp')
 
-    fireEvent.click(screen.getByRole('button', { name: msg('login.twoFactor.back') }))
+    fireEvent.click(screen.getByRole('button', { name: msg('common.back') }))
     fillCredentials()
     submit()
 
@@ -680,7 +680,7 @@ describe('LoginScreen (W6)', () => {
     setBridge({ login: vi.fn(), verify2fa: vi.fn() })
     renderLogin('totp')
 
-    fireEvent.click(screen.getByRole('button', { name: msg('login.twoFactor.back') }))
+    fireEvent.click(screen.getByRole('button', { name: msg('common.back') }))
 
     expect(screen.getByLabelText(msg('login.username'))).toBeTruthy()
     expect(screen.getByLabelText(msg('login.password'))).toBeTruthy()
@@ -892,7 +892,7 @@ describe('LoginScreen — platform tabs (VRX-217)', () => {
     expect(cvrTab().getAttribute('aria-checked')).toBe('false')
     expect(screen.getByLabelText(msg('login.twoFactor.code'))).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('button', { name: msg('login.twoFactor.back') }))
+    fireEvent.click(screen.getByRole('button', { name: msg('common.back') }))
     await waitFor(() => expect(cvrTab().getAttribute('aria-disabled')).toBeNull())
     fireEvent.click(cvrTab())
     expect(cvrTab().getAttribute('aria-checked')).toBe('true')

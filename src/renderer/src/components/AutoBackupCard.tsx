@@ -39,7 +39,7 @@ const ERROR_KEYS = {
 
 const FOLDER_FAILURE_KEYS = {
   failed: 'settings.autoBackup.error.folder',
-  'rate-limited': 'settings.autoBackup.tooMany'
+  'rate-limited': 'common.tooManyTries'
 } as const
 
 const RESTORE_FAILURE_KEYS = {
@@ -48,7 +48,7 @@ const RESTORE_FAILURE_KEYS = {
   'not-a-backup': 'settings.autoBackup.restoreNotBackup',
   newer: 'settings.autoBackup.restoreNewer',
   failed: 'settings.autoBackup.restoreFailed',
-  'rate-limited': 'settings.autoBackup.tooMany'
+  'rate-limited': 'common.tooManyTries'
 } as const satisfies Record<Extract<AutoBackupRestoreResult, { ok: false }>['reason'], string>
 
 function formatWhen(at: number, language: string): string {
@@ -95,7 +95,7 @@ function CopyRow({
           <p className="text-xs text-[var(--text)]">{question}</p>
           <div className="mt-[var(--space-2)] flex flex-wrap gap-[var(--space-2)]">
             <button ref={cancelRef} type="button" className={SETTINGS_BUTTON} onClick={onCancel}>
-              {t('settings.autoBackup.list.cancel')}
+              {t('common.cancel')}
             </button>
             <button
               type="button"
@@ -229,7 +229,7 @@ export default function AutoBackupCard(): React.JSX.Element {
               </button>
               <Toggle
                 checked={enabled}
-                ariaLabel={t('settings.autoBackup.aria')}
+                ariaLabel={t('settings.autoBackup.label')}
                 onChange={(checked) => updateSettings({ autoBackup: checked })}
               />
             </div>

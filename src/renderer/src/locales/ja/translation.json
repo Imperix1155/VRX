@@ -1,10 +1,27 @@
 {
   "listSeparator": "、",
   "common": {
+    "cancel": "キャンセル",
+    "back": "戻る",
+    "done": "完了",
     "retry": "再試行",
     "refresh": "更新",
     "refreshing": "更新中…",
-    "goToAccounts": "アカウントを開く"
+    "loading": "読み込み中…",
+    "connecting": "接続中…",
+    "saving": "保存中…",
+    "sending": "送信中…",
+    "saveFailed": "保存できませんでした。もう一度お試しください。",
+    "slowDown": "{{platform}} から間隔をあけるよう求められました。1分ほどしてからもう一度お試しください。",
+    "tooManyTries": "回数が多すぎます。1分ほど待ってからもう一度お試しください。",
+    "goToAccounts": "アカウントを開く",
+    "clearSearch": "検索をクリア",
+    "notShown": "表示なし",
+    "on": "オン",
+    "off": "オフ",
+    "people_other": "{{count, number}}人",
+    "vrchat": "VRChat",
+    "chilloutvr": "ChilloutVR"
   },
   "linking": {
     "chooser": {
@@ -52,10 +69,7 @@
         "rateLimited": "試行回数が多すぎます。少し待ってから、もう一度試してください。",
         "unknown": "保存できませんでした。既存のリンクとメモは変更されていません。もう一度試すか、キャンセルしてください。"
       },
-      "identityUnavailable": "データを利用できません",
-      "back": "戻る",
-      "cancel": "キャンセル",
-      "pending": "保存中…"
+      "identityUnavailable": "データを利用できません"
     },
     "manage": {
       "linkedCandidate": "リンク済み · 置き換え前に確認",
@@ -80,7 +94,6 @@
       "tie": "両アカウントのプレゼンスが同じ場合に使用します。",
       "merged": "統合プロフィール画像を使う",
       "unlink": "アカウントのリンクを解除",
-      "done": "完了",
       "invalid": "変更を受け付けられませんでした。プロフィールを確認して再試行してください。",
       "stale": "プロフィールが変更されました。保存前にもう一度確認してください。",
       "unavailable": "リンクの作成・置き換えには両プラットフォームが利用可能である必要があります。利用可能なアカウントから既存リンクを解除できます。",
@@ -88,7 +101,6 @@
       "rateLimited": "ローカルでの変更が多すぎます。少し待ってから再試行してください。",
       "linkNeedsBoth": "リンクするには両プラットフォームにサインインし、利用可能である必要があります。"
     },
-    "people_other": "{{count, number}}人",
     "unknownName": "不明なフレンド",
     "sharedNotes": "共有メモ（自分用、非公開）",
     "back": "統合プロフィールに戻る",
@@ -99,16 +111,11 @@
     "chooseDestination": "参加先を選択",
     "joinOn": "{{platform}}で参加",
     "activityChanged": "状況が変わりました。現在の場所を確認してください。",
-    "cancel": "キャンセル",
     "loadFailed": "リンク済みプロフィールを読み込めませんでした。再試行して、「アカウントの関連付け」を使えるようにしてください。",
     "retryLoad": "リンク済みプロフィールを再読み込み"
   },
-  "boot": {
-    "connecting": "接続中…"
-  },
   "reorder": {
     "start": "並べ替え",
-    "done": "完了",
     "reset": "順番をリセット",
     "resetNote": "サイドバーとダッシュボードを最初の順番に戻します。",
     "resetDone": "順番を元に戻しました",
@@ -135,7 +142,6 @@
     "stats": "数字",
     "sectionMenu": "{{name}}の配置",
     "widthChanged": "{{name}}、{{width}}",
-    "sectionOff": "オフ",
     "moved": "{{name}}は{{count}}個中{{position}}番目になりました",
     "setting": {
       "open": "順番",
@@ -146,7 +152,6 @@
   },
   "shell": {
     "subtitle": "Social VR コンパニオン",
-    "footer": "Social VR コンパニオン",
     "unofficialNotice": "VRXは非公式アプリで、VRChatチームともChilloutVRチームとも関係ありません。",
     "nav": {
       "aria": "メインナビゲーション",
@@ -182,8 +187,7 @@
       "signedOut": "サインアウト",
       "needsCode": "コードが必要"
     },
-    "inboxNewAria_one": "新着 {{count}} 件",
-    "inboxNewAria_other": "新着 {{count}} 件"
+    "inboxNewAria": "新着 {{count}} 件"
   },
   "settings": {
     "appearance": {
@@ -192,7 +196,6 @@
     "theme": {
       "label": "テーマ",
       "description": "このデバイスでのVRXの表示方法を選択します。",
-      "aria": "テーマ",
       "dark": "ダーク",
       "light": "ライト",
       "system": "システム"
@@ -200,8 +203,6 @@
     "backgroundGlow": {
       "label": "背景のグロー",
       "description": "背景のオーロラの強さを選択します。",
-      "aria": "背景のグロー",
-      "off": "オフ",
       "muted": "控えめ",
       "standard": "標準",
       "vivid": "鮮やか"
@@ -215,7 +216,6 @@
       "fade": {
         "label": "画像の薄さ",
         "description": "文字が読みやすいように画像を薄くします。",
-        "aria": "画像の薄さ",
         "low": "弱め",
         "medium": "標準",
         "high": "強め"
@@ -239,7 +239,6 @@
     "reconcileInterval": {
       "label": "フレンド一覧の再同期",
       "note": "全体を再同期する間隔です。",
-      "aria": "フレンド一覧の再同期",
       "5m": "5分",
       "10m": "10分",
       "30m": "30分",
@@ -249,9 +248,6 @@
     "startWithComputer": {
       "label": "PCの起動時に開く",
       "description": "このPCにサインインするとVRXが開きます。",
-      "aria": "PCの起動時に開く",
-      "off": "オフ",
-      "window": "オン",
       "tray": "トレイで起動",
       "notApplied": "PCに登録できませんでした。再度お試しください。",
       "stillOn": "VRXがPCのスタートアップに残っています。",
@@ -266,13 +262,11 @@
       "signedOut": "先にアカウントにサインインしてください。",
       "notReady": "フレンドを読み込み中です。少し待ってからもう一度お試しください。",
       "accountChanged": "ファイルの準備中にアカウントのサインイン状態が変わりました。もう一度「書き出す…」を押してください。",
-      "failed": "ファイルを保存できませんでした。別のフォルダーをお試しください。",
-      "tooMany": "回数が多すぎます。1分ほど待ってからもう一度お試しください。"
+      "failed": "ファイルを保存できませんでした。別のフォルダーをお試しください。"
     },
     "autoBackup": {
       "label": "自動でバックアップ",
       "description": "VRX を開いているあいだ、このパソコンの VRX のデータをコピーします。アップロードはしません。",
-      "aria": "自動でバックアップ",
       "last": "前回のバックアップ: {{time}}",
       "none": "まだバックアップはありません",
       "error": {
@@ -305,29 +299,23 @@
         "beforeRestore": "前回の復元の前のデータ",
         "ask": "保存されている履歴をこのバックアップに戻しますか？今のデータは先にコピーして残します。",
         "askAgain": "保存されている履歴をこのバックアップに戻しますか？今のデータは先にコピーして残し、前回の復元で残したコピーと置き換えます。",
-        "confirm": "復元",
-        "cancel": "キャンセル"
+        "confirm": "復元"
       },
       "restored": "このバックアップから履歴を復元しました。",
       "restoreFailed": "このバックアップを復元できませんでした。",
       "restoreNotBackup": "このバックアップは読めません。",
       "restoreNewer": "このバックアップは新しい VRX のものです。",
       "restoreOff": "いまは履歴を保存していないので、復元できません。",
-      "tooMany": "回数が多すぎます。1分ほど待ってからもう一度お試しください。",
       "unknown": "そのバックアップはもうありません。"
     },
     "labelScheme": {
       "label": "インスタンスラベル",
       "description": "インスタンスラベルに使う言葉。",
-      "aria": "インスタンスラベル",
-      "vrchat": "VRChat",
-      "chilloutvr": "ChilloutVR",
       "platformNative": "プラットフォーム別"
     },
     "drawerOpener": {
       "label": "フレンド詳細の開き方",
       "description": "フレンド詳細を開くときにクリックする場所です。",
-      "aria": "フレンド詳細の開き方",
       "card": "カード全体",
       "avatar": "アバターのみ"
     },
@@ -346,23 +334,19 @@
     },
     "hotThreshold": {
       "label": "ホットインスタンスのしきい値",
-      "description": "ホットと見なす最少フレンド数です。通知にも使われます。",
-      "aria": "ホットインスタンスのしきい値"
+      "description": "ホットと見なす最少フレンド数です。通知にも使われます。"
     },
     "allowJoinInstances": {
       "label": "フレンドへの参加を許可",
-      "description": "参加時にVRXがゲームを起動します。オフですべての参加を止めます。",
-      "aria": "フレンドへの参加を許可"
+      "description": "参加時にVRXがゲームを起動します。オフですべての参加を止めます。"
     },
     "confirmJoin": {
       "label": "参加前に確認",
-      "description": "フレンドのインスタンスへの参加を開始する前に確認します。",
-      "aria": "参加前に確認"
+      "description": "フレンドのインスタンスへの参加を開始する前に確認します。"
     },
     "joinMode": {
       "label": "参加モード",
       "description": "ChilloutVRの起動モード。VRChatは独自の設定。",
-      "aria": "参加モード",
       "ask": "毎回確認",
       "vr": "VR",
       "desktop": "デスクトップ"
@@ -370,10 +354,8 @@
     "openGameJoin": {
       "label": "ゲームが起動中のとき",
       "description": "起動中のゲームで参加。招待はVRChatのみ。",
-      "aria": "ゲームが起動中のときの参加方法",
       "go": "移動する",
-      "invite": "招待を送る",
-      "off": "オフ"
+      "invite": "招待を送る"
     },
     "categories": {
       "aria": "設定カテゴリ"
@@ -384,8 +366,7 @@
         "label": "通知の対象",
         "description": "全員、または選んだフレンドだけ。ホットインスタンスの通知は変わりません。",
         "everyone": "全員",
-        "picked": "選んだフレンド",
-        "aria": "通知の対象"
+        "picked": "選んだフレンド"
       },
       "picked": {
         "description": "VRChat: {{vrchat}} · ChilloutVR: {{chilloutvr}}。フレンドの詳細から選べます。",
@@ -434,8 +415,6 @@
     "doNotDisturb": {
       "label": "取り込み中",
       "description": "デスクトップと VR の通知を止めます。",
-      "aria": "取り込み中",
-      "off": "オフ",
       "oneHour": "1時間",
       "threeHours": "3時間",
       "untilOff": "解除まで",
@@ -478,7 +457,6 @@
       },
       "test": {
         "send": "テスト送信",
-        "sending": "送信中…",
         "sent": "送信しました。XSOverlay は起動中ですか？",
         "failed": "送信できませんでした。"
       }
@@ -491,9 +469,7 @@
       "retrying": "再試行中…",
       "signOut": "サインアウト",
       "signOutConfirm": "{{platform}} からサインアウトしますか？",
-      "cancel": "キャンセル",
       "connect": "接続",
-      "connecting": "接続中…",
       "error": {
         "disconnect": "このアカウントからサインアウトできませんでした。もう一度お試しください。"
       },
@@ -514,15 +490,12 @@
         "statusText": "ステータスメッセージ",
         "statusTextPlaceholder": "例: まったり中",
         "counter": "{{current}}/{{max}}",
-        "cancel": "キャンセル",
         "save": "保存",
-        "saving": "保存中…",
         "saved": "{{platform}} にプロフィールを保存しました。",
         "error": {
           "load": "{{platform}} のプロフィールを読み込めませんでした。接続を確認して、もう一度お試しください。",
           "unavailable": "{{platform}} に保存できませんでした。接続を確認して、もう一度お試しください。",
           "wait": "保存が続いています。数秒待ってから、もう一度お試しください。",
-          "slowDown": "{{platform}} から間隔をあけるよう求められました。1分ほどしてからもう一度お試しください。",
           "invalid": "長すぎて保存できない項目があります。",
           "signedOut": "{{platform}} からサインアウトされました。もう一度サインインしてからお試しください。"
         }
@@ -566,13 +539,7 @@
         "other": "その他"
       }
     },
-    "boolean": {
-      "on": "オン",
-      "off": "オフ"
-    },
     "dashboard": {
-      "heading": "ダッシュボード",
-      "shortcut": "設定",
       "hideEmpty": {
         "label": "空のセクションを隠す",
         "description": "表示する内容がないセクションは隠れ、ほかのセクションが広がります。"
@@ -588,21 +555,6 @@
         "popularFirst": "いま人気を先に",
         "hotFirst": "ホットインスタンスを先に"
       },
-      "popular": {
-        "label": "いま人気"
-      },
-      "hot": {
-        "label": "ホットインスタンス"
-      },
-      "quickLaunch": {
-        "label": "クイック起動"
-      },
-      "wearingNow": {
-        "label": "着用中"
-      },
-      "invites": {
-        "label": "最新の招待"
-      },
       "playersOnline": {
         "label": "プレイヤー数",
         "description": "各プラットフォームのプレイ人数を上部に表示します。"
@@ -612,7 +564,6 @@
       "error": "設定を保存できませんでした。変更は現在の画面に適用されていますが、再起動すると失われる可能性があります。",
       "unsaved": "設定に未保存の変更があります。",
       "retry": "設定の保存を再試行",
-      "saving": "保存中…",
       "loadFallback": "保存した設定を読み込めなかったため、いまは初期設定で表示しています。保存した設定はそのまま残っています。",
       "newerFile": "設定は新しいバージョンのVRXで保存されています。ここでの変更はVRXを閉じるまでの間だけ有効です。保持するにはVRXを更新してください。",
       "reset": "保存した設定が壊れていたため、初期設定に戻しました。元のファイルはVRXのデータフォルダーにバックアップとして残っています。保存したアクティビティは、保存期間を選び直すまで削除されません。",
@@ -698,15 +649,10 @@
     "copied": "コピーしました",
     "copyFailed": "診断情報をコピーできませんでした。もう一度お試しください。"
   },
-  "greeting": "VRXへようこそ",
   "friends": {
-    "title": "フレンド",
-    "loading": "読み込み中…",
     "empty": "まだフレンドはいません",
     "searchPlaceholder": "フレンドを検索",
-    "clearSearch": "検索をクリア",
     "searchNoResults": "検索に一致するフレンドはいません",
-    "refresh": "更新",
     "sort": {
       "aria": "各グループ内の並び順",
       "name": "名前",
@@ -812,8 +758,7 @@
     "filteredEmpty": "この条件で表示できるものはありません。",
     "search": {
       "placeholder": "名前、ワールド、プラットフォーム",
-      "aria": "アクティビティを検索",
-      "clear": "検索をクリア"
+      "aria": "アクティビティを検索"
     },
     "range": {
       "aria": "期間",
@@ -840,10 +785,8 @@
       "buttonAria": "アクティビティの保存期間：{{choice}}。保存期間を変更",
       "title": "アクティビティの保存期間",
       "note": "アクティビティとインスタンスの記録はこのパソコンにだけ、アカウントごとに保存されます。短い期間を選ぶと、それより古いものは削除されます。",
-      "done": "完了",
       "askShorter": "「{{choice}}」に切り替えると、それより古い保存済みのアクティビティとインスタンスの記録が削除されます。元に戻せません。",
       "askSession": "「VRXを閉じるまで」に切り替えると、フレンドリストの履歴も含め、ここに保存されているものがすべて削除されます。元に戻せません。",
-      "askCancel": "キャンセル",
       "askConfirm": "切り替えて削除",
       "options": {
         "session": "VRXを閉じるまで",
@@ -856,8 +799,7 @@
     "clearConfirm": {
       "title": "このアクティビティをクリアしますか？",
       "body": "このページに表示される範囲の保存済みアクティビティも、古いものを含めて削除されます。元に戻せません。",
-      "confirm": "クリア",
-      "cancel": "キャンセル"
+      "confirm": "クリア"
     },
     "transfer": {
       "heading": "履歴の移動",
@@ -865,7 +807,6 @@
       "importVrcx": "VRCXから取り込む",
       "backup": "バックアップ…",
       "restore": "復元…",
-      "cancel": "キャンセル",
       "restoreAsk": "復元すると、ここに保存されている履歴はすべてバックアップの内容に置き換わります。元に戻せません。",
       "restoreConfirm": "バックアップを選択…",
       "working": {
@@ -894,7 +835,6 @@
   },
   "instances": {
     "hereNow": "いまここにいます",
-    "people_other": "{{count, number}}人",
     "noPeople": "ほかの人は確認できませんでした",
     "summary": "{{stay}}・{{people}}",
     "unknownWorld": "ワールド名不明",
@@ -906,7 +846,6 @@
     "rowAria": "{{world}}、{{platform}}、{{time}}：{{summary}}。いた人を表示",
     "timeRange": "{{from}}〜{{to}}",
     "stillHere": "まだいます",
-    "peopleLoading": "読み込み中…",
     "peopleFailed": "いた人を読み込めませんでした。",
     "peopleEmpty": "このインスタンスでは、ほかの人は確認できませんでした。",
     "error": "インスタンスを読み込めませんでした。",
@@ -919,7 +858,6 @@
   "history": {
     "button": "履歴",
     "title": "{{name}}：履歴",
-    "activityHeading": "アクティビティ",
     "loading": "履歴を読み込み中…",
     "error": "この履歴を読み込めませんでした。",
     "emptyHeading": "まだ保存された履歴はありません",
@@ -961,7 +899,6 @@
       "heading": "通知",
       "label": "このフレンドを通知する",
       "aria": "{{name}} を通知する",
-      "saveFailed": "保存できませんでした。もう一度お試しください。",
       "full": "VRX が保存できる上限までフレンドを選んでいます。",
       "bellOn": "{{name}} の通知: オン",
       "bellOff": "{{name}} の通知: オフ",
@@ -1045,7 +982,6 @@
     "unavailable": "{{name}}さんには現在参加できません。",
     "waiting": "更新された場所を待っています…",
     "confirm": "参加",
-    "cancel": "キャンセル",
     "dontAskAgain": "次から確認しない（「設定」→「動作」でいつでも戻せます）"
   },
   "hotSheet": {
@@ -1068,11 +1004,9 @@
     "showLess": "表示を減らす",
     "expandHint": "上にドラッグするかクリックで詳しく表示",
     "collapseHint": "下にドラッグするかクリックで縮小",
-    "notShown": "表示なし",
     "moreHeading": "その他の詳細"
   },
   "dashboard": {
-    "loading": "読み込み中…",
     "error": "フレンドを読み込めませんでした",
     "sourceState": {
       "missing": "{{platform}} のフレンドを読み込めなかったため、ここには含まれていません。",
@@ -1081,7 +1015,6 @@
     "statOnlineLabel": "オンラインのフレンド",
     "statInGameLabel": "ゲーム中",
     "statHotLabel": "ホットインスタンス",
-    "sectionHotInstances": "ホットインスタンス",
     "friendsOverflow": "+{{count}}",
     "friendsHereAria_other": "{{count}}人がここにいます: {{names}}",
     "emptyHeading": "ホットインスタンスはありません",
@@ -1115,7 +1048,6 @@
     }
   },
   "login": {
-    "subtitle": "Social VR コンパニオン",
     "signedOutByPlatform": "{{platform}}からサインアウトされました。続けるには、もう一度サインインしてください。",
     "signedOutByBoth": "{{vrchat}}と{{chilloutvr}}からサインアウトされました。続けるには、もう一度サインインしてください。",
     "username": "ユーザー名またはメールアドレス",
@@ -1145,13 +1077,10 @@
       "promptEmail": "メールアドレスに送信されたコードを入力してください。",
       "code": "確認コード",
       "placeholder": "000000",
-      "verify": "確認",
-      "back": "戻る"
+      "verify": "確認"
     },
     "tabs": {
-      "aria": "サインインするプラットフォーム",
-      "vrchat": "VRChat",
-      "chilloutvr": "ChilloutVR"
+      "aria": "サインインするプラットフォーム"
     },
     "formAria": "{{platform}} にサインイン",
     "disclaimerShortChilloutvr": "VRXがあなたに代わってChilloutVRに接続し、サインイン情報はこの端末に暗号化して保存します。",
@@ -1169,7 +1098,6 @@
     "increase": "増やす"
   },
   "explore": {
-    "heading": "探索",
     "popularNow": "いま人気",
     "worldsShown": "表示するワールド",
     "worldsShownAria": "表示するワールド数",
@@ -1250,13 +1178,11 @@
       "confirmAria": "{{world}} をホームワールドに設定する確認",
       "makeHome": "ホームにする",
       "setting": "設定中…",
-      "cancel": "キャンセル",
       "isHome": "あなたのホームワールド",
       "isHomeAria": "{{world}} は {{platform}} のホームワールドです",
       "done": "完了しました。次回 {{platform}} はここから始まります。",
       "failed": {
         "cooldown": "数秒待ってからもう一度ホームワールドを変更してください。",
-        "rate-limited": "{{platform}} から間隔をあけるよう求められました。1分ほどしてからもう一度お試しください。",
         "failed": "{{platform}} でホームワールドを変更できませんでした。もう一度お試しください。",
         "not-authenticated": "ホームワールドを変更するには {{platform}} にもう一度サインインしてください。",
         "unknown-world": "このワールドを更新してから、もう一度お試しください。"
@@ -1311,7 +1237,6 @@
     },
     "switchFailed": {
       "cooldown": "数秒待ってからもう一度切り替えてください。",
-      "rate-limited": "{{platform}} から間隔をあけるよう求められました。1分ほどしてからもう一度お試しください。",
       "switch-failed": "{{platform}} でアバターを切り替えられませんでした。もう一度お試しください。",
       "not-authenticated": "アバターを切り替えるには {{platform}} にもう一度サインインしてください。",
       "unknown-avatar": "一覧を更新してから、もう一度お試しください。"
@@ -1324,7 +1249,6 @@
       "private": "非公開",
       "uploaded": "アップロード日",
       "updated": "更新日",
-      "notShown": "表示なし",
       "description": "説明",
       "noDescription": "説明はありません",
       "avatarId": "アバター ID"
@@ -1335,12 +1259,10 @@
       "update": "更新",
       "downloadingIndeterminate": "更新中…",
       "restart": "再起動",
-      "downloadTitle": "更新をダウンロード",
-      "downloadAria": "更新をダウンロード",
       "downloadingAria": "更新をダウンロード中 {{percent}} パーセント",
-      "restartTitle": "インストールするため再起動",
-      "restartAria": "インストールするため再起動",
-      "retrySuffix": "— もう一度試す"
+      "retrySuffix": "— もう一度試す",
+      "download": "更新をダウンロード",
+      "install": "インストールするため再起動"
     },
     "settings": {
       "label": "自動更新",
@@ -1373,7 +1295,6 @@
     "skip": "セットアップをスキップ",
     "showMore": "詳しく見る",
     "showLess": "閉じる",
-    "back": "戻る",
     "continue": "次へ",
     "getStarted": "はじめる",
     "finish": "VRXを開く",
@@ -1385,7 +1306,6 @@
     "steps": {
       "signin": "サインイン",
       "pages": "ページ",
-      "dashboard": "ダッシュボード",
       "alerts": "通知",
       "look": "見た目"
     },
@@ -1397,11 +1317,9 @@
         "body": "VRChatとChilloutVRのフレンドをリアルタイムでまとめて表示。同じ人のアカウントはリンクできます。"
       },
       "hot": {
-        "title": "ホットインスタンス",
         "body": "何人かのフレンドがいま集まっている場所がわかります。"
       },
       "explore": {
-        "title": "探索",
         "body": "両方のプラットフォームでいま人気のワールド。"
       }
     },
@@ -1451,11 +1369,6 @@
     "done": {
       "title": "準備完了",
       "lead": "選んだ内容は次のとおりです。どれもあとから「設定」で変更できます。",
-      "accounts": "アカウント",
-      "pages": "ページ",
-      "dashboard": "ダッシュボード",
-      "alerts": "通知",
-      "look": "見た目",
       "connected": "{{platform}}：接続済み",
       "notConnected": "{{platform}}：未接続",
       "unreachable": "{{platform}}：現在接続できません",
@@ -1491,8 +1404,7 @@
     "hideFriendRequestAria": "{{name}}からのフレンドリクエストを非表示",
     "hideAll": "すべて非表示",
     "hideFailed": "非表示にできませんでした。もう一度お試しください。",
-    "count_one": "{{count}}件",
-    "count_other": "{{count}}件",
+    "count": "{{count}}件",
     "emptyHeading": "届いているものはありません",
     "emptyHint": "VRXの起動中に届いた招待とフレンドリクエストがここに表示されます。",
     "help": {
@@ -1516,7 +1428,6 @@
     "staleRateLimited": "{{platform}} から間隔をあけるよう求められました。最後に読み込んだ内容を表示しています。1分ほどしてからもう一度お試しください。",
     "error": {
       "unavailable": "{{platform}} に接続できませんでした。少ししてからもう一度お試しください。",
-      "rate-limited": "{{platform}} から間隔をあけるよう求められました。1分ほどしてからもう一度お試しください。",
       "not-authenticated": "表示するには {{platform}} にもう一度サインインしてください。",
       "cooldown": "少し待ってからもう一度検索してください。",
       "invalid-query": "2文字以上入力してください。"
@@ -1537,7 +1448,6 @@
   "profile": {
     "aria": "{{name}} のプロフィール（{{platform}}）",
     "loading": "プロフィールを読み込み中…",
-    "notShown": "表示なし",
     "pronouns": "代名詞",
     "rank": "ランク",
     "bio": "自己紹介",
@@ -1551,7 +1461,6 @@
     "noWorlds": "公開ワールドはありません。",
     "noGroups": "表示されているグループはありません。",
     "partial": "最初の一部だけを表示しています。",
-    "listLoading": "読み込み中…",
     "listError": "この一覧を読み込めませんでした。",
     "error": {
       "unavailable": "このプロフィールを読み込めませんでした。",
@@ -1590,9 +1499,7 @@
           "unfriend": "{{platform}} のフレンドから外れます。もう一度フレンドになるには、どちらかが新しくフレンドリクエストを送る必要があります。",
           "block": "{{platform}} のアカウントでこの人をブロックします。あとでプロフィールからブロックを解除できます。",
           "unblock": "{{platform}} のアカウントでこの人のブロックを解除します。"
-        },
-        "cancel": "キャンセル",
-        "sending": "送信中…"
+        }
       },
       "error": {
         "not-authenticated": "{{platform}} からサインアウトしています。もう一度サインインしてからお試しください。",
@@ -1637,13 +1544,11 @@
     "accepted": "{{name}}のフレンドリクエストを承認しました。",
     "declined": "{{name}}のフレンドリクエストを拒否しました。",
     "add": "フレンドリクエストを送る",
-    "adding": "送信中…",
     "addAria": "{{platform}}で{{name}}にフレンドリクエストを送る",
     "sent": "フレンドリクエストを送りました。",
     "incoming": "フレンドリクエストが届いています。",
     "error": {
       "not-authenticated": "{{platform}}にもう一度サインインしてから、もう一度お試しください。",
-      "rate-limited": "{{platform}}から間隔をあけるよう求められました。1分ほどしてからもう一度お試しください。",
       "unavailable": "{{platform}}に接続できませんでした。もう一度お試しください。",
       "busy": "まだ送信待ちのものがあります。少ししてからもう一度お試しください。",
       "refused": "{{platform}}に受け付けられませんでした。すでに返事済みかもしれません。",
@@ -1653,7 +1558,6 @@
     }
   },
   "favorites": {
-    "saveFailed": "保存できませんでした。もう一度お試しください。",
     "friendsFull": "VRX が保存できる上限までお気に入りのフレンドがいます。",
     "worldsFull": "お気に入りのワールドが上限の {{count}} 件です。追加するには、どれかを外してください。",
     "rowLabel": "お気に入り",
@@ -1673,8 +1577,7 @@
       "groupFull": "このグループはいっぱいです。ゲームで空きを作るか、別のグループを選んでください。",
       "slowDown": "変更が続いています。少し待ってからお試しください。",
       "off": "ゲームのお気に入りは設定でオフになっています。",
-      "offNote": "ゲームのお気に入りの表示はオフです。",
-      "settings": "設定"
+      "offNote": "ゲームのお気に入りの表示はオフです。"
     }
   },
   "copyLink": {

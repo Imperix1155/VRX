@@ -161,7 +161,7 @@ export default function LinkedDestinationChooser({
         })}
         <div className="flex justify-end">
           <button type="button" onClick={onClose} disabled={busy} className={CANCEL_CLASS}>
-            {t('linking.cancel')}
+            {t('common.cancel')}
           </button>
         </div>
       </div>

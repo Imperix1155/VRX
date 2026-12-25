@@ -235,14 +235,14 @@ describe('DashboardView states (W5)', () => {
   it('shows loading (not 0/0/0) while both queries are pending with no data', () => {
     stubQueries({ data: undefined, isPending: true }, { data: undefined, isPending: true })
     render(<DashboardView />)
-    expect(screen.getByText(msg('dashboard.loading'))).toBeTruthy()
+    expect(screen.getByText(msg('common.loading'))).toBeTruthy()
     expect(screen.queryByText(msg('dashboard.statOnlineLabel'))).toBeNull() // no stat cards
   })
 
   it('keeps showing loading while one platform is still pending and none has data', () => {
     stubQueries({ data: undefined, isPending: false }, { data: undefined, isPending: true })
     render(<DashboardView />)
-    expect(screen.getByText(msg('dashboard.loading'))).toBeTruthy()
+    expect(screen.getByText(msg('common.loading'))).toBeTruthy()
   })
 
   it('shows an error (not "no friends online") when everything failed with no data', () => {
@@ -257,7 +257,7 @@ describe('DashboardView states (W5)', () => {
     const placeholder = { data: [], isPending: false, isFetching: true, dataUpdatedAt: 0 }
     stubQueries(placeholder, placeholder)
     render(<DashboardView />)
-    expect(screen.getByText(msg('dashboard.loading'))).toBeTruthy()
+    expect(screen.getByText(msg('common.loading'))).toBeTruthy()
     expect(screen.queryByText(msg('dashboard.statOnlineLabel'))).toBeNull()
   })
 
@@ -267,7 +267,7 @@ describe('DashboardView states (W5)', () => {
       { data: [], isPending: false, isEnabled: false, dataUpdatedAt: 0 }
     )
     render(<DashboardView />)
-    expect(screen.getByText(msg('dashboard.loading'))).toBeTruthy()
+    expect(screen.getByText(msg('common.loading'))).toBeTruthy()
     expect(screen.queryByText(msg('dashboard.statOnlineLabel'))).toBeNull()
   })
 
@@ -373,7 +373,7 @@ describe('DashboardView states (W5)', () => {
     // Nothing is hot here, so the section shows only while empty sections show.
     useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, dashboardHideEmpty: false } })
     render(<DashboardView />)
-    const heading = screen.getByRole('heading', { name: msg('dashboard.sectionHotInstances') })
+    const heading = screen.getByRole('heading', { name: msg('shell.nav.hot') })
     expect(heading.id).toBe('dashboard-hot-heading')
   })
 
@@ -1637,9 +1637,7 @@ describe('Dashboard feature visibility', () => {
       expect(screen.getByText(msg('dashboard.statOnlineLabel'))).toBeTruthy()
       expect(screen.getByText(msg('dashboard.statInGameLabel'))).toBeTruthy()
       expect(screen.queryByText(msg('dashboard.statHotLabel'))).toBeNull()
-      expect(
-        screen.queryByRole('region', { name: msg('dashboard.sectionHotInstances') })
-      ).toBeNull()
+      expect(screen.queryByRole('region', { name: msg('shell.nav.hot') })).toBeNull()
       expect(screen.queryByRole('spinbutton')).toBeNull()
       expect(screen.queryByText('SunDown')).toBeNull()
     }
@@ -1680,14 +1678,14 @@ describe('Dashboard hide empty sections', () => {
   it('drops an empty Hot Instances section but keeps its statistic, and brings it back live', () => {
     stubQueries({ data: [solo()], isPending: false }, { data: [], isPending: false })
     render(<DashboardView />)
-    expect(screen.queryByRole('region', { name: msg('dashboard.sectionHotInstances') })).toBeNull()
+    expect(screen.queryByRole('region', { name: msg('shell.nav.hot') })).toBeNull()
     expect(screen.queryByText(msg('dashboard.emptyHeading'))).toBeNull()
     expect(screen.getByText(msg('dashboard.statHotLabel'))).toBeTruthy()
 
     act(() =>
       useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, hotInstanceThreshold: 1 } })
     )
-    expect(screen.getByRole('region', { name: msg('dashboard.sectionHotInstances') })).toBeTruthy()
+    expect(screen.getByRole('region', { name: msg('shell.nav.hot') })).toBeTruthy()
     expect(screen.getByText('Quiet World')).toBeTruthy()
   })
 
@@ -1723,7 +1721,7 @@ describe('Dashboard glance row', () => {
     expect(glances.map((glance) => glance.dataset.span)).toEqual(['6', '6'])
     const glance = glances[0]!
     expect(glanceData.platforms).toEqual(['vrchat'])
-    const hot = screen.getByRole('region', { name: msg('dashboard.sectionHotInstances') })
+    const hot = screen.getByRole('region', { name: msg('shell.nav.hot') })
     expect(glance.compareDocumentPosition(hot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     const stat = screen.getByText(msg('dashboard.statOnlineLabel'))
     expect(stat.compareDocumentPosition(glance) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -1748,7 +1746,7 @@ describe('Dashboard section positions (owner, 2026-10-27)', () => {
     const glances = screen.getAllByTestId('dashboard-glance')
     expect(glances.map((glance) => glance.dataset.section)).toEqual(['wearing-now', 'invites'])
     const popular = screen.getByRole('heading', { level: 2, name: msg('explore.popularNow') })
-    const hot = screen.getByRole('region', { name: msg('dashboard.sectionHotInstances') })
+    const hot = screen.getByRole('region', { name: msg('shell.nav.hot') })
     const [worn, invites] = glances as [HTMLElement, HTMLElement]
     const order = [popular, worn, hot, invites]
     order.slice(1).forEach((block, i) => {
@@ -1775,7 +1773,7 @@ describe('Dashboard section positions (owner, 2026-10-27)', () => {
     })
     seedExplorePreview()
     render(<DashboardView />)
-    for (const name of [msg('explore.popularNow'), msg('dashboard.sectionHotInstances')]) {
+    for (const name of [msg('explore.popularNow'), msg('shell.nav.hot')]) {
       const heading = screen.getByRole('heading', { level: 2, name })
       expect(heading.className).toContain('text-[var(--text-dim)]')
       expect(heading.className).not.toContain('text-[var(--text-faint)]')
@@ -1813,7 +1811,7 @@ describe('Dashboard secondary controls (VRX-285)', () => {
       }
       useUiStore.setState({ activeTab: 'dashboard', settingsCategory: 'appearance' })
       const { container } = render(<DashboardView />)
-      const shortcut = screen.getByRole('button', { name: msg('settings.dashboard.shortcut') })
+      const shortcut = screen.getByRole('button', { name: msg('shell.nav.settings') })
       const panel = container.querySelector('[data-page-panel]')
       expect(panel?.className).toContain('p-[var(--space-4)]')
       expect(panel?.contains(shortcut)).toBe(true)
@@ -1974,7 +1972,7 @@ describe('Dashboard two-card sections and order (owner, 2026-10-18)', () => {
     const { unmount } = render(<DashboardView />)
     const headings = (): string[] =>
       screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent ?? '')
-    const hotName = msg('dashboard.sectionHotInstances')
+    const hotName = msg('shell.nav.hot')
     const popularName = msg('explore.popularNow')
     expect(headings().indexOf(popularName)).toBeLessThan(headings().indexOf(hotName))
     expect(
@@ -2096,10 +2094,10 @@ describe('Dashboard quick reorder (owner, 2026-11-15)', () => {
       { data: [], isPending: false }
     )
     render(<DashboardView />)
-    fireEvent.contextMenu(
-      screen.getByRole('region', { name: msg('dashboard.sectionHotInstances') }),
-      { clientX: 80, clientY: 80 }
-    )
+    fireEvent.contextMenu(screen.getByRole('region', { name: msg('shell.nav.hot') }), {
+      clientX: 80,
+      clientY: 80
+    })
     const menu = screen.getByRole('menu')
     const compact = within(menu).getByRole('menuitemcheckbox', {
       name: msg('settings.dashboard.sections.compact')
@@ -2203,9 +2201,9 @@ describe('Dashboard quick reorder (owner, 2026-11-15)', () => {
     const card = document.querySelector('[data-reorder-section="hot"]')
     expect(card).toBeInstanceOf(HTMLElement)
     expect(card?.querySelector('[data-reorder-header] [data-reorder-title]')?.textContent).toBe(
-      msg('settings.dashboard.hot.label')
+      msg('shell.nav.hot')
     )
-    expect(card?.querySelector('[data-reorder-off]')?.textContent).toBe(msg('reorder.sectionOff'))
+    expect(card?.querySelector('[data-reorder-off]')?.textContent).toBe(msg('common.off'))
     expect(card?.querySelector('[data-reorder-header] [data-reorder-off]')).toBeNull()
   })
 

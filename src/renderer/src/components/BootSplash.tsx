@@ -13,7 +13,7 @@ export default function BootSplash(): React.JSX.Element {
           role="status"
           className="mt-[var(--space-3)] text-sm text-[var(--text-dim)] motion-safe:animate-pulse"
         >
-          {t('boot.connecting')}
+          {t('common.connecting')}
         </p>
       </div>
     </div>

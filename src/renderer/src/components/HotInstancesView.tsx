@@ -41,13 +41,13 @@ export default function HotInstancesView(): React.JSX.Element {
   } = useHotGridFocus(hotInstances, focusFallbackRef)
 
   if (isAuthStatusPending) {
-    return <p className="text-sm text-[var(--text-dim)]">{t('dashboard.loading')}</p>
+    return <p className="text-sm text-[var(--text-dim)]">{t('common.loading')}</p>
   }
   if (notConnected) return <NotConnectedCard page="friends" platform={notConnected} />
   // Same gate as the Dashboard: a sign-in's empty placeholder is not a roster.
   if (!hasData) {
     if (isLoading) {
-      return <p className="text-sm text-[var(--text-dim)]">{t('dashboard.loading')}</p>
+      return <p className="text-sm text-[var(--text-dim)]">{t('common.loading')}</p>
     }
     return <LoadFailed message={t('dashboard.error')} onRetry={retry} />
   }
@@ -59,7 +59,7 @@ export default function HotInstancesView(): React.JSX.Element {
           only, puts the cards' headings under it in order (§8). */}
       <section aria-labelledby="hot-instances-heading">
         <h2 id="hot-instances-heading" className="sr-only">
-          {t('dashboard.sectionHotInstances')}
+          {t('shell.nav.hot')}
         </h2>
         <div className="mb-[12px]">
           <HotInstancesHeader ref={focusFallbackRef} />

@@ -1,7 +1,7 @@
 import SegmentedControl from './SegmentedControl'
 
 const VALUES = ['on', 'off'] as const
-const LABEL_KEYS = { on: 'settings.boolean.on', off: 'settings.boolean.off' }
+const LABEL_KEYS = { on: 'common.on', off: 'common.off' }
 
 /** Labeled boolean control using the shared glass indicator and keyboard model. */
 export default function Toggle({

@@ -127,7 +127,7 @@ describe('Right-click menu', () => {
     expect(screen.queryByRole('menu')).toBeNull()
 
     fireEvent.contextMenu(page('friends'), { clientX: 60, clientY: 120 })
-    fireEvent.click(screen.getByRole('menuitem', { name: t('reorder.done') }))
+    fireEvent.click(screen.getByRole('menuitem', { name: t('common.done') }))
     expect(useUiStore.getState().reorderMode).toBe(false)
   })
 
@@ -166,7 +166,7 @@ describe('Sidebar reorder mode', () => {
     expect(page('settings').querySelector('[data-reorder-grip]')).toBeNull()
     expect(screen.getByText(t('reorder.sidebarHint'))).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('button', { name: t('reorder.done') }))
+    fireEvent.click(screen.getByRole('button', { name: t('common.done') }))
     expect(useUiStore.getState().reorderMode).toBe(false)
     expect(nav().querySelector('[data-reorder-item]')).toBeNull()
 
@@ -266,19 +266,18 @@ describe('Dashboard reorder list', () => {
       cards().map((card) => card.querySelector('[data-reorder-item]')?.getAttribute('aria-label'))
     ).toEqual([
       t('reorder.stats'),
-      t('settings.dashboard.quickLaunch.label'),
-      t('settings.dashboard.wearingNow.label'),
-      t('settings.dashboard.invites.label'),
-      t('settings.dashboard.hot.label'),
-      t('settings.dashboard.popular.label')
+      t('dashboard.quickLaunch.heading'),
+      t('avatars.wearingNow'),
+      t('dashboard.glance.invites'),
+      t('shell.nav.hot'),
+      t('explore.popularNow')
     ])
     for (const card of cards()) {
       expect(card.querySelector('[data-reorder-width]')?.textContent).toBe(width(6))
     }
     expect(
-      screen.getByRole('button', { name: t('settings.dashboard.invites.label') }).closest('li')
-        ?.textContent
-    ).toContain(t('reorder.sectionOff'))
+      screen.getByRole('button', { name: t('dashboard.glance.invites') }).closest('li')?.textContent
+    ).toContain(t('common.off'))
     expect(screen.getByRole('list').querySelector('[data-reorder-look="full"]')).not.toBeNull()
     expect(screen.getByRole('list').querySelector('[data-reorder-look="compact"]')).not.toBeNull()
   })
@@ -286,7 +285,7 @@ describe('Dashboard reorder list', () => {
   it('toggles Compact on a block and previews that look', () => {
     render(<DashboardReorderList />)
     const hot = screen.getByRole('button', {
-      name: `${t('settings.dashboard.sections.compact')} · ${t('settings.boolean.off')}`
+      name: `${t('settings.dashboard.sections.compact')} · ${t('common.off')}`
     })
     expect(hot.getAttribute('aria-pressed')).toBe('false')
     fireEvent.click(hot)
@@ -302,7 +301,7 @@ describe('Dashboard reorder list', () => {
   it('moves a section with the arrow keys and keeps the older order setting in step', () => {
     render(<DashboardReorderList />)
     const hot = screen.getByRole('button', {
-      name: t('settings.dashboard.hot.label')
+      name: t('shell.nav.hot')
     })
     fireEvent.keyDown(hot, { key: 'ArrowUp' })
     expect(settings().dashboardSections).toEqual([
@@ -314,9 +313,7 @@ describe('Dashboard reorder list', () => {
     ])
     expect(settings().dashboardSectionOrder).toBe('hot-first')
     expect(
-      screen.getByText(
-        t('reorder.moved', { name: t('settings.dashboard.hot.label'), position: 4, count: 6 })
-      )
+      screen.getByText(t('reorder.moved', { name: t('shell.nav.hot'), position: 4, count: 6 }))
     ).toBeTruthy()
   })
 
@@ -329,7 +326,7 @@ describe('Dashboard reorder list', () => {
 
   it('widens from the right edge without moving the section', () => {
     render(<DashboardReorderList />)
-    const button = screen.getByRole('button', { name: t('settings.dashboard.wearingNow.label') })
+    const button = screen.getByRole('button', { name: t('avatars.wearingNow') })
     const handle = cardOf(button).querySelector('[data-resize-handle="end"]')
     expect(handle).toBeInstanceOf(HTMLElement)
     const list = screen.getByRole('list')
@@ -374,7 +371,7 @@ describe('Dashboard reorder list', () => {
       )
     })
     render(<DashboardReorderList />)
-    const wearing = screen.getByRole('button', { name: t('settings.dashboard.wearingNow.label') })
+    const wearing = screen.getByRole('button', { name: t('avatars.wearingNow') })
     const handle = cardOf(wearing).querySelector('[data-resize-handle="end"]')
     expect(handle).toBeInstanceOf(HTMLElement)
     const list = screen.getByRole('list')
@@ -413,7 +410,7 @@ describe('Dashboard reorder list', () => {
     render(<DashboardReorderList />)
     const before = settings().dashboardLayout.map((cell) => cell.section)
     const hot = screen.getByRole('button', {
-      name: t('settings.dashboard.hot.label')
+      name: t('shell.nav.hot')
     })
     fireEvent.pointerDown(hot, { button: 0, pointerId: 1, clientX: 40, clientY: 20 })
     fireEvent.pointerMove(hot, { pointerId: 1, clientX: 40, clientY: 80 })
@@ -433,7 +430,7 @@ describe('Dashboard reorder list', () => {
     })
     render(<DashboardReorderList />)
     const popular = screen.getByRole('button', {
-      name: t('settings.dashboard.popular.label')
+      name: t('explore.popularNow')
     })
     const handle = cardOf(popular).querySelector('[data-resize-handle="end"]')
     expect(handle).toBeInstanceOf(HTMLElement)
@@ -523,7 +520,7 @@ describe('Dashboard reorder list', () => {
     } as DOMRect
     vi.spyOn(list, 'getBoundingClientRect').mockReturnValue(grid)
     const hot = screen.getByRole('button', {
-      name: t('settings.dashboard.hot.label')
+      name: t('shell.nav.hot')
     })
     const item = hot.closest('li')
     expect(item).toBeInstanceOf(HTMLElement)
@@ -568,7 +565,7 @@ describe('Dashboard reorder list', () => {
       )
     })
     render(<DashboardReorderList />)
-    const wearing = screen.getByRole('button', { name: t('settings.dashboard.wearingNow.label') })
+    const wearing = screen.getByRole('button', { name: t('avatars.wearingNow') })
     const handle = cardOf(wearing).querySelector('[data-resize-handle="start"]')
     expect(handle).toBeInstanceOf(HTMLElement)
     const list = screen.getByRole('list')
@@ -647,7 +644,7 @@ describe('Dashboard reorder list', () => {
       vi.spyOn(item, 'getBoundingClientRect').mockReturnValue(boxes[section])
     }
     const hot = screen.getByRole('button', {
-      name: t('settings.dashboard.hot.label')
+      name: t('shell.nav.hot')
     })
     const quick = list.querySelector('[data-reorder-section="quick-launch"]')
     expect(quick).toBeInstanceOf(HTMLElement)
@@ -776,7 +773,7 @@ describe('Dashboard reorder list', () => {
     blocks.forEach((item, index) =>
       vi.spyOn(item, 'getBoundingClientRect').mockReturnValue(box(index * 100, 80))
     )
-    const quick = screen.getByRole('button', { name: t('settings.dashboard.quickLaunch.label') })
+    const quick = screen.getByRole('button', { name: t('dashboard.quickLaunch.heading') })
     fireEvent.pointerDown(quick, { button: 0, pointerId: 1, clientX: 80, clientY: 120 })
     fireEvent.pointerMove(quick, { pointerId: 1, clientX: 80, clientY: 700 })
     fireEvent.pointerUp(quick, { pointerId: 1, clientX: 80, clientY: 700 })
@@ -784,7 +781,7 @@ describe('Dashboard reorder list', () => {
     expect(
       screen.getByText(
         t('reorder.moved', {
-          name: t('settings.dashboard.quickLaunch.label'),
+          name: t('dashboard.quickLaunch.heading'),
           position: blocks.length,
           count: blocks.length
         })
@@ -800,7 +797,7 @@ describe('Dashboard reorder list', () => {
     })
     render(<DashboardReorderList />)
     const popular = screen.getByRole('button', {
-      name: t('settings.dashboard.popular.label')
+      name: t('explore.popularNow')
     })
     const item = popular.closest('li')
     expect(item).toBeInstanceOf(HTMLElement)
@@ -818,7 +815,7 @@ describe('Dashboard reorder list', () => {
     })
     render(<DashboardReorderList />)
     const popular = screen.getByRole('button', {
-      name: t('settings.dashboard.popular.label')
+      name: t('explore.popularNow')
     })
     fireEvent.pointerDown(popular, { button: 0, pointerId: 4, clientX: 24, clientY: 24 })
     expect(document.activeElement).toBe(popular)
@@ -829,9 +826,9 @@ describe('Dashboard reorder list', () => {
   it('puts three sections on one row when each asks for one column', () => {
     render(<DashboardReorderList />)
     const labels = [
-      t('settings.dashboard.quickLaunch.label'),
-      t('settings.dashboard.wearingNow.label'),
-      t('settings.dashboard.invites.label')
+      t('dashboard.quickLaunch.heading'),
+      t('avatars.wearingNow'),
+      t('dashboard.glance.invites')
     ]
     for (const label of labels) {
       const button = screen.getByRole('button', { name: label })
@@ -851,7 +848,7 @@ describe('Dashboard reorder list', () => {
   it('ends reorder mode with Done', () => {
     useUiStore.setState({ reorderMode: true })
     render(<DashboardReorderList />)
-    fireEvent.click(screen.getByRole('button', { name: t('reorder.done') }))
+    fireEvent.click(screen.getByRole('button', { name: t('common.done') }))
     expect(useUiStore.getState().reorderMode).toBe(false)
   })
 })

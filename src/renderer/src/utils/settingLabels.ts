@@ -3,15 +3,15 @@ import type { BackgroundGlow, LabelScheme } from '@shared/types'
 import type { Settings } from '@shared/settings'
 
 export const GLOW_LABEL_KEYS: Record<BackgroundGlow, string> = {
-  off: 'settings.backgroundGlow.off',
+  off: 'common.off',
   muted: 'settings.backgroundGlow.muted',
   standard: 'settings.backgroundGlow.standard',
   vivid: 'settings.backgroundGlow.vivid'
 }
 
 export const SCHEME_LABEL_KEYS: Record<LabelScheme, string> = {
-  vrchat: 'settings.labelScheme.vrchat',
-  chilloutvr: 'settings.labelScheme.chilloutvr',
+  vrchat: 'common.vrchat',
+  chilloutvr: 'common.chilloutvr',
   'platform-native': 'settings.labelScheme.platformNative'
 }
 

@@ -1,10 +1,28 @@
 {
   "listSeparator": ", ",
   "common": {
+    "cancel": "Cancel",
+    "back": "Back",
+    "done": "Done",
     "retry": "Retry",
     "refresh": "Refresh",
     "refreshing": "Refreshing…",
-    "goToAccounts": "Go to Accounts"
+    "loading": "Loading…",
+    "connecting": "Connecting…",
+    "saving": "Saving…",
+    "sending": "Sending…",
+    "saveFailed": "Couldn't save. Try again.",
+    "slowDown": "{{platform}} asked VRX to slow down. Try again in a minute.",
+    "tooManyTries": "Too many tries. Wait a minute, then try again.",
+    "goToAccounts": "Go to Accounts",
+    "clearSearch": "Clear search",
+    "notShown": "Not shown",
+    "on": "On",
+    "off": "Off",
+    "people_one": "{{count, number}} person",
+    "people_other": "{{count, number}} people",
+    "vrchat": "VRChat",
+    "chilloutvr": "ChilloutVR"
   },
   "linking": {
     "chooser": {
@@ -52,10 +70,7 @@
         "rateLimited": "Too many attempts. Wait a moment, then try again.",
         "unknown": "Save failed. Existing links and notes are unchanged. Try again or cancel."
       },
-      "identityUnavailable": "Data unavailable",
-      "back": "Back",
-      "cancel": "Cancel",
-      "pending": "Saving…"
+      "identityUnavailable": "Data unavailable"
     },
     "manage": {
       "linkedCandidate": "Already linked · Review before replacing",
@@ -80,7 +95,6 @@
       "tie": "Used when both accounts have the same presence level.",
       "merged": "Use merged profile picture",
       "unlink": "Unlink accounts",
-      "done": "Done",
       "invalid": "This change could not be accepted. Review the profile and try again.",
       "stale": "The profile changed. Review it again before saving.",
       "unavailable": "Both platforms must be available to create or replace a link. Existing links can still be removed through an available account.",
@@ -88,8 +102,6 @@
       "rateLimited": "Too many local changes. Wait a moment, then try again.",
       "linkNeedsBoth": "Both platforms must be signed in and available to link."
     },
-    "people_one": "{{count, number}} person",
-    "people_other": "{{count, number}} people",
     "unknownName": "Unknown friend",
     "sharedNotes": "Shared notes (yours, private)",
     "back": "Back to combined profile",
@@ -100,16 +112,11 @@
     "chooseDestination": "Choose a destination",
     "joinOn": "Join on {{platform}}",
     "activityChanged": "Activity changed. Review the current location.",
-    "cancel": "Cancel",
     "loadFailed": "Could not load linked profiles. Retry to restore identity management.",
     "retryLoad": "Retry linked profiles"
   },
-  "boot": {
-    "connecting": "Connecting…"
-  },
   "reorder": {
     "start": "Reorder",
-    "done": "Done",
     "reset": "Reset order",
     "resetNote": "Puts the sidebar and the Dashboard back in their original order.",
     "resetDone": "Order reset",
@@ -136,7 +143,6 @@
     "stats": "Numbers",
     "sectionMenu": "{{name}} layout",
     "widthChanged": "{{name}}, {{width}}",
-    "sectionOff": "Off",
     "moved": "{{name}}: {{position}} of {{count}}",
     "setting": {
       "open": "Order",
@@ -147,7 +153,6 @@
   },
   "shell": {
     "subtitle": "Social VR Companion",
-    "footer": "Social VR Companion",
     "unofficialNotice": "VRX is an unofficial app, not affiliated with the VRChat team nor the ChilloutVR team.",
     "nav": {
       "aria": "Main navigation",
@@ -185,8 +190,7 @@
       "signedOut": "Signed out",
       "needsCode": "Needs code"
     },
-    "inboxNewAria_one": "{{count}} new",
-    "inboxNewAria_other": "{{count}} new"
+    "inboxNewAria": "{{count}} new"
   },
   "settings": {
     "appearance": {
@@ -195,7 +199,6 @@
     "theme": {
       "label": "Theme",
       "description": "Choose how VRX looks on this device.",
-      "aria": "Theme",
       "dark": "Dark",
       "light": "Light",
       "system": "System"
@@ -203,8 +206,6 @@
     "backgroundGlow": {
       "label": "Background glow",
       "description": "How strong the background aurora appears.",
-      "aria": "Background glow",
-      "off": "Off",
       "muted": "Muted",
       "standard": "Standard",
       "vivid": "Vivid"
@@ -218,7 +219,6 @@
       "fade": {
         "label": "Picture fade",
         "description": "Fades the picture so text stays easy to read.",
-        "aria": "Picture fade",
         "low": "Low",
         "medium": "Medium",
         "high": "High"
@@ -242,7 +242,6 @@
     "reconcileInterval": {
       "label": "Friends background re-sync",
       "note": "How often all friends re-sync.",
-      "aria": "Friends background re-sync",
       "5m": "5m",
       "10m": "10m",
       "30m": "30m",
@@ -252,9 +251,6 @@
     "startWithComputer": {
       "label": "Start with your computer",
       "description": "Opens VRX when you sign in to this computer.",
-      "aria": "Start with your computer",
-      "off": "Off",
-      "window": "On",
       "tray": "In the tray",
       "notApplied": "Your computer didn't accept this. Try it again.",
       "stillOn": "VRX is still in this computer's startup.",
@@ -269,13 +265,11 @@
       "signedOut": "Sign in to an account first.",
       "notReady": "VRX is still loading your friends. Try again in a moment.",
       "accountChanged": "An account signed in or out while the file was being prepared. Press Export again.",
-      "failed": "Couldn't save the file. Try another folder.",
-      "tooMany": "Too many tries. Wait a minute, then try again."
+      "failed": "Couldn't save the file. Try another folder."
     },
     "autoBackup": {
       "label": "Back up automatically",
       "description": "Saves a copy of this computer's VRX data while VRX is open. Nothing is uploaded.",
-      "aria": "Back up automatically",
       "last": "Last backup: {{time}}",
       "none": "No backup yet",
       "error": {
@@ -308,29 +302,23 @@
         "beforeRestore": "What you had before the last restore",
         "ask": "Replace saved history with this backup? A copy of what you have now is kept first.",
         "askAgain": "Replace saved history with this backup? A copy of what you have now is kept first, in place of the one from your last restore.",
-        "confirm": "Restore",
-        "cancel": "Cancel"
+        "confirm": "Restore"
       },
       "restored": "History restored from this backup.",
       "restoreFailed": "Couldn't restore this backup.",
       "restoreNotBackup": "That backup can't be read.",
       "restoreNewer": "That backup is from a newer VRX.",
       "restoreOff": "VRX isn't saving history right now, so it can't restore any.",
-      "tooMany": "Too many tries. Wait a minute, then try again.",
       "unknown": "That backup is no longer there."
     },
     "labelScheme": {
       "label": "Instance labels",
       "description": "Which words the instance labels use.",
-      "aria": "Instance labels",
-      "vrchat": "VRChat",
-      "chilloutvr": "ChilloutVR",
       "platformNative": "Per platform"
     },
     "drawerOpener": {
       "label": "Friend details open from",
       "description": "What you click to open a friend's details.",
-      "aria": "Friend details open from",
       "card": "Whole card",
       "avatar": "Avatar only"
     },
@@ -349,23 +337,19 @@
     },
     "hotThreshold": {
       "label": "Hot instance threshold",
-      "description": "Minimum friends in one instance to count as hot, for alerts too.",
-      "aria": "Hot instance threshold"
+      "description": "Minimum friends in one instance to count as hot, for alerts too."
     },
     "allowJoinInstances": {
       "label": "Allow joining friends",
-      "description": "Let VRX start the game for a Join. Off blocks every Join.",
-      "aria": "Allow joining friends"
+      "description": "Let VRX start the game for a Join. Off blocks every Join."
     },
     "confirmJoin": {
       "label": "Confirm before joining",
-      "description": "Ask before VRX launches you into a friend's instance.",
-      "aria": "Confirm before joining"
+      "description": "Ask before VRX launches you into a friend's instance."
     },
     "joinMode": {
       "label": "Join in",
       "description": "How ChilloutVR starts. VRChat has its own setting.",
-      "aria": "Join in",
       "ask": "Always ask",
       "vr": "VR",
       "desktop": "Desktop"
@@ -373,10 +357,8 @@
     "openGameJoin": {
       "label": "When the game is already open",
       "description": "Join goes into the game you have open. Send invite is VRChat only.",
-      "aria": "When the game is already open",
       "go": "Go there",
-      "invite": "Send invite",
-      "off": "Off"
+      "invite": "Send invite"
     },
     "categories": {
       "aria": "Settings category"
@@ -387,8 +369,7 @@
         "label": "Who alerts you",
         "description": "Everyone, or only friends you pick. Hot instance alerts don't change.",
         "everyone": "Everyone",
-        "picked": "Picked friends",
-        "aria": "Who alerts you"
+        "picked": "Picked friends"
       },
       "picked": {
         "description": "VRChat: {{vrchat}} · ChilloutVR: {{chilloutvr}}. Pick a friend from their details.",
@@ -437,8 +418,6 @@
     "doNotDisturb": {
       "label": "Do not disturb",
       "description": "Mute every desktop and VR alert.",
-      "aria": "Do not disturb",
-      "off": "Off",
       "oneHour": "1 hour",
       "threeHours": "3 hours",
       "untilOff": "Until off",
@@ -481,7 +460,6 @@
       },
       "test": {
         "send": "Send a test",
-        "sending": "Sending…",
         "sent": "Sent. Is XSOverlay open?",
         "failed": "Couldn't send."
       }
@@ -494,9 +472,7 @@
       "retrying": "Retrying…",
       "signOut": "Sign out",
       "signOutConfirm": "Sign out of {{platform}}?",
-      "cancel": "Cancel",
       "connect": "Connect",
-      "connecting": "Connecting…",
       "error": {
         "disconnect": "Could not sign out of this account. Please try again."
       },
@@ -517,15 +493,12 @@
         "statusText": "Status text",
         "statusTextPlaceholder": "For example, Hanging out",
         "counter": "{{current}}/{{max}}",
-        "cancel": "Cancel",
         "save": "Save",
-        "saving": "Saving…",
         "saved": "Profile saved to {{platform}}.",
         "error": {
           "load": "Couldn't load your {{platform}} profile. Check your connection and try again.",
           "unavailable": "Couldn't save to {{platform}}. Check your connection and try again.",
           "wait": "Saving too often. Wait a few seconds, then try again.",
-          "slowDown": "{{platform}} asked VRX to slow down. Try again in a minute.",
           "invalid": "Some text is too long to save.",
           "signedOut": "{{platform}} signed you out. Sign in again, then try again."
         }
@@ -569,13 +542,7 @@
         "other": "Other"
       }
     },
-    "boolean": {
-      "on": "On",
-      "off": "Off"
-    },
     "dashboard": {
-      "heading": "Dashboard",
-      "shortcut": "Settings",
       "hideEmpty": {
         "label": "Hide empty sections",
         "description": "Sections with nothing to show make room for the others."
@@ -591,21 +558,6 @@
         "popularFirst": "Popular now first",
         "hotFirst": "Hot Instances first"
       },
-      "popular": {
-        "label": "Popular now"
-      },
-      "hot": {
-        "label": "Hot Instances"
-      },
-      "quickLaunch": {
-        "label": "Quick launch"
-      },
-      "wearingNow": {
-        "label": "Wearing now"
-      },
-      "invites": {
-        "label": "Latest invites"
-      },
       "playersOnline": {
         "label": "Player counts",
         "description": "How many people are playing each platform, under your friend count."
@@ -615,7 +567,6 @@
       "error": "Settings could not be saved. Your changes are still applied here, but may be lost on restart.",
       "unsaved": "Settings have unsaved changes.",
       "retry": "Retry saving settings",
-      "saving": "Saving…",
       "loadFallback": "VRX couldn't read your saved settings, so it's showing the defaults for now. Your saved settings are kept.",
       "newerFile": "Your settings were saved by a newer version of VRX, so changes made here last only until VRX closes. Update VRX to keep them.",
       "reset": "Your saved settings were damaged, so VRX went back to the defaults. The old file is kept as a backup in VRX's data folder. Saved activity stays until you choose how long to keep it.",
@@ -701,15 +652,10 @@
     "copied": "Copied",
     "copyFailed": "Couldn't copy the diagnostics. Try again."
   },
-  "greeting": "Welcome to VRX",
   "friends": {
-    "title": "Friends",
-    "loading": "Loading…",
     "empty": "No friends yet",
     "searchPlaceholder": "Search friends",
-    "clearSearch": "Clear search",
     "searchNoResults": "No friends match your search",
-    "refresh": "Refresh",
     "sort": {
       "aria": "Order inside each group",
       "name": "Name",
@@ -815,8 +761,7 @@
     "filteredEmpty": "Nothing to show with these filters.",
     "search": {
       "placeholder": "Names, worlds, platforms",
-      "aria": "Search activity",
-      "clear": "Clear search"
+      "aria": "Search activity"
     },
     "range": {
       "aria": "Dates",
@@ -843,10 +788,8 @@
       "buttonAria": "Activity is kept: {{choice}}. Change how long",
       "title": "Keep activity for",
       "note": "Activity and your instance log are saved on this computer only, for each account. Picking a shorter time deletes what is older.",
-      "done": "Done",
       "askShorter": "Switching to {{choice}} deletes saved activity and instance log entries older than that. It can’t be undone.",
       "askSession": "Switching to “Until VRX closes” deletes everything saved here, friends list history included. It can’t be undone.",
-      "askCancel": "Cancel",
       "askConfirm": "Switch and delete",
       "options": {
         "session": "Until VRX closes",
@@ -859,8 +802,7 @@
     "clearConfirm": {
       "title": "Clear this activity?",
       "body": "This also deletes the saved activity for what this page shows, older entries included. It can’t be undone.",
-      "confirm": "Clear",
-      "cancel": "Cancel"
+      "confirm": "Clear"
     },
     "transfer": {
       "heading": "Move your history",
@@ -868,7 +810,6 @@
       "importVrcx": "Bring in from VRCX",
       "backup": "Back up…",
       "restore": "Restore…",
-      "cancel": "Cancel",
       "restoreAsk": "Restoring replaces everything saved here with what is in the backup. It can’t be undone.",
       "restoreConfirm": "Choose a backup…",
       "working": {
@@ -897,8 +838,6 @@
   },
   "instances": {
     "hereNow": "You’re here now",
-    "people_one": "{{count, number}} person",
-    "people_other": "{{count, number}} people",
     "noPeople": "No one else seen",
     "summary": "{{stay}} · {{people}}",
     "unknownWorld": "World name not known",
@@ -910,7 +849,6 @@
     "rowAria": "{{world}}, {{platform}}, {{time}}: {{summary}}. Show who was there",
     "timeRange": "{{from}} to {{to}}",
     "stillHere": "still here",
-    "peopleLoading": "Loading…",
     "peopleFailed": "Couldn’t load who was there.",
     "peopleEmpty": "No one else was seen in this instance.",
     "error": "Couldn’t load your instances.",
@@ -923,7 +861,6 @@
   "history": {
     "button": "History",
     "title": "{{name}}: history",
-    "activityHeading": "Activity",
     "loading": "Loading history…",
     "error": "Couldn’t load this history.",
     "emptyHeading": "Nothing saved yet",
@@ -965,7 +902,6 @@
       "heading": "Alerts",
       "label": "Alert me about this friend",
       "aria": "Alert me about {{name}}",
-      "saveFailed": "Couldn't save. Try again.",
       "full": "You've picked as many friends as VRX can keep.",
       "bellOn": "Alerts for {{name}}: on",
       "bellOff": "Alerts for {{name}}: off",
@@ -1050,7 +986,6 @@
     "unavailable": "{{name}} is no longer available to join.",
     "waiting": "Waiting for updated location…",
     "confirm": "Join",
-    "cancel": "Cancel",
     "dontAskAgain": "Don't ask again (turn it back on in Settings → Behavior)"
   },
   "hotSheet": {
@@ -1073,11 +1008,9 @@
     "showLess": "Show less",
     "expandHint": "Drag up or click for more",
     "collapseHint": "Drag down or click for less",
-    "notShown": "Not shown",
     "moreHeading": "More details"
   },
   "dashboard": {
-    "loading": "Loading…",
     "error": "Could not load your friends right now",
     "sourceState": {
       "missing": "{{platform}} friends could not load, so they are left out here.",
@@ -1086,7 +1019,6 @@
     "statOnlineLabel": "Friends online",
     "statInGameLabel": "In game right now",
     "statHotLabel": "Hot instances",
-    "sectionHotInstances": "Hot Instances",
     "friendsOverflow": "+{{count}}",
     "friendsHereAria_one": "{{count}} friend here: {{names}}",
     "friendsHereAria_other": "{{count}} friends here: {{names}}",
@@ -1123,7 +1055,6 @@
     }
   },
   "login": {
-    "subtitle": "Social VR Companion",
     "signedOutByPlatform": "{{platform}} signed you out. Sign in again to continue.",
     "signedOutByBoth": "{{vrchat}} and {{chilloutvr}} signed you out. Sign in again to continue.",
     "username": "Username or email",
@@ -1153,13 +1084,10 @@
       "promptEmail": "Enter the code sent to your email address.",
       "code": "Verification code",
       "placeholder": "000000",
-      "verify": "Verify",
-      "back": "Back"
+      "verify": "Verify"
     },
     "tabs": {
-      "aria": "Sign-in platform",
-      "vrchat": "VRChat",
-      "chilloutvr": "ChilloutVR"
+      "aria": "Sign-in platform"
     },
     "formAria": "{{platform}} sign-in",
     "disclaimerShortChilloutvr": "Connects to ChilloutVR for you and keeps your sign-in encrypted on this device.",
@@ -1177,7 +1105,6 @@
     "increase": "Increase"
   },
   "explore": {
-    "heading": "Explore",
     "popularNow": "Popular now",
     "worldsShown": "Worlds shown",
     "worldsShownAria": "Worlds shown",
@@ -1258,13 +1185,11 @@
       "confirmAria": "Confirm setting {{world}} as your home world",
       "makeHome": "Make home",
       "setting": "Setting…",
-      "cancel": "Cancel",
       "isHome": "Your home world",
       "isHomeAria": "{{world}} is your {{platform}} home world",
       "done": "Done. {{platform}} will start you here next time.",
       "failed": {
         "cooldown": "Wait a few seconds before changing your home world again.",
-        "rate-limited": "{{platform}} asked VRX to slow down. Try again in a minute.",
         "failed": "{{platform}} didn't change your home world. Try again.",
         "not-authenticated": "Sign in to {{platform}} again to change your home world.",
         "unknown-world": "Refresh this world, then try again."
@@ -1320,7 +1245,6 @@
     },
     "switchFailed": {
       "cooldown": "Wait a few seconds before switching again.",
-      "rate-limited": "{{platform}} asked VRX to slow down. Try again in a minute.",
       "switch-failed": "{{platform}} didn't switch the avatar. Try again.",
       "not-authenticated": "Sign in to {{platform}} again to switch avatars.",
       "unknown-avatar": "Refresh the list, then try again."
@@ -1333,7 +1257,6 @@
       "private": "Private",
       "uploaded": "Uploaded",
       "updated": "Updated",
-      "notShown": "Not shown",
       "description": "Description",
       "noDescription": "No description",
       "avatarId": "Avatar ID"
@@ -1344,12 +1267,10 @@
       "update": "Update",
       "downloadingIndeterminate": "Updating…",
       "restart": "Restart",
-      "downloadTitle": "Download update",
-      "downloadAria": "Download update",
       "downloadingAria": "Update downloading, {{percent}} percent",
-      "restartTitle": "Restart to install update",
-      "restartAria": "Restart to install update",
-      "retrySuffix": "— try again"
+      "retrySuffix": "— try again",
+      "download": "Download update",
+      "install": "Restart to install update"
     },
     "settings": {
       "label": "Automatic updates",
@@ -1382,7 +1303,6 @@
     "skip": "Skip setup",
     "showMore": "Show more",
     "showLess": "Show less",
-    "back": "Back",
     "continue": "Continue",
     "getStarted": "Get started",
     "finish": "Open VRX",
@@ -1394,7 +1314,6 @@
     "steps": {
       "signin": "Sign in",
       "pages": "Pages",
-      "dashboard": "Dashboard",
       "alerts": "Alerts",
       "look": "Look"
     },
@@ -1406,11 +1325,9 @@
         "body": "Your VRChat and ChilloutVR friends together, live, and you can link a friend’s two accounts."
       },
       "hot": {
-        "title": "Hot Instances",
         "body": "See where several friends are hanging out right now."
       },
       "explore": {
-        "title": "Explore",
         "body": "Worlds that are popular right now on both platforms."
       }
     },
@@ -1460,11 +1377,6 @@
     "done": {
       "title": "You’re all set",
       "lead": "Here’s what you picked. You can change any of it later in Settings.",
-      "accounts": "Accounts",
-      "pages": "Pages",
-      "dashboard": "Dashboard",
-      "alerts": "Alerts",
-      "look": "Look",
       "connected": "{{platform}} connected",
       "notConnected": "{{platform}} not connected",
       "unreachable": "{{platform}} can’t be reached right now",
@@ -1500,8 +1412,7 @@
     "hideFriendRequestAria": "Hide the friend request from {{name}}",
     "hideAll": "Hide all",
     "hideFailed": "Couldn't hide that. Try again.",
-    "count_one": "{{count}} waiting",
-    "count_other": "{{count}} waiting",
+    "count": "{{count}} waiting",
     "emptyHeading": "Nothing waiting",
     "emptyHint": "Invites and friend requests that arrive while VRX is open show up here.",
     "help": {
@@ -1525,7 +1436,6 @@
     "staleRateLimited": "{{platform}} asked VRX to slow down. Showing what loaded last; try again in a minute.",
     "error": {
       "unavailable": "Couldn't reach {{platform}}. Try again in a moment.",
-      "rate-limited": "{{platform}} asked VRX to slow down. Try again in a minute.",
       "not-authenticated": "Sign in to {{platform}} again to see this.",
       "cooldown": "One moment. Wait a second, then search again.",
       "invalid-query": "Type at least 2 letters."
@@ -1546,7 +1456,6 @@
   "profile": {
     "aria": "Profile of {{name}} on {{platform}}",
     "loading": "Loading profile…",
-    "notShown": "Not shown",
     "pronouns": "Pronouns",
     "rank": "Rank",
     "bio": "Bio",
@@ -1560,7 +1469,6 @@
     "noWorlds": "No public worlds.",
     "noGroups": "No groups shown.",
     "partial": "Showing the first ones only.",
-    "listLoading": "Loading…",
     "listError": "Couldn't load this list.",
     "error": {
       "unavailable": "Couldn't load this profile.",
@@ -1599,9 +1507,7 @@
           "unfriend": "This removes them from your {{platform}} friends. To be friends again, one of you has to send a new friend request.",
           "block": "This blocks them on your {{platform}} account. You can unblock them later from their profile.",
           "unblock": "This unblocks them on your {{platform}} account."
-        },
-        "cancel": "Cancel",
-        "sending": "Sending…"
+        }
       },
       "error": {
         "not-authenticated": "You're signed out of {{platform}}. Sign in again, then try once more.",
@@ -1648,13 +1554,11 @@
     "accepted": "Accepted {{name}}'s friend request.",
     "declined": "Declined {{name}}'s friend request.",
     "add": "Add friend",
-    "adding": "Sending…",
     "addAria": "Add friend: {{name}} on {{platform}}",
     "sent": "Friend request sent.",
     "incoming": "Sent you a friend request.",
     "error": {
       "not-authenticated": "Sign in to {{platform}} again, then try once more.",
-      "rate-limited": "{{platform}} asked VRX to slow down. Try again in a minute.",
       "unavailable": "Couldn't reach {{platform}}. Try again.",
       "busy": "A few are still on their way. Try again in a moment.",
       "refused": "{{platform}} didn't take that. It may already be answered.",
@@ -1664,7 +1568,6 @@
     }
   },
   "favorites": {
-    "saveFailed": "Couldn't save. Try again.",
     "friendsFull": "You have as many favorite friends as VRX can keep.",
     "worldsFull": "You have {{count}} favorite worlds, the most VRX can keep. Remove one to add another.",
     "rowLabel": "favorite",
@@ -1684,8 +1587,7 @@
       "groupFull": "That group is full. Make room in the game, or pick another group.",
       "slowDown": "That was a lot of changes at once. Wait a moment, then try again.",
       "off": "Game favorites are off in Settings.",
-      "offNote": "Showing your game favorites is off.",
-      "settings": "Settings"
+      "offNote": "Showing your game favorites is off."
     }
   },
   "copyLink": {

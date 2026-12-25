@@ -16,7 +16,7 @@ import SegmentedControl from './SegmentedControl'
 import { SettingRow, SwitchRow } from './SettingRow'
 
 const CHOICE_LABEL_KEYS: Record<DoNotDisturbChoice, string> = {
-  off: 'settings.doNotDisturb.off',
+  off: 'common.off',
   '1h': 'settings.doNotDisturb.oneHour',
   '3h': 'settings.doNotDisturb.threeHours',
   'until-off': 'settings.doNotDisturb.untilOff'
@@ -81,7 +81,7 @@ export function DoNotDisturbCard(): React.JSX.Element {
           values={DO_NOT_DISTURB_CHOICES}
           active={selected}
           labelKeys={CHOICE_LABEL_KEYS}
-          ariaLabel={t('settings.doNotDisturb.aria')}
+          ariaLabel={t('settings.doNotDisturb.label')}
           ariaDescribedBy={noteId}
           onChange={(value) => updateSettings(startDoNotDisturb(value, Date.now()))}
         />
@@ -222,7 +222,7 @@ export function SidebarDoNotDisturb({ subtitle }: { subtitle: string }): React.J
           <div
             ref={menu}
             role="menu"
-            aria-label={t('settings.doNotDisturb.aria')}
+            aria-label={t('settings.doNotDisturb.label')}
             className="glass glass-information absolute right-0 top-[calc(100%+6px)] z-30 flex min-w-[160px] flex-col gap-[2px] p-[4px]"
           >
             <p className="px-[11px] pt-[4px] text-[11px] font-semibold text-[var(--text-dim)]">

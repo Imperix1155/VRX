@@ -804,7 +804,7 @@ export default function FriendsList(): React.JSX.Element {
         {/* Names the section for assistive tech; the top bar already shows the
             page's one visible "Friends" heading (DESIGN.md §8). */}
         <h2 id="friends-list-heading" className="sr-only">
-          {t('friends.title')}
+          {t('shell.nav.friends')}
         </h2>
         {/* Order inside each group (owner, 2026-11-02): the same control as
             the platform picker, on the left above Search friends. */}
@@ -819,7 +819,7 @@ export default function FriendsList(): React.JSX.Element {
         </div>
         {links.data?.profiles.length ? (
           <span data-testid="linked-person-count" className="text-xs text-[var(--text-dim)]">
-            {t('linking.people', { count: personCount })}
+            {t('common.people', { count: personCount })}
           </span>
         ) : null}
         <button
@@ -829,10 +829,10 @@ export default function FriendsList(): React.JSX.Element {
             if (!isFetching) void refetch()
           }}
           aria-disabled={isFetching || undefined}
-          aria-label={t('friends.refresh')}
+          aria-label={t('common.refresh')}
           className="rounded-control bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)] aria-disabled:opacity-50 motion-safe:transition-colors"
         >
-          {t('friends.refresh')}
+          {t('common.refresh')}
         </button>
       </div>
       <LinkedProfilesLoadError query={links} />
@@ -847,16 +847,16 @@ export default function FriendsList(): React.JSX.Element {
           onChange={setSearch}
           label={t('friends.searchPlaceholder')}
           placeholder={t('friends.searchPlaceholder')}
-          clearLabel={t('friends.clearSearch')}
+          clearLabel={t('common.clearSearch')}
         />
       </div>
       {isAuthStatusPending ? (
-        <p className="text-sm text-[var(--text-dim)]">{t('friends.loading')}</p>
+        <p className="text-sm text-[var(--text-dim)]">{t('common.loading')}</p>
       ) : notConnected ? (
         <NotConnectedCard page="friends" platform={notConnected} />
       ) : (
         <>
-          {isPending && <p className="text-sm text-[var(--text-dim)]">{t('friends.loading')}</p>}
+          {isPending && <p className="text-sm text-[var(--text-dim)]">{t('common.loading')}</p>}
           {/* Stale-while-revalidate: only surface the error when there's no cached data;
           a background refetch failure keeps showing the last good list. */}
           {/* A platform-named source notice replaces the generic error when another
@@ -872,7 +872,7 @@ export default function FriendsList(): React.JSX.Element {
               {searchActive
                 ? t('friends.searchNoResults')
                 : isLoadingPlaceholder
-                  ? t('friends.loading')
+                  ? t('common.loading')
                   : t('friends.empty')}
             </p>
           )}
@@ -882,7 +882,7 @@ export default function FriendsList(): React.JSX.Element {
             <ul
               ref={virtualListRef}
               id="friends-virtual-list"
-              aria-label={t('friends.title')}
+              aria-label={t('shell.nav.friends')}
               className="relative m-0 list-none p-0"
               style={{ height: rowVirtualizer.getTotalSize() }}
             >

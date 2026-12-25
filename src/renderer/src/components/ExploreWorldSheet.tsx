@@ -292,7 +292,7 @@ export default function ExploreWorldSheet({
   // empty list keeps its own line, and Refresh stays available beside it.
   const showStaleNote =
     isStale && shown.rooms.length > 0 && shown.status !== 'error' && shown.status !== 'unavailable'
-  const notShown = t('sheet.notShown')
+  const notShown = t('common.notShown')
   const regions = [
     ...new Set(
       shown.rooms

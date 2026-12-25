@@ -27,7 +27,7 @@ type SaveFailure = Exclude<SaveOwnProfileResult, { ok: true }>['reason']
 
 const FAILURE_KEY: Record<SaveFailure, string> = {
   'not-authenticated': 'settings.accounts.profile.error.signedOut',
-  'rate-limited': 'settings.accounts.profile.error.slowDown',
+  'rate-limited': 'common.slowDown',
   cooldown: 'settings.accounts.profile.error.wait',
   invalid: 'settings.accounts.profile.error.invalid',
   unavailable: 'settings.accounts.profile.error.unavailable'
@@ -315,12 +315,12 @@ function ProfileForm({
               {t(FAILURE_KEY[failure], { platform: PLATFORM_NAMES[platform] })}
             </>
           ) : saving ? (
-            t('settings.accounts.profile.saving')
+            t('common.saving')
           ) : null}
         </p>
         <div className="flex shrink-0 gap-[var(--space-3)]">
           <button type="button" onClick={onCancel} disabled={saving} className={NEUTRAL_BUTTON}>
-            {t('settings.accounts.profile.cancel')}
+            {t('common.cancel')}
           </button>
           <button
             type="submit"
@@ -388,14 +388,14 @@ export default function OwnProfileDialog({
               result?.ok === false && result.reason === 'not-authenticated'
                 ? 'settings.accounts.profile.error.signedOut'
                 : result?.ok === false && result.reason === 'rate-limited'
-                  ? 'settings.accounts.profile.error.slowDown'
+                  ? 'common.slowDown'
                   : 'settings.accounts.profile.error.load',
               { platform: label }
             )}
           </p>
           <div className="flex justify-end gap-[var(--space-3)]">
             <button type="button" onClick={onClose} className={NEUTRAL_BUTTON}>
-              {t('settings.accounts.profile.cancel')}
+              {t('common.cancel')}
             </button>
             <button type="button" onClick={() => void query.refetch()} className={NEUTRAL_BUTTON}>
               {t('common.retry')}

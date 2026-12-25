@@ -886,7 +886,7 @@ describe('useLiveFriendEvents — auth-status quarantine guard (VRX-155)', () =>
 
     // The VRChat fetch is still pending; CVR has no fabricated roster. The list
     // must stay in loading, not flash a false empty state.
-    expect(await screen.findByText(i18n.t('friends.loading'))).toBeTruthy()
+    expect(await screen.findByText(i18n.t('common.loading'))).toBeTruthy()
     expect(screen.queryByText(i18n.t('friends.empty'))).toBeNull()
   })
 })
@@ -1049,12 +1049,12 @@ describe('all-platform FriendsList recovery with one signed-out platform', () =>
         expect(client.getQueryState(friendsQueryKey(platform))?.status).toBe('error')
       )
       expect(await screen.findByText(i18n.t('friends.error'))).toBeTruthy()
-      expect(screen.queryByText(i18n.t('friends.loading'))).toBeNull()
+      expect(screen.queryByText(i18n.t('common.loading'))).toBeNull()
       expect(client.getQueryData(friendsQueryKey(other))).toBeUndefined()
       expect(getFriends.mock.calls).toEqual([[{ platform }]])
 
       getFriends.mockResolvedValue([])
-      fireEvent.click(screen.getByRole('button', { name: i18n.t('friends.refresh') }))
+      fireEvent.click(screen.getByRole('button', { name: i18n.t('common.refresh') }))
       await waitFor(() => expect(screen.getByText(i18n.t('friends.empty'))).toBeTruthy())
       expect(screen.queryByText(i18n.t('friends.error'))).toBeNull()
       expect(getFriends.mock.calls).toEqual([[{ platform }], [{ platform }]])

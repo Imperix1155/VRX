@@ -4,7 +4,7 @@ import type { FriendActionFailure } from '@shared/friendActions'
  *  literals keep the locale parity scan aware of these keys. */
 export const FRIEND_ACTION_ERROR_KEYS: Record<FriendActionFailure, string> = {
   'not-authenticated': 'friendActions.error.not-authenticated',
-  'rate-limited': 'friendActions.error.rate-limited',
+  'rate-limited': 'common.slowDown',
   unavailable: 'friendActions.error.unavailable',
   busy: 'friendActions.error.busy',
   refused: 'friendActions.error.refused',

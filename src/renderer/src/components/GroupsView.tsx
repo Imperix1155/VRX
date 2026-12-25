@@ -174,7 +174,7 @@ function GroupDetails({
   members: string | null
 }): React.JSX.Element {
   const { t } = useTranslation()
-  const notShown = t('profile.notShown')
+  const notShown = t('common.notShown')
   const facts: Array<[string, string]> = [
     ['groups.code', group.code ?? notShown],
     ['groups.memberCount', members ?? notShown],

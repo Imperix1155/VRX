@@ -28,7 +28,7 @@ function VisitPeople({
   if (people === undefined) {
     return (
       <p className="px-[var(--space-3)] pb-[var(--space-2)] text-xs text-[var(--text-dim)]">
-        {failed ? t('instances.peopleFailed') : t('instances.peopleLoading')}
+        {failed ? t('instances.peopleFailed') : t('common.loading')}
       </p>
     )
   }
@@ -84,7 +84,7 @@ function VisitRow({
       ? t('instances.unknownWorld')
       : stripInstanceSuffix(visit.worldName).trim()
   const people =
-    visit.people === 0 ? t('instances.noPeople') : t('instances.people', { count: visit.people })
+    visit.people === 0 ? t('instances.noPeople') : t('common.people', { count: visit.people })
   // A visit whose end was never seen has no length to show.
   const stay = visit.current
     ? t('instances.hereNow')

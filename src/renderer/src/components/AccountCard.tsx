@@ -72,7 +72,7 @@ function SignOutQuestion({
           aria-disabled={busy || undefined}
           className={ACCOUNT_BUTTON}
         >
-          {t('settings.accounts.cancel')}
+          {t('common.cancel')}
         </button>
       </div>
     </div>
@@ -204,7 +204,7 @@ export default function AccountCard({
 
       {isPending ? (
         <p role="status" className="mt-[var(--space-4)] text-sm text-[var(--text-dim)]">
-          {t('boot.connecting')}
+          {t('common.connecting')}
         </p>
       ) : isConnected ? (
         <div className="relative mt-[var(--space-4)]">
@@ -290,7 +290,7 @@ export default function AccountCard({
             platform={platform}
             flow={flow}
             submitKey="settings.accounts.connect"
-            sendingKey="settings.accounts.connecting"
+            sendingKey="common.connecting"
             submitClass={`self-start ${config.actionClass}`}
             className="relative mt-[var(--space-4)]"
             locked={isDisconnecting}

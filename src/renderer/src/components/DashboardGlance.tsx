@@ -30,7 +30,7 @@ const AGE_TICK_MS = 60_000
 
 const ERROR_KEYS: Record<AvatarLibraryFailure, string> = {
   unavailable: 'community.error.unavailable',
-  'rate-limited': 'community.error.rate-limited',
+  'rate-limited': 'common.slowDown',
   'not-authenticated': 'community.error.not-authenticated'
 }
 /** Quoted literals keep the locale parity scan aware of these key families. */

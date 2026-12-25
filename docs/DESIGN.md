@@ -2841,7 +2841,7 @@ style={{
   values={THEMES}
   active={theme}
   labelKeys={THEME_LABEL_KEYS}
-  ariaLabel={t('settings.theme.aria')}
+  ariaLabel={t('settings.theme.label')}
   onChange={(value) => updateSettings({ theme: value })}
 />
 
@@ -2865,7 +2865,7 @@ platform words (the sign-in tabs). Never draw a second kind of switch.
 // Dashboard section heading (SectionHeading in DashboardView.tsx)
 <div className="flex items-baseline gap-[10px] mx-[2px] mb-[12px] mt-[var(--space-6)]">
   <h2 className="dashboard-section-heading text-[var(--text-dim)]">
-    {t('dashboard.sectionHotInstances')}
+    {t('shell.nav.hot')}
   </h2>
 </div>
 

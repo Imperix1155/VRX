@@ -165,13 +165,11 @@ describe('ProfileActions', () => {
     })
     expect(dialog.getAttribute('aria-modal')).toBe('true')
     expect(document.activeElement).toBe(
-      within(dialog).getByRole('button', { name: msg('profile.actions.confirm.cancel') })
+      within(dialog).getByRole('button', { name: msg('common.cancel') })
     )
     expect(within(dialog).getByText('VRChat')).toBeTruthy()
 
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: msg('profile.actions.confirm.cancel') })
-    )
+    fireEvent.click(within(dialog).getByRole('button', { name: msg('common.cancel') }))
     expect(screen.queryByRole('alertdialog')).toBeNull()
     expect(bridge.socialAction).not.toHaveBeenCalled()
   })
@@ -272,14 +270,14 @@ describe('ProfileActions', () => {
     const dialog = screen.getByRole('alertdialog')
     const confirm = within(dialog).getByRole('button', { name: msg('profile.actions.block') })
     const cancel = within(dialog).getByRole('button', {
-      name: msg('profile.actions.confirm.cancel')
+      name: msg('common.cancel')
     })
     confirm.focus()
     fireEvent.click(confirm)
 
     // aria-disabled, not disabled: Chromium drops focus from a disabled
     // button to the page behind the dialog; jsdom doesn't.
-    await screen.findByRole('button', { name: msg('profile.actions.confirm.sending') })
+    await screen.findByRole('button', { name: msg('common.sending') })
     expect(confirm.hasAttribute('disabled')).toBe(false)
     expect(confirm.getAttribute('aria-disabled')).toBe('true')
     expect(cancel.hasAttribute('disabled')).toBe(false)
@@ -316,7 +314,7 @@ describe('ProfileActions', () => {
       name: msg('profile.actions.block')
     })
     fireEvent.click(confirm)
-    await screen.findByRole('button', { name: msg('profile.actions.confirm.sending') })
+    await screen.findByRole('button', { name: msg('common.sending') })
 
     await act(async () => {
       answer({
@@ -374,7 +372,7 @@ describe('ProfileActions', () => {
         name: msg('profile.actions.block')
       })
     )
-    await screen.findByRole('button', { name: msg('profile.actions.confirm.sending') })
+    await screen.findByRole('button', { name: msg('common.sending') })
 
     // Friend details close while it sends, as when a refetch briefly leaves the
     // friend out, and the same friend opens again with another question.
@@ -407,7 +405,7 @@ describe('ProfileActions', () => {
     fireEvent.click(screen.getByRole('button', { name: msg('profile.actions.unfriend') }))
     const dialog = screen.getByRole('alertdialog')
     const cancel = within(dialog).getByRole('button', {
-      name: msg('profile.actions.confirm.cancel')
+      name: msg('common.cancel')
     })
     for (const shiftKey of [true, false]) {
       dialog.focus()

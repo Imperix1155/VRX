@@ -540,7 +540,7 @@ export default function DashboardReorderList(): React.JSX.Element {
                         type="button"
                         data-compact-toggle={compactSection}
                         aria-pressed={compactOn}
-                        aria-label={`${t('settings.dashboard.sections.compact')} · ${t(compactOn ? 'settings.boolean.on' : 'settings.boolean.off')}`}
+                        aria-label={`${t('settings.dashboard.sections.compact')} · ${t(compactOn ? 'common.on' : 'common.off')}`}
                         className={[
                           'glass-chip relative z-30 shrink-0 cursor-pointer rounded-full border px-[8px] text-[11px] leading-[18px] font-semibold whitespace-nowrap',
                           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)]',
@@ -560,7 +560,7 @@ export default function DashboardReorderList(): React.JSX.Element {
                           setAnnouncement(
                             t('settings.dashboard.sections.compactChanged', {
                               name,
-                              state: t(compactOn ? 'settings.boolean.off' : 'settings.boolean.on')
+                              state: t(compactOn ? 'common.off' : 'common.on')
                             })
                           )
                         }}
@@ -568,10 +568,10 @@ export default function DashboardReorderList(): React.JSX.Element {
                         <span className="reorder-compact-full">
                           {t('settings.dashboard.sections.compact')}
                           {' · '}
-                          {t(compactOn ? 'settings.boolean.on' : 'settings.boolean.off')}
+                          {t(compactOn ? 'common.on' : 'common.off')}
                         </span>
                         <span className="reorder-compact-short">
-                          {t(compactOn ? 'settings.boolean.on' : 'settings.boolean.off')}
+                          {t(compactOn ? 'common.on' : 'common.off')}
                         </span>
                       </button>
                     ) : null}
@@ -587,7 +587,7 @@ export default function DashboardReorderList(): React.JSX.Element {
                       data-reorder-off=""
                       className="glass-chip w-fit shrink-0 rounded-full border border-[var(--border)] px-[8px] text-[11px] leading-[18px] font-semibold text-[var(--text-dim)]"
                     >
-                      {t('reorder.sectionOff')}
+                      {t('common.off')}
                     </span>
                   ) : null}
                   {placeholder ? null : (

@@ -106,7 +106,7 @@ describe('Export your data', () => {
     ['not-ready', 'settings.export.notReady'],
     ['stale', 'settings.export.accountChanged'],
     ['save-failed', 'settings.export.failed'],
-    ['rate-limited', 'settings.export.tooMany']
+    ['rate-limited', 'common.tooManyTries']
   ] as const)('explains %s in a sentence', async (reason, key) => {
     exportData.mockResolvedValue({ ok: false, reason })
     render(<ExportDataRow />)

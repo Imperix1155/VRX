@@ -25,8 +25,8 @@ import Wordmark from './Wordmark'
  */
 
 const PLATFORM_TAB_LABEL_KEYS: Record<Platform, string> = {
-  vrchat: 'login.tabs.vrchat',
-  chilloutvr: 'login.tabs.chilloutvr'
+  vrchat: 'common.vrchat',
+  chilloutvr: 'common.chilloutvr'
 }
 
 // Platform color on the WORD (§9.1), via the AA-verified login-tab tokens
@@ -104,7 +104,7 @@ export default function LoginScreen(): React.JSX.Element {
               <Wordmark className="inline-flex text-[40px]" />
             </h1>
             <p className="mt-[var(--space-1)] text-[11px] tracking-[0.5px] text-[var(--text-faint)]">
-              {t('login.subtitle')}
+              {t('shell.subtitle')}
             </p>
             {endedPlatform !== null ? (
               <p

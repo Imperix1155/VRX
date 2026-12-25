@@ -139,7 +139,7 @@ export default function HotInstanceSheet({
   const tier = resolvedPill.tier
   const policySpace = shown.policySpace
 
-  const notShown = t('sheet.notShown')
+  const notShown = t('common.notShown')
   // Every member provably shares this instance, so the first one that knows
   // the region or head count speaks for it.
   const region = shown.members.map((m) => m.instance?.region ?? null).find((r) => r !== null)

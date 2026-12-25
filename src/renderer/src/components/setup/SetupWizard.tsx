@@ -33,7 +33,7 @@ const COUNTED: readonly SetupStep[] = ['signin', 'pages', 'dashboard', 'alerts',
 const STEP_LABEL_KEYS: Partial<Record<SetupStep, string>> = {
   signin: 'setup.steps.signin',
   pages: 'setup.steps.pages',
-  dashboard: 'setup.steps.dashboard',
+  dashboard: 'shell.nav.dashboard',
   alerts: 'setup.steps.alerts',
   look: 'setup.steps.look'
 }
@@ -209,7 +209,7 @@ export default function SetupWizard(): React.JSX.Element {
             <div className="flex items-center gap-[var(--space-2)]">
               {index > 0 && (
                 <button type="button" className={SECONDARY_BUTTON} onClick={back}>
-                  {t('setup.back')}
+                  {t('common.back')}
                 </button>
               )}
               <button

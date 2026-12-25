@@ -143,7 +143,7 @@ function AlertChoices({
     if (reason !== null) {
       setFailure({
         owner: savedFor,
-        key: reason === 'full' ? 'drawer.alerts.full' : 'drawer.alerts.saveFailed'
+        key: reason === 'full' ? 'drawer.alerts.full' : 'common.saveFailed'
       })
     }
   }

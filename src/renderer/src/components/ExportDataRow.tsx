@@ -8,7 +8,7 @@ const EXPORT_FAILURE_KEYS = {
   'not-ready': 'settings.export.notReady',
   stale: 'settings.export.accountChanged',
   'save-failed': 'settings.export.failed',
-  'rate-limited': 'settings.export.tooMany'
+  'rate-limited': 'common.tooManyTries'
 } as const
 
 /**

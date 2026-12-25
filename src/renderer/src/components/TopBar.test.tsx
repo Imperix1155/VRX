@@ -155,7 +155,7 @@ describe('TopBar contextual slot (VRX-186)', () => {
     expect(nav.className.split(/\s+/)).toContain('glass-panel')
     expect([...nav.querySelectorAll('[role="radio"]')].map((radio) => radio.textContent)).toEqual([
       msg('settings.appearance.heading'),
-      msg('settings.dashboard.heading'),
+      msg('shell.nav.dashboard'),
       msg('settings.behavior.heading'),
       msg('settings.notifications.heading'),
       msg('settings.accounts.heading'),
@@ -384,7 +384,7 @@ it.each(['dashboard', 'friends', 'explore'] as const)(
     stubFriends([], [])
     useUiStore.setState({ activeTab })
     render(<TopBar />)
-    expect(screen.queryByRole('button', { name: i18n.t('settings.dashboard.shortcut') })).toBeNull()
+    expect(screen.queryByRole('button', { name: i18n.t('shell.nav.settings') })).toBeNull()
     // The counts block (friend count, then player counts) sits right after it.
     const counts = screen.getByTestId('topbar-contextual-dock').nextElementSibling
     expect(counts).toBe(screen.getByTestId('topbar-counts'))

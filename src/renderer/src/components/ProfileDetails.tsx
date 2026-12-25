@@ -219,7 +219,7 @@ function profileFacts(
   showTrust: boolean,
   t: Translate
 ): Array<[string, string]> {
-  const notShown = t('profile.notShown')
+  const notShown = t('common.notShown')
   const pronouns: [string, string] = ['profile.pronouns', profile.pronouns ?? notShown]
   if (profile.rank === null) return [pronouns, ['profile.rank', notShown]]
   if (profile.rank.kind !== 'vrchat-trust') return [pronouns, ['profile.rank', profile.rank.value]]
@@ -432,7 +432,7 @@ function FriendAction({
         aria-label={t('friendActions.addAria', { name, platform: PLATFORM_NAMES[platform] })}
         className={FRIEND_ACTION_BUTTON}
       >
-        {sending === 'add' ? t('friendActions.adding') : t('friendActions.add')}
+        {sending === 'add' ? t('common.sending') : t('friendActions.add')}
       </button>
     )
   }
@@ -699,7 +699,7 @@ function ListState({
       lineRef={lineRef}
       leftFocused={leftFocused}
       loading={loading}
-      text={t(loading ? 'profile.listLoading' : 'profile.listError')}
+      text={t(loading ? 'common.loading' : 'profile.listError')}
       missing={!loading}
     >
       {loading ? null : (

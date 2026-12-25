@@ -318,7 +318,7 @@ export default function ActivityView(): React.JSX.Element {
           maxLength={ACTIVITY_SEARCH_MAX_LENGTH}
           label={t('activity.search.aria')}
           placeholder={t('activity.search.placeholder')}
-          clearLabel={t('activity.search.clear')}
+          clearLabel={t('common.clearSearch')}
         />
         <div className="flex flex-wrap items-center gap-[var(--space-2)]">
           <SegmentedControl

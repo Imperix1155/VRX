@@ -117,10 +117,7 @@ it('keeps keyboard focus on each Retry while it works, and ignores presses meanw
   useSettingsStore.setState({ dirty: true, saveError: true, saving: true })
   render(<RecoveryNotices />)
   const previous = useSettingsStore.getState().saveAttempt
-  for (const name of [
-    i18n.t('settings.accounts.retrying'),
-    i18n.t('settings.persistence.saving')
-  ]) {
+  for (const name of [i18n.t('settings.accounts.retrying'), i18n.t('common.saving')]) {
     const button = screen.getByRole('button', { name })
     button.focus()
     // A disabled button would drop focus to the page.

@@ -44,9 +44,9 @@ export interface CatalogSceneProps {
 }
 
 const labelKeys: Record<LabelScheme, string> = {
-  vrchat: 'settings.labelScheme.vrchat',
+  vrchat: 'common.vrchat',
   'platform-native': 'settings.labelScheme.platformNative',
-  chilloutvr: 'settings.labelScheme.chilloutvr'
+  chilloutvr: 'common.chilloutvr'
 }
 
 function FixtureLabel({ children }: { children: React.ReactNode }): React.JSX.Element {
@@ -442,7 +442,7 @@ function LayersScene(): React.JSX.Element {
           <div className="setting-card">
             <div className="setting-row">
               <span className="text-[13px] font-semibold text-[var(--text)]">
-                {t('settings.dashboard.popular.label')}
+                {t('explore.popularNow')}
               </span>
               <Toggle checked onChange={() => undefined} ariaLabel="Sample switch" />
             </div>
@@ -479,7 +479,7 @@ function LayersScene(): React.JSX.Element {
             <PolicySpacePill space="public" />
           </div>
           <div className="platform-row platform-row--none flex items-center p-[var(--space-2)] text-[12.5px] text-[var(--text-dim)]">
-            {t('dashboard.loading')}
+            {t('common.loading')}
             <span className="fixture-layer-tag ml-auto">.platform-row--none</span>
           </div>
         </div>

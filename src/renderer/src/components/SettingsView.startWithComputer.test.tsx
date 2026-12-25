@@ -59,7 +59,7 @@ function renderAbout(choice: StartWithComputer = 'off'): void {
 }
 
 const group = (): HTMLElement =>
-  screen.getByRole('radiogroup', { name: msg('settings.startWithComputer.aria') })
+  screen.getByRole('radiogroup', { name: msg('settings.startWithComputer.label') })
 const problem = (): string | null =>
   document.querySelector('[data-login-item-problem]')?.textContent ?? null
 
@@ -80,8 +80,8 @@ describe('Settings → About: Start with your computer', () => {
     renderAbout()
     const radios = within(group()).getAllByRole('radio')
     expect(radios.map((radio) => radio.textContent)).toEqual([
-      msg('settings.startWithComputer.off'),
-      msg('settings.startWithComputer.window'),
+      msg('common.off'),
+      msg('common.on'),
       msg('settings.startWithComputer.tray')
     ])
     expect(radios[0]!.getAttribute('aria-checked')).toBe('true')
@@ -95,13 +95,9 @@ describe('Settings → About: Start with your computer', () => {
     )
     expect(useSettingsStore.getState().settings.startWithComputer).toBe('tray')
     expect(useSettingsStore.getState().dirty).toBe(true)
-    fireEvent.click(
-      within(group()).getByRole('radio', { name: msg('settings.startWithComputer.window') })
-    )
+    fireEvent.click(within(group()).getByRole('radio', { name: msg('common.on') }))
     expect(useSettingsStore.getState().settings.startWithComputer).toBe('window')
-    fireEvent.click(
-      within(group()).getByRole('radio', { name: msg('settings.startWithComputer.off') })
-    )
+    fireEvent.click(within(group()).getByRole('radio', { name: msg('common.off') }))
     expect(useSettingsStore.getState().settings.startWithComputer).toBe('off')
   })
 
@@ -140,9 +136,7 @@ describe('Settings → About: Start with your computer', () => {
   it('waits for the save before asking, so it never judges an unsaved choice', async () => {
     renderAbout('off')
     await waitFor(() => expect(getLoginItem).toHaveBeenCalledTimes(1))
-    fireEvent.click(
-      within(group()).getByRole('radio', { name: msg('settings.startWithComputer.window') })
-    )
+    fireEvent.click(within(group()).getByRole('radio', { name: msg('common.on') }))
     await act(async () => {})
     // Unsaved: no new read, and no verdict about the old answer.
     expect(getLoginItem).toHaveBeenCalledTimes(1)
@@ -181,7 +175,7 @@ describe('Settings → About: Start with your computer', () => {
     renderAbout()
     act(() => useUiStore.setState({ settingsCategory: 'behavior' }))
     expect(
-      screen.queryByRole('radiogroup', { name: msg('settings.startWithComputer.aria') })
+      screen.queryByRole('radiogroup', { name: msg('settings.startWithComputer.label') })
     ).toBeNull()
   })
 })

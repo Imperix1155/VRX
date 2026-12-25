@@ -104,7 +104,7 @@ describe('Dashboard Quick launch placement', () => {
     const pending: QueryStub = { data: undefined, isPending: true }
     stubQueries(pending, pending)
     const loading = render(<DashboardView />)
-    expect(screen.getByText(msg('dashboard.loading'))).toBeTruthy()
+    expect(screen.getByText(msg('common.loading'))).toBeTruthy()
     expect(buttonNames()).toEqual([launchLabel('vrchat'), launchLabel('chilloutvr')])
     loading.unmount()
 

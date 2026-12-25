@@ -126,7 +126,7 @@ describe.each([
     bridge.getAuthStatus.mockReturnValue(new Promise(() => {}))
     renderCard(platform, bridge)
     expect(screen.queryByLabelText(msg('login.password'))).toBeNull()
-    expect(screen.getByRole('status').textContent).toBe(msg('boot.connecting'))
+    expect(screen.getByRole('status').textContent).toBe(msg('common.connecting'))
   })
 
   it('shows the connect form when disconnected and delegates credentials to that platform', async () => {
@@ -438,7 +438,7 @@ describe.each(['vrchat', 'chilloutvr'] as const)(
       expect(
         screen.queryByRole('button', { name: msg('settings.accounts.profile.edit') })
       ).toBeNull()
-      const cancel = within(question).getByRole('button', { name: msg('settings.accounts.cancel') })
+      const cancel = within(question).getByRole('button', { name: msg('common.cancel') })
       expect(document.activeElement).toBe(cancel)
 
       fireEvent.click(cancel)
@@ -453,12 +453,9 @@ describe.each(['vrchat', 'chilloutvr'] as const)(
       // Escape answers "no" too, and focus goes back to Sign out.
       fireEvent.click(again)
       const asked = screen.getByRole('group', { name: signOutQuestion(platform) })
-      fireEvent.keyDown(
-        within(asked).getByRole('button', { name: msg('settings.accounts.cancel') }),
-        {
-          key: 'Escape'
-        }
-      )
+      fireEvent.keyDown(within(asked).getByRole('button', { name: msg('common.cancel') }), {
+        key: 'Escape'
+      })
       expect(screen.queryByRole('group', { name: signOutQuestion(platform) })).toBeNull()
       expect(document.activeElement).toBe(
         screen.getByRole('button', { name: msg('settings.accounts.signOut') })
@@ -759,7 +756,7 @@ describe('AccountCard — VRChat two-factor flow', () => {
     // (The old stale-node `password.value` check cannot observe this: React
     // batches the password clear and the 2FA transition into ONE render, so
     // the detached node never re-renders the cleared value.)
-    fireEvent.click(screen.getByRole('button', { name: msg('login.twoFactor.back') }))
+    fireEvent.click(screen.getByRole('button', { name: msg('common.back') }))
     const remounted = screen.getByLabelText<HTMLInputElement>(msg('login.password'))
     expect(remounted).not.toBe(password)
     expect(remounted.value).toBe('')

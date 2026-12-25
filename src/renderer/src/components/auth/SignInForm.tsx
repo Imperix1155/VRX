@@ -182,7 +182,7 @@ function CodeForm({
           disabled={blocked}
           className="rounded-control px-[var(--space-4)] py-[var(--space-2)] text-sm text-[var(--text-dim)] hover:bg-[var(--surface-hover)] disabled:opacity-50 motion-safe:transition-colors"
         >
-          {t('login.twoFactor.back')}
+          {t('common.back')}
         </button>
       </div>
     </form>

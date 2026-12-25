@@ -35,7 +35,7 @@ export default function WorldFavoriteStar({
           if (reason === null) return null
           return reason === 'full'
             ? t('favorites.worldsFull', { count: FAVORITE_WORLDS_MAX })
-            : 'favorites.saveFailed'
+            : 'common.saveFailed'
         }
       }}
       games={[{ platform: world.platform, kind: 'world', world }]}

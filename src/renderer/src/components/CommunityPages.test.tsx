@@ -420,7 +420,7 @@ describe('SearchView', () => {
     ).toBeTruthy()
     fireEvent.click(within(sheet).getByRole('button', { name: msg('sheet.showLess') }))
     expect(within(sheet).getByText(msg('profile.pronouns'))).toBeTruthy()
-    expect(within(sheet).getByText(msg('profile.notShown'))).toBeTruthy()
+    expect(within(sheet).getByText(msg('common.notShown'))).toBeTruthy()
     expect(within(sheet).getByText('User')).toBeTruthy()
     expect(within(sheet).getByText('Supporter')).toBeTruthy()
     expect(bridge.getProfile).toHaveBeenCalledWith({ platform: 'chilloutvr', userId: CVR_ID })
@@ -907,7 +907,7 @@ describe('ExploreListPanel', () => {
     useFriendsStore.setState({ platformFilter: 'vrchat' })
     bridge.getWorldList.mockResolvedValueOnce({ ok: false, reason: 'rate-limited' })
     renderWith(<ExploreListPanel list="new" />)
-    const failed = msg('community.error.rate-limited', { platform: 'VRChat' })
+    const failed = msg('common.slowDown', { platform: 'VRChat' })
     expect(await screen.findByText(failed)).toBeTruthy()
     let answer: (result: WorldListResult) => void = () => {}
     bridge.getWorldList.mockImplementationOnce(
@@ -1215,7 +1215,7 @@ describe('ProfileDetails', () => {
     const retry = screen.getByRole('button', { name: msg('common.retry') })
     retry.focus()
     fireEvent.click(retry)
-    expect(await screen.findByText(msg('profile.listLoading'))).toBeTruthy()
+    expect(await screen.findByText(msg('common.loading'))).toBeTruthy()
     const line = document.querySelector('[data-profile-line]')
     expect(document.activeElement).toBe(line)
 
@@ -1273,7 +1273,7 @@ describe('ProfileDetails', () => {
     const retry = screen.getByRole('button', { name: msg('common.retry') })
     retry.focus()
     fireEvent.click(retry)
-    expect(await screen.findByText(msg('profile.listLoading'))).toBeTruthy()
+    expect(await screen.findByText(msg('common.loading'))).toBeTruthy()
 
     await act(async () => next.resolve({ ok: true, worlds: [], complete: true }))
     expect(await screen.findByText(msg('profile.noWorlds'))).toBeTruthy()
@@ -1389,7 +1389,7 @@ describe('ProfileDetails', () => {
     )
     await waitFor(() =>
       expect(screen.getByRole('status').textContent).toBe(
-        msg('friendActions.error.rate-limited', { platform: 'VRChat' })
+        msg('common.slowDown', { platform: 'VRChat' })
       )
     )
     expect(

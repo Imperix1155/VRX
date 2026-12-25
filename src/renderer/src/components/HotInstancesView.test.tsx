@@ -81,9 +81,9 @@ describe('HotInstancesView', () => {
     expect(container.querySelectorAll('[data-hot-card-layout="picture"]')).toHaveLength(8)
     expect(screen.getByRole('spinbutton')).toBeTruthy()
     // The top bar holds the page's heading; the cards' headings sit under this one.
-    const section = screen.getByRole('region', { name: msg('dashboard.sectionHotInstances') })
+    const section = screen.getByRole('region', { name: msg('shell.nav.hot') })
     expect(
-      within(section).getByRole('heading', { level: 2, name: msg('dashboard.sectionHotInstances') })
+      within(section).getByRole('heading', { level: 2, name: msg('shell.nav.hot') })
     ).toBeTruthy()
     expect(within(section).getAllByRole('heading', { level: 3 })).toHaveLength(8)
   })
@@ -133,7 +133,7 @@ describe('HotInstancesView', () => {
       dataUpdatedAt: 0
     }))
     render(<HotInstancesView />)
-    expect(screen.getByText(msg('dashboard.loading'))).toBeTruthy()
+    expect(screen.getByText(msg('common.loading'))).toBeTruthy()
     expect(screen.queryByText(msg('dashboard.emptyHeading'))).toBeNull()
   })
 

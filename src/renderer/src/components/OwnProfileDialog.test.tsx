@@ -127,9 +127,7 @@ describe.each(['vrchat', 'chilloutvr'] as const)('Edit profile — %s', (platfor
     expect((bio as HTMLTextAreaElement).value).toBe('A long bio I spent a while writing')
     expect(saveOwnProfile).not.toHaveBeenCalled()
 
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: msg('settings.accounts.profile.cancel') })
-    )
+    fireEvent.click(within(dialog).getByRole('button', { name: msg('common.cancel') }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(saveOwnProfile).not.toHaveBeenCalled()
   })
@@ -229,7 +227,7 @@ describe.each(['vrchat', 'chilloutvr'] as const)('Edit profile — %s', (platfor
     )
     expect(
       await within(dialog).findByText(
-        msg('settings.accounts.profile.error.slowDown', {
+        msg('common.slowDown', {
           platform: PLATFORM_NAMES[platform]
         })
       )
@@ -282,7 +280,7 @@ describe.each(['vrchat', 'chilloutvr'] as const)('Edit profile — %s', (platfor
     const dialog = await screen.findByRole('dialog')
     const alert = await within(dialog).findByRole('alert')
     expect(alert.textContent).toContain(
-      msg('settings.accounts.profile.error.slowDown', {
+      msg('common.slowDown', {
         platform: platform === 'vrchat' ? 'VRChat' : 'ChilloutVR'
       })
     )

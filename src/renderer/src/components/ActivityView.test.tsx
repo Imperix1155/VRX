@@ -418,9 +418,7 @@ describe('ActivityView', () => {
     expect(within(dialog).getByText(msg('activity.clearConfirm.body'))).toBeTruthy()
     expect(clearActivity).not.toHaveBeenCalled()
 
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: msg('activity.clearConfirm.cancel') })
-    )
+    fireEvent.click(within(dialog).getByRole('button', { name: msg('common.cancel') }))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(clearActivity).not.toHaveBeenCalled()
     expect(rowTexts()).toHaveLength(entries.length)
@@ -461,7 +459,7 @@ describe('ActivityView', () => {
 
     fireEvent.click(within(dialog).getByRole('radio', { name: msg('activity.keep.options.1y') }))
     expect(useSettingsStore.getState().settings.activityKeepFor).toBe('1y')
-    fireEvent.click(within(dialog).getByRole('button', { name: msg('activity.keep.done') }))
+    fireEvent.click(within(dialog).getByRole('button', { name: msg('common.done') }))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(keepButton('1y')).toBeTruthy()
   })
@@ -485,7 +483,7 @@ describe('ActivityView', () => {
     ).toBeTruthy()
 
     // Cancel puts the radio back.
-    fireEvent.click(within(dialog).getByRole('button', { name: msg('activity.keep.askCancel') }))
+    fireEvent.click(within(dialog).getByRole('button', { name: msg('common.cancel') }))
     expect(radio('activity.keep.options.90d').checked).toBe(true)
     expect(keptFor()).toBe('90d')
     expect(within(dialog).queryByText(msg('activity.keep.askConfirm'))).toBeNull()
@@ -510,7 +508,7 @@ describe('ActivityView', () => {
     fireEvent.click(
       within(dialog).getByRole('radio', { name: msg('activity.keep.options.session') })
     )
-    fireEvent.click(within(dialog).getByRole('button', { name: msg('activity.keep.done') }))
+    fireEvent.click(within(dialog).getByRole('button', { name: msg('common.done') }))
     expect(useSettingsStore.getState().settings.activityKeepFor).toBe('90d')
     expect(keepButton('90d')).toBeTruthy()
   })
@@ -540,7 +538,7 @@ describe('ActivityView', () => {
       expect(screen.getByText(msg('activity.noMatches'))).toBeTruthy()
 
       // Emptying the field takes the search away at once.
-      fireEvent.click(button('activity.search.clear'))
+      fireEvent.click(button('common.clearSearch'))
       await pass(0)
       expect(rowTexts()).toEqual([expect.stringContaining(msg('activity.offline'))])
       expect(document.activeElement).toBe(searchField())

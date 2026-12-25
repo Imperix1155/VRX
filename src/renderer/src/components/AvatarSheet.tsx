@@ -23,7 +23,7 @@ type SwitchFailure = Exclude<AvatarSwitchResult, { ok: true }>['reason']
 /** Quoted literals keep the locale parity scan aware of each reason's copy. */
 const SWITCH_FAILURE_KEYS: Record<SwitchFailure, string> = {
   cooldown: 'avatars.switchFailed.cooldown',
-  'rate-limited': 'avatars.switchFailed.rate-limited',
+  'rate-limited': 'common.slowDown',
   'switch-failed': 'avatars.switchFailed.switch-failed',
   'not-authenticated': 'avatars.switchFailed.not-authenticated',
   'unknown-avatar': 'avatars.switchFailed.unknown-avatar'
@@ -179,17 +179,17 @@ function AvatarSheetPanel({
 
   const date = (value: string | null): string =>
     value === null
-      ? t('avatars.details.notShown')
+      ? t('common.notShown')
       : new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' }).format(new Date(value))
   const facts: Array<[string, string]> = [
-    ['avatars.details.creator', shown.authorName ?? t('avatars.details.notShown')],
+    ['avatars.details.creator', shown.authorName ?? t('common.notShown')],
     [
       'avatars.details.visibility',
       shown.visibility === 'public'
         ? t('avatars.details.public')
         : shown.visibility === 'private'
           ? t('avatars.details.private')
-          : t('avatars.details.notShown')
+          : t('common.notShown')
     ],
     ['avatars.details.uploaded', date(shown.createdAt)],
     ['avatars.details.updated', date(shown.updatedAt)]

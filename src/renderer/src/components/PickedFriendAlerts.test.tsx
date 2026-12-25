@@ -121,7 +121,9 @@ describe('Settings → Notifications: who alerts you', () => {
   it('defaults to everyone with the picked list folded away', () => {
     useUiStore.setState({ settingsCategory: 'notifications' })
     withClient(<SettingsView />)
-    const scope = screen.getByRole('radiogroup', { name: msg('settings.notifications.scope.aria') })
+    const scope = screen.getByRole('radiogroup', {
+      name: msg('settings.notifications.scope.label')
+    })
     expect(
       within(scope)
         .getByRole('radio', { name: msg('settings.notifications.scope.everyone') })
@@ -290,11 +292,11 @@ describe('AlertPickRow', () => {
     await waitFor(() =>
       expect(
         within(toggle)
-          .getByRole('radio', { name: msg('settings.boolean.on') })
+          .getByRole('radio', { name: msg('common.on') })
           .getAttribute('aria-disabled')
       ).not.toBe('true')
     )
-    fireEvent.click(within(toggle).getByRole('radio', { name: msg('settings.boolean.on') }))
+    fireEvent.click(within(toggle).getByRole('radio', { name: msg('common.on') }))
     await waitFor(() =>
       expect(setAlertPick).toHaveBeenCalledWith(
         expect.objectContaining({ platform: 'chilloutvr', friendIds: ['cvr_new'], picked: true })
@@ -302,7 +304,7 @@ describe('AlertPickRow', () => {
     )
     expect(
       within(toggle)
-        .getByRole('radio', { name: msg('settings.boolean.on') })
+        .getByRole('radio', { name: msg('common.on') })
         .getAttribute('aria-checked')
     ).toBe('true')
   })
@@ -322,15 +324,15 @@ describe('AlertPickRow', () => {
     await waitFor(() =>
       expect(
         within(toggle)
-          .getByRole('radio', { name: msg('settings.boolean.on') })
+          .getByRole('radio', { name: msg('common.on') })
           .getAttribute('aria-checked')
       ).toBe('true')
     )
-    fireEvent.click(within(toggle).getByRole('radio', { name: msg('settings.boolean.off') }))
+    fireEvent.click(within(toggle).getByRole('radio', { name: msg('common.off') }))
     await waitFor(() => expect(stored.vrchat.has('usr_alex')).toBe(false))
     expect(stored.chilloutvr.has('cvr_alex')).toBe(false)
 
-    fireEvent.click(within(toggle).getByRole('radio', { name: msg('settings.boolean.on') }))
+    fireEvent.click(within(toggle).getByRole('radio', { name: msg('common.on') }))
     await waitFor(() => expect(stored.chilloutvr.has('cvr_alex')).toBe(true))
     expect(stored.vrchat.has('usr_alex')).toBe(true)
   })
@@ -349,12 +351,12 @@ describe('AlertPickRow', () => {
     await waitFor(() =>
       expect(
         within(toggle)
-          .getByRole('radio', { name: msg('settings.boolean.off') })
+          .getByRole('radio', { name: msg('common.off') })
           .getAttribute('aria-disabled')
       ).not.toBe('true')
     )
-    fireEvent.click(within(toggle).getByRole('radio', { name: msg('settings.boolean.off') }))
-    await screen.findByText(msg('drawer.alerts.saveFailed'))
+    fireEvent.click(within(toggle).getByRole('radio', { name: msg('common.off') }))
+    await screen.findByText(msg('common.saveFailed'))
     await waitFor(() => expect(setAlertPick).toHaveBeenCalledTimes(2))
     expect(setAlertPick).toHaveBeenNthCalledWith(
       2,
@@ -374,7 +376,7 @@ describe('AlertPickRow', () => {
     })
     await waitFor(() => expect(getAlertPicks).toHaveBeenCalled())
     await act(async () => {})
-    const on = within(toggle).getByRole('radio', { name: msg('settings.boolean.on') })
+    const on = within(toggle).getByRole('radio', { name: msg('common.on') })
     expect(on.getAttribute('aria-checked')).toBe('false')
     expect(on.getAttribute('aria-disabled')).toBe('true')
   })
@@ -388,18 +390,18 @@ describe('AlertPickRow', () => {
     await waitFor(() =>
       expect(
         within(toggle)
-          .getByRole('radio', { name: msg('settings.boolean.on') })
+          .getByRole('radio', { name: msg('common.on') })
           .getAttribute('aria-disabled')
       ).not.toBe('true')
     )
     await act(async () => {
-      fireEvent.click(within(toggle).getByRole('radio', { name: msg('settings.boolean.on') }))
+      fireEvent.click(within(toggle).getByRole('radio', { name: msg('common.on') }))
     })
-    await screen.findByText(msg('drawer.alerts.saveFailed'))
+    await screen.findByText(msg('common.saveFailed'))
     await waitFor(() =>
       expect(
         within(toggle)
-          .getByRole('radio', { name: msg('settings.boolean.off') })
+          .getByRole('radio', { name: msg('common.off') })
           .getAttribute('aria-checked')
       ).toBe('true')
     )
@@ -438,7 +440,7 @@ describe('FriendDrawer alerts bell', () => {
       // Sam isn't picked yet, so the bell turns Off and the switch appears.
       const toggle = screen.getByRole('radiogroup', { name })
       expect(bell('bellOff', 'Sam')).toBeTruthy()
-      const on = within(toggle).getByRole('radio', { name: msg('settings.boolean.on') })
+      const on = within(toggle).getByRole('radio', { name: msg('common.on') })
       await waitFor(() => expect(on.getAttribute('aria-disabled')).not.toBe('true'))
       fireEvent.click(on)
       await waitFor(() => expect(bell('bellOn', 'Sam')).toBeTruthy())
@@ -499,7 +501,7 @@ describe('FriendDrawer alerts bell', () => {
     await waitFor(() =>
       expect(
         within(pick)
-          .getByRole('radio', { name: msg('settings.boolean.on'), hidden: true })
+          .getByRole('radio', { name: msg('common.on'), hidden: true })
           .getAttribute('aria-checked')
       ).toBe('true')
     )
@@ -584,11 +586,11 @@ describe('FriendDrawer alerts bell', () => {
     })
     await waitFor(() => expect(online.getAttribute('aria-disabled')).toBe('false'))
     fireEvent.click(online)
-    await screen.findByText(msg('drawer.alerts.saveFailed'))
+    await screen.findByText(msg('common.saveFailed'))
 
     rerender(panel('usr_bea', 'Bea'))
     fireEvent.click(bell('bellOn', 'Bea'))
-    expect(screen.queryByText(msg('drawer.alerts.saveFailed'))).toBeNull()
+    expect(screen.queryByText(msg('common.saveFailed'))).toBeNull()
   })
 
   it('saves the other platform after the first alert save is refused', async () => {
@@ -622,7 +624,7 @@ describe('FriendDrawer alerts bell', () => {
     })
     await waitFor(() => expect(online.getAttribute('aria-disabled')).toBe('false'))
     fireEvent.click(online)
-    await screen.findByText(msg('drawer.alerts.saveFailed'))
+    await screen.findByText(msg('common.saveFailed'))
     await waitFor(() =>
       expect(setFriendAlert.mock.calls.map((call) => call[0].platform)).toEqual([
         'vrchat',

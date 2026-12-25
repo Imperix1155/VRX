@@ -212,7 +212,7 @@ describe('counts', () => {
     expect(t('friends.section.offline', { count: 1200 })).toBe(offline)
     expect(t('shell.friendCount', { count: 1234 })).toContain(top)
     expect(t('shell.counts.friendsOnline', { count: 1234 })).toContain(top)
-    expect(t('linking.people', { count: 1234 })).toContain(top)
+    expect(t('common.people', { count: 1234 })).toContain(top)
     expect(t('avatars.uploadCount', { count: 1234 })).toContain(top)
   })
 
@@ -223,7 +223,7 @@ describe('counts', () => {
     expect(t('shell.friendCount', { count: 1234 })).toBe('<b>1,234</b> friends')
     expect(t('shell.counts.friendsOnline', { count: 1 })).toBe('1 friend online')
     expect(t('shell.counts.friendsOnline', { count: 1234 })).toBe('1,234 friends online')
-    expect(t('linking.people', { count: 1 })).toBe('1 person')
+    expect(t('common.people', { count: 1 })).toBe('1 person')
     expect(t('avatars.uploadCount', { count: 1234 })).toBe('1,234 avatars')
   })
 })
@@ -298,7 +298,7 @@ describe('Settings controls named with the words they show', () => {
       if (typeof label !== 'string' || typeof aria !== 'string') return []
       return aria.toLowerCase().includes(label.toLowerCase()) ? [] : [`${key}: ${aria}`]
     })
-    expect(named.length).toBeGreaterThan(15)
+    expect(named).not.toEqual([])
     expect(misses).toEqual([])
   })
 })

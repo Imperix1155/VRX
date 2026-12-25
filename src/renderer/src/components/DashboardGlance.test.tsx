@@ -215,7 +215,7 @@ describe('DashboardGlance: Wearing now', () => {
     expect(await screen.findByText(msg('avatars.noCurrent.vrchat'))).toBeTruthy()
     const failure = await screen.findByRole('alert')
     expect(failure.textContent).toContain(
-      msg('community.error.rate-limited', { platform: PLATFORM_NAMES.chilloutvr })
+      msg('common.slowDown', { platform: PLATFORM_NAMES.chilloutvr })
     )
     bridge.getCurrentAvatar.mockImplementation(({ platform }) =>
       Promise.resolve({ ok: true, platform, current: cvrWorn })

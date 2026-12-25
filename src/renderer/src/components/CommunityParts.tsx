@@ -21,7 +21,7 @@ const NOT_CONNECTED_KEYS: Record<Platform, string> = {
 }
 const ERROR_KEYS: Record<SourceFailure, string> = {
   unavailable: 'community.error.unavailable',
-  'rate-limited': 'community.error.rate-limited',
+  'rate-limited': 'common.slowDown',
   'not-authenticated': 'community.error.not-authenticated',
   cooldown: 'community.error.cooldown',
   'invalid-query': 'community.error.invalid-query'
