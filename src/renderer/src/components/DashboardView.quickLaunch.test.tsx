@@ -7,13 +7,13 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, within } from '@testing-library/react'
-import { layoutFromUnknownSections } from '@shared/dashboardLayout'
 import { PLATFORM_NAMES, type Friend, type Platform } from '@shared/types'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import { translate as msg } from '../i18n/translate'
 import { useFriendsStore } from '../stores/friends'
 import { useSettingsStore } from '../stores/settings'
 import DashboardView from './DashboardView'
+import { layoutOf } from '../test-utils/layoutOf'
 
 type QueryStub = { data: Friend[] | undefined; isPending: boolean; isError?: boolean }
 const useFriendsMock = vi.hoisted(() => vi.fn())
@@ -74,13 +74,7 @@ describe('Dashboard Quick launch placement', () => {
     useSettingsStore.setState({
       settings: {
         ...DEFAULT_SETTINGS,
-        dashboardLayout: layoutFromUnknownSections([
-          'wearing-now',
-          'invites',
-          'quick-launch',
-          'popular',
-          'hot'
-        ])
+        dashboardLayout: layoutOf('wearing-now', 'invites', 'quick-launch', 'popular', 'hot')
       }
     })
     render(<DashboardView />)

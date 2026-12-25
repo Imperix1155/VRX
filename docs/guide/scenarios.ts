@@ -1,10 +1,5 @@
-import { layoutFromSections, type DashboardCell } from '@shared/dashboardLayout'
-import {
-  dashboardSectionOrderOf,
-  dashboardSectionsFromOrder,
-  type DashboardSection,
-  type JoinHandoff
-} from '@shared/types'
+import { normalizeDashboardLayout, type DashboardCell } from '@shared/dashboardLayout'
+import type { JoinHandoff } from '@shared/types'
 import type { PlatformMode } from './fixtures'
 
 interface SourceScenario {
@@ -62,35 +57,30 @@ export function alertScopeFor(variant: string): 'everyone' | 'picked' {
   return variant === 'picked-alerts' ? 'picked' : 'everyone'
 }
 
-/** Dashboard variants that move sections: `hot-first` swaps the two big ones,
- *  `reordered` puts Popular now on top and splits the glance row. The `reorder`
- *  variant keeps the default order and opens in reorder mode (`scene-renderer`). */
-export function guideDashboardSections(variant: string | null): {
-  dashboardSections: DashboardSection[]
-  dashboardSectionOrder: 'popular-first' | 'hot-first'
-  dashboardLayout: DashboardCell[]
-} {
-  const sections: DashboardSection[] =
-    variant === 'reordered'
-      ? ['popular', 'quick-launch', 'wearing-now', 'hot', 'invites']
-      : dashboardSectionsFromOrder(variant === 'hot-first' ? 'hot-first' : 'popular-first')
-  const across: DashboardSection[] = ['quick-launch', 'wearing-now', 'invites', 'popular', 'hot']
-  const dashboardLayout: DashboardCell[] =
-    variant === 'three-across'
-      ? [
-          { section: 'quick-launch', span: 2, alone: 'fill' },
-          { section: 'wearing-now', span: 2, alone: 'fill' },
-          { section: 'invites', span: 2, alone: 'fill' },
-          { section: 'popular', span: 6, alone: 'fill' },
-          { section: 'hot', span: 6, alone: 'fill' }
-        ]
-      : layoutFromSections(sections)
-  const shown = variant === 'three-across' ? across : sections
-  return {
-    dashboardSections: shown,
-    dashboardSectionOrder: dashboardSectionOrderOf(shown),
-    dashboardLayout
-  }
+/** The Dashboard variants that move sections. A section that is not named comes
+ *  after those that are, as in the app. */
+const DASHBOARD_BLOCKS: Readonly<Record<string, readonly unknown[]>> = {
+  'popular-first': [
+    { section: 'quick-launch' },
+    { section: 'wearing-now' },
+    { section: 'invites' },
+    { section: 'popular' }
+  ],
+  reordered: [
+    { section: 'popular' },
+    { section: 'quick-launch' },
+    { section: 'wearing-now' },
+    { section: 'hot' }
+  ],
+  'three-across': [
+    { section: 'quick-launch', span: 2 },
+    { section: 'wearing-now', span: 2 },
+    { section: 'invites', span: 2 }
+  ]
+}
+
+export function guideDashboardLayout(variant: string): DashboardCell[] {
+  return normalizeDashboardLayout(DASHBOARD_BLOCKS[variant] ?? [])
 }
 
 /** Friends roster states (issue 368): one platform fails while the other stays usable. */

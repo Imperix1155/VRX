@@ -1,13 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { DASHBOARD_SECTIONS, type DashboardSection } from './types'
 import {
   cycleDashboardSpan,
-  dashboardLayoutsEqual,
   dashboardSectionWidth,
-  dashboardSectionsFromLayout,
   defaultDashboardLayout,
-  migrateV35Layout,
-  layoutWithSectionOrder,
   normalizeDashboardLayout,
   packDashboardRows,
   packEditRows,
@@ -45,7 +40,6 @@ describe('dashboard layout', () => {
       ['popular']
     ])
     expect(placedOf(rows)).toEqual([[6], [6], [6], [6], [6], [6]])
-    expect(dashboardSectionsFromLayout(defaultDashboardLayout())).toEqual([...DASHBOARD_SECTIONS])
   })
 
   it('expands into the space a hidden partner left', () => {
@@ -180,30 +174,6 @@ describe('dashboard layout', () => {
     expect(cycleDashboardSpan(2, 1)).toBe(3)
   })
 
-  it('applies a section list onto the layout and keeps each width', () => {
-    const layout = defaultDashboardLayout().map((cell) =>
-      cell.section === 'hot' ? { ...cell, span: 2 as const, alone: 'keep' as const } : cell
-    )
-    const sections: DashboardSection[] = ['popular', 'wearing-now', 'hot', 'invites']
-    const next = layoutWithSectionOrder(layout, sections)
-    expect(dashboardSectionsFromLayout(next)).toEqual([
-      'popular',
-      'wearing-now',
-      'hot',
-      'invites',
-      'quick-launch'
-    ])
-    expect(next.find((item) => item.section === 'hot')).toEqual({
-      section: 'hot',
-      span: 2,
-      alone: 'keep'
-    })
-    expect(next.find((item) => item.section === 'stats')?.span).toBe(6)
-    expect(next.filter((item) => item.section !== 'stats').map((item) => item.span)).toEqual([
-      6, 6, 2, 6, 6
-    ])
-  })
-
   it('drops unknown cells, turns a bad span into full width, and keeps the number row', () => {
     expect(
       normalizeDashboardLayout([
@@ -221,40 +191,5 @@ describe('dashboard layout', () => {
       ['wearing-now', 6, 'fill'],
       ['popular', 6, 'fill']
     ])
-  })
-
-  it('turns a saved three-column layout into sixths without moving sections', () => {
-    expect(
-      migrateV35Layout([
-        { section: 'hot', span: 1 },
-        { section: 'popular', span: 2 },
-        { section: 'invites', span: 3 },
-        { section: 'wearing-now', span: 1 }
-      ])
-    ).toEqual([
-      { section: 'stats', span: 6, alone: 'fill' },
-      { section: 'hot', span: 2, alone: 'fill' },
-      { section: 'popular', span: 4, alone: 'fill' },
-      { section: 'invites', span: 6, alone: 'fill' },
-      { section: 'wearing-now', span: 2, alone: 'fill' }
-    ])
-  })
-
-  it('treats the default layout as equal to itself only', () => {
-    const layout = defaultDashboardLayout()
-    expect(dashboardLayoutsEqual(layout, defaultDashboardLayout())).toBe(true)
-    expect(
-      dashboardLayoutsEqual(
-        layout,
-        layout.map((item, index) => (index === 0 ? { ...item, span: 2 } : item))
-      )
-    ).toBe(false)
-    expect(
-      dashboardLayoutsEqual(
-        layout,
-        layout.map((item) => ({ ...item, alone: 'keep' }))
-      )
-    ).toBe(false)
-    expect(DASHBOARD_SECTIONS).toHaveLength(dashboardSectionsFromLayout(layout).length)
   })
 })

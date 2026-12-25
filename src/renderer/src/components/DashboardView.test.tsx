@@ -21,7 +21,6 @@ import {
   waitFor,
   within
 } from '@testing-library/react'
-import { layoutFromUnknownSections } from '@shared/dashboardLayout'
 import type { Friend, VrcFriend } from '@shared/types'
 import type { ExplorePlatformSnapshot, ExploreWorld, ExploreWorldSnapshot } from '@shared/explore'
 import { DEFAULT_SETTINGS } from '@shared/settings'
@@ -36,6 +35,7 @@ import { exploreQueryKey } from '../queries/explore'
 import { instancePillFor } from '../utils/instancePill'
 import DashboardView from './DashboardView'
 import { stubBridge } from '../test-utils/stubBridge'
+import { layoutOf } from '../test-utils/layoutOf'
 
 const useFriendsMock = vi.hoisted(() => vi.fn())
 const avatarData = vi.hoisted(() => ({ current: null as string | null }))
@@ -1738,7 +1738,7 @@ describe('Dashboard section positions (owner, 2026-10-27)', () => {
     useSettingsStore.setState({
       settings: {
         ...DEFAULT_SETTINGS,
-        dashboardLayout: layoutFromUnknownSections(['popular', 'wearing-now', 'hot', 'invites'])
+        dashboardLayout: layoutOf('popular', 'wearing-now', 'hot', 'invites')
       }
     })
     seedExplorePreview()
@@ -1768,7 +1768,7 @@ describe('Dashboard section positions (owner, 2026-10-27)', () => {
     useSettingsStore.setState({
       settings: {
         ...DEFAULT_SETTINGS,
-        dashboardLayout: layoutFromUnknownSections(['popular', 'wearing-now', 'hot', 'invites'])
+        dashboardLayout: layoutOf('popular', 'wearing-now', 'hot', 'invites')
       }
     })
     seedExplorePreview()
@@ -1785,7 +1785,7 @@ describe('Dashboard section positions (owner, 2026-10-27)', () => {
     useSettingsStore.setState({
       settings: {
         ...DEFAULT_SETTINGS,
-        dashboardLayout: layoutFromUnknownSections(['hot', 'popular', 'invites', 'wearing-now'])
+        dashboardLayout: layoutOf('hot', 'popular', 'invites', 'wearing-now')
       }
     })
     render(<DashboardView />)
@@ -1964,7 +1964,7 @@ describe('Dashboard two-card sections and order (owner, 2026-10-18)', () => {
     useSettingsStore.setState({
       settings: {
         ...DEFAULT_SETTINGS,
-        dashboardLayout: layoutFromUnknownSections(['popular', 'hot']),
+        dashboardLayout: layoutOf('popular', 'hot'),
         dashboardCompact: { hot: false, popular: false }
       }
     })
@@ -1986,7 +1986,7 @@ describe('Dashboard two-card sections and order (owner, 2026-10-18)', () => {
     useSettingsStore.setState({
       settings: {
         ...DEFAULT_SETTINGS,
-        dashboardLayout: layoutFromUnknownSections(['hot', 'popular']),
+        dashboardLayout: layoutOf('hot', 'popular'),
         dashboardCompact: { hot: true, popular: true }
       }
     })
@@ -2073,13 +2073,6 @@ describe('Dashboard quick reorder (owner, 2026-11-15)', () => {
     expect(stats?.span).toBe(3)
     expect(stats?.alone).toBe('fill')
     expect(useSettingsStore.getState().settings.dashboardHideEmpty).toBe(true)
-    expect(useSettingsStore.getState().settings.dashboardSections).toEqual([
-      'quick-launch',
-      'wearing-now',
-      'invites',
-      'hot',
-      'popular'
-    ])
   })
 
   it.each([

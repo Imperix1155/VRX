@@ -78,12 +78,12 @@ check named in [What catches what](#what-catches-what) fails.
 
 1. Add the field to `SettingsSchema` in `src/shared/settings.ts` with a
    `.catch(<default>)`, so a bad stored value falls back instead of failing.
-2. Raise `SETTINGS_VERSION` by one and add a migration for the previous
-   number to `SETTINGS_MIGRATIONS`. For a new field it is
-   `(prev) => ({ ...prev })` with a comment saying what was added. Never
-   remove or renumber an old migration.
-3. Add a test in `src/shared/settings.test.ts` that loads a file from the
-   previous version and one with a bad value.
+2. Raise `SETTINGS_VERSION` by one, so an older VRX leaves the newer file
+   alone. A new field needs nothing else: an older file gets its default. When
+   a saved value has to change, add a step for the previous number to
+   `MIGRATIONS`. Never remove or renumber an old step.
+3. In `src/shared/settings.test.ts`, add the default and the field's good and
+   bad values (the type check asks for them), and a case for a new step.
 4. Add the control to `src/renderer/src/components/SettingsView.tsx` and its
    text to both translation files. A new alert or automatic action defaults
    to off.

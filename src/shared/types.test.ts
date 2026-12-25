@@ -1,12 +1,15 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
-import type {
-  CvrFriend,
-  Friend,
-  InstanceInfo,
-  InstanceType,
-  PresenceState,
-  UserStatus,
-  VrcFriend
+import {
+  mergeShownOrder,
+  normalizeSidebarOrder,
+  SIDEBAR_PAGES,
+  type CvrFriend,
+  type Friend,
+  type InstanceInfo,
+  type InstanceType,
+  type PresenceState,
+  type UserStatus,
+  type VrcFriend
 } from './types'
 
 const vrchatFriend = {
@@ -69,5 +72,28 @@ describe('Friend contract', () => {
     expect(chilloutvrFriend.status).toBeNull()
     expect(chilloutvrFriend.statusDescription).toBeNull()
     expect(chilloutvrFriend.trustRank).toBeNull()
+  })
+})
+
+describe('sidebar order', () => {
+  it('holds every page once: known ones as given, missing ones at the end', () => {
+    expect(SIDEBAR_PAGES).not.toContain('settings')
+    expect(
+      normalizeSidebarOrder(['avatars', 'settings', 'friends', 'avatars', 'nope', 7, null])
+    ).toEqual([
+      'avatars',
+      'friends',
+      ...SIDEBAR_PAGES.filter((page) => page !== 'avatars' && page !== 'friends')
+    ])
+  })
+
+  it('reorders only the entries on screen and leaves hidden ones in their slots', () => {
+    // b and d are hidden; the shown a, c, e were dragged into e, a, c.
+    const moved = mergeShownOrder(['a', 'b', 'c', 'd', 'e'], ['e', 'a', 'c'])
+    expect(moved).toEqual(['e', 'b', 'a', 'd', 'c'])
+    expect(mergeShownOrder(['a', 'b'], ['b', 'a'])).toEqual(['b', 'a'])
+    // Anything that is not a reorder of real entries changes nothing.
+    expect(mergeShownOrder(['a', 'b'], ['a', 'a'])).toEqual(['a', 'b'])
+    expect(mergeShownOrder(['a', 'b'], ['a', 'x'])).toEqual(['a', 'b'])
   })
 })

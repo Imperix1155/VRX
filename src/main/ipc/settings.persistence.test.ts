@@ -43,7 +43,7 @@ it('returns preserved settings as unsaved after normalization fails and clears m
   vi.useFakeTimers()
   // A missing field makes the loaded file need a normalizing write.
   storage.data = { ...DEFAULT_SETTINGS, theme: 'light', allowJoinInstances: false }
-  delete storage.data.density
+  delete storage.data.drawerOpener
   const original = structuredClone(storage.data)
   registerSettingsHandlers()
   const event = { senderFrame: {} } as unknown as IpcMainInvokeEvent
@@ -59,12 +59,12 @@ it('returns preserved settings as unsaved after normalization fails and clears m
   expect(vi.getTimerCount()).toBe(0)
 
   storage.failWrite = false
-  const retry = handlers.get('save-settings')!(event, { patch: { density: 'compact' } })
+  const retry = handlers.get('save-settings')!(event, { patch: { drawerOpener: 'avatar' } })
   await vi.advanceTimersByTimeAsync(250)
   await expect(retry).resolves.toMatchObject({
     theme: 'light',
     allowJoinInstances: false,
-    density: 'compact'
+    drawerOpener: 'avatar'
   })
   expect(getSettings()).toEqual(storage.data)
   expect(getSettings()).not.toHaveProperty('unsaved')

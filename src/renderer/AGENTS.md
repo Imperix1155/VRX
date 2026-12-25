@@ -161,9 +161,7 @@ or launch authority.
   gap for a new row; either edge snaps to a width; left and right do that
   from the keyboard. A
   sidebar move writes `sidebarOrder` through `mergeShownOrder`; a Dashboard
-  move writes `dashboardLayout`, and the same write keeps `dashboardSections`
-  and `dashboardSectionOrder` in step for older builds. The layout is the
-  order. Compact for Hot Instances and Popular now is `dashboardCompact`.
+  move writes `dashboardLayout`. Compact for Hot Instances and Popular now is `dashboardCompact`.
   In reorder mode that Compact control sits in the block header, left of the
   width label.
   A right-click on a block sets its width, whether a short row expands, and,

@@ -255,11 +255,6 @@ export type LabelScheme = (typeof LABEL_SCHEMES)[number]
 export const DRAWER_OPENERS = ['card', 'avatar'] as const
 export type DrawerOpener = (typeof DRAWER_OPENERS)[number]
 
-/** Which of Popular now and Hot Instances comes first (owner, 2026-10-18).
- *  Card style is `dashboardCompact`, not this order. */
-export const DASHBOARD_SECTION_ORDERS = ['popular-first', 'hot-first'] as const
-export type DashboardSectionOrder = (typeof DASHBOARD_SECTION_ORDERS)[number]
-
 /** Every Dashboard section below the numbers, in the DEFAULT display order
  *  (owner, 2026-10-27; Quick launch first, owner, 2026-11-18). The user can
  *  move each one in Settings → Dashboard. */
@@ -271,33 +266,6 @@ export const DASHBOARD_SECTIONS = [
   'popular'
 ] as const
 export type DashboardSection = (typeof DASHBOARD_SECTIONS)[number]
-
-/** Every section once: known ones in the given order, missing ones appended. */
-export function normalizeDashboardSections(value: readonly unknown[]): DashboardSection[] {
-  const known = new Set<string>(DASHBOARD_SECTIONS)
-  const out: DashboardSection[] = []
-  for (const item of value) {
-    if (typeof item === 'string' && known.has(item) && !out.includes(item as DashboardSection)) {
-      out.push(item as DashboardSection)
-    }
-  }
-  for (const section of DASHBOARD_SECTIONS) if (!out.includes(section)) out.push(section)
-  return out
-}
-
-/** The section list that matches an older Popular now / Hot Instances order. */
-export function dashboardSectionsFromOrder(order: DashboardSectionOrder): DashboardSection[] {
-  return order === 'hot-first'
-    ? ['quick-launch', 'wearing-now', 'invites', 'hot', 'popular']
-    : ['quick-launch', 'wearing-now', 'invites', 'popular', 'hot']
-}
-
-/** Which of Popular now and Hot Instances comes first in a section list. */
-export function dashboardSectionOrderOf(
-  sections: readonly DashboardSection[]
-): DashboardSectionOrder {
-  return sections.indexOf('hot') < sections.indexOf('popular') ? 'hot-first' : 'popular-first'
-}
 
 // ─── Sidebar order (owner, 2026-11-15) ───────────────────────────────────────
 /** Every sidebar page the user can move, in the DEFAULT display order. Settings

@@ -8,6 +8,7 @@ import { translate as msg } from '../../i18n/translate'
 import { useSettingsStore } from '../../stores/settings'
 import { useUiStore } from '../../stores/ui'
 import SetupWizard from './SetupWizard'
+import { layoutOf } from '../../test-utils/layoutOf'
 
 // jsdom has no ResizeObserver; the segmented controls' bubble hook needs one.
 vi.stubGlobal(
@@ -367,7 +368,7 @@ describe('SetupWizard', () => {
   it('sums up every Dashboard section that is on, in its Dashboard order', async () => {
     // Moved and switched in Settings before: Latest invites last, Wearing now off.
     useSettingsStore.getState().updateSettings({
-      dashboardSections: ['hot', 'wearing-now', 'popular', 'invites'],
+      dashboardLayout: layoutOf('hot', 'wearing-now', 'popular', 'invites'),
       dashboardWearingNow: false
     })
     renderWizard(signedIn)

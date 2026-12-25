@@ -70,8 +70,7 @@ describe('electron-store 12 settings file', () => {
         version: 14,
         theme: 'light',
         autoUpdate: true,
-        reconcileInterval: '10m',
-        language: 'ja'
+        reconcileInterval: '10m'
       })
     )
 
@@ -83,7 +82,6 @@ describe('electron-store 12 settings file', () => {
       theme: 'light',
       autoUpdate: true,
       reconcileInterval: '10m',
-      language: 'ja',
       updateChannel: 'stable',
       setupPending: false
     })
@@ -97,7 +95,6 @@ describe('electron-store 12 settings file', () => {
     expect(reread.updateChannel).toBe('stable')
     expect(reread.reconcileInterval).toBe('10m')
     expect(reread.theme).toBe('light')
-    expect(reread.language).toBe('ja')
     expect(readSettingsFile()).toEqual(written)
   })
 

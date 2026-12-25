@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { layoutFromUnknownSections } from '@shared/dashboardLayout'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import { useSettingsStore } from './settings'
 
@@ -34,7 +33,7 @@ describe('useSettingsStore', () => {
     const state = useSettingsStore.getState()
     expect(state.settings.theme).toBe('dark')
     // other fields untouched
-    expect(state.settings.language).toBe(DEFAULT_SETTINGS.language)
+    expect(state.settings.labelScheme).toBe(DEFAULT_SETTINGS.labelScheme)
     expect(state.dirty).toBe(true)
   })
 
@@ -47,23 +46,23 @@ describe('useSettingsStore', () => {
   it('updateSettings preserves an existing dirty flag on a later no-op patch', () => {
     useSettingsStore.getState().updateSettings({ theme: 'dark' })
     expect(useSettingsStore.getState().dirty).toBe(true)
-    const { density } = useSettingsStore.getState().settings
-    useSettingsStore.getState().updateSettings({ density })
+    const { drawerOpener } = useSettingsStore.getState().settings
+    useSettingsStore.getState().updateSettings({ drawerOpener })
     expect(useSettingsStore.getState().dirty).toBe(true)
   })
 
   it('markSaved clears the dirty flag without changing settings', () => {
-    useSettingsStore.getState().updateSettings({ density: 'compact' })
+    useSettingsStore.getState().updateSettings({ drawerOpener: 'avatar' })
     expect(useSettingsStore.getState().dirty).toBe(true)
     useSettingsStore.getState().markSaved()
     const state = useSettingsStore.getState()
     expect(state.dirty).toBe(false)
-    expect(state.settings.density).toBe('compact')
+    expect(state.settings.drawerOpener).toBe('avatar')
   })
 
   it('setSettings replaces wholesale and clears dirty', () => {
     useSettingsStore.getState().updateSettings({ theme: 'light' })
-    const replacement = { ...DEFAULT_SETTINGS, language: 'ja' }
+    const replacement = { ...DEFAULT_SETTINGS, confirmJoin: false }
     useSettingsStore.getState().setSettings(replacement)
     const state = useSettingsStore.getState()
     expect(state.settings).toEqual(replacement)
@@ -74,37 +73,5 @@ describe('useSettingsStore', () => {
     useSettingsStore.getState().hydrate()
     useSettingsStore.getState().setSettings({ ...DEFAULT_SETTINGS, theme: 'light' })
     expect(useSettingsStore.getState().hydrated).toBe(true)
-  })
-
-  it('applies a section list onto the layout and keeps each width', () => {
-    useSettingsStore.setState({
-      settings: {
-        ...DEFAULT_SETTINGS,
-        dashboardLayout: DEFAULT_SETTINGS.dashboardLayout.map((cell) =>
-          cell.section === 'invites' ? { ...cell, span: 3, alone: 'keep' } : cell
-        )
-      }
-    })
-    useSettingsStore.getState().updateSettings({
-      dashboardSections: ['popular', 'hot', 'invites']
-    })
-    const settings = useSettingsStore.getState().settings
-    expect(settings.dashboardSections).toEqual([
-      'popular',
-      'hot',
-      'invites',
-      'quick-launch',
-      'wearing-now'
-    ])
-    expect(settings.dashboardLayout.find((cell) => cell.section === 'invites')).toMatchObject({
-      span: 3,
-      alone: 'keep'
-    })
-    expect(settings.dashboardSectionOrder).toBe('popular-first')
-    expect(settings.dashboardLayout).toEqual(
-      layoutFromUnknownSections(settings.dashboardSections).map((cell) =>
-        cell.section === 'invites' ? { ...cell, span: 3, alone: 'keep' as const } : cell
-      )
-    )
   })
 })

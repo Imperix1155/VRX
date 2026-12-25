@@ -18,6 +18,7 @@ import { useUiStore } from '../stores/ui'
 import DashboardReorderList from './DashboardReorderList'
 import QuickReorderMenu from './QuickReorderMenu'
 import Sidebar from './Sidebar'
+import { layoutOf } from '../test-utils/layoutOf'
 
 vi.mock('../hooks/useUpdater', () => ({
   useUpdater: () => ({
@@ -227,8 +228,7 @@ describe('Sidebar reorder mode', () => {
   it('puts the sidebar and the Dashboard back with Reset order', () => {
     withSettings({
       sidebarOrder: ['friends', ...SIDEBAR_PAGES.filter((tab) => tab !== 'friends')],
-      dashboardSections: ['hot', 'popular', 'invites', 'wearing-now'],
-      dashboardSectionOrder: 'hot-first'
+      dashboardLayout: layoutOf('hot', 'popular', 'invites', 'wearing-now')
     })
     render(<Sidebar />)
     pickFromMenu()
@@ -236,8 +236,7 @@ describe('Sidebar reorder mode', () => {
     expect(reset.getAttribute('aria-disabled')).toBeNull()
     fireEvent.click(reset)
     expect(settings().sidebarOrder).toEqual([...SIDEBAR_PAGES])
-    expect(settings().dashboardSections).toEqual([...DASHBOARD_SECTIONS])
-    expect(settings().dashboardSectionOrder).toBe('hot-first')
+    expect(settings().dashboardLayout).toEqual(DEFAULT_SETTINGS.dashboardLayout)
     expect(screen.getByText(t('reorder.resetDone'))).toBeTruthy()
     // Nothing left to reset: the button stays focusable but does nothing.
     expect(reset.getAttribute('aria-disabled')).toBe('true')
@@ -295,23 +294,18 @@ describe('Dashboard reorder list', () => {
         .getByRole('list')
         .querySelector('[data-reorder-section="hot"] [data-reorder-look="compact"]')
     ).not.toBeNull()
-    expect(settings().dashboardSections).toEqual([...DASHBOARD_SECTIONS])
+    expect(settings().dashboardLayout).toEqual(DEFAULT_SETTINGS.dashboardLayout)
   })
 
-  it('moves a section with the arrow keys and keeps the older order setting in step', () => {
+  it('moves a section with the arrow keys', () => {
     render(<DashboardReorderList />)
     const hot = screen.getByRole('button', {
       name: t('shell.nav.hot')
     })
     fireEvent.keyDown(hot, { key: 'ArrowUp' })
-    expect(settings().dashboardSections).toEqual([
-      'quick-launch',
-      'wearing-now',
-      'hot',
-      'invites',
-      'popular'
-    ])
-    expect(settings().dashboardSectionOrder).toBe('hot-first')
+    expect(settings().dashboardLayout).toEqual(
+      layoutOf('quick-launch', 'wearing-now', 'hot', 'invites', 'popular')
+    )
     expect(
       screen.getByText(t('reorder.moved', { name: t('shell.nav.hot'), position: 4, count: 6 }))
     ).toBeTruthy()
@@ -482,7 +476,6 @@ describe('Dashboard reorder list', () => {
       popular: 6
     }
     withSettings({
-      dashboardSections: ['quick-launch', 'hot', 'wearing-now', 'invites', 'popular'],
       dashboardLayout: order.map((section) => ({
         ...(layout.find((cell) => cell.section === section) ?? {
           section,

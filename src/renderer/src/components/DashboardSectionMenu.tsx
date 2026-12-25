@@ -6,12 +6,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  DASHBOARD_SPANS,
-  dashboardLayoutPatch,
-  type DashboardAlone,
-  type DashboardBlock
-} from '@shared/dashboardLayout'
+import { DASHBOARD_SPANS, type DashboardAlone, type DashboardBlock } from '@shared/dashboardLayout'
 import { asTranslate } from '../i18n/translate'
 import { useReorderMode, type MenuPoint } from '../hooks/useReorderMode'
 import { stepMenuFocus } from '../utils/menuFocus'
@@ -82,7 +77,7 @@ export function DashboardSectionMenu({
   }, [onClose])
 
   const write = (next: typeof layout): void => {
-    updateSettings(dashboardLayoutPatch(next))
+    updateSettings({ dashboardLayout: next })
     onClose(true)
   }
 

@@ -26,9 +26,8 @@ export const SETTINGS_CATEGORIES = [
 export type SettingsCategory = (typeof SETTINGS_CATEGORIES)[number]
 
 /**
- * Ephemeral UI view state (VRX-21). Holds only transient layout state — NOT
- * anything persisted. `density` is a persisted user setting, so it lives in the
- * settings store, not here.
+ * Ephemeral UI view state (VRX-21): nothing here is saved. What the user
+ * chooses to keep lives in the settings store.
  */
 interface UiState {
   activeTab: ActiveTab

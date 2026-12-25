@@ -2220,10 +2220,7 @@ checked again for 1.4.5 (two were fixed and removed). They
 are defects or loose ends, not rules. Do not copy them into new work, and
 remove an entry when it is fixed.
 
-1. **The stored `density` setting has no control.** Settings offers no way
-   to change it, and in the renderer it only sets a 60 px minimum height on
-   friend rows, which rows already have.
-2. **Friend names in the hot instance sheet sit in capsules.** Each friend
+1. **Friend names in the hot instance sheet sit in capsules.** Each friend
    under "FRIENDS HERE" is an avatar and a name inside a bordered capsule.
    Everywhere else a name is plain text, and the design contract says names
    never become chips. This one is for the owner to decide. Source:
@@ -2254,7 +2251,7 @@ chrome: `http://127.0.0.1:4173/glass.html?scene=NAME&theme=dark&render=1`.
 - Add `theme=light`, `glow=off`, `glow=muted` or `glow=vivid`, `picture=1`
   for a background picture, and `variant=` for a state (for example
   `variant=cvr-missing` on `friends`, `variant=note-account-conflict` on
-  `drawer`, `variant=hot-first`, `variant=reorder` or `variant=launch-failed` on `dashboard`). The states are listed in
+  `drawer`, `variant=popular-first`, `variant=reorder` or `variant=launch-failed` on `dashboard`). The states are listed in
   [`docs/guide/scenarios.ts`](guide/scenarios.ts).
 
 Check every change against this list:

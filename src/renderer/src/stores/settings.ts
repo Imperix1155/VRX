@@ -1,5 +1,4 @@
 import { create } from 'zustand'
-import { alignDashboardOrder } from '@shared/dashboardLayout'
 import { DEFAULT_SETTINGS, type Settings } from '@shared/settings'
 
 /**
@@ -59,15 +58,6 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   updateSettings: (patch) =>
     set((state) => {
       const next = { ...state.settings, ...patch }
-      // The layout is the order. A patch that names the flat list or the older
-      // two-section order is applied onto that layout, so the two cannot drift.
-      if (
-        patch.dashboardLayout !== undefined ||
-        patch.dashboardSections !== undefined ||
-        patch.dashboardSectionOrder !== undefined
-      ) {
-        Object.assign(next, alignDashboardOrder(state.settings.dashboardLayout, patch))
-      }
       const changed = (Object.keys(patch) as (keyof Settings)[]).some(
         (key) => state.settings[key] !== next[key]
       )

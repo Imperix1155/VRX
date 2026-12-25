@@ -40,13 +40,13 @@ import { useActivityForFriendsOrder } from '../queries/history'
 import NotConnectedCard from './NotConnectedCard'
 import SearchBox from './SearchBox'
 import SegmentedControl from './SegmentedControl'
-import { COMPACT_FRIEND_ROW_ESTIMATE, FriendRow } from './FriendRow'
+import { FriendRow } from './FriendRow'
 import FriendsSectionHeader from './FriendsSectionHeader'
 
 const INITIAL_VIRTUAL_VIEWPORT = { width: 0, height: 720 }
 const SECTION_ROW_ESTIMATE = 32
 const FAVORITE_GROUP_ROW_ESTIMATE = 24
-const DETAIL_FRIEND_ROW_ESTIMATE = 72
+const FRIEND_ROW_ESTIMATE = 72
 const VIRTUAL_OVERSCAN = 5
 const EMPTY_LINKED_ROWS: LinkedRow[] = []
 /** A favorite in game shows twice: under Favorites and in its own group. The
@@ -245,7 +245,6 @@ export default function FriendsList(): React.JSX.Element {
   }, [pendingConfirm])
 
   const collapsedSections = useSettingsStore((s) => s.settings.collapsedFriendSections)
-  const density = useSettingsStore((s) => s.settings.density)
   const updateSettings = useSettingsStore((s) => s.updateSettings)
   // Recent reads the Activity list VRX already keeps; with that page off it
   // keeps nothing, so the choice steps aside and the list orders by name.
@@ -444,17 +443,17 @@ export default function FriendsList(): React.JSX.Element {
   const getItemKey = useCallback(
     (index: number) => {
       const row = virtualRows[index]
-      return row === undefined ? index : density + ':' + row.key
+      return row?.key ?? index
     },
-    [density, virtualRows]
+    [virtualRows]
   )
   const estimateSize = useCallback(
     (index: number) => {
       if (virtualRows[index]?.kind === 'section') return SECTION_ROW_ESTIMATE
       if (virtualRows[index]?.kind === 'group') return FAVORITE_GROUP_ROW_ESTIMATE
-      return density === 'compact' ? COMPACT_FRIEND_ROW_ESTIMATE : DETAIL_FRIEND_ROW_ESTIMATE
+      return FRIEND_ROW_ESTIMATE
     },
-    [density, virtualRows]
+    [virtualRows]
   )
   const rangeExtractor = useCallback(
     (range: Range) => {
@@ -768,7 +767,7 @@ export default function FriendsList(): React.JSX.Element {
       return
     }
     avatarElementsRef.current.get(renderedRovingKey)?.focus({ preventScroll: true })
-  }, [density, friendPositionByKey, renderedRovingKey, virtualRows])
+  }, [friendPositionByKey, renderedRovingKey, virtualRows])
 
   return (
     <section
@@ -976,8 +975,8 @@ export default function FriendsList(): React.JSX.Element {
                       data-index={virtualItem.index}
                       data-virtual-kind="friend"
                       data-friend-key={row.key}
-                      style={{ ...virtualStyle, minHeight: COMPACT_FRIEND_ROW_ESTIMATE }}
-                      className="rounded-control border border-[var(--border)] px-[var(--space-3)] text-[var(--text-dim)]"
+                      style={virtualStyle}
+                      className="min-h-[60px] rounded-control border border-[var(--border)] px-[var(--space-3)] text-[var(--text-dim)]"
                       onPointerLeave={() => setHoveredRowKey(null)}
                     >
                       <button
@@ -1017,7 +1016,6 @@ export default function FriendsList(): React.JSX.Element {
                     setAvatarElement={setAvatarElement}
                     virtualIndex={virtualItem.index}
                     offsetY={virtualItem.start - scrollMargin}
-                    compact={density === 'compact'}
                     favorite={isFavoriteAccount(favoriteKeys, row.projection.accounts)}
                     measureElement={rowVirtualizer.measureElement}
                   />

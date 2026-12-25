@@ -59,13 +59,13 @@ through `@shared`.
 - Use string-literal unions or `as const` arrays, never `const enum`.
   Account-qualified identities carry platform and platform account ID; never
   reduce them to a bare upstream ID.
-- `parseSettings` migrates, strips unknown keys, and falls back per field to
-  defaults. It throws only when a migration between released versions is
-  missing. A file from a newer version is never down-leveled, and
-  `shouldPersistSettings` refuses to write over it.
-- Every additive persisted setting bumps `SETTINGS_VERSION` and registers an
-  identity migration from the previous version, so an older build cannot strip
-  it during a downgrade. Keep the full migration chain.
+- `parseSettings` never throws: it brings an older file up to date, strips
+  unknown keys, and falls back per field to defaults. A file from a newer
+  version is never down-leveled, and `shouldPersistSettings` refuses to write
+  over it.
+- Every new persisted setting raises `SETTINGS_VERSION`, so an older build
+  cannot strip it during a downgrade. `MIGRATIONS` holds a step only where a
+  saved value must change; never remove one.
 - Settings rules that must survive future changes: alerts, `autoUpdate`,
   `vrOverlayAlerts`, `doNotDisturb` (`off`), `doNotDisturbEndOnGameStart`,
   `doNotDisturbFollowStatus` and `autoBackup` default off. `showSidebarDoNotDisturb`
@@ -77,15 +77,11 @@ through `@shared`.
   `showActivityPage` also stops main keeping activity. `dashboardLayout` owns
   where each Dashboard block sits and the order of those blocks: a span of
   2, 3, 4 or 6 columns, and whether a short row expands. The number row is a
-  block in that list, not one of the five sections. Every order change writes
-  it together with `dashboardSections` and `dashboardSectionOrder`, which older
-  builds still read. `dashboardCompact` chooses short cards for Hot Instances
+  block in that list, not one of the five sections. `dashboardCompact` chooses short cards for Hot Instances
   and Popular now, each on its own. A v36 file keeps the look it already had:
-  of the two that were still switched on, the earlier one stays on picture cards. A missing or invalid `setupPending` is `false`, so
-  only `freshInstallSettings` (a brand-new install) starts the welcome setup.
-  `cvrSessionImportChoice` has no reader but stays in the schema so older
-  builds keep their saved answer. The migration chain in `settings.ts` is the
-  version history.
+  of the two that were still switched on, the earlier one stays on picture
+  cards. A missing or invalid `setupPending` is `false`, so only a brand-new
+  install starts the welcome setup.
 - The renderer sends friend IDs and opaque Explore references, never a launch
   URL or an authoritative location. Typed denials stay structured; never pass
   exception text, tokens, cooldowns, or session data across IPC.
@@ -125,8 +121,7 @@ every affected main, preload, renderer, and guide caller in the same change.
 ## Verification
 
 Run focused schema, migration, predicate, ranking, and IPC contract tests.
-When settings change, test a migration from the previous version and an
-invalid load. Run the root gate for application changes and inspect the diff
+When settings change, test good and bad values and any new migration. Run the root gate for application changes and inspect the diff
 for forbidden imports and stale callers.
 
 ## Child DOX Index

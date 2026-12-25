@@ -39,10 +39,10 @@ describe('useDoNotDisturbSync', () => {
 
   it('keeps an edit that is still being saved', () => {
     renderHook(() => useDoNotDisturbSync())
-    act(() => useSettingsStore.getState().updateSettings({ density: 'compact' }))
+    act(() => useSettingsStore.getState().updateSettings({ drawerOpener: 'avatar' }))
     act(() => push(ended))
     const state = useSettingsStore.getState()
-    expect(state.settings).toMatchObject({ density: 'compact', doNotDisturb: 'off' })
+    expect(state.settings).toMatchObject({ drawerOpener: 'avatar', doNotDisturb: 'off' })
     expect(state.dirty).toBe(true)
   })
 })

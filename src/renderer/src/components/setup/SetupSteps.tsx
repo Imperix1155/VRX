@@ -1,17 +1,7 @@
 import { forwardRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PLATFORM_NAMES, PLATFORMS, type AuthState, type Platform, type Theme } from '@shared/types'
-import {
-  BACKGROUND_GLOWS,
-  DASHBOARD_SECTION_ORDERS,
-  LABEL_SCHEMES,
-  SIDEBAR_PAGES
-} from '@shared/types'
-import {
-  dashboardLayoutPatch,
-  dashboardSectionsFromLayout,
-  withDashboardLayoutOrder
-} from '@shared/dashboardLayout'
+import { BACKGROUND_GLOWS, LABEL_SCHEMES, SIDEBAR_PAGES } from '@shared/types'
 import type { Settings } from '@shared/settings'
 import { useSettingsStore } from '../../stores/settings'
 import { SECTION_SETTINGS } from '../../utils/dashboardSections'
@@ -36,8 +26,8 @@ import Wordmark from '../Wordmark'
  */
 
 const ORDER_LABEL_KEYS = {
-  'popular-first': 'settings.dashboard.order.popularFirst',
-  'hot-first': 'settings.dashboard.order.hotFirst'
+  popular: 'settings.dashboard.order.popularFirst',
+  hot: 'settings.dashboard.order.hotFirst'
 } as const
 
 const StepHeading = forwardRef<
@@ -190,9 +180,20 @@ export const DashboardStep = forwardRef<HTMLHeadingElement>(function DashboardSt
   const { t } = useTranslation()
   const popular = useSettingsStore((s) => s.settings.dashboardPopularNow)
   const hot = useSettingsStore((s) => s.settings.hotInstancesEnabled)
-  const order = useSettingsStore((s) => s.settings.dashboardSectionOrder)
   const layout = useSettingsStore((s) => s.settings.dashboardLayout)
   const update = useSettingsStore((s) => s.updateSettings)
+  const first = layout.find(({ section }) => section === 'popular' || section === 'hot')
+  /** The two trade places, and each place keeps its width. */
+  const swap = (): void => {
+    const other = { popular: 'hot', hot: 'popular' } as const
+    update({
+      dashboardLayout: layout.map((cell) =>
+        cell.section === 'popular' || cell.section === 'hot'
+          ? { ...cell, section: other[cell.section] }
+          : cell
+      )
+    })
+  }
   return (
     <div className="flex flex-col gap-[var(--space-3)]">
       <StepHeading ref={ref} title={t('setup.dashboard.title')} lead={t('setup.dashboard.lead')} />
@@ -224,15 +225,14 @@ export const DashboardStep = forwardRef<HTMLHeadingElement>(function DashboardSt
               description={t('setup.dashboard.order.description')}
             >
               <SegmentedControl
-                values={DASHBOARD_SECTION_ORDERS}
-                active={order}
+                values={['popular', 'hot'] as const}
+                active={first?.section === 'popular' ? 'popular' : 'hot'}
                 labelKeys={ORDER_LABEL_KEYS}
                 // Named with the question it shows, so voice control can say it.
                 ariaLabel={t('setup.dashboard.order.label')}
-                // The Dashboard layout owns the order; swap the two in it.
-                onChange={(value) =>
-                  update(dashboardLayoutPatch(withDashboardLayoutOrder(layout, value)))
-                }
+                onChange={(value) => {
+                  if (value !== first?.section) swap()
+                }}
               />
             </SettingRow>
           </Card>
@@ -438,9 +438,11 @@ export const DoneStep = forwardRef<
 
   // Every section that's on, in its Dashboard order, named as Settings →
   // Dashboard names it.
-  const sections = dashboardSectionsFromLayout(s.dashboardLayout)
-    .filter((section) => s[SECTION_SETTINGS[section].setting])
-    .map((section) => t(SECTION_SETTINGS[section].labelKey))
+  const sections = s.dashboardLayout.flatMap(({ section }) =>
+    section !== 'stats' && s[SECTION_SETTINGS[section].setting]
+      ? [t(SECTION_SETTINGS[section].labelKey)]
+      : []
+  )
   const dashboard =
     sections.length === 0 ? t('setup.done.dashboardNone') : sections.join(t('listSeparator'))
 

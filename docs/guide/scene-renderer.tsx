@@ -26,7 +26,7 @@ import { useJoinInstance } from '@renderer/hooks/useJoinInstance'
 import { fixtureAuth } from './fixture-bridge'
 import { backgroundPicture, friends, getPlatformSnapshot, linkedSnapshot } from './fixtures'
 import CatalogScene from './catalog-scenes'
-import { alertScopeFor, friendsFailureFor, guideDashboardSections } from './scenarios'
+import { alertScopeFor, friendsFailureFor, guideDashboardLayout } from './scenarios'
 
 function DrawerScene({
   platform,
@@ -234,7 +234,7 @@ export function mountScene(root: HTMLElement, params: URLSearchParams): void {
     notifyFriendOnline: alertScopeFor(variant) === 'picked',
     notifyFriendInGame: alertScopeFor(variant) === 'picked',
     setupPending: name === 'setup',
-    ...guideDashboardSections(name === 'dashboard' ? variant : null)
+    dashboardLayout: guideDashboardLayout(variant)
   })
   useSettingsStore.getState().hydrate()
   if ((name === 'settings' || name === 'setup') && variant === 'save-error') {

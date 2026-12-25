@@ -24,7 +24,7 @@ if (root === null) throw new Error('Missing scene root')
 const SCENE_VARIANTS: Record<string, string[]> = {
   dashboard: [
     'ready',
-    'hot-first',
+    'popular-first',
     'reordered',
     'reorder',
     'three-across',

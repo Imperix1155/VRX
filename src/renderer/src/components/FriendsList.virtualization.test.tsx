@@ -30,7 +30,6 @@ const VIEWPORT_HEIGHT = 640
 const MAIN_VIEWPORT_TOP = 16
 const LIST_SCROLL_MARGIN = 224
 const FRIEND_ROW_HEIGHT = 64
-const COMPACT_ROW_HEIGHT_FOR_TEST = 60
 const FIRST_DETAIL_ROW_HEIGHT = 92
 const SECTION_ROW_HEIGHT = 32
 const VIRTUAL_ROW_GAP_FOR_TEST = 4
@@ -58,9 +57,6 @@ function measuredHeight(target: Element): number {
   if (resizedHeight !== undefined) return resizedHeight
   if (target.tagName === 'MAIN') return VIEWPORT_HEIGHT
   if (target.getAttribute('data-virtual-kind') === 'section') return SECTION_ROW_HEIGHT
-  if (useSettingsStore.getState().settings.density === 'compact') {
-    return COMPACT_ROW_HEIGHT_FOR_TEST
-  }
   if (target.getAttribute('data-friend-key') === 'vrchat:usr_0000') {
     return FIRST_DETAIL_ROW_HEIGHT
   }
@@ -290,48 +286,13 @@ describe('FriendsList virtualization (VRX-63)', () => {
     expect(listItems[0]?.getAttribute('aria-posinset')).toBe('1')
   })
 
-  it('measures detail rows and preserves the normal compact-row stride', async () => {
-    const view = renderInScrollContainer()
-    await waitFor(() => {
-      const first = view.container.querySelector<HTMLElement>('[data-friend-key="vrchat:usr_0000"]')
-      const second = view.container.querySelector<HTMLElement>(
-        '[data-friend-key="vrchat:usr_0001"]'
-      )
-      if (first === null || second === null) throw new Error('missing initial detail rows')
-      expect(translateY(second) - translateY(first)).toBe(
-        FIRST_DETAIL_ROW_HEIGHT + VIRTUAL_ROW_GAP_FOR_TEST
-      )
-    })
-    opener('Friend 0000').focus()
-
-    act(() => {
-      useSettingsStore.setState({
-        settings: { ...DEFAULT_SETTINGS, density: 'compact' },
-        dirty: false
-      })
-    })
-    await waitFor(() => {
-      const first = view.container.querySelector<HTMLElement>('[data-friend-key="vrchat:usr_0000"]')
-      const second = view.container.querySelector<HTMLElement>(
-        '[data-friend-key="vrchat:usr_0001"]'
-      )
-      if (first === null || second === null) throw new Error('missing live compact rows')
-      expect(first.style.minHeight).toBe(`${COMPACT_ROW_HEIGHT_FOR_TEST}px`)
-      expect(translateY(second) - translateY(first)).toBe(
-        COMPACT_ROW_HEIGHT_FOR_TEST + VIRTUAL_ROW_GAP_FOR_TEST
-      )
-      expect(document.activeElement).toBe(opener('Friend 0000'))
-    })
-  })
-
-  it('repositions following compact rows when feedback expands and clears', async () => {
-    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, density: 'compact' } })
+  it('repositions the rows below when feedback expands a row and clears', async () => {
     const view = renderInScrollContainer()
     const first = view.container.querySelector<HTMLElement>('[data-friend-key="vrchat:usr_0000"]')
     const second = view.container.querySelector<HTMLElement>('[data-friend-key="vrchat:usr_0001"]')
-    if (first === null || second === null) throw new Error('missing compact rows')
+    if (first === null || second === null) throw new Error('missing rows')
 
-    for (const height of [99, COMPACT_ROW_HEIGHT_FOR_TEST]) {
+    for (const height of [99, FIRST_DETAIL_ROW_HEIGHT]) {
       act(() => {
         resizedHeights.set(first, height)
         for (const observer of resizeObservers) observer.resize(first)

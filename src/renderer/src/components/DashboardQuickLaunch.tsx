@@ -1,7 +1,7 @@
 /**
  * The Dashboard's Quick launch row (owner, 2026-11-18): one slim button per
  * platform that starts the game without joining anyone. It sits under the
- * numbers by default, follows the Dashboard order (`dashboardSections`) and
+ * numbers by default, follows the Dashboard order (`dashboardLayout`) and
  * the platform filter, and can be hidden in Settings → Dashboard.
  *
  * Both platforms use one button shape; the platform's name is the label, with

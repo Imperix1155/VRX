@@ -131,20 +131,20 @@ describe('useSettingsPersistence', () => {
     await waitFor(() => expect(storeState().hydrated).toBe(true))
     // The shell says the saved settings could not be read until a save reaches them.
     expect(storeState().loadFallback).toBe(true)
-    act(() => useSettingsStore.getState().updateSettings({ density: 'compact' }))
+    act(() => useSettingsStore.getState().updateSettings({ drawerOpener: 'avatar' }))
     await act(() => Promise.resolve())
     act(() => useSettingsStore.getState().updateSettings({ labelScheme: 'platform-native' }))
-    await act(async () => first.resolve({ ...onDisk, density: 'compact' }))
+    await act(async () => first.resolve({ ...onDisk, drawerOpener: 'avatar' }))
 
     await waitFor(() => expect(storeState().settings.theme).toBe('light'))
     expect(storeState().loadFallback).toBe(false)
     // Every save in fallback mode carried edits only, never the stale defaults.
     expect(bridge.saveSettings.mock.calls.map(([req]) => req.patch)).toEqual([
-      { density: 'compact' },
-      { density: 'compact', labelScheme: 'platform-native' }
+      { drawerOpener: 'avatar' },
+      { drawerOpener: 'avatar', labelScheme: 'platform-native' }
     ])
     expect(storeState().settings).toMatchObject({
-      density: 'compact',
+      drawerOpener: 'avatar',
       labelScheme: 'platform-native'
     })
     expect(storeState().dirty).toBe(false)
@@ -153,7 +153,7 @@ describe('useSettingsPersistence', () => {
     act(() => useSettingsStore.getState().updateSettings({ theme: 'dark' }))
     await waitFor(() => expect(bridge.saveSettings).toHaveBeenCalledTimes(3))
     expect(bridge.saveSettings).toHaveBeenLastCalledWith({
-      patch: expect.objectContaining({ theme: 'dark', density: 'compact' })
+      patch: expect.objectContaining({ theme: 'dark', drawerOpener: 'avatar' })
     })
   })
 
@@ -166,22 +166,24 @@ describe('useSettingsPersistence', () => {
         .fn()
         .mockImplementationOnce(() => first.promise)
         .mockImplementation((req: { patch: Partial<Settings> }) =>
-          Promise.resolve({ ...onDisk, density: 'compact', ...req.patch })
+          Promise.resolve({ ...onDisk, drawerOpener: 'avatar', ...req.patch })
         )
     })
     render(<Probe />)
     await waitFor(() => expect(storeState().hydrated).toBe(true))
-    act(() => useSettingsStore.getState().updateSettings({ density: 'compact' }))
+    act(() => useSettingsStore.getState().updateSettings({ drawerOpener: 'avatar' }))
     await act(() => Promise.resolve())
-    act(() => useSettingsStore.getState().updateSettings({ density: DEFAULT_SETTINGS.density }))
-    await act(async () => first.resolve({ ...onDisk, density: 'compact' }))
+    act(() =>
+      useSettingsStore.getState().updateSettings({ drawerOpener: DEFAULT_SETTINGS.drawerOpener })
+    )
+    await act(async () => first.resolve({ ...onDisk, drawerOpener: 'avatar' }))
 
     await waitFor(() => expect(storeState().settings.theme).toBe('light'))
     expect(bridge.saveSettings.mock.calls.map(([req]) => req.patch)).toEqual([
-      { density: 'compact' },
-      { density: DEFAULT_SETTINGS.density }
+      { drawerOpener: 'avatar' },
+      { drawerOpener: DEFAULT_SETTINGS.drawerOpener }
     ])
-    expect(storeState().settings.density).toBe(DEFAULT_SETTINGS.density)
+    expect(storeState().settings.drawerOpener).toBe(DEFAULT_SETTINGS.drawerOpener)
     expect(storeState().dirty).toBe(false)
   })
 
@@ -192,12 +194,12 @@ describe('useSettingsPersistence', () => {
 
     act(() => useSettingsStore.getState().updateSettings({ theme: 'light' }))
     await act(() => Promise.resolve())
-    act(() => useSettingsStore.getState().updateSettings({ density: 'compact' }))
+    act(() => useSettingsStore.getState().updateSettings({ drawerOpener: 'avatar' }))
     await act(() => Promise.resolve())
 
     expect(bridge.saveSettings).toHaveBeenCalledTimes(2)
     expect(bridge.saveSettings).toHaveBeenLastCalledWith({
-      patch: expect.objectContaining({ theme: 'light', density: 'compact' })
+      patch: expect.objectContaining({ theme: 'light', drawerOpener: 'avatar' })
     })
     expect(storeState().dirty).toBe(false)
   })
@@ -235,14 +237,14 @@ describe('useSettingsPersistence', () => {
 
     // Edit while the load is still in flight — must NOT trigger a save (a
     // default-seeded patch would wipe unrelated persisted fields on disk).
-    act(() => useSettingsStore.getState().updateSettings({ density: 'compact' }))
+    act(() => useSettingsStore.getState().updateSettings({ drawerOpener: 'avatar' }))
     await act(() => Promise.resolve())
     expect(bridge.saveSettings).not.toHaveBeenCalled()
     expect(storeState().hydrated).toBe(false)
 
     act(() => load.resolve({ ...PERSISTED }))
     // The edit survives ON TOP of the persisted values...
-    await waitFor(() => expect(storeState().settings.density).toBe('compact'))
+    await waitFor(() => expect(storeState().settings.drawerOpener).toBe('avatar'))
     expect(storeState().settings.theme).toBe('dark')
     expect(storeState().settings.labelScheme).toBe('chilloutvr')
     expect(storeState().hydrated).toBe(true)
@@ -250,7 +252,7 @@ describe('useSettingsPersistence', () => {
     await waitFor(() => expect(storeState().dirty).toBe(false))
     expect(bridge.saveSettings).toHaveBeenCalledWith({
       patch: expect.objectContaining({
-        density: 'compact',
+        drawerOpener: 'avatar',
         theme: 'dark',
         labelScheme: 'chilloutvr'
       })
@@ -269,7 +271,7 @@ describe('useSettingsPersistence', () => {
     act(() => useSettingsStore.getState().updateSettings({ theme: 'light' }))
     await waitFor(() => expect(bridge.saveSettings).toHaveBeenCalledTimes(1))
     // A NEWER change lands while the first save is still in flight.
-    act(() => useSettingsStore.getState().updateSettings({ density: 'compact' }))
+    act(() => useSettingsStore.getState().updateSettings({ drawerOpener: 'avatar' }))
     await waitFor(() => expect(bridge.saveSettings).toHaveBeenCalledTimes(2))
 
     // The stale save resolves — the store must STAY dirty (snapshot mismatch).
@@ -281,7 +283,7 @@ describe('useSettingsPersistence', () => {
 
     // The latest save resolves — NOW it is clean.
     await act(async () => {
-      second.resolve({ ...PERSISTED, theme: 'light', density: 'compact' })
+      second.resolve({ ...PERSISTED, theme: 'light', drawerOpener: 'avatar' })
       await Promise.resolve()
     })
     await waitFor(() => expect(storeState().dirty).toBe(false))
@@ -334,13 +336,13 @@ describe('useSettingsPersistence', () => {
     render(<Probe />)
     await waitFor(() => expect(storeState().hydrated).toBe(true))
     act(() => useSettingsStore.getState().updateSettings({ theme: 'light' }))
-    act(() => useSettingsStore.getState().updateSettings({ density: 'compact' }))
+    act(() => useSettingsStore.getState().updateSettings({ drawerOpener: 'avatar' }))
     await waitFor(() => expect(storeState().dirty).toBe(false))
     await act(async () => {
       rejectFirst(new Error('old failure'))
     })
     expect(useSettingsStore.getState().saveError).toBe(false)
-    expect(storeState().settings).toMatchObject({ theme: 'light', density: 'compact' })
+    expect(storeState().settings).toMatchObject({ theme: 'light', drawerOpener: 'avatar' })
   })
 
   it('keeps a failed main snapshot visibly unsaved after renderer reload until retry succeeds', async () => {

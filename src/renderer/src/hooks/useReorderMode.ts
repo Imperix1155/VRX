@@ -4,35 +4,15 @@
  * the small right-click menu that starts it, and "Reset order".
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import {
-  dashboardLayoutPatch,
-  dashboardLayoutsEqual,
-  defaultDashboardLayout
-} from '@shared/dashboardLayout'
-import type { Settings } from '@shared/settings'
+import { defaultDashboardLayout } from '@shared/dashboardLayout'
 import { SIDEBAR_PAGES } from '@shared/types'
 import { useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
 
-/** The settings that put the sidebar and the Dashboard back in their original order. */
-export function defaultOrderSettings(): Pick<
-  Settings,
-  'sidebarOrder' | 'dashboardLayout' | 'dashboardSections' | 'dashboardSectionOrder'
-> {
-  return {
-    sidebarOrder: [...SIDEBAR_PAGES],
-    ...dashboardLayoutPatch(defaultDashboardLayout())
-  }
-}
-
-/** Whether the sidebar and the Dashboard are both in their original order. */
-export function isDefaultOrder(
-  settings: Pick<Settings, 'sidebarOrder' | 'dashboardLayout'>
-): boolean {
-  return (
-    settings.sidebarOrder.every((page, index) => page === SIDEBAR_PAGES[index]) &&
-    dashboardLayoutsEqual(settings.dashboardLayout, defaultDashboardLayout())
-  )
+/** The original order of the sidebar and the Dashboard. */
+const ORIGINAL_ORDER = {
+  sidebarOrder: [...SIDEBAR_PAGES],
+  dashboardLayout: defaultDashboardLayout()
 }
 
 export interface ReorderMode {
@@ -49,10 +29,13 @@ export function useReorderMode(): ReorderMode {
   const on = useUiStore((s) => s.reorderMode)
   const setReorderMode = useUiStore((s) => s.setReorderMode)
   const updateSettings = useSettingsStore((s) => s.updateSettings)
-  const isDefault = useSettingsStore((s) => isDefaultOrder(s.settings))
+  const isDefault = useSettingsStore(
+    ({ settings: { sidebarOrder, dashboardLayout } }) =>
+      JSON.stringify({ sidebarOrder, dashboardLayout }) === JSON.stringify(ORIGINAL_ORDER)
+  )
   const start = useCallback(() => setReorderMode(true), [setReorderMode])
   const stop = useCallback(() => setReorderMode(false), [setReorderMode])
-  const reset = useCallback(() => updateSettings(defaultOrderSettings()), [updateSettings])
+  const reset = useCallback(() => updateSettings(ORIGINAL_ORDER), [updateSettings])
   return { on, start, stop, reset, isDefault }
 }
 

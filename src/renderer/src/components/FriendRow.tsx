@@ -1,10 +1,5 @@
-import { memo, useCallback, useMemo, useRef } from 'react'
-import type {
-  CSSProperties,
-  KeyboardEvent as ReactKeyboardEvent,
-  MouseEvent,
-  RefCallback
-} from 'react'
+import { memo, useCallback, useRef } from 'react'
+import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent, RefCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PLATFORM_NAMES, PLATFORM_SHORT_NAMES, type Friend, type Platform } from '@shared/types'
 import { isFriendJoinable } from '@shared/joinability'
@@ -26,9 +21,6 @@ import { joinFailureMessageKey, useJoinInstance } from '../hooks/useJoinInstance
  * name, world line, instance pill and Join. `FriendsList` owns the virtual
  * list, focus and ordering; this file owns what a single row shows.
  */
-
-/** Height of a compact row. The list's size estimate uses the same number. */
-export const COMPACT_FRIEND_ROW_ESTIMATE = 60
 
 // ─── Status ring (DESIGN.md §9.1) ─────────────────────────────────────────────
 // The avatar's status-color ring + badge REPLACE the old presence-dot + status-
@@ -134,7 +126,6 @@ export const FriendRow = memo(function FriendRow({
   setAvatarElement,
   virtualIndex,
   offsetY,
-  compact,
   favorite,
   measureElement
 }: {
@@ -161,23 +152,11 @@ export const FriendRow = memo(function FriendRow({
   virtualIndex: number
   /** Primitive position props (not a style object) so the memo comparison holds. */
   offsetY: number
-  compact: boolean
   /** Starred in VRX: a small star follows the name. */
   favorite: boolean
   measureElement?: RefCallback<HTMLLIElement>
 }): React.JSX.Element {
   const { t } = useTranslation()
-  const virtualStyle = useMemo<CSSProperties>(
-    () => ({
-      position: 'absolute',
-      top: 0,
-      left: 0,
-      width: '100%',
-      transform: `translateY(${offsetY}px)`,
-      ...(compact ? { minHeight: COMPACT_FRIEND_ROW_ESTIMATE } : {})
-    }),
-    [offsetY, compact]
-  )
   // Store subscription (not a prop) so memo'd rows still re-render on change.
   const labelScheme = useSettingsStore((s) => s.settings.labelScheme)
   // Drawer opener surface (VRX-228): 'card' (default) = the whole row is a
@@ -350,7 +329,13 @@ export const FriendRow = memo(function FriendRow({
         if (nextTarget instanceof Node && event.currentTarget.contains(nextTarget)) return
         onRowBlur(key)
       }}
-      style={virtualStyle}
+      style={{
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        width: '100%',
+        transform: `translateY(${offsetY}px)`
+      }}
       {...(cardOpens
         ? {
             // VRX-228 card mode: the card surface joins the drawer's

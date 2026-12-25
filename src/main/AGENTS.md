@@ -119,9 +119,8 @@ them there, not here.
   Saves apply in memory, coalesce disk writes, refuse to overwrite a newer
   file and reject failed writes. Defaults never replace an unreadable file: a
   file that isn't valid JSON is renamed to `settings.corrupt-<time>.json`, and
-  saves are refused while it stays unreadable. Only a truly empty store loads
-  `freshInstallSettings` (which queues the welcome setup). Read fire-time
-  policy from `getSettingsSnapshot()`.
+  saves are refused while it stays unreadable. Only a truly empty store
+  queues the welcome setup. Read fire-time policy from `getSettingsSnapshot()`.
 - `SocialStore` and the link graph check account, epoch or revision before a
   change. Their `JsonFile` validates the whole file, publishes memory only
   after a successful write, sets a damaged file aside, and refuses a newer or

@@ -69,8 +69,8 @@ import {
 const STAND_IN = { ...DEFAULT_SETTINGS, activityKeepFor: 'forever' }
 
 /** Current version, missing one field, so loading must normalize and write it. */
-const currentWithoutDensity: Record<string, unknown> = Object.fromEntries(
-  Object.entries(DEFAULT_SETTINGS).filter(([key]) => key !== 'density')
+const incomplete: Record<string, unknown> = Object.fromEntries(
+  Object.entries(DEFAULT_SETTINGS).filter(([key]) => key !== 'drawerOpener')
 )
 
 beforeEach(() => {
@@ -163,7 +163,7 @@ describe('loadSettings (W7 M1)', () => {
   it.each([
     // A current-version file that still needs normalizing (one field missing);
     // an already-normalized file is never rewritten at launch.
-    ['current', { ...currentWithoutDensity, theme: 'light', allowJoinInstances: false }],
+    ['current', { ...incomplete, theme: 'light', allowJoinInstances: false }],
     ['legacy', { theme: 'light', allowJoinInstances: false }]
   ])(
     'preserves %s settings when normalization cannot be written, with an explicit flush retry',
@@ -192,28 +192,28 @@ describe('loadSettings (W7 M1)', () => {
   )
 
   it('preserves loaded preferences when a later unrelated edit retries failed normalization', async () => {
-    storeState.data = { ...currentWithoutDensity, theme: 'light', allowJoinInstances: false }
+    storeState.data = { ...incomplete, theme: 'light', allowJoinInstances: false }
     storeState.throwOnWrite = true
     loadSettings()
     storeState.throwOnWrite = false
     expect(hasPendingSettingsSave()).toBe(true)
 
-    const pending = saveSettings({ density: 'compact' })
+    const pending = saveSettings({ drawerOpener: 'avatar' })
     flushPendingSettingsSave()
 
     await expect(pending).resolves.toMatchObject({
       theme: 'light',
       allowJoinInstances: false,
-      density: 'compact'
+      drawerOpener: 'avatar'
     })
     expect(storeState.written).toEqual([
-      expect.objectContaining({ theme: 'light', allowJoinInstances: false, density: 'compact' })
+      expect.objectContaining({ theme: 'light', allowJoinInstances: false, drawerOpener: 'avatar' })
     ])
     expect(hasPendingSettingsSave()).toBe(false)
   })
 
   it('does not let a failed normalization retry overwrite a newer-version file', () => {
-    storeState.data = { ...currentWithoutDensity, theme: 'light' }
+    storeState.data = { ...incomplete, theme: 'light' }
     storeState.throwOnWrite = true
     loadSettings()
     storeState.throwOnWrite = false
@@ -428,17 +428,17 @@ describe('loadSettings (W7 M1)', () => {
     storeState.written = []
 
     const first = saveSettings({ theme: 'light' })
-    const second = saveSettings({ density: 'compact' })
+    const second = saveSettings({ drawerOpener: 'avatar' })
 
     expect(storeState.written).toHaveLength(0)
     await vi.advanceTimersByTimeAsync(249)
     expect(storeState.written).toHaveLength(0)
     await vi.advanceTimersByTimeAsync(1)
 
-    await expect(first).resolves.toMatchObject({ theme: 'light', density: 'compact' })
-    await expect(second).resolves.toMatchObject({ theme: 'light', density: 'compact' })
+    await expect(first).resolves.toMatchObject({ theme: 'light', drawerOpener: 'avatar' })
+    await expect(second).resolves.toMatchObject({ theme: 'light', drawerOpener: 'avatar' })
     expect(storeState.written).toEqual([
-      expect.objectContaining({ theme: 'light', density: 'compact' })
+      expect.objectContaining({ theme: 'light', drawerOpener: 'avatar' })
     ])
     vi.useRealTimers()
   })
@@ -518,12 +518,12 @@ it('replaces a failed pending snapshot with the latest edit before retrying disk
   const rejection = expect(first).rejects.toThrow('disk full')
   flushPendingSettingsSave()
   await rejection
-  const latest = saveSettings({ theme: 'dark', density: 'compact' })
+  const latest = saveSettings({ theme: 'dark', drawerOpener: 'avatar' })
   storeState.throwOnWrite = false
   storeState.written = []
   flushPendingSettingsSave()
-  await expect(latest).resolves.toMatchObject({ theme: 'dark', density: 'compact' })
+  await expect(latest).resolves.toMatchObject({ theme: 'dark', drawerOpener: 'avatar' })
   expect(storeState.written).toEqual([
-    expect.objectContaining({ theme: 'dark', density: 'compact' })
+    expect.objectContaining({ theme: 'dark', drawerOpener: 'avatar' })
   ])
 })

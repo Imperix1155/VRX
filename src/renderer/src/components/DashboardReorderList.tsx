@@ -12,7 +12,6 @@ import {
   DASHBOARD_COLUMNS,
   cellGridColumn,
   cycleDashboardSpan,
-  dashboardLayoutPatch,
   dashboardSectionWidth,
   packEditRows,
   placeBeside,
@@ -202,7 +201,7 @@ export default function DashboardReorderList(): React.JSX.Element {
   }, [shown])
 
   const commit = (next: readonly DashboardCell[]): void => {
-    updateSettings(dashboardLayoutPatch(next))
+    updateSettings({ dashboardLayout: [...next] })
   }
 
   const announceMove = (section: DashboardBlock, index: number, count: number): void =>

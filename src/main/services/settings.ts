@@ -18,7 +18,6 @@ import { isDeepStrictEqual } from 'node:util'
 import { app } from 'electron'
 import Store from 'electron-store'
 import {
-  freshInstallSettings,
   parseSettings,
   shouldPersistSettings,
   DEFAULT_SETTINGS,
@@ -77,14 +76,15 @@ function hasCorruptSettingsFile(): boolean {
   }
 }
 
+/** What a brand-new install starts with: the defaults, and the welcome setup waiting. */
+const FRESH_INSTALL_SETTINGS: Settings = { ...DEFAULT_SETTINGS, setupPending: true }
+
 /**
  * Defaults standing in for choices VRX cannot read. How long to keep history is
  * the one default that deletes something, so it is Forever here: nothing saved
  * goes until the user says so again.
  */
-function standInSettings(): Settings {
-  return { ...DEFAULT_SETTINGS, activityKeepFor: 'forever' }
-}
+const STAND_IN_SETTINGS: Settings = { ...DEFAULT_SETTINGS, activityKeepFor: 'forever' }
 
 /**
  * Move an unparseable settings.json aside (renamed, never deleted, so its bytes
@@ -129,7 +129,7 @@ export function loadSettings(): Settings {
     if (!isEmptyStore(raw)) settings = parseSettings(raw)
     // conf reads any JSON that is not an object (`null`, a list) as empty too.
     else if (existsSync(settingsFile())) throw new SyntaxError('the file holds no settings')
-    else settings = hasCorruptSettingsFile() ? standInSettings() : freshInstallSettings()
+    else settings = hasCorruptSettingsFile() ? STAND_IN_SETTINGS : FRESH_INSTALL_SETTINGS
   } catch (err) {
     // Plain string, not the raw Error: message/stack are non-enumerable, so the log
     // redaction hook's object-walk can't see inside an Error (house pattern).
@@ -153,7 +153,7 @@ export function loadSettings(): Settings {
         )
       }
     }
-    settingsSnapshot = standInSettings()
+    settingsSnapshot = STAND_IN_SETTINGS
     return settingsSnapshot
   }
 
@@ -222,7 +222,7 @@ export function saveSettings(patch: Partial<Settings>): Promise<Settings> {
     if (settingsUnloaded) {
       // Still unreadable: keep native policy in step with the UI, but never
       // write defaults over a file that may still hold the user's settings.
-      settingsSnapshot = parseSettings({ ...(inMemory ?? standInSettings()), ...patch })
+      settingsSnapshot = parseSettings({ ...(inMemory ?? STAND_IN_SETTINGS), ...patch })
       throw new Error('settings: refusing to save while the settings file cannot be read')
     }
   }

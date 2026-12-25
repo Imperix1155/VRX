@@ -993,13 +993,6 @@ describe('Settings dependency cards', () => {
       hot: true,
       popular: false
     })
-    expect(useSettingsStore.getState().settings.dashboardSections).toEqual([
-      'quick-launch',
-      'wearing-now',
-      'invites',
-      'hot',
-      'popular'
-    ])
     expect(useSettingsStore.getState().settings.hotInstancesEnabled).toBe(true)
     const wearing = msg('avatars.wearingNow')
     const toggle = screen.getByRole('radiogroup', {
