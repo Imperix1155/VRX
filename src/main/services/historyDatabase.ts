@@ -15,6 +15,7 @@ import { DatabaseSync, type StatementSync } from 'node:sqlite'
 import {
   ACTIVITY_KINDS,
   activityLikePattern,
+  activitySearchFold,
   activitySearchText,
   type ActivityEntry,
   type ActivityKind
@@ -164,22 +165,22 @@ const RESTORE_SQL = `
 
 /**
  * How a search reads a column. SQLite's own LIKE ignores the case of A to Z
- * alone, so any other text is compared in lower case, which is slower.
+ * alone, so any other text is folded first, which is slower.
  */
 function textMatch(needle: string): { pattern: string; matches: (column: string) => string } {
   // eslint-disable-next-line no-control-regex -- the ASCII range itself
   const plain = /^[\x00-\x7F]*$/.test(needle)
   return {
-    pattern: activityLikePattern(plain ? needle : needle.toLowerCase()),
-    matches: (column) => `${plain ? column : `lower_text(${column})`} LIKE ? ESCAPE '\\'`
+    pattern: activityLikePattern(plain ? needle : activitySearchFold(needle)),
+    matches: (column) => `${plain ? column : `fold_text(${column})`} LIKE ? ESCAPE '\\'`
   }
 }
 
 /** Every connection a search can run on. */
 function openDatabase(path: string): DatabaseSync {
   const db = new DatabaseSync(path)
-  db.function('lower_text', { deterministic: true }, (text) =>
-    typeof text === 'string' ? text.toLowerCase() : text
+  db.function('fold_text', { deterministic: true }, (text) =>
+    typeof text === 'string' ? activitySearchFold(text) : text
   )
   return db
 }

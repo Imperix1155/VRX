@@ -103,6 +103,12 @@ export function activityLikePattern(text: string): string {
   return `%${text.replace(/[\\%_]/g, (character) => `\\${character}`)}%`
 }
 
+/** Text as a search compares it: in lower case, with the small sigma a Greek
+ *  word ends in read as the ordinary one, so ΚΟΣ finds ΚΟΣΜΟΣ. */
+export function activitySearchFold(text: string): string {
+  return text.toLowerCase().replaceAll('ς', 'σ')
+}
+
 /** The words a platform search matches: the name on the pill, and its short form. */
 export function activityPlatformText(platform: Platform): string {
   return platform === 'chilloutvr' ? 'chilloutvr cvr' : 'vrchat vrc'
@@ -127,8 +133,9 @@ export function matchesActivityListQuery(
   if (query === undefined) return true
   if (query.from !== undefined && entry.at < query.from) return false
   if (query.to !== undefined && entry.at > query.to) return false
-  const needle = activitySearchText(query.text)?.toLowerCase()
-  if (needle === undefined) return true
+  const text = activitySearchText(query.text)
+  if (text === null) return true
+  const needle = activitySearchFold(text)
   const parts = [
     entry.displayName,
     entry.previousName,
@@ -137,7 +144,7 @@ export function matchesActivityListQuery(
     ...storedNames
   ]
   return parts.some(
-    (part) => part !== undefined && part !== null && part.toLowerCase().includes(needle)
+    (part) => part !== undefined && part !== null && activitySearchFold(part).includes(needle)
   )
 }
 

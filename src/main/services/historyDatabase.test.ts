@@ -595,6 +595,8 @@ describe('activity search and dates', () => {
     expect(ids(db, { text: 'élodie' })).toEqual([6])
     expect(ids(db, { text: 'КАФЕ' })).toEqual([7])
     expect(ids(db, { text: 'αλεξ' })).toEqual([7])
+    db.insertActivity(row(8, { displayName: 'y', worldName: 'ΚΟΣΜΟΣ', platformUserId: 'usr_y' }))
+    for (const text of ['ΚΟΣ', 'κος', 'κοσ']) expect(ids(db, { text })).toEqual([8])
     expect(ids(db, { text: 'é%' })).toEqual([])
   })
 

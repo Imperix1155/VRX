@@ -56,6 +56,14 @@ describe('matchesActivityListQuery', () => {
     expect(matchesActivityListQuery(row, { text: 'carol' }, ['Carol Once'])).toBe(true)
   })
 
+  it('ignores case in any alphabet, and the form of a sigma that ends a word', () => {
+    const cosmos = { ...row, worldName: 'ΚΟΣΜΟΣ' }
+    for (const text of ['ΚΟΣ', 'κος', 'κοσμος']) {
+      expect(matchesActivityListQuery(cosmos, { text })).toBe(true)
+    }
+    expect(matchesActivityListQuery({ ...row, displayName: 'ÉLODIE' }, { text: 'élo' })).toBe(true)
+  })
+
   it('treats the search characters %, _ and \\ as ordinary text', () => {
     expect(activitySearchText('  Night  ')).toBe('Night')
     expect(activitySearchText('   ')).toBeNull()
