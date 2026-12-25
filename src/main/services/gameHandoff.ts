@@ -128,12 +128,13 @@ export class RunningGames {
       if (this.cached && at - this.cached.at < PROCESS_CHECK_TTL_MS) return this.cached.names
       if (this.inFlight) return this.inFlight
     }
-    const read = this.list()
+    const read: Promise<ReadonlySet<string> | null> = this.list()
       .then((listed) => {
         if (listed === null) return null
         const names = new Set(listed)
-        // An older read that answers last does not replace a newer list.
-        if (this.cached === null || this.cached.at <= at) this.cached = { at, names }
+        // Only the read that started last: an older one that answers after it
+        // does not replace its list.
+        if (this.inFlight === read) this.cached = { at, names }
         return names
       })
       .catch(() => null)

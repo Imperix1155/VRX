@@ -73,13 +73,16 @@ describe('RunningGames', () => {
     expect(list).toHaveBeenCalledTimes(2)
   })
 
-  it('a fresh read does not join one that started before it, nor lose to it', async () => {
+  it.each([
+    { apart: 'moments apart', later: 100 },
+    { apart: 'on the same clock tick', later: 0 }
+  ])('a fresh read does not join or lose to an earlier one ($apart)', async ({ later }) => {
     const answers: ((names: string[]) => void)[] = []
     const list = vi.fn(() => new Promise<string[]>((resolve) => answers.push(resolve)))
     let now = 0
     const games = new RunningGames(list, () => now)
     const earlier = games.runningPlatforms()
-    now = 100
+    now = later
     const fresh = games.runningPlatforms({ fresh: true })
     expect(list).toHaveBeenCalledTimes(2)
     answers[1]!(['vrchat.exe'])

@@ -121,6 +121,41 @@ describe('DoNotDisturbGameWatch', () => {
     watch.stop()
   })
 
+  it('leaves a new mute alone when a list from the mute before it answers', async () => {
+    let choice: 'until-off' | 'off' = 'until-off'
+    const answers: Array<(running: ReadonlySet<Platform>) => void> = []
+    const end = vi.fn()
+    const watch = new DoNotDisturbGameWatch({
+      choice: () => choice,
+      until: () => null,
+      endOnGameStart: () => true,
+      now: () => NOW,
+      runningPlatforms: () => new Promise((resolve) => answers.push(resolve)),
+      end,
+      intervalMs: 1
+    })
+    watch.sync()
+    choice = 'off'
+    watch.sync()
+    choice = 'until-off'
+    watch.sync()
+    expect(answers).toHaveLength(2)
+
+    // VRChat opened in between: only the second look can know.
+    answers[0]!(new Set())
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(answers).toHaveLength(2)
+    answers[1]!(new Set(['vrchat']))
+    await vi.waitFor(() => expect(answers).toHaveLength(3))
+    answers[2]!(new Set(['vrchat']))
+    await vi.waitFor(() => expect(answers).toHaveLength(4))
+    expect(end).not.toHaveBeenCalled()
+
+    answers[3]!(new Set(['vrchat', 'chilloutvr']))
+    await vi.waitFor(() => expect(end).toHaveBeenCalledTimes(1))
+    watch.stop()
+  })
+
   it('stays quiet when ending on game start is off', async () => {
     const end = vi.fn()
     const running = vi.fn(() => Promise.resolve(new Set<Platform>(['vrchat'])))

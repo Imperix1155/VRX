@@ -8,14 +8,20 @@ import type { Platform } from '@shared/types'
 /** How often a mute that ends when a game starts looks at the process list. */
 export const DO_NOT_DISTURB_GAME_POLL_MS = 5_000
 
+/** One mute being watched: the games seen open so far, null before the first look. */
+interface Watch {
+  seen: Set<Platform> | null
+}
+
 /**
  * While Do not disturb is on and "end when a game starts" is on, watch the
  * local process list. The first look records games that are already open.
  */
 export class DoNotDisturbGameWatch {
   private timer: ReturnType<typeof setTimeout> | null = null
-  private seen: Set<Platform> | null = null
-  private armed = false
+  /** Null while nothing is watched. Each mute gets its own, so a process list
+   *  still on its way when a mute ended says nothing about the next one. */
+  private watch: Watch | null = null
 
   constructor(
     private readonly options: {
@@ -36,15 +42,13 @@ export class DoNotDisturbGameWatch {
       this.stop()
       return
     }
-    if (this.armed) return
-    this.armed = true
-    this.seen = null
-    void this.tick()
+    if (this.watch !== null) return
+    this.watch = { seen: null }
+    void this.tick(this.watch)
   }
 
   stop(): void {
-    this.armed = false
-    this.seen = null
+    this.watch = null
     if (this.timer !== null) clearTimeout(this.timer)
     this.timer = null
   }
@@ -56,36 +60,26 @@ export class DoNotDisturbGameWatch {
     )
   }
 
-  private arm(): void {
-    if (!this.armed || this.timer !== null) return
-    const timer = setTimeout(() => {
-      this.timer = null
-      void this.tick()
-    }, this.options.intervalMs ?? DO_NOT_DISTURB_GAME_POLL_MS)
-    timer.unref?.()
-    this.timer = timer
-  }
-
-  private async tick(): Promise<void> {
-    if (!this.armed) return
+  private async tick(watch: Watch): Promise<void> {
     if (!this.wanted()) {
       this.stop()
       return
     }
     let running: ReadonlySet<Platform> | null
     try {
-      running = await this.options.runningPlatforms(this.seen === null)
+      running = await this.options.runningPlatforms(watch.seen === null)
     } catch {
       running = null
     }
-    if (!this.armed || !this.wanted()) {
-      if (!this.wanted()) this.stop()
+    if (this.watch !== watch) return
+    if (!this.wanted()) {
+      this.stop()
       return
     }
     const step = doNotDisturbAfterGames({
       active: true,
       endOnGameStart: true,
-      seen: this.seen,
+      seen: watch.seen,
       running
     })
     if (step.action === 'end') {
@@ -93,7 +87,11 @@ export class DoNotDisturbGameWatch {
       this.options.end()
       return
     }
-    if (step.action === 'baseline' || step.action === 'keep') this.seen = step.seen
-    this.arm()
+    if (step.action === 'baseline' || step.action === 'keep') watch.seen = step.seen
+    this.timer = setTimeout(
+      () => void this.tick(watch),
+      this.options.intervalMs ?? DO_NOT_DISTURB_GAME_POLL_MS
+    )
+    this.timer.unref?.()
   }
 }
