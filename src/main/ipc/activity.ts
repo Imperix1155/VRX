@@ -35,6 +35,10 @@ function isPlatformList(value: unknown): value is Platform[] {
   )
 }
 
+function isEntryId(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+}
+
 /** One or two platforms, each once, each with the entry id to read before. */
 function parseScope(value: unknown): ActivityPageCursor[] | null {
   if (!Array.isArray(value) || value.length === 0 || value.length > 2) return null
@@ -44,18 +48,13 @@ function parseScope(value: unknown): ActivityPageCursor[] | null {
     const { platform, beforeId } = item
     if (!VALID_PLATFORMS.has(platform)) return null
     if (scope.some((cursor) => cursor.platform === platform)) return null
-    if (
-      beforeId !== null &&
-      !(typeof beforeId === 'number' && Number.isSafeInteger(beforeId) && beforeId > 0)
-    ) {
-      return null
-    }
+    if (beforeId !== null && !isEntryId(beforeId)) return null
     scope.push({ platform: platform as Platform, beforeId })
   }
   return scope
 }
 
-/** One or two platforms, each once, each with the time to read before. */
+/** One or two platforms, each once, each with the visit to read before. */
 function parseVisitScope(value: unknown): InstanceVisitCursor[] | null {
   if (!Array.isArray(value) || value.length === 0 || value.length > 2) return null
   const scope: InstanceVisitCursor[] = []
@@ -64,10 +63,17 @@ function parseVisitScope(value: unknown): InstanceVisitCursor[] | null {
     const { platform, before } = item
     if (!VALID_PLATFORMS.has(platform)) return null
     if (scope.some((cursor) => cursor.platform === platform)) return null
-    if (before !== null && !(typeof before === 'number' && Number.isSafeInteger(before))) {
-      return null
+    if (before === null) {
+      scope.push({ platform: platform as Platform, before })
+      continue
     }
-    scope.push({ platform: platform as Platform, before })
+    if (!isPlainObject(before)) return null
+    const { enteredAt, id } = before
+    if (!Number.isSafeInteger(enteredAt) || !Number.isSafeInteger(id)) return null
+    scope.push({
+      platform: platform as Platform,
+      before: { enteredAt: enteredAt as number, id: id as number }
+    })
   }
   return scope
 }
@@ -108,7 +114,7 @@ function parseListQuery(value: unknown): ActivityListQuery | undefined | null {
   if (typeof text === 'string' && text.trim() !== '') query.text = text.trim()
   if (lower !== undefined) query.from = lower
   if (upper !== undefined) query.to = upper
-  return query
+  return Object.keys(query).length === 0 ? undefined : query
 }
 
 /** An inclusive moment, or absent. `null` is a bad request. */
@@ -151,7 +157,8 @@ export function registerActivityHandlers(
         friends === null ||
         scope === null ||
         query === null ||
-        !VALID_FILTERS.has(req.filter)
+        !VALID_FILTERS.has(req.filter) ||
+        (req.downTo !== undefined && !isEntryId(req.downTo))
       ) {
         throw new Error('Invalid get-activity-page request')
       }
@@ -159,10 +166,8 @@ export function registerActivityHandlers(
         scope,
         filter: req.filter,
         ...(friends === undefined ? {} : { friends }),
-        ...(query === undefined ||
-        (query.text === undefined && query.from === undefined && query.to === undefined)
-          ? {}
-          : { query })
+        ...(req.downTo === undefined ? {} : { downTo: req.downTo }),
+        ...(query === undefined ? {} : { query })
       })
     }
   )
@@ -195,10 +200,7 @@ export function registerActivityHandlers(
       if (scope === null || query === null) throw new Error('Invalid get-instance-visits request')
       return instanceLog.page({
         scope,
-        ...(query === undefined ||
-        (query.text === undefined && query.from === undefined && query.to === undefined)
-          ? {}
-          : { query })
+        ...(query === undefined ? {} : { query })
       })
     }
   )

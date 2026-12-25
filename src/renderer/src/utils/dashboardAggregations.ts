@@ -274,9 +274,6 @@ export function getHotInstances(
   )
 }
 
-/** Platform order for the fair pick. It only matters when `count` is 1. */
-const PICK_PLATFORMS: readonly Platform[] = ['vrchat', 'chilloutvr']
-
 /**
  * Cap for a compact dashboard section, and for a section that shares its row.
  * A full-width picture section is not capped here (`dashboardSectionCards`).
@@ -286,19 +283,21 @@ export const DASHBOARD_SECTION_CARDS = 2
 /**
  * The Dashboard's platform-fair pick (owner, 2026-10-18). From a list already
  * sorted best-first, take each platform's top item first, then fill any
- * remaining slots by overall order. With only one platform present this is
- * simply the top `count`. The result keeps the input order, so the larger
- * one still comes first.
+ * remaining slots by overall order. With only one platform present, or room
+ * for one item, this is simply the top `count`. The result keeps the input
+ * order, so the larger one still comes first.
  */
 export function pickOnePerPlatform<T extends { platform: Platform }>(
   sorted: readonly T[],
   count: number = DASHBOARD_SECTION_CARDS
 ): T[] {
+  const platforms = new Set<Platform>()
   const picked = new Set<T>()
-  for (const platform of PICK_PLATFORMS) {
+  for (const item of sorted) {
     if (picked.size >= count) break
-    const top = sorted.find((item) => item.platform === platform)
-    if (top !== undefined) picked.add(top)
+    if (platforms.has(item.platform)) continue
+    platforms.add(item.platform)
+    picked.add(item)
   }
   for (const item of sorted) {
     if (picked.size >= count) break

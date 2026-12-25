@@ -475,6 +475,39 @@ describe('FriendDrawer alerts bell', () => {
     ).toBe('true')
   })
 
+  it('reads Off when no single account of a linked person can alert', async () => {
+    // Picked on VRChat, where every type is off. ChilloutVR is not picked.
+    Object.assign(window.vrx ?? {}, {
+      getAlertPicks: vi.fn(async ({ platform }: { platform: Platform }) => ({
+        friendIds: platform === 'vrchat' ? ['usr_x'] : [],
+        bypassFriendIds: [],
+        optOuts: platform === 'vrchat' ? { usr_x: ['online', 'in-game', 'offline'] } : {},
+        revision: { platformAccountId: `${platform}-me`, epoch: 1 }
+      }))
+    })
+    withScope('picked')
+    withClient(
+      <FriendAlertBell
+        accounts={[friend('vrchat', 'usr_x', 'Sam'), friend('chilloutvr', 'cvr_x', 'Sam')]}
+        name="Sam"
+        drawerOpen
+        onLeave={vi.fn()}
+      />
+    )
+    const pick = await screen.findByRole('radiogroup', {
+      name: msg('drawer.alerts.aria', { name: 'Sam' }),
+      hidden: true
+    })
+    await waitFor(() =>
+      expect(
+        within(pick)
+          .getByRole('radio', { name: msg('settings.boolean.on'), hidden: true })
+          .getAttribute('aria-checked')
+      ).toBe('true')
+    )
+    expect(bell('bellOff', 'Sam')).toBeTruthy()
+  })
+
   it('turns Comes online off for this friend', async () => {
     const setFriendAlert = vi.fn(async () => ({ ok: true as const }))
     Object.assign(window.vrx ?? {}, { setFriendAlert })
@@ -488,7 +521,7 @@ describe('FriendDrawer alerts bell', () => {
         name: 'Alex'
       })
     })
-    await waitFor(() => expect(online.hasAttribute('disabled')).toBe(false))
+    await waitFor(() => expect(online.getAttribute('aria-disabled')).toBe('false'))
     fireEvent.click(online)
     await waitFor(() =>
       expect(setFriendAlert).toHaveBeenCalledWith(
@@ -501,6 +534,31 @@ describe('FriendDrawer alerts bell', () => {
         })
       )
     )
+  })
+
+  it('keeps the keyboard on a type while it saves, and takes no second press', async () => {
+    let answer: (result: { ok: true }) => void = () => undefined
+    const setFriendAlert = vi.fn(() => new Promise<{ ok: true }>((resolve) => (answer = resolve)))
+    Object.assign(window.vrx ?? {}, { setFriendAlert })
+    withScope('everyone')
+    withClient(<FriendDrawer friend={friend('vrchat', 'usr_alex', 'Alex')} onClose={vi.fn()} />)
+    fireEvent.click(bell('bellOn', 'Alex'))
+    const online = screen.getByRole('checkbox', {
+      name: msg('drawer.alerts.kinds.aria', {
+        kind: msg('drawer.alerts.kinds.online'),
+        name: 'Alex'
+      })
+    })
+    await waitFor(() => expect(online.getAttribute('aria-disabled')).toBe('false'))
+    online.focus()
+    fireEvent.click(online)
+    await waitFor(() => expect(online.getAttribute('aria-disabled')).toBe('true'))
+    // A disabled button would have lost its place.
+    expect(online.hasAttribute('disabled')).toBe(false)
+    expect(document.activeElement).toBe(online)
+    fireEvent.click(online)
+    await act(async () => answer({ ok: true }))
+    expect(setFriendAlert).toHaveBeenCalledTimes(1)
   })
 
   it('keeps a failed save on the friend it belongs to', async () => {
@@ -526,7 +584,7 @@ describe('FriendDrawer alerts bell', () => {
         name: 'Alex'
       })
     })
-    await waitFor(() => expect(online.hasAttribute('disabled')).toBe(false))
+    await waitFor(() => expect(online.getAttribute('aria-disabled')).toBe('false'))
     fireEvent.click(online)
     await screen.findByText(msg('drawer.alerts.saveFailed'))
 
@@ -564,7 +622,7 @@ describe('FriendDrawer alerts bell', () => {
         name: 'Alex'
       })
     })
-    await waitFor(() => expect(online.hasAttribute('disabled')).toBe(false))
+    await waitFor(() => expect(online.getAttribute('aria-disabled')).toBe('false'))
     fireEvent.click(online)
     await screen.findByText(msg('drawer.alerts.saveFailed'))
     await waitFor(() =>

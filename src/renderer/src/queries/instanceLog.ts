@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useCallback, useMemo, useState } from 'react'
+import { useQuery, type QueryClient } from '@tanstack/react-query'
 import type { ActivityListQuery } from '@shared/activity'
 import type {
   InstanceVisit,
@@ -10,6 +10,7 @@ import type {
 import type { Platform } from '@shared/types'
 import { useAppliedKeepFor } from '../hooks/useAppliedKeepFor'
 import { useCarriedRows } from '../hooks/useCarriedRows'
+import { historyMoved, useHistoryMoves } from './activity'
 
 /** Not persisted in the renderer: main saves the instance log itself. */
 export const instanceLogKey = ['instance-log'] as const
@@ -48,8 +49,6 @@ export interface InstanceVisitsView {
   olderFailed: boolean
   showOlder: () => void
   retry: () => void
-  /** Forget what is shown and read again (after a Clear). */
-  startOver: () => void
 }
 
 interface OlderPages {
@@ -64,33 +63,22 @@ interface OlderPages {
  * The instance log for the platforms in the filter. The first page follows
  * main's change notice; older pages are read on Show older. A visit a newer
  * one pushed off the first page stays listed (`useCarriedRows`). All of it
- * starts over when the scope or an account changes, when main applied another
- * Kept choice (`useAppliedKeepFor`) and on `startOver`, so one account's rooms
- * never stay on screen for another and nothing deleted stays listed.
+ * starts over when the scope changes, when main applied another Kept choice
+ * (`useAppliedKeepFor`), and after a Clear, a restore, an import or an account
+ * change (`useHistoryMoves`), so one account's rooms never stay on screen for
+ * another and nothing deleted stays listed.
  */
 export function useInstanceVisits(
   platforms: readonly Platform[],
   enabled: boolean,
   query?: ActivityListQuery
 ): InstanceVisitsView {
-  const client = useQueryClient()
-  const [resets, setResets] = useState(0)
-  useEffect(
-    () =>
-      window.vrx?.onIdentityBoundary?.(() => {
-        setResets((count) => count + 1)
-        void client.invalidateQueries({ queryKey: instanceLogKey })
-      }),
-    [client]
-  )
   // A Kept choice main applied may have deleted saved visits.
   const keptFor = useAppliedKeepFor()
+  const moves = useHistoryMoves()
   const queryKey =
     query === undefined ? '' : `${query.text ?? ''}|${query.from ?? ''}|${query.to ?? ''}`
-  const key =
-    queryKey === ''
-      ? `${platforms.join('+')}|${resets}|${keptFor}`
-      : `${platforms.join('+')}|${resets}|${keptFor}|${queryKey}`
+  const key = `${platforms.join('+')}|${moves}|${keptFor}|${queryKey}`
   const first = useQuery({
     queryKey: [...instanceLogKey, 'visits', key],
     queryFn: () =>
@@ -115,10 +103,8 @@ export function useInstanceVisits(
     setOlder({ key, visits: [], hasMore: null, busy: false, failed: false })
   }
   const firstVisits = first.data?.visits
-  // `key` is also the query key, so a Kept change, Clear or account change
-  // replaces this page with a new read. Retention is named too: if a later
-  // edit stops replacing the page, the same choice still reseeds it.
-  const carried = useCarriedRows(firstVisits, visitKey, { replaced: key, retained: keptFor })
+  // `key` is also the query key, so this page is read anew with every reset.
+  const carried = useCarriedRows(firstVisits, visitKey, key)
   const visits = useMemo(
     () => mergeVisits(firstVisits ?? [], carried.values(), older.key === key ? older.visits : []),
     [firstVisits, carried, older, key]
@@ -127,12 +113,12 @@ export function useInstanceVisits(
   const showOlder = useCallback((): void => {
     if (older.busy || older.key !== key) return
     setOlder((current) => ({ ...current, busy: true, failed: false }))
-    // Each platform continues from its own oldest visit shown.
+    // Each platform continues from its own oldest visit shown, the last one.
     const scope = platforms.map((platform) => {
-      const mine = visits.filter((visit) => visit.platform === platform)
+      const oldest = visits.findLast((visit) => visit.platform === platform)
       return {
         platform,
-        before: mine.length === 0 ? null : Math.min(...mine.map((visit) => visit.enteredAt))
+        before: oldest === undefined ? null : { enteredAt: oldest.enteredAt, id: oldest.id }
       }
     })
     fetchInstanceVisits({ scope, ...(query === undefined ? {} : { query }) }).then(
@@ -165,8 +151,7 @@ export function useInstanceVisits(
     retry: () => {
       if (first.isError) void first.refetch()
       else showOlder()
-    },
-    startOver: () => setResets((count) => count + 1)
+    }
   }
 }
 
@@ -195,5 +180,6 @@ export function useVisitPeople(
 export async function clearInstanceLog(client: QueryClient, platforms: Platform[]): Promise<void> {
   if (typeof window.vrx?.clearInstanceLog !== 'function') return
   await window.vrx.clearInstanceLog({ platforms })
+  historyMoved()
   await client.invalidateQueries({ queryKey: instanceLogKey })
 }

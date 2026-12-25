@@ -6,12 +6,18 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { act, render, screen, cleanup, fireEvent, within, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { ActivityEntry, ActivityPage, ActivityPageRequest } from '@shared/activity'
+import {
+  matchesActivityFilter,
+  type ActivityEntry,
+  type ActivityPage,
+  type ActivityPageRequest
+} from '@shared/activity'
 import { ACTIVITY_MAX_ENTRIES_PER_PLATFORM, SEARCH_DEBOUNCE_MS } from '@shared/constants'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import i18n from '../i18n'
 import { translate as msg } from '../i18n/translate'
-import { activityKey, subscribeActivity } from '../queries/activity'
+import { activityKey, subscribeActivity, type ActivityClearScope } from '../queries/activity'
+import { queryClient } from '../queries/queryClient'
 import { useSettingsStore } from '../stores/settings'
 import { useFriendsStore } from '../stores/friends'
 import { useUiStore } from '../stores/ui'
@@ -94,15 +100,25 @@ const entries: ActivityEntry[] = [
 ]
 
 let client: QueryClient
-const clearActivity = vi.fn(() => Promise.resolve())
+/** What main holds. */
+let saved: ActivityEntry[] = entries
+const clearActivity = vi.fn(({ platforms, filter }: ActivityClearScope) => {
+  saved = saved.filter(
+    (entry) => !platforms.includes(entry.platform) || !matchesActivityFilter(entry.kind, filter)
+  )
+  return Promise.resolve()
+})
 const getActivityPage = vi.fn((request: ActivityPageRequest): Promise<ActivityPage> =>
   Promise.resolve({ entries: [], hasMore: request.scope.length < 0 })
 )
 /** Nothing saved: the list lasts until VRX closes, and Clear acts at once. */
 const SESSION_ONLY = { ...DEFAULT_SETTINGS, activityKeepFor: 'session' as const }
 
-function renderView(data: ActivityEntry[] = entries): void {
-  client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+function renderView(
+  data: ActivityEntry[] = entries,
+  usedClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+): void {
+  client = usedClient
   client.setQueryData(activityKey, data)
   render(
     <QueryClientProvider client={client}>
@@ -126,14 +142,16 @@ beforeEach(() => {
     data: platform === 'vrchat' ? [alice] : [kai],
     isPending: false
   }))
+  saved = entries
   Object.defineProperty(window, 'vrx', {
     configurable: true,
-    value: { getActivity: () => Promise.resolve(entries), clearActivity, getActivityPage }
+    value: { getActivity: () => Promise.resolve(saved), clearActivity, getActivityPage }
   })
 })
 
 afterEach(() => {
   cleanup()
+  queryClient.clear()
   useFriendsMock.mockReset()
   clearActivity.mockClear()
   getActivityPage.mockReset()
@@ -356,21 +374,54 @@ describe('ActivityView', () => {
     useSettingsStore.setState({ settings: SESSION_ONLY })
     const first = entries[0]
     if (first === undefined) throw new Error('no entries')
-    let list = entries
-    Object.defineProperty(window, 'vrx', {
-      configurable: true,
-      value: { getActivity: () => Promise.resolve(list), clearActivity, getActivityPage }
-    })
     renderView()
     // Main keeps only the newest: a new entry arrives and the oldest leaves.
-    list = [{ ...first, id: 5, at: now }, ...entries.slice(0, 3)]
+    saved = [{ ...first, id: 5, at: now }, ...entries.slice(0, 3)]
     await act(() => client.refetchQueries({ queryKey: activityKey }))
     await waitFor(() => expect(rowTexts()).toHaveLength(5))
     expect(rowTexts().some((text) => text.includes('Former Friend'))).toBe(true)
 
-    list = []
     fireEvent.click(screen.getByRole('button', { name: msg('activity.clearAria') }))
     await waitFor(() => expect(screen.getByText(msg('activity.emptyHeading'))).toBeTruthy())
+  })
+
+  it('keeps an entry a newer one pushed off the list after the other account changed', async () => {
+    const listeners: Array<(event: { platform: 'vrchat' | 'chilloutvr' }) => void> = []
+    Object.assign(window.vrx!, {
+      onIdentityBoundary: (listener: (typeof listeners)[number]) => {
+        listeners.push(listener)
+        return () => undefined
+      }
+    })
+    saved = entries.filter((entry) => entry.platform === 'vrchat')
+    renderView(saved)
+    const unsubscribe = subscribeActivity(client)
+    await act(async () => listeners.forEach((listener) => listener({ platform: 'chilloutvr' })))
+    // Main keeps only the newest: a new entry arrives and the oldest leaves.
+    saved = [{ ...saved[0]!, id: 5, at: now }, saved[0]!]
+    await act(() => client.refetchQueries({ queryKey: activityKey }))
+    await waitFor(() => expect(rowTexts()).toHaveLength(3))
+    unsubscribe()
+  })
+
+  it('brings nothing back from a read that was under way when Clear was pressed', async () => {
+    useSettingsStore.setState({ settings: SESSION_ONLY })
+    renderView()
+    let answer: (list: ActivityEntry[]) => void = () => undefined
+    Object.assign(window.vrx!, {
+      getActivity: () =>
+        new Promise((resolve) => {
+          answer = resolve
+        })
+    })
+    const early = [{ ...entries[0]!, id: 5, at: now }, ...entries]
+    void client.invalidateQueries({ queryKey: activityKey })
+    Object.assign(window.vrx!, { getActivity: () => Promise.resolve(saved) })
+    fireEvent.click(screen.getByRole('button', { name: msg('activity.clearAria') }))
+    // Main answers in the order it was asked.
+    await act(async () => answer(early))
+    await waitFor(() => expect(screen.getByText(msg('activity.emptyHeading'))).toBeTruthy())
+    expect(screen.queryAllByRole('listitem')).toHaveLength(0)
   })
 
   it('clears only what is on screen: the filtered platform and the shown kind', async () => {
@@ -664,7 +715,7 @@ describe('ActivityView', () => {
       const night = entries[1]!
       const older: ActivityEntry = {
         ...night,
-        id: 1,
+        id: 0,
         worldName: 'Older Market',
         at: night.at - 10_000
       }
@@ -745,6 +796,20 @@ describe('ActivityView', () => {
     ).toBe('true')
   })
 
+  it('turns Clear off from the first letter of a search, before the search is applied', () => {
+    renderView()
+    const field = screen.getByRole('textbox', { name: msg('activity.search.aria') })
+    fireEvent.change(field, { target: { value: 'Night' } })
+    // The search has not been applied yet: every row is still listed.
+    expect(screen.getAllByRole('listitem')).toHaveLength(entries.length)
+    fireEvent.click(screen.getByRole('button', { name: msg('activity.clearFiltered') }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(clearActivity).not.toHaveBeenCalled()
+    fireEvent.change(field, { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: msg('activity.clearAria') }))
+    expect(screen.getByRole('dialog')).toBeTruthy()
+  })
+
   it('drops a search match after a shorter Keep for choice is applied', async () => {
     const match = entries[1]!
     let deleted = false
@@ -797,7 +862,7 @@ describe('ActivityView', () => {
     expect(screen.queryByText(msg('activity.noMatches'))).toBeNull()
   })
 
-  it('reads the open list again when history changes and no search is on', async () => {
+  it('keeps the older pages on screen when something new happens', async () => {
     const full: ActivityEntry[] = Array.from(
       { length: ACTIVITY_MAX_ENTRIES_PER_PLATFORM },
       (_, index) => ({
@@ -810,16 +875,267 @@ describe('ActivityView', () => {
         at: now - index * 1_000
       })
     )
+    const older = { ...entries[1]!, id: 5, worldName: 'Older Lounge', at: now - 900_000 }
+    getActivityPage.mockResolvedValue({ entries: [older], hasMore: false })
     renderView(full)
-    await waitFor(() => expect(getActivityPage).toHaveBeenCalled())
-    const before = getActivityPage.mock.calls.length
+    fireEvent.click(await screen.findByRole('button', { name: msg('activity.showOlder') }))
+    expect(screen.getByText(msg('activity.joined', { world: 'Older Lounge' }))).toBeTruthy()
+
+    // Main keeps the newest per platform, so an arrival pushes the last one off.
+    const arrival = { ...entries[1]!, id: 801, worldName: 'New Lounge', at: now }
     act(() => {
-      client.setQueryData(
-        activityKey,
-        full.map((entry, index) => (index === 0 ? { ...entry, worldName: 'Filled In' } : entry))
-      )
+      client.setQueryData(activityKey, [arrival, ...full.slice(0, -1)])
     })
-    await waitFor(() => expect(getActivityPage.mock.calls.length).toBeGreaterThan(before))
+    expect(await screen.findByText(msg('activity.joined', { world: 'New Lounge' }))).toBeTruthy()
+    expect(screen.getByText(msg('activity.joined', { world: 'Older Lounge' }))).toBeTruthy()
+    expect(rowTexts()).toHaveLength(ACTIVITY_MAX_ENTRIES_PER_PLATFORM + 2)
+  })
+
+  it('takes rows a shorter Keep for choice deleted off the page', async () => {
+    const old = { ...entries[1]!, id: 1, worldName: 'Old Lounge', at: now - 45 * 86_400_000 }
+    renderView([entries[0]!, old])
+    expect(screen.getByText(msg('activity.joined', { world: 'Old Lounge' }))).toBeTruthy()
+    act(() => {
+      useSettingsStore.getState().updateSettings({ activityKeepFor: '30d' })
+      useSettingsStore.getState().markSaved()
+    })
+    // Main sends the list without it, which alone would leave it carried here.
+    act(() => {
+      client.setQueryData(activityKey, [entries[0]!])
+    })
+    await waitFor(() => expect(rowTexts()).toHaveLength(1))
+    expect(screen.queryByText(msg('activity.joined', { world: 'Old Lounge' }))).toBeNull()
+  })
+
+  it('continues below the restored list, not below the one from before', async () => {
+    const page = (top: number): ActivityEntry[] =>
+      Array.from({ length: ACTIVITY_MAX_ENTRIES_PER_PLATFORM }, (_, index) => ({
+        id: top - index,
+        kind: 'online' as const,
+        platform: 'vrchat' as const,
+        platformUserId: alice.platformUserId,
+        displayName: 'Alice',
+        worldName: null,
+        at: now - index * 1_000
+      }))
+    const restored = page(9_000)
+    Object.assign(window.vrx!, {
+      getActivity: () => Promise.resolve(restored),
+      restoreHistory: () => Promise.resolve({ ok: true })
+    })
+    // The app's own client: a restore empties the list there.
+    renderView(page(800), queryClient)
+    await waitFor(() => expect(getActivityPage).toHaveBeenCalled())
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: msg('activity.keep.buttonAria', { choice: msg('activity.keep.options.90d') })
+      })
+    )
+    fireEvent.click(screen.getByRole('button', { name: msg('activity.transfer.restore') }))
+    fireEvent.click(screen.getByRole('button', { name: msg('activity.transfer.restoreConfirm') }))
+    await waitFor(() =>
+      expect(getActivityPage).toHaveBeenLastCalledWith({
+        scope: [{ platform: 'vrchat', beforeId: restored.at(-1)!.id }],
+        filter: 'all'
+      })
+    )
+  })
+
+  /** Open the page on `before`, leave it, and open it again on what
+   *  `getActivity` answers by then. */
+  const reopen = async (
+    before: ActivityEntry[],
+    getActivity: () => Promise<ActivityEntry[]>
+  ): Promise<void> => {
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const open = (): void => {
+      render(
+        <QueryClientProvider client={client}>
+          <ActivityView />
+        </QueryClientProvider>
+      )
+    }
+    Object.assign(window.vrx!, { getActivity: () => Promise.resolve(before) })
+    open()
+    await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(before.length))
+    cleanup()
+    Object.assign(window.vrx!, { getActivity })
+    // Leaving drops the list in the next task; no change notice came yet.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    open()
+  }
+
+  it.each([
+    { how: 'other rows', saved: [entries[0]!] },
+    { how: 'nothing', saved: [] }
+  ])('lists $how alone when that is all a restore left while the page was closed', async (left) => {
+    await reopen(entries, () => Promise.resolve(left.saved))
+    expect(screen.queryAllByRole('listitem')).toHaveLength(0)
+    await waitFor(() => expect(client.getQueryData(activityKey)).toEqual(left.saved))
+    await waitFor(() => expect(screen.queryAllByRole('listitem')).toHaveLength(left.saved.length))
+  })
+
+  it('offers Retry, not the rows from before, when the list cannot be read on opening', async () => {
+    const getActivity = vi
+      .fn<() => Promise<ActivityEntry[]>>()
+      .mockRejectedValueOnce(new Error('no answer'))
+      .mockResolvedValue([entries[0]!])
+    await reopen(entries, getActivity)
+    expect(await screen.findByText(msg('activity.error'))).toBeTruthy()
+    expect(screen.queryAllByRole('listitem')).toHaveLength(0)
+    fireEvent.click(screen.getByRole('button', { name: msg('activity.retry') }))
+    await waitFor(() => expect(screen.queryAllByRole('listitem')).toHaveLength(1))
+  })
+
+  it('starts the older pages below the list read when the page opens, not the one before', async () => {
+    const page = (top: number): ActivityEntry[] =>
+      Array.from({ length: ACTIVITY_MAX_ENTRIES_PER_PLATFORM }, (_, index) => ({
+        ...entries[3]!,
+        id: top - index,
+        at: now - index * 1_000
+      }))
+    const read = page(9_000)
+    await reopen(page(800), () => Promise.resolve(read))
+    await waitFor(() =>
+      expect(getActivityPage).toHaveBeenLastCalledWith({
+        scope: [{ platform: 'vrchat', beforeId: read.at(-1)!.id }],
+        filter: 'all'
+      })
+    )
+  })
+
+  it('keeps the older matches of a search on screen when something new happens', async () => {
+    const newest = { ...entries[1]!, id: 50 }
+    const older = { ...newest, id: 7, worldName: 'Older Market' }
+    const arrival = { ...newest, id: 51, worldName: 'New Market' }
+    let arrived = false
+    getActivityPage.mockImplementation((request: ActivityPageRequest) => {
+      const first = request.scope.every((cursor) => cursor.beforeId === null)
+      if (!first) return Promise.resolve({ entries: [older], hasMore: false })
+      return Promise.resolve({ entries: arrived ? [arrival, newest] : [newest], hasMore: true })
+    })
+    renderView()
+    fireEvent.change(screen.getByRole('textbox', { name: msg('activity.search.aria') }), {
+      target: { value: 'Market' }
+    })
+    fireEvent.click(await screen.findByRole('button', { name: msg('activity.showOlder') }))
+    expect(screen.getByText(msg('activity.joined', { world: 'Older Market' }))).toBeTruthy()
+
+    arrived = true
+    act(() => {
+      client.setQueryData(activityKey, [arrival, ...entries])
+    })
+    // The list is never swapped for the loading line while it reads.
+    expect(screen.queryByText(msg('activity.loading'))).toBeNull()
+    expect(await screen.findByText(msg('activity.joined', { world: 'New Market' }))).toBeTruthy()
+    const rows = rowTexts()
+    expect(rows).toHaveLength(3)
+    expect(rows[0]).toContain('New Market')
+    expect(rows[2]).toContain('Older Market')
+  })
+
+  it('does not read a search again for a notice that leaves the list as it was', async () => {
+    getActivityPage.mockResolvedValue({ entries: [entries[1]!], hasMore: false })
+    const getActivity = vi.fn(() => Promise.resolve(structuredClone(entries)))
+    let notify = (): void => undefined
+    Object.assign(window.vrx!, {
+      getActivity,
+      onActivityChanged: (callback: () => void) => {
+        notify = callback
+        return () => undefined
+      }
+    })
+    renderView()
+    const unsubscribe = subscribeActivity(client)
+    fireEvent.change(screen.getByRole('textbox', { name: msg('activity.search.aria') }), {
+      target: { value: 'Market' }
+    })
+    await waitFor(() => expect(getActivityPage).toHaveBeenCalled())
+    const read = getActivityPage.mock.calls.length
+    // People come and go in the user's own room.
+    const listReads = getActivity.mock.calls.length
+    act(() => notify())
+    await waitFor(() => expect(getActivity.mock.calls.length).toBeGreaterThan(listReads))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+    expect(getActivityPage).toHaveBeenCalledTimes(read)
+    unsubscribe()
+  })
+
+  it('drops what it shows when a restore ends that an earlier visit to the page began', async () => {
+    let finish = (): void => undefined
+    Object.assign(window.vrx!, {
+      restoreHistory: () =>
+        new Promise((resolve) => {
+          finish = () => resolve({ ok: true })
+        })
+    })
+    renderView(entries, queryClient)
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: msg('activity.keep.buttonAria', { choice: msg('activity.keep.options.90d') })
+      })
+    )
+    fireEvent.click(screen.getByRole('button', { name: msg('activity.transfer.restore') }))
+    fireEvent.click(screen.getByRole('button', { name: msg('activity.transfer.restoreConfirm') }))
+    cleanup()
+
+    renderView(entries, queryClient)
+    expect(rowTexts()).toHaveLength(entries.length)
+    saved = [{ ...entries[1]!, id: 90, worldName: 'Restored Lounge' }]
+    await act(async () => finish())
+    expect(
+      await screen.findByText(msg('activity.joined', { world: 'Restored Lounge' }))
+    ).toBeTruthy()
+    expect(rowTexts()).toHaveLength(1)
+  })
+
+  it('finds an earlier name brought in from VRCX while the search is open', async () => {
+    let imported = false
+    getActivityPage.mockImplementation(() =>
+      Promise.resolve({ entries: imported ? [entries[1]!] : [], hasMore: false })
+    )
+    Object.assign(window.vrx!, {
+      importVrcxHistory: () => {
+        imported = true
+        return Promise.resolve({ ok: true, friendsSince: 0, names: 1, visits: 0 })
+      }
+    })
+    renderView()
+    fireEvent.change(screen.getByRole('textbox', { name: msg('activity.search.aria') }), {
+      target: { value: 'Alicia' }
+    })
+    expect(await screen.findByText(msg('activity.noMatches'))).toBeTruthy()
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: msg('activity.keep.buttonAria', { choice: msg('activity.keep.options.90d') })
+      })
+    )
+    fireEvent.click(screen.getByRole('button', { name: msg('activity.transfer.importVrcx') }))
+    await waitFor(() => expect(rowTexts()).toHaveLength(1))
+  })
+
+  it('shows a world name that arrives for a match on an older page', async () => {
+    const newest = { ...entries[1]!, id: 50 }
+    const older = { ...newest, id: 7, worldName: null }
+    let worldName: string | null = null
+    getActivityPage.mockImplementation((request: ActivityPageRequest) => {
+      const rows = [newest, { ...older, worldName }]
+      if (request.downTo !== undefined) return Promise.resolve({ entries: rows, hasMore: false })
+      const before = request.scope[0]!.beforeId ?? Infinity
+      const left = rows.filter((entry) => entry.id < before)
+      return Promise.resolve({ entries: left.slice(0, 1), hasMore: left.length > 1 })
+    })
+    renderView([newest, older])
+    fireEvent.change(screen.getByRole('textbox', { name: msg('activity.search.aria') }), {
+      target: { value: 'Alice' }
+    })
+    fireEvent.click(await screen.findByRole('button', { name: msg('activity.showOlder') }))
+    worldName = 'Late Lounge'
+    act(() => {
+      client.setQueryData(activityKey, [newest, { ...older, worldName }])
+    })
+    expect(await screen.findByText(msg('activity.joined', { world: 'Late Lounge' }))).toBeTruthy()
+    expect(rowTexts()).toHaveLength(2)
   })
 
   it('asks to connect a single filtered platform that is signed out', () => {

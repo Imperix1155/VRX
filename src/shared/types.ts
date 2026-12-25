@@ -308,17 +308,6 @@ export function dashboardSectionOrderOf(
   return sections.indexOf('hot') < sections.indexOf('popular') ? 'hot-first' : 'popular-first'
 }
 
-/** Swap Popular now and Hot Instances, when needed, to match `order`. */
-export function withDashboardSectionOrder(
-  sections: readonly DashboardSection[],
-  order: DashboardSectionOrder
-): DashboardSection[] {
-  if (dashboardSectionOrderOf(sections) === order) return [...sections]
-  return sections.map((section) =>
-    section === 'hot' ? 'popular' : section === 'popular' ? 'hot' : section
-  )
-}
-
 // ─── Sidebar order (owner, 2026-11-15) ───────────────────────────────────────
 /** Every sidebar page the user can move, in the DEFAULT display order. Settings
  *  is not here: it always sits last, so a muddled order can never lose it. */

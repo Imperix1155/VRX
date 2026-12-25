@@ -4,14 +4,14 @@
  * Instances tab, and what a friend's History says from it.
  */
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, within, waitFor } from '@testing-library/react'
+import { act, render, screen, cleanup, fireEvent, within, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { FriendHistoryFacts } from '@shared/activity'
+import type { ActivityEntry, FriendHistoryFacts } from '@shared/activity'
 import type { InstanceVisit, InstanceVisitPageRequest } from '@shared/instanceLog'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import { translate as msg } from '../i18n/translate'
 import '../i18n'
-import { activityKey, subscribeActivity } from '../queries/activity'
+import { activityKey, historyReplaced, subscribeActivity } from '../queries/activity'
 import { useSettingsStore } from '../stores/settings'
 import { useFriendsStore } from '../stores/friends'
 import { fullFriend } from '../test-utils/friendFixture'
@@ -200,6 +200,39 @@ describe('the Instances tab', () => {
     )
   })
 
+  it('starts over after rooms of any age were brought in from VRCX', async () => {
+    // Two pages, both open. The import adds a room below what was read.
+    const [newest, oldest] = [visits[0]!, visits[2]!]
+    const between = { ...oldest, id: 9, enteredAt: oldest.enteredAt + HOUR, worldName: 'Old Pub' }
+    let saved = [newest, oldest]
+    getInstanceVisits.mockImplementation((request: InstanceVisitPageRequest) => {
+      const before = request.scope[0]!.before?.enteredAt ?? Infinity
+      const left = saved.filter((visit) => visit.enteredAt < before)
+      return Promise.resolve({ visits: left.slice(0, 1), hasMore: left.length > 1 })
+    })
+    Object.assign(window.vrx!, {
+      importVrcxHistory: () => {
+        saved = [newest, between, oldest]
+        return Promise.resolve({ ok: true, friendsSince: 0, names: 0, visits: 1 })
+      }
+    })
+    renderWith(<ActivityView />)
+    fireEvent.click(screen.getByRole('radio', { name: msg('activity.kinds.instances') }))
+    const older = (): Promise<HTMLElement> =>
+      screen.findByRole('button', { name: msg('activity.showOlder') })
+    fireEvent.click(await older())
+    await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(2))
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: msg('activity.keep.buttonAria', { choice: msg('activity.keep.options.90d') })
+      })
+    )
+    fireEvent.click(screen.getByRole('button', { name: msg('activity.transfer.importVrcx') }))
+    fireEvent.click(await older())
+    expect(await screen.findByText('Old Pub')).toBeTruthy()
+  })
+
   it('reads again on a change notice and at an account boundary', async () => {
     await openInstances()
     const unsubscribe = subscribeActivity(client)
@@ -277,6 +310,30 @@ describe('a friend’s History', () => {
       msg('history.sinceBefore', { date: '' }).split('{{date}}')[0]!.trim().slice(0, 6)
     )
     expect(cvr.textContent).not.toContain(msg('history.timesLabel'))
+  })
+
+  it('reads the saved rows again when a restore ends while it is open', async () => {
+    const saved = (worldName: string): ActivityEntry => ({
+      id: 5,
+      kind: 'world',
+      platform: 'vrchat',
+      platformUserId: alice.platformUserId,
+      displayName: 'Alice',
+      worldName,
+      at: now - HOUR
+    })
+    let worldName = 'Old Lounge'
+    Object.assign(window.vrx!, {
+      getActivityPage: () => Promise.resolve({ entries: [saved(worldName)], hasMore: false })
+    })
+    renderWith(<FriendHistoryDialog accounts={[alice]} name="Alice" onClose={() => undefined} />)
+    expect(await screen.findByText(msg('activity.joined', { world: 'Old Lounge' }))).toBeTruthy()
+    worldName = 'Restored Lounge'
+    act(() => historyReplaced())
+    expect(
+      await screen.findByText(msg('activity.joined', { world: 'Restored Lounge' }))
+    ).toBeTruthy()
+    expect(screen.queryByText(msg('activity.joined', { world: 'Old Lounge' }))).toBeNull()
   })
 
   it('shows no facts block when nothing is saved about the friend', async () => {

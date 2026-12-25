@@ -11,7 +11,11 @@ import {
   type ActivityPageRequest,
   type FriendListKind
 } from '@shared/activity'
-import { ACTIVITY_MAX_ENTRIES_PER_PLATFORM, ACTIVITY_PAGE_SIZE } from '@shared/constants'
+import {
+  ACTIVITY_MAX_ENTRIES_PER_PLATFORM,
+  ACTIVITY_PAGE_SIZE,
+  ACTIVITY_STRETCH_MAX
+} from '@shared/constants'
 import { isWorldHidden } from '@shared/hotInstanceKey'
 import { FriendAlerts, type FriendAlert } from './friendAlerts'
 
@@ -168,16 +172,15 @@ export class ActivityFeed {
 
   /**
    * Older entries than the list holds, or one friend's entries: newest first,
-   * one page at a time. Read from the saved copy when there is one, else from
-   * memory. Like every read here, it asks no platform for anything.
+   * one page at a time, or a stretch that is already open (`downTo`). Read
+   * from the saved copy when there is one, else from memory. Like every read
+   * here, it asks no platform for anything.
    */
   page(request: ActivityPageRequest): ActivityPage {
+    const size = request.downTo === undefined ? ACTIVITY_PAGE_SIZE : ACTIVITY_STRETCH_MAX
     const found =
-      this.options.store?.page(request, ACTIVITY_PAGE_SIZE + 1) ?? this.pageFromMemory(request)
-    return {
-      entries: found.slice(0, ACTIVITY_PAGE_SIZE),
-      hasMore: found.length > ACTIVITY_PAGE_SIZE
-    }
+      this.options.store?.page(request, size + 1) ?? this.pageFromMemory(request, size + 1)
+    return { entries: found.slice(0, size), hasMore: found.length > size }
   }
 
   /** Saving was just turned on: save what the list holds now. */
@@ -238,6 +241,18 @@ export class ActivityFeed {
     }
     if (!any) return
     this.changed = true
+    this.flush()
+  }
+
+  /** What Keep activity for deleted leaves the list too, or a later choice to
+   *  save again would write it back. */
+  forgetBefore(at: number): void {
+    for (const platformEntries of this.entries.values()) {
+      const kept = platformEntries.filter((entry) => entry.at >= at)
+      if (kept.length === platformEntries.length) continue
+      platformEntries.splice(0, platformEntries.length, ...kept)
+      this.changed = true
+    }
     this.flush()
   }
 
@@ -408,7 +423,7 @@ export class ActivityFeed {
     }
   }
 
-  private pageFromMemory(request: ActivityPageRequest): ActivityEntry[] {
+  private pageFromMemory(request: ActivityPageRequest, limit: number): ActivityEntry[] {
     const before = new Map<Platform, number | null>()
     for (const cursor of request.scope) {
       if (!before.has(cursor.platform)) before.set(cursor.platform, cursor.beforeId)
@@ -427,6 +442,7 @@ export class ActivityFeed {
       .filter(
         (entry) =>
           isBefore(entry) &&
+          (request.downTo === undefined || entry.id >= request.downTo) &&
           matchesActivityFilter(entry.kind, request.filter) &&
           (friends === null || friends.has(`${entry.platform}\u0000${entry.platformUserId}`)) &&
           matchesActivityListQuery(
@@ -435,7 +451,7 @@ export class ActivityFeed {
             storedNames?.get(`${entry.platform}\u0000${entry.platformUserId}`)
           )
       )
-      .slice(0, ACTIVITY_PAGE_SIZE + 1)
+      .slice(0, limit)
   }
 
   private flush(): void {

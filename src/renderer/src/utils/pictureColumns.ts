@@ -1,8 +1,8 @@
 /**
- * Picture card columns by content width. Mirrors the `.picture-grid` and
- * `.hot-grid--picture` container queries in `main.css` (a test keeps the two
- * in step): one column below 440 px, two up to 1,480 px, then one more each
- * time a column would pass about 730 px, up to eight.
+ * Picture card columns by content width. Mirrors the `.picture-grid` container
+ * queries in `main.css` (a test keeps the two in step): one column below
+ * 440 px, two up to 1,480 px, then one more each time a column would pass
+ * about 730 px, up to eight.
  *
  * The Dashboard does not use these steps. Its cards are `.dashboard-cards`:
  * the cards on the row share the section, and a wider section adds a column
@@ -22,7 +22,7 @@ export const PICTURE_COLUMN_STEPS = [440, 1480, 2200, 2920, 3640, 4360, 5080] as
  * section's width. Height is not part of this: CSS caps the picture.
  */
 export const DASHBOARD_CARD_MIN_PX = 320
-export const DASHBOARD_CARD_GAP_PX = 16
+const DASHBOARD_CARD_GAP_PX = 16
 
 /**
  * How many cards fit on one row. An unmeasured width is two. The count does
@@ -49,18 +49,6 @@ export function dashboardSectionCards(fitted: number, placed: number, compact: b
   const columns = Math.max(1, Math.floor(fitted) || 1)
   if (compact || placed < DASHBOARD_COLUMNS) return Math.min(DASHBOARD_SECTION_CARDS, columns)
   return columns
-}
-
-/**
- * The width of one card when `count` cards share the section. They split the
- * section. A wider section adds columns, up to how many cards there are, so
- * one card fills the section and a row of cards does too.
- */
-export function dashboardCardTrack(sectionWidth: number, count = 1): number {
-  if (sectionWidth <= 0 || count <= 0) return 0
-  const columns = Math.min(count, dashboardCardColumns(sectionWidth))
-  if (columns <= 1) return sectionWidth
-  return (sectionWidth - DASHBOARD_CARD_GAP_PX * (columns - 1)) / columns
 }
 
 export function pictureColumns(width: number): number {

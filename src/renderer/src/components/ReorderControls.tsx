@@ -6,6 +6,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useReorderMode, type MenuPoint } from '../hooks/useReorderMode'
+import { menuNudge } from '../utils/menuPlacement'
 
 /** Six dots: the "you can drag this" mark. Decorative; the hint says it in words. */
 export function GripIcon({ className = '' }: { className?: string }): React.JSX.Element {
@@ -27,8 +28,6 @@ export function GripIcon({ className = '' }: { className?: string }): React.JSX.
     </svg>
   )
 }
-
-const MENU_EDGE_PX = 6
 
 /**
  * The right-click menu: one item, "Reorder", or "Done" while reorder mode is
@@ -55,12 +54,7 @@ export function ReorderMenu({
     const menu = menuRef.current
     const container = menu?.parentElement
     if (point === null || !menu || !container) return
-    const overX = point.x + menu.offsetWidth + MENU_EDGE_PX - container.clientWidth
-    const overY = point.y + menu.offsetHeight + MENU_EDGE_PX - container.clientHeight
-    setNudge({
-      x: Math.min(0, Math.max(-overX, MENU_EDGE_PX - point.x)),
-      y: Math.min(0, Math.max(-overY, MENU_EDGE_PX - point.y))
-    })
+    setNudge(menuNudge(menu, container, point))
     itemRef.current?.focus()
   }, [point])
 

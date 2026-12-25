@@ -66,6 +66,7 @@ import { VrcAdapter, type VrcCredentialStore } from './services/adapters/VrcAdap
 import { CvrAdapter, type CvrCredentialStore } from './services/adapters/CvrAdapter'
 import type { CVRCredentials } from './services/adapters/CvrApiClient'
 import type { IPlatformAdapter, RosterCompleteness } from './services/adapters/IPlatformAdapter'
+import type { ActivityKeepFor } from '@shared/activity'
 import type { BroadcastAdapterEvent } from '@shared/ipc'
 import type { Friend, Platform } from '@shared/types'
 import {
@@ -91,10 +92,11 @@ import { isQuitShortcut } from './quitShortcut'
 import { keepMinimumSizeOnScreen } from './windowMinimumSize'
 import { FriendAlerts } from './services/friendAlerts'
 import { ActivityFeed } from './services/activityFeed'
-import { ActivityHistory, FriendHistory } from './services/activityHistory'
+import { ActivityHistory, activityKeptFor, FriendHistory } from './services/activityHistory'
 import { FriendLog } from './services/friendLog'
 import { InstanceLog } from './services/instanceLog'
 import { CvrInstanceWatch } from './services/cvrInstanceWatch'
+import { isOffLimitsFolder } from './services/offLimitsFolder'
 import { VrchatGameLog, vrchatLogDirectories } from './services/vrchatGameLog'
 import { HISTORY_FILE_NAME, HistoryDatabase } from './services/historyDatabase'
 import { InboxService } from './services/inbox'
@@ -561,8 +563,8 @@ app
       directory: join(app.getPath('userData'), VRC_METADATA_DIRECTORY),
       log: (message, meta) => log.warn(message, meta)
     })
-    // The signed-in VRChat status alerts may follow. One merger for live
-    // updates and profile reads and saves. ChilloutVR has no status.
+    // The signed-in VRChat status alerts may follow. The adapter reports it
+    // from live updates, reads and saves. ChilloutVR has no status.
     const ownAlertStatus = new OwnAlertStatus()
     const vrcAdapter = new VrcAdapter(vrcCredentials, vrcAdmission, {
       metadataStore: vrcMetadataStore,
@@ -571,9 +573,8 @@ app
       // can retry instead of waiting for the OS default (~1-2 min).
       socketFactory: createVrcSocket,
       log: (level, message, meta) => log[level](message, meta),
-      onOwnStatus: (status) => {
-        ownAlertStatus.observe(status)
-      },
+      onOwnStatus: (status, asOf) => ownAlertStatus.observe(status, asOf),
+      ownStatusTicket: () => ownAlertStatus.ticket(),
       onIdentity: (accountId) => {
         accountSession.setIdentity('vrchat', accountId)
         // The account is known: its saved activity comes back now, not only
@@ -764,30 +765,19 @@ app
       const resolved = accountSession.resolve(platform)
       return 'ready' in resolved ? resolved.accountKey : null
     }
+    const keepFor = (): ActivityKeepFor => activityKeptFor(getSettingsSnapshot())
     const activityHistory = new ActivityHistory({
       database: historyDatabase,
       accountKeyFor: historyAccountKeyFor,
-      keepFor: () => getSettingsSnapshot().activityKeepFor,
+      keepFor,
       now: () => Date.now()
     })
     const friendHistory = new FriendHistory({
       database: historyDatabase,
       accountKeyFor: historyAccountKeyFor,
-      keepFor: () => getSettingsSnapshot().activityKeepFor
+      keepFor
     })
-    // Apply the Keep activity for setting at launch and a few times a day.
-    activityHistory.prune()
-    friendHistory.prune()
-    const activityPruneTimer = setInterval(
-      () => activityHistory.prune(),
-      ACTIVITY_PRUNE_INTERVAL_MS
-    )
-    activityPruneTimer.unref()
-    let appliedActivityKeepFor = getSettingsSnapshot().activityKeepFor
-
-    // The Activity page's list (activityFeed.ts): fed by the same events as
-    // the alerts, no requests, saved per account through activityHistory.
-    // Changes reach the renderer coalesced.
+    // Changes to what the Activity page shows reach the renderer coalesced.
     let activityPushTimer: ReturnType<typeof setTimeout> | null = null
     const pushActivityChanged = (): void => {
       if (activityPushTimer !== null) return
@@ -799,6 +789,19 @@ app
       }, ACTIVITY_PUSH_COALESCE_MS)
       activityPushTimer.unref()
     }
+    // The instance log (instanceLog.ts): the rooms the user was in and who
+    // was there. VRChat's comes from the game's own log file on this computer
+    // (read-only); ChilloutVR's from the live connection. No requests.
+    const isKeepingInstanceLog = (): boolean => keepFor() !== 'session'
+    const instanceLog = new InstanceLog({
+      database: historyDatabase,
+      accountKeyFor: historyAccountKeyFor,
+      isSaving: isKeepingInstanceLog,
+      onChanged: pushActivityChanged,
+      keepCutoff: () => activityHistory.cutoff()
+    })
+    // The Activity page's list (activityFeed.ts): fed by the same events as
+    // the alerts, no requests, saved per account through activityHistory.
     const activityFeed = new ActivityFeed({
       store: activityHistory,
       now: () => Date.now(),
@@ -808,6 +811,20 @@ app
         platform === 'chilloutvr' ? cvrAdapter.resolveFriendName(platformUserId) : null,
       onChanged: pushActivityChanged
     })
+    // Apply the Keep activity for setting at launch, a few times a day and when
+    // it changes. What is deleted leaves the list in memory too, except with
+    // "until VRX closes": that list stays for as long as VRX runs.
+    const pruneHistory = (): void => {
+      activityHistory.prune()
+      friendHistory.prune()
+      instanceLog.prune()
+      const cutoff = activityHistory.cutoff()
+      if (cutoff !== null && keepFor() !== 'session') activityFeed.forgetBefore(cutoff)
+    }
+    pruneHistory()
+    const historyPruneTimer = setInterval(pruneHistory, ACTIVITY_PRUNE_INTERVAL_MS)
+    historyPruneTimer.unref()
+    let appliedActivityKeepFor = getSettingsSnapshot().activityKeepFor
     activityBoundary.current = activityFeed
     // An account restored before this point brings its saved activity now.
     activityFeed.hydrate('vrchat')
@@ -820,26 +837,17 @@ app
       record: (change) => activityFeed.recordFriendChange(change),
       store: friendHistory
     })
-    // The instance log (instanceLog.ts): the rooms the user was in and who
-    // was there. VRChat's comes from the game's own log file on this computer
-    // (read-only); ChilloutVR's from the live connection. No requests.
-    const isKeepingInstanceLog = (): boolean => {
-      const settings = getSettingsSnapshot()
-      return settings.showActivityPage && settings.activityKeepFor !== 'session'
-    }
-    const instanceLog = new InstanceLog({
-      database: historyDatabase,
-      accountKeyFor: historyAccountKeyFor,
-      isSaving: isKeepingInstanceLog,
-      onChanged: pushActivityChanged,
-      keepCutoff: () => activityHistory.cutoff()
-    })
     const runningGames = new RunningGames(processNameListerFor(process.platform))
     const endDoNotDisturb = (): void => {
       const current = getSettingsSnapshot()
       if (current.doNotDisturb === 'off' && current.doNotDisturbUntil === null) return
       const patch = { doNotDisturb: 'off' as const, doNotDisturbUntil: null }
-      void saveSettings(patch).catch(() => undefined)
+      // It ends in memory at once, even when the save is refused or fails.
+      try {
+        void saveSettings(patch).catch(() => undefined)
+      } catch {
+        // An unreadable or newer settings file: the save throws, not rejects.
+      }
       for (const window of BrowserWindow.getAllWindows()) {
         if (!window.isDestroyed()) window.webContents.send('do-not-disturb-changed', patch)
       }
@@ -886,8 +894,7 @@ app
           friendLog.resetPlatform(platform)
           instanceLog.resetPlatform(platform)
         }
-        activityHistory.prune()
-        friendHistory.prune()
+        pruneHistory()
         activityFeed.reload()
         restartInstanceSources()
         pushActivityChanged()
@@ -904,7 +911,8 @@ app
         historyDatabase
           .job(() => isKeepingInstanceLog() && historyDatabase.storage === 'file')
           .backupTo(destinationPath),
-      historyIsFile: () => historyDatabase.storage === 'file',
+      historyId: () => historyDatabase.fileId,
+      keepsHistory: isKeepingInstanceLog,
       settings: () => {
         const saved = getSettingsSnapshot()
         return {
@@ -914,7 +922,13 @@ app
         }
       },
       now: () => Date.now(),
-      restoreHistory: (sourcePath) => restoreHistory(historyTransfer, sourcePath),
+      isOffLimits: (folder) =>
+        isOffLimitsFolder(folder, {
+          appDataPath: app.getPath('appData'),
+          homePath: app.getPath('home')
+        }),
+      restoreHistory: (sourcePath, beforeReplace) =>
+        restoreHistory(historyTransfer, sourcePath, beforeReplace),
       inTurn: inHistoryTurn,
       beforeCopy: () => flushPendingSettingsSave(),
       log: (message) => log.info(message),
@@ -1054,9 +1068,7 @@ app
         ['vrchat', vrcAdapter],
         ['chilloutvr', cvrAdapter]
       ]),
-      log: (message, meta) => log.warn(message, meta),
-      statusRevision: () => ownAlertStatus.revision(),
-      onProfile: (update) => ownAlertStatus.observeProfile(update)
+      log: (message, meta) => log.warn(message, meta)
     })
     ownProfileBoundary.current = ownProfile
     // Friend notes on the user's own accounts: a check when a drawer opens,
@@ -1341,8 +1353,7 @@ app
             activityFeed.saveAll()
             friendLog.saveAll()
           }
-          activityHistory.prune()
-          friendHistory.prune()
+          pruneHistory()
           if (wasSaving !== (appliedActivityKeepFor !== 'session')) {
             if (wasSaving) instanceLog.clearAll()
             restartInstanceSources()
@@ -1474,7 +1485,7 @@ app
           message: error instanceof Error ? error.message : String(error)
         })
       }
-      clearInterval(activityPruneTimer)
+      clearInterval(historyPruneTimer)
       autoBackup.stop()
       doNotDisturbWatch.stop()
       vrchatGameLog.stop()

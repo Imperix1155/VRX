@@ -75,12 +75,7 @@ function processName(raw: RawPerformanceProcess, kind: PerformanceProcessKind): 
   return value
 }
 
-function wholeKiB(value: number): number {
-  if (!Number.isFinite(value) || value <= 0) return 0
-  return Math.round(value)
-}
-
-function wholeBytes(value: number): number {
+function wholeSize(value: number): number {
   if (!Number.isFinite(value) || value <= 0) return 0
   return Math.round(value)
 }
@@ -127,7 +122,7 @@ export class PerformanceSampler {
         pid: entry.pid,
         kind,
         name: processName(entry, kind),
-        workingSetKiB: wholeKiB(entry.workingSetKiB),
+        workingSetKiB: wholeSize(entry.workingSetKiB),
         cpuPercent:
           intervalMs === null || before === undefined || cumulative === null
             ? null
@@ -151,7 +146,7 @@ export class PerformanceSampler {
       packaged: info.packaged,
       totalWorkingSetKiB,
       processes,
-      mainHeapUsedBytes: wholeBytes(info.mainHeapUsedBytes),
+      mainHeapUsedBytes: wholeSize(info.mainHeapUsedBytes),
       windowReadyMs: info.windowReadyMs,
       firstRenderMs: info.firstRenderMs,
       cpuIntervalMs: intervalMs,

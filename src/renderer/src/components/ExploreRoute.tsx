@@ -299,7 +299,7 @@ export function ExploreDashboardPreviewRoute({
 }: {
   onSheetOpen?: () => void
   dismissSignal?: number
-  /** `bar` when Popular now is the second Dashboard section (owner, 2026-10-18). */
+  /** `bar` while Compact is on for Popular now. */
   cardLayout?: 'card' | 'bar'
   /** Told whether the section shows, so the Dashboard can give its space away. */
   onShownChange?: (shown: boolean) => void
@@ -376,7 +376,6 @@ export function ExploreDashboardPreviewRoute({
     <PopularNowSection
       platformSnapshots={snapshots}
       hasCards={worlds.length > 0}
-      cardLayout={cardLayout}
       span={span}
       narrow={narrow}
       // A failure lands back in the snapshot, which shows it again.

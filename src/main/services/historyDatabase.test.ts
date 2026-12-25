@@ -199,6 +199,156 @@ describe('HistoryDatabase', () => {
     ).toEqual([1])
   })
 
+  it('gives each history file its own number, kept for as long as the file is', () => {
+    const first = database()
+    const { fileId } = first
+    expect(fileId).toEqual(expect.any(Number))
+    first.close()
+    const again = database()
+    expect(again.fileId).toBe(fileId)
+    again.close()
+
+    writeFileSync(path, 'damaged')
+    const afterDamage = database()
+    expect(afterDamage.fileId).toEqual(expect.any(Number))
+    expect(afterDamage.fileId).not.toBe(fileId)
+    expect(new HistoryDatabase({ path: null }).fileId).toBeNull()
+  })
+
+  it('owes a deletion while another program has the file locked, and shows none of it', () => {
+    const db = database()
+    db.insertActivity(row(1))
+    db.saveFriends(VRC, [
+      { platformUserId: 'usr_a', displayName: 'Alice', since: 1, sinceKnown: true, misses: 0 }
+    ])
+    db.openVisit(VRC, { instanceId: 'wrld_a:1', worldName: 'Pug', enteredAt: 10 })
+    const holder = new DatabaseSync(path)
+    holder.exec('BEGIN IMMEDIATE')
+
+    db.deleteAllActivity()
+    db.deleteAllFriendHistory()
+    db.deleteAllInstanceLog(20)
+    // Reading works during the lock, but these rows are on their way out.
+    expect(db.recentActivity(VRC, 10)).toEqual([])
+    expect(db.insertActivity(row(2))).toBe(false)
+    expect(db.job(() => true).backupTo(join(dir, 'copy.sqlite3'))).toBe('failed')
+    holder.exec('ROLLBACK')
+
+    // Saving again: only what came after the deletion is there.
+    expect(db.insertActivity(row(3))).toBe(true)
+    expect(db.recentActivity(VRC, 10)).toEqual([row(3)])
+    expect(db.savedFriends(VRC)).toEqual([])
+    expect(db.instanceLogFloor(VRC)).toBe(20)
+    expect(holder.prepare('SELECT COUNT(*) AS n FROM visits').get()).toEqual({ n: 0 })
+    holder.close()
+  })
+
+  it('still removes what a shorter choice deleted when a longer one follows during a lock', () => {
+    const db = database()
+    for (let id = 1; id <= 3; id++) db.insertActivity(row(id, { at: id * 100 }))
+    for (const enteredAt of [100, 300]) {
+      db.closeVisit(
+        db.openVisit(VRC, { instanceId: 'wrld_a:1', worldName: null, enteredAt })!,
+        enteredAt + 1
+      )
+    }
+    const visits = (): number[] =>
+      db
+        .pageVisits({ accounts: [{ accountKey: VRC, before: null }], limit: 10 })
+        .map((visit) => visit.enteredAt)
+    const holder = new DatabaseSync(path)
+    holder.exec('BEGIN IMMEDIATE')
+
+    for (const olderThan of [250, null]) {
+      db.pruneActivity(olderThan, 1_000)
+      db.pruneInstanceLog(olderThan, 1_000, [])
+    }
+    // Everything else goes on: what stays can be read, only no copy is made.
+    expect(db.recentActivity(VRC, 10).map((entry) => entry.id)).toEqual([3])
+    expect(db.job(() => true).backupTo(join(dir, 'copy.sqlite3'))).toBe('failed')
+    expect(db.job(() => true).restoreFrom(path)).toBe('failed')
+    holder.exec('ROLLBACK')
+    holder.close()
+
+    expect(db.recentActivity(VRC, 10).map((entry) => entry.id)).toEqual([3])
+    expect(visits()).toEqual([300])
+    expect(db.job(() => true).backupTo(join(dir, 'copy.sqlite3'))).toBe('saved')
+  })
+
+  it('tries an owed deletion once more when it closes', () => {
+    const db = database()
+    db.insertActivity(row(1))
+    const holder = new DatabaseSync(path)
+    holder.exec('BEGIN IMMEDIATE')
+    db.deleteActivity(VRC, null)
+    holder.exec('ROLLBACK')
+    holder.close()
+    db.close()
+    expect(database().recentActivity(VRC, 10)).toEqual([])
+  })
+
+  it('forgets saved rows at quit when the file was out of reach since launch', () => {
+    const first = database()
+    first.insertActivity(row(1))
+    first.insertActivity(row(2, { accountKey: CVR }))
+    first.close()
+    // A file from before the last schema change, so opening has to write.
+    const holder = new DatabaseSync(path)
+    holder.exec(`PRAGMA user_version = ${HISTORY_SCHEMA_VERSION - 1}; BEGIN IMMEDIATE`)
+    const locked = database()
+    expect(locked.storage).toBe('memory-unavailable')
+    locked.deleteActivity(VRC, null)
+    holder.exec('ROLLBACK')
+    holder.close()
+    locked.close()
+
+    const next = database()
+    expect(next.recentActivity(VRC, 10)).toEqual([])
+    expect(next.recentActivity(CVR, 10)).toHaveLength(1)
+  })
+
+  it('keeps a shorter choice made while the file was out of reach since launch', () => {
+    const first = database()
+    first.insertActivity(row(1, { at: 100 }))
+    first.insertActivity(row(2, { at: 200 }))
+    first.close()
+    const holder = new DatabaseSync(path)
+    holder.exec(`PRAGMA user_version = ${HISTORY_SCHEMA_VERSION - 1}; BEGIN IMMEDIATE`)
+    const locked = database()
+    expect(locked.storage).toBe('memory-unavailable')
+    locked.pruneActivity(150, 100)
+    locked.pruneActivity(null, 100)
+    holder.exec('ROLLBACK')
+    holder.close()
+    locked.close()
+
+    expect(
+      database()
+        .recentActivity(VRC, 10)
+        .map((entry) => entry.id)
+    ).toEqual([2])
+  })
+
+  it('leaves a healthy file in place when another program has it locked', () => {
+    const first = database()
+    first.insertActivity(row(1))
+    first.close()
+    // A file from before the last schema change, so opening has to write.
+    const holder = new DatabaseSync(path)
+    holder.exec(`PRAGMA user_version = ${HISTORY_SCHEMA_VERSION - 1}; BEGIN IMMEDIATE`)
+    const locked = database()
+    expect(locked.storage).toBe('memory-unavailable')
+    expect(locked.insertActivity(row(2))).toBe(true)
+    locked.close()
+    holder.exec('ROLLBACK')
+    holder.close()
+
+    expect(readdirSync(dir).filter((name) => name.includes('corrupt'))).toEqual([])
+    const next = database()
+    expect(next.storage).toBe('file')
+    expect(next.recentActivity(VRC, 10).map((entry) => entry.id)).toEqual([1])
+  })
+
   it('leaves a file from a newer version untouched and saves nothing', () => {
     const newer = new DatabaseSync(path)
     newer.exec(
@@ -437,6 +587,17 @@ describe('activity search and dates', () => {
     expect(ids(db, { text: '%' })).toEqual([])
     db.insertActivity(row(5, { displayName: '100%', platformUserId: 'usr_pct', at: 50 }))
     expect(ids(db, { text: '%' })).toEqual([5])
+
+    // Letters outside A to Z, in either case, wherever a search looks.
+    db.insertActivity(row(6, { displayName: 'ÉLODIE', platformUserId: 'usr_e', at: 60 }))
+    db.insertActivity(row(7, { displayName: 'x', worldName: 'Кафе', platformUserId: 'usr_x' }))
+    db.insertNameChange(VRC, 'usr_x', 'ΑΛΕΞ', 6)
+    expect(ids(db, { text: 'élodie' })).toEqual([6])
+    expect(ids(db, { text: 'КАФЕ' })).toEqual([7])
+    expect(ids(db, { text: 'αλεξ' })).toEqual([7])
+    db.insertActivity(row(8, { displayName: 'y', worldName: 'ΚΟΣΜΟΣ', platformUserId: 'usr_y' }))
+    for (const text of ['ΚΟΣ', 'κος', 'κοσ']) expect(ids(db, { text })).toEqual([8])
+    expect(ids(db, { text: 'é%' })).toEqual([])
   })
 
   it('includes the first and last moment, and pages inside a kind', () => {
@@ -552,24 +713,24 @@ describe('activity search and dates', () => {
              SELECT id FROM activity
              WHERE (account_key = ?)
                AND (
-                 IFNULL(world_name, '') LIKE ? ESCAPE '\\' COLLATE NOCASE
+                 IFNULL(world_name, '') LIKE ? ESCAPE '\\'
                  OR (CASE WHEN account_key LIKE 'chilloutvr:%' THEN 'chilloutvr cvr' ELSE 'vrchat vrc' END)
-                   LIKE ? ESCAPE '\\' COLLATE NOCASE
+                   LIKE ? ESCAPE '\\'
                  OR (account_key, user_id) IN (
                    SELECT named.account_key, named.user_id FROM activity AS named
                    WHERE named.account_key IN (?)
                      AND (
-                       named.display_name LIKE ? ESCAPE '\\' COLLATE NOCASE
-                       OR IFNULL(named.previous_name, '') LIKE ? ESCAPE '\\' COLLATE NOCASE
+                       named.display_name LIKE ? ESCAPE '\\'
+                       OR IFNULL(named.previous_name, '') LIKE ? ESCAPE '\\'
                      )
                    UNION
                    SELECT roster.account_key, roster.user_id FROM friend_roster AS roster
                    WHERE roster.account_key IN (?)
-                     AND roster.display_name LIKE ? ESCAPE '\\' COLLATE NOCASE
+                     AND roster.display_name LIKE ? ESCAPE '\\'
                    UNION
                    SELECT earlier.account_key, earlier.user_id FROM friend_names AS earlier
                    WHERE earlier.account_key IN (?)
-                     AND earlier.previous_name LIKE ? ESCAPE '\\' COLLATE NOCASE
+                     AND earlier.previous_name LIKE ? ESCAPE '\\'
                  )
                )
              ORDER BY id DESC LIMIT ?`
@@ -624,6 +785,12 @@ describe('activity search and dates', () => {
     expect(visits({ text: 'night' })).toEqual(['Night Market'])
     expect(visits({ text: 'alice' })).toEqual(['Night Market'])
     expect(visits({ text: 'vrc' })).toEqual(['Quiet Hall', 'Night Market'])
+    db.encounterJoined(VRC, hall ?? 0, {
+      platformUserId: 'usr_e',
+      displayName: 'ÉLODIE',
+      at: 2_000
+    })
+    expect(visits({ text: 'élo' })).toEqual(['Quiet Hall'])
     expect(visits({ from: 2_000, to: 2_000 })).toEqual(['Quiet Hall'])
     expect(visits({ from: 1_000, to: 1_000 })).toEqual(['Night Market'])
     expect(visits({ from: 1_001, to: 1_999 })).toEqual([])

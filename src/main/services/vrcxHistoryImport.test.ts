@@ -292,6 +292,19 @@ describe('importVrcxHistory', () => {
     expect(database.visitPeople(KEY, own ?? 0, 10)).toHaveLength(1)
   })
 
+  it('says it failed, not that nothing was new, while the history file is locked', async () => {
+    const path = join(dir, 'history.sqlite3')
+    database.close()
+    database = new HistoryDatabase({ path })
+    room(ROOM, T0, 30 * MINUTE)
+    const holder = new DatabaseSync(path)
+    holder.exec('BEGIN IMMEDIATE')
+    expect(await importVrcxHistory(options())).toEqual({ ok: false, reason: 'failed' })
+    holder.exec('ROLLBACK')
+    holder.close()
+    expect(await importVrcxHistory(options())).toMatchObject({ ok: true, visits: 1 })
+  })
+
   it('leaves out rooms older than the Keep for choice and says so', async () => {
     room(ROOM, T0, 30 * MINUTE, 'Old')
     person('OnPlayerJoined', 'usr_a', 'Alice', T0 + MINUTE)
@@ -303,6 +316,20 @@ describe('importVrcxHistory', () => {
       visits: 1,
       olderSkipped: true
     })
+    expect(visits().map((visit) => visit.worldName)).toEqual(['New'])
+    expect(database.metFacts(KEY, 'usr_a')).toBeNull()
+  })
+
+  it('follows a shorter Keep for choice made while the rooms are read', async () => {
+    room(ROOM, T0, 30 * MINUTE, 'Old')
+    person('OnPlayerJoined', 'usr_a', 'Alice', T0 + MINUTE)
+    room('wrld_bbbb:1', T0 + 600 * MINUTE, 5 * MINUTE, 'New')
+    let asked = 0
+    const result = await importVrcxHistory(
+      // The first answer is for the rooms to read; the choice changes after it.
+      options({ keepCutoff: () => (asked++ === 0 ? null : T0 + 300 * MINUTE) })
+    )
+    expect(result).toMatchObject({ ok: true, visits: 1, olderSkipped: true })
     expect(visits().map((visit) => visit.worldName)).toEqual(['New'])
     expect(database.metFacts(KEY, 'usr_a')).toBeNull()
   })

@@ -12,6 +12,7 @@ import {
   packDashboardRows,
   packEditRows,
   placeBeside,
+  placeOnOwnRow,
   spanFromGridX,
   type DashboardCell
 } from './dashboardLayout'
@@ -98,6 +99,47 @@ describe('dashboard layout', () => {
     expect(next.map((item) => item.section)).toEqual(['quick-launch', 'hot', 'wearing-now'])
     expect(next.find((item) => item.section === 'quick-launch')?.span).toBe(3)
     expect(next.find((item) => item.section === 'hot')?.span).toBe(3)
+  })
+
+  it('keeps a side drop on one row whatever comes before it', () => {
+    const ahead = [
+      [],
+      [cell('stats', 2)],
+      [cell('stats', 3)],
+      [cell('stats', 4)],
+      [cell('stats', 2), cell('invites', 3)]
+    ]
+    for (const before of ahead) {
+      for (const host of [2, 3, 4, 6] as const) {
+        for (const moving of [2, 3, 4, 6] as const) {
+          for (const side of ['left', 'right'] as const) {
+            const layout = [...before, cell('quick-launch', host), cell('hot', moving)]
+            const next = placeBeside(layout, 'hot', 'quick-launch', side)
+            const pair = side === 'left' ? ['hot', 'quick-launch'] : ['quick-launch', 'hot']
+            expect(sectionsOf(packDashboardRows(next)).map((row) => row.join())).toContainEqual(
+              expect.stringContaining(pair.join())
+            )
+            expect(next.slice(0, before.length)).toEqual(before)
+          }
+        }
+      }
+    }
+  })
+
+  it('gives a block dropped between rows a row of its own, wider only when it has to be', () => {
+    for (const span of [2, 3, 4, 6] as const) {
+      const layout = [cell('quick-launch', 3), cell('hot', span), cell('invites', 6)]
+      for (const index of [0, 1, 2]) {
+        const next = placeOnOwnRow(layout, 'hot', index)
+        expect(next[index]?.section).toBe('hot')
+        expect(sectionsOf(packDashboardRows(next))).toContainEqual(['hot'])
+        // Under the last block nothing is there to share a row with.
+        expect(next[index]?.span).toBe(index === 2 || span === 4 ? span : 6)
+      }
+    }
+    // A narrow pane stacks every block, so no width has to change.
+    const halves = [cell('quick-launch', 3), cell('hot', 3)]
+    expect(placeOnOwnRow(halves, 'hot', 0, 1).map((item) => item.span)).toEqual([3, 3])
   })
 
   it('packs blocks to the left and leaves the fill after the last one', () => {

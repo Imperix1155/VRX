@@ -22,11 +22,12 @@ export interface InstanceVisit {
   people: number
 }
 
-/** Where a page of visits starts for one platform: before this visit's entry
- *  time, or null for the newest. */
+/** Where a page of visits starts for one platform: after this visit in the
+ *  list, or null for the newest. Two rooms entered in the same second share a
+ *  time, so the id is part of the place. */
 export interface InstanceVisitCursor {
   platform: Platform
-  before: number | null
+  before: Pick<InstanceVisit, 'enteredAt' | 'id'> | null
 }
 
 export interface InstanceVisitPageRequest {

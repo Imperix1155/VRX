@@ -78,10 +78,12 @@ export async function backUpHistory(
   }
 }
 
-/** Replace the saved history with the backup at `sourcePath`. */
+/** Replace the saved history with the backup at `sourcePath`. `beforeReplace`
+ *  is the last thing to run before that; on a false nothing is replaced. */
 export async function restoreHistory(
   options: HistoryTransferOptions,
-  sourcePath: string
+  sourcePath: string,
+  beforeReplace: () => boolean = () => true
 ): Promise<HistoryRestoreResult> {
   if (!options.isKeeping() || options.database.storage !== 'file') {
     return { ok: false, reason: 'off' }
@@ -97,7 +99,10 @@ export async function restoreHistory(
     await copyFile(sourcePath, copy)
     // Asked again at the write: the setting may have changed while the file
     // was being copied.
-    const outcome = writes(options).restoreFrom(copy)
+    const job = writes(options)
+    if (!job.holds()) return { ok: false, reason: 'off' }
+    if (!beforeReplace()) return { ok: false, reason: 'failed' }
+    const outcome = job.restoreFrom(copy)
     if (outcome === 'stopped') return { ok: false, reason: 'off' }
     if (outcome !== 'restored') return { ok: false, reason: outcome }
     options.afterRestore()

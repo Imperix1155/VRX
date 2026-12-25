@@ -9,15 +9,18 @@
  * and when the folder cannot be written at all, the session runs on a database
  * in memory, so every caller keeps working and simply saves nothing.
  */
+import { randomInt } from 'node:crypto'
 import { chmodSync, existsSync, renameSync } from 'node:fs'
 import { DatabaseSync, type StatementSync } from 'node:sqlite'
 import {
   ACTIVITY_KINDS,
   activityLikePattern,
+  activitySearchFold,
   activitySearchText,
   type ActivityEntry,
   type ActivityKind
 } from '@shared/activity'
+import type { InstanceVisitCursor } from '@shared/instanceLog'
 import type { Platform } from '@shared/types'
 
 /** The schema this build writes. Bump with a migration step below. */
@@ -98,7 +101,9 @@ export interface ActivityPageQuery {
   /** Only these people, each under their own account. */
   friends: ReadonlyArray<{ accountKey: string; platformUserId: string }> | null
   limit: number
-  /** Substring matched without regard to ASCII case. Null or omitted matches every row. */
+  /** The oldest entry id to read. Null or omitted means no lower bound. */
+  downTo?: number | null
+  /** Substring matched without regard to case. Null or omitted matches every row. */
   text?: string | null
   /** Inclusive lower bound on `at`. Null or omitted means no lower bound. */
   from?: number | null
@@ -158,6 +163,28 @@ const RESTORE_SQL = `
     FROM backup.encounters;
 `
 
+/**
+ * How a search reads a column. SQLite's own LIKE ignores the case of A to Z
+ * alone, so any other text is folded first, which is slower.
+ */
+function textMatch(needle: string): { pattern: string; matches: (column: string) => string } {
+  // eslint-disable-next-line no-control-regex -- the ASCII range itself
+  const plain = /^[\x00-\x7F]*$/.test(needle)
+  return {
+    pattern: activityLikePattern(plain ? needle : activitySearchFold(needle)),
+    matches: (column) => `${plain ? column : `fold_text(${column})`} LIKE ? ESCAPE '\\'`
+  }
+}
+
+/** Every connection a search can run on. */
+function openDatabase(path: string): DatabaseSync {
+  const db = new DatabaseSync(path)
+  db.function('fold_text', { deterministic: true }, (text) =>
+    typeof text === 'string' ? activitySearchFold(text) : text
+  )
+  return db
+}
+
 interface RawActivityRow {
   id?: unknown
   account_key?: unknown
@@ -188,8 +215,8 @@ interface RawFriendRow {
 export interface HistoryJobWrites {
   /** Whether the job may still write. */
   holds(): boolean
-  /** Many of the job's writes as one step on disk. False, and `step` never
-   *  ran, when the job no longer holds. */
+  /** Many of the job's writes as one step on disk. False when nothing of it
+   *  was saved: the job no longer holds, or the file cannot be written. */
   batch(step: () => void): boolean
   /**
    * An earlier day a friendship is known to have begun (VRCX saw it). Only a
@@ -236,13 +263,27 @@ export interface BroughtInStay {
   leftAt: number
 }
 
+interface OwedDeletion {
+  run: (saved: HistoryDatabase) => void
+  /** Until it ran, every step answers nothing. */
+  hides: boolean
+  /** Activity from before this moment is on its way out: until it ran, only
+   *  those rows are left out of what is read. Null takes none out by age. */
+  activityBefore: number | null
+}
+
 export class HistoryDatabase {
   private db: DatabaseSync | null = null
   private storageKind: HistoryStorage = 'memory-unavailable'
   private readonly statements = new Map<string, StatementSync>()
   private readonly log: (message: string, meta?: Record<string, unknown>) => void
+  private openFileId = 0
   private failed = false
   private inTransaction = false
+  /** Deletions the file has not taken yet, oldest first (`forget`, `prune`). */
+  private readonly owed: OwedDeletion[] = []
+  /** Deletions made while the file itself was out of reach (`close`). */
+  private readonly missed: OwedDeletion[] = []
 
   constructor(private readonly options: HistoryDatabaseOptions) {
     this.log = options.log ?? (() => undefined)
@@ -252,6 +293,16 @@ export class HistoryDatabase {
   /** Whether rows written now survive a restart. */
   get storage(): HistoryStorage {
     return this.storageKind
+  }
+
+  /**
+   * What tells this history file from every other one, or null while nothing
+   * is saved to a file. A file started new, on another computer or after the
+   * last one was damaged, has another number, so automatic backups never
+   * delete the copies made of the history before it.
+   */
+  get fileId(): number | null {
+    return this.storageKind === 'file' ? this.openFileId : null
   }
 
   /** The largest activity id ever saved, or 0. */
@@ -328,6 +379,10 @@ export class HistoryDatabase {
           }
         }
         where.push(`(${accounts.join(' OR ')})`)
+        if (typeof query.downTo === 'number') {
+          where.push('id >= ?')
+          params.push(query.downTo)
+        }
         if (query.kinds !== null) {
           where.push(`kind IN (${query.kinds.map(() => '?').join(', ')})`)
           params.push(...query.kinds)
@@ -340,30 +395,30 @@ export class HistoryDatabase {
         }
         const needle = activitySearchText(query.text ?? undefined)
         if (needle !== null) {
-          const pattern = activityLikePattern(needle)
+          const { pattern, matches } = textMatch(needle)
           const accountKeys = [...new Set(query.accounts.map((account) => account.accountKey))]
           const accountList = accountKeys.map(() => '?').join(', ')
           // Names are gathered once. A match on any saved name then includes
           // every row for that friend, without scanning those rows per candidate.
           where.push(`(
-            IFNULL(world_name, '') LIKE ? ESCAPE '\\' COLLATE NOCASE
+            ${matches("IFNULL(world_name, '')")}
             OR (CASE WHEN account_key LIKE 'chilloutvr:%' THEN 'chilloutvr cvr' ELSE 'vrchat vrc' END)
-              LIKE ? ESCAPE '\\' COLLATE NOCASE
+              LIKE ? ESCAPE '\\'
             OR (account_key, user_id) IN (
               SELECT named.account_key, named.user_id FROM activity AS named
               WHERE named.account_key IN (${accountList})
                 AND (
-                  named.display_name LIKE ? ESCAPE '\\' COLLATE NOCASE
-                  OR IFNULL(named.previous_name, '') LIKE ? ESCAPE '\\' COLLATE NOCASE
+                  ${matches('named.display_name')}
+                  OR ${matches("IFNULL(named.previous_name, '')")}
                 )
               UNION
               SELECT roster.account_key, roster.user_id FROM friend_roster AS roster
               WHERE roster.account_key IN (${accountList})
-                AND roster.display_name LIKE ? ESCAPE '\\' COLLATE NOCASE
+                AND ${matches('roster.display_name')}
               UNION
               SELECT earlier.account_key, earlier.user_id FROM friend_names AS earlier
               WHERE earlier.account_key IN (${accountList})
-                AND earlier.previous_name LIKE ? ESCAPE '\\' COLLATE NOCASE
+                AND ${matches('earlier.previous_name')}
             )
           )`)
           params.push(
@@ -378,9 +433,15 @@ export class HistoryDatabase {
             pattern
           )
         }
-        if (typeof query.from === 'number') {
+        // Rows a shorter Keep for choice still has to delete are not read back:
+        // the list in memory would save them again once a longer one follows.
+        const from = Math.max(
+          query.from ?? -Infinity,
+          ...this.owed.map(({ activityBefore }) => activityBefore ?? -Infinity)
+        )
+        if (from > -Infinity) {
           where.push('at >= ?')
-          params.push(query.from)
+          params.push(from)
         }
         if (typeof query.to === 'number') {
           where.push('at <= ?')
@@ -402,47 +463,41 @@ export class HistoryDatabase {
 
   /** Forget one account's entries, of some kinds or of every kind. */
   deleteActivity(accountKey: string, kinds: readonly ActivityKind[] | null): void {
-    this.attempt(() => {
+    this.forget((saved) => {
       if (kinds === null) {
-        this.statement('DELETE FROM activity WHERE account_key = ?').run(accountKey)
+        saved.statement('DELETE FROM activity WHERE account_key = ?').run(accountKey)
         return
       }
       for (const kind of kinds) {
-        this.statement('DELETE FROM activity WHERE account_key = ? AND kind = ?').run(
-          accountKey,
-          kind
-        )
+        saved
+          .statement('DELETE FROM activity WHERE account_key = ? AND kind = ?')
+          .run(accountKey, kind)
       }
     })
   }
 
   /** Forget every account's entries. */
   deleteAllActivity(): void {
-    this.attempt(() => {
-      this.statement('DELETE FROM activity').run()
-      this.reclaim()
+    this.forget((saved) => {
+      saved.statement('DELETE FROM activity').run()
     })
   }
 
   /** Remove entries older than `olderThan` (ms since the epoch, or null for
    *  no age limit), then the oldest beyond `maxRows`. */
   pruneActivity(olderThan: number | null, maxRows: number): void {
-    this.attempt(() => {
-      let removed = 0
+    this.prune((saved) => {
       if (olderThan !== null) {
-        removed += Number(
-          this.statement('DELETE FROM activity WHERE at < ?').run(olderThan).changes
-        )
+        saved.statement('DELETE FROM activity WHERE at < ?').run(olderThan)
       }
-      removed += Number(
-        this.statement(
+      saved
+        .statement(
           `DELETE FROM activity WHERE id <= (
-             SELECT id FROM activity ORDER BY id DESC LIMIT 1 OFFSET ?
-           )`
-        ).run(maxRows).changes
-      )
-      if (removed > 0) this.reclaim()
-    })
+           SELECT id FROM activity ORDER BY id DESC LIMIT 1 OFFSET ?
+         )`
+        )
+        .run(maxRows)
+    }, olderThan)
   }
 
   // ── Friends list history ──────────────────────────────────────────────────
@@ -547,10 +602,9 @@ export class HistoryDatabase {
 
   /** Forget every account's friends list history. */
   deleteAllFriendHistory(): void {
-    this.attempt(() => {
-      this.statement('DELETE FROM friend_roster').run()
-      this.statement('DELETE FROM friend_names').run()
-      this.reclaim()
+    this.forget((saved) => {
+      saved.statement('DELETE FROM friend_roster').run()
+      saved.statement('DELETE FROM friend_names').run()
     })
   }
 
@@ -674,9 +728,9 @@ export class HistoryDatabase {
   /** One page of visits across accounts, newest first, each account from its
    *  own place. */
   pageVisits(query: {
-    accounts: ReadonlyArray<{ accountKey: string; before: number | null }>
+    accounts: ReadonlyArray<{ accountKey: string; before: InstanceVisitCursor['before'] }>
     limit: number
-    /** Substring matched without regard to ASCII case. Null or omitted matches every visit. */
+    /** Substring matched without regard to case. Null or omitted matches every visit. */
     text?: string | null
     /** Inclusive lower bound on the moment the visit started. */
     from?: number | null
@@ -693,34 +747,34 @@ export class HistoryDatabase {
             clauses.push('v.account_key = ?')
             parameters.push(account.accountKey)
           } else {
-            clauses.push('(v.account_key = ? AND v.entered_at < ?)')
-            parameters.push(account.accountKey, account.before)
+            clauses.push('(v.account_key = ? AND (v.entered_at, v.id) < (?, ?))')
+            parameters.push(account.accountKey, account.before.enteredAt, account.before.id)
           }
         }
         const where = [`(${clauses.join(' OR ')})`]
         const needle = activitySearchText(query.text ?? undefined)
         if (needle !== null) {
-          const pattern = activityLikePattern(needle)
+          const { pattern, matches } = textMatch(needle)
           where.push(`(
-            IFNULL(v.world_name, '') LIKE ? ESCAPE '\\' COLLATE NOCASE
+            ${matches("IFNULL(v.world_name, '')")}
             OR (CASE WHEN v.account_key LIKE 'chilloutvr:%' THEN 'chilloutvr cvr' ELSE 'vrchat vrc' END)
-              LIKE ? ESCAPE '\\' COLLATE NOCASE
+              LIKE ? ESCAPE '\\'
             OR EXISTS (
               SELECT 1 FROM encounters AS person
               WHERE person.visit_id = v.id
                 AND (
-                  person.display_name LIKE ? ESCAPE '\\' COLLATE NOCASE
+                  ${matches('person.display_name')}
                   OR EXISTS (
                     SELECT 1 FROM friend_roster AS roster
                     WHERE roster.account_key = person.account_key
                       AND roster.user_id = person.user_id
-                      AND roster.display_name LIKE ? ESCAPE '\\' COLLATE NOCASE
+                      AND ${matches('roster.display_name')}
                   )
                   OR EXISTS (
                     SELECT 1 FROM friend_names AS earlier
                     WHERE earlier.account_key = person.account_key
                       AND earlier.user_id = person.user_id
-                      AND earlier.previous_name LIKE ? ESCAPE '\\' COLLATE NOCASE
+                      AND ${matches('earlier.previous_name')}
                   )
                 )
             )
@@ -826,37 +880,33 @@ export class HistoryDatabase {
    * what was forgotten.
    */
   deleteInstanceLog(accountKey: string, at: number): void {
-    this.attempt(() => {
-      this.transaction(() => {
-        this.statement('DELETE FROM encounters WHERE account_key = ?').run(accountKey)
-        this.statement('DELETE FROM visits WHERE account_key = ?').run(accountKey)
-        this.statement(
+    this.forget((saved) => {
+      saved.statement('DELETE FROM encounters WHERE account_key = ?').run(accountKey)
+      saved.statement('DELETE FROM visits WHERE account_key = ?').run(accountKey)
+      saved
+        .statement(
           `INSERT INTO instance_log_floor (account_key, at) VALUES (?, ?)
            ON CONFLICT (account_key) DO UPDATE SET at = MAX(at, excluded.at)`
-        ).run(accountKey, at)
-      })
-      this.reclaim()
+        )
+        .run(accountKey, at)
     })
   }
 
   /** Forget every account's instance log, as of `at`. */
   deleteAllInstanceLog(at: number): void {
-    this.attempt(() => {
-      this.transaction(() => {
-        this.statement('DELETE FROM encounters').run()
-        this.statement('DELETE FROM visits').run()
-        this.statement('DELETE FROM instance_log_floor').run()
-        this.statement('INSERT INTO instance_log_floor (account_key, at) VALUES (?, ?)').run(
-          EVERY_ACCOUNT,
-          at
-        )
-      })
-      this.reclaim()
+    this.forget((saved) => {
+      saved.statement('DELETE FROM encounters').run()
+      saved.statement('DELETE FROM visits').run()
+      saved.statement('DELETE FROM instance_log_floor').run()
+      saved
+        .statement('INSERT INTO instance_log_floor (account_key, at) VALUES (?, ?)')
+        .run(EVERY_ACCOUNT, at)
     })
   }
 
-  /** The moment an account's instance log was last forgotten, or 0. A room
-   *  entered at or before it is not saved again. */
+  /** The moment up to which an account's instance log was forgotten (cleared,
+   *  or past what is kept), or 0. A room entered at or before it is not saved
+   *  again. */
   instanceLogFloor(accountKey: string): number {
     const row = this.attempt(
       () =>
@@ -867,42 +917,40 @@ export class HistoryDatabase {
     return typeof row?.at === 'number' ? row.at : 0
   }
 
-  /** Remove ended visits that began before `olderThan` (null for no age
-   *  limit), then the oldest ended visits beyond `maxVisits`. */
-  pruneInstanceLog(olderThan: number | null, maxVisits: number): void {
-    this.attempt(() => {
-      let removed = 0
-      this.transaction(() => {
-        if (olderThan !== null) {
-          this.statement(
-            `DELETE FROM encounters WHERE visit_id IN (
-               SELECT id FROM visits WHERE entered_at < ? AND left_at IS NOT NULL
-             )`
-          ).run(olderThan)
-          removed += Number(
-            this.statement('DELETE FROM visits WHERE entered_at < ? AND left_at IS NOT NULL').run(
-              olderThan
-            ).changes
-          )
-        }
-        const cutoff = this.statement(
-          'SELECT entered_at FROM visits ORDER BY entered_at DESC LIMIT 1 OFFSET ?'
-        ).get(maxVisits) as { entered_at?: unknown } | undefined
-        if (typeof cutoff?.entered_at === 'number') {
-          this.statement(
-            `DELETE FROM encounters WHERE visit_id IN (
-               SELECT id FROM visits WHERE entered_at <= ? AND left_at IS NOT NULL
-             )`
-          ).run(cutoff.entered_at)
-          removed += Number(
-            this.statement('DELETE FROM visits WHERE entered_at <= ? AND left_at IS NOT NULL').run(
-              cutoff.entered_at
-            ).changes
-          )
-        }
-      })
-      if (removed > 0) this.reclaim()
+  /**
+   * Remove the visits that began before `olderThan` (null for no age limit),
+   * then the oldest beyond `maxVisits`. Only the visits `inProgress` stay: one
+   * without an end may be from a room VRX was closed in, and is no newer for it.
+   */
+  pruneInstanceLog(
+    olderThan: number | null,
+    maxVisits: number,
+    inProgress: readonly number[]
+  ): void {
+    this.prune((saved) => {
+      if (olderThan !== null) saved.deleteVisitsBefore(olderThan, inProgress)
+      const cutoff = saved
+        .statement('SELECT entered_at FROM visits ORDER BY entered_at DESC LIMIT 1 OFFSET ?')
+        .get(maxVisits) as { entered_at?: unknown } | undefined
+      if (typeof cutoff?.entered_at === 'number') {
+        saved.deleteVisitsBefore(cutoff.entered_at + 1, inProgress)
+      }
     })
+  }
+
+  /** The newest visit removed becomes its account's `instanceLogFloor`, so a
+   *  game log read again after a longer choice brings none of them back. */
+  private deleteVisitsBefore(before: number, inProgress: readonly number[]): void {
+    const past = `entered_at < ? AND id NOT IN (${inProgress.map(() => '?').join(', ')})`
+    this.statement(
+      `INSERT INTO instance_log_floor (account_key, at)
+       SELECT account_key, MAX(entered_at) FROM visits WHERE ${past} GROUP BY account_key
+       ON CONFLICT (account_key) DO UPDATE SET at = MAX(at, excluded.at)`
+    ).run(before, ...inProgress)
+    this.statement(
+      `DELETE FROM encounters WHERE visit_id IN (SELECT id FROM visits WHERE ${past})`
+    ).run(before, ...inProgress)
+    this.statement(`DELETE FROM visits WHERE ${past}`).run(before, ...inProgress)
   }
 
   // ── Brought in from elsewhere, backup and restore ─────────────────────────
@@ -917,8 +965,13 @@ export class HistoryDatabase {
       holds,
       batch: (step) => {
         if (!holds()) return false
-        this.batch(step)
-        return true
+        // Asking for the file first tells a locked one from rows already there.
+        return (
+          this.attempt(() => {
+            this.transaction(step, 'BEGIN IMMEDIATE')
+            return true
+          }) ?? false
+        )
       },
       importFriendSince: (accountKey, platformUserId, since) =>
         holds() && this.importFriendSince(accountKey, platformUserId, since),
@@ -1052,7 +1105,8 @@ export class HistoryDatabase {
     return (
       this.attempt(() => {
         const db = this.db
-        if (db === null) return false
+        // Never a copy that still holds what should be gone.
+        if (db === null || this.owed.length > 0) return false
         db.prepare('VACUUM INTO ?').run(path)
         return true
       }) ?? false
@@ -1061,7 +1115,8 @@ export class HistoryDatabase {
 
   private restoreFrom(path: string): 'restored' | 'not-a-backup' | 'newer' | 'failed' {
     const db = this.db
-    if (db === null) return 'failed'
+    // An owed deletion is for the rows here now, never for the restored ones.
+    if (db === null || this.attempt(() => this.owed.length === 0) !== true) return 'failed'
     try {
       db.prepare('ATTACH DATABASE ? AS backup').run(path)
     } catch {
@@ -1111,7 +1166,7 @@ export class HistoryDatabase {
       } catch {
         return 'failed'
       }
-      this.attempt(() => this.reclaim())
+      this.reclaim()
       return 'restored'
     } finally {
       try {
@@ -1124,6 +1179,9 @@ export class HistoryDatabase {
 
   /** Flush and close. Safe to call twice. */
   close(): void {
+    // The last chance for a deletion still owed: here a short lock is waited out.
+    if (this.owed.length > 0) this.db?.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`)
+    this.attempt(() => undefined)
     const db = this.db
     this.db = null
     this.statements.clear()
@@ -1133,6 +1191,17 @@ export class HistoryDatabase {
     } catch {
       // Nothing useful to do at quit.
     }
+    if (this.missed.length > 0) this.deleteInFile()
+  }
+
+  /** The file could not be opened at launch. What was deleted since then leaves
+   *  it too, or the next launch would bring it back. */
+  private deleteInFile(): void {
+    const { path } = this.options
+    if (path === null || !existsSync(path)) return
+    const file = new HistoryDatabase({ ...this.options, log: () => undefined })
+    if (file.storage === 'file') for (const deletion of this.missed) file.owe(deletion)
+    file.close()
   }
 
   private open(): void {
@@ -1148,8 +1217,9 @@ export class HistoryDatabase {
       this.openInMemory('memory-newer-file')
       return
     }
-    // Damaged or unreadable: set it aside, never delete, and start again.
-    if (this.setAside(path) && this.tryOpenFile(path) === 'opened') {
+    // Damaged: set it aside, never delete, and start again. A file that is only
+    // locked or out of reach keeps its place, so the next launch reads it.
+    if (first === 'damaged' && this.setAside(path) && this.tryOpenFile(path) === 'opened') {
       this.log('history file was damaged; started a new one')
       return
     }
@@ -1157,10 +1227,12 @@ export class HistoryDatabase {
     this.openInMemory('memory-unavailable')
   }
 
-  private tryOpenFile(path: string): 'opened' | 'newer' | 'failed' {
+  private tryOpenFile(path: string): 'opened' | 'newer' | 'damaged' | 'unavailable' {
     let db: DatabaseSync | null = null
     try {
-      db = new DatabaseSync(path)
+      db = openDatabase(path)
+      // Another program (a virus scan, a backup) may hold the file for a moment.
+      db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`)
       const version = readUserVersion(db)
       if (version > HISTORY_SCHEMA_VERSION) {
         db.close()
@@ -1174,22 +1246,25 @@ export class HistoryDatabase {
       // A cheap read proves the table is usable before anything relies on it.
       db.prepare('SELECT id FROM activity ORDER BY id DESC LIMIT 1').get()
       restrictToOwner(path)
+      this.openFileId = readFileId(db)
+      // Later writes run on the main thread and never wait.
+      db.exec('PRAGMA busy_timeout = 0')
       this.db = db
       this.storageKind = 'file'
       return 'opened'
-    } catch {
+    } catch (error) {
       try {
         db?.close()
       } catch {
         // Already unusable.
       }
-      return 'failed'
+      return isOutOfReach(error) ? 'unavailable' : 'damaged'
     }
   }
 
   private openInMemory(kind: HistoryStorage): void {
     try {
-      const db = new DatabaseSync(':memory:')
+      const db = openDatabase(':memory:')
       migrate(db, 0)
       this.db = db
     } catch {
@@ -1226,7 +1301,7 @@ export class HistoryDatabase {
   }
 
   /** Run several writes as one: all of them land, or none. */
-  private transaction(step: () => void): void {
+  private transaction(step: () => void, begin = 'BEGIN'): void {
     const db = this.db
     if (db === null) throw new Error('history database is closed')
     // A step inside a running transaction is simply part of it.
@@ -1234,7 +1309,7 @@ export class HistoryDatabase {
       step()
       return
     }
-    db.exec('BEGIN')
+    db.exec(begin)
     this.inTransaction = true
     try {
       step()
@@ -1251,9 +1326,53 @@ export class HistoryDatabase {
     }
   }
 
-  /** Give freed pages back to the disk. */
+  /** Give freed pages back to the disk, or leave that for the next time. */
   private reclaim(): void {
-    this.db?.exec('PRAGMA incremental_vacuum')
+    try {
+      this.db?.exec('PRAGMA incremental_vacuum')
+    } catch {
+      // The rows are gone; only the file stays larger for now.
+    }
+  }
+
+  /**
+   * Delete what the user no longer wants saved. While another program has the
+   * file locked the deletion is owed: every later step runs it first, and
+   * answers nothing until it could, so the rows are neither shown nor added to.
+   */
+  private forget(run: OwedDeletion['run']): void {
+    this.owe({ run, hides: true, activityBefore: null })
+  }
+
+  /**
+   * Delete what is past its limits. It is owed the same way, so a shorter Keep
+   * for choice still counts when a longer one follows before the file could be
+   * written. What stays is fine to show and to add to, so nothing waits for it
+   * but a backup and a restore.
+   */
+  private prune(run: OwedDeletion['run'], activityBefore: number | null = null): void {
+    this.owe({ run, hides: false, activityBefore })
+  }
+
+  private owe(deletion: OwedDeletion): void {
+    if (this.db === null) return
+    if (this.storageKind === 'memory-unavailable') this.missed.push(deletion)
+    this.owed.push(deletion)
+    this.attempt(() => undefined)
+  }
+
+  private runOwed(): void {
+    // The step that began a transaction already ran them, before it began.
+    if (this.owed.length === 0 || this.inTransaction) return
+    try {
+      this.transaction(() => this.owed.forEach(({ run }) => run(this)))
+    } catch (error) {
+      if (this.owed.some(({ hides }) => hides)) throw error
+      this.logFailure()
+      return
+    }
+    this.owed.length = 0
+    this.reclaim()
   }
 
   /** Run one database step. A failure is logged once and answers undefined;
@@ -1261,15 +1380,43 @@ export class HistoryDatabase {
   private attempt<T>(step: () => T): T | undefined {
     if (this.db === null) return undefined
     try {
+      this.runOwed()
       return step()
     } catch {
-      if (!this.failed) {
-        this.failed = true
-        this.log('history database step failed')
-      }
+      this.logFailure()
       return undefined
     }
   }
+
+  private logFailure(): void {
+    if (this.failed) return
+    this.failed = true
+    this.log('history database step failed')
+  }
+}
+
+/** How long opening, and closing with a deletion owed, wait for a file another
+ *  program has locked. */
+const BUSY_TIMEOUT_MS = 2_000
+
+/** SQLite results that say the file cannot be used right now, never that what
+ *  it holds is bad: no permission, busy, locked, out of memory, read-only,
+ *  interrupted, a disk error, a full disk, cannot be opened, lock protocol. */
+const OUT_OF_REACH_RESULTS: ReadonlySet<number> = new Set([3, 5, 6, 7, 8, 9, 10, 13, 14, 15])
+
+function isOutOfReach(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null || !('errcode' in error)) return false
+  // The low byte is the primary result; the rest only refines it.
+  return typeof error.errcode === 'number' && OUT_OF_REACH_RESULTS.has(error.errcode & 0xff)
+}
+
+/** The file's own number, given to it the first time it is asked for. */
+function readFileId(db: DatabaseSync): number {
+  const row = db.prepare('PRAGMA application_id').get() as { application_id?: unknown } | undefined
+  if (typeof row?.application_id === 'number' && row.application_id !== 0) return row.application_id
+  const id = randomInt(1, 2 ** 31)
+  db.exec(`PRAGMA application_id = ${id}`)
+  return id
 }
 
 function readUserVersion(db: DatabaseSync): number {
@@ -1300,7 +1447,6 @@ function migrate(db: DatabaseSync, from: number): void {
         CREATE INDEX IF NOT EXISTS activity_by_account ON activity (account_key, id);
         CREATE INDEX IF NOT EXISTS activity_by_friend ON activity (account_key, user_id, id);
         CREATE INDEX IF NOT EXISTS activity_by_time ON activity (at);
-        CREATE INDEX IF NOT EXISTS activity_by_account_time ON activity (account_key, at);
         CREATE TABLE IF NOT EXISTS friend_roster (
           account_key TEXT NOT NULL,
           user_id TEXT NOT NULL,

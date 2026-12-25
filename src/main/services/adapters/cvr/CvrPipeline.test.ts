@@ -708,15 +708,10 @@ describe('CvrPipeline', () => {
     const sock = r.sockets[0]!
 
     expect(r.pipeline.sendFriendRequest('cvr_9')).toBe(true)
-    expect(r.pipeline.sendInvite('cvr_9', 'i_lounge')).toBe(true)
     expect(r.pipeline.block('cvr_9')).toBe(true)
 
     expect(JSON.parse(sock.sent[0]!)).toEqual({ RequestType: 5, Data: { id: 'cvr_9' } })
-    expect(JSON.parse(sock.sent[1]!)).toEqual({
-      RequestType: 10,
-      Data: { id: 'cvr_9', instanceId: 'i_lounge' }
-    })
-    expect(JSON.parse(sock.sent[2]!)).toEqual({ RequestType: 30, Data: { id: 'cvr_9' } })
+    expect(JSON.parse(sock.sent[1]!)).toEqual({ RequestType: 30, Data: { id: 'cvr_9' } })
     r.pipeline.stop()
   })
 

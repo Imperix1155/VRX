@@ -133,7 +133,8 @@ before it saves anything.
 - **No crawling.** VRChat roster pagination stops at 5,000 friends, and
   ChilloutVR returns its roster in one read. Explore stops at fixed budgets and
   reports incomplete coverage instead of reading further.
-- **No VRCX or CVRX writes.** VRX never writes to VRCX, CVRX, or game folders.
+- **No VRCX or CVRX writes.** VRX never writes to VRCX, CVRX, or game folders,
+  and refuses one as the folder for automatic backups.
   "Use my sign-in from this PC" opens VRCX, CVRX, and game files read-only and
   runs only when the user presses that button. "Bring in from VRCX" reads a
   private copy of VRCX's database, read-only, only on that button press. The
@@ -320,8 +321,11 @@ default; Off always launches).
 
 - **The check is local.** Main reads process image names (`tasklist` on
   Windows, `/proc/<pid>/comm` on Linux, which Wine and Proton set to the game's
-  `.exe` name) only when a Join dialog opens or a Join runs, and keeps the
-  answer for 2 seconds. It never logs process names and never polls.
+  `.exe` name) and keeps the answer for 2 seconds. It never logs process names.
+  It looks when a Join dialog opens or a Join runs, when the VRChat log has
+  been quiet for a minute while you are in a room (has the game closed?), and
+  every 5 seconds only while Do not disturb is on with **End when a game
+  starts**. None of these asks a platform for anything.
 - **ChilloutVR:** the usual `chilloutvr://instance/join` link, which the open
   game picks up (the VR or desktop choice no longer applies). No API call.
 - **VRChat on Windows**, with **When the game is already open** set to **Go there**:
@@ -601,7 +605,7 @@ Main also rate-limits the renderer's requests before any network work starts.
 | World lists              | 60 per minute                                                                                                                            |
 | Players online, groups   | 30 per minute each                                                                                                                       |
 | Join from Explore        | 20 per minute; one launch per platform at a time; 3 s cooldown per destination                                                           |
-| Saved history reads      | 120 per minute each (older activity, a friend's history, instances, who was there); local file only, no platform request                 |
+| Saved history reads      | Older activity, who was there 720 per minute each; a friend's history, instances 240 each; local file only, no platform request          |
 | Bring in from VRCX       | 6 per minute; one history move at a time                                                                                                 |
 | History backup, restore  | 10 and 6 per minute; one history move at a time                                                                                          |
 

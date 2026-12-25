@@ -102,8 +102,8 @@ function Defaults(view: ViewProps): React.JSX.Element {
   return (
     <BellView
       {...view}
-      picked={view.pickedOnly ? false : null}
       typeOn={() => true}
+      canAlert={() => !view.pickedOnly}
       bypassOn={false}
       writable={false}
       saving={false}
@@ -134,14 +134,18 @@ function WithPicks(view: ViewProps): React.JSX.Element {
     .map((account) => `${account.platform}:${account.platformUserId}`)
     .join('|')
   const shownFailure = failure?.owner === owner ? failure.key : null
-  const picked = view.accounts.some((account) =>
-    picks[account.platform].picked.has(account.platformUserId)
-  )
   const writable = view.accounts.every((account) => picks[account.platform].writable)
   const typeOn = (type: FriendAlertKind): boolean =>
     view.accounts.some((account) => {
       const opted = picks[account.platform].optOuts.get(account.platformUserId)
       return opted === undefined || !opted.has(type)
+    })
+  // Main asks each account by itself: a pick on one and a type left on for
+  // the other do not add up to an alert.
+  const canAlert = (type: FriendAlertKind): boolean =>
+    view.accounts.some(({ platform, platformUserId }) => {
+      if (view.pickedOnly && !picks[platform].picked.has(platformUserId)) return false
+      return !picks[platform].optOuts.get(platformUserId)?.has(type)
     })
   const bypassOn = view.accounts.some((account) =>
     picks[account.platform].bypass.has(account.platformUserId)
@@ -173,8 +177,8 @@ function WithPicks(view: ViewProps): React.JSX.Element {
   return (
     <BellView
       {...view}
-      picked={view.pickedOnly ? picked : null}
       typeOn={typeOn}
+      canAlert={canAlert}
       bypassOn={bypassOn}
       writable={writable}
       saving={saving}
@@ -185,7 +189,6 @@ function WithPicks(view: ViewProps): React.JSX.Element {
   )
 }
 
-/** `picked` is null while every friend can alert (no picks apply). */
 function BellView({
   accounts,
   name,
@@ -193,8 +196,8 @@ function BellView({
   open,
   setOpen,
   pickedOnly,
-  picked,
   typeOn,
+  canAlert,
   bypassOn,
   writable,
   saving,
@@ -202,8 +205,10 @@ function BellView({
   onType,
   onBypass
 }: ViewProps & {
-  picked: boolean | null
+  /** The type's own switch: on for at least one of the accounts. */
   typeOn: (type: FriendAlertKind) => boolean
+  /** One account can send this type as things stand. */
+  canAlert: (type: FriendAlertKind) => boolean
   bypassOn: boolean
   writable: boolean
   saving: boolean
@@ -219,8 +224,7 @@ function BellView({
   const headingId = useId()
 
   const hintId = useId()
-  const friendCanAlert = KINDS.some((kind) => settings[kind.setting] && typeOn(kind.type))
-  const on = friendCanAlert && picked !== false
+  const on = KINDS.some((kind) => settings[kind.setting] && canAlert(kind.type))
 
   // The bell rings when it opens and whenever this friend starts alerting.
   // A new key remounts the glyph, which restarts the CSS animation.
@@ -331,9 +335,12 @@ function BellView({
                   aria-describedby={hintId}
                   aria-label={t('drawer.alerts.kinds.aria', { kind: t(kind.key), name })}
                   data-kind-on={kindOn}
-                  disabled={!writable || saving}
-                  onClick={() => onType(kind.type, !kindOn)}
-                  className="alert-bell-kind glass-chip inline-flex h-[24px] cursor-pointer items-center gap-[5px] rounded-[9px] border bg-transparent px-[var(--space-2)] text-[11px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)] disabled:cursor-default"
+                  // Not `disabled`, which would drop the keyboard's place while saving.
+                  aria-disabled={!writable || saving}
+                  onClick={() => {
+                    if (writable && !saving) onType(kind.type, !kindOn)
+                  }}
+                  className="alert-bell-kind glass-chip inline-flex h-[24px] cursor-pointer items-center gap-[5px] rounded-[9px] border bg-transparent px-[var(--space-2)] text-[11px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)] aria-disabled:cursor-default"
                 >
                   <span aria-hidden="true">{kindOn ? '✓' : '–'}</span>
                   {t(kind.key)}

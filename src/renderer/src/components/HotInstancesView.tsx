@@ -92,10 +92,10 @@ export default function HotInstancesView(): React.JSX.Element {
         {hotInstances.length === 0 ? (
           <HotInstancesEmpty threshold={threshold} />
         ) : (
-          <div className="hotwrap">
+          <div className="picture-gridwrap">
             <div
               ref={attachHotGrid}
-              className="hot-grid hot-grid--picture hot-grid--flush"
+              className="picture-grid"
               onFocus={onHotGridFocus}
               onBlur={onHotGridBlur}
             >

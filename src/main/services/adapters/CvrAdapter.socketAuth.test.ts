@@ -124,6 +124,24 @@ describe('CvrAdapter live socket refused as unauthorized', () => {
     expect(store.deleted).toBe(0)
   })
 
+  it('signing out reports the connection down once, then stays quiet', async () => {
+    routed([])
+    const { adapter, events, sockets } = setup()
+    await vi.advanceTimersByTimeAsync(0)
+    sockets[0]!.emit('open')
+    expect(events.at(-1)).toEqual({ type: 'connection', platform: 'chilloutvr', health: 'live' })
+    events.length = 0
+
+    adapter.clearSession()
+    await vi.advanceTimersByTimeAsync(300_000)
+
+    expect(events).toEqual([
+      { type: 'connection', platform: 'chilloutvr', health: 'down' },
+      { type: 'auth-invalidated', platform: 'chilloutvr' }
+    ])
+    expect(sockets).toHaveLength(1)
+  })
+
   it('leaves the session alone for a refusal that is not about sign-in', async () => {
     const fetchMock = routed([])
     const { sockets } = setup()

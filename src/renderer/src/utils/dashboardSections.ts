@@ -1,5 +1,7 @@
+import type { DashboardBlock, DashboardSpan } from '@shared/dashboardLayout'
 import type { Settings } from '@shared/settings'
 import type { DashboardSection, Platform } from '@shared/types'
+import type { Translate } from '../i18n/translate'
 
 type ShowSetting = keyof Pick<
   Settings,
@@ -26,6 +28,19 @@ export const SECTION_SETTINGS: Readonly<
   invites: { labelKey: 'settings.dashboard.invites.label', setting: 'dashboardInvites' },
   popular: { labelKey: 'settings.dashboard.popular.label', setting: 'dashboardPopularNow' },
   hot: { labelKey: 'settings.dashboard.hot.label', setting: 'hotInstancesEnabled' }
+}
+
+/** What each block width is called while the Dashboard is arranged. */
+export const WIDTH_KEYS: Readonly<Record<DashboardSpan, string>> = {
+  2: 'reorder.width.2',
+  3: 'reorder.width.3',
+  4: 'reorder.width.4',
+  6: 'reorder.width.6'
+}
+
+/** A section's name, or the number row's, which has no setting. */
+export function blockName(block: DashboardBlock, t: Translate): string {
+  return t(block === 'stats' ? 'reorder.stats' : SECTION_SETTINGS[block].labelKey)
 }
 
 /** Platforms that get a launch button: signed in, or a check that is failing. */

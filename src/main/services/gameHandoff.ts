@@ -108,8 +108,9 @@ export class RunningGames {
 
   /**
    * Games whose process was listed, or `null` when the list could not be read.
-   * A failure is not cached and is not an empty list. `fresh` skips the 2 s
-   * cache so a baseline is a list taken now, not one from before a game started.
+   * A failure is not cached and is not an empty list. `fresh` reads the list
+   * now: neither the 2 s cache nor a read already on its way will do, since a
+   * game may have started after it.
    */
   async runningPlatforms(options?: { fresh?: boolean }): Promise<ReadonlySet<Platform> | null> {
     const names = await this.names(options?.fresh === true)
@@ -122,22 +123,26 @@ export class RunningGames {
   }
 
   private async names(fresh = false): Promise<ReadonlySet<string> | null> {
-    if (!fresh && this.cached && this.clock() - this.cached.at < PROCESS_CHECK_TTL_MS) {
-      return this.cached.names
+    const at = this.clock()
+    if (!fresh) {
+      if (this.cached && at - this.cached.at < PROCESS_CHECK_TTL_MS) return this.cached.names
+      if (this.inFlight) return this.inFlight
     }
-    if (this.inFlight) return this.inFlight
-    this.inFlight = this.list()
+    const read: Promise<ReadonlySet<string> | null> = this.list()
       .then((listed) => {
         if (listed === null) return null
         const names = new Set(listed)
-        this.cached = { at: this.clock(), names }
+        // Only the read that started last: an older one that answers after it
+        // does not replace its list.
+        if (this.inFlight === read) this.cached = { at, names }
         return names
       })
       .catch(() => null)
       .finally(() => {
-        this.inFlight = null
+        if (this.inFlight === read) this.inFlight = null
       })
-    return this.inFlight
+    this.inFlight = read
+    return read
   }
 }
 

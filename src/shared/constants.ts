@@ -72,6 +72,9 @@ export const HOT_INSTANCE_THRESHOLD_MAX = 10
 export const ACTIVITY_MAX_ENTRIES_PER_PLATFORM = 300
 /** Saved activity entries one older page holds (Show older, a friend's History). */
 export const ACTIVITY_PAGE_SIZE = 100
+/** Saved activity entries one read of a stretch already open holds at most
+ *  (a search that reads again what it shows). */
+export const ACTIVITY_STRETCH_MAX = 2_000
 /** Saved activity rows kept in all, whatever the age limit: the oldest go
  *  first. A safety bound on the file's size, far above ordinary use. */
 export const ACTIVITY_MAX_SAVED_ROWS = 1_000_000

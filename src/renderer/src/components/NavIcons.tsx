@@ -176,3 +176,23 @@ export function IconSettings(): React.JSX.Element {
     </svg>
   )
 }
+
+/** A bell, struck through while Do not disturb mutes every alert. */
+export function IconBell({ muted }: { muted: boolean }): React.JSX.Element {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className="w-[18px] h-[18px] flex-none"
+    >
+      <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15Z" />
+      <path d="M10 20.5a2.2 2.2 0 0 0 4 0" />
+      {muted ? <path d="M4 4l16 16" /> : null}
+    </svg>
+  )
+}

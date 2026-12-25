@@ -186,6 +186,7 @@ class Import {
       const saved = await this.save(rooms.found, hasPeople, this.holdsAnotherAccount(friendLog))
       if (saved === null) return stopped(this.options)
       visits = saved.added
+      olderSkipped ||= saved.olderSkipped
       otherAccountSkipped = saved.unproven
     }
     return {
@@ -324,17 +325,19 @@ class Import {
    *
    * With `needProof`, a room is saved only when this account's own arrival or
    * leaving was read in it; `unproven` says some were left out for that.
+   * `olderSkipped` says some are older than a Kept choice made since.
    * Returns null when the run had to stop.
    */
   private async save(
     rooms: readonly FoundRoom[],
     withPeople: boolean,
     needProof: boolean
-  ): Promise<{ added: number; unproven: boolean } | null> {
+  ): Promise<{ added: number; unproven: boolean; olderSkipped: boolean } | null> {
     const database = this.options.database
     const writes = this.writes
     let added = 0
     let unproven = false
+    let olderSkipped = false
     /** Every room before this one is settled: saved, or already there. */
     let settled = 0
     /** The room whose people are being read; it is always `settled`. */
@@ -348,6 +351,11 @@ class Import {
     const isKnown = (room: FoundRoom): boolean =>
       database.hasVisitNear(this.accountKey, room.instanceId, room.enteredAt)
     const write = (room: FoundRoom, people: boolean): void => {
+      const cutoff = this.options.keepCutoff()
+      if (cutoff !== null && room.enteredAt < cutoff) {
+        olderSkipped = true
+        return
+      }
       // A room VRCX never saw end lasted until the last moment anyone was seen.
       const end = room.leftAt ?? (people ? Math.max(lastSeen, room.enteredAt) : room.enteredAt)
       if (people) {
@@ -471,7 +479,7 @@ class Import {
       if (settled >= rooms.length) break
       if (!(await this.next())) return null
     }
-    return { added, unproven }
+    return { added, unproven, olderSkipped }
   }
 
   /** Whether a table exists as a plain table with these columns. */

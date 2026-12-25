@@ -9,18 +9,20 @@
  *
  * Every step carries the time it happened, and the same step told twice saves
  * nothing twice, so a source may replay a whole game log after a restart.
- * Clearing the log is remembered: a replay never brings back a room from
- * before it.
+ * What was cleared, or removed for its age, is remembered: a replay never
+ * brings it back.
  */
 import type {
   InstanceVisit,
   InstanceVisitPage,
+  InstanceVisitCursor,
   InstanceVisitPageRequest,
   InstanceVisitPerson,
   MetFacts
 } from '@shared/instanceLog'
 import { INSTANCE_VISIT_PAGE_SIZE, INSTANCE_VISIT_PEOPLE_MAX } from '@shared/instanceLog'
 import type { Platform } from '@shared/types'
+import { INSTANCE_LOG_MAX_SAVED_VISITS } from '@shared/constants'
 import { platformOfAccountKey, type HistoryDatabase } from './historyDatabase'
 
 export interface InstanceLogOptions {
@@ -40,7 +42,6 @@ export interface InstanceLogOptions {
 interface CurrentVisit {
   accountKey: string
   visitId: number
-  instanceId: string
 }
 
 export class InstanceLog {
@@ -68,7 +69,7 @@ export class InstanceLog {
     const accountKey = this.options.accountKeyFor(platform)
     if (accountKey === null) return
     const database = this.options.database
-    // A room from before the log was last cleared stays forgotten, however
+    // A room that was cleared or removed for its age stays forgotten, however
     // often a source tells it again. So does one older than what is kept:
     // it would only be removed again at the next tidy-up.
     if (room.at <= database.instanceLogFloor(accountKey)) return
@@ -83,13 +84,8 @@ export class InstanceLog {
     // An earlier visit whose end was never seen (the game closed without
     // saying so) must not read as "there now" forever.
     database.closeStaleVisits(accountKey, room.at)
-    this.current.set(platform, { accountKey, visitId, instanceId: room.instanceId })
+    this.current.set(platform, { accountKey, visitId })
     this.options.onChanged()
-  }
-
-  /** The room the user is in, or null. */
-  currentInstanceId(platform: Platform): string | null {
-    return this.live(platform)?.instanceId ?? null
   }
 
   /** The world's name arrived after the user entered. */
@@ -142,7 +138,7 @@ export class InstanceLog {
 
   /** One page of visits for the accounts signed in right now, newest first. */
   page(request: InstanceVisitPageRequest): InstanceVisitPage {
-    const accounts: Array<{ accountKey: string; before: number | null }> = []
+    const accounts: Array<{ accountKey: string; before: InstanceVisitCursor['before'] }> = []
     const seen = new Set<Platform>()
     for (const cursor of request.scope) {
       if (seen.has(cursor.platform)) continue
@@ -205,6 +201,21 @@ export class InstanceLog {
     this.current.clear()
     this.options.database.deleteAllInstanceLog(this.now())
     this.options.onChanged()
+  }
+
+  /** Apply the Keep activity for choice to what is saved, at the same times as
+   *  the Activity list's `prune`. The rooms the user is in now stay. */
+  prune(): void {
+    const { database, isSaving, keepCutoff } = this.options
+    if (!isSaving()) {
+      database.deleteAllInstanceLog(this.now())
+      return
+    }
+    database.pruneInstanceLog(
+      keepCutoff?.() ?? null,
+      INSTANCE_LOG_MAX_SAVED_VISITS,
+      [...this.current.values()].map((visit) => visit.visitId)
+    )
   }
 
   /** The visit in progress, only while it still belongs to the signed-in account. */

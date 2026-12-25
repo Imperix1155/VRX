@@ -610,7 +610,7 @@ describe('CvrAdapter', () => {
       unsubB() // double-unsubscribe is safe
     })
 
-    it('the pipeline waits (no dial) when there is no session', async () => {
+    it('says nothing about a connection while there is no session', async () => {
       let dials = 0
       const adapter = new CvrAdapter(fakeStore(), instantAdmission(), {
         socketFactory: () => {
@@ -618,9 +618,33 @@ describe('CvrAdapter', () => {
           return { on: () => {}, close: () => {} }
         }
       })
+      const events: AdapterEvent[] = []
+      const unsub = adapter.subscribe((event) => events.push(event))
+      await new Promise((r) => setImmediate(r))
+      expect(dials).toBe(0)
+      expect(events).toEqual([])
+      unsub()
+    })
+
+    it('connects once a saved session is proven', async () => {
+      let dials = 0
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(envelope(authPayload()))))
+      const adapter = new CvrAdapter(
+        fakeStore({ username: 'trinity', accessKey: 'key-1' }),
+        instantAdmission(),
+        {
+          socketFactory: () => {
+            dials++
+            return { on: () => {}, close: () => {} }
+          }
+        }
+      )
       const unsub = adapter.subscribe(() => {})
       await new Promise((r) => setImmediate(r))
-      expect(dials).toBe(0) // no credentials → pipelineHeaders() null → no socket
+      expect(dials).toBe(0)
+
+      expect((await adapter.getAuthStatus()).state).toBe('authenticated')
+      await vi.waitFor(() => expect(dials).toBe(1))
       unsub()
     })
 

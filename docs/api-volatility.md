@@ -215,8 +215,9 @@ REST base `https://api.vrchat.cloud/api/1` (`VRC_API_BASE`). Pipeline
   carry `onlineFriends`, `activeFriends` and `offlineFriends` id arrays, and an
   optional `status` string (`join me`, `active`, `ask me`, `busy`). A missing
   or unexpected `status` does not fail the session check. A known word is
-  remembered for Do not disturb's "Follow my status" switch. VRX does not
-  request this field on its own.
+  remembered for Do not disturb's "Follow my status" switch, also from the
+  read that starts each friends list refresh. VRX does not request this field
+  on its own.
 - **Parses and reacts:**
 
   | Reply                                                   | VRX state                                                 |
@@ -1189,14 +1190,13 @@ response or write has been captured yet.
   - A non-empty frame with no usable entry emits nothing and logs a warning. If
     it was the connect frame, VRX reconnects for a fresh full set, at most
     `MAX_UNUSABLE_FULL_SET_RESYNCS` (2) times in a row.
-- **Outgoing:** `{ RequestType, Data }` senders exist for friend requests,
-  unfriend, invites and blocking (types 5, 6, 7, 8, 10, 15, 30, 31). The payload
-  shapes are Source-derived from CVRX (`server/api_cvr_ws.js`). Only the
-  profile's Unfriend (8, `{ id }`), Block (30) and Unblock (31) are wired, one
-  confirmed message at a time on the current account's socket; the rest are
-  unused. They never queue while disconnected, and the socket sends no reply,
-  so "sent" is all VRX can report. An unfriend is expected to be followed by
-  `FRIEND_LIST_UPDATED` (not yet seen live).
+- **Outgoing:** `{ RequestType, Data }` senders exist for friend requests (5
+  add, 6 accept, 7 decline), Unfriend (8, `{ id }`), Block (30) and Unblock (31).
+  The payload shapes are Source-derived from CVRX (`server/api_cvr_ws.js`). All
+  are wired, one confirmed message at a time on the current account's socket. VRX
+  sends no invite. They never queue while disconnected, and the socket sends no
+  reply, so "sent" is all VRX can report. An unfriend is expected to be followed
+  by `FRIEND_LIST_UPDATED` (not yet seen live).
 - **Blocked state (🟡 Source-derived from CVRX):** `GET /users/{userId}` carries
   `isBlocked`; a reply without it shows both Block and Unblock with a note.
   The sign-in reply's `blockedUsers` list is not read.

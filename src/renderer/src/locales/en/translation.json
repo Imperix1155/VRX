@@ -1,5 +1,4 @@
 {
-  "appName": "VRX",
   "listSeparator": ", ",
   "linking": {
     "chooser": {
@@ -303,7 +302,10 @@
       "list": {
         "empty": "No backups yet.",
         "restore": "Restore",
+        "noHistory": "No saved history",
+        "beforeRestore": "What you had before the last restore",
         "ask": "Replace saved history with this backup? A copy of what you have now is kept first.",
+        "askAgain": "Replace saved history with this backup? A copy of what you have now is kept first, in place of the one from your last restore.",
         "confirm": "Restore",
         "cancel": "Cancel"
       },
@@ -311,7 +313,7 @@
       "restoreFailed": "Couldn't restore this backup.",
       "restoreNotBackup": "That backup can't be read.",
       "restoreNewer": "That backup is from a newer VRX.",
-      "restoreOff": "History isn't being saved, so there's nothing to restore.",
+      "restoreOff": "VRX isn't saving history right now, so it can't restore any.",
       "tooMany": "Too many tries. Wait a minute, then try again.",
       "unknown": "That backup is no longer there."
     },
@@ -356,13 +358,11 @@
     "confirmJoin": {
       "label": "Confirm before joining",
       "description": "Ask before VRX launches you into a friend's instance.",
-      "aria": "Confirm before joining",
-      "on": "On",
-      "off": "Off"
+      "aria": "Confirm before joining"
     },
     "joinMode": {
       "label": "Join in",
-      "description": "How ChilloutVR starts. VRChat uses its own launch settings.",
+      "description": "How ChilloutVR starts. VRChat has its own setting.",
       "aria": "Join in",
       "ask": "Always ask",
       "vr": "VR",
@@ -389,7 +389,6 @@
         "aria": "Who alerts you"
       },
       "picked": {
-        "label": "Picked friends",
         "description": "VRChat: {{vrchat}} · ChilloutVR: {{chilloutvr}}. Pick a friend from their details.",
         "show": "Show",
         "showAria": "Show picked friends",
@@ -435,7 +434,7 @@
     },
     "doNotDisturb": {
       "label": "Do not disturb",
-      "description": "Mute every desktop alert and every VR alert.",
+      "description": "Mute every desktop and VR alert.",
       "aria": "Do not disturb",
       "off": "Off",
       "oneHour": "1 hour",
@@ -461,7 +460,9 @@
       },
       "sidebar": {
         "open": "Do not disturb. Choose how long.",
-        "turnOff": "Do not disturb. {{detail}} Turn off."
+        "turnOff": "Do not disturb. {{detail}} Turn off.",
+        "muted": "Muted. {{detail}}",
+        "mutedUntilOff": "Muted until you turn it off"
       }
     },
     "vrAlerts": {
@@ -618,7 +619,7 @@
       },
       "sections": {
         "label": "Sections",
-        "description": "Turn sections on or off. Compact uses the short cards. Reorder moves them on the Dashboard. Hiding one keeps its page.",
+        "description": "Compact uses the short cards. Hiding a section keeps its page.",
         "compact": "Compact",
         "compactAria": "Compact, {{name}}",
         "compactChanged": "{{name}}, compact {{state}}"
@@ -654,18 +655,18 @@
       "saving": "Saving…",
       "loadFallback": "VRX couldn't read your saved settings, so it's showing the defaults for now. Your saved settings are kept.",
       "newerFile": "Your settings were saved by a newer version of VRX, so changes made here last only until VRX closes. Update VRX to keep them.",
-      "reset": "Your saved settings were damaged, so VRX went back to the defaults. The old file is kept as a backup in VRX's data folder.",
+      "reset": "Your saved settings were damaged, so VRX went back to the defaults. The old file is kept as a backup in VRX's data folder. Saved activity stays until you choose how long to keep it.",
       "hideReset": "Hide the settings reset notice"
     },
     "bugReport": {
       "label": "Found a bug?",
-      "description": "Opens a bug report on GitHub with your VRX version and system filled in. Nothing from your accounts is added.",
+      "description": "Opens GitHub with your VRX version and system, no account data.",
       "open": "Report a bug",
       "error": "Couldn't open the bug report page."
     },
     "logs": {
       "label": "Logs",
-      "description": "Diagnostic logs for troubleshooting. Credentials are redacted; review before sharing.",
+      "description": "Credentials are redacted. Review them before sharing.",
       "open": "Open logs folder",
       "error": "Couldn't open the logs folder."
     },
@@ -725,7 +726,7 @@
     },
     "setup": {
       "label": "Welcome setup",
-      "description": "Go through the first-launch steps again: pages, Dashboard, alerts and look.",
+      "description": "Go through the first-launch steps again.",
       "run": "Run setup again"
     }
   },
@@ -1016,15 +1017,12 @@
       "bellOn": "Alerts for {{name}}: on",
       "bellOff": "Alerts for {{name}}: off",
       "everyone": "Every friend can alert you. To pick only some friends, change Who alerts you in Settings.",
-      "allOff": "Friend alerts are all off.",
       "settings": "Alert settings",
       "kinds": {
         "label": "Friend alerts",
         "online": "Comes online",
         "inGame": "Joins a world",
         "offline": "Goes offline",
-        "on": "(on)",
-        "off": "(off)",
         "hint": "Also needs that alert on in Settings.",
         "aria": "{{kind}} for {{name}}"
       },
@@ -1148,14 +1146,13 @@
     "friendsOverflow": "+{{count}}",
     "friendsHereAria_one": "{{count}} friend here: {{names}}",
     "friendsHereAria_other": "{{count}} friends here: {{names}}",
-    "joinInstance": "Join",
     "emptyHeading": "No hot instances currently",
     "emptyHint": "When {{threshold}} or more friends gather in the same instance, it'll show up here.",
     "hotThresholdAria": "Min. friends for a hot instance",
     "hotThresholdLabel": "Min. friends",
     "hotHelp": {
       "label": "About Hot Instances",
-      "description": "Hot Instances show friends together in the same instance. Only in-game friends with visible locations count. VRChat and ChilloutVR are counted separately, using your platform filter. The Dashboard shows the busiest few, starting with the top one from each platform. The Hot Instances page shows all of them, with the most friends first.",
+      "description": "Hot Instances show friends together in the same instance. Only in-game friends with visible locations count. VRChat and ChilloutVR are counted separately, using your platform filter. The Dashboard shows the busiest ones that fit, one from each platform when there is room for two. The Hot Instances page shows all of them, with the most friends first.",
       "threshold": "Use − and + to set the minimum number of friends from {{min}} to {{max}}. This also sets the threshold for Hot Instances alerts when you turn them on in Settings → Notifications."
     },
     "seeAll_one": "See {{count}}",
@@ -1229,7 +1226,6 @@
     "worldsShownAria": "Worlds shown",
     "openWorldAria": "{{world}} on {{platform}}. View rooms",
     "viewRooms": "View rooms",
-    "confirmAria": "Confirm joining {{world}}",
     "refresh": "Refresh",
     "refreshing": "Refreshing…",
     "joinFailed": "Couldn’t join this room. Try again after refreshing.",
@@ -1494,7 +1490,6 @@
       "title": "Pick your pages",
       "lead": "Turn off pages you won’t use. Dashboard, Friends and Settings are always there.",
       "hot": "Every instance where several friends are together.",
-      "activity": "Friends coming online, changing worlds and going offline.",
       "inbox": "Invites and friend requests from both platforms.",
       "explore": "Worlds that are popular right now on both platforms.",
       "hotAria": "Show the Hot Instances page",

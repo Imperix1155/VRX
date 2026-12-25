@@ -9,8 +9,9 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { ActivityEntry, ActivityKeepFor } from '@shared/activity'
 import { DEFAULT_SETTINGS } from '@shared/settings'
-import { ActivityHistory, FriendHistory } from './activityHistory'
+import { ActivityHistory, activityKeptFor, FriendHistory } from './activityHistory'
 import { HISTORY_FILE_NAME, HistoryDatabase, type SavedActivityRow } from './historyDatabase'
+import { InstanceLog } from './instanceLog'
 
 const DAY_MS = 86_400_000
 const ACCOUNT = 'vrchat:usr_me'
@@ -55,6 +56,7 @@ describe('activity across a close and the next open', () => {
     database: HistoryDatabase
     history: ActivityHistory
     friends: FriendHistory
+    rooms: InstanceLog
   } {
     const database = new HistoryDatabase({ path, now: () => NOW })
     const options = {
@@ -66,7 +68,12 @@ describe('activity across a close and the next open', () => {
     return {
       database,
       history: new ActivityHistory(options),
-      friends: new FriendHistory(options)
+      friends: new FriendHistory(options),
+      rooms: new InstanceLog({
+        ...options,
+        isSaving: () => keepFor !== 'session',
+        onChanged: () => undefined
+      })
     }
   }
 
@@ -114,6 +121,39 @@ describe('activity across a close and the next open', () => {
       reopened.database.close()
     }
   )
+
+  it('empties a file that could not be reached when the Activity page was turned off', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'vrx-activity-keep-'))
+    dirs.push(dir)
+    const path = join(dir, HISTORY_FILE_NAME)
+    const before = open(
+      activityKeptFor({ showActivityPage: true, activityKeepFor: 'forever' }),
+      path
+    )
+    before.history.append(entry(1, NOW))
+    before.friends.save('vrchat', [
+      { platformUserId: 'usr_a', displayName: 'Alice', since: NOW, sinceKnown: true, misses: 0 }
+    ])
+    before.database.openVisit(ACCOUNT, { instanceId: 'wrld_1:1', worldName: null, enteredAt: NOW })
+    before.database.close()
+
+    // The page went off while another program held the file: this is the first
+    // launch that can open it again.
+    const after = open(
+      activityKeptFor({ showActivityPage: false, activityKeepFor: 'forever' }),
+      path
+    )
+    expect(after.history.recent('vrchat', 10)).toEqual([])
+    after.history.prune()
+    after.friends.prune()
+    after.rooms.prune()
+    expect(after.database.recentActivity(ACCOUNT, 10)).toEqual([])
+    expect(after.database.savedFriends(ACCOUNT)).toEqual([])
+    expect(
+      after.database.pageVisits({ accounts: [{ accountKey: ACCOUNT, before: null }], limit: 10 })
+    ).toEqual([])
+    after.database.close()
+  })
 
   it('saves nothing for "until VRX closes", and the next open deletes rows that were already in the file', () => {
     const dir = mkdtempSync(join(tmpdir(), 'vrx-activity-keep-'))

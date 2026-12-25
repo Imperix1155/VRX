@@ -122,16 +122,8 @@ allowed only for a development-only advisory with no fixed release;
 [Development](docs/DEVELOPMENT.md#dependency-and-security-changes) has the
 rule.
 
-There is one exception, in `auditExceptions` in that script:
-
-| Package     | Advisory              | Recorded   | Review by  |
-| ----------- | --------------------- | ---------- | ---------- |
-| `picomatch` | `GHSA-fc5q-39xc-vjpf` | 2026-11-18 | 2026-12-18 |
-
-`picomatch` comes in through the build and test tools only. `npm audit
---omit=dev` reports nothing, so it is not part of the installed app, and no
-fixed release existed when the exception was recorded. It covers that one
-package and advisory at high severity and nothing else. After the review date
+There are no exceptions right now. One would go in `auditExceptions` in that
+script, with its reason and review date recorded here. After its review date
 the advisory blocks CI again. Then, or as soon as a fixed release ships, update
-the dependency and delete the entry and this table row; move the date only
-after checking again that both conditions still hold.
+the dependency and delete the entry; move the date only after checking again
+that both conditions still hold.

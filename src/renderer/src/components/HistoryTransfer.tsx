@@ -11,6 +11,8 @@ import type {
   HistoryRestoreResult,
   VrcxHistoryImportResult
 } from '@shared/historyTransfer'
+import { useQuestionFocus } from '../hooks/useQuestionFocus'
+import { historyReplaced } from '../queries/activity'
 
 type Action = 'import' | 'backup' | 'restore'
 
@@ -54,18 +56,15 @@ const buttonClass =
   'rounded-control border border-[var(--border)] px-[var(--space-3)] py-[var(--space-1)] text-[12px] text-[var(--text)] hover:bg-[var(--surface-hover)] focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--text-dim)] motion-safe:transition-colors cursor-pointer aria-disabled:cursor-default aria-disabled:opacity-60 aria-disabled:hover:bg-transparent'
 
 export default function HistoryTransfer({
-  saving,
-  onRestored
+  saving
 }: {
   /** False while activity is kept only until VRX closes: nothing to move. */
   saving: boolean
-  /** A restore replaced everything saved: what a page still shows of the
-   *  rows before it is no longer there. */
-  onRestored?: () => void
 }): React.JSX.Element {
   const { t } = useTranslation()
   const [busy, setBusy] = useState<Action | null>(null)
   const [asking, setAsking] = useState(false)
+  const { askRef, cancelRef } = useQuestionFocus(asking)
   const [message, setMessage] = useState('')
   const [outcome, setOutcome] = useState('')
   const mounted = useRef(true)
@@ -116,6 +115,7 @@ export default function HistoryTransfer({
       window.vrx?.importVrcxHistory,
       (result) => {
         if (!result.ok) return t(IMPORT_FAILURE_KEYS[result.reason])
+        historyReplaced()
         const { friendsSince, names, visits } = result
         const found =
           friendsSince + names + visits === 0
@@ -146,7 +146,7 @@ export default function HistoryTransfer({
       window.vrx?.restoreHistory,
       (result) => {
         if (result.ok) {
-          onRestored?.()
+          historyReplaced()
           return t('activity.transfer.restored')
         }
         return result.reason === 'cancelled' ? '' : t(RESTORE_FAILURE_KEYS[result.reason])
@@ -171,10 +171,19 @@ export default function HistoryTransfer({
         {t('activity.transfer.hint')}
       </p>
       {asking ? (
-        <div className="mt-[var(--space-2)]" data-history-restore-ask="">
+        <div
+          role="group"
+          aria-label={t('activity.transfer.restoreAsk')}
+          className="mt-[var(--space-2)]"
+        >
           <p className="text-[12px] text-[var(--text)]">{t('activity.transfer.restoreAsk')}</p>
           <div className="mt-[var(--space-2)] flex flex-wrap gap-[var(--space-2)]">
-            <button type="button" className={buttonClass} onClick={() => setAsking(false)}>
+            <button
+              ref={cancelRef}
+              type="button"
+              className={buttonClass}
+              onClick={() => setAsking(false)}
+            >
               {t('activity.transfer.cancel')}
             </button>
             <button type="button" className={`${buttonClass} font-semibold`} onClick={restore}>
@@ -196,6 +205,7 @@ export default function HistoryTransfer({
             {t('activity.transfer.backup')}
           </button>
           <button
+            ref={askRef}
             type="button"
             className={buttonClass}
             aria-disabled={disabled}

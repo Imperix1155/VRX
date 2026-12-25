@@ -27,10 +27,7 @@ function restoreId(raw: unknown): string | null {
   if (!isPlainObject(raw)) return null
   const keys = Object.keys(raw)
   if (keys.length !== 1 || keys[0] !== 'id' || !Object.hasOwn(raw, 'id')) return null
-  const id = raw.id
-  if (typeof id !== 'string') return null
-  if (id.includes('/') || id.includes('\\') || id.includes('..')) return null
-  return isBackupId(id) ? id : null
+  return typeof raw.id === 'string' && isBackupId(raw.id) ? raw.id : null
 }
 
 /**

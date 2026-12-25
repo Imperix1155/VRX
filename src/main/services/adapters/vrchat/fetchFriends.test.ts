@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { z } from 'zod'
 import type { VrcFetcher } from './fetchFriends'
 import { fetchFriends } from './fetchFriends'
@@ -550,6 +550,21 @@ describe('fetchFriends', () => {
         friends: []
       })
       expect(paths).toEqual(['/auth/user'])
+    })
+
+    it.each([
+      ['a status word', 'busy', 'busy'],
+      ['no status', undefined, undefined],
+      ['a drifted status', 42, null]
+    ])('reads the friends list whatever the own status is: %s', async (_label, sent, told) => {
+      const onOwnStatus = vi.fn()
+      const fetcher: VrcFetcher = async <T>(path: string, schema: z.ZodType<T>): Promise<T> =>
+        schema.parse(path === '/auth/user' ? { ...BUCKETS, status: sent } : [])
+      expect(await fetchFriends(fetcher, undefined, onOwnStatus)).toMatchObject({
+        presence: 'complete',
+        completeness: 'complete'
+      })
+      expect(onOwnStatus.mock.calls).toEqual([[told]])
     })
 
     it('accepts explicitly empty arrays as complete presence evidence', async () => {

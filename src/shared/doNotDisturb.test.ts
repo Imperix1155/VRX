@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   DO_NOT_DISTURB_MS,
   alertsMuted,
-  doNotDisturbAfterGames,
   doNotDisturbRemain,
   gateAlert,
   isDoNotDisturbActive,
@@ -135,80 +134,5 @@ describe('doNotDisturbRemain', () => {
       minutes: 5
     })
     expect(doNotDisturbRemain('1h', NOW, NOW)).toEqual({ kind: 'off' })
-  })
-})
-
-describe('doNotDisturbAfterGames', () => {
-  it('ends Do not disturb when a game starts, and not when one was already running', () => {
-    const baseline = doNotDisturbAfterGames({
-      active: true,
-      endOnGameStart: true,
-      seen: null,
-      running: new Set(['vrchat'])
-    })
-    expect(baseline).toEqual({ action: 'baseline', seen: new Set(['vrchat']) })
-
-    expect(
-      doNotDisturbAfterGames({
-        active: true,
-        endOnGameStart: true,
-        seen: new Set(['vrchat']),
-        running: new Set(['vrchat'])
-      })
-    ).toEqual({ action: 'keep', seen: new Set(['vrchat']) })
-
-    expect(
-      doNotDisturbAfterGames({
-        active: true,
-        endOnGameStart: true,
-        seen: new Set(['vrchat']),
-        running: new Set(['vrchat', 'chilloutvr'])
-      }).action
-    ).toBe('end')
-
-    expect(
-      doNotDisturbAfterGames({
-        active: true,
-        endOnGameStart: false,
-        seen: null,
-        running: new Set(['vrchat'])
-      })
-    ).toEqual({ action: 'ignore' })
-
-    expect(
-      doNotDisturbAfterGames({
-        active: false,
-        endOnGameStart: true,
-        seen: new Set(),
-        running: new Set(['vrchat'])
-      })
-    ).toEqual({ action: 'ignore' })
-
-    expect(
-      doNotDisturbAfterGames({
-        active: true,
-        endOnGameStart: true,
-        seen: new Set(['vrchat']),
-        running: null
-      })
-    ).toEqual({ action: 'unknown' })
-  })
-
-  it('ends when a game that had stopped starts again', () => {
-    const stopped = doNotDisturbAfterGames({
-      active: true,
-      endOnGameStart: true,
-      seen: new Set(['vrchat']),
-      running: new Set()
-    })
-    expect(stopped).toEqual({ action: 'keep', seen: new Set() })
-    expect(
-      doNotDisturbAfterGames({
-        active: true,
-        endOnGameStart: true,
-        seen: new Set(),
-        running: new Set(['chilloutvr'])
-      }).action
-    ).toBe('end')
   })
 })

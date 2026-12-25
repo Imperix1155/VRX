@@ -8,7 +8,7 @@ Rule: the global is declared optional (`vrx?: VrxBridge`) because unit tests, Pr
 
 | Symbol | File | Purpose |
 | --- | --- | --- |
-| `VrxBridge` | [`index.d.ts`](../../src/preload/index.d.ts) | The bridge type: 87 invoke methods (both `getAvatar` and `getKeptAvatar` call `get-avatar`), one notify method and ten subscriptions, all derived from `@shared/ipc`. The design guide's fixture bridge implements the same type with synthetic data ([design guide fixtures](8-design-guide.md#8-design-guide-fixtures-docsguide)). |
+| `VrxBridge` | [`index.d.ts`](../../src/preload/index.d.ts) | The bridge type: the invoke methods (both `getAvatar` and `getKeptAvatar` call `get-avatar`), one notify method and the subscriptions, all derived from `@shared/ipc`. The design guide's fixture bridge implements the same type with synthetic data ([design guide fixtures](8-design-guide.md#8-design-guide-fixtures-docsguide)). |
 | `window.vrx` | [`index.ts`](../../src/preload/index.ts) | Exposed with `contextBridge.exposeInMainWorld` when context isolation is on. If exposure throws, preload writes to the devtools console, a documented exception to the electron-log rule. A non-isolated window is dev-only. |
 | `rate_limited` errors | [`index.ts`](../../src/preload/index.ts) | The private `invoke` wrapper turns Electron's `Error invoking remote method '<channel>': Error: rate_limited` into `Error('rate_limited')`. Other rejections pass through. The renderer query client never retries this error. |
 | `notifyRendererHydrated()` | [`index.ts`](../../src/preload/index.ts) | Sends `renderer-hydrated` once settings-backed document attributes are applied. Main shows the window when this and `ready-to-show` have both arrived, or 3 s after `ready-to-show`. |

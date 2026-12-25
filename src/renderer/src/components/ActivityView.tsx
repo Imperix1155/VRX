@@ -19,6 +19,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import {
   ACTIVITY_FILTERS,
+  ACTIVITY_KEEP_DAYS,
   ACTIVITY_SEARCH_MAX_LENGTH,
   matchesActivityFilter,
   type ActivityEntry,
@@ -29,7 +30,7 @@ import { ACTIVITY_MAX_ENTRIES_PER_PLATFORM, SEARCH_DEBOUNCE_MS } from '@shared/c
 import type { LinkSnapshot } from '@shared/linkedProfiles'
 import type { Friend, Platform } from '@shared/types'
 import { asTranslate } from '../i18n/translate'
-import { activityKey, clearActivity, useActivity } from '../queries/activity'
+import { activityKey, clearActivity, useActivity, useHistoryMoves } from '../queries/activity'
 import { useAuthStatus } from '../queries/auth'
 import { clearInstanceLog, useInstanceVisits } from '../queries/instanceLog'
 import { useFriends } from '../queries/friends'
@@ -63,6 +64,8 @@ import {
   activityDateBounds,
   type ActivityDatePreset
 } from '../utils/activityRange'
+
+const DAY_MS = 86_400_000
 
 /** The page's tabs: the Activity list's kinds, then the instance log. */
 const INSTANCES = 'instances'
@@ -248,25 +251,19 @@ export default function ActivityView(): React.JSX.Element {
   }, [accountsPending, readSinceAccounts, client])
   const listNotReadYet = accountsPending || !readSinceAccounts
 
-  // Older saved pages start over after a Clear or a restore, when an account
-  // changes, and when main applied another Kept choice, which may have deleted
-  // some of them. They also start over when the scope changes; a platform
-  // takes part only while the list holds its full allowance (see
-  // `olderThanList`).
-  const [restarts, setRestarts] = useState(0)
-  const startOver = (): void => setRestarts((count) => count + 1)
-  useEffect(() => window.vrx?.onIdentityBoundary?.(() => setRestarts((count) => count + 1)), [])
+  // Everything read so far may be wrong once main applied another Kept choice,
+  // and after a Clear, a restore, an import or an account change: what this
+  // page holds starts over from the list. Older pages also start over when the
+  // scope changes; a platform takes part only while the list holds its full
+  // allowance (see `olderThanList`). A change notice is none of that: it brings
+  // a new row, or a world name on a row that has an id. The live list shows
+  // those by itself, and a search reads again what it shows.
+  const keptFor = useAppliedKeepFor()
+  const historyStamp = `${keptFor}|${useHistoryMoves()}`
   // Main keeps only the newest per platform, so once older pages are shown,
   // an entry that leaves the list for a newer one would otherwise vanish from
-  // the middle of the page. A Clear, restore or account change replaces the
-  // page. A Kept choice leaves it in place, so that reset reseeds it: the
-  // activity query does not read again here, and the next arrival must not
-  // drop a row that was never carried.
-  const keptFor = useAppliedKeepFor()
-  const carried = useCarriedRows(live, activityEntryId, {
-    replaced: String(restarts),
-    retained: keptFor
-  })
+  // the middle of the page.
+  const carried = useCarriedRows(live, activityEntryId, historyStamp)
   const olderStart = useMemo(
     () => olderThanList(live ?? [], platforms, ACTIVITY_MAX_ENTRIES_PER_PLATFORM),
     [live, platforms]
@@ -299,14 +296,13 @@ export default function ActivityView(): React.JSX.Element {
     }
   }, [appliedSearch, bounds.from, bounds.to])
   const filtering = listQuery !== undefined
+  // Clear takes everything in the filters above, so it is off from the first
+  // letter of a search, not only once the search is applied.
+  const canClear = !filtering && search.trim() === ''
   const queryStart = useMemo(
     () => platforms.map((platform) => ({ platform, beforeId: null })),
     [platforms]
   )
-  // One stamp for every page, filtered or not. It moves when main applies a
-  // Keep for choice, when a change notice refreshes the list (a new row, or a
-  // world name on a row that already has an id), and after a Clear or restore.
-  const historyStamp = `${keptFor}|${activity.dataUpdatedAt}|${restarts}`
   const pager = useActivityPager({
     restartKey: filtering
       ? [
@@ -329,21 +325,27 @@ export default function ActivityView(): React.JSX.Element {
         ].join('|'),
     start: filtering ? queryStart : olderStart,
     filter,
-    ...(filtering ? { query: listQuery, revealFirst: true } : { known: knownIds })
+    ...(filtering
+      ? // A new entry, a late world name and a friend's new name all change the live
+        // list. A notice about the user's own room leaves it the same object.
+        { query: listQuery, revealFirst: true, refreshKey: live }
+      : { known: knownIds })
   })
 
-  const entries = useMemo(
-    () =>
-      (filtering
-        ? pager.entries
-        : mergeActivity(pager.entries, carried.values(), live ?? [])
-      ).filter(
-        (entry) =>
-          (platformFilter === 'all' || entry.platform === platformFilter) &&
-          matchesActivityFilter(entry.kind, filter)
-      ),
-    [filtering, pager.entries, carried, live, platformFilter, filter]
-  )
+  const entries = useMemo(() => {
+    // What a shorter Kept choice deleted leaves the page with it, also where
+    // the rows are still held here (`carried`).
+    const days = keptFor === 'session' ? null : ACTIVITY_KEEP_DAYS[keptFor]
+    const since = days === null ? 0 : new Date().getTime() - days * DAY_MS
+    return (
+      filtering ? pager.entries : mergeActivity(pager.entries, carried.values(), live ?? [])
+    ).filter(
+      (entry) =>
+        entry.at >= since &&
+        (platformFilter === 'all' || entry.platform === platformFilter) &&
+        matchesActivityFilter(entry.kind, filter)
+    )
+  }, [filtering, pager.entries, carried, live, platformFilter, filter, keptFor])
   const hasAnyInScope =
     (live ?? []).some((entry) => platformFilter === 'all' || entry.platform === platformFilter) ||
     pager.canShowOlder
@@ -355,18 +357,13 @@ export default function ActivityView(): React.JSX.Element {
   const [keepOpen, setKeepOpen] = useState(false)
   const [clearOpen, setClearOpen] = useState(false)
   const clearShown = (): void => {
-    if (showInstances) {
-      clearInstanceLog(client, platforms)
-        .then(() => instanceVisits.startOver())
-        .catch(() => undefined)
-      return
-    }
-    // Drop what this page holds first, so nothing cleared is carried on.
-    startOver()
     // Clear takes only what is on screen, like the Inbox's Hide all: the
     // filtered platforms and the shown kind, saved entries included. A failed
     // clear keeps the list as it is; the next push refreshes it.
-    clearActivity(client, { platforms, filter }).catch(() => undefined)
+    const clearing = showInstances
+      ? clearInstanceLog(client, platforms)
+      : clearActivity(client, { platforms, filter })
+    clearing.catch(() => undefined)
   }
 
   const language = i18n.language
@@ -475,7 +472,7 @@ export default function ActivityView(): React.JSX.Element {
     } else {
       content = activityList
     }
-  } else if (activity.data === undefined) {
+  } else if (live === undefined) {
     content = activity.isError ? (
       <div className="flex items-center gap-[var(--space-3)]">
         <p className="text-sm text-[var(--error)]">{t('activity.error')}</p>
@@ -546,14 +543,14 @@ export default function ActivityView(): React.JSX.Element {
               type="button"
               // Not `disabled`: once the list it cleared is empty, a disabled
               // button would drop keyboard focus to the page.
-              aria-disabled={shownCount === 0 || filtering}
+              aria-disabled={shownCount === 0 || !canClear}
               aria-label={
-                filtering
-                  ? t('activity.clearFiltered')
-                  : t(showInstances ? 'instances.clearAria' : 'activity.clearAria')
+                canClear
+                  ? t(showInstances ? 'instances.clearAria' : 'activity.clearAria')
+                  : t('activity.clearFiltered')
               }
               onClick={() => {
-                if (shownCount === 0 || filtering) return
+                if (shownCount === 0 || !canClear) return
                 // Saved activity is deleted for good, so ask first. With nothing
                 // saved, Clear acts at once as it always did.
                 if (keepFor === 'session' && !showInstances) clearShown()
@@ -675,12 +672,6 @@ export default function ActivityView(): React.JSX.Element {
         <ActivityKeepDialog
           value={keepFor}
           onChange={(value) => updateSettings({ activityKeepFor: value })}
-          onRestored={() => {
-            // Everything saved was replaced: drop the rows and older pages
-            // this page still holds from before.
-            startOver()
-            instanceVisits.startOver()
-          }}
           onClose={() => setKeepOpen(false)}
         />
       )}

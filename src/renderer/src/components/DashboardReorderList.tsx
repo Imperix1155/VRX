@@ -16,55 +16,43 @@ import {
   dashboardSectionWidth,
   packEditRows,
   placeBeside,
+  placeOnOwnRow,
   spanFromGridX,
   type DashboardBlock,
   type DashboardCell,
   type DashboardSpan
 } from '@shared/dashboardLayout'
-import { asTranslate, type Translate } from '../i18n/translate'
+import { asTranslate } from '../i18n/translate'
 import { moveItem } from '../utils/reorder'
 import { useDashboardNarrow } from '../hooks/usePictureColumns'
 import { useSettingsStore } from '../stores/settings'
-import { SECTION_SETTINGS } from '../utils/dashboardSections'
+import { blockName, SECTION_SETTINGS, WIDTH_KEYS } from '../utils/dashboardSections'
 import { GripIcon, ReorderActions } from './ReorderControls'
 
 const DRAG_SLOP_PX = 4
 
-const WIDTH_KEYS: Record<DashboardSpan, string> = {
-  2: 'reorder.width.2',
-  3: 'reorder.width.3',
-  4: 'reorder.width.4',
-  6: 'reorder.width.6'
-}
+type DropTarget =
+  | {
+      kind: 'beside'
+      anchor: DashboardBlock
+      side: 'left' | 'right'
+      /** A vertical bar at that side of the block, above the ghost. */
+      marker: { left: number; top: number; height: number }
+    }
+  | {
+      kind: 'row'
+      /** Its place among the other blocks. */
+      index: number
+      /** Distance from the top of the grid, for the bar between rows. */
+      y: number
+    }
 
-function sectionName(section: DashboardBlock, t: Translate): string {
-  if (section === 'stats') return t('reorder.stats')
-  return t(SECTION_SETTINGS[section].labelKey)
-}
-
-function insertSection(
-  layout: readonly DashboardCell[],
-  section: DashboardBlock,
-  index: number
-): DashboardCell[] {
-  const cell = layout.find((item) => item.section === section)
-  if (cell === undefined) return layout.map((item) => ({ ...item }))
-  const rest = layout.filter((item) => item.section !== section)
-  const at = Math.max(0, Math.min(index, rest.length))
-  return [...rest.slice(0, at), { ...cell }, ...rest.slice(at)]
-}
-
-interface DropTarget {
-  index: number
-  kind: 'beside' | 'row'
-  anchor: DashboardBlock | null
-  side: 'left' | 'right'
-  /** Distance from the top of the grid, for a between-rows bar. */
-  y: number
-  /** A vertical bar at the side of the block under the pointer, above the ghost. */
-  marker: { left: number; top: number; height: number } | null
-}
-
+/**
+ * Where a drop at this point puts the block, or null over its own place, which
+ * changes nothing. Beside the blocks of a row is a side drop next to the
+ * nearest one, the row's empty space included. Between rows, above the first
+ * or below the last is a row of its own.
+ */
 function dropFromPointer(
   order: readonly DashboardCell[],
   dragged: DashboardBlock,
@@ -72,82 +60,53 @@ function dropFromPointer(
   y: number,
   rectOf: (section: DashboardBlock) => DOMRect | null,
   grid: { left: number; top: number }
-): DropTarget {
+): DropTarget | null {
+  const own = rectOf(dragged)
+  if (own && x >= own.left && x <= own.right && y >= own.top && y <= own.bottom) return null
   const rest = order.filter((cell) => cell.section !== dragged)
-  const placed = rest
-    .map((cell) => ({ cell, rect: rectOf(cell.section) }))
-    .filter((item): item is { cell: DashboardCell; rect: DOMRect } => item.rect !== null)
-  if (placed.length === 0) {
-    return { index: 0, kind: 'row', anchor: null, side: 'left', y: 0, marker: null }
-  }
-  // A point inside a block is a side drop. The outer quarter is the easy
-  // zone; the middle still joins, so a full-width block is not only a gap.
-  const hit = placed.find(
-    (item) =>
-      x >= item.rect.left && x <= item.rect.right && y >= item.rect.top && y <= item.rect.bottom
-  )
-  if (hit) {
-    const zone = Math.max(48, hit.rect.width * 0.25)
-    const side: 'left' | 'right' =
-      x >= hit.rect.right - zone
-        ? 'right'
-        : x <= hit.rect.left + zone
-          ? 'left'
-          : x < hit.rect.left + hit.rect.width / 2
-            ? 'left'
-            : 'right'
-    const index = rest.findIndex((cell) => cell.section === hit.cell.section)
-    return {
-      index: side === 'left' ? index : index + 1,
-      kind: 'beside',
-      anchor: hit.cell.section,
-      side,
-      y: 0,
-      marker: {
-        left: (side === 'right' ? hit.rect.right : hit.rect.left) - grid.left - 4,
-        top: hit.rect.top - grid.top,
-        height: hit.rect.height
-      }
-    }
-  }
-  const bands: { top: number; bottom: number; items: typeof placed }[] = []
-  for (const item of placed) {
-    const band = bands.find((row) => Math.abs(row.top - item.rect.top) < 8)
+  const bands: {
+    top: number
+    bottom: number
+    items: { section: DashboardBlock; rect: DOMRect }[]
+  }[] = []
+  for (const { section } of rest) {
+    const rect = rectOf(section)
+    if (rect === null) continue
+    const band = bands.find((row) => Math.abs(row.top - rect.top) < 8)
     if (band) {
-      band.items.push(item)
-      band.bottom = Math.max(band.bottom, item.rect.bottom)
-    } else bands.push({ top: item.rect.top, bottom: item.rect.bottom, items: [item] })
+      band.items.push({ section, rect })
+      band.bottom = Math.max(band.bottom, rect.bottom)
+    } else bands.push({ top: rect.top, bottom: rect.bottom, items: [{ section, rect }] })
   }
   bands.sort((a, b) => a.top - b.top)
-  for (let i = 0; i < bands.length; i++) {
-    const above = bands[i]
-    const below = bands[i + 1]
-    if (above && below && y >= above.bottom && y <= below.top) {
-      const anchor = below.items[0]?.cell.section ?? null
-      const index =
-        anchor === null ? rest.length : rest.findIndex((cell) => cell.section === anchor)
-      return {
-        index,
-        kind: 'row',
-        anchor,
-        side: 'left',
-        y: above.bottom - grid.top + 4,
-        marker: null
+
+  const band = bands.find((row) => y >= row.top && y <= row.bottom)
+  if (band) {
+    const away = ({ left, right }: DOMRect): number => Math.max(left - x, x - right, 0)
+    const { section, rect } = band.items.reduce((nearest, item) =>
+      away(item.rect) < away(nearest.rect) ? item : nearest
+    )
+    const side = x < rect.left + rect.width / 2 ? 'left' : 'right'
+    return {
+      kind: 'beside',
+      anchor: section,
+      side,
+      marker: {
+        left: rect[side] - grid.left - 4,
+        top: rect.top - grid.top,
+        height: rect.height
       }
     }
   }
-  const last = bands[bands.length - 1]
-  if (last && y > last.bottom) {
-    return {
-      index: rest.length,
-      kind: 'row',
-      anchor: last.items[last.items.length - 1]?.cell.section ?? null,
-      side: 'right',
-      y: last.bottom - grid.top + 8,
-      marker: null
-    }
+
+  const above = bands.filter((row) => row.bottom < y).at(-1)
+  const below = bands.find((row) => row.top > y)?.items[0]
+  return {
+    kind: 'row',
+    index:
+      below === undefined ? rest.length : rest.findIndex((cell) => cell.section === below.section),
+    y: above === undefined ? 0 : above.bottom - grid.top + (below === undefined ? 8 : 4)
   }
-  return { index: 0, kind: 'row', anchor: null, side: 'left', y: 0, marker: null }
 }
 
 function BlockSkeleton({
@@ -246,10 +205,24 @@ export default function DashboardReorderList(): React.JSX.Element {
     updateSettings(dashboardLayoutPatch(next))
   }
 
+  const announceMove = (section: DashboardBlock, index: number, count: number): void =>
+    setAnnouncement(
+      t('reorder.moved', { name: blockName(section, translate), position: index + 1, count })
+    )
+
+  const announceWidth = (section: DashboardBlock, span: DashboardSpan): void =>
+    setAnnouncement(
+      t('reorder.widthChanged', {
+        name: blockName(section, translate),
+        width: t(WIDTH_KEYS[span])
+      })
+    )
+
+  /** Ends the gesture. `next` is the layout it leaves; null changes nothing. */
   const finish = (
-    next: DashboardCell[] | null,
-    origin: DashboardCell[],
-    commitChange: boolean
+    section: DashboardBlock,
+    origin: readonly DashboardCell[],
+    next: readonly DashboardCell[] | null
   ): void => {
     stopGesture.current?.()
     stopGesture.current = null
@@ -262,28 +235,16 @@ export default function DashboardReorderList(): React.JSX.Element {
     setLiveSpan(null)
     setGrab(null)
     setDrop(null)
-    if (!commitChange || next === null) return
-    const moved = next.find((cell, index) => cell.section !== origin[index]?.section)
-    const resized = next.find((cell, index) => cell.span !== origin[index]?.span)
-    if (moved !== undefined) {
-      const index = next.findIndex((cell) => cell.section === moved.section)
-      commit(next)
-      setAnnouncement(
-        t('reorder.moved', {
-          name: sectionName(moved.section, translate),
-          position: index + 1,
-          count: next.length
-        })
-      )
-    } else if (resized !== undefined) {
-      commit(next)
-      setAnnouncement(
-        t('reorder.widthChanged', {
-          name: sectionName(resized.section, translate),
-          width: t(WIDTH_KEYS[resized.span])
-        })
-      )
-    }
+    if (next === null) return
+    const from = origin.findIndex((cell) => cell.section === section)
+    const to = next.findIndex((cell) => cell.section === section)
+    const cell = next[to]
+    if (cell === undefined) return
+    if (to !== from) announceMove(section, to, next.length)
+    else if (next.some((item, index) => item.span !== origin[index]?.span))
+      announceWidth(section, cell.span)
+    else return
+    commit(next)
   }
 
   const move = (section: DashboardBlock, toIndex: number): void => {
@@ -292,13 +253,7 @@ export default function DashboardReorderList(): React.JSX.Element {
     focusSection.current = section
     const next = moveItem(shown, from, toIndex)
     commit(next)
-    setAnnouncement(
-      t('reorder.moved', {
-        name: sectionName(section, translate),
-        position: toIndex + 1,
-        count: next.length
-      })
-    )
+    announceMove(section, toIndex, next.length)
   }
 
   const resize = (section: DashboardBlock, span: DashboardSpan): void => {
@@ -306,12 +261,7 @@ export default function DashboardReorderList(): React.JSX.Element {
     if (current === undefined || current.span === span) return
     focusSection.current = section
     commit(shown.map((cell) => (cell.section === section ? { ...cell, span } : cell)))
-    setAnnouncement(
-      t('reorder.widthChanged', {
-        name: sectionName(section, translate),
-        width: t(WIDTH_KEYS[span])
-      })
-    )
+    announceWidth(section, span)
   }
 
   const begin = (
@@ -396,11 +346,12 @@ export default function DashboardReorderList(): React.JSX.Element {
       setDrop(target)
       // Leave the other blocks where they are. Repacking under the pointer
       // turns a side zone into the gap between rows.
-      const next =
-        target.kind === 'beside' && target.anchor !== null
-          ? placeBeside(session.origin, session.section, target.anchor, target.side)
-          : insertSection(session.origin, session.section, target.index)
-      previewRef.current = next
+      previewRef.current =
+        target === null
+          ? null
+          : target.kind === 'beside'
+            ? placeBeside(session.origin, session.section, target.anchor, target.side)
+            : placeOnOwnRow(session.origin, session.section, target.index, columns)
     }
     const onUp = (ev: PointerEvent): void => {
       if (ev.pointerId !== session.pointerId) return
@@ -419,17 +370,17 @@ export default function DashboardReorderList(): React.JSX.Element {
       } else if (active && session.mode === 'move') {
         next = previewRef.current
       }
-      finish(next, session.origin, active && next !== null)
+      finish(session.section, session.origin, next)
     }
     const onKey = (ev: KeyboardEvent): void => {
       if (ev.key !== 'Escape') return
       ev.preventDefault()
       ev.stopPropagation()
-      finish(null, session.origin, false)
+      finish(session.section, session.origin, null)
     }
     const onCancel = (ev: PointerEvent): void => {
       if (ev.pointerId !== session.pointerId) return
-      finish(null, session.origin, false)
+      finish(session.section, session.origin, null)
     }
     document.addEventListener('pointermove', onMove)
     document.addEventListener('pointerup', onUp)
@@ -469,7 +420,7 @@ export default function DashboardReorderList(): React.JSX.Element {
       >
         {rows.flatMap((row) =>
           row.cells.flatMap((cell) => {
-            const name = sectionName(cell.section, translate)
+            const name = blockName(cell.section, translate)
             const compactSection =
               cell.section === 'hot' || cell.section === 'popular' ? cell.section : null
             const compactOn = compactSection !== null ? compactSettings[compactSection] : false
@@ -482,6 +433,12 @@ export default function DashboardReorderList(): React.JSX.Element {
               isResizing && liveSpan !== null && gridBox !== null
                 ? dashboardSectionWidth(gridBox.width, liveSpan, narrow)
                 : null
+            // From the left edge, the block's right edge stays put, and the
+            // block never hangs out of its cell on the left.
+            const fromLeft = gesture?.edge === 'start'
+            const cellWidth = snapWidth ?? gesture?.blockWidth ?? 0
+            const shownWidth =
+              liveWidth !== null && fromLeft ? Math.min(liveWidth, cellWidth) : liveWidth
             const items = [
               <li
                 key={cell.section}
@@ -507,12 +464,11 @@ export default function DashboardReorderList(): React.JSX.Element {
                   data-dragging={placeholder ? 'true' : undefined}
                   onPointerDown={(event) => begin('move', cell.section, event)}
                   style={
-                    isResizing && liveWidth !== null
+                    isResizing && shownWidth !== null
                       ? {
-                          width: liveWidth,
+                          width: shownWidth,
                           maxWidth: 'none',
-                          marginLeft:
-                            gesture?.edge === 'start' ? gesture.blockWidth - liveWidth : undefined
+                          marginLeft: fromLeft ? cellWidth - shownWidth : undefined
                         }
                       : undefined
                   }
@@ -523,10 +479,11 @@ export default function DashboardReorderList(): React.JSX.Element {
                     isResizing ? 'z-[2] outline outline-2 outline-[var(--text)]' : ''
                   ].join(' ')}
                 >
+                  {/* As wide as the padding, so it never lies over the grip. */}
                   <span
                     data-resize-handle="start"
                     aria-hidden="true"
-                    className="absolute inset-y-0 left-0 z-20 w-8 cursor-ew-resize"
+                    className="absolute inset-y-0 left-0 z-20 w-[var(--space-4)] cursor-ew-resize"
                     onPointerDown={(event) => begin('resize', cell.section, event, 'start')}
                   >
                     <span className="absolute inset-y-2 left-[6px] w-[3px] rounded-full bg-[var(--text-faint)]" />
@@ -658,7 +615,7 @@ export default function DashboardReorderList(): React.JSX.Element {
             style={{ top: drop.y }}
           />
         ) : null}
-        {drop?.marker != null ? (
+        {drop?.kind === 'beside' ? (
           <span
             data-drop-marker=""
             aria-hidden="true"
@@ -681,7 +638,7 @@ export default function DashboardReorderList(): React.JSX.Element {
               height: grab.height
             }}
           >
-            {sectionName(dragging, translate)}
+            {blockName(dragging, translate)}
           </div>
         ) : null}
       </ol>

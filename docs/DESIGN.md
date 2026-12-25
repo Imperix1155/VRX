@@ -108,7 +108,7 @@ explicit approval.
 7. **Dashboard layout.** Under the numbers the Dashboard has five sections:
    Quick launch (one slim button per platform that starts the game), Wearing
    now (the worn avatar per signed-in platform), Latest invites (the newest
-   invite per platform), Popular now and Hot Instances, in that order by
+   invite per platform), Hot Instances and Popular now, in that order by
    default. Settings → Dashboard → Sections turns each one on or off, all on
    by default; off only hides the Dashboard section (§9.1, §9.8). Reorder on
    that heading opens the Dashboard in reorder mode. The numbers and the five
@@ -500,10 +500,9 @@ opens a second row, Picture fade: Low, Medium (default) or High.
   `--app-backdrop-fade`: 35%, 55% or 75% in dark and 18%, 34% or 55% in light
   for Low, Medium and High. Light also raises the picture's saturation to
   115%.
-- Words and small controls that still sit on the canvas (`.canvas-text`,
-  `.canvas-control`) take the Layer 3 frosted pane: `--glass-layer` fill,
-  `--glass-blur`, `--glass-border` and `--glass-layer-depth`. On a back
-  panel, non-interactive headings and hints stay plain text, the way Friends
+- Words that still sit on the canvas (`.canvas-text`) take the Layer 3
+  frosted pane: `--glass-layer` fill, `--glass-blur`, `--glass-border` and
+  `--glass-layer-depth`. On a back panel, non-interactive headings and hints stay plain text, the way Friends
   favorite-group sub-headings sit on the list. Interactive fields, rows and
   quiet buttons stack frost the way Friends search, Friends section headers
   and Refresh do. The pane is never a solid `--glass-information` backing.
@@ -511,10 +510,9 @@ opens a second row, Picture fade: Low, Medium (default) or High.
   refuses pictures it cannot use and warns about ones that will crop badly,
   in a line under the row.
 
-Mark any text placed directly on the canvas with `.canvas-text` and any small
-button there with `.canvas-control`, so it keeps a frosted pane. Page titles
-and the top-bar counts do this. Headings and hints already on a back panel
-stay plain text.
+Mark any text placed directly on the canvas with `.canvas-text`, so it keeps
+a frosted pane. Page titles and the top-bar counts do this. Headings and hints
+already on a back panel stay plain text.
 
 Sources: [`main.css`](../src/renderer/src/assets/main.css),
 [`useApplyGlow.ts`](../src/renderer/src/hooks/useApplyGlow.ts),
@@ -762,8 +760,10 @@ Source: [`src/main/app.ts`](../src/main/app.ts),
 900 x 670: sidebar 248 x 638 at (16, 16); main region 604 x 638 at (280, 16).
 At 1280 x 800 the main region is 984 px wide.
 
-- `body` never scrolls. Only `<main>` scrolls, vertically, with a stable
-  scrollbar gutter so content does not shift when a scrollbar appears.
+- `body` never scrolls. The grid has one row, never taller than the window.
+  `<main>` scrolls, vertically, with a stable scrollbar gutter so content does
+  not shift when a scrollbar appears. In a window shorter than the minimum
+  (a small or scaled screen) the sidebar's page list can scroll too.
 - `<main>` has 8 px padding and 40 px at the bottom; on Settings it is 8 px
   all round. Its accessible name is the current page name.
 - Changing page resets the scroll position to the top.
@@ -783,7 +783,8 @@ At 1280 x 800 the main region is 984 px wide.
 `<aside class="glass glass-panel flex flex-col">` with 20 px top and bottom
 padding and 16 px at the sides. Top to bottom:
 
-1. The wordmark (§1), then "Social VR Companion" in 11 px `--text-faint`.
+1. The wordmark (§1), then "Social VR Companion" in 11 px `--text-faint`, with
+   the Do not disturb button at their right.
 2. The page list (`<nav>`, named "Main navigation"), 3 px between items.
    The default order is Dashboard, Friends, Hot Instances, Activity, Inbox,
    Explore, Search, Groups, Avatars, Settings. Quick reorder (below) moves
@@ -801,11 +802,22 @@ gap, 13.5 px / 600 label, 9 px by 11 px padding, radius 12 px.
 | Current | `--control-active-bg` fill, `--control-active-border` border, `--control-active-shadow`, `--text` label, `aria-current="page"` |
 | Focus   | The default 1 px `--text-dim` focus line (§8, Focus, keyboard and motion)                                                      |
 
+In a window under 660 px high the items lose 4 px of height, so the whole list
+fits down to about 610 px. Below that the list scrolls and the foot stays.
+
 The current page also has a 3 x 20 px rounded spine at the sidebar's left
 edge. Its color repeats the platform filter: `--vrc`, `--cvr`, or a
 top-to-bottom gradient of both for "ALL". Position marks the current page;
 the color is only an echo of the filter.
 
+- **Do not disturb.** A 36 px round button with a bell, the update button's
+  size and look. It opens a small opaque menu under it: "Do not disturb", then
+  "1 hour", "3 hours", "Until off". While alerts are muted the bell is struck
+  through, the button takes the current-page fill, and the line under the
+  wordmark says so instead of the subtitle, in `--text-dim`: "Muted. 2 hours
+  left." or "Muted until you turn it off". A press then ends the mute. It sits
+  up here because the sidebar has no height to spare at 900 x 670. Appearance
+  can hide it (§9.8), and the subtitle then stays.
 - **Inbox count.** While Inbox is not the current page and new items are
   waiting, its item ends with a small neutral `.glass-chip` count (11 px /
   600, at least 20 px wide, "99+" above 99). Screen readers hear "3 new". It
@@ -911,13 +923,14 @@ Source: [`RecoveryNotices.tsx`](../src/renderer/src/components/RecoveryNotices.t
 
 Settings shows one category at a time: Appearance, Dashboard, Behavior,
 Notifications, Accounts, About. The category is kept for the session only.
-A category value that is no longer in that list, including the retired
-Performance tab, opens About. The page is one `.glass.glass-panel` with 8 px
+The page is one `.glass.glass-panel` with 8 px
 padding holding a column of `.setting-card` rows 8 px apart (`.settings-cards`).
 
-**No category scrolls at 900 x 670.** This was measured for Appearance,
-Dashboard, Behavior, Notifications, Accounts and About in English and
-Japanese: the main region's scroll height equals its height (638 px).
+**Only Notifications scrolls at 900 x 670.** Measured for Appearance,
+Dashboard, Behavior, Accounts and About in English and Japanese: the main
+region's scroll height equals its height (638 px). Notifications holds more
+than one window of settings (770 px in English). The smoke test checks the
+other five. Notes are one line where the control leaves room for it.
 Performance is a one-line disclosure on About, closed until it is opened.
 While it is closed, About still fits the window. A new setting must keep the rule:
 put it in the category with room, or behind a disclosure. §9.8 lists every
@@ -1142,7 +1155,7 @@ Top to bottom:
 1. **Numbers.** A row of equal `.glass.glass-layer` cards, 14 px apart,
    padding 16 px by 18 px: "Friends online", "In game right now" and, while
    Hot Instances is on, "Hot instances". Each is a VT323 38 px number over a
-   12.5 px label. Three cards are 184 x 95 px each at the minimum window.
+   12.5 px label. Three cards are 172 x 95 px each at the minimum window.
    With Hot Instances off, the two that remain share that block equally.
    The block itself is the first cell of the six-column grid below, full
    width unless a right-click gives it another width.
@@ -1157,19 +1170,24 @@ Top to bottom:
    everything stacks. Cards inside a section share its width. A new column is
    added once another card fits at 20 rem. A picture is 16:7 until 16.75 rem,
    then the height stops and the picture crops. A section that does not occupy
-   all six columns shows at most two cards, in either card style.
+   all six columns shows at most two cards, in either card style. The number
+   cards share their row while each has 8.25 rem, then wrap, so a number and
+   its label are never squeezed.
 3. A quiet "Settings" button at the bottom right. It opens Settings →
    Dashboard.
 
 **Section menu.** A right-click on a block (the numbers, Quick launch,
 Wearing now, Latest invites, Hot Instances or Popular now) opens its menu:
 the four widths, "Expand to fill" or "Keep my width", Compact for Hot
-Instances and Popular now, "Move up", "Move down" and "Reorder". Empty space on the page still opens the one-item "Reorder"
+Instances and Popular now, "Move up", "Move down" and "Reorder". A move goes
+past blocks that are not on screen, and is dimmed at the first or last one
+that is. Empty space on the page still opens the one-item "Reorder"
 menu, the same one the sidebar uses (§8), including the empty space under a
 short Dashboard. "Quick reorder" off leaves the right-click alone.
 
-**Quick reorder.** While reorder mode is on, the sections give way to an
-edit grid of the same columns
+**Quick reorder.** While reorder mode is on, the page's content gives way to
+an edit grid of the same columns, whatever it was showing (the sections,
+loading, an error with Retry or the signed-out card)
 ([`DashboardReorderList.tsx`](../src/renderer/src/components/DashboardReorderList.tsx),
 `packEditRows`): a "REORDER SECTIONS" heading, "Reset order" and "Done",
 then one block per section drawn at the width it asked for, with a skeleton
@@ -1184,10 +1202,14 @@ to the left. A hatched area after the last block is the space Expand to fill
 adds on the dashboard, so a right-hand edge is inset from the row boundary.
 A section that is switched off shows a neutral "Off" chip under the header,
 so the name stays visible. Pressing a block focuses
-it. Dragging keeps the grabbed point under the pointer. The outer quarter of
-another block is a side drop, marked by a vertical bar; dropping there
-shares that row, and when the two widths do not fit both become half. The
-gap between rows is a horizontal bar for a new row. Dragging either edge
+it. Dragging keeps the grabbed point under the pointer. Either half of
+another block is a side drop, marked by a vertical bar, and so is the empty
+space of a short row; dropping there shares that row, and when the two
+widths do not fit both become half. The gap between rows is a horizontal bar
+for a new row: the block keeps its width, or takes the full one when it would
+otherwise share a row. Over its own place there is no bar, and letting go changes
+nothing. The left edge's grab area is as wide as the block's padding, so the
+grip beside it always moves the block. Dragging either edge
 follows the pointer, with a translucent box of the snapped width (a third, a
 half, two thirds or full) and the chip updating as it snaps. Up and down
 move a block; left and right change its width. Escape cancels a drag. Done
@@ -1213,7 +1235,8 @@ keep their accessible names.
 for screen readers). When it shares a row, an invisible header of the same
 34 px and 12 px gap holds its buttons level with the neighbouring section.
 A full-width launch row has no header. One `.platform-row` button per platform, 14 px apart,
-44 px tall, sharing the cell's width. Each reads "Launch
+44 px tall, sharing the cell's width and stacked where they would not fit
+side by side (under 11.5 rem each). Each reads "Launch
 VRChat" or "Launch ChilloutVR" (14 px / 600, centered) after a 16 px
 outlined play triangle; the platform's name is the word beside its tint, so
 there is no pill. A platform shows once VRX knows an account for it, and the
@@ -1251,12 +1274,13 @@ reaches Hot Instances.
 - **Compact** on Hot Instances or Popular now shows **bar cards**. Off shows
   **picture cards**. The choice is per section and is not the section order.
   Hiding an empty section does not change the other one's cards.
-- Count (Locked rule 7): a bar-card section shows two cards. A picture-card
-  section that fills the row shows one row of however many bounded columns
-  fit (two until the pane's width is known). A picture-card section that
-  does not fill the row shows at most two as well. "See all" opens the rest.
-- Hot Instances picks one instance per platform first, so both platforms
-  appear when both have one.
+- Count (Locked rule 7): one row of however many cards fit at 320 px or more
+  each, which is one at the minimum window (two until the pane's width is
+  known). Bar cards, and a section that shares its row, stop at two. "See all"
+  opens the rest.
+- Hot Instances with room for two picks one instance per platform first, so
+  both platforms appear when both have one. With room for one it is the
+  fullest on either.
 - The Hot Instances heading line holds "See all 4" (when the Hot Instances
   page is on), the label "Min. friends", a number stepper from 1 to 10
   (default 2) and a "?" help button.
@@ -1283,8 +1307,8 @@ name is the button for keyboard users and is named "{world} hot instance
 details". When that button has keyboard focus the card shows a 2 px
 `--text-dim` ring.
 
-**Bar card** (112 px tall at the minimum window; one column under 620 px of
-content width, two above; a lone card fills the row):
+**Bar card** (112 px tall at the minimum window; two side by side once the
+section is 656 px wide; a lone card fills the row):
 
 - Top left: the world name, 25 px / 700, one line.
 - Top right: the instance pill. When a friend there can be joined it is the
@@ -1307,7 +1331,7 @@ content width, two above; a lone card fills the row):
   left and "View rooms" on the right.
 
 **Hot Instances page.** The same header line without "See all", then every
-hot instance as picture cards in `.hot-grid.hot-grid--picture`. The empty
+hot instance as picture cards in `.picture-grid`. The empty
 card is the same as on the Dashboard. The help panel reads "Hot Instances
 show friends together in the same instance. Only in-game friends with
 visible locations count…" and explains the stepper.
@@ -1740,8 +1764,9 @@ asks neither platform for anything.
   list as it was. The others include the first and last moment of each
   day, and the last 7 and 30 days include today. Custom shows "From" and
   "To" date fields. Search, dates and Show apply together. "Show older"
-  reads the next matching page. While a search or dates are narrowing the
-  list, Clear is off, so it cannot delete rows the list is hiding.
+  reads the next matching page. From the first letter of a search, and
+  while dates narrow the list, Clear is off, so it cannot delete rows the
+  list is hiding.
 - **No matches.** When a search or a date range is on and nothing matches:
   "No matches", and "Nothing in this list matches the search or the dates."
   This is separate from "Nothing to show with these filters." and from
@@ -1983,7 +2008,7 @@ A change applies at once and is saved; there is no Save button.
 | Appearance    | **Theme** (Dark, System, Light; default System). **Background glow** (Off, Muted, Standard, Vivid; default Standard). **Background picture** ("Choose picture"; then a thumbnail, "Change picture", "Remove" and **Picture fade**: Low, Medium, High). **Instance labels** (VRChat, Per platform, ChilloutVR). **Sidebar pages**: On/Off for Hot Instances, Activity, Inbox, Explore, Search, Groups in two columns, then **Do not disturb** (shown by default; hiding it leaves the mute unchanged and it stays in Settings → Notifications). Its header ends with a small "Order" button that opens an opaque panel above it: **Quick reorder** (On/Off, default On: a right-click on the sidebar or the Dashboard offers "Reorder"), "Reorder now" (starts reorder mode on the Dashboard, with the switch on or off) and "Reset order"                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | Dashboard     | **Hide empty sections**. **Player counts**. **Sections**: the five sections in Dashboard order, 2 px apart. "Reorder" on the heading opens the Dashboard in reorder mode. Each row has On/Off. Hot Instances and Popular now also have Compact On/Off (short cards; off is the picture card). **Hot instance threshold** (stepper, 1 to 10, default 2)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Behavior      | **Friend details open from** (Whole card, Avatar only). **Save notes to my accounts**, with **Use my game favorites** under it. **Friends background re-sync** (5m, 10m, 30m, 1h, Manual only; default 1h). **Allow joining friends**, with **Confirm before joining**, **Join in** (VR, Always ask, Desktop) and **When the game is already open** (Go there, Send invite, Off) under it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| Notifications | **Do not disturb** (Off, 1 hour, 3 hours, Until off; default Off). While it is on, the note shows the time left or that it stays until you turn it off. Under it, **End when a game starts** and **Follow my status**, both Off. **Who alerts you** (Everyone, Picked friends; with Picked friends, a count line and a "Show" link to the Picked friends dialog). **Friend comes online**, **Friend joins a world**, **Friend goes offline**, **Hot instance**, **Invite received**, **Friend request received**: all Off by default. **Alerts in VR**, with **Time on screen** (Short, Medium, Long) and "Send a test" under it. The sidebar has the same mute above the foot, unless Appearance hides that button: off opens 1 hour, 3 hours and Until off; on shows the time left and a press turns it off. Hiding the button does not change the mute                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Notifications | **Do not disturb** (Off, 1 hour, 3 hours, Until off; default Off). While it is on, the note shows the time left or that it stays until you turn it off. Under it, **End when a game starts** and **Follow my status**, both Off. **Who alerts you** (Everyone, Picked friends; with Picked friends, a count line and a "Show" link to the Picked friends dialog). **Friend comes online**, **Friend joins a world**, **Friend goes offline**, **Hot instance**, **Invite received**, **Friend request received**: all Off by default. **Alerts in VR**, with **Time on screen** (Short, Medium, Long) and "Send a test" under it. The sidebar has the same mute beside the wordmark (§8), unless Appearance hides that button. Hiding the button does not change the mute                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | Accounts      | Two account cards side by side. **Export your data** ("Export…" saves friends, notes and favorites to a file the user picks; the result reads in words under the description). **Back up automatically** (off by default; while on, how often, how many copies, and the folder sit under the row). Then the unofficial-app notice                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | About         | **Automatic updates** (channel: Stable, Beta, Dev; On/Off; an action button; "VRX v1.4.3"). **Start with your computer** (Off, On, In the tray; default Off). **Welcome setup** ("Run setup again"). **Found a bug?** ("Report a bug"). **Logs** ("Open logs folder"). **Legal** ("Show" opens Not an official app, Getting help, Platforms and terms, Privacy, License). **Performance** (one line: "Show performance" opens it; closed by default). Local readings only, updated every 2 seconds while that disclosure is open and not while it is closed. Opening it scrolls the readings into view. **Working set** (total, then one row per process: Main, Renderer, GPU, Utility, Other, with memory and CPU). **Window ready** and **First render**, from process start. **Main JS heap**, and **Renderer JS heap** when the renderer exposes it. **Sockets** (VRChat and ChilloutVR, the same words as the connection dot). **Copy report** copies an English text snapshot. Nothing is sent. A failed refresh keeps the last numbers and says when they were taken. The copied report includes that same line. CPU is blank until a second reading, and is the share of one core since the previous reading on this section. Memory is KB under 1024 and MB from there (1024 KB = 1 MB). Shared memory counts in each process that uses it. |
 
@@ -2056,7 +2081,7 @@ Alerts, Look; then a closing summary.
 | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Welcome   | The wordmark at 64 px, "Welcome to VRX", "Your social VR companion for VRChat and ChilloutVR.", three `.setting-card` rows with a 32 px `.glass-chip` icon tile each ("One friends list", "Hot Instances", "Explore"), and the unofficial-app notice |
 | Sign in   | The two account cards side by side. The lead changes: "Connect one platform or both. You can add the other later.", "One connected. Continue, or connect the other one too.", "Both connected." "Continue" is held until one account is connected    |
-| Pages     | "Pick your pages": six On/Off rows (Hot Instances, Activity, Inbox, Explore, Search, Groups), each with one line on what the page is                                                                                                                 |
+| Pages     | "Pick your pages": six On/Off rows (Hot Instances, Activity, Inbox, Explore, Search, Groups), each with a line on what the page is; Activity's is the one from Appearance, which says that Off deletes what was saved                                |
 | Dashboard | "Your Dashboard": On/Off for Popular now and Hot Instances, and "Which comes first?" ("Which of the two comes first on the Dashboard.")                                                                                                              |
 | Alerts    | "Desktop alerts": "Every alert stays off unless you turn it on." The six alert toggles in two cards, and a "Turn all on" button that becomes "Turn all off"                                                                                          |
 | Look      | "Pick a look": three picture tiles (`.setup-theme-choice`), "Match my PC", "Dark", "Light", each a radio with a small preview; then Background glow, Background picture and Instance labels                                                          |
@@ -2698,7 +2723,7 @@ aside.glass-panel::after {
 Also in the stylesheet, and described in §3: the hover rules for
 `.glass-hover`, the corner helpers `.glass-clip-top`, `.glass-clip-left` and
 `.glass-clip-all`, the `.platform-row` platform modifiers, `.status-badge`,
-`.setting-card`, and the canvas helpers `.canvas-text` and `.canvas-control`.
+`.setting-card`, and the canvas helper `.canvas-text`.
 
 ### B.2 Stacking the layers
 

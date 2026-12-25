@@ -7,6 +7,120 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Beta updates: a check no longer fails, or misses a new stable release, once
+  ten dev builds have been published since.
+- Saved history is no longer trimmed to 90 days when your settings file could
+  not be read, or was damaged and started over. VRX keeps everything until you
+  choose again how long to keep it.
+- ChilloutVR: while you are signed out, VRX no longer wakes up every minute to
+  retry a live connection it has no account for.
+- A saved history file that another program holds open is left where it is.
+  VRX used to set it aside as damaged and start an empty one.
+- Settings → Accounts → Back up automatically:
+  - A restore that fails no longer removes the safety copy from the restore
+    before it.
+  - A backup with a file missing or cut short no longer pushes out a complete
+    one, and VRX no longer makes a backup without history while it cannot read
+    the history you keep.
+  - A backup made while history was not being kept no longer offers a Restore
+    that could only fail. The list says it has no saved history.
+  - Only copies of the history you have now are counted and cleared away. When a
+    damaged history file is started over, or another installation used the same
+    folder, the copies made before stay until you delete them.
+  - A chosen backup folder is no longer forgotten when VRX cannot read its own
+    note of it. If the note is damaged, VRX asks you to choose the folder again.
+  - The safety copy holds everything saved up to the moment a restore replaces
+    it, also what came in while the restore was getting ready.
+  - The safety copy is in the Restore… list, as "What you had before the last
+    restore", so you can undo a restore. It is cleared away in time, like the
+    other copies. It used to stay in the folder unseen.
+  - Restore… keeps keyboard focus: it goes to Cancel when VRX asks, and back to
+    the button when you cancel. The Restore… on the Activity page does the same.
+  - A backup dated by a wrong clock no longer stops new backups.
+  - A folder that belongs to a game, VRCX or CVRX is refused, and so is one VRX
+    can write to but not list, which used to get a new backup every 15 minutes.
+    The safety copy a restore makes keeps to the same rule.
+  - New backup folders on Linux can be opened only by you.
+  - A drive on which VRX could never find its own backups again is refused. They
+    used to pile up there, uncounted.
+  - A whole drive such as `D:\` can be the backup folder.
+  - Switching it off, or choosing to keep more copies, counts at once, also
+    while a copy is being made or old ones are being cleared away.
+  - After you choose a folder, the card always shows that one, never the one
+    from before. The earlier problem is gone too, also when you choose the same
+    folder again, and a backup that is due is made at once.
+- Activity:
+  - Turning the Activity page off, pressing Clear, or choosing a shorter Keep
+    activity for while another program holds the history file open deletes the
+    saved history as soon as the file is free, or when VRX closes. It used to
+    stay in the file and come back.
+  - The welcome setup says that turning the Activity page off deletes what was
+    saved, as Settings → Appearance does.
+  - Clear is off from the first letter of a search. Pressing it at once used to
+    delete entries the search was about to hide.
+  - Clear also empties the page when something new arrives just as you press it.
+  - The older entries you opened stay on screen when something new happens, also
+    after an account signs in or out, and a search no longer flashes "Loading"
+    with each new entry.
+  - What a shorter Keep activity for deletes also leaves the list you are
+    looking at, and is never saved again, also when you choose it while VRCX
+    history is being brought in. The same goes for entries that get too old
+    while VRX is open.
+  - A shorter Keep activity for also removes a room you were still in when VRX
+    closed. Rooms it removed no longer come back from VRChat's own log file
+    when you choose a longer one later.
+  - The list no longer shows deleted entries again when you come back to it
+    after a restore, also one that is still running, or after turning the
+    Activity page off and on.
+  - Show older reaches every entry after you restore a history backup, and a
+    search every match, also one that starts to match while you are looking.
+    Under Instances it no longer skips a room entered in the same second as
+    another, and lists the rooms you bring in from VRCX right away.
+  - A search finds a name or a world in small or capital letters in any
+    alphabet, so "élodie" finds Élodie. It used to do so only for A to Z.
+- The alert bell on a linked friend no longer reads On when neither account
+  can alert you. Turning a type on or off with the keyboard keeps your place.
+- Activity → Instances, a friend's History and who was there no longer stop
+  loading more after a minute with many friends coming and going.
+- Follow my status notices a VRChat status you changed while VRX was offline,
+  and an answer that comes late no longer undoes a newer one.
+- Dashboard: the number cards and the Launch buttons stack in a narrow
+  section instead of being cut off, and "Worlds loading…" no longer touches
+  the cards under it. While reordering, dragging a block's left edge no longer
+  pushes it out of the list, a block dropped beside another always lands on
+  its row, and the spoken message names the block you moved. A block dropped
+  in a row's empty space joins that row, one let go over its own place stays
+  there (both used to jump to the top), one dropped between rows gets a row of
+  its own, and the six dots move a block instead of resizing it. Reorder also
+  works while your friends are loading or cannot be loaded, and with the filter
+  on a platform you are not signed in to.
+- Dashboard: right-clicking an icon inside a block opens that block's menu.
+  Move up and Move down go past blocks that are not on screen, and are dimmed
+  when there is nowhere to go. The menu always opens where you can see all of it.
+- Dashboard: a card at the edge of a section shows its whole keyboard focus line
+  and its soft shadow, which used to be cut off.
+- Dashboard: with room for one Hot Instance, it is the fullest on either
+  platform. It used to be VRChat's.
+- The sidebar fits the default window again. Do not disturb is now a bell beside
+  the VRX name, with the time left under it; as a row of its own it pushed the
+  version and the update button out of the window. On a small or scaled screen
+  the pages sit closer together, and the list scrolls if it still does not fit.
+- The Do not disturb menu works with the arrow keys, and Escape closes only the
+  menu.
+- "End when a game starts" no longer ends Do not disturb for a game that was
+  already open when you turned it on, also when you turn it off and straight
+  back on, or choose a time again just as the last one runs out.
+- Settings: Dashboard, Behavior and About fit the default window again without
+  scrolling. Some of their notes are shorter.
+- Bringing in VRCX history says so when it could not save, instead of reporting
+  that nothing was new.
+- VRX no longer rewrites an unchanged settings file each time it starts, and
+  no longer says changes are unsaved when that file is read-only.
+- VRX no longer warns about a newer settings file just because a game start
+  turned Do not disturb off.
+
 ## [1.6.0-dev.17] - 2026-12-24
 
 ### Fixed
@@ -241,6 +355,24 @@ Dev test build. It has everything in 1.5.0 plus the changes below.
 - Changing how long activity is kept no longer drops the oldest entry on a
   full Activity list. When the next activity arrives, that entry stays, and
   Show older can still reach what was below it.
+
+## [1.5.2] - 2026-12-01
+
+### Security
+
+- Security hardening for the live socket library: `ws` 8.23.1. This package
+  is part of the installed app.
+- Security hardening for build tooling: `minimatch` 11.0.10 and `tar` 8.0.4.
+  Neither package is part of the installed app.
+
+## [1.5.1] - 2026-12-01
+
+### Security
+
+- Build and lint tooling pins `glob` 14.0.6 for requests from 9.0.0 through
+  14.0.5, and updates `cross-spawn` to 7.1.2 for the critical Windows
+  batch-file advisory. `glob` 7.2.3 stays. The running app does not ship
+  these packages.
 
 ## [1.5.0] - 2026-11-19
 

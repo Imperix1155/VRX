@@ -10,40 +10,29 @@ import {
   DASHBOARD_SPANS,
   dashboardLayoutPatch,
   type DashboardAlone,
-  type DashboardBlock,
-  type DashboardSpan
+  type DashboardBlock
 } from '@shared/dashboardLayout'
-import type { MenuPoint } from '../hooks/useReorderMode'
-import { asTranslate, type Translate } from '../i18n/translate'
-import { useReorderMode } from '../hooks/useReorderMode'
+import { asTranslate } from '../i18n/translate'
+import { useReorderMode, type MenuPoint } from '../hooks/useReorderMode'
+import { stepMenuFocus } from '../utils/menuFocus'
+import { menuNudge } from '../utils/menuPlacement'
 import { moveItem } from '../utils/reorder'
 import { useSettingsStore } from '../stores/settings'
-import { SECTION_SETTINGS } from '../utils/dashboardSections'
+import { blockName, WIDTH_KEYS } from '../utils/dashboardSections'
 import { GripIcon } from './ReorderControls'
 
-const MENU_EDGE_PX = 6
-
 const ITEM =
-  'flex w-full cursor-pointer items-center gap-[var(--space-2)] rounded-[8px] px-[10px] py-[7px] text-left text-[13px] font-medium whitespace-nowrap text-[var(--text)] hover:bg-[var(--surface-hover)] focus-visible:bg-[var(--surface-hover)] focus-visible:outline-none'
-
-const WIDTH_KEYS: Record<DashboardSpan, string> = {
-  2: 'reorder.width.2',
-  3: 'reorder.width.3',
-  4: 'reorder.width.4',
-  6: 'reorder.width.6'
-}
-
-function sectionName(section: DashboardBlock, t: Translate): string {
-  if (section === 'stats') return t('reorder.stats')
-  return t(SECTION_SETTINGS[section].labelKey)
-}
+  'flex w-full cursor-pointer items-center gap-[var(--space-2)] rounded-[8px] px-[10px] py-[7px] text-left text-[13px] font-medium whitespace-nowrap text-[var(--text)] hover:bg-[var(--surface-hover)] focus-visible:bg-[var(--surface-hover)] focus-visible:outline-none aria-disabled:cursor-default aria-disabled:text-[var(--text-faint)] aria-disabled:hover:bg-transparent'
 
 export function DashboardSectionMenu({
   section,
+  shown,
   point,
   onClose
 }: {
   section: DashboardBlock
+  /** The blocks on screen, in order: a move goes past those that are not. */
+  shown: readonly DashboardBlock[]
   point: MenuPoint
   onClose: (restoreFocus?: boolean) => void
 }): React.JSX.Element {
@@ -56,20 +45,21 @@ export function DashboardSectionMenu({
   const dashboardCompact = useSettingsStore((s) => s.settings.dashboardCompact)
   const updateSettings = useSettingsStore((s) => s.updateSettings)
   const cell = layout.find((item) => item.section === section)
-  const index = layout.findIndex((item) => item.section === section)
-  const name = sectionName(section, translate)
+  const placeOf = (block: DashboardBlock | undefined): number =>
+    layout.findIndex((item) => item.section === block)
+  const at = shown.indexOf(section)
+  const moves = [
+    { label: 'reorder.moveUp', to: at > 0 ? placeOf(shown[at - 1]) : -1 },
+    { label: 'reorder.moveDown', to: at < 0 ? -1 : placeOf(shown[at + 1]) }
+  ]
+  const name = blockName(section, translate)
   const compact = section === 'hot' || section === 'popular' ? dashboardCompact[section] : null
 
   useLayoutEffect(() => {
     const menu = menuRef.current
     const container = menu?.parentElement
     if (!menu || !container) return
-    const overX = point.x + menu.offsetWidth + MENU_EDGE_PX - container.clientWidth
-    const overY = point.y + menu.offsetHeight + MENU_EDGE_PX - container.clientHeight
-    setNudge({
-      x: Math.min(0, Math.max(-overX, MENU_EDGE_PX - point.x)),
-      y: Math.min(0, Math.max(-overY, MENU_EDGE_PX - point.y))
-    })
+    setNudge(menuNudge(menu, container, point))
     const checked = menu.querySelector<HTMLElement>('[aria-checked="true"]')
     ;(
       checked ?? menu.querySelector<HTMLElement>('[role="menuitemradio"], [role="menuitem"]')
@@ -96,12 +86,6 @@ export function DashboardSectionMenu({
     onClose(true)
   }
 
-  const items = (): HTMLElement[] => [
-    ...(menuRef.current?.querySelectorAll<HTMLElement>(
-      '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]'
-    ) ?? [])
-  ]
-
   return (
     <div
       ref={menuRef}
@@ -111,20 +95,16 @@ export function DashboardSectionMenu({
       className="glass glass-information absolute z-30 min-w-[196px] rounded-control p-[4px]"
       style={{ left: point.x + nudge.x, top: point.y + nudge.y }}
       onKeyDown={(event) => {
-        const list = items()
-        const current = list.indexOf(document.activeElement as HTMLElement)
         if (event.key === 'Escape') {
           event.preventDefault()
           event.stopPropagation()
           onClose(true)
         } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
           event.preventDefault()
-          const step = event.key === 'ArrowDown' ? 1 : -1
-          const next = list[(current + step + list.length) % list.length]
-          next?.focus()
+          stepMenuFocus(menuRef.current, event.key === 'ArrowDown' ? 1 : -1)
         } else if (event.key === 'Enter' || event.key === ' ') {
-          const choice = list[current]
-          if (choice === undefined) return
+          const choice = document.activeElement
+          if (!(choice instanceof HTMLElement) || !menuRef.current?.contains(choice)) return
           event.preventDefault()
           choice.click()
         } else if (event.key === 'Tab') {
@@ -208,30 +188,20 @@ export function DashboardSectionMenu({
         </>
       ) : null}
       <div className="mx-[6px] my-[4px] h-px bg-[var(--border)]" />
-      <button
-        type="button"
-        role="menuitem"
-        aria-disabled={index <= 0 || undefined}
-        className={ITEM}
-        onClick={() => {
-          if (index <= 0) return
-          write(moveItem(layout, index, index - 1))
-        }}
-      >
-        {t('reorder.moveUp')}
-      </button>
-      <button
-        type="button"
-        role="menuitem"
-        aria-disabled={index < 0 || index >= layout.length - 1 || undefined}
-        className={ITEM}
-        onClick={() => {
-          if (index < 0 || index >= layout.length - 1) return
-          write(moveItem(layout, index, index + 1))
-        }}
-      >
-        {t('reorder.moveDown')}
-      </button>
+      {moves.map(({ label, to }) => (
+        <button
+          key={label}
+          type="button"
+          role="menuitem"
+          aria-disabled={to < 0 || undefined}
+          className={ITEM}
+          onClick={() => {
+            if (to >= 0) write(moveItem(layout, placeOf(section), to))
+          }}
+        >
+          {t(label)}
+        </button>
+      ))}
       <button
         type="button"
         role="menuitem"

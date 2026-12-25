@@ -61,25 +61,20 @@ function vulnerabilities(report) {
   return entries
 }
 
-// The only advisories the policy lets through. Each entry is one exact package
-// and advisory, at high severity, in a development-only dependency that has no
-// fixed release yet. SECURITY.md records the reason. `reviewBy` is the last day
-// (UTC) the exception applies: after it the advisory blocks again until someone
-// reviews the entry. A critical rating, another package, another advisory and
-// a package that shows up in the production report are never let through.
-export const auditExceptions = [
-  {
-    name: 'picomatch',
-    url: 'https://github.com/advisories/GHSA-fc5q-39xc-vjpf',
-    reviewBy: '2026-12-18'
-  }
-]
+// The only advisories the policy lets through; none right now. Each entry is one
+// exact package `name` and advisory `url`, at high severity, in a
+// development-only dependency that has no fixed release yet. SECURITY.md records
+// the reason. `reviewBy` (YYYY-MM-DD) is the last day (UTC) the exception
+// applies: after it the advisory blocks again until someone reviews the entry. A
+// critical rating, another package, another advisory and a package that shows up
+// in the production report are never let through.
+export const auditExceptions = []
 
-function excepted(name, advisory, inProduction, today) {
+function excepted(name, advisory, inProduction, today, exceptions) {
   return (
     advisory.severity === 'high' &&
     !inProduction.has(name) &&
-    auditExceptions.some(
+    exceptions.some(
       (exception) =>
         exception.name === name && exception.url === advisory.url && today <= exception.reviewBy
     )
@@ -88,7 +83,7 @@ function excepted(name, advisory, inProduction, today) {
 
 // SECURITY.md also records the development-only HTTP cache patch; that patch
 // is not an audit exception.
-export function auditFailures(full, production, now = new Date()) {
+export function auditFailures(full, production, now = new Date(), exceptions = auditExceptions) {
   const today = now.toISOString().slice(0, 10)
   const prodEntries = vulnerabilities(production)
   const inProduction = new Set(prodEntries.map(([name]) => name))
@@ -101,7 +96,7 @@ export function auditFailures(full, production, now = new Date()) {
         continue
       }
       if (!highRisk(advisory.severity)) continue
-      if (excepted(name, advisory, inProduction, today)) continue
+      if (excepted(name, advisory, inProduction, today, exceptions)) continue
       failures.push(`${name}:${advisory.url}`)
     }
   }

@@ -1,18 +1,9 @@
 /**
- * The Dashboard's condensed glance row (owner, 2026-10-27), placed by the
- * Dashboard order (`dashboardSections`); next to each other they share a row:
- * "Wearing now" (the avatar worn on each signed-in platform) and "Latest
- * invites" (the newest invite or invite request from each platform). Both
- * follow the platform filter, use one row shape for VRChat and ChilloutVR with
- * the platform as a word, and can be hidden in Settings → Dashboard.
- *
- * With "Hide empty sections" (`dashboardHideEmpty`, on by default) a section
- * with nothing to show steps aside and the other one takes the whole row; a
- * lone section lays its two platform rows side by side.
- *
- * Nothing here polls. The worn avatar comes from `useWornAvatar` (the Avatars
- * page's data when fresh, else one request per platform); invites come from
- * the socket-fed inbox that is already in memory.
+ * The Dashboard's two small sections (owner, 2026-10-27): "Wearing now" (the
+ * avatar worn on each signed-in platform) and "Latest invites" (the newest
+ * invite or invite request from each platform). Both use one row shape for
+ * VRChat and ChilloutVR with the platform as a word. `useGlance` says what
+ * each has to show; the Dashboard order places them.
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -22,15 +13,14 @@ import type { Friend, Platform } from '@shared/types'
 import { asTranslate } from '../i18n/translate'
 import { cellGridColumn } from '@shared/dashboardLayout'
 import type { GlanceSection } from '../utils/dashboardAggregations'
-import { useWornAvatar, type WornAvatarState } from '../queries/currentAvatar'
-import { useAvatarAccount } from '../queries/avatarLibrary'
-import { useInbox } from '../queries/inbox'
+import type { WornAvatarState } from '../queries/currentAvatar'
 import { useFriends } from '../queries/friends'
 import { useAvatar } from '../hooks/useAvatar'
+import type { Glance } from '../hooks/useGlance'
 import { useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
 import GoToAccountsButton from './GoToAccountsButton'
-import { inboxActionText, latestInvitePerPlatform, relativeInboxTime } from '../utils/inbox'
+import { inboxActionText, relativeInboxTime } from '../utils/inbox'
 import { InboxAvatar } from './InboxView'
 import PlatformPill from './PlatformPill'
 
@@ -59,74 +49,27 @@ function platformName(platform: Platform, t: (key: string) => string): string {
   return t(platform === 'vrchat' ? 'dashboard.platformVrc' : 'dashboard.platformCvr')
 }
 
-/** The two small sections; next to each other in the Dashboard order they share a row. */
-const BOTH: readonly GlanceSection[] = ['wearing-now', 'invites']
-
+/** One section as its own cell on the dashboard's column grid. */
 export default function DashboardGlance({
-  platforms,
-  sections = BOTH,
+  section,
+  glance,
   span = 6,
   narrow = false
 }: {
-  /** The platforms in the global filter's scope. */
-  platforms: readonly Platform[]
-  /** Which small sections this row holds, in Dashboard order. */
-  sections?: readonly GlanceSection[]
+  section: GlanceSection
+  glance: Glance
   /** Columns this section occupies after packing. */
   span?: number
   /** The pane is too narrow for columns, so the section is full width. */
   narrow?: boolean
 }): React.JSX.Element | null {
-  const showWorn =
-    useSettingsStore((s) => s.settings.dashboardWearingNow) && sections.includes('wearing-now')
-  const showInvites =
-    useSettingsStore((s) => s.settings.dashboardInvites) && sections.includes('invites')
-  const hideEmpty = useSettingsStore((s) => s.settings.dashboardHideEmpty)
-  const inbox = useInbox()
-  const invites = useMemo(
-    () => latestInvitePerPlatform(inbox.data?.items ?? [], platforms),
-    [inbox.data, platforms]
-  )
-  const vrcAccount = useAvatarAccount('vrchat')
-  const cvrAccount = useAvatarAccount('chilloutvr')
-  const signedIn = platforms.filter(
-    (platform) => (platform === 'vrchat' ? vrcAccount : cvrAccount) !== null
-  )
-  const wornShown = showWorn && signedIn.length > 0
-  const vrcWorn = useWornAvatar('vrchat', wornShown && signedIn.includes('vrchat'))
-  const cvrWorn = useWornAvatar('chilloutvr', wornShown && signedIn.includes('chilloutvr'))
-
-  // With "Hide empty sections" on, a platform that reported no worn avatar
-  // and a section with nothing in it step aside; loading and failures stay.
-  const wornRows = signedIn
-    .map((platform) => ({ platform, state: platform === 'vrchat' ? vrcWorn : cvrWorn }))
-    .filter(
-      ({ state }) => !(hideEmpty && state.result?.ok === true && state.result.current === null)
+  if (section === 'wearing-now') {
+    return glance.wearing === null ? null : (
+      <WornAvatars rows={glance.wearing} span={span} narrow={narrow} />
     )
-  const wornVisible = wornShown && wornRows.length > 0
-  const invitesVisible = showInvites && !(hideEmpty && invites.latest.length === 0)
-
-  if (!wornVisible && !invitesVisible) return null
-  // One cell per section, so each one sits on the dashboard's column grid.
-  // A fragment keeps those cells as the grid's own items.
-  return (
-    <>
-      {sections.map((section) =>
-        section === 'wearing-now' ? (
-          wornVisible ? (
-            <WornAvatars key={section} rows={wornRows} span={span} narrow={narrow} />
-          ) : null
-        ) : invitesVisible ? (
-          <LatestInvites
-            key={section}
-            latest={invites.latest}
-            total={invites.total}
-            span={span}
-            narrow={narrow}
-          />
-        ) : null
-      )}
-    </>
+  }
+  return glance.invites === null ? null : (
+    <LatestInvites {...glance.invites} span={span} narrow={narrow} />
   )
 }
 

@@ -417,7 +417,7 @@ export function createFixtureBridge(variant: string): FixtureBridge {
     // A friend's History: that friend's sample entries, and a few older ones
     // so the dialog shows more than one day. The Activity page gets no older
     // page: the sample list is shorter than what main keeps in memory.
-    getActivityPage: ({ scope, friends, query, filter }) => {
+    getActivityPage: ({ scope, friends, query, filter, downTo = 0 }) => {
       if (variant === 'empty') return Promise.resolve({ entries: [], hasMore: false })
       if (friends === undefined) {
         if (query === undefined) return Promise.resolve({ entries: [], hasMore: false })
@@ -439,6 +439,7 @@ export function createFixtureBridge(variant: string): FixtureBridge {
                   cursor.platform === entry.platform &&
                   (cursor.beforeId === null || entry.id < cursor.beforeId)
               ) &&
+              entry.id >= downTo &&
               matchesActivityFilter(entry.kind, filter) &&
               matchesActivityListQuery(
                 entry,

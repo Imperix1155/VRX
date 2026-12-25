@@ -38,7 +38,8 @@ vi.mock('electron-store', () => ({
       if (storeState.throwOnRead) {
         throw storeState.readError ?? new SyntaxError('Unexpected token in JSON at position 0')
       }
-      return storeState.data
+      // Like conf: the object it answers with has no prototype.
+      return Object.assign(Object.create(null), storeState.data) as Record<string, unknown>
     }
     set store(value: Record<string, unknown>) {
       if (storeState.throwOnWrite) throw new Error('disk full')
@@ -63,6 +64,10 @@ import {
   wasSettingsFileReset
 } from './settings'
 
+/** What VRX runs on while the user's own choices cannot be read: the defaults,
+ *  but no saved history is deleted for its age. */
+const STAND_IN = { ...DEFAULT_SETTINGS, activityKeepFor: 'forever' }
+
 /** Current version, missing one field, so loading must normalize and write it. */
 const currentWithoutDensity: Record<string, unknown> = Object.fromEntries(
   Object.entries(DEFAULT_SETTINGS).filter(([key]) => key !== 'density')
@@ -85,7 +90,7 @@ describe('loadSettings (W7 M1)', () => {
   it('falls back to defaults instead of throwing when the store read throws (corrupted file)', () => {
     storeState.throwOnRead = true
     expect(() => loadSettings()).not.toThrow()
-    expect(loadSettings()).toEqual(DEFAULT_SETTINGS)
+    expect(loadSettings()).toEqual(STAND_IN)
   })
 
   it('moves a corrupt settings file aside so later saves can succeed', async () => {
@@ -95,7 +100,7 @@ describe('loadSettings (W7 M1)', () => {
       storeState.throwOnRead = true
       expect(wasSettingsFileReset()).toBe(false)
 
-      expect(loadSettings()).toEqual(DEFAULT_SETTINGS)
+      expect(loadSettings()).toEqual(STAND_IN)
       // The shell is told, so the reset is never silent.
       expect(wasSettingsFileReset()).toBe(true)
 
@@ -109,9 +114,26 @@ describe('loadSettings (W7 M1)', () => {
       // but this is not a new install, so the welcome setup stays off.
       storeState.throwOnRead = false
       expect(loadSettings().setupPending).toBe(false)
+      // This is what the new file starts from, so the next launch reads it too.
+      expect(storeState.written.at(-1)).toMatchObject({ activityKeepFor: 'forever' })
       const saved = saveSettings({ theme: 'light' })
       flushPendingSettingsSave()
       await expect(saved).resolves.toMatchObject({ theme: 'light' })
+    } finally {
+      rmSync(userData.dir, { recursive: true, force: true })
+      userData.dir = ''
+    }
+  })
+
+  it('treats a file that holds no settings as damaged, not as a new install', () => {
+    userData.dir = mkdtempSync(join(tmpdir(), 'vrx-settings-'))
+    try {
+      // conf reads this as an empty store, the same as no file at all.
+      writeFileSync(join(userData.dir, 'settings.json'), 'null')
+      expect(loadSettings()).toEqual(STAND_IN)
+      expect(readdirSync(userData.dir)).toEqual([
+        expect.stringMatching(/^settings\.corrupt-\d+\.json$/)
+      ])
     } finally {
       rmSync(userData.dir, { recursive: true, force: true })
       userData.dir = ''
@@ -125,7 +147,7 @@ describe('loadSettings (W7 M1)', () => {
       storeState.throwOnRead = true
       storeState.readError = new Error('EACCES: permission denied')
 
-      expect(loadSettings()).toEqual(DEFAULT_SETTINGS)
+      expect(loadSettings()).toEqual(STAND_IN)
       expect(readdirSync(userData.dir)).toEqual(['settings.json'])
     } finally {
       rmSync(userData.dir, { recursive: true, force: true })
@@ -345,7 +367,7 @@ describe('loadSettings (W7 M1)', () => {
     storeState.data = { ...DEFAULT_SETTINGS, theme: 'light', notifyFriendOnline: true }
     storeState.throwOnRead = true
     storeState.readError = new Error('EBUSY: resource busy or locked')
-    expect(loadSettings()).toEqual(DEFAULT_SETTINGS)
+    expect(loadSettings()).toEqual(STAND_IN)
 
     // The lock clears; the next save must merge over the user's file, not defaults.
     storeState.throwOnRead = false

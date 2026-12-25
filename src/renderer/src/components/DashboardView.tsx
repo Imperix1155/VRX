@@ -3,22 +3,23 @@
  *
  * Renders:
  *  - Three stat cards (online / in-game / hot-instances), big VT323 numbers tinted by meaning.
- *  - Every section below in the order the user picked in Settings → Dashboard
- *    (owner, 2026-10-18 and 2026-10-27): Quick launch (one button per platform
+ *  - Every section below in the order of the saved layout (owner, 2026-10-18
+ *    and 2026-10-27; changed in reorder mode): Quick launch (one button per platform
  *    that starts the game, `DashboardQuickLaunch`; owner, 2026-11-18), the
- *    glance sections (the avatar worn
- *    and the latest invite per platform, `DashboardGlance`; neighbours share a
- *    row), Popular now and Hot Instances. Compact, saved per section, chooses
- *    the short cards; otherwise a section shows picture cards. Each section
- *    shows one row of cards (`pickOnePerPlatform`).
+ *    glance sections (the avatar worn and the latest invite per platform,
+ *    `DashboardGlance`), Popular now and Hot Instances. The saved layout says
+ *    which sections share a row. Compact, saved per section, chooses the short
+ *    cards; otherwise a section shows picture cards. Each section shows one
+ *    row of cards (`pickOnePerPlatform`).
  *  - Hot Instances are EXACT instances by friend count (VRX-237 — same
  *    instanceId, never same-world). The hero pill doubles as the Join
  *    affordance when a member is joinable (VRX-237). "See all" opens the Hot
  *    Instances page, which shows every one.
  *  - Empty state when nothing is hot.
  *  - Quick reorder (owner, 2026-11-15): a right-click offers "Reorder"; while
- *    reorder mode is on, `DashboardReorderList` stands in for the sections,
- *    which stay mounted but hidden so nothing loads again afterwards.
+ *    reorder mode is on, `DashboardReorderList` stands in for all of it, also
+ *    while friends load, fail to load or need a platform to be connected. The
+ *    rest stays mounted but hidden, so nothing loads again afterwards.
  */
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -42,7 +43,7 @@ import {
 } from '../utils/dashboardAggregations'
 import { useContentWidth, useDashboardNarrow } from '../hooks/usePictureColumns'
 import { dashboardCardColumns, dashboardSectionCards } from '../utils/pictureColumns'
-import { useGlanceVisibility } from '../hooks/useGlanceVisibility'
+import { useGlance } from '../hooks/useGlance'
 import { useAuthStatus } from '../queries/auth'
 import { quickLaunchPlatforms } from '../utils/dashboardSections'
 import { useSettingsStore } from '../stores/settings'
@@ -149,7 +150,7 @@ function DashboardContent(): React.JSX.Element {
     [platformFilter]
   )
   const narrow = useDashboardNarrow()
-  const glance = useGlanceVisibility(scopedPlatforms)
+  const glance = useGlance(scopedPlatforms)
   const vrcAuth = useAuthStatus('vrchat').data?.state
   const cvrAuth = useAuthStatus('chilloutvr').data?.state
   const launchPlatforms = quickLaunchPlatforms(scopedPlatforms, {
@@ -170,35 +171,26 @@ function DashboardContent(): React.JSX.Element {
   // steps aside. It does not change the other section's cards.
   const hotShown = hotEnabled && !(hideEmpty && allHotCount === 0)
   const popularShown = popularNow && popularHasContent
-  const sectionVisible = (section: DashboardBlock, friendsReady: boolean): boolean => {
-    if (section === 'stats') return friendsReady
-    if (!friendsReady && section !== 'quick-launch' && section !== 'popular') return false
+  const sectionVisible = (section: DashboardBlock): boolean => {
+    if (section === 'stats') return hasData
+    if (!hasData && section !== 'quick-launch' && section !== 'popular') return false
     switch (section) {
       case 'quick-launch':
         return quickLaunch && launchPlatforms.length > 0
       case 'wearing-now':
-        return glance.wearing
+        return glance.wearing !== null
       case 'invites':
-        return glance.invites
+        return glance.invites !== null
       case 'popular':
         return popularShown
       case 'hot':
         return hotShown
     }
   }
-  const placedOf = (section: DashboardBlock): number => {
-    const rows = packDashboardRows(
-      layout,
-      (item) => sectionVisible(item, hasData),
-      narrow ? 1 : DASHBOARD_COLUMNS
-    )
-    for (const row of rows) {
-      const found = row.cells.find((cell) => cell.section === section)
-      if (found) return found.placed
-    }
-    return DASHBOARD_COLUMNS
-  }
-  const hotPlaced = placedOf('hot')
+  const cells = packDashboardRows(layout, sectionVisible, narrow ? 1 : DASHBOARD_COLUMNS).flatMap(
+    (row) => row.cells
+  )
+  const hotPlaced = cells.find((cell) => cell.section === 'hot')?.placed ?? DASHBOARD_COLUMNS
   const hotColumns = dashboardCardColumns(dashboardSectionWidth(paneWidth, hotPlaced, narrow))
   const shownHot = pickOnePerPlatform(
     hotInstances,
@@ -257,18 +249,10 @@ function DashboardContent(): React.JSX.Element {
             data-section="stats"
             data-span={span}
             data-asked={cell.span}
-            data-alone={cell.alone}
             className="min-w-0"
             style={{ gridColumn: cellGridColumn(span, narrow) }}
           >
-            <div
-              className="grid gap-[14px]"
-              style={{
-                gridTemplateColumns: narrow
-                  ? 'minmax(0, 1fr)'
-                  : `repeat(${hotEnabled ? 3 : 2}, minmax(0, 1fr))`
-              }}
-            >
+            <div className="fit-row fit-row--stats">
               <StatCard value={stats.onlineCount} labelKey="dashboard.statOnlineLabel" />
               <StatCard value={stats.inGameCount} labelKey="dashboard.statInGameLabel" />
               {hotEnabled ? (
@@ -291,8 +275,8 @@ function DashboardContent(): React.JSX.Element {
         return (
           <DashboardGlance
             key={section}
-            platforms={scopedPlatforms}
-            sections={[section]}
+            section={section}
+            glance={glance}
             span={span}
             narrow={narrow}
           />
@@ -318,7 +302,6 @@ function DashboardContent(): React.JSX.Element {
             data-section="hot"
             data-span={span}
             data-asked={cell.span}
-            data-alone={cell.alone}
             style={{ gridColumn: cellGridColumn(span, narrow) }}
           >
             <HotInstancesHeader
@@ -375,20 +358,13 @@ function DashboardContent(): React.JSX.Element {
         )
     }
   }
-  const sectionGrid = (friendsReady: boolean, hidden = false): React.JSX.Element => (
+  const sectionGrid = (
     <div
       className="dashboard-grid"
-      hidden={hidden}
       data-dashboard-sections=""
       data-narrow={narrow ? '' : undefined}
     >
-      {packDashboardRows(
-        layout,
-        (section) => sectionVisible(section, friendsReady),
-        narrow ? 1 : DASHBOARD_COLUMNS
-      )
-        .flatMap((row) => row.cells)
-        .map((cell) => renderCell(cell))}
+      {cells.map(renderCell)}
     </div>
   )
   // Popular now reports its own emptiness. Unmounting it when it is empty
@@ -416,7 +392,7 @@ function DashboardContent(): React.JSX.Element {
       return (
         <div>
           <p className="text-sm text-[var(--text-dim)]">{t('dashboard.loading')}</p>
-          {sectionGrid(false)}
+          {sectionGrid}
           {popularObserver}
         </div>
       )
@@ -435,7 +411,7 @@ function DashboardContent(): React.JSX.Element {
             {t('dashboard.retry')}
           </button>
         </div>
-        {sectionGrid(false)}
+        {sectionGrid}
         {popularObserver}
       </div>
     )
@@ -449,12 +425,10 @@ function DashboardContent(): React.JSX.Element {
         <FriendsSourceNotice failures={sourceFailures} wording="summary" />
       </div>
 
-      {/* Sections stay mounted but hidden in reorder mode, so nothing loads again.
-          This node stays the second child of the root so Popular now is reused
-          when friends finish loading. */}
-      {sectionGrid(true, reorderOn)}
+      {/* Stays the second child of the root so Popular now is reused when
+          friends finish loading. */}
+      {sectionGrid}
       {popularObserver}
-      {reorderOn ? <DashboardReorderList /> : null}
 
       <HotInstanceSheet instance={selectedInstance} onClose={closeSheet} />
     </div>
@@ -475,9 +449,12 @@ export default function DashboardView(): React.JSX.Element {
   const opener = useRef<HTMLElement | null>(null)
   const quickReorder = useSettingsStore((s) => s.settings.quickReorder)
   const reorderOn = useReorderMode().on
-  const [menu, setMenu] = useState<{ point: MenuPoint; section: DashboardBlock | null } | null>(
-    null
-  )
+  const [menu, setMenu] = useState<{
+    point: MenuPoint
+    section: DashboardBlock | null
+    /** The blocks on screen, in order. */
+    shown: DashboardBlock[]
+  } | null>(null)
   if (!quickReorder && menu !== null) setMenu(null)
   const close = (restoreFocus = false): void => {
     setMenu(null)
@@ -497,17 +474,21 @@ export default function DashboardView(): React.JSX.Element {
               event.preventDefault()
               const box = container.getBoundingClientRect()
               const fromKeyboard = event.clientX === 0 && event.clientY === 0
-              const target = event.target instanceof HTMLElement ? event.target : container
+              const target = event.target instanceof Element ? event.target : container
               const anchor = fromKeyboard ? target.getBoundingClientRect() : null
               opener.current =
                 document.activeElement instanceof HTMLElement ? document.activeElement : null
               const raw = target.closest('[data-section]')?.getAttribute('data-section')
+              const shown = [
+                ...container.querySelectorAll('[data-dashboard-sections] [data-section]')
+              ].map((block) => block.getAttribute('data-section'))
               setMenu({
                 point: {
                   x: (anchor ? anchor.left + 24 : event.clientX) - box.left,
                   y: (anchor ? anchor.bottom : event.clientY) - box.top
                 },
-                section: !reorderOn && isDashboardBlock(raw) ? raw : null
+                section: !reorderOn && isDashboardBlock(raw) ? raw : null,
+                shown: shown.filter(isDashboardBlock)
               })
             }
           : undefined
@@ -520,7 +501,10 @@ export default function DashboardView(): React.JSX.Element {
         data-page-panel=""
         className="glass-panel rounded-panel border border-[var(--glass-border)] p-[var(--space-4)]"
       >
-        <DashboardContent />
+        <div hidden={reorderOn}>
+          <DashboardContent />
+        </div>
+        {reorderOn ? <DashboardReorderList /> : null}
         <div className="mt-[var(--space-4)] flex justify-end">
           <button
             type="button"
@@ -536,7 +520,12 @@ export default function DashboardView(): React.JSX.Element {
         </div>
       </div>
       {menu?.section != null ? (
-        <DashboardSectionMenu section={menu.section} point={menu.point} onClose={close} />
+        <DashboardSectionMenu
+          section={menu.section}
+          shown={menu.shown}
+          point={menu.point}
+          onClose={close}
+        />
       ) : (
         <ReorderMenu point={menu?.point ?? null} onClose={close} />
       )}

@@ -17,7 +17,6 @@ function isBoundedString(value: unknown, maxLength: number): value is string {
 }
 
 export interface AuthHandlerOptions {
-  onLoginSuccess?: (platform: Platform) => void
   onAuthStatus?: (status: AuthStatus) => void
   /**
    * "Use my sign-in from this PC". The click is the consent: main reads VRCX
@@ -63,18 +62,7 @@ export function registerAuthHandlers(
     }
     const adapter = adapters.get(req.platform)
     if (!adapter) throw new Error(`No adapter registered for platform: ${req.platform}`)
-    return adapter.login(req.credentials).then((result) => {
-      // The side-effect callback must never turn a successful login into a
-      // renderer-visible failure.
-      if (result.ok) {
-        try {
-          options.onLoginSuccess?.(req.platform)
-        } catch {
-          log.warn(`onLoginSuccess callback failed for ${req.platform}`)
-        }
-      }
-      return result
-    })
+    return adapter.login(req.credentials)
   })
 
   ipcMain.handle('verify-2fa', (event, req: IpcInvoke['verify-2fa']['req']) => {
@@ -88,16 +76,7 @@ export function registerAuthHandlers(
     }
     const adapter = adapters.get(req.platform)
     if (!adapter) throw new Error(`No adapter registered for platform: ${req.platform}`)
-    return adapter.verify2fa(req.code).then((result) => {
-      if (result.ok) {
-        try {
-          options.onLoginSuccess?.(req.platform)
-        } catch {
-          log.warn(`onLoginSuccess callback failed for ${req.platform}`)
-        }
-      }
-      return result
-    })
+    return adapter.verify2fa(req.code)
   })
 
   ipcMain.handle('import-session', (event, req: IpcInvoke['import-session']['req']) => {
@@ -106,16 +85,7 @@ export function registerAuthHandlers(
       throw new Error('Invalid import-session request')
     const importSession = options.importSession
     if (!importSession) throw new Error('Session import unavailable')
-    return importSession(req.platform).then((result) => {
-      if (result.ok) {
-        try {
-          options.onLoginSuccess?.(req.platform)
-        } catch {
-          log.warn(`onLoginSuccess callback failed for ${req.platform}`)
-        }
-      }
-      return result
-    })
+    return importSession(req.platform)
   })
 
   ipcMain.handle('logout', (event, req: IpcInvoke['logout']['req']) => {

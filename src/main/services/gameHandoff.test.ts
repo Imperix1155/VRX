@@ -73,6 +73,26 @@ describe('RunningGames', () => {
     expect(list).toHaveBeenCalledTimes(2)
   })
 
+  it.each([
+    { apart: 'moments apart', later: 100 },
+    { apart: 'on the same clock tick', later: 0 }
+  ])('a fresh read does not join or lose to an earlier one ($apart)', async ({ later }) => {
+    const answers: ((names: string[]) => void)[] = []
+    const list = vi.fn(() => new Promise<string[]>((resolve) => answers.push(resolve)))
+    let now = 0
+    const games = new RunningGames(list, () => now)
+    const earlier = games.runningPlatforms()
+    now = later
+    const fresh = games.runningPlatforms({ fresh: true })
+    expect(list).toHaveBeenCalledTimes(2)
+    answers[1]!(['vrchat.exe'])
+    await expect(fresh).resolves.toEqual(new Set(['vrchat']))
+    answers[0]!([])
+    await expect(earlier).resolves.toEqual(new Set())
+    await expect(games.isRunning('vrchat')).resolves.toBe(true)
+    expect(list).toHaveBeenCalledTimes(2)
+  })
+
   it('reports a process list that cannot be read as unknown', async () => {
     if (process.platform === 'win32') return
     await expect(processNameListerFor('win32')()).resolves.toBeNull()

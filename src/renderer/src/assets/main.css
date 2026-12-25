@@ -970,12 +970,12 @@ body::before {
 [data-theme='light'] .app-backdrop img {
   filter: saturate(1.15);
 }
-/* Words and small controls that still sit on the bare canvas take the Layer 3
-   frosted pane (same fill, blur and lift as .glass-layer). Text and quiet
+/* Words that still sit on the bare canvas take the Layer 3 frosted pane (same
+   fill, blur and lift as .glass-layer). Text and quiet
    buttons already on a back panel stay plain or use --control-fill, the way
    Friends group headings and Refresh sit on the list. Never a solid
    information backing.
-   IN @layer components so hover fills and focus rings can override the pane. */
+   IN @layer components so a utility can override the pane. */
 @layer components {
   .canvas-text:not(:empty) {
     width: fit-content;
@@ -984,14 +984,6 @@ body::before {
     border-radius: var(--radius-control);
     border: 1px solid var(--glass-border);
     background-color: var(--glass-layer);
-    box-shadow: var(--glass-layer-depth);
-    -webkit-backdrop-filter: var(--glass-blur);
-    backdrop-filter: var(--glass-blur);
-  }
-  .canvas-control {
-    --control-fill: var(--glass-layer);
-    --control-fill-hover: color-mix(in srgb, var(--glass-layer), var(--text) 8%);
-    border: 1px solid var(--glass-border);
     box-shadow: var(--glass-layer-depth);
     -webkit-backdrop-filter: var(--glass-blur);
     backdrop-filter: var(--glass-blur);
@@ -1356,87 +1348,17 @@ body::after {
   );
 }
 
-.reorder-block[data-drop-side='left']::before,
-.reorder-block[data-drop-side='right']::after {
-  content: '';
-  position: absolute;
-  top: 8px;
-  bottom: 8px;
-  width: 6px;
-  border-radius: 2px;
-  background: var(--text);
-}
-
-.reorder-block[data-drop-side='left']::before {
-  left: -9px;
-}
-
-.reorder-block[data-drop-side='right']::after {
-  right: -9px;
-}
-
 /**
- * §9 Dashboard hot-instance grid (VRX-199). Max TWO columns that FILL the row;
- * container-query responsive so a narrow pane drops to one column and a lone card
- * spans the full row. `.hotwrap` (a grid-only wrapper) establishes the query
- * container — the sidebar insets the content pane, so a viewport media query would
- * measure the wrong width. Anchored on the WRAPPER, not the section: `container-type`
- * implies `contain: layout` (a new containing block for abspos descendants), so it
- * must NOT wrap the heading/stepper — only the grid. Inline styles can't express
- * `@container` / `:only-child`, so the rules live here.
- */
-.hotwrap {
-  container-type: inline-size;
-}
-
-.hot-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 14px;
-}
-
-@container (min-width: 620px) {
-  .hot-grid {
-    grid-template-columns: 1fr 1fr;
-  }
-}
-
-/* A single hot instance fills the full row instead of sitting half-width. */
-.hot-grid > :only-child {
-  grid-column: 1 / -1;
-}
-
-/* The 620px rule above is for BAR cards, which need width for their 25px title;
-   Popular now's bar cards use it too, so both sections lay bars out alike.
-   PICTURE cards follow Explore/Popular now instead: two columns down to the
-   window floor, the same gap, and a lone card keeps its half-width. */
-.hot-grid--flush {
-  margin-bottom: 0;
-}
-
-.hot-grid--picture {
-  gap: var(--space-4);
-}
-
-@container (min-width: 440px) {
-  .hot-grid--picture {
-    grid-template-columns: 1fr 1fr;
-  }
-}
-
-.hot-grid--picture > :only-child {
-  grid-column: auto;
-}
-
-/**
- * Picture card grids (Explore, Popular now, world results; Hot Instances via
- * `.hot-grid--picture`). Two columns from the window floor, then one more
- * column each time a column would pass about 730px (owner, 2026-11-01:
- * pictures looked blurry on an ultrawide, a TV and 1080p fullscreen because
- * two columns stretched each picture far past its source). Narrower columns
- * keep pictures close to their real size and use the extra width for more
- * cards. `.picture-gridwrap` is the grid-only query container, like
- * `.hotwrap`, so it never wraps a heading.
+ * Picture card grids (Explore, Popular now, world results, Hot Instances). Two
+ * columns from the window floor, then one more column each time a column would
+ * pass about 730px (owner, 2026-11-01: pictures looked blurry on an ultrawide,
+ * a TV and 1080p fullscreen because two columns stretched each picture far
+ * past its source). Narrower columns keep pictures close to their real size
+ * and use the extra width for more cards.
+ *
+ * `.picture-gridwrap` is the query container: the sidebar insets the content
+ * pane, so a viewport query would measure the wrong width. It wraps only the
+ * grid, never a heading, because `container-type` implies `contain: layout`.
  */
 .picture-gridwrap {
   container-type: inline-size;
@@ -1455,43 +1377,37 @@ body::after {
 }
 
 @container (min-width: 1480px) {
-  .picture-grid,
-  .hot-grid--picture {
+  .picture-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
 @container (min-width: 2200px) {
-  .picture-grid,
-  .hot-grid--picture {
+  .picture-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
 @container (min-width: 2920px) {
-  .picture-grid,
-  .hot-grid--picture {
+  .picture-grid {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
 
 @container (min-width: 3640px) {
-  .picture-grid,
-  .hot-grid--picture {
+  .picture-grid {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 }
 
 @container (min-width: 4360px) {
-  .picture-grid,
-  .hot-grid--picture {
+  .picture-grid {
     grid-template-columns: repeat(7, minmax(0, 1fr));
   }
 }
 
 @container (min-width: 5080px) {
-  .picture-grid,
-  .hot-grid--picture {
+  .picture-grid {
     grid-template-columns: repeat(8, minmax(0, 1fr));
   }
 }
@@ -1522,6 +1438,9 @@ body::after {
      that ignores its own cap cannot grow the page without limit. */
   max-height: min(36rem, 70dvh);
   overflow: clip;
+  /* A card at the section's edge keeps its focus ring and its whole soft
+     shadow (--glass-layer-depth reaches 24px), instead of a hard line. */
+  overflow-clip-margin: 24px;
 }
 
 /*
@@ -1727,6 +1646,21 @@ body::after {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* The number cards and the launch buttons. As many share a row as fit with
+   their words in full; in a third of a small window they stack. */
+.fit-row {
+  display: grid;
+  gap: 14px;
+}
+
+.fit-row--stats {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.25rem), 1fr));
+}
+
+.fit-row--launch {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr));
 }
 
 @container (min-width: 28rem) {

@@ -1,15 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { RECONCILE_INTERVAL_MS } from './constants'
 import { defaultDashboardLayout } from './dashboardLayout'
-import {
-  DASHBOARD_SECTIONS,
-  dashboardSectionOrderOf,
-  withDashboardSectionOrder,
-  mergeShownOrder,
-  normalizeSidebarOrder,
-  SIDEBAR_PAGES,
-  type DashboardSection
-} from './types'
+import { DASHBOARD_SECTIONS, mergeShownOrder, normalizeSidebarOrder, SIDEBAR_PAGES } from './types'
 import {
   SETTINGS_VERSION,
   DEFAULT_SETTINGS,
@@ -1299,18 +1291,6 @@ describe('Dashboard sections', () => {
     expect(parseSettings({ dashboardSections: 'popular' }).dashboardSections).toEqual([
       ...DASHBOARD_SECTIONS
     ])
-  })
-
-  it('swaps only Popular now and Hot Instances to match an order', () => {
-    const sections: DashboardSection[] = ['popular', 'wearing-now', 'hot', 'invites']
-    expect(withDashboardSectionOrder(sections, 'hot-first')).toEqual([
-      'hot',
-      'wearing-now',
-      'popular',
-      'invites'
-    ])
-    expect(withDashboardSectionOrder(sections, 'popular-first')).toEqual(sections)
-    expect(dashboardSectionOrderOf(sections)).toBe('popular-first')
   })
 
   it('keeps a saved section list on the same rows when it gains column spans', () => {

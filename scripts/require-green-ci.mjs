@@ -44,11 +44,6 @@ export function isOnBranch(compareStatus) {
   return compareStatus === 'identical' || compareStatus === 'behind'
 }
 
-/** @see isOnBranch */
-export function isOnMain(compareStatus) {
-  return isOnBranch(compareStatus)
-}
-
 async function api(path) {
   const response = await fetch(`https://api.github.com/${path}`, {
     headers: {

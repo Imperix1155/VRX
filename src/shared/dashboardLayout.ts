@@ -396,9 +396,17 @@ export function dashboardLayoutPatch(layout: readonly DashboardCell[]): {
   }
 }
 
+/** Widths tried, first block then second, until a side drop shares a row. */
+const PAIR_SPANS = [
+  [3, 3],
+  [4, 2],
+  [2, 2]
+] as const
+
 /**
- * Put `dragged` on `anchor`'s side. When the two widths do not fit on one
- * row, both become half so the drop can share the row.
+ * Put `dragged` on `anchor`'s side, on the same row. Their widths stay when
+ * they fit there. Otherwise both become half, or the first pair of widths that
+ * the blocks before them on the row leave room for. Other blocks keep theirs.
  */
 export function placeBeside(
   layout: readonly DashboardCell[],
@@ -413,12 +421,40 @@ export function placeBeside(
   if (anchorIndex < 0) return layout.map((cell) => ({ ...cell }))
   const at = side === 'left' ? anchorIndex : anchorIndex + 1
   const next = [...rest.slice(0, at), { ...moving }, ...rest.slice(at)]
-  const dropped = next.find((cell) => cell.section === dragged)
-  const host = next.find((cell) => cell.section === anchor)
-  if (dropped !== undefined && host !== undefined && dropped.span + host.span > DASHBOARD_COLUMNS) {
-    dropped.span = 3
-    host.span = 3
+  const first = next[anchorIndex]
+  const second = next[anchorIndex + 1]
+  const together = (): boolean =>
+    packDashboardRows(next).some(({ cells }) => {
+      const sections = cells.map((cell) => cell.section)
+      return sections.includes(dragged) && sections.includes(anchor)
+    })
+  for (const [left, right] of PAIR_SPANS) {
+    if (first === undefined || second === undefined || together()) break
+    first.span = left
+    second.span = right
   }
+  return next
+}
+
+/**
+ * Put `dragged` at `index` among the other blocks, on a row of its own. It
+ * keeps its width unless that would share a row, then it takes the full one.
+ */
+export function placeOnOwnRow(
+  layout: readonly DashboardCell[],
+  dragged: DashboardBlock,
+  index: number,
+  columns: number = DASHBOARD_COLUMNS
+): DashboardCell[] {
+  const next = layout.filter((cell) => cell.section !== dragged).map((cell) => ({ ...cell }))
+  const moving = layout.find((cell) => cell.section === dragged)
+  if (moving === undefined) return next
+  const cell = { ...moving }
+  next.splice(index, 0, cell)
+  const row = packDashboardRows(next, () => true, columns).find(({ cells }) =>
+    cells.some(({ section }) => section === dragged)
+  )
+  if (row !== undefined && row.cells.length > 1) cell.span = 6
   return next
 }
 

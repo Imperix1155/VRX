@@ -10,6 +10,8 @@ import {
   type DoNotDisturbRemain
 } from '@shared/doNotDisturb'
 import { useSettingsStore } from '../stores/settings'
+import { stepMenuFocus } from '../utils/menuFocus'
+import { IconBell } from './NavIcons'
 import SegmentedControl from './SegmentedControl'
 import Toggle from './Toggle'
 
@@ -41,12 +43,17 @@ function remainText(t: TFunction, remain: DoNotDisturbRemain): string {
   }
 }
 
-function useAgeNow(): number {
+/** The time, read again when a mute with an end starts and every 30 seconds
+ *  while it counts down. */
+function useCountdownNow(until: number | null): number {
   const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 30_000)
+  useLayoutEffect(() => {
+    if (until === null) return
+    const read = (): void => setNow(Date.now())
+    read()
+    const timer = window.setInterval(read, 30_000)
     return () => window.clearInterval(timer)
-  }, [])
+  }, [until])
   return now
 }
 
@@ -59,7 +66,7 @@ export function DoNotDisturbCard(): React.JSX.Element {
   const endOnGameStart = useSettingsStore((s) => s.settings.doNotDisturbEndOnGameStart)
   const followStatus = useSettingsStore((s) => s.settings.doNotDisturbFollowStatus)
   const updateSettings = useSettingsStore((s) => s.updateSettings)
-  const now = useAgeNow()
+  const now = useCountdownNow(until)
   const selected: DoNotDisturbChoice = isDoNotDisturbActive(choice, until, now) ? choice : 'off'
   const detail = remainText(t, doNotDisturbRemain(choice, until, now))
 
@@ -135,40 +142,46 @@ function SwitchRow({
   )
 }
 
-/** A short control above the sidebar foot. Off opens the durations. On turns it off. */
-export function SidebarDoNotDisturb(): React.JSX.Element {
+/**
+ * The line under the sidebar's wordmark and the round button beside it. Off,
+ * the line is the app's subtitle and the button opens the durations. On, the
+ * line says how long the mute lasts and the button ends it. Neither takes
+ * height of its own: the sidebar has none to spare at the minimum window.
+ */
+export function SidebarDoNotDisturb({ subtitle }: { subtitle: string }): React.JSX.Element {
   const { t } = useTranslation()
   const choice = useSettingsStore((s) => s.settings.doNotDisturb)
   const until = useSettingsStore((s) => s.settings.doNotDisturbUntil)
   const updateSettings = useSettingsStore((s) => s.updateSettings)
-  const now = useAgeNow()
+  const now = useCountdownNow(until)
   const active = isDoNotDisturbActive(choice, until, now)
-  const detail = remainText(t, doNotDisturbRemain(choice, until, now))
+  const remain = doNotDisturbRemain(choice, until, now)
+  const detail = remainText(t, remain)
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
   const opener = useRef<HTMLButtonElement>(null)
   const menuWasOpen = useRef(false)
 
   useLayoutEffect(() => {
-    if (menuWasOpen.current && !open) opener.current?.focus()
+    if (open) stepMenuFocus(menu.current, 1)
+    else if (menuWasOpen.current) opener.current?.focus()
     menuWasOpen.current = open
   }, [open])
 
   useEffect(() => {
     if (!open) return
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') setOpen(false)
-    }
     const onPointer = (event: PointerEvent): void => {
       const target = event.target
       if (target instanceof Node && root.current?.contains(target)) return
       setOpen(false)
     }
-    document.addEventListener('keydown', onKey)
+    const onBlur = (): void => setOpen(false)
     document.addEventListener('pointerdown', onPointer)
+    window.addEventListener('blur', onBlur)
     return () => {
-      document.removeEventListener('keydown', onKey)
       document.removeEventListener('pointerdown', onPointer)
+      window.removeEventListener('blur', onBlur)
     }
   }, [open])
 
@@ -178,64 +191,93 @@ export function SidebarDoNotDisturb(): React.JSX.Element {
   }
 
   return (
-    <div ref={root} className="relative mt-[12px]">
-      <button
-        ref={opener}
-        type="button"
-        aria-expanded={active ? undefined : open}
-        aria-label={
-          active
-            ? t('settings.doNotDisturb.sidebar.turnOff', { detail })
-            : t('settings.doNotDisturb.sidebar.open')
-        }
-        onClick={() => {
-          if (active) choose('off')
-          else setOpen((value) => !value)
-        }}
-        className={[
-          'flex w-full items-center rounded-control border border-transparent px-[11px] py-[9px]',
-          'text-left text-[13px] font-semibold',
-          active
-            ? 'text-[var(--text)]'
-            : 'text-[var(--text-dim)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]',
-          'focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--text-dim)] cursor-pointer'
-        ].join(' ')}
-        style={
-          active
-            ? {
-                background: 'var(--control-active-bg)',
-                borderColor: 'var(--control-active-border)',
-                boxShadow: 'var(--control-active-shadow)'
-              }
-            : undefined
-        }
-      >
-        <span className="min-w-0">
-          <span className="block">{t('settings.doNotDisturb.label')}</span>
-          {active && detail !== '' ? (
-            <span className="block text-[11px] font-medium text-[var(--text-dim)]">{detail}</span>
-          ) : null}
+    <>
+      {active ? (
+        <span className="text-[var(--text-dim)]">
+          {remain.kind === 'until-off'
+            ? t('settings.doNotDisturb.sidebar.mutedUntilOff')
+            : t('settings.doNotDisturb.sidebar.muted', { detail })}
         </span>
-      </button>
-      {open && !active ? (
-        <div
-          role="menu"
-          aria-label={t('settings.doNotDisturb.aria')}
-          className="glass glass-information absolute bottom-[calc(100%+6px)] left-0 z-30 flex w-full flex-col gap-[2px] p-[4px]"
+      ) : (
+        subtitle
+      )}
+      <div
+        ref={root}
+        className="absolute right-0 top-[6px] tracking-normal"
+        onKeyDown={(event) => {
+          if (!open) return
+          if (event.key === 'Escape') {
+            // The menu folds first; a sheet's own Esc waits for the next press.
+            event.preventDefault()
+            event.stopPropagation()
+            setOpen(false)
+          } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault()
+            stepMenuFocus(menu.current, event.key === 'ArrowDown' ? 1 : -1)
+          } else if (event.key === 'Tab') {
+            setOpen(false)
+          }
+        }}
+      >
+        <button
+          ref={opener}
+          type="button"
+          title={t('settings.doNotDisturb.label')}
+          aria-haspopup={active ? undefined : 'menu'}
+          aria-expanded={active ? undefined : open}
+          aria-label={
+            active
+              ? t('settings.doNotDisturb.sidebar.turnOff', { detail })
+              : t('settings.doNotDisturb.sidebar.open')
+          }
+          onClick={() => {
+            if (active) choose('off')
+            else setOpen((value) => !value)
+          }}
+          className={[
+            'flex h-[36px] w-[36px] cursor-pointer items-center justify-center rounded-full border',
+            active
+              ? 'text-[var(--text)]'
+              : 'border-[var(--border)] bg-[var(--control-fill)] text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] hover:text-[var(--text)]',
+            'focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--text-dim)]',
+            'motion-safe:transition-colors'
+          ].join(' ')}
+          style={
+            active
+              ? {
+                  background: 'var(--control-active-bg)',
+                  borderColor: 'var(--control-active-border)',
+                  boxShadow: 'var(--control-active-shadow)'
+                }
+              : undefined
+          }
         >
-          {(['1h', '3h', 'until-off'] as const).map((value) => (
-            <button
-              key={value}
-              type="button"
-              role="menuitem"
-              onClick={() => choose(value)}
-              className="rounded-control px-[11px] py-[8px] text-left text-[13px] font-semibold text-[var(--text)] hover:bg-[var(--surface-hover)] focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--text-dim)] cursor-pointer"
-            >
-              {t(CHOICE_LABEL_KEYS[value])}
-            </button>
-          ))}
-        </div>
-      ) : null}
-    </div>
+          <IconBell muted={active} />
+        </button>
+        {open && !active ? (
+          <div
+            ref={menu}
+            role="menu"
+            aria-label={t('settings.doNotDisturb.aria')}
+            className="glass glass-information absolute right-0 top-[calc(100%+6px)] z-30 flex min-w-[160px] flex-col gap-[2px] p-[4px]"
+          >
+            <p className="px-[11px] pt-[4px] text-[11px] font-semibold text-[var(--text-dim)]">
+              {t('settings.doNotDisturb.label')}
+            </p>
+            {(['1h', '3h', 'until-off'] as const).map((value) => (
+              <button
+                key={value}
+                type="button"
+                role="menuitem"
+                onClick={() => choose(value)}
+                className="rounded-control px-[11px] py-[8px] text-left text-[13px] font-semibold text-[var(--text)] hover:bg-[var(--surface-hover)] focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--text-dim)] cursor-pointer"
+              >
+                {t(CHOICE_LABEL_KEYS[value])}
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    </>
   )
 }

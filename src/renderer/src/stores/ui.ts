@@ -40,19 +40,8 @@ export const SETTINGS_CATEGORIES = [
 ] as const
 export type SettingsCategory = (typeof SETTINGS_CATEGORIES)[number]
 
-/** A value that is no longer a category, including the retired Performance tab, opens About. */
-function settingsCategoryFrom(value: unknown): SettingsCategory {
-  if (typeof value === 'string') {
-    for (const category of SETTINGS_CATEGORIES) {
-      if (category === value) return category
-    }
-  }
-  return 'about'
-}
-
 interface UiState {
   activeTab: ActiveTab
-  drawerOpen: boolean
   /** Session-only (deliberately NOT a persisted setting): survives view
    *  switches within a session so a user hopping Settings↔Dashboard lands
    *  back on the category they were adjusting (VRX-186). */
@@ -75,15 +64,12 @@ interface UiState {
   setSignOutNoticeHidden: (platform: Platform, hidden: boolean) => void
   setActiveTab: (tab: ActiveTab) => void
   openHotFromAlert: () => void
-  setDrawerOpen: (open: boolean) => void
-  toggleDrawer: () => void
   setSettingsCategory: (category: SettingsCategory) => void
 }
 
 export const useUiStore = create<UiState>((set) => ({
   // App opens on the Dashboard (owner: the Dashboard is the intended landing view).
   activeTab: 'dashboard',
-  drawerOpen: false,
   settingsCategory: 'appearance',
   hotOpenedFromAlert: false,
   inboxSeenAt: { vrchat: 0, chilloutvr: 0 },
@@ -104,15 +90,5 @@ export const useUiStore = create<UiState>((set) => ({
     ),
   setActiveTab: (activeTab) => set({ activeTab, hotOpenedFromAlert: false }),
   openHotFromAlert: () => set({ activeTab: 'hot', hotOpenedFromAlert: true }),
-  setDrawerOpen: (drawerOpen) => set({ drawerOpen }),
-  toggleDrawer: () => set((state) => ({ drawerOpen: !state.drawerOpen })),
-  setSettingsCategory: (settingsCategory) =>
-    set({ settingsCategory: settingsCategoryFrom(settingsCategory) })
+  setSettingsCategory: (settingsCategory) => set({ settingsCategory })
 }))
-
-// setState can carry a leftover `performance` selection. Rewrite it here so
-// every reader, including the category nav, lands on About.
-useUiStore.subscribe((state) => {
-  const category = settingsCategoryFrom(state.settingsCategory)
-  if (category !== state.settingsCategory) useUiStore.setState({ settingsCategory: category })
-})

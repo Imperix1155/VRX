@@ -10,11 +10,14 @@ import {
   AUTO_BACKUP_INTERVALS,
   AUTO_BACKUP_KEEP_MAX,
   AUTO_BACKUP_KEEP_MIN,
+  type AutoBackupCopy,
   type AutoBackupInterval,
   type AutoBackupProblem,
   type AutoBackupRestoreResult,
   type AutoBackupStatus
 } from '@shared/autoBackup'
+import { useQuestionFocus } from '../hooks/useQuestionFocus'
+import { historyReplaced } from '../queries/activity'
 import { useSettingsStore } from '../stores/settings'
 import LinkedDialog from './LinkedDialog'
 import NumberStepper from './NumberStepper'
@@ -69,6 +72,75 @@ function formatBytes(bytes: number): string {
   return `${shown} ${units[unit]}`
 }
 
+/** One copy in the list, or the question in its place. */
+function CopyRow({
+  copy,
+  asking,
+  question,
+  busy,
+  onAsk,
+  onCancel,
+  onConfirm
+}: {
+  copy: AutoBackupCopy
+  asking: boolean
+  question: string
+  busy: boolean
+  onAsk: () => void
+  onCancel: () => void
+  onConfirm: () => void
+}): React.JSX.Element {
+  const { t, i18n } = useTranslation()
+  const { askRef, cancelRef } = useQuestionFocus(asking)
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-[var(--space-2)]">
+      {asking ? (
+        <div role="group" aria-label={question}>
+          <p className="text-xs text-[var(--text)]">{question}</p>
+          <div className="mt-[var(--space-2)] flex flex-wrap gap-[var(--space-2)]">
+            <button ref={cancelRef} type="button" className={buttonClass} onClick={onCancel}>
+              {t('settings.autoBackup.list.cancel')}
+            </button>
+            <button type="button" className={`${buttonClass} font-semibold`} onClick={onConfirm}>
+              {t('settings.autoBackup.list.confirm')}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <span className="text-xs text-[var(--text)]">
+            {formatWhen(copy.createdAt, i18n.language)}
+            {' · '}
+            {formatBytes(copy.bytes)}
+            {copy.beforeRestore ? (
+              <span className="mt-[var(--space-0-5)] block text-[var(--text-dim)]">
+                {t('settings.autoBackup.list.beforeRestore')}
+              </span>
+            ) : null}
+          </span>
+          {copy.hasHistory ? (
+            <button
+              // While a restore runs the dialog keeps focus: this copy may
+              // be gone from the list when it ends.
+              ref={busy ? undefined : askRef}
+              type="button"
+              className={buttonClass}
+              aria-disabled={busy}
+              onClick={onAsk}
+            >
+              {t('settings.autoBackup.list.restore')}
+            </button>
+          ) : (
+            <span className="text-xs text-[var(--text-dim)]">
+              {t('settings.autoBackup.list.noHistory')}
+            </span>
+          )}
+        </>
+      )}
+    </li>
+  )
+}
+
 export default function AutoBackupCard(): React.JSX.Element {
   const { t, i18n } = useTranslation()
   const enabled = useSettingsStore((s) => s.settings.autoBackup)
@@ -83,13 +155,16 @@ export default function AutoBackupCard(): React.JSX.Element {
   const [busy, setBusy] = useState(false)
   const mounted = useRef(true)
   const running = useRef(false)
+  const loads = useRef(0)
 
   const load = (): void => {
     const reading = window.vrx?.getAutoBackup?.()
     if (!reading) return
+    const mine = ++loads.current
     void reading.then(
       (next) => {
-        if (mounted.current) setStatus(next)
+        // An earlier read can answer last, with the folder from before.
+        if (mounted.current && mine === loads.current) setStatus(next)
       },
       () => undefined
     )
@@ -149,7 +224,7 @@ export default function AutoBackupCard(): React.JSX.Element {
           else if (result.reason === 'rate-limited') setNotice(t('settings.autoBackup.tooMany'))
           else setNotice(t('settings.autoBackup.error.folder'))
         }),
-      () => finish(() => setNotice(t('settings.autoBackup.tooMany')))
+      () => finish(() => setNotice(t('settings.autoBackup.error.folder')))
     )
   }
 
@@ -165,22 +240,24 @@ export default function AutoBackupCard(): React.JSX.Element {
     setAskingId(null)
     setRestoreMessage('')
     void restoring.then(
-      (result) =>
+      (result) => {
+        if (result.ok) historyReplaced()
         finish(() => {
           setRestoreMessage(
             result.ok ? t('settings.autoBackup.restored') : t(RESTORE_FAILURE_KEYS[result.reason])
           )
-        }),
+        })
+      },
       () => finish(() => setRestoreMessage(t('settings.autoBackup.restoreFailed')))
     )
   }
 
   const errorText =
     notice !== '' ? notice : status?.lastError ? t(ERROR_KEYS[status.lastError]) : ''
-  const folderText =
-    status === null || status.usingDefaultFolder
-      ? t('settings.autoBackup.folder.default')
-      : status.folderName
+  // Blank until main has answered: naming VRX's own folder would be a guess.
+  const folderText = status?.usingDefaultFolder
+    ? t('settings.autoBackup.folder.default')
+    : status?.folderName
 
   return (
     <div className="setting-card" data-auto-backup="">
@@ -302,54 +379,24 @@ export default function AutoBackupCard(): React.JSX.Element {
           ) : (
             <ul className="flex flex-col gap-[var(--space-2)]">
               {status.copies.map((copy) => (
-                <li
+                <CopyRow
                   key={copy.id}
-                  className="flex flex-wrap items-center justify-between gap-[var(--space-2)]"
-                >
-                  {askingId === copy.id ? (
-                    <div>
-                      <p className="text-xs text-[var(--text)]">
-                        {t('settings.autoBackup.list.ask')}
-                      </p>
-                      <div className="mt-[var(--space-2)] flex flex-wrap gap-[var(--space-2)]">
-                        <button
-                          type="button"
-                          className={buttonClass}
-                          onClick={() => setAskingId(null)}
-                        >
-                          {t('settings.autoBackup.list.cancel')}
-                        </button>
-                        <button
-                          type="button"
-                          className={`${buttonClass} font-semibold`}
-                          onClick={() => confirmRestore(copy.id)}
-                        >
-                          {t('settings.autoBackup.list.confirm')}
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <>
-                      <span className="text-xs text-[var(--text)]">
-                        {formatWhen(copy.createdAt, i18n.language)}
-                        {' · '}
-                        {formatBytes(copy.bytes)}
-                      </span>
-                      <button
-                        type="button"
-                        className={buttonClass}
-                        aria-disabled={busy}
-                        onClick={() => {
-                          if (busy) return
-                          setRestoreMessage('')
-                          setAskingId(copy.id)
-                        }}
-                      >
-                        {t('settings.autoBackup.list.restore')}
-                      </button>
-                    </>
+                  copy={copy}
+                  asking={askingId === copy.id}
+                  question={t(
+                    status.copies.some((other) => other.beforeRestore)
+                      ? 'settings.autoBackup.list.askAgain'
+                      : 'settings.autoBackup.list.ask'
                   )}
-                </li>
+                  busy={busy}
+                  onAsk={() => {
+                    if (busy) return
+                    setRestoreMessage('')
+                    setAskingId(copy.id)
+                  }}
+                  onCancel={() => setAskingId(null)}
+                  onConfirm={() => confirmRestore(copy.id)}
+                />
               ))}
             </ul>
           )}

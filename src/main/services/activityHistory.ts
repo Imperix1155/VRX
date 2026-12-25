@@ -16,7 +16,8 @@ import {
   type ActivityKind,
   type ActivityPageRequest
 } from '@shared/activity'
-import { ACTIVITY_MAX_SAVED_ROWS, INSTANCE_LOG_MAX_SAVED_VISITS } from '@shared/constants'
+import { ACTIVITY_MAX_SAVED_ROWS } from '@shared/constants'
+import type { Settings } from '@shared/settings'
 import type { Platform } from '@shared/types'
 import type { ActivityStore } from './activityFeed'
 import type { FriendLogStore } from './friendLog'
@@ -28,6 +29,17 @@ import {
 } from './historyDatabase'
 
 const DAY_MS = 86_400_000
+
+/**
+ * How long activity is kept. With the Activity page off nothing is, exactly as
+ * "until VRX closes": a file that could not be reached when the page was turned
+ * off is emptied at the next launch that opens it.
+ */
+export function activityKeptFor(
+  settings: Pick<Settings, 'showActivityPage' | 'activityKeepFor'>
+): ActivityKeepFor {
+  return settings.showActivityPage ? settings.activityKeepFor : 'session'
+}
 
 export interface ActivityHistoryOptions {
   database: HistoryDatabase
@@ -100,6 +112,7 @@ export class ActivityHistory implements ActivityStore {
         kinds: activityKindsOf(request.filter),
         friends,
         limit,
+        downTo: request.downTo ?? null,
         text: request.query?.text ?? null,
         from: request.query?.from ?? null,
         to: request.query?.to ?? null
@@ -121,16 +134,8 @@ export class ActivityHistory implements ActivityStore {
    *  the setting changes. "Until VRX closes" removes everything saved. */
   prune(): void {
     const keepFor = this.options.keepFor()
-    const database = this.options.database
-    if (keepFor === 'session') {
-      database.deleteAllActivity()
-      database.deleteAllInstanceLog(this.options.now())
-      return
-    }
-    const olderThan = this.cutoff()
-    database.pruneActivity(olderThan, ACTIVITY_MAX_SAVED_ROWS)
-    // The instance log follows the same choice.
-    database.pruneInstanceLog(olderThan, INSTANCE_LOG_MAX_SAVED_VISITS)
+    if (keepFor === 'session') this.options.database.deleteAllActivity()
+    else this.options.database.pruneActivity(this.cutoff(), ACTIVITY_MAX_SAVED_ROWS)
   }
 
   /** The oldest moment the setting still keeps, or null when nothing is

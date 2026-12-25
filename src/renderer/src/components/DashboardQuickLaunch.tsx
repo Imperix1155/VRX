@@ -155,10 +155,7 @@ export default function DashboardQuickLaunch({
           the buttons line up with those cells' rows. A full-width launch
           row has no heading, so it does not. */}
       {sharesRow ? <div aria-hidden="true" className="dashboard-section-header" /> : null}
-      <ul
-        className="grid gap-[14px]"
-        style={{ gridTemplateColumns: `repeat(${buttons.length}, minmax(0, 1fr))` }}
-      >
+      <ul className="fit-row fit-row--launch">
         {buttons.map((platform) => {
           const busy = status[platform] !== 'idle'
           return (
@@ -169,7 +166,7 @@ export default function DashboardQuickLaunch({
                 onClick={busy ? undefined : () => launch(platform)}
                 className={[
                   'flex min-h-[44px] w-full min-w-0 items-center justify-center gap-[var(--space-2)]',
-                  'px-[var(--space-4)] py-[var(--space-2)] text-sm font-semibold text-[var(--text)]',
+                  'px-[var(--space-2)] py-[var(--space-2)] text-sm font-semibold text-[var(--text)]',
                   'focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--text-dim)]',
                   'motion-safe:transition-colors',
                   busy ? 'cursor-default' : 'hover:bg-[var(--surface-hover)]'

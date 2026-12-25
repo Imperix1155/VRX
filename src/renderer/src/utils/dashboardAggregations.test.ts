@@ -776,6 +776,11 @@ describe('pickOnePerPlatform (owner, 2026-10-18)', () => {
     const sorted = [item('c1', 'chilloutvr'), item('c2', 'chilloutvr'), item('v1', 'vrchat')]
     expect(ids(pickOnePerPlatform(sorted))).toEqual(['c1', 'v1'])
   })
+  it('shows the top item of either platform when there is room for one', () => {
+    const sorted = [item('c1', 'chilloutvr'), item('v1', 'vrchat')]
+    expect(ids(pickOnePerPlatform(sorted, 1))).toEqual(['c1'])
+    expect(ids(pickOnePerPlatform(sorted.toReversed(), 1))).toEqual(['v1'])
+  })
   it('falls back to the overall top two when only one platform has any', () => {
     const sorted = [item('c1', 'chilloutvr'), item('c2', 'chilloutvr'), item('c3', 'chilloutvr')]
     expect(ids(pickOnePerPlatform(sorted))).toEqual(['c1', 'c2'])

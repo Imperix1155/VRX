@@ -4,7 +4,7 @@
  * Main does the work and owns the file dialogs; this says what happened in
  * words, asks before a restore, and stays quiet when a dialog was cancelled.
  */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   HistoryBackupResult,
@@ -13,6 +13,7 @@ import type {
 } from '@shared/historyTransfer'
 import i18n from '../i18n'
 import { translate as msg } from '../i18n/translate'
+import { useHistoryMoves } from '../queries/activity'
 import HistoryTransfer from './HistoryTransfer'
 
 let importVrcxHistory: ReturnType<typeof vi.fn<() => Promise<VrcxHistoryImportResult>>>
@@ -145,25 +146,43 @@ describe('Move your history', () => {
     expect(restoreHistory).not.toHaveBeenCalled()
   })
 
-  it('restores after the question is answered, and says so to the page', async () => {
-    const onRestored = vi.fn()
-    render(<HistoryTransfer saving onRestored={onRestored} />)
+  it('keeps keyboard focus on the question and hands it back', async () => {
+    render(<HistoryTransfer saving />)
+    for (const [answer, focused] of [
+      ['activity.transfer.cancel', 'activity.transfer.restore'],
+      ['activity.transfer.restoreConfirm', 'activity.transfer.restore']
+    ] as const) {
+      button('activity.transfer.restore').focus()
+      fireEvent.click(button('activity.transfer.restore'))
+      expect(document.activeElement).toBe(button('activity.transfer.cancel'))
+      button(answer).focus()
+      fireEvent.click(button(answer))
+      expect(document.activeElement).toBe(button(focused))
+    }
+    await waitFor(() => expect(result().textContent).toBe(msg('activity.transfer.restored')))
+  })
+
+  it('restores after the question is answered, and tells every view', async () => {
+    const moves = renderHook(() => useHistoryMoves()).result
+    const before = moves.current
+    render(<HistoryTransfer saving />)
     fireEvent.click(button('activity.transfer.restore'))
     fireEvent.click(button('activity.transfer.restoreConfirm'))
     await waitFor(() => expect(result().textContent).toBe(msg('activity.transfer.restored')))
     expect(restoreHistory).toHaveBeenCalledExactlyOnceWith()
-    expect(onRestored).toHaveBeenCalledOnce()
+    expect(moves.current).toBe(before + 1)
   })
 
-  it('tells the page nothing when a restore did not happen', async () => {
-    const onRestored = vi.fn()
+  it('tells no view when a restore did not happen', async () => {
+    const moves = renderHook(() => useHistoryMoves()).result
+    const before = moves.current
     restoreHistory.mockResolvedValueOnce({ ok: false, reason: 'cancelled' })
-    render(<HistoryTransfer saving onRestored={onRestored} />)
+    render(<HistoryTransfer saving />)
     fireEvent.click(button('activity.transfer.restore'))
     fireEvent.click(button('activity.transfer.restoreConfirm'))
     await waitFor(() => expect(restoreHistory).toHaveBeenCalledOnce())
     await waitFor(() => expect(button('activity.transfer.restore')).toBeTruthy())
-    expect(onRestored).not.toHaveBeenCalled()
+    expect(moves.current).toBe(before)
   })
 
   it.each([

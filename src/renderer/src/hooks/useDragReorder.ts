@@ -1,7 +1,6 @@
 /**
  * useDragReorder — drag a row of a vertical list to a new place (quick
- * reorder; owner, 2026-11-15). Used by the sidebar pages and the Dashboard's
- * reorder list.
+ * reorder; owner, 2026-11-15). Used by the sidebar pages.
  *
  * A press that moves less than a few pixels stays a click, so a row that is
  * also a button still works. Past that, the row follows the pointer inside

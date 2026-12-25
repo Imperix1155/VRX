@@ -162,8 +162,8 @@ describe('InstanceLog', () => {
     }
     const both = {
       scope: [
-        { platform: 'vrchat' as const, before: 3_000 },
-        { platform: 'chilloutvr' as const, before: 2_500 }
+        { platform: 'vrchat' as const, before: { enteredAt: 3_000, id: 1 } },
+        { platform: 'chilloutvr' as const, before: { enteredAt: 2_500, id: 1 } }
       ]
     }
     expect(log.page(both).visits.map((visit) => visit.worldName)).toEqual(['V2', 'C1', 'V1'])
@@ -181,6 +181,16 @@ describe('InstanceLog', () => {
     expect(log.people('vrchat', visitId).map((person) => person.platformUserId)).toEqual(['usr_a'])
   })
 
+  it('continues between two rooms entered in the same second', () => {
+    const log = setup().log()
+    for (const name of ['First', 'Second', 'Third']) {
+      log.enter('vrchat', { instanceId: `wrld_a:${name}`, worldName: name, at: 1_000 })
+    }
+    const [newest] = log.page(all).visits
+    const next = log.page({ scope: [{ platform: 'vrchat', before: newest! }] })
+    expect(next.visits.map((visit) => visit.worldName)).toEqual(['Second', 'First'])
+  })
+
   it('ends the room at an account boundary', () => {
     const world = setup()
     const log = world.log()
@@ -188,7 +198,6 @@ describe('InstanceLog', () => {
     log.join('vrchat', { platformUserId: 'usr_a', displayName: 'Alice', at: 2_000 })
     log.resetPlatform('vrchat')
     expect(log.page(all).visits[0]).toMatchObject({ leftAt: 2_000, current: false })
-    expect(log.currentInstanceId('vrchat')).toBeNull()
   })
 
   it('saves nothing while saving is off', () => {
@@ -270,7 +279,7 @@ describe('InstanceLog', () => {
     expect(log.met('vrchat', 'usr_a')).toMatchObject({ times: 1 })
   })
 
-  it('removes ended visits past the age limit and keeps the one in progress', () => {
+  it('removes visits past the age limit and keeps the one in progress', () => {
     const world = setup()
     const log = world.log()
     log.enter('vrchat', { instanceId: 'wrld_a:1', worldName: 'Old', at: 1_000 })
@@ -278,13 +287,69 @@ describe('InstanceLog', () => {
     log.enter('vrchat', { instanceId: 'wrld_b:2', worldName: 'Newer', at: 5_000 })
     log.enter('vrchat', { instanceId: 'wrld_c:3', worldName: 'Now', at: 9_000 })
 
-    world.database.pruneInstanceLog(6_000, 1_000)
+    world.setCutoff(10_000)
+    log.prune()
     expect(log.page(all).visits.map((visit) => visit.worldName)).toEqual(['Now'])
     expect(log.met('vrchat', 'usr_a')).toBeNull()
 
     log.enter('vrchat', { instanceId: 'wrld_d:4', worldName: 'Next', at: 12_000 })
     log.enter('vrchat', { instanceId: 'wrld_e:5', worldName: 'Last', at: 15_000 })
-    world.database.pruneInstanceLog(null, 2)
+    world.database.pruneInstanceLog(null, 2, [])
     expect(log.page(all).visits.map((visit) => visit.worldName)).toEqual(['Last', 'Next'])
+  })
+
+  it('removes a visit VRX was closed in the middle of, once it is past the age limit', () => {
+    const world = setup()
+    const log = world.log()
+    log.enter('vrchat', { instanceId: 'wrld_a:1', worldName: 'Left open', at: 1_000 })
+    log.join('vrchat', { platformUserId: 'usr_a', displayName: 'Alice', at: 1_500 })
+    world.accounts.vrchat = 'vrchat:usr_other'
+
+    const restarted = world.log()
+    world.setCutoff(500)
+    restarted.prune()
+    world.accounts.vrchat = VRC
+    expect(restarted.page(all).visits.map((visit) => visit.worldName)).toEqual(['Left open'])
+    world.setCutoff(6_000)
+    restarted.prune()
+    expect(restarted.page(all).visits).toEqual([])
+    expect(restarted.met('vrchat', 'usr_a')).toBeNull()
+  })
+
+  it('brings no removed room back after a longer choice, and still saves the rooms after it', () => {
+    const world = setup()
+    const replay = (log: InstanceLog): void => {
+      log.enter('vrchat', { instanceId: 'wrld_a:1', worldName: 'Old', at: 1_000 })
+      log.enter('vrchat', { instanceId: 'wrld_b:2', worldName: 'Older', at: 2_000 })
+      log.enter('vrchat', { instanceId: 'wrld_c:3', worldName: 'Kept', at: 8_000 })
+      log.exit('vrchat', 9_000)
+    }
+    const log = world.log()
+    replay(log)
+    log.enter('chilloutvr', { instanceId: 'i-1', worldName: 'Museum', at: 1_500 })
+    log.exit('chilloutvr', 1_800)
+    world.setCutoff(6_000)
+    log.prune()
+
+    // The longer choice, then a restart that reads the game's log again.
+    world.setCutoff(null)
+    const restarted = world.log()
+    replay(restarted)
+    expect(restarted.page(all).visits.map((visit) => visit.worldName)).toEqual(['Kept'])
+    // Each account on its own, and never past the newest room removed.
+    expect(world.database.instanceLogFloor(VRC)).toBe(2_000)
+    expect(world.database.instanceLogFloor('chilloutvr:me-1')).toBe(1_500)
+  })
+
+  it('removes everything while nothing is saved', () => {
+    const world = setup()
+    const log = world.log()
+    log.enter('vrchat', { instanceId: 'wrld_a:1', worldName: 'Old', at: 1_000 })
+    log.exit('vrchat', 2_000)
+    world.setSaving(false)
+    world.setNow(3_000)
+    log.prune()
+    expect(log.page(all).visits).toEqual([])
+    expect(world.database.instanceLogFloor(VRC)).toBe(3_000)
   })
 })

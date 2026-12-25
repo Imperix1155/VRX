@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { assertReleaseBranch, ciVerdict, isOnMain } from './require-green-ci.mjs'
+import { assertReleaseBranch, ciVerdict, isOnBranch } from './require-green-ci.mjs'
 
 function run(overrides) {
   return {
@@ -43,10 +43,10 @@ describe('release CI gate', () => {
   })
 
   it('accepts only commits the channel branch already contains', () => {
-    expect(isOnMain('identical')).toBe(true)
-    expect(isOnMain('behind')).toBe(true)
-    expect(isOnMain('ahead')).toBe(false)
-    expect(isOnMain('diverged')).toBe(false)
+    expect(isOnBranch('identical')).toBe(true)
+    expect(isOnBranch('behind')).toBe(true)
+    expect(isOnBranch('ahead')).toBe(false)
+    expect(isOnBranch('diverged')).toBe(false)
   })
 
   it('allows only the standing channel branches', () => {

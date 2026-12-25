@@ -102,9 +102,12 @@ describe('scheduled backup handlers', () => {
     expect(options.restore).not.toHaveBeenCalled()
   })
 
-  it('restores the named copy and nothing else', async () => {
+  it.each([
+    'vrx-backup-20261125T053301123Z',
+    // The copy an earlier restore made of what it replaced.
+    'vrx-safety-20261125T053301123Z'
+  ])('restores the named copy and nothing else (%s)', async (id) => {
     const options = setup()
-    const id = 'vrx-backup-20261125T053301123Z'
     await expect(handlers.get('restore-auto-backup')?.(event, { id })).resolves.toEqual({
       ok: true
     })

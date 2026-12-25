@@ -3,7 +3,7 @@
  * Sidebar nav indicator + update button tests (VRX-172 / VRX-113).
  */
 import { describe, it, expect, afterEach, vi } from 'vitest'
-import { render, screen, cleanup, fireEvent, within } from '@testing-library/react'
+import { act, render, screen, cleanup, fireEvent, within } from '@testing-library/react'
 import i18n from '../i18n'
 import { useUiStore } from '../stores/ui'
 import { useSettingsStore } from '../stores/settings'
@@ -360,6 +360,24 @@ describe('Sidebar update button (VRX-113)', () => {
 })
 
 describe('Sidebar Do not disturb', () => {
+  /** The line under the wordmark while a timed mute runs. */
+  const mutedLine = (hours: number): HTMLElement =>
+    screen.getByText(
+      i18n.t('settings.doNotDisturb.sidebar.muted', {
+        detail: i18n.t('settings.doNotDisturb.hours', { count: hours })
+      })
+    )
+
+  it('names the mute under the wordmark, where the subtitle is otherwise', () => {
+    render(<Sidebar />)
+    expect(screen.getByText(i18n.t('shell.subtitle'))).toBeTruthy()
+    act(() =>
+      useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, doNotDisturb: 'until-off' } })
+    )
+    expect(screen.getByText(i18n.t('settings.doNotDisturb.sidebar.mutedUntilOff'))).toBeTruthy()
+    expect(screen.queryByText(i18n.t('shell.subtitle'))).toBeNull()
+  })
+
   it('hides the button and leaves the mute as it was', () => {
     useSettingsStore.setState({
       settings: {
@@ -401,6 +419,64 @@ describe('Sidebar Do not disturb', () => {
     hour.focus()
     fireEvent.click(hour)
     expect(document.activeElement).toBe(screen.getByRole('button', { name: /Turn off/ }))
+  })
+
+  it('counts down from the moment of the choice, however long VRX was open', () => {
+    vi.useFakeTimers()
+    try {
+      render(<Sidebar />)
+      act(() => void vi.advanceTimersByTime(5 * 60 * 60_000 + 20_000))
+      fireEvent.click(
+        screen.getByRole('button', { name: i18n.t('settings.doNotDisturb.sidebar.open') })
+      )
+      fireEvent.click(
+        screen.getByRole('menuitem', { name: i18n.t('settings.doNotDisturb.threeHours') })
+      )
+      expect(mutedLine(3)).toBeTruthy()
+      expect(screen.queryByText(i18n.t('shell.subtitle'))).toBeNull()
+      act(() => void vi.advanceTimersByTime(60 * 60_000))
+      expect(mutedLine(2)).toBeTruthy()
+      act(() => void vi.advanceTimersByTime(2 * 60 * 60_000))
+      expect(
+        screen.getByRole('button', { name: i18n.t('settings.doNotDisturb.sidebar.open') })
+      ).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('moves through the durations with the arrow keys and closes on Tab', () => {
+    render(<Sidebar />)
+    const opener = screen.getByRole('button', {
+      name: i18n.t('settings.doNotDisturb.sidebar.open')
+    })
+    fireEvent.click(opener)
+    const [hour, three, untilOff] = screen.getAllByRole('menuitem')
+    expect(document.activeElement).toBe(hour)
+    fireEvent.keyDown(hour!, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(three)
+    fireEvent.keyDown(three!, { key: 'ArrowUp' })
+    fireEvent.keyDown(hour!, { key: 'ArrowUp' })
+    expect(document.activeElement).toBe(untilOff)
+    fireEvent.keyDown(untilOff!, { key: 'Tab' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(opener)
+  })
+
+  it('leaves an open sheet alone when Escape closes the durations', () => {
+    const sheetEsc = vi.fn()
+    document.addEventListener('keydown', sheetEsc)
+    try {
+      render(<Sidebar />)
+      fireEvent.click(
+        screen.getByRole('button', { name: i18n.t('settings.doNotDisturb.sidebar.open') })
+      )
+      fireEvent.keyDown(screen.getAllByRole('menuitem')[0]!, { key: 'Escape' })
+      expect(screen.queryByRole('menu')).toBeNull()
+      expect(sheetEsc).not.toHaveBeenCalled()
+    } finally {
+      document.removeEventListener('keydown', sheetEsc)
+    }
   })
 
   it('returns keyboard focus to the sidebar control after Escape', () => {

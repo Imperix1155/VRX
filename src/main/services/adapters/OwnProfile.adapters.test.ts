@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { VrcCredentialStore } from './VrcAdapter'
 import { VrcAdapter } from './VrcAdapter'
+import { OwnAlertStatus } from '../../ownAlertStatus'
 import type { CVRCredentials } from './CvrApiClient'
 import type { CvrCredentialStore } from './CvrAdapter'
 import { CvrAdapter } from './CvrAdapter'
@@ -15,13 +16,16 @@ import {
 const VRC_ME = 'usr_12345678-1234-1234-1234-123456789abc'
 const CVR_ME = '3a1661f1-3eeb-426e-92ec-1b2f08e609b5'
 
-function vrcSignedIn(): VrcAdapter {
+function vrcSignedIn(held?: OwnAlertStatus): VrcAdapter {
   const store: VrcCredentialStore = {
     load: () => 'auth=synthetic',
     save: () => {},
     delete: () => {}
   }
-  const adapter = new VrcAdapter(store, instantAdmission())
+  const adapter = new VrcAdapter(store, instantAdmission(), {
+    onOwnStatus: (status, asOf) => held?.observe(status, asOf),
+    ownStatusTicket: () => held?.ticket() ?? 0
+  })
   markVrcSessionEstablished(adapter)
   Object.assign(adapter as unknown as { accountId: string }, { accountId: VRC_ME })
   return adapter
@@ -175,6 +179,37 @@ describe('VrcAdapter own profile', () => {
       await adapter.saveOwnProfile({ status }, adapter.captureOwnProfileLease())
     }
     expect(sent).toEqual(['join me', 'active', 'ask me', 'busy'])
+  })
+
+  it('tells the alerts the status it read or saved, and never an older one', async () => {
+    const held = new OwnAlertStatus()
+    const fetchMock = vi.fn(async (): Promise<Response> => jsonResponse(vrcUser))
+    vi.stubGlobal('fetch', fetchMock)
+    const adapter = vrcSignedIn(held)
+    const lease = adapter.captureOwnProfileLease()
+    await adapter.getOwnProfile(lease)
+    expect(held.current()).toBe('ask-me')
+
+    // A live update lands while a read is on its way.
+    fetchMock.mockImplementationOnce(async () => {
+      held.observe('join-me')
+      return jsonResponse(vrcUser)
+    })
+    await adapter.getOwnProfile(lease)
+    expect(held.current()).toBe('join-me')
+
+    // The reply to a bio save repeats an old status.
+    await adapter.saveOwnProfile({ bio: 'New bio' }, lease)
+    expect(held.current()).toBe('join-me')
+
+    // The status went through, the bio did not.
+    fetchMock
+      .mockImplementationOnce(async () => jsonResponse(vrcUser))
+      .mockImplementationOnce(async () => new Response(null, { status: 500 }))
+    await expect(
+      adapter.saveOwnProfile({ status: 'dnd', bio: 'Newer bio' }, lease)
+    ).rejects.toThrow()
+    expect(held.current()).toBe('dnd')
   })
 
   it('a data-path 401 on save invalidates the session', async () => {

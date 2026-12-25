@@ -24,13 +24,10 @@ const buttonClass =
 export function ActivityKeepDialog({
   value,
   onChange,
-  onRestored,
   onClose
 }: {
   value: ActivityKeepFor
   onChange: (value: ActivityKeepFor) => void
-  /** A restore replaced the saved history under the page. */
-  onRestored: () => void
   onClose: () => void
 }): React.JSX.Element {
   const { t } = useTranslation()
@@ -77,7 +74,7 @@ export function ActivityKeepDialog({
       {/* Hidden, not unmounted, while the question shows: a restore or an
           import that is running keeps its place and its result. */}
       <div hidden={asking !== null}>
-        <HistoryTransfer saving={value !== 'session'} onRestored={onRestored} />
+        <HistoryTransfer saving={value !== 'session'} />
       </div>
       {asking === null ? null : (
         <div

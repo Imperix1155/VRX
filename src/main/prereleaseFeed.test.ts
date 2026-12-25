@@ -1,15 +1,19 @@
 import { createRequire } from 'node:module'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { GitHubProvider } from 'electron-updater/out/providers/GitHubProvider.js'
-import { installDevStablePromotion } from './devReleaseFeed'
+import { installPrereleaseFeed } from './prereleaseFeed'
 
 type ProviderUpdater = ConstructorParameters<typeof GitHubProvider>[1]
 type ProviderRuntime = ConstructorParameters<typeof GitHubProvider>[2]
 
-function updaterFor(version: string, allowDowngrade = false): ProviderUpdater {
+function updaterFor(
+  version: string,
+  allowDowngrade = false,
+  channel: 'beta' | 'dev' = 'dev'
+): ProviderUpdater {
   return {
     currentVersion: { raw: version, version },
-    channel: 'dev',
+    channel,
     allowPrerelease: true,
     allowDowngrade,
     fullChangelog: false
@@ -28,7 +32,7 @@ const { HttpError } = createRequire(
 )('builder-util-runtime') as { HttpError: new (statusCode: number, message?: string) => Error }
 
 beforeAll(() => {
-  installDevStablePromotion(GitHubProvider)
+  installPrereleaseFeed(GitHubProvider)
 })
 
 afterEach(() => {
@@ -150,6 +154,61 @@ describe('dev channel stable promotion', () => {
         expect(requests.some((path) => path.includes('/releases/download/'))).toBe(false)
         expect(requests.some((path) => path.includes('v1.1.1'))).toBe(false)
       }
+    }
+  )
+
+  // GitHub's feed holds 10 releases, so a run of dev builds pushes everything
+  // else out of it.
+  it.each(['win32', 'linux'] as const)(
+    'finds the latest stable release behind ten builds of another channel (%s)',
+    async (platform) => {
+      vi.stubEnv('TEST_UPDATER_ARCH', 'x64')
+      const suffix = platform === 'linux' ? '-linux' : ''
+      const devBuilds = Array.from({ length: 10 }, (_, index) => `1.7.0-dev.${10 - index}`)
+      const betaBuilds = Array.from({ length: 10 }, (_, index) => `1.7.0-beta.${10 - index}`)
+      const cases = [
+        { channel: 'beta', installed: '1.5.2', versions: devBuilds, expected: '1.6.0' },
+        { channel: 'beta', installed: '1.6.0-beta.1', versions: devBuilds, expected: '1.6.0' },
+        { channel: 'beta', installed: '1.6.0', versions: devBuilds, expected: null },
+        { channel: 'dev', installed: '1.6.0-dev.3', versions: betaBuilds, expected: '1.6.0' }
+      ] as const
+      for (const item of cases) {
+        const provider = new GitHubProvider(
+          { provider: 'github', owner: 'example', repo: 'app' },
+          updaterFor(item.installed, false, item.channel),
+          runtimeFor(platform, async (options) => {
+            const path = options.path ?? ''
+            if (path.endsWith('.atom')) return atom(item.versions)
+            if (path.endsWith('/releases/latest')) return JSON.stringify({ tag_name: 'v1.6.0' })
+            if (path === `/example/app/releases/download/v1.6.0/latest${suffix}.yml`) {
+              return 'version: 1.6.0\nfiles: []'
+            }
+            throw new Error(`Unexpected metadata request: ${path}`)
+          })
+        )
+        expect((await provider.getLatestVersion()).version).toBe(item.expected ?? item.installed)
+      }
+    }
+  )
+
+  it.each(['win32', 'linux'] as const)(
+    'keeps a beta install on beta builds, never a dev one (%s)',
+    async (platform) => {
+      vi.stubEnv('TEST_UPDATER_ARCH', 'x64')
+      const suffix = platform === 'linux' ? '-linux' : ''
+      const provider = new GitHubProvider(
+        { provider: 'github', owner: 'example', repo: 'app' },
+        updaterFor('1.6.0', false, 'beta'),
+        runtimeFor(platform, async (options) => {
+          const path = options.path ?? ''
+          if (path.endsWith('.atom')) return atom(['1.7.0-dev.4', '1.7.0-beta.2', '1.7.0-beta.1'])
+          if (path === `/example/app/releases/download/v1.7.0-beta.2/beta${suffix}.yml`) {
+            return 'version: 1.7.0-beta.2\nfiles: []'
+          }
+          throw new Error(`Unexpected metadata request: ${path}`)
+        })
+      )
+      expect((await provider.getLatestVersion()).version).toBe('1.7.0-beta.2')
     }
   )
 })
