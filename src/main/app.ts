@@ -846,12 +846,7 @@ app
       history.friends.rosterRead(platform, friends, completeness)
       if (linkGraph.refreshNames()) sendToWindows('linked-profiles-changed')
     }
-    const readFriendRoster = createFriendRosterReader(
-      adapters,
-      locationAuthority,
-      appStatus,
-      onFriendRoster
-    )
+    const readFriendRoster = createFriendRosterReader(adapters, locationAuthority, onFriendRoster)
 
     const accountBoundary = new AccountBoundary({
       accountSession,

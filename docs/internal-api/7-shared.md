@@ -157,7 +157,7 @@ Turning off a Dashboard section keeps its child preferences, such as the thresho
 | `PresenceState` | [`types.ts`](../../src/shared/types.ts) | System presence: `in-game`, `active` (VRChat app or website, not in a world) or `offline`. ChilloutVR has no `active`. |
 | `UserStatus` | [`types.ts`](../../src/shared/types.ts) | VRChat's chosen status, a separate axis from presence: `join-me`, `online`, `ask-me`, `dnd`, or null. Ordered least to most private. Raw VRChat `active` maps to `online`. |
 | `TrustRank` | [`types.ts`](../../src/shared/types.ts) | `visitor`, `new`, `user`, `known`, `trusted`, `nuisance`, or null. VRChat only. |
-| `ConnectionHealth` / `AppStatus` | [`types.ts`](../../src/shared/types.ts) | Pipeline health (`live`, `reconnecting`, `down`) and the `get-app-status` snapshot with the last reconcile time per platform. |
+| `ConnectionHealth` / `ConnectionHealthByPlatform` | [`types.ts`](../../src/shared/types.ts) | Pipeline health (`live`, `reconnecting`, `down`), and `get-app-status`'s answer: one per platform. |
 | `AdapterEvent` | [`types.ts`](../../src/shared/types.ts) | Normalized live event union; see [section 3](3-adapter-events.md#3-live-adapter-events-adapterevent). |
 
 ### Instances and joining

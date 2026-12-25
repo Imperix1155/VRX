@@ -12,7 +12,7 @@ import type {
   AccountRef,
   AccountSaveResult,
   AdapterEvent,
-  AppStatus,
+  ConnectionHealthByPlatform,
   AuthStatus,
   Credentials,
   Friend,
@@ -319,7 +319,7 @@ export interface IpcInvoke {
   'get-join-handoff': { req: { platform: Platform }; res: JoinHandoff }
   /** Quick launch: start the game without joining anyone. Main owns the link. */
   'launch-game': { req: { platform: Platform }; res: GameLaunchResult }
-  'get-app-status': { req: void; res: AppStatus }
+  'get-app-status': { req: void; res: ConnectionHealthByPlatform }
   'get-performance': { req: void; res: PerformanceSnapshot }
   /** What the operating system's startup list says now, for Settings to show
    *  when the Start with your computer choice could not be applied. */

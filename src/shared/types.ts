@@ -179,12 +179,8 @@ export type AccountSaveResult =
 /** Platform live-feed health reported by the reconnecting pipelines. */
 export type ConnectionHealth = 'live' | 'reconnecting' | 'down'
 
-export interface AppStatus {
-  /** WebSocket connection state per platform. */
-  ws: Record<Platform, ConnectionHealth>
-  /** Timestamp (ms epoch) of the last successful full reconcile per platform. */
-  lastReconcileAt: Record<Platform, number | null>
-}
+/** Each platform's live connection, as it last said itself. */
+export type ConnectionHealthByPlatform = Readonly<Record<Platform, ConnectionHealth>>
 
 // ─── Theme (VRX-115) ──────────────────────────────────────────────────────────
 /** Canonical theme values — the single source for both the `Theme` type and the

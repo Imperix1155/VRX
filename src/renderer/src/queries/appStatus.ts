@@ -7,13 +7,11 @@
  * instead of waiting up to one poll.
  */
 import { type QueryClient, useQuery } from '@tanstack/react-query'
-import type { ConnectionHealth, Platform } from '@shared/types'
+import type { ConnectionHealth, ConnectionHealthByPlatform, Platform } from '@shared/types'
 
 const APP_STATUS_POLL_MS = 7_500
 
 export const appStatusQueryKey = ['app-status'] as const
-
-export type ConnectionHealthByPlatform = Readonly<Record<Platform, ConnectionHealth>>
 
 /**
  * What the dot shows before main's first answer. Nothing is known to be down
@@ -28,7 +26,7 @@ const NOT_ASKED_YET: ConnectionHealthByPlatform = {
 export function useConnectionHealth(): ConnectionHealthByPlatform {
   const { data } = useQuery({
     queryKey: appStatusQueryKey,
-    queryFn: async () => (await window.vrx.getAppStatus()).ws,
+    queryFn: () => window.vrx.getAppStatus(),
     refetchInterval: APP_STATUS_POLL_MS,
     // Paused while the window is hidden, so it is asked when it shows again.
     refetchOnWindowFocus: 'always'

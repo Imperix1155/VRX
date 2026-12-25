@@ -377,11 +377,7 @@ export function createFixtureBridge(variant: string): FixtureBridge {
           ? { ok: false, reason: 'launch-failed' }
           : { ok: true, state: platform === 'vrchat' ? 'started' : 'already-open' }
       ),
-    getAppStatus: () =>
-      Promise.resolve({
-        ws: { vrchat: 'live', chilloutvr: 'live' },
-        lastReconcileAt: { vrchat: null, chilloutvr: null }
-      }),
+    getAppStatus: () => Promise.resolve({ vrchat: 'live', chilloutvr: 'live' }),
     // Sample numbers for Settings → About → Performance. The guide does not
     // measure the machine it is open on.
     getPerformance: () =>

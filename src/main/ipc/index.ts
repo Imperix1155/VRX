@@ -173,12 +173,7 @@ export function registerIpcHandlers(
   }
 
   try {
-    registerFriendsHandlers(
-      adapters,
-      options.locationAuthority,
-      options.appStatus,
-      options.onFriendRoster
-    )
+    registerFriendsHandlers(adapters, options.locationAuthority, options.onFriendRoster)
     registerAvatarHandlers()
     registerAuthHandlers(adapters, options)
     registerNotesHandlers(options.accountNotes)

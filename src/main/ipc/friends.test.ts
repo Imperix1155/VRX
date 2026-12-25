@@ -13,7 +13,6 @@ import { CvrAdapter } from '../services/adapters/CvrAdapter'
 import { parseLocation } from '../services/adapters/vrchat/parseLocation'
 import type { FriendRoster } from '../services/adapters/IPlatformAdapter'
 import type { IPlatformAdapter } from '../services/adapters/IPlatformAdapter'
-import { AppStatusService } from '../services/appStatus'
 import { LocationAuthority } from '../services/locationAuthority'
 import {
   CircuitOpenError,
@@ -55,19 +54,13 @@ const rosterFriend = {
 
 let adapter: IPlatformAdapter
 let authority: LocationAuthority
-let appStatus: AppStatusService
 
 beforeEach(() => {
   handlers.clear()
   trusted.value = true
   adapter = stubPlatformAdapter()
   authority = new LocationAuthority()
-  appStatus = new AppStatusService(() => 12_345)
-  registerFriendsHandlers(
-    new Map<Platform, IPlatformAdapter>([['vrchat', adapter]]),
-    authority,
-    appStatus
-  )
+  registerFriendsHandlers(new Map<Platform, IPlatformAdapter>([['vrchat', adapter]]), authority)
 })
 
 afterEach(() => vi.restoreAllMocks())
@@ -98,7 +91,7 @@ describe('get-friends location seeding', () => {
       const read = vi
         .spyOn(realAdapter as unknown as { readFriends(): Promise<FriendRoster> }, 'readFriends')
         .mockReturnValue(held)
-      registerFriendsHandlers(new Map([[platform, realAdapter]]), authority, appStatus)
+      registerFriendsHandlers(new Map([[platform, realAdapter]]), authority)
       authority.consume({ type: 'connection', platform, health: 'live' })
       const warm = realAdapter.getFriends()
       const oldFriend = {
@@ -142,7 +135,7 @@ describe('get-friends location seeding', () => {
         .spyOn(realAdapter as unknown as { readFriends(): Promise<FriendRoster> }, 'readFriends')
         .mockReturnValueOnce(first)
         .mockReturnValueOnce(last)
-      registerFriendsHandlers(new Map([['vrchat', realAdapter]]), authority, appStatus)
+      registerFriendsHandlers(new Map([['vrchat', realAdapter]]), authority)
       const oldFriend = { ...rosterFriend, instance: parseLocation('wrld_old:123') }
       const omission = { ...oldFriend, platformUserId: 'usr_omitted' }
       const absent = { ...oldFriend, platformUserId: 'usr_absent' }
@@ -212,7 +205,6 @@ describe('get-friends location seeding', () => {
       /^rate_limited$/
     )
     expect(seed).not.toHaveBeenCalled()
-    expect(appStatus.snapshot().lastReconcileAt.vrchat).toBeNull()
   })
   it('rejects an untrusted sender before adapter delegation', async () => {
     trusted.value = false
@@ -260,7 +252,6 @@ describe('get-friends location seeding', () => {
     registerFriendsHandlers(
       new Map<Platform, IPlatformAdapter>([['vrchat', adapter]]),
       authority,
-      appStatus,
       onRoster
     )
     authority.consume({ type: 'connection', platform: 'vrchat', health: 'live' })
@@ -288,21 +279,6 @@ describe('get-friends location seeding', () => {
     finish({ friends: [rosterFriend], completeness: 'complete' })
     await pending
     expect(onRoster).toHaveBeenLastCalledWith('vrchat', [], 'complete')
-  })
-
-  it('stamps the platform reconcile time only after a successful friends response', async () => {
-    vi.mocked(adapter.getFriends).mockResolvedValue({
-      friends: [rosterFriend],
-      completeness: 'complete'
-    })
-
-    expect(appStatus.snapshot().lastReconcileAt.vrchat).toBeNull()
-    await handlers.get('get-friends')!(event, { platform: 'vrchat' })
-
-    expect(appStatus.snapshot().lastReconcileAt).toEqual({
-      vrchat: 12_345,
-      chilloutvr: null
-    })
   })
 
   it('seeds a joinable location when optional world metadata is still null', async () => {
@@ -399,7 +375,7 @@ it.each(['malformed sibling', 'rate-limited follow-up'] as const)(
       .spyOn(realAdapter as unknown as { readFriends(): Promise<FriendRoster> }, 'readFriends')
       .mockImplementationOnce(() => fetchVrcFriends(fetcher))
       .mockRejectedValueOnce(new RateLimitError(1000))
-    registerFriendsHandlers(new Map([['vrchat', realAdapter]]), authority, appStatus)
+    registerFriendsHandlers(new Map([['vrchat', realAdapter]]), authority)
     const response = handlers.get('get-friends')!(event, { platform: 'vrchat' })
     if (reason === 'rate-limited follow-up')
       (
@@ -442,7 +418,7 @@ it.each(['complete', 'partial'] as const)(
     Object.freeze(friends)
     Object.freeze(roster)
     vi.mocked(adapter.getFriends).mockResolvedValue(roster)
-    registerFriendsHandlers(new Map([['chilloutvr', adapter]]), authority, appStatus)
+    registerFriendsHandlers(new Map([['chilloutvr', adapter]]), authority)
     const result = await handlers.get('get-friends')!(event, { platform: 'chilloutvr' })
     if (completeness === 'complete') expect(result).toBe(friends)
     else {
@@ -453,7 +429,6 @@ it.each(['complete', 'partial'] as const)(
       expect(result.friends).toBe(friends)
     }
     expect(friends[0]).toBe(friend)
-    expect(appStatus.snapshot().lastReconcileAt.chilloutvr).toBe(12_345)
   }
 )
 
@@ -480,7 +455,7 @@ it('gives a window that loads later the ChilloutVR presence main kept from the s
     ]
   })
   vi.mocked(adapter.getFriends).mockResolvedValue({ friends: [offline], completeness: 'complete' })
-  registerFriendsHandlers(new Map([['chilloutvr', adapter]]), authority, appStatus)
+  registerFriendsHandlers(new Map([['chilloutvr', adapter]]), authority)
 
   const result = (await handlers.get('get-friends')!(event, { platform: 'chilloutvr' })) as Friend[]
   expect(result[0]).toMatchObject({ presence: { state: 'in-game' } })
@@ -495,7 +470,6 @@ it('rejects a missing adapter before capturing or publishing authority', async (
   )
   expect(capture).not.toHaveBeenCalled()
   expect(seed).not.toHaveBeenCalled()
-  expect(appStatus.snapshot().lastReconcileAt.chilloutvr).toBeNull()
 })
 
 it('preserves the captured revision fallback when the seed array is empty', async () => {

@@ -67,7 +67,7 @@ describe('VrcAdapter', () => {
       })
       await vi.waitFor(() => expect(sockets).toHaveLength(1))
       sockets[0]!.fire('open')
-      expect(status.snapshot().ws.vrchat).toBe('live')
+      expect(status.snapshot().vrchat).toBe('live')
       events.length = 0
 
       adapter.clearSession()
@@ -77,7 +77,7 @@ describe('VrcAdapter', () => {
         { type: 'connection', platform: 'vrchat', health: 'down' },
         { type: 'auth-invalidated', platform: 'vrchat' }
       ])
-      expect(status.snapshot().ws.vrchat).toBe('down')
+      expect(status.snapshot().vrchat).toBe('down')
       unsubscribe()
     })
 
@@ -382,7 +382,7 @@ describe('VrcAdapter', () => {
         appStatus.consume(event)
       })
       expect(sockets).toEqual([])
-      expect(appStatus.snapshot().ws.vrchat).toBe('down')
+      expect(appStatus.snapshot().vrchat).toBe('down')
 
       expect(await adapter.verify2fa('123456')).toEqual({ ok: true })
       expect((adapter as unknown as { sessionGeneration: number }).sessionGeneration).toBe(
@@ -391,14 +391,14 @@ describe('VrcAdapter', () => {
       expect(onIdentity).toHaveBeenCalledWith(null)
       await vi.waitFor(() => expect(sockets).toHaveLength(1))
       expect(events).toEqual([{ type: 'connection', platform: 'vrchat', health: 'reconnecting' }])
-      expect(appStatus.snapshot().ws.vrchat).toBe('reconnecting')
+      expect(appStatus.snapshot().vrchat).toBe('reconnecting')
 
       sockets[0]!.fire('open')
       expect(events).toEqual([
         { type: 'connection', platform: 'vrchat', health: 'reconnecting' },
         { type: 'connection', platform: 'vrchat', health: 'live' }
       ])
-      expect(appStatus.snapshot().ws.vrchat).toBe('live')
+      expect(appStatus.snapshot().vrchat).toBe('live')
       unsub()
     })
   })

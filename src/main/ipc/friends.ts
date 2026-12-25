@@ -11,7 +11,6 @@ import {
   RateLimitError,
   RequestQueueFullError
 } from '../services/adapters/errors'
-import type { AppStatusService } from '../services/appStatus'
 import { createFriendRosterReader, type FriendRosterRead } from '../services/friendRoster'
 import type { LocationAuthority } from '../services/locationAuthority'
 import { isTrustedIpcSender } from './security'
@@ -49,10 +48,9 @@ function serializeFriendRoster(
 export function registerFriendsHandlers(
   adapters: Map<Platform, IPlatformAdapter>,
   authority: LocationAuthority,
-  appStatus: AppStatusService,
   onRoster?: (platform: Platform, friends: Friend[], completeness: RosterCompleteness) => void
 ): void {
-  const readRoster = createFriendRosterReader(adapters, authority, appStatus, onRoster)
+  const readRoster = createFriendRosterReader(adapters, authority, onRoster)
   ipcMain.handle('get-friends', async (event, req: IpcInvoke['get-friends']['req']) => {
     if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
     if (!req || !VALID_PLATFORMS.has(req.platform)) throw new Error('Invalid platform')

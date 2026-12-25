@@ -51,7 +51,7 @@ export function registerPerformanceHandlers(
         mainHeapUsedBytes: heap,
         windowReadyMs: startup.windowReadyMs,
         firstRenderMs: startup.firstRenderMs,
-        sockets: appStatus.snapshot().ws
+        sockets: appStatus.snapshot()
       }
     },
     now

@@ -3,7 +3,6 @@ import type { AdapterEvent, Platform } from '@shared/types'
 import type { FriendRoster } from './IPlatformAdapter'
 import { CvrAdapter } from './CvrAdapter'
 import { VrcAdapter } from './VrcAdapter'
-import type { AppStatusService } from '../appStatus'
 import { createFriendRosterReader } from '../friendRoster'
 import { LocationAuthority } from '../locationAuthority'
 import {
@@ -173,9 +172,7 @@ describe.each(['vrchat', 'chilloutvr'] as const)('%s roster event coalescing', (
     const { adapter, goLive } = fixture(platform, {
       captureRosterRevision: () => authority.captureSeedRevision(platform)
     })
-    const read = createFriendRosterReader(new Map([[platform, adapter]]), authority, {
-      recordReconcile: () => undefined
-    } as unknown as AppStatusService)
+    const read = createFriendRosterReader(new Map([[platform, adapter]]), authority)
     const launch = read(platform)
     // The socket opens while the read still waits its turn. The window's own
     // read for the reconnect shares that one run, so nothing reads twice.

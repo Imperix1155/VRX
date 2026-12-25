@@ -5,8 +5,15 @@ import { hotInstanceKey } from '@shared/hotInstanceKey'
 import type { InboxItem } from '@shared/inbox'
 import type { InstanceActionResult } from '@shared/ipc'
 import { isFriendJoinable, type JoinableFriend } from '@shared/joinability'
-import type { Friend, JoinHandoff, JoinMode, JoinModePreference, Platform } from '@shared/types'
-import { appStatusQueryKey, type ConnectionHealthByPlatform } from '../queries/appStatus'
+import type {
+  ConnectionHealthByPlatform,
+  Friend,
+  JoinHandoff,
+  JoinMode,
+  JoinModePreference,
+  Platform
+} from '@shared/types'
+import { appStatusQueryKey } from '../queries/appStatus'
 import { friendsQueryKey } from '../queries/friends'
 import { useSettingsStore } from '../stores/settings'
 import { compareNames } from '../utils/compareNames'

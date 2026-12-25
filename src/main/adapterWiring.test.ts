@@ -7,7 +7,6 @@ import { wireAdapterEvents } from './adapterWiring'
 import { stubPlatformAdapter } from './services/adapters/__testutils__/adapterTestKit'
 import { savedHistory } from './services/__testutils__/savedHistory'
 import { ActivityFeed } from './services/activityFeed'
-import { AppStatusService } from './services/appStatus'
 import { vrcFriend } from './services/__testutils__/friends'
 import { FriendAlerts, type FriendAlert } from './services/friendAlerts'
 import { FriendMoves, NO_NEWS, type FriendNews } from './services/friendMoves'
@@ -235,7 +234,6 @@ describe('wireAdapterEvents roster catch-up', () => {
     const readRoster = createFriendRosterReader(
       new Map([['vrchat', adapter]]),
       locationAuthority,
-      new AppStatusService(() => 0),
       (platform, friends) => friendMoves.seedRoster(platform, friends)
     )
     wireAdapterEvents({

@@ -50,7 +50,7 @@ function show({
 } = {}): QueryClient {
   const [vrchat, chilloutvr] = sockets
   window.vrx = stubBridge({
-    getAppStatus: () => Promise.resolve({ ws: { vrchat, chilloutvr } }),
+    getAppStatus: () => Promise.resolve({ vrchat, chilloutvr }),
     getPlayersOnline
   })
   const client = newClient(signIns)

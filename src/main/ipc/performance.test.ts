@@ -50,10 +50,7 @@ import { rawProcessesFromMetrics, registerPerformanceHandlers } from './performa
 
 const event = { senderFrame: {} } as unknown as IpcMainInvokeEvent
 const status = {
-  snapshot: () => ({
-    ws: { vrchat: 'live' as const, chilloutvr: 'reconnecting' as const },
-    lastReconcileAt: { vrchat: null, chilloutvr: null }
-  })
+  snapshot: () => ({ vrchat: 'live' as const, chilloutvr: 'reconnecting' as const })
 }
 
 beforeEach(() => {

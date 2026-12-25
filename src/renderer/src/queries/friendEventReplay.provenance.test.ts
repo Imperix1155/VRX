@@ -7,7 +7,6 @@ import type { FriendRoster } from '../../../main/services/adapters/IPlatformAdap
 import { stubPlatformAdapter } from '../../../main/services/adapters/__testutils__/adapterTestKit'
 import { RateLimitError } from '../../../main/services/adapters/errors'
 import { LocationAuthority } from '../../../main/services/locationAuthority'
-import { AppStatusService } from '../../../main/services/appStatus'
 import { fullFriend } from '../test-utils/friendFixture'
 import { applyFriendEvent } from '../utils/applyFriendEvent'
 import { fetchFriendRoster, friendsQueryKey } from './friends'
@@ -63,7 +62,7 @@ function setup(): {
   let controller = new AbortController()
   let lease = { generation: 0, signal: controller.signal, isCurrent: () => true }
   vi.mocked(adapter.getFriends).mockImplementation(() => refresh.get(lease))
-  registerFriendsHandlers(new Map([['vrchat', adapter]]), authority, new AppStatusService())
+  registerFriendsHandlers(new Map([['vrchat', adapter]]), authority)
   const getFriends = vi.fn(() =>
     handlers.get('get-friends')!({ senderFrame: {} }, { platform: 'vrchat' })
   )

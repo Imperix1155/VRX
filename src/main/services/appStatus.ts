@@ -1,32 +1,16 @@
-import type { AdapterEvent, AppStatus, ConnectionHealth, Platform } from '@shared/types'
+import type { AdapterEvent, ConnectionHealthByPlatform } from '@shared/types'
 
-function defaultHealth(): Record<Platform, ConnectionHealth> {
-  return { vrchat: 'down', chilloutvr: 'down' }
-}
-
-function defaultReconcileTimes(): Record<Platform, number | null> {
-  return { vrchat: null, chilloutvr: null }
-}
-
-/** Main-owned snapshot of the local platform pipelines and REST reconciles. */
+/** How each platform's live connection is doing, as it last said itself. */
 export class AppStatusService {
-  private readonly ws = defaultHealth()
-  private readonly lastReconcileAt = defaultReconcileTimes()
-
-  constructor(private readonly clock: () => number = Date.now) {}
+  private health: ConnectionHealthByPlatform = { vrchat: 'down', chilloutvr: 'down' }
 
   consume(event: AdapterEvent): void {
-    if (event.type === 'connection') this.ws[event.platform] = event.health
-  }
-
-  recordReconcile(platform: Platform): void {
-    this.lastReconcileAt[platform] = this.clock()
-  }
-
-  snapshot(): AppStatus {
-    return {
-      ws: { ...this.ws },
-      lastReconcileAt: { ...this.lastReconcileAt }
+    if (event.type === 'connection') {
+      this.health = { ...this.health, [event.platform]: event.health }
     }
+  }
+
+  snapshot(): ConnectionHealthByPlatform {
+    return this.health
   }
 }
