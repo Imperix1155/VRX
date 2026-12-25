@@ -95,8 +95,9 @@ export const IPC_RATE_LIMIT_BUDGETS = {
   // second), with headroom for remounts.
   'get-activity': { max: 240, windowMs: 60_000 },
   // An open search reads twice after each push that changed the list, and once
-  // more for every 2,000 rows open; the rest are presses.
-  'get-activity-page': { max: 360, windowMs: 60_000 },
+  // more for every 2,000 rows open: this covers 6,000 rows open at two pushes
+  // a second, with room for presses.
+  'get-activity-page': { max: 720, windowMs: 60_000 },
   'get-friend-history': { max: 120, windowMs: 60_000 },
   'get-instance-visits': { max: 120, windowMs: 60_000 },
   'get-instance-visit-people': { max: 120, windowMs: 60_000 },

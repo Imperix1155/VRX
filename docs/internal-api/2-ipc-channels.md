@@ -11,7 +11,7 @@ Rule (rate budgets): `IPC_RATE_LIMIT_BUDGETS` in [`rate-limit.ts`](../../src/mai
 | Budget | Channels |
 | --- | --- |
 | 600 per 10 s | `get-avatar` |
-| 360 per minute | `get-activity-page` |
+| 720 per minute | `get-activity-page` |
 | 240 per minute | `get-activity`, `get-inbox` |
 | 120 per minute | `set-explore-active`, `get-explore`, `get-explore-world`, `cancel-explore-world`, `get-explore-image`, `save-settings`, `dismiss-inbox-item`, `get-friend-history`, `get-instance-visits`, `get-instance-visit-people` |
 | 90 per minute | `get-friend-note`, `get-alert-picks`, `get-favorite-friends`, `get-favorite-worlds`, `get-game-favorites`, `get-linked-profiles` |

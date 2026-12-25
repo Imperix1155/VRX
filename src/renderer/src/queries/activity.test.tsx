@@ -3,7 +3,12 @@ import { cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
 import type { ActivityEntry } from '@shared/activity'
 import type { Platform } from '@shared/types'
-import { activityKey, subscribeActivity, useActivityForFriendsOrder } from './activity'
+import {
+  activityKey,
+  historyMoved,
+  subscribeActivity,
+  useActivityForFriendsOrder
+} from './activity'
 import { queryClient } from './queryClient'
 
 const entry = (id: number): ActivityEntry => ({
@@ -39,6 +44,25 @@ it('orders the Friends list by the last read until the next one answers', async 
   renderHook(() => seen.push(useActivityForFriendsOrder(true).data))
   expect(seen[0]).toEqual([entry(1)])
   await waitFor(() => expect(seen.at(-1)).toEqual([entry(2)]))
+})
+
+it('does not remember a read that began before the history was replaced', async () => {
+  const answers: Array<(entries: ActivityEntry[]) => void> = []
+  Object.defineProperty(window, 'vrx', {
+    configurable: true,
+    value: { getActivity: () => new Promise((resolve) => answers.push(resolve)) }
+  })
+  const first = renderHook(() => useActivityForFriendsOrder(true))
+  await waitFor(() => expect(answers).toHaveLength(1))
+  historyMoved()
+  answers[0]!([entry(1)])
+  await waitFor(() => expect(first.result.current.data).toEqual([entry(1)]))
+  first.unmount()
+  await waitFor(() => expect(queryClient.getQueryData(activityKey)).toBeUndefined())
+
+  const next = renderHook(() => useActivityForFriendsOrder(true))
+  await waitFor(() => expect(answers).toHaveLength(2))
+  expect(next.result.current.data).toBeUndefined()
 })
 
 it('never orders by the list of an account that is gone', async () => {

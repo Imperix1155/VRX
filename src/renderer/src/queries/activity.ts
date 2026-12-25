@@ -39,6 +39,8 @@ export async function fetchFriendHistory(
   return window.vrx.getFriendHistory({ friends })
 }
 
+const useMoves = create<{ moves: number }>()(() => ({ moves: 0 }))
+
 /** The list as it was last read, for the Friends list's Recent order only.
  *  Forgotten by `historyMoved`, so it never outlives its account. */
 let lastRead: ActivityEntry[] | undefined
@@ -49,7 +51,11 @@ const activityOptions = queryOptions({
   queryKey: activityKey,
   queryFn: async (): Promise<ActivityEntry[]> => {
     if (typeof window.vrx?.getActivity !== 'function') return []
-    return (lastRead = await window.vrx.getActivity())
+    const { moves } = useMoves.getState()
+    const entries = await window.vrx.getActivity()
+    // A read from before the history moved is not the list to remember.
+    if (useMoves.getState().moves === moves) lastRead = entries
+    return entries
   },
   staleTime: Infinity,
   // Not kept once no view shows it: a list kept from before may hold rows a
@@ -84,8 +90,6 @@ export function useActivityForFriendsOrder(
     queryClient
   )
 }
-
-const useMoves = create<{ moves: number }>()(() => ({ moves: 0 }))
 
 /** Saved rows of any age went, came or changed owner: a Clear, a restore, an
  *  import, an account change. Every view that holds older rows starts over,
