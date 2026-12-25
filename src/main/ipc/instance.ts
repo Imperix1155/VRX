@@ -152,7 +152,7 @@ export function registerInstanceHandlers(
     if (!isFriendJoinable(resolved.friend)) return denied(req.platform, 'not-joinable')
 
     // The place the page expected is only compared, never opened.
-    const instance = resolved.friend.instance!
+    const instance = resolved.friend.instance
     const { expectedTarget } = req
     if (hotInstanceKey(req.platform, instance) !== hotInstanceKey(req.platform, expectedTarget)) {
       return denied(req.platform, 'target-changed')
