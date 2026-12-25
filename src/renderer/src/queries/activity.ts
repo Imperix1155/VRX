@@ -86,18 +86,34 @@ export function useActivityForFriendsOrder(
 
 const useMoves = create<{ moves: number }>()(() => ({ moves: 0 }))
 
-/** Saved history of any age was replaced (a restore) or added (an import). The
- *  list is emptied, not only read again: older pages continue below it. Both
- *  can end after the page that started them is gone, so every view is told. */
+/** Saved rows of any age went, came or changed owner: a Clear, a restore, an
+ *  import, an account change. Every view that holds older rows starts over,
+ *  whichever page is open by then. The list is put right first, because older
+ *  pages continue below it. */
 export function historyMoved(): void {
-  void queryClient.resetQueries({ queryKey: activityKey })
   useMoves.setState(({ moves }) => ({ moves: moves + 1 }))
 }
 
-/** Counts `historyMoved`. A view that holds older saved rows starts over when
- *  it changes, like `useAppliedKeepFor`. */
+/** Counts `historyMoved`. A view that holds older saved rows puts it in its
+ *  reset, beside `useAppliedKeepFor`. */
 export function useHistoryMoves(): number {
   return useMoves((state) => state.moves)
+}
+
+/** A restore or an import ended: the list is read again from nothing. */
+export function historyReplaced(): void {
+  void queryClient.resetQueries({ queryKey: activityKey })
+  historyMoved()
+}
+
+/** Drop entries that are no longer the page's to show, at once. A read that
+ *  began before could bring them back, so it is stopped: the caller asks again. */
+function dropEntries(client: QueryClient, gone: (entry: ActivityEntry) => boolean): void {
+  void client.cancelQueries({ queryKey: activityKey })
+  client.setQueryData<ActivityEntry[]>(activityKey, (entries) =>
+    entries?.filter((entry) => !gone(entry))
+  )
+  historyMoved()
 }
 
 /** Change pushes re-read the list. An account change drops that platform's
@@ -111,10 +127,7 @@ export function subscribeActivity(client: QueryClient): () => void {
   }
   const changed = window.vrx?.onActivityChanged?.(invalidate)
   const boundary = window.vrx?.onIdentityBoundary?.(({ platform }) => {
-    void client.cancelQueries({ queryKey: activityKey })
-    client.setQueryData<ActivityEntry[]>(activityKey, (entries) =>
-      entries?.filter((entry) => entry.platform !== platform)
-    )
+    dropEntries(client, (entry) => entry.platform === platform)
     invalidate()
   })
   return () => {
@@ -140,11 +153,10 @@ export interface ActivityClearScope {
 export async function clearActivity(client: QueryClient, scope: ActivityClearScope): Promise<void> {
   if (typeof window.vrx?.clearActivity !== 'function') return
   await window.vrx.clearActivity({ platforms: scope.platforms, filter: scope.filter })
-  client.setQueryData<ActivityEntry[]>(activityKey, (entries) =>
-    entries?.filter(
-      (entry) =>
-        !scope.platforms.includes(entry.platform) ||
-        !matchesActivityFilter(entry.kind, scope.filter)
-    )
+  dropEntries(
+    client,
+    (entry) =>
+      scope.platforms.includes(entry.platform) && matchesActivityFilter(entry.kind, scope.filter)
   )
+  void client.invalidateQueries({ queryKey: activityKey })
 }

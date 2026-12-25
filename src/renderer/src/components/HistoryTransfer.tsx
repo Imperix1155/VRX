@@ -11,7 +11,7 @@ import type {
   HistoryRestoreResult,
   VrcxHistoryImportResult
 } from '@shared/historyTransfer'
-import { historyMoved } from '../queries/activity'
+import { historyReplaced } from '../queries/activity'
 
 type Action = 'import' | 'backup' | 'restore'
 
@@ -113,7 +113,7 @@ export default function HistoryTransfer({
       window.vrx?.importVrcxHistory,
       (result) => {
         if (!result.ok) return t(IMPORT_FAILURE_KEYS[result.reason])
-        historyMoved()
+        historyReplaced()
         const { friendsSince, names, visits } = result
         const found =
           friendsSince + names + visits === 0
@@ -144,7 +144,7 @@ export default function HistoryTransfer({
       window.vrx?.restoreHistory,
       (result) => {
         if (result.ok) {
-          historyMoved()
+          historyReplaced()
           return t('activity.transfer.restored')
         }
         return result.reason === 'cancelled' ? '' : t(RESTORE_FAILURE_KEYS[result.reason])

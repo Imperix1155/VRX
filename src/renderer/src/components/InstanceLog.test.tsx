@@ -11,7 +11,7 @@ import type { InstanceVisit, InstanceVisitPageRequest } from '@shared/instanceLo
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import { translate as msg } from '../i18n/translate'
 import '../i18n'
-import { activityKey, historyMoved, subscribeActivity } from '../queries/activity'
+import { activityKey, historyReplaced, subscribeActivity } from '../queries/activity'
 import { useSettingsStore } from '../stores/settings'
 import { useFriendsStore } from '../stores/friends'
 import { fullFriend } from '../test-utils/friendFixture'
@@ -329,7 +329,7 @@ describe('a friend’s History', () => {
     renderWith(<FriendHistoryDialog accounts={[alice]} name="Alice" onClose={() => undefined} />)
     expect(await screen.findByText(msg('activity.joined', { world: 'Old Lounge' }))).toBeTruthy()
     worldName = 'Restored Lounge'
-    act(() => historyMoved())
+    act(() => historyReplaced())
     expect(
       await screen.findByText(msg('activity.joined', { world: 'Restored Lounge' }))
     ).toBeTruthy()

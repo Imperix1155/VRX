@@ -15,7 +15,7 @@ import {
   type AutoBackupRestoreResult,
   type AutoBackupStatus
 } from '@shared/autoBackup'
-import { historyMoved } from '../queries/activity'
+import { historyReplaced } from '../queries/activity'
 import { useSettingsStore } from '../stores/settings'
 import LinkedDialog from './LinkedDialog'
 import NumberStepper from './NumberStepper'
@@ -170,7 +170,7 @@ export default function AutoBackupCard(): React.JSX.Element {
     setRestoreMessage('')
     void restoring.then(
       (result) => {
-        if (result.ok) historyMoved()
+        if (result.ok) historyReplaced()
         finish(() => {
           setRestoreMessage(
             result.ok ? t('settings.autoBackup.restored') : t(RESTORE_FAILURE_KEYS[result.reason])

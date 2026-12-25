@@ -55,8 +55,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     saved, as Settings → Appearance does.
   - Clear is off from the first letter of a search. Pressing it at once used to
     delete entries the search was about to hide.
-  - The older entries you opened stay on screen when something new happens, and
-    a search no longer flashes "Loading" with each new entry.
+  - Clear also empties the page when something new arrives just as you press it.
+  - The older entries you opened stay on screen when something new happens, also
+    after an account signs in or out, and a search no longer flashes "Loading"
+    with each new entry.
   - What a shorter Keep activity for deletes also leaves the list you are
     looking at, and is never saved again, also when you choose it while VRCX
     history is being brought in.

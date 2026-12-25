@@ -6,12 +6,17 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { act, render, screen, cleanup, fireEvent, within, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { ActivityEntry, ActivityPage, ActivityPageRequest } from '@shared/activity'
+import {
+  matchesActivityFilter,
+  type ActivityEntry,
+  type ActivityPage,
+  type ActivityPageRequest
+} from '@shared/activity'
 import { ACTIVITY_MAX_ENTRIES_PER_PLATFORM, SEARCH_DEBOUNCE_MS } from '@shared/constants'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import i18n from '../i18n'
 import { translate as msg } from '../i18n/translate'
-import { activityKey, subscribeActivity } from '../queries/activity'
+import { activityKey, subscribeActivity, type ActivityClearScope } from '../queries/activity'
 import { queryClient } from '../queries/queryClient'
 import { useSettingsStore } from '../stores/settings'
 import { useFriendsStore } from '../stores/friends'
@@ -95,7 +100,14 @@ const entries: ActivityEntry[] = [
 ]
 
 let client: QueryClient
-const clearActivity = vi.fn(() => Promise.resolve())
+/** What main holds. */
+let saved: ActivityEntry[] = entries
+const clearActivity = vi.fn(({ platforms, filter }: ActivityClearScope) => {
+  saved = saved.filter(
+    (entry) => !platforms.includes(entry.platform) || !matchesActivityFilter(entry.kind, filter)
+  )
+  return Promise.resolve()
+})
 const getActivityPage = vi.fn((request: ActivityPageRequest): Promise<ActivityPage> =>
   Promise.resolve({ entries: [], hasMore: request.scope.length < 0 })
 )
@@ -130,9 +142,10 @@ beforeEach(() => {
     data: platform === 'vrchat' ? [alice] : [kai],
     isPending: false
   }))
+  saved = entries
   Object.defineProperty(window, 'vrx', {
     configurable: true,
-    value: { getActivity: () => Promise.resolve(entries), clearActivity, getActivityPage }
+    value: { getActivity: () => Promise.resolve(saved), clearActivity, getActivityPage }
   })
 })
 
@@ -361,21 +374,54 @@ describe('ActivityView', () => {
     useSettingsStore.setState({ settings: SESSION_ONLY })
     const first = entries[0]
     if (first === undefined) throw new Error('no entries')
-    let list = entries
-    Object.defineProperty(window, 'vrx', {
-      configurable: true,
-      value: { getActivity: () => Promise.resolve(list), clearActivity, getActivityPage }
-    })
     renderView()
     // Main keeps only the newest: a new entry arrives and the oldest leaves.
-    list = [{ ...first, id: 5, at: now }, ...entries.slice(0, 3)]
+    saved = [{ ...first, id: 5, at: now }, ...entries.slice(0, 3)]
     await act(() => client.refetchQueries({ queryKey: activityKey }))
     await waitFor(() => expect(rowTexts()).toHaveLength(5))
     expect(rowTexts().some((text) => text.includes('Former Friend'))).toBe(true)
 
-    list = []
     fireEvent.click(screen.getByRole('button', { name: msg('activity.clearAria') }))
     await waitFor(() => expect(screen.getByText(msg('activity.emptyHeading'))).toBeTruthy())
+  })
+
+  it('keeps an entry a newer one pushed off the list after the other account changed', async () => {
+    const listeners: Array<(event: { platform: 'vrchat' | 'chilloutvr' }) => void> = []
+    Object.assign(window.vrx!, {
+      onIdentityBoundary: (listener: (typeof listeners)[number]) => {
+        listeners.push(listener)
+        return () => undefined
+      }
+    })
+    saved = entries.filter((entry) => entry.platform === 'vrchat')
+    renderView(saved)
+    const unsubscribe = subscribeActivity(client)
+    await act(async () => listeners.forEach((listener) => listener({ platform: 'chilloutvr' })))
+    // Main keeps only the newest: a new entry arrives and the oldest leaves.
+    saved = [{ ...saved[0]!, id: 5, at: now }, saved[0]!]
+    await act(() => client.refetchQueries({ queryKey: activityKey }))
+    await waitFor(() => expect(rowTexts()).toHaveLength(3))
+    unsubscribe()
+  })
+
+  it('brings nothing back from a read that was under way when Clear was pressed', async () => {
+    useSettingsStore.setState({ settings: SESSION_ONLY })
+    renderView()
+    let answer: (list: ActivityEntry[]) => void = () => undefined
+    Object.assign(window.vrx!, {
+      getActivity: () =>
+        new Promise((resolve) => {
+          answer = resolve
+        })
+    })
+    const early = [{ ...entries[0]!, id: 5, at: now }, ...entries]
+    void client.invalidateQueries({ queryKey: activityKey })
+    Object.assign(window.vrx!, { getActivity: () => Promise.resolve(saved) })
+    fireEvent.click(screen.getByRole('button', { name: msg('activity.clearAria') }))
+    // Main answers in the order it was asked.
+    await act(async () => answer(early))
+    await waitFor(() => expect(screen.getByText(msg('activity.emptyHeading'))).toBeTruthy())
+    expect(screen.queryAllByRole('listitem')).toHaveLength(0)
   })
 
   it('clears only what is on screen: the filtered platform and the shown kind', async () => {
@@ -1017,9 +1063,7 @@ describe('ActivityView', () => {
 
   it('drops what it shows when a restore ends that an earlier visit to the page began', async () => {
     let finish = (): void => undefined
-    let saved = entries
     Object.assign(window.vrx!, {
-      getActivity: () => Promise.resolve(saved),
       restoreHistory: () =>
         new Promise((resolve) => {
           finish = () => resolve({ ok: true })

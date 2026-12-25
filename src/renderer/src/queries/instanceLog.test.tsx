@@ -12,8 +12,9 @@ import {
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import type { Platform } from '@shared/types'
 import { useSettingsStore } from '../stores/settings'
-import { historyMoved } from './activity'
+import { historyReplaced, subscribeActivity } from './activity'
 import {
+  clearInstanceLog,
   instanceLogKey,
   mergeVisits,
   useInstanceVisits,
@@ -25,7 +26,7 @@ const VRCHAT: Platform[] = ['vrchat']
 
 /** The newest saved visit; visit `n` was entered at moment `n`. */
 let newest: number
-let boundary: (() => void) | undefined
+let boundary: ((event: { platform: Platform }) => void) | undefined
 let client: QueryClient
 let getInstanceVisits: ReturnType<
   typeof vi.fn<(request: InstanceVisitPageRequest) => Promise<InstanceVisitPage>>
@@ -72,7 +73,8 @@ beforeEach(() => {
   getInstanceVisits = vi.fn(async (request) => page(request))
   ;(window as unknown as { vrx?: unknown }).vrx = {
     getInstanceVisits,
-    onIdentityBoundary: (listener: () => void) => {
+    clearInstanceLog: () => Promise.resolve(),
+    onIdentityBoundary: (listener: typeof boundary) => {
       boundary = listener
       return () => {
         boundary = undefined
@@ -147,8 +149,8 @@ describe('useInstanceVisits', () => {
   })
 
   it.each([
-    ['the view starts over (a Clear)', (view: InstanceVisitsView) => view.startOver()],
-    ['a restore or an import ended', () => historyMoved()]
+    ['the log is cleared', () => clearInstanceLog(client, VRCHAT)],
+    ['a restore or an import ends', async () => historyReplaced()]
   ])('drops the visits it kept when %s', async (_when, startOver) => {
     const view = await withOlderPageShown()
     newest += 1
@@ -157,7 +159,7 @@ describe('useInstanceVisits', () => {
 
     // Everything saved was cleared; one new visit came after.
     newest = 1
-    act(() => startOver(view.result.current))
+    await act(startOver)
     await waitFor(() => expect(shownIds(view.result.current.visits)).toEqual([1]))
     expect(view.result.current.canShowOlder).toBe(false)
   })
@@ -169,8 +171,10 @@ describe('useInstanceVisits', () => {
     await waitFor(() => expect(view.result.current.visits).toHaveLength(2 * PAGE + 1))
 
     newest = 2
-    act(() => boundary?.())
+    const unsubscribe = subscribeActivity(client)
+    act(() => boundary?.({ platform: 'vrchat' }))
     await waitFor(() => expect(shownIds(view.result.current.visits)).toEqual([2, 1]))
+    unsubscribe()
   })
 
   it('drops the visits it kept once main applied another Kept choice, not before', async () => {

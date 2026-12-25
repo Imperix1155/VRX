@@ -251,26 +251,19 @@ export default function ActivityView(): React.JSX.Element {
   }, [accountsPending, readSinceAccounts, client])
   const listNotReadYet = accountsPending || !readSinceAccounts
 
-  // Older saved pages start over after a Clear, a restore or an import, when an
-  // account changes, and when main applied another Kept choice, which may have
-  // deleted some of them. They also start over when the scope changes; a platform
-  // takes part only while the list holds its full allowance (see
-  // `olderThanList`).
-  const [restarts, setRestarts] = useState(0)
-  const startOver = (): void => setRestarts((count) => count + 1)
-  useEffect(() => window.vrx?.onIdentityBoundary?.(() => setRestarts((count) => count + 1)), [])
+  // Everything read so far may be wrong once main applied another Kept choice,
+  // and after a Clear, a restore, an import or an account change: what this
+  // page holds starts over from the list. Older pages also start over when the
+  // scope changes; a platform takes part only while the list holds its full
+  // allowance (see `olderThanList`). A change notice is none of that: it brings
+  // a new row, or a world name on a row that has an id. The live list shows
+  // those by itself, and a search reads again what it shows.
+  const keptFor = useAppliedKeepFor()
+  const historyStamp = `${keptFor}|${useHistoryMoves()}`
   // Main keeps only the newest per platform, so once older pages are shown,
   // an entry that leaves the list for a newer one would otherwise vanish from
-  // the middle of the page. A Clear, restore, import or account change replaces
-  // the page. A Kept choice leaves it in place, so that reset reseeds it: the
-  // activity query does not read again here, and the next arrival must not
-  // drop a row that was never carried.
-  const keptFor = useAppliedKeepFor()
-  const replaced = `${restarts}|${useHistoryMoves()}`
-  const carried = useCarriedRows(live, activityEntryId, {
-    replaced,
-    retained: keptFor
-  })
+  // the middle of the page.
+  const carried = useCarriedRows(live, activityEntryId, historyStamp)
   const olderStart = useMemo(
     () => olderThanList(live ?? [], platforms, ACTIVITY_MAX_ENTRIES_PER_PLATFORM),
     [live, platforms]
@@ -310,11 +303,6 @@ export default function ActivityView(): React.JSX.Element {
     () => platforms.map((platform) => ({ platform, beforeId: null })),
     [platforms]
   )
-  // Every page read so far may be wrong once main applies a Keep for choice,
-  // and after a Clear, a restore, an import or an account change. A change notice is not that: it
-  // brings a new row, or a world name on a row that has an id. The live list
-  // shows those by itself, and a search reads again what it shows.
-  const historyStamp = `${keptFor}|${replaced}`
   const pager = useActivityPager({
     restartKey: filtering
       ? [
@@ -369,18 +357,13 @@ export default function ActivityView(): React.JSX.Element {
   const [keepOpen, setKeepOpen] = useState(false)
   const [clearOpen, setClearOpen] = useState(false)
   const clearShown = (): void => {
-    if (showInstances) {
-      clearInstanceLog(client, platforms)
-        .then(() => instanceVisits.startOver())
-        .catch(() => undefined)
-      return
-    }
-    // Drop what this page holds first, so nothing cleared is carried on.
-    startOver()
     // Clear takes only what is on screen, like the Inbox's Hide all: the
     // filtered platforms and the shown kind, saved entries included. A failed
     // clear keeps the list as it is; the next push refreshes it.
-    clearActivity(client, { platforms, filter }).catch(() => undefined)
+    const clearing = showInstances
+      ? clearInstanceLog(client, platforms)
+      : clearActivity(client, { platforms, filter })
+    clearing.catch(() => undefined)
   }
 
   const language = i18n.language
