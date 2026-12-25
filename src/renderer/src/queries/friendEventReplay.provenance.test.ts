@@ -1,4 +1,4 @@
-import { QueryClient } from '@tanstack/react-query'
+import type { QueryClient } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { FriendEvent, IpcInvoke } from '@shared/ipc'
 import type { Friend } from '@shared/types'
@@ -31,6 +31,7 @@ vi.mock('electron', () => ({
 }))
 vi.mock('../../../main/ipc/security', () => ({ isTrustedIpcSender: () => true }))
 import { registerFriendsHandlers } from '../../../main/ipc/friends'
+import { emptyClient } from '../test-utils/render'
 
 const alice = fullFriend('Alice', 'vrchat')
 const bob = fullFriend('Bob', 'vrchat')
@@ -49,7 +50,7 @@ function setup(): {
   offline: (friend: Friend) => void
   getFriends: () => Promise<IpcInvoke['get-friends']['res']>
 } {
-  const client = new QueryClient()
+  const client = emptyClient()
   const authority = new LocationAuthority()
   const reads: Array<{ resolve: (roster: FriendRoster) => void; reject: (error: Error) => void }> =
     []
@@ -70,6 +71,7 @@ function setup(): {
   client.setQueryData(key, [alice, bob])
   const start = (): Promise<Friend[]> =>
     client.fetchQuery({
+      staleTime: 0,
       queryKey: key,
       structuralSharing: shareFriendReplayResult,
       queryFn: ({ signal }) =>
@@ -228,9 +230,10 @@ it('fences a reconnect follow-up across account replacement and keeps the new jo
 })
 
 it('rejects late old pushes after publication but accepts newer events and resets at account boundary', async () => {
-  const client = new QueryClient()
+  const client = emptyClient()
   const controller = new AbortController()
   await client.fetchQuery({
+    staleTime: 0,
     queryKey: key,
     structuralSharing: shareFriendReplayResult,
     queryFn: () =>
@@ -300,9 +303,10 @@ it.each(['friend-offline', 'friend-removed', 'friend-added'] as const)(
 )
 
 it('bounds partial coverage accumulation and permits complete recovery', async () => {
-  const client = new QueryClient()
+  const client = emptyClient()
   const publish = (revision: number, ids: string[] | undefined): Promise<Friend[]> =>
     client.fetchQuery({
+      staleTime: 0,
       queryKey: key,
       structuralSharing: shareFriendReplayResult,
       queryFn: ({ signal }) =>
@@ -331,9 +335,10 @@ it('bounds partial coverage accumulation and permits complete recovery', async (
 })
 
 it('does not invent absence freshness from a first partial or forget it after a complete read', async () => {
-  const client = new QueryClient()
+  const client = emptyClient()
   const publish = (completeness: 'partial' | 'complete', revision: number): Promise<Friend[]> =>
     client.fetchQuery({
+      staleTime: 0,
       queryKey: key,
       structuralSharing: shareFriendReplayResult,
       queryFn: ({ signal }) =>

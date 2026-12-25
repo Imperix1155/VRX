@@ -38,14 +38,10 @@ export async function fetchLinkedProfiles(signal?: AbortSignal): Promise<LinkSna
   return result.value
 }
 
-/** Linked profiles are local IPC: never pause while the browser reports offline. */
 export const linkedProfilesQuery = {
   queryKey: linkedProfilesKey,
   queryFn: ({ signal }: { signal: AbortSignal }) => fetchLinkedProfiles(signal),
-  staleTime: Infinity,
-  retry: false,
-  structuralSharing: retainNewestLinkSnapshot,
-  networkMode: 'always'
+  structuralSharing: retainNewestLinkSnapshot
 } as const
 
 export function useLinkedProfiles(): UseQueryResult<LinkSnapshot, Error> {

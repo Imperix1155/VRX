@@ -1,4 +1,4 @@
-import { QueryClient, QueryObserver } from '@tanstack/react-query'
+import { QueryObserver, type QueryClient } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
 import { RosterRefresh } from '../../../main/services/adapters/RosterRefresh'
 import { MAX_FRIENDS } from '@shared/constants'
@@ -7,7 +7,6 @@ import type { Friend } from '@shared/types'
 import { fullFriend } from '../test-utils/friendFixture'
 import { applyFriendEvent } from '../utils/applyFriendEvent'
 import { friendsQueryKey } from './friends'
-import { queryClient } from './queryClient'
 import {
   FriendEventReplayOverflowError,
   clearFriendEventReplay,
@@ -15,6 +14,7 @@ import {
   recordFriendEventForReplay,
   withFriendEventReplay
 } from './friendEventReplay'
+import { emptyClient } from '../test-utils/render'
 
 const key = friendsQueryKey('vrchat')
 const alice = fullFriend('Alice', 'vrchat')
@@ -38,6 +38,7 @@ function deferred(): {
 }
 function start(client: QueryClient, response: Promise<Friend[]>): Promise<Friend[]> {
   return client.fetchQuery({
+    staleTime: 0,
     queryKey: key,
     structuralSharing: shareFriendReplayResult,
     queryFn: ({ signal }) => withFriendEventReplay(client, signal, () => response)
@@ -52,7 +53,7 @@ function deliver(client: QueryClient, event: AdapterEvent): void {
 
 describe('transport-owned friend event replay', () => {
   it('releases failed and abandoned reads before a genuinely fresh read', async () => {
-    const client = new QueryClient()
+    const client = emptyClient()
     const failed = deferred()
     const failedRequest = start(client, failed.promise)
     deliver(client, removed)
@@ -73,7 +74,7 @@ describe('transport-owned friend event replay', () => {
   })
 
   it('replays add, profile, presence, and metadata in order on the first roster', async () => {
-    const client = new QueryClient()
+    const client = emptyClient()
     const response = deferred()
     const request = start(client, response.promise)
     const bob = fullFriend('Bob', 'vrchat')
@@ -120,7 +121,7 @@ describe('transport-owned friend event replay', () => {
   })
 
   it('does not carry deletions into a later genuinely fresh request', async () => {
-    const client = new QueryClient()
+    const client = emptyClient()
     const first = deferred()
     const request = start(client, first.promise)
     deliver(client, removed)
@@ -133,8 +134,8 @@ describe('transport-owned friend event replay', () => {
   })
 
   it('ignores pre-request events and isolates independent query clients', async () => {
-    const firstClient = new QueryClient()
-    const secondClient = new QueryClient()
+    const firstClient = emptyClient()
+    const secondClient = emptyClient()
     deliver(firstClient, removed)
     const first = deferred()
     const request = start(firstClient, first.promise)
@@ -149,7 +150,7 @@ describe('transport-owned friend event replay', () => {
   })
 
   it('discards old-account transport without losing replacement-account events', async () => {
-    const client = new QueryClient()
+    const client = emptyClient()
     client.setQueryData(key, [alice])
     const old = deferred()
     const oldRequest = start(client, old.promise).catch(() => undefined)
@@ -173,7 +174,7 @@ describe('transport-owned friend event replay', () => {
   it.each([false, true])(
     'overflow preserves live data (warm=%s), never retries, and permits explicit recovery',
     async (warm) => {
-      const client = new QueryClient({ defaultOptions: queryClient.getDefaultOptions() })
+      const client = emptyClient()
       if (warm) client.setQueryData(key, [alice])
       const response = deferred()
       const request = start(client, response.promise)
@@ -192,7 +193,7 @@ describe('transport-owned friend event replay', () => {
   )
 
   it('keeps the journal through cache publication, not just load resolution', async () => {
-    const client = new QueryClient()
+    const client = emptyClient()
     let inject = true
     const unsubscribe = client.getQueryCache().subscribe((event) => {
       if (
@@ -216,7 +217,7 @@ describe('roster transport publication', () => {
   it.each(['friend-removed', 'friend-offline'] as const)(
     'preserves %s across replacement queries sharing a main read',
     async (type) => {
-      const client = new QueryClient()
+      const client = emptyClient()
       client.setQueryData(key, [alice])
       const physical = deferred()
       const read = vi.fn(async () => ({
@@ -227,6 +228,7 @@ describe('roster transport publication', () => {
       const lease = { generation: 0, signal: new AbortController().signal, isCurrent: () => true }
       const bridge = vi.fn(async () => (await main.get(lease)).friends)
       const request = client.fetchQuery({
+        staleTime: 0,
         queryKey: key,
         structuralSharing: shareFriendReplayResult,
         queryFn: ({ signal }) => withFriendEventReplay(client, signal, bridge)
@@ -245,7 +247,7 @@ describe('roster transport publication', () => {
   )
 
   it('owns publication when a success listener starts a reentrant request', async () => {
-    const client = new QueryClient()
+    const client = emptyClient()
     const next = deferred()
     let second: Promise<Friend[]> | undefined
     const stop = client.getQueryCache().subscribe((event) => {
@@ -268,7 +270,7 @@ describe('roster transport publication', () => {
   })
 
   it('never publishes a stale intermediate roster to cache subscribers', async () => {
-    const client = new QueryClient()
+    const client = emptyClient()
     const seen: Friend[][] = []
     const observed: Friend[][] = []
     const observer = new QueryObserver<Friend[]>(client, { queryKey: key, enabled: false })
@@ -293,13 +295,14 @@ describe('roster transport publication', () => {
 })
 
 it('keeps events received in the promise-to-publication gap without a stale notification', async () => {
-  const client = new QueryClient()
+  const client = emptyClient()
   const seen: Friend[][] = []
   const stop = client.getQueryCache().subscribe((event) => {
     if (event.type === 'updated' && event.action.type === 'success')
       seen.push(event.query.state.data as Friend[])
   })
   await client.fetchQuery({
+    staleTime: 0,
     queryKey: key,
     structuralSharing: shareFriendReplayResult,
     queryFn: ({ signal }) => {
@@ -314,11 +317,12 @@ it('keeps events received in the promise-to-publication gap without a stale noti
 })
 
 it('does not reopen an overflowed transport before it settles', async () => {
-  const client = new QueryClient({ defaultOptions: queryClient.getDefaultOptions() })
+  const client = emptyClient()
   const response = deferred()
   const load = vi.fn(() => response.promise)
   const fetch = (): Promise<Friend[]> =>
     client.fetchQuery({
+      staleTime: 0,
       queryKey: key,
       structuralSharing: shareFriendReplayResult,
       queryFn: ({ signal }) => withFriendEventReplay(client, signal, load)
@@ -339,7 +343,7 @@ it('does not reopen an overflowed transport before it settles', async () => {
 it.each(['success', 'failure', 'abort', 'overflow', 'boundary'] as const)(
   'releases abort listeners on %s and permits a later fresh read',
   async (outcome) => {
-    const client = new QueryClient()
+    const client = emptyClient()
     const controller = new AbortController()
     const add = vi.spyOn(controller.signal, 'addEventListener')
     const remove = vi.spyOn(controller.signal, 'removeEventListener')

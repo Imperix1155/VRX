@@ -170,16 +170,11 @@ export function mountScene(root: HTMLElement, params: URLSearchParams): void {
   const glow: BackgroundGlow =
     glowParam === 'off' || glowParam === 'muted' || glowParam === 'vivid' ? glowParam : 'standard'
   queryClient.clear()
+  // Some readers only look in the cache, without an observer to keep an entry.
+  const defaults = queryClient.getDefaultOptions()
   queryClient.setDefaultOptions({
-    queries: {
-      retry: false,
-      refetchOnWindowFocus: false,
-      refetchOnReconnect: false,
-      staleTime: Infinity,
-      // Cache-only production readers have no Query observer. Keep seeded
-      // fixtures alive for this document without adding refreshes or polling.
-      gcTime: Infinity
-    }
+    ...defaults,
+    queries: { ...defaults.queries, gcTime: Infinity }
   })
   // A saved VRChat session waiting for a fresh code: on the sign-in screen, or
   // with ChilloutVR signed in (its roster is empty, as the app keeps it).

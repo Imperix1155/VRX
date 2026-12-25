@@ -12,8 +12,7 @@
  * visible renders.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act, render, screen, cleanup, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, screen, cleanup, waitFor } from '@testing-library/react'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import type { AuthStatus, Platform } from '@shared/types'
 import i18n from './i18n'
@@ -24,6 +23,7 @@ import { useUiStore } from './stores/ui'
 import { stubBridge } from './test-utils/stubBridge'
 import { loadedSettings } from './test-utils/loadedSettings'
 import type { LoadedSettings } from '@shared/ipc'
+import { emptyClient, render } from './test-utils/render'
 
 const useAuthStatusMock = vi.hoisted(() => vi.fn())
 vi.mock('./queries/auth', async (importOriginal) => ({
@@ -70,12 +70,8 @@ const cvrUnauthenticated: AuthStatus = {
 }
 
 function renderApp(): void {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(
-    <QueryClientProvider client={queryClient}>
-      <App />
-    </QueryClientProvider>
-  )
+  const queryClient = emptyClient()
+  render(<App />, queryClient)
 }
 
 function stubSettingsLoad(

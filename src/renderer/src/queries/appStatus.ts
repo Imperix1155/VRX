@@ -30,11 +30,8 @@ export function useConnectionHealth(): ConnectionHealthByPlatform {
     queryKey: appStatusQueryKey,
     queryFn: async () => (await window.vrx.getAppStatus()).ws,
     refetchInterval: APP_STATUS_POLL_MS,
-    refetchIntervalInBackground: false,
-    refetchOnWindowFocus: true,
-    retry: false,
-    // Local IPC: never pause while the browser reports offline.
-    networkMode: 'always'
+    // Paused while the window is hidden, so it is asked when it shows again.
+    refetchOnWindowFocus: 'always'
   })
   return data ?? NOT_ASKED_YET
 }

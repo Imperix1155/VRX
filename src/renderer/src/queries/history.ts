@@ -27,14 +27,8 @@ import { askAgain } from './queryClient'
  *  restart here (cache.ts). Main saves history itself. */
 const historyKey = ['history'] as const
 
-const localRead = {
-  staleTime: Infinity,
-  // Not kept once no view shows it: it may hold rows that were deleted since.
-  gcTime: 0,
-  retry: false,
-  // Local IPC: never pause while the browser reports offline.
-  networkMode: 'always'
-} as const
+/** Not kept once no view shows it: it may hold rows that were deleted since. */
+const gcTime = 0
 
 export interface OpenHistoryList<Row> {
   rows: readonly Row[]
@@ -75,7 +69,7 @@ function useOpenList<Request extends Omit<HistoryListRequest, 'count'>, Row>(
     // The rows from before stay until these come, but never another account's.
     placeholderData: (rows, query) => (query?.queryKey[1] === accounts ? rows : undefined),
     enabled,
-    ...localRead
+    gcTime
   })
   return {
     rows: data?.rows ?? [],
@@ -106,7 +100,6 @@ export function useInstanceVisits(
  *  and jump to another. */
 export function useActivityForFriendsOrder(enabled: boolean): ActivityEntry[] | undefined {
   return useQuery({
-    ...localRead,
     queryKey: [...historyKey, 'friends-order'],
     queryFn: async () => {
       const lists = await Promise.all(
@@ -128,7 +121,7 @@ export function useFriendHistory(friends: ActivityFriendRef[]): FriendHistoryFac
     useQuery({
       queryKey: [...historyKey, 'friend', friends],
       queryFn: () => window.vrx.getFriendHistory({ friends }),
-      ...localRead
+      gcTime
     }).data ?? []
   )
 }
@@ -141,7 +134,7 @@ export function useVisitPeople(
   const { data, isLoadingError } = useQuery({
     queryKey: [...historyKey, 'people', platform, visitId],
     queryFn: () => window.vrx.getInstanceVisitPeople({ platform, visitId }),
-    ...localRead
+    gcTime
   })
   return { people: data, failed: isLoadingError }
 }

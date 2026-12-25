@@ -57,10 +57,7 @@ export function useWornAvatar(platform: Platform, enabled: boolean): WornAvatarS
       return window.vrx.getCurrentAvatar({ platform })
     },
     enabled: enabled && accountId !== null,
-    staleTime: AVATAR_LIBRARY_STALE_MS,
-    refetchOnReconnect: false,
-    retry: false,
-    networkMode: 'always'
+    staleTime: AVATAR_LIBRARY_STALE_MS
   })
 
   const fromLibrary =

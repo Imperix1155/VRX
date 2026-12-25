@@ -8,8 +8,8 @@
  * (the second leg authenticates via the session cookie, never the password).
  */
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor, act } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { screen, cleanup, fireEvent, waitFor, act } from '@testing-library/react'
+import type { QueryClient } from '@tanstack/react-query'
 import {
   CREDENTIAL_PERSISTENCE_FAILED,
   SESSION_IMPORT_NOT_FOUND,
@@ -20,6 +20,7 @@ import { authStatusQueryKey } from '../queries/auth'
 import i18n from '../i18n'
 import { LAST_LOGIN_PLATFORM_STORAGE_KEY } from '../utils/lastLoginPlatform'
 import LoginScreen from './LoginScreen'
+import { emptyClient, render } from '../test-utils/render'
 
 const msg = (key: string): string => i18n.t(key)
 
@@ -57,13 +58,9 @@ function vrcStatus(twoFactorMethod: 'totp' | 'email' | null): AuthStatus {
 function renderLogin(twoFactorMethod: 'totp' | 'email' | null = null): {
   queryClient: QueryClient
 } {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const queryClient = emptyClient()
   queryClient.setQueryData(authStatusQueryKey('vrchat'), vrcStatus(twoFactorMethod))
-  render(
-    <QueryClientProvider client={queryClient}>
-      <LoginScreen />
-    </QueryClientProvider>
-  )
+  render(<LoginScreen />, queryClient)
   return { queryClient }
 }
 
@@ -722,7 +719,7 @@ describe('LoginScreen — platform tabs (VRX-217)', () => {
   it('names a platform that signed the user out and opens on its tab', () => {
     window.localStorage.setItem(LAST_LOGIN_PLATFORM_STORAGE_KEY, 'vrchat')
     setBridge({ login: vi.fn(), verify2fa: vi.fn() })
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const queryClient = emptyClient()
     const signedOut = (platform: 'vrchat' | 'chilloutvr', ended: boolean): AuthStatus => ({
       platform,
       state: 'unauthenticated',
@@ -732,11 +729,7 @@ describe('LoginScreen — platform tabs (VRX-217)', () => {
     })
     queryClient.setQueryData(authStatusQueryKey('vrchat'), signedOut('vrchat', false))
     queryClient.setQueryData(authStatusQueryKey('chilloutvr'), signedOut('chilloutvr', true))
-    render(
-      <QueryClientProvider client={queryClient}>
-        <LoginScreen />
-      </QueryClientProvider>
-    )
+    render(<LoginScreen />, queryClient)
 
     const line = screen.getByText(i18n.t('login.signedOutByPlatform', { platform: 'ChilloutVR' }))
     expect(line.getAttribute('role')).toBe('status')
@@ -746,7 +739,7 @@ describe('LoginScreen — platform tabs (VRX-217)', () => {
   it('names both platforms when both signed the user out, opening on VRChat', () => {
     window.localStorage.setItem(LAST_LOGIN_PLATFORM_STORAGE_KEY, 'chilloutvr')
     setBridge({ login: vi.fn(), verify2fa: vi.fn() })
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const queryClient = emptyClient()
     for (const platform of ['vrchat', 'chilloutvr'] as const) {
       queryClient.setQueryData<AuthStatus>(authStatusQueryKey(platform), {
         platform,
@@ -756,11 +749,7 @@ describe('LoginScreen — platform tabs (VRX-217)', () => {
         endedByPlatform: true
       })
     }
-    render(
-      <QueryClientProvider client={queryClient}>
-        <LoginScreen />
-      </QueryClientProvider>
-    )
+    render(<LoginScreen />, queryClient)
 
     expect(
       screen.getByText(

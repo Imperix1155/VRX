@@ -1,8 +1,7 @@
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import { useSettingsStore } from '../stores/settings'
 // @vitest-environment jsdom
-import { act, cleanup, render } from '@testing-library/react'
-import { QueryClientProvider } from '@tanstack/react-query'
+import { act, cleanup, render as plainRender } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AdapterEvent, AuthStatus } from '@shared/types'
@@ -23,6 +22,7 @@ import {
   useExploreCoordinator
 } from './useExploreCoordinator'
 import { stubBridge } from '../test-utils/stubBridge'
+import { render, clientWrapper } from '../test-utils/render'
 
 const auth: AuthStatus = {
   platform: 'vrchat',
@@ -106,11 +106,7 @@ describe('Explore automatic eligibility', () => {
         }
       })
       queryClient.setQueryData(exploreQueryKey('vrchat'), { ...snapshot, updatedAt: Date.now() })
-      render(
-        <QueryClientProvider client={queryClient}>
-          <Coordinator />
-        </QueryClientProvider>
-      )
+      render(<Coordinator />, queryClient)
       await act(async () => undefined)
       Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' })
       await act(async () => document.dispatchEvent(new Event('visibilitychange')))
@@ -169,11 +165,13 @@ describe('Explore automatic eligibility', () => {
       onIdentityBoundary: () => () => {},
       onFriendEvent: () => () => {}
     })
-    render(
+    // React runs effects twice only when StrictMode is the outermost element.
+    const Provided = clientWrapper(queryClient)
+    plainRender(
       <StrictMode>
-        <QueryClientProvider client={queryClient}>
+        <Provided>
           <Coordinator />
-        </QueryClientProvider>
+        </Provided>
       </StrictMode>
     )
     await act(async () => undefined)
@@ -196,11 +194,7 @@ describe('Explore automatic eligibility', () => {
       onFriendEvent: () => () => {}
     })
     queryClient.setQueryData(exploreQueryKey('vrchat'), { ...snapshot, updatedAt: Date.now() })
-    render(
-      <QueryClientProvider client={queryClient}>
-        <Coordinator />
-      </QueryClientProvider>
-    )
+    render(<Coordinator />, queryClient)
     await act(async () => undefined)
     await act(async () => window.dispatchEvent(new Event('focus')))
     await act(async () => window.dispatchEvent(new Event('online')))
@@ -222,11 +216,7 @@ describe('Explore automatic eligibility', () => {
       onFriendEvent: () => () => {}
     })
     queryClient.setQueryData(exploreQueryKey('vrchat'), { ...snapshot, updatedAt: Date.now() })
-    render(
-      <QueryClientProvider client={queryClient}>
-        <Coordinator />
-      </QueryClientProvider>
-    )
+    render(<Coordinator />, queryClient)
     await act(async () => undefined)
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' })
     await act(async () => document.dispatchEvent(new Event('visibilitychange')))
@@ -258,11 +248,7 @@ describe('Explore automatic eligibility', () => {
       onFriendEvent: () => () => {}
     })
     queryClient.setQueryData(exploreQueryKey('vrchat'), { ...snapshot, updatedAt: Date.now() })
-    render(
-      <QueryClientProvider client={queryClient}>
-        <Coordinator />
-      </QueryClientProvider>
-    )
+    render(<Coordinator />, queryClient)
     await act(async () => undefined)
     mainActive = []
 
@@ -296,11 +282,7 @@ describe('Explore automatic eligibility', () => {
     })
     queryClient.setQueryData(authStatusQueryKey('vrchat'), { ...auth, state: 'error' })
     queryClient.setQueryData(exploreQueryKey('vrchat'), { ...snapshot, updatedAt: Date.now() })
-    render(
-      <QueryClientProvider client={queryClient}>
-        <Coordinator />
-      </QueryClientProvider>
-    )
+    render(<Coordinator />, queryClient)
     await act(async () => undefined)
     await act(async () => window.dispatchEvent(new Event('focus')))
 
@@ -333,11 +315,7 @@ describe('Explore automatic eligibility', () => {
       onIdentityBoundary: () => () => {},
       onFriendEvent: () => () => {}
     })
-    render(
-      <QueryClientProvider client={queryClient}>
-        <Coordinator />
-      </QueryClientProvider>
-    )
+    render(<Coordinator />, queryClient)
     await act(async () => undefined)
     queryClient.setQueryData(authStatusQueryKey('chilloutvr'), {
       ...auth,
@@ -372,11 +350,7 @@ describe('Explore automatic eligibility', () => {
       onIdentityBoundary: () => () => {},
       onFriendEvent: () => () => {}
     })
-    render(
-      <QueryClientProvider client={queryClient}>
-        <Coordinator />
-      </QueryClientProvider>
-    )
+    render(<Coordinator />, queryClient)
     await act(async () => undefined)
     await act(async () => {
       for (let index = 0; index < 1_000; index += 1) {
@@ -400,11 +374,7 @@ describe('Explore automatic eligibility', () => {
       onIdentityBoundary: () => () => {},
       onFriendEvent: () => () => {}
     })
-    render(
-      <QueryClientProvider client={queryClient}>
-        <Coordinator />
-      </QueryClientProvider>
-    )
+    render(<Coordinator />, queryClient)
     await act(async () => undefined)
     expect(getExplore).toHaveBeenCalledOnce()
     await act(async () => window.dispatchEvent(new Event('focus')))
@@ -427,11 +397,7 @@ describe('Explore automatic eligibility', () => {
       onIdentityBoundary: () => () => {},
       onFriendEvent: () => () => {}
     })
-    render(
-      <QueryClientProvider client={queryClient}>
-        <Coordinator />
-      </QueryClientProvider>
-    )
+    render(<Coordinator />, queryClient)
     await act(async () => undefined)
     expect(getExplore).toHaveBeenCalledOnce()
     vi.setSystemTime(400_001)
@@ -450,21 +416,13 @@ describe('Explore automatic eligibility', () => {
       onFriendEvent: () => () => {}
     })
     queryClient.setQueryData(exploreQueryKey('vrchat'), { ...snapshot, updatedAt: Date.now() })
-    const view = render(
-      <QueryClientProvider client={queryClient}>
-        <Coordinator />
-      </QueryClientProvider>
-    )
+    const view = render(<Coordinator />, queryClient)
     await act(async () => undefined)
     expect(getExplore).not.toHaveBeenCalled()
     view.unmount()
     useUiStore.setState({ activeTab: 'friends' })
     queryClient.removeQueries({ queryKey: exploreQueryKey('vrchat') })
-    render(
-      <QueryClientProvider client={queryClient}>
-        <Coordinator />
-      </QueryClientProvider>
-    )
+    render(<Coordinator />, queryClient)
     await act(async () => undefined)
     expect(getExplore).not.toHaveBeenCalled()
   })
@@ -483,11 +441,7 @@ describe('Explore automatic eligibility', () => {
       onIdentityBoundary: () => () => {},
       onFriendEvent: () => () => {}
     })
-    render(
-      <QueryClientProvider client={queryClient}>
-        <Coordinator />
-      </QueryClientProvider>
-    )
+    render(<Coordinator />, queryClient)
     await act(async () => undefined)
     expect(getExplore).toHaveBeenCalledOnce()
 
@@ -519,11 +473,7 @@ describe('Explore automatic eligibility', () => {
       }
     })
     queryClient.setQueryData(exploreQueryKey('vrchat'), { ...snapshot, updatedAt: 100_000 })
-    render(
-      <QueryClientProvider client={queryClient}>
-        <Coordinator />
-      </QueryClientProvider>
-    )
+    render(<Coordinator />, queryClient)
     await act(async () => undefined)
     expect(getExplore).not.toHaveBeenCalled()
 
@@ -542,11 +492,7 @@ describe('Explore automatic eligibility', () => {
       onFriendEvent: () => () => {}
     })
     queryClient.setQueryData(exploreQueryKey('vrchat'), { ...snapshot, updatedAt: Date.now() })
-    render(
-      <QueryClientProvider client={queryClient}>
-        <Coordinator />
-      </QueryClientProvider>
-    )
+    render(<Coordinator />, queryClient)
     await act(async () => undefined)
     queryClient.setQueryData(authStatusQueryKey('vrchat'), {
       platform: 'vrchat',
@@ -575,11 +521,7 @@ describe('Explore automatic eligibility', () => {
       onFriendEvent: () => () => {}
     })
     queryClient.setQueryData(exploreQueryKey('vrchat'), { ...snapshot, updatedAt: Date.now() })
-    render(
-      <QueryClientProvider client={queryClient}>
-        <Coordinator />
-      </QueryClientProvider>
-    )
+    render(<Coordinator />, queryClient)
     await act(async () => undefined)
     queryClient.setQueryData(authStatusQueryKey('vrchat'), {
       platform: 'vrchat',
@@ -609,11 +551,7 @@ describe('Explore automatic eligibility', () => {
       onFriendEvent: () => () => {}
     })
     queryClient.setQueryData(exploreQueryKey('vrchat'), { ...snapshot, updatedAt: Date.now() })
-    render(
-      <QueryClientProvider client={queryClient}>
-        <Coordinator />
-      </QueryClientProvider>
-    )
+    render(<Coordinator />, queryClient)
     await act(async () => undefined)
     await act(async () => boundary?.({ platform: 'vrchat' }))
     queryClient.setQueryData(exploreQueryKey('vrchat'), { ...snapshot, isStale: true })
@@ -656,11 +594,7 @@ describe('Explore artwork activation lifetime', () => {
         },
         onFriendEvent: () => () => {}
       })
-      const rendered = render(
-        <QueryClientProvider client={queryClient}>
-          <Coordinator />
-        </QueryClientProvider>
-      )
+      const rendered = render(<Coordinator />, queryClient)
       await act(async () => undefined)
       await act(async () => {
         Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' })
@@ -714,11 +648,7 @@ it('does not admit artwork from an old activation during a batched hide/show', a
     Object.defineProperty(document, 'visibilityState', { configurable: true, value })
     document.dispatchEvent(new Event('visibilitychange'))
   }
-  render(
-    <QueryClientProvider client={queryClient}>
-      <Coordinator />
-    </QueryClientProvider>
-  )
+  render(<Coordinator />, queryClient)
   await act(async () => undefined)
   await act(async () => visibility('hidden'))
   delayed = true
@@ -755,11 +685,7 @@ it('does no discovery for a disabled Dashboard preview but preserves Explore and
     onIdentityBoundary: () => () => {},
     onFriendEvent: () => () => {}
   })
-  render(
-    <QueryClientProvider client={queryClient}>
-      <Coordinator />
-    </QueryClientProvider>
-  )
+  render(<Coordinator />, queryClient)
   await act(async () => {
     window.dispatchEvent(new Event('focus'))
   })
@@ -798,11 +724,7 @@ it('keeps Explore in use on Search for its world sheet without loading Popular n
     onIdentityBoundary: () => () => {},
     onFriendEvent: () => () => {}
   })
-  render(
-    <QueryClientProvider client={queryClient}>
-      <Coordinator />
-    </QueryClientProvider>
-  )
+  render(<Coordinator />, queryClient)
   await act(async () => {
     window.dispatchEvent(new Event('focus'))
   })

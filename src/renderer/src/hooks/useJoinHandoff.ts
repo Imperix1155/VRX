@@ -18,10 +18,7 @@ export function useJoinHandoff(platform: Platform, openId: number): JoinHandoff 
     queryKey: ['join-handoff', platform, openId, vrchatOpenGameJoin],
     queryFn: () => window.vrx.getJoinHandoff({ platform }),
     enabled: joinOpenGame,
-    gcTime: 0,
-    retry: false,
-    refetchOnWindowFocus: false,
-    networkMode: 'always'
+    gcTime: 0
   })
   if (!joinOpenGame) return null
   return isPending ? 'pending' : (data ?? null)

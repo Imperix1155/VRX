@@ -23,13 +23,7 @@ export function useOwnProfile(platform: Platform): UseQueryResult<OwnProfileResu
     queryFn: () => window.vrx.getOwnProfile({ platform }),
     enabled: accountId !== null,
     // Each opening asks main again; main decides whether that reaches the platform.
-    staleTime: 0,
-    gcTime: 0,
-    refetchOnReconnect: false,
-    refetchOnWindowFocus: false,
-    // A typed failure is data (`ok: false`), not a thrown error; never retry alone.
-    retry: false,
-    networkMode: 'always'
+    gcTime: 0
   })
 }
 

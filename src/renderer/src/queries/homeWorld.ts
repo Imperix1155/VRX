@@ -35,8 +35,7 @@ export function useHomeWorld(platform: Platform): HomeWorldState {
       const result = await window.vrx.setHomeWorld({ platform, worldRef })
       if (result.ok) client.setQueryData(queryKey, result.worldId)
       return result
-    },
-    networkMode: 'always'
+    }
   })
   return {
     accountId,

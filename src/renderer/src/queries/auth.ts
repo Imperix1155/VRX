@@ -43,12 +43,11 @@ export const AUTH_ERROR_RECHECK_MS = 60_000
  * - Auth is invalidation-driven (on login success), not polled: polling would
  *   hammer the unofficial API and risk rate-limiting/account flags. The only
  *   interval is the slow re-check of an `error` status below.
- * - staleTime: Infinity so observer MOUNTS never refetch. Each VRChat check is
- *   a real GET /auth/user, and Friends, Hot Instances and Dashboard each mount
- *   an observer, so a finite window (30 s until 2026-10) turned ordinary page
- *   switches into sign-in checks VRCX never sends. Freshness is
- *   invalidation-driven: login/verify-2fa/logout and the auth-invalidated event
- *   all explicitly invalidate this key, which bypasses staleTime.
+ * - Mounting another observer never asks again. Each VRChat check is a real
+ *   GET /auth/user, and most pages mount one, so an answer that grew old by
+ *   itself would turn page switches into sign-in checks VRCX never sends.
+ *   Sign-in, the code step, sign-out and the auth-invalidated event invalidate
+ *   this key.
  */
 export function useAuthStatus(platform: Platform): UseQueryResult<AuthStatus, Error> {
   const queryClient = useQueryClient()
@@ -59,7 +58,6 @@ export function useAuthStatus(platform: Platform): UseQueryResult<AuthStatus, Er
   return useQuery({
     queryKey: authStatusQueryKey(platform),
     queryFn: () => window.vrx.getAuthStatus({ platform }),
-    staleTime: Infinity,
     // The one exception to "not polled": an `error` status (the check failed,
     // e.g. VRX started offline or during an outage) is re-checked once a
     // minute while the window shows. Until a check succeeds, a restored session
@@ -74,10 +72,7 @@ export function useAuthStatus(platform: Platform): UseQueryResult<AuthStatus, Er
     refetchIntervalInBackground: unreachable,
     // Recovery surfaces mount after failure; mounting them must not restart
     // the initial check and send App back through its pending gate.
-    retryOnMount: false,
-    // A local IPC read: main decides reachability. Pausing it while the OS
-    // reports offline left sign-in and sign-out results off screen.
-    networkMode: 'always'
+    retryOnMount: false
   })
 }
 

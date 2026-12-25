@@ -32,11 +32,7 @@ export function useLoginItemProblem(choice: StartWithComputer): LoginItemProblem
     queryKey: ['login-item', choice],
     queryFn: () => window.vrx.getLoginItem(),
     enabled: !unsaved,
-    staleTime: 0,
-    gcTime: 0,
-    retry: false,
-    refetchOnReconnect: false,
-    networkMode: 'always'
+    gcTime: 0
   })
   return unsaved ? null : loginItemProblem(choice, data ?? null)
 }

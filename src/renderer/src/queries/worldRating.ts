@@ -50,10 +50,7 @@ export function useWorldRating(worldRef: string): WorldRatingState {
     // A read that failed is made again on the next opening.
     staleTime: ({ state: { data } }) =>
       data?.ok && !data.refreshFailed ? WORLD_RATING_CACHE_MS : 0,
-    gcTime: WORLD_RATING_KEEP_MS,
-    refetchOnReconnect: false,
-    retry: false,
-    networkMode: 'always'
+    gcTime: WORLD_RATING_KEEP_MS
   })
   const write = useMutation({
     mutationKey: queryKey,
@@ -63,8 +60,7 @@ export function useWorldRating(worldRef: string): WorldRatingState {
       const result = await window.vrx.setWorldRating({ platform: 'vrchat', worldRef, value })
       if (result.ok) client.setQueryData<Kept<WorldRatingRead>>(queryKey, result)
       return result
-    },
-    networkMode: 'always'
+    }
   })
   const sent = useMutationState({
     filters: { mutationKey: queryKey, exact: true, status: 'pending' },

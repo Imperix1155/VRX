@@ -5,8 +5,7 @@
  * signed out, so the failed check alone keeps the shell up. Running the check
  * again reads as pending, not as an error, until it answers.
  */
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import type { AuthStatus, Platform } from '@shared/types'
@@ -15,6 +14,7 @@ import i18n from './i18n'
 import { useSettingsStore } from './stores/settings'
 import { stubBridge } from './test-utils/stubBridge'
 import { loadedSettings } from './test-utils/loadedSettings'
+import { emptyClient, render } from './test-utils/render'
 
 vi.mock('./components/AppShell', async () => {
   const { default: RecoveryNotices } = await import('./components/RecoveryNotices')
@@ -65,13 +65,7 @@ it('keeps the shell, the account notice and focus on Retry while a failed check 
       })
     }
   })
-  render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
-      <App />
-    </QueryClientProvider>
-  )
+  render(<App />, emptyClient())
   const retry = await screen.findByRole('button', { name: i18n.t('common.retry') })
   retry.focus()
   fireEvent.click(retry)

@@ -5,15 +5,14 @@
  * switched from the sheet, and nothing loads for a signed-out platform.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { QueryClientProvider } from '@tanstack/react-query'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import type { AvatarItem, AvatarLibraryResult } from '@shared/avatarLibrary'
 import { PLATFORM_NAMES, type AuthState, type Platform } from '@shared/types'
 import { translate as msg } from '../i18n/translate'
 import { useFriendsStore } from '../stores/friends'
 import { useUiStore } from '../stores/ui'
 import AvatarsView, { UPLOADS_FIRST_STEP } from './AvatarsView'
-import { newClient } from '../test-utils/render'
+import { newClient, render } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
 
 vi.mock('../hooks/useAvatar', () => ({ useAvatar: () => null }))
@@ -65,11 +64,7 @@ const bridge = {
 
 function renderView(): void {
   const client = newClient(authState)
-  render(
-    <QueryClientProvider client={client}>
-      <AvatarsView />
-    </QueryClientProvider>
-  )
+  render(<AvatarsView />, client)
 }
 
 beforeEach(() => {
@@ -402,22 +397,14 @@ describe('AvatarsView', () => {
   it('keeps a loaded library when the page closes and opens again', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const client = newClient(authState)
-    const view = render(
-      <QueryClientProvider client={client}>
-        <AvatarsView />
-      </QueryClientProvider>
-    )
+    const view = render(<AvatarsView />, client)
     await screen.findAllByRole('button', { name: cardName(vrcOther) })
     view.unmount()
     // Well past TanStack's default five unobserved minutes.
     vi.advanceTimersByTime(10 * 60_000)
     vi.useRealTimers()
     bridge.getAvatarLibrary.mockClear()
-    render(
-      <QueryClientProvider client={client}>
-        <AvatarsView />
-      </QueryClientProvider>
-    )
+    render(<AvatarsView />, client)
     // Drawn from memory in the first render; the stale copy re-reads behind it.
     expect(screen.getAllByRole('button', { name: cardName(vrcOther) }).length).toBeGreaterThan(0)
   })

@@ -9,7 +9,6 @@ import {
   waitFor,
   within
 } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { LinkResult, LinkSnapshot, LinkedProfile } from '@shared/linkedProfiles'
 import '../i18n'
@@ -18,6 +17,7 @@ import { linkedProfilesKey } from '../queries/linkedProfiles'
 import { resetNoteEditsForTests } from '../hooks/useNoteEditor'
 import { usePersonNote } from '../hooks/usePersonNote'
 import { stubBridge } from '../test-utils/stubBridge'
+import { emptyClient, clientWrapper } from '../test-utils/render'
 
 const identities = [
   { ref: { platform: 'vrchat' as const, friendId: 'alice-vrc' }, name: 'Alice VRC' },
@@ -119,7 +119,7 @@ afterEach(() => {
 describe('LinkConfirmDialog content', () => {
   it('checks new local text synchronously and releases the guard only after the writer settles', async () => {
     resetNoteEditsForTests()
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const client = emptyClient()
     const saved: LinkSnapshot = {
       lease: 'scope',
       storeRevision: 10,
@@ -139,9 +139,7 @@ describe('LinkConfirmDialog content', () => {
       onIdentityBoundary: () => () => {}
     })
     const editor = renderHook(() => usePersonNote('bob'), {
-      wrapper: ({ children }) => (
-        <QueryClientProvider client={client}>{children}</QueryClientProvider>
-      )
+      wrapper: clientWrapper(client)
     })
     await waitFor(() => expect(editor.result.current.value).toBe(bob.sharedNote))
     const onSubmit = vi.fn().mockResolvedValue({ ok: false, reason: 'stale' })
@@ -232,7 +230,7 @@ describe('LinkConfirmDialog content', () => {
     'blocks %s while a failed shared-note draft remains after navigation',
     async (kind) => {
       resetNoteEditsForTests()
-      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      const client = emptyClient()
       const saved: LinkSnapshot = {
         lease: 'scope',
         storeRevision: 10,
@@ -246,9 +244,7 @@ describe('LinkConfirmDialog content', () => {
         onIdentityBoundary: () => () => {}
       })
       const editor = renderHook(() => usePersonNote('alice'), {
-        wrapper: ({ children }) => (
-          <QueryClientProvider client={client}>{children}</QueryClientProvider>
-        )
+        wrapper: clientWrapper(client)
       })
       await waitFor(() => expect(editor.result.current.value).toBe(alice.sharedNote))
       act(() => editor.result.current.setValue('Newer draft that was not saved'))

@@ -22,11 +22,7 @@ export function friendNoteQuery(
 ): UseQueryOptions<string | null, Error, string | null, NoteKey> {
   return {
     queryKey: noteKey('friend-note', target),
-    queryFn: target === null ? skipToken : () => window.vrx.getFriendNote(target),
-    staleTime: Infinity,
-    retry: false,
-    // Local IPC: never pause while the browser reports offline.
-    networkMode: 'always'
+    queryFn: target === null ? skipToken : () => window.vrx.getFriendNote(target)
   }
 }
 

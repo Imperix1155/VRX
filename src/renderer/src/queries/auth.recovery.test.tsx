@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { onlineManager } from '@tanstack/react-query'
 import { AUTH_ERROR_RECHECK_MS, useAuthStatus } from './auth'
 import type { AuthStatus } from '@shared/types'
 import { stubBridge } from '../test-utils/stubBridge'
+import { emptyClient, render } from '../test-utils/render'
 function NewObserver(): React.JSX.Element {
   useAuthStatus('vrchat')
   return <span>Recovery mounted</span>
@@ -32,12 +33,8 @@ it('mounting recovery after initial auth rejection cannot restart requests; expl
     .mockRejectedValueOnce(new Error('ipc failure'))
     .mockReturnValue(new Promise(() => {}))
   window.vrx = stubBridge({ getAuthStatus })
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(
-    <QueryClientProvider client={client}>
-      <Gate />
-    </QueryClientProvider>
-  )
+  const client = emptyClient()
+  render(<Gate />, client)
   await waitFor(() => expect(getAuthStatus).toHaveBeenCalled())
   await new Promise((resolve) => setTimeout(resolve, 30))
   expect(getAuthStatus).toHaveBeenCalledOnce()
@@ -72,12 +69,8 @@ it('re-checks an error status once a minute until it recovers, and stops after',
         displayName: 'A'
       })
     window.vrx = stubBridge({ getAuthStatus })
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    render(
-      <QueryClientProvider client={client}>
-        <Gate />
-      </QueryClientProvider>
-    )
+    const client = emptyClient()
+    render(<Gate />, client)
     await vi.advanceTimersByTimeAsync(0)
     expect(getAuthStatus).toHaveBeenCalledOnce()
     await vi.advanceTimersByTimeAsync(AUTH_ERROR_RECHECK_MS)
@@ -118,12 +111,8 @@ it('keeps re-checking an unreachable status while the window is hidden in the tr
         displayName: 'A'
       })
     window.vrx = stubBridge({ getAuthStatus })
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    render(
-      <QueryClientProvider client={client}>
-        <Gate />
-      </QueryClientProvider>
-    )
+    const client = emptyClient()
+    render(<Gate />, client)
     await vi.advanceTimersByTimeAsync(0)
     expect(getAuthStatus).toHaveBeenCalledOnce()
     await vi.advanceTimersByTimeAsync(AUTH_ERROR_RECHECK_MS * 2)
@@ -146,12 +135,8 @@ it('still reads the sign-in state while the OS reports offline', async () => {
     displayName: null
   })
   window.vrx = stubBridge({ getAuthStatus })
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(
-    <QueryClientProvider client={client}>
-      <Gate />
-    </QueryClientProvider>
-  )
+  const client = emptyClient()
+  render(<Gate />, client)
   expect(await screen.findByText('unauthenticated')).toBeTruthy()
   onlineManager.setOnline(false)
   try {
@@ -179,20 +164,19 @@ it('does not re-check a settled sign-in when a page mounts later; invalidation s
       displayName: 'A'
     })
     window.vrx = stubBridge({ getAuthStatus })
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const view = (page: boolean): React.JSX.Element => (
-      <QueryClientProvider client={client}>
-        <Gate />
-        {page && <NewObserver />}
-      </QueryClientProvider>
-    )
-    const { rerender } = render(view(false))
+    const client = emptyClient()
+    const { rerender } = render(<Gate />, client)
     await vi.advanceTimersByTimeAsync(0)
     expect(getAuthStatus).toHaveBeenCalledOnce()
     // A page switch long after the first check mounts another observer. Each
     // VRChat check is a real GET /auth/user, so it must not send one.
     await vi.advanceTimersByTimeAsync(10 * 60_000)
-    rerender(view(true))
+    rerender(
+      <>
+        <Gate />
+        <NewObserver />
+      </>
+    )
     await vi.advanceTimersByTimeAsync(0)
     expect(getAuthStatus).toHaveBeenCalledOnce()
     await client.invalidateQueries({ queryKey: ['auth-status'] })
@@ -216,12 +200,8 @@ it('asks a platform that answered and refused again only once the window shows',
       displayName: null
     })
     window.vrx = stubBridge({ getAuthStatus })
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    render(
-      <QueryClientProvider client={client}>
-        <Gate />
-      </QueryClientProvider>
-    )
+    const client = emptyClient()
+    render(<Gate />, client)
     await vi.advanceTimersByTimeAsync(0)
     expect(getAuthStatus).toHaveBeenCalledOnce()
     await vi.advanceTimersByTimeAsync(AUTH_ERROR_RECHECK_MS * 5)

@@ -8,7 +8,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import {
   act,
-  render,
   renderHook,
   screen,
   cleanup,
@@ -16,7 +15,7 @@ import {
   waitFor,
   within
 } from '@testing-library/react'
-import { type QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { QueryClient } from '@tanstack/react-query'
 import type { InboxItem, InboxSnapshot } from '@shared/inbox'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import { translate as msg } from '../i18n/translate'
@@ -27,7 +26,7 @@ import { inboxKey } from '../queries/inbox'
 import { useJoinInstance } from '../hooks/useJoinInstance'
 import InboxView from './InboxView'
 import JoinConfirmDialog from './JoinConfirmDialog'
-import { newClient } from '../test-utils/render'
+import { newClient, render } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
 
 vi.mock('../queries/friends', async (importOriginal) => ({
@@ -66,10 +65,11 @@ let client: QueryClient
 function renderInbox(): void {
   client = newClient()
   render(
-    <QueryClientProvider client={client}>
+    <>
       <InboxView />
       <JoinConfirmDialog />
-    </QueryClientProvider>
+    </>,
+    client
   )
 }
 

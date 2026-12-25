@@ -10,12 +10,7 @@ export type AppBackgroundData = { dataUrl: string } | null
 export function useAppBackground(): UseQueryResult<AppBackgroundData, Error> {
   return useQuery({
     queryKey: appBackgroundKey,
-    queryFn: () => window.vrx.getAppBackground(),
-    staleTime: Infinity,
-    retry: false,
-    refetchOnReconnect: false,
-    // Local IPC: never pause while the browser reports offline.
-    networkMode: 'always'
+    queryFn: () => window.vrx.getAppBackground()
   })
 }
 

@@ -67,15 +67,6 @@ export function communityQueryKeysForPlatform(
   return KINDS.map((kind) => [kind, platform] as const)
 }
 
-const READ_OPTIONS = {
-  staleTime: COMMUNITY_CACHE_MS,
-  refetchOnReconnect: false,
-  refetchOnWindowFocus: false,
-  // A typed failure is data (`ok: false`), not a thrown error; never retry alone.
-  retry: false,
-  networkMode: 'always'
-} as const
-
 /** How often, and how many times, a friend main doesn't know yet is asked again. */
 export const PROFILE_WAIT_MS = 2_000
 export const PROFILE_WAIT_TRIES = 10
@@ -140,7 +131,6 @@ export function useProfile(
       }
     },
     enabled: accountId !== null && userId !== null,
-    ...READ_OPTIONS,
     staleTime: (query) => (notReadyYet(query.state.data) ? 0 : COMMUNITY_CACHE_MS)
   })
 }
@@ -156,7 +146,7 @@ export function useProfileWorlds(
     queryKey: communityQueryKey('profile-worlds', platform, accountId, userId ?? ''),
     queryFn: () => window.vrx.getProfileWorlds({ platform, userId: userId! }),
     enabled: enabled && accountId !== null && userId !== null,
-    ...READ_OPTIONS
+    staleTime: COMMUNITY_CACHE_MS
   })
 }
 
@@ -171,7 +161,7 @@ export function useProfileGroups(
     queryKey: communityQueryKey('profile-groups', platform, accountId, userId ?? ''),
     queryFn: () => window.vrx.getProfileGroups({ platform, userId: userId! }),
     enabled: enabled && accountId !== null && userId !== null,
-    ...READ_OPTIONS
+    staleTime: COMMUNITY_CACHE_MS
   })
 }
 
@@ -186,7 +176,6 @@ export function useCommunitySearch(
     queryKey: communityQueryKey('community-search', platform, accountId, query?.toLowerCase()),
     queryFn: () => window.vrx.searchCommunity({ platform, query: query! }),
     enabled: enabled && accountId !== null && query !== null,
-    ...READ_OPTIONS,
     // World references expire in main after 5 minutes; a shorter life keeps
     // the cards openable.
     staleTime: 2 * 60_000
@@ -244,7 +233,6 @@ export function useWorldList(
         await window.vrx.getWorldList({ platform, list })
       ),
     enabled: enabled && accountId !== null,
-    ...READ_OPTIONS,
     staleTime: 2 * 60_000
   })
 }
@@ -275,7 +263,7 @@ export function usePlayersOnline(
     queryKey: communityQueryKey('players-online', platform, accountId),
     queryFn: () => window.vrx.getPlayersOnline({ platform }),
     enabled: enabled && accountId !== null,
-    ...READ_OPTIONS
+    staleTime: COMMUNITY_CACHE_MS
   })
 }
 
@@ -296,7 +284,7 @@ export function useMyGroups(
         await window.vrx.getMyGroups({ platform })
       ),
     enabled: enabled && accountId !== null,
-    ...READ_OPTIONS
+    staleTime: COMMUNITY_CACHE_MS
   })
 }
 
@@ -342,7 +330,6 @@ export function useRelationship(
     queryKey: communityQueryKey('relationship', platform, accountId, userId),
     queryFn: () => window.vrx.getRelationship({ platform, userId }),
     enabled: enabled && accountId !== null,
-    ...READ_OPTIONS,
     // A failed or unanswered check is asked again the next time the options
     // open, so one bad moment doesn't stick for minutes.
     staleTime: (query) => {

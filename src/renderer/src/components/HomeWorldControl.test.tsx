@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-import { QueryClient } from '@tanstack/react-query'
+import type { QueryClient } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, screen, waitFor, type RenderResult } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SetHomeWorldResult } from '@shared/homeWorld'
 import '../i18n'
 import HomeWorldControl from './HomeWorldControl'
-import { render as renderIn } from '../test-utils/render'
+import { render as renderIn, emptyClient } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
 
 const WORLD = 'wrld_4cf554b4-430c-4f8f-b53e-1f294eed230b'
@@ -40,7 +40,7 @@ function control(worldId = WORLD, worldRef = 'ref-a'): React.JSX.Element {
 beforeEach(() => {
   setHomeWorld = vi.fn(async () => ({ ok: true, platform: 'vrchat', worldId: WORLD }) as const)
   window.vrx = stubBridge({ setHomeWorld })
-  queryClient = new QueryClient()
+  queryClient = emptyClient()
   signIn('usr_me')
 })
 

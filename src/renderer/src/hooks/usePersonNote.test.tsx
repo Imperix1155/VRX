@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { QueryClient } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LinkSnapshot } from '@shared/linkedProfiles'
 import { linkedProfilesKey, subscribeLinkedProfiles } from '../queries/linkedProfiles'
 import { resetNoteEditsForTests } from './useNoteEditor'
 import { usePersonNote } from './usePersonNote'
 import { stubBridge } from '../test-utils/stubBridge'
+import { emptyClient, clientWrapper } from '../test-utils/render'
 
 function snapshot(
   lease: string,
@@ -47,21 +48,9 @@ function snapshot(
 
 const subscriptions: Array<() => void> = []
 function createClient(): QueryClient {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
-  })
+  const client = emptyClient()
   subscriptions.push(subscribeLinkedProfiles(client))
   return client
-}
-
-function wrapper(client: QueryClient) {
-  return function PersonNoteWrapper({
-    children
-  }: {
-    children: React.ReactNode
-  }): React.JSX.Element {
-    return <QueryClientProvider client={client}>{children}</QueryClientProvider>
-  }
 }
 
 describe('usePersonNote', () => {
@@ -111,7 +100,7 @@ describe('usePersonNote', () => {
     const getFriendNote = vi.fn()
     window.vrx = { ...window.vrx, getFriendNote }
     const client = createClient()
-    const { result } = renderHook(() => usePersonNote('p1'), { wrapper: wrapper(client) })
+    const { result } = renderHook(() => usePersonNote('p1'), { wrapper: clientWrapper(client) })
 
     await waitFor(() => expect(result.current.value).toBe('Saved'))
     expect(result.current.isWritable).toBe(true)
@@ -121,7 +110,7 @@ describe('usePersonNote', () => {
 
   it('keeps a local draft when a live profile revision and name change', async () => {
     const client = createClient()
-    const { result } = renderHook(() => usePersonNote('p1'), { wrapper: wrapper(client) })
+    const { result } = renderHook(() => usePersonNote('p1'), { wrapper: clientWrapper(client) })
     await waitFor(() => expect(result.current.value).toBe('Saved'))
 
     act(() => result.current.setValue('Local draft'))
@@ -134,7 +123,7 @@ describe('usePersonNote', () => {
 
   it('caps drafts at 500 characters and ignores trailing-space-only changes', async () => {
     const client = createClient()
-    const { result } = renderHook(() => usePersonNote('p1'), { wrapper: wrapper(client) })
+    const { result } = renderHook(() => usePersonNote('p1'), { wrapper: clientWrapper(client) })
     await waitFor(() => expect(result.current.value).toBe('Saved'))
 
     act(() => result.current.setValue('x'.repeat(501)))
@@ -162,7 +151,7 @@ describe('usePersonNote', () => {
         })
     )
     const client = createClient()
-    const { result } = renderHook(() => usePersonNote('p1'), { wrapper: wrapper(client) })
+    const { result } = renderHook(() => usePersonNote('p1'), { wrapper: clientWrapper(client) })
     await waitFor(() => expect(result.current.value).toBe('Saved'))
 
     act(() => result.current.setValue('One'))
@@ -201,7 +190,7 @@ describe('usePersonNote', () => {
         })
     )
     const client = createClient()
-    const { result } = renderHook(() => usePersonNote('p1'), { wrapper: wrapper(client) })
+    const { result } = renderHook(() => usePersonNote('p1'), { wrapper: clientWrapper(client) })
     await waitFor(() => expect(result.current.value).toBe('Saved'))
 
     act(() => result.current.setValue('Edited'))
@@ -233,7 +222,7 @@ describe('usePersonNote', () => {
       )
       .mockResolvedValueOnce({ ok: true, value: snapshot('lease-2', 'p1', 'Newest', 2) })
     const client = createClient()
-    const { result } = renderHook(() => usePersonNote('p1'), { wrapper: wrapper(client) })
+    const { result } = renderHook(() => usePersonNote('p1'), { wrapper: clientWrapper(client) })
     await waitFor(() => expect(result.current.value).toBe('Saved'))
 
     act(() => result.current.setValue('First'))
@@ -279,7 +268,7 @@ describe('usePersonNote', () => {
     const client = createClient()
     const { result, rerender } = renderHook(({ id }: { id: string }) => usePersonNote(id), {
       initialProps: { id: 'p1' },
-      wrapper: wrapper(client)
+      wrapper: clientWrapper(client)
     })
     await waitFor(() => expect(result.current.value).toBe('P1'))
     act(() => result.current.setValue('P1 edit'))
@@ -298,14 +287,14 @@ describe('usePersonNote', () => {
       .mockResolvedValueOnce({ ok: false, reason: 'storage' })
       .mockResolvedValueOnce({ ok: true, value: snapshot('lease-2', 'p1', 'Retained', 2) })
     const client = createClient()
-    const first = renderHook(() => usePersonNote('p1'), { wrapper: wrapper(client) })
+    const first = renderHook(() => usePersonNote('p1'), { wrapper: clientWrapper(client) })
     await waitFor(() => expect(first.result.current.value).toBe('Saved'))
     act(() => first.result.current.setValue('Retained'))
     act(() => first.result.current.onBlur())
     await waitFor(() => expect(first.result.current.saveFailed).toBe(true))
     first.unmount()
 
-    const second = renderHook(() => usePersonNote('p1'), { wrapper: wrapper(client) })
+    const second = renderHook(() => usePersonNote('p1'), { wrapper: clientWrapper(client) })
     await waitFor(() => expect(second.result.current.value).toBe('Retained'))
     expect(second.result.current.saveFailed).toBe(true)
     act(() => second.result.current.retry())
@@ -320,7 +309,7 @@ describe('usePersonNote', () => {
       .mockResolvedValueOnce({ ok: false, reason: 'stale' })
       .mockResolvedValueOnce({ ok: true, value: snapshot('lease-3', 'p1', 'Local edit', 3) })
     const client = createClient()
-    const { result } = renderHook(() => usePersonNote('p1'), { wrapper: wrapper(client) })
+    const { result } = renderHook(() => usePersonNote('p1'), { wrapper: clientWrapper(client) })
     await waitFor(() => expect(result.current.value).toBe('Saved'))
     act(() => result.current.setValue('Local edit'))
     act(() => result.current.onBlur())
@@ -347,7 +336,7 @@ describe('usePersonNote', () => {
   it('clears every retained draft on an identity boundary while unmounted', async () => {
     changeLinkedProfile.mockResolvedValueOnce({ ok: false, reason: 'storage' })
     const client = createClient()
-    const first = renderHook(() => usePersonNote('p1'), { wrapper: wrapper(client) })
+    const first = renderHook(() => usePersonNote('p1'), { wrapper: clientWrapper(client) })
     await waitFor(() => expect(first.result.current.value).toBe('Saved'))
     act(() => first.result.current.setValue('Private draft'))
     act(() => first.result.current.onBlur())
@@ -361,7 +350,7 @@ describe('usePersonNote', () => {
       storeRevision: 0,
       accountIds: {}
     })
-    const second = renderHook(() => usePersonNote('p1'), { wrapper: wrapper(client) })
+    const second = renderHook(() => usePersonNote('p1'), { wrapper: clientWrapper(client) })
     await waitFor(() => expect(second.result.current.value).toBe('Saved'))
     expect(second.result.current.saveFailed).toBe(false)
   })
@@ -375,7 +364,7 @@ describe('usePersonNote', () => {
         })
     )
     const client = createClient()
-    const { result } = renderHook(() => usePersonNote('p1'), { wrapper: wrapper(client) })
+    const { result } = renderHook(() => usePersonNote('p1'), { wrapper: clientWrapper(client) })
     await waitFor(() => expect(result.current.value).toBe('Saved'))
     act(() => result.current.setValue('Old account draft'))
     act(() => result.current.onBlur())
@@ -393,7 +382,7 @@ describe('usePersonNote', () => {
 
   it('does not read linked profiles for a null person', async () => {
     const client = createClient()
-    const { result } = renderHook(() => usePersonNote(null), { wrapper: wrapper(client) })
+    const { result } = renderHook(() => usePersonNote(null), { wrapper: clientWrapper(client) })
     await act(async () => Promise.resolve())
 
     expect(getLinkedProfiles).not.toHaveBeenCalled()
@@ -411,7 +400,7 @@ describe('usePersonNote', () => {
       changeLinkedProfile,
       onIdentityBoundary: vi.fn(() => () => {})
     })
-    const failed = renderHook(() => usePersonNote('p1'), { wrapper: wrapper(createClient()) })
+    const failed = renderHook(() => usePersonNote('p1'), { wrapper: clientWrapper(createClient()) })
     await waitFor(() => expect(failed.result.current.loadFailed).toBe(true))
     expect(failed.result.current.isWritable).toBe(false)
     act(() => failed.result.current.retryLoad())
@@ -424,7 +413,7 @@ describe('usePersonNote', () => {
     getLinkedProfiles
       .mockResolvedValueOnce({ ok: true, value: snapshot('lease-1', 'p1', 'Cached') })
       .mockRejectedValueOnce(new Error('refresh failed'))
-    const { result } = renderHook(() => usePersonNote('p1'), { wrapper: wrapper(client) })
+    const { result } = renderHook(() => usePersonNote('p1'), { wrapper: clientWrapper(client) })
     await waitFor(() => expect(result.current.value).toBe('Cached'))
     expect(result.current.isWritable).toBe(true)
 

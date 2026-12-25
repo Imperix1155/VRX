@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { cleanup, fireEvent, screen } from '@testing-library/react'
+import type { QueryClient } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import {
@@ -15,6 +15,7 @@ import { authStatusQueryKey } from './queries/auth'
 import { useSettingsStore } from './stores/settings'
 import { stubBridge } from './test-utils/stubBridge'
 import { loadedSettings } from './test-utils/loadedSettings'
+import { emptyClient, render } from './test-utils/render'
 
 vi.mock('./components/AppShell', () => ({
   default: () => <div data-testid="app-shell" />
@@ -61,7 +62,7 @@ function renderAppWithResult(
 } {
   const login = vi.fn().mockResolvedValue(result)
   const verify2fa = vi.fn().mockResolvedValue(result)
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const queryClient = emptyClient()
   queryClient.setQueryData(authStatusQueryKey('vrchat'), initialVrcStatus)
   queryClient.setQueryData(authStatusQueryKey('chilloutvr'), cvrUnauthenticated)
   const statuses: Record<Platform, AuthStatus> = {
@@ -74,11 +75,7 @@ function renderAppWithResult(
     login,
     verify2fa
   })
-  render(
-    <QueryClientProvider client={queryClient}>
-      <App />
-    </QueryClientProvider>
-  )
+  render(<App />, queryClient)
   return { queryClient, login, verify2fa }
 }
 

@@ -15,12 +15,7 @@ export const inboxKey = ['inbox'] as const
 export function useInbox(): UseQueryResult<InboxSnapshot, Error> {
   return useQuery({
     queryKey: inboxKey,
-    queryFn: () => window.vrx.getInbox(),
-    staleTime: Infinity,
-    retry: false,
-    refetchOnReconnect: false,
-    // Local IPC: never pause while the browser reports offline.
-    networkMode: 'always'
+    queryFn: () => window.vrx.getInbox()
   })
 }
 

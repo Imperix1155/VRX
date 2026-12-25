@@ -166,11 +166,9 @@ export function useFriends(platform: Platform): UseQueryResult<Friend[], Error> 
     staleTime: reconcileIntervalMs === false ? Infinity : reconcileIntervalMs,
     refetchInterval:
       reconcileIntervalMs === false ? false : () => reconcileDelay(platform, reconcileIntervalMs),
-    enabled: isSignedIn(auth.data?.state),
-    // A local IPC read: main decides reachability and fails fast. Pausing it
-    // while the OS reports offline showed an old roster as current with no
-    // failed-refresh line, or Loading with no end.
-    networkMode: 'always'
+    // The network is back: a list older than the interval is read again.
+    refetchOnReconnect: true,
+    enabled: isSignedIn(auth.data?.state)
   })
 }
 

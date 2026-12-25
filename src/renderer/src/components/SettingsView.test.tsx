@@ -7,9 +7,9 @@
  * VRX-37 added the Accounts category (ChilloutVrAccountCard uses `useAuthStatus`,
  * a TanStack Query hook — SettingsView now needs a QueryClientProvider ancestor).
  */
-import { act, fireEvent, within, render, screen, cleanup, waitFor } from '@testing-library/react'
+import { act, fireEvent, within, screen, cleanup, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { QueryClient } from '@tanstack/react-query'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import type { PerformanceSnapshot } from '@shared/performance'
 import { ISSUES_URL, releasesUrlFor } from '@shared/constants'
@@ -20,6 +20,7 @@ import { useSettingsStore } from '../stores/settings'
 import { useUiStore, SETTINGS_CATEGORIES } from '../stores/ui'
 import { stubBridge } from '../test-utils/stubBridge'
 import SettingsView from './SettingsView'
+import { emptyClient, render } from '../test-utils/render'
 
 // jsdom has no ResizeObserver; the segmented controls' bubble hook needs one.
 vi.stubGlobal(
@@ -62,12 +63,8 @@ function setBridge(parts: Partial<VrxBridge>): void {
 }
 
 function renderSettings(): { queryClient: QueryClient } {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(
-    <QueryClientProvider client={queryClient}>
-      <SettingsView />
-    </QueryClientProvider>
-  )
+  const queryClient = emptyClient()
+  render(<SettingsView />, queryClient)
   return { queryClient }
 }
 

@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { LinkSnapshot } from '@shared/linkedProfiles'
 import {
@@ -11,6 +10,7 @@ import {
 import '../i18n'
 import LinkedProfilesLoadError from './LinkedProfilesLoadError'
 import { stubBridge } from '../test-utils/stubBridge'
+import { emptyClient, render } from '../test-utils/render'
 
 function Feedback(): React.JSX.Element | null {
   return <LinkedProfilesLoadError query={useLinkedProfiles()} />
@@ -20,7 +20,7 @@ afterEach(() => {
 })
 
 it('fences an explicit retry when an identity boundary starts a fresh local read', async () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const client = emptyClient()
   const previous: LinkSnapshot = {
     lease: 'previous',
     profiles: [],
@@ -53,11 +53,7 @@ it('fences an explicit retry when an identity boundary starts a fresh local read
     }
   })
   const dispose = subscribeLinkedProfiles(client)
-  render(
-    <QueryClientProvider client={client}>
-      <Feedback />
-    </QueryClientProvider>
-  )
+  render(<Feedback />, client)
   fireEvent.click(await screen.findByRole('button', { name: 'Retry linked profiles' }))
   expect(read).toHaveBeenCalledTimes(2)
   await act(async () => boundary())
@@ -71,7 +67,7 @@ it('fences an explicit retry when an identity boundary starts a fresh local read
 })
 
 it('keeps keyboard focus on Retry while it reads, and there when the read fails again', async () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const client = emptyClient()
   let fail!: (result: { ok: false; reason: 'storage' }) => void
   const read = vi
     .fn()
@@ -87,11 +83,7 @@ it('keeps keyboard focus on Retry while it reads, and there when the read fails 
     onIdentityBoundary: () => () => {}
   })
   const dispose = subscribeLinkedProfiles(client)
-  render(
-    <QueryClientProvider client={client}>
-      <Feedback />
-    </QueryClientProvider>
-  )
+  render(<Feedback />, client)
   const retry = await screen.findByRole('button', { name: 'Retry linked profiles' })
   retry.focus()
   fireEvent.click(retry)

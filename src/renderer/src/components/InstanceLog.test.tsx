@@ -4,8 +4,7 @@
  * Instances tab, and what a friend's History says from it.
  */
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
-import { act, render, screen, cleanup, fireEvent, within, waitFor } from '@testing-library/react'
-import { QueryClientProvider } from '@tanstack/react-query'
+import { act, screen, cleanup, fireEvent, within, waitFor } from '@testing-library/react'
 import type {
   ActivityEntry,
   ActivityListRequest,
@@ -24,7 +23,7 @@ import { fullFriend } from '../test-utils/friendFixture'
 import { activityListOf, visitListOf } from '../test-utils/historyFixture'
 import ActivityView from './ActivityView'
 import FriendHistoryDialog from './FriendHistoryDialog'
-import { newClient } from '../test-utils/render'
+import { newClient, render } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
 
 vi.mock('../queries/friends', async (importOriginal) => ({
@@ -94,7 +93,7 @@ const getFriendHistory = vi.fn((): Promise<FriendHistoryFacts[]> => Promise.reso
 
 function renderWith(node: React.JSX.Element): void {
   const client = newClient()
-  render(<QueryClientProvider client={client}>{node}</QueryClientProvider>)
+  render(node, client)
   subscribeHistory(client)
 }
 

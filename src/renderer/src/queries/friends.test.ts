@@ -1,4 +1,3 @@
-import { QueryClient } from '@tanstack/react-query'
 import {
   applyOrderedFriendEvent,
   shareFriendReplayResult,
@@ -8,6 +7,7 @@ import type { Friend } from '@shared/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fetchFriendRoster, fetchFriends, friendsQueryKey } from './friends'
 import { fullFriend } from '../test-utils/friendFixture'
+import { emptyClient } from '../test-utils/render'
 
 describe('friendsQueryKey', () => {
   it('is namespaced per platform', () => {
@@ -87,7 +87,7 @@ it.each([
   { coveredIds: ['usr_alice'], overrides: [{ revision: 6, friendIds: ['usr_bob'] }] },
   { coveredIds: ['usr_alice', 'usr_alice'], overrides: [] }
 ])('rejects inconsistent coverage and preserves cache AND prior fences: %j', async (coverage) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const client = emptyClient()
   const alice = fullFriend('Alice', 'vrchat'),
     bob = fullFriend('Bob', 'vrchat'),
     key = friendsQueryKey('vrchat')
@@ -106,6 +106,7 @@ it.each([
   vi.stubGlobal('window', { vrx: { getFriends } })
   const read = (): Promise<Friend[]> =>
     client.fetchQuery({
+      staleTime: 0,
       queryKey: key,
       structuralSharing: shareFriendReplayResult,
       queryFn: ({ signal }) =>

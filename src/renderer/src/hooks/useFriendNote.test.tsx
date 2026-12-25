@@ -5,7 +5,7 @@ import { onlineManager, type QueryClient } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { IpcInvoke } from '@shared/ipc'
 import type { AccountSaveResult, Platform } from '@shared/types'
-import { newClient, setAuth, within } from '../test-utils/render'
+import { newClient, setAuth, clientWrapper } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
 import { useFriendNote, type FriendNote } from './useFriendNote'
 import { useLiveFriendEvents } from './useLiveFriendEvents'
@@ -49,7 +49,7 @@ afterEach(cleanup)
 async function open(friendId = 'usr_a'): Promise<Drawer> {
   const drawer = renderHook(({ friendId }) => useFriendNote('vrchat', friendId), {
     initialProps: { friendId },
-    wrapper: within(client)
+    wrapper: clientWrapper(client)
   })
   await waitFor(() => expect(drawer.result.current.isWritable).toBe(true))
   return drawer
@@ -95,7 +95,7 @@ describe('useFriendNote', () => {
   it('sends one save under StrictMode, also while the browser reports offline', async () => {
     onlineManager.setOnline(false)
     try {
-      const Provided = within(client)
+      const Provided = clientWrapper(client)
       const drawer = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
         wrapper: ({ children }) => (
           <StrictMode>
@@ -116,7 +116,9 @@ describe('useFriendNote', () => {
     ['no account', 'usr_a', 'unauthenticated']
   ] as const)('reads nothing and takes no text with %s', async (_case, friendId, state) => {
     setAuth(client, 'vrchat', state)
-    const drawer = renderHook(() => useFriendNote('vrchat', friendId), { wrapper: within(client) })
+    const drawer = renderHook(() => useFriendNote('vrchat', friendId), {
+      wrapper: clientWrapper(client)
+    })
     write(drawer, 'Nowhere to go')
     await act(async () => undefined)
     expect(drawer.result.current).toMatchObject({
@@ -134,7 +136,9 @@ describe('useFriendNote', () => {
     ['is of an account main no longer has', () => Promise.resolve(null)]
   ])('takes no text while the note %s, and offers Retry', async (_case, fail) => {
     getFriendNote.mockImplementationOnce(fail)
-    const drawer = renderHook(() => useFriendNote('vrchat', 'usr_a'), { wrapper: within(client) })
+    const drawer = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
+      wrapper: clientWrapper(client)
+    })
     write(drawer, 'Before it loaded')
     await waitFor(() => expect(drawer.result.current.loadFailed).toBe(true))
     write(drawer, 'After it failed')
@@ -319,7 +323,7 @@ describe('a note at an account change', () => {
   }
 
   it('drops unsaved text, and what waits behind a running save', async () => {
-    renderHook(() => useLiveFriendEvents(), { wrapper: within(client) })
+    renderHook(() => useLiveFriendEvents(), { wrapper: clientWrapper(client) })
     const drawer = await open()
     write(drawer, 'Sent for the first account')
     write(drawer, 'Waiting for the first account')

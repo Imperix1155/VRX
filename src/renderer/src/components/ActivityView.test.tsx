@@ -4,8 +4,7 @@
  * going offline, newest first, with the same row on both platforms.
  */
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
-import { act, render, screen, cleanup, fireEvent, within, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, screen, cleanup, fireEvent, within, waitFor } from '@testing-library/react'
 import type { ActivityEntry, ActivityListRequest } from '@shared/activity'
 import { HISTORY_LIST_STEP, SEARCH_DEBOUNCE_MS } from '@shared/constants'
 import { DEFAULT_SETTINGS } from '@shared/settings'
@@ -21,6 +20,7 @@ import { activityListOf } from '../test-utils/historyFixture'
 import { activityDateBounds } from '../utils/activityRange'
 import ActivityView from './ActivityView'
 import { stubBridge } from '../test-utils/stubBridge'
+import { emptyClient, render } from '../test-utils/render'
 
 const useFriendsMock = vi.hoisted(() => vi.fn())
 const authState = vi.hoisted(() => ({ value: 'authenticated', pending: false }))
@@ -125,18 +125,13 @@ const SESSION_ONLY = { ...DEFAULT_SETTINGS, activityKeepFor: 'session' as const 
 /** Open the page on what main has saved, up to its first answer. */
 async function openView(rows: ActivityEntry[] = entries): Promise<{ rerender: () => void }> {
   saved = rows
-  const client = new QueryClient()
-  const tree = (): React.JSX.Element => (
-    <QueryClientProvider client={client}>
-      <ActivityView />
-    </QueryClientProvider>
-  )
-  const view = render(tree())
+  const client = emptyClient()
+  const view = render(<ActivityView />, client)
   subscribeHistory(client)
   if (!authState.pending) {
     await waitFor(() => expect(screen.queryByText(msg('activity.loading'))).toBeNull())
   }
-  return { rerender: () => view.rerender(tree()) }
+  return { rerender: () => view.rerender(<ActivityView />) }
 }
 
 const rowTexts = (): string[] =>

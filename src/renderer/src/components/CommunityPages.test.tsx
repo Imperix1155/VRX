@@ -6,8 +6,7 @@
  * the user asks, and a signed-out platform adds no request.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { QueryClientProvider } from '@tanstack/react-query'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import type {
   CommunityGroup,
   CommunitySearchResult,
@@ -28,7 +27,7 @@ import ExploreListPanel from './ExploreLists'
 import TopBarCounts from './TopBarCounts'
 import { usePlayerCounts } from '../hooks/usePlayerCounts'
 import ProfileDetails from './ProfileDetails'
-import { newClient } from '../test-utils/render'
+import { newClient, render } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
 
 /** VRChat's website pages, spelled so the path guard does not read a folder. */
@@ -191,9 +190,8 @@ const bridge = {
   )
 }
 
-function renderWith(node: React.ReactNode): void {
-  const client = newClient(authState)
-  render(<QueryClientProvider client={client}>{node}</QueryClientProvider>)
+function renderWith(node: React.ReactElement): void {
+  render(node, newClient(authState))
 }
 
 /** A promise with its resolver exposed, for a platform that answers late. */
@@ -1003,17 +1001,8 @@ function Counts({
 
 function renderCounts(props: React.ComponentProps<typeof Counts>): (next: typeof props) => void {
   const client = newClient(authState)
-  const view = render(
-    <QueryClientProvider client={client}>
-      <Counts {...props} />
-    </QueryClientProvider>
-  )
-  return (next) =>
-    view.rerender(
-      <QueryClientProvider client={client}>
-        <Counts {...next} />
-      </QueryClientProvider>
-    )
+  const view = render(<Counts {...props} />, client)
+  return (next) => view.rerender(<Counts {...next} />)
 }
 
 describe('TopBarCounts', () => {

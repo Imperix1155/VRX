@@ -10,13 +10,12 @@ import {
   act,
   cleanup,
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
   type RenderResult
 } from '@testing-library/react'
-import { type QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { QueryClient } from '@tanstack/react-query'
 import type { AvatarItem, AvatarLibraryResult, CurrentAvatarResult } from '@shared/avatarLibrary'
 import type { InboxItem } from '@shared/inbox'
 import { PLATFORM_NAMES, type Platform } from '@shared/types'
@@ -27,7 +26,7 @@ import { useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
 import { useGlance } from '../hooks/useGlance'
 import DashboardGlance from './DashboardGlance'
-import { newClient, setAuth } from '../test-utils/render'
+import { newClient, setAuth, render } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
 
 vi.mock('../hooks/useAvatar', () => ({ useAvatar: () => null }))
@@ -95,11 +94,7 @@ function Both({ platforms }: { platforms: Platform[] }): React.JSX.Element {
 }
 
 function renderGlance(platforms: Platform[] = ['vrchat', 'chilloutvr']): RenderResult {
-  return render(
-    <QueryClientProvider client={client}>
-      <Both platforms={platforms} />
-    </QueryClientProvider>
-  )
+  return render(<Both platforms={platforms} />, client)
 }
 
 const wornFor = ({ platform }: { platform: Platform }): Promise<CurrentAvatarResult> =>

@@ -10,7 +10,7 @@
  */
 import { useEffect } from 'react'
 import { cleanup, render, act, screen } from '@testing-library/react'
-import { QueryClient } from '@tanstack/react-query'
+import type { QueryClient } from '@tanstack/react-query'
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Friend } from '@shared/types'
@@ -24,6 +24,7 @@ import '../i18n'
 import { friendsQueryKey, useFriends } from './friends'
 import { buildPersistOptions, onPersistRestore, QUERY_CACHE_STORAGE_KEY } from './cache'
 import { stubBridge } from '../test-utils/stubBridge'
+import { emptyClient } from '../test-utils/render'
 
 const useAuthStatusMock = vi.hoisted(() => vi.fn())
 vi.mock('./auth', async (importOriginal) => ({
@@ -202,7 +203,7 @@ describe('persisted cache boundaries', () => {
       const getFriends = vi.fn(() => new Promise<Friend[]>(() => {}))
       installBridge({ getFriends })
 
-      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      const queryClient = emptyClient()
       queryClient.setQueryData(friendsQueryKey('vrchat'), accountAVrc)
       queryClient.setQueryData(friendsQueryKey('chilloutvr'), accountBCvr)
       const observed: Array<{
@@ -255,7 +256,7 @@ describe('persisted cache boundaries', () => {
           : new Promise<Friend[]>((resolve) => setTimeout(() => resolve([]), 1000))
       })
     })
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const queryClient = emptyClient()
     queryClient.setQueryData(friendsQueryKey('vrchat'), accountAVrc)
     mountFriendsList(queryClient)
 

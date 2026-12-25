@@ -498,11 +498,7 @@ export function useExploreSnapshot(
   return useQuery({
     queryKey: exploreQueryKey(platform),
     queryFn: () => readExploreSnapshot(platform),
-    enabled: false,
-    retry: false,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-    staleTime: Infinity
+    enabled: false
   })
 }
 

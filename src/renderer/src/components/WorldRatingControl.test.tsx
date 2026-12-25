@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { QueryClient } from '@tanstack/react-query'
+import type { QueryClient } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, screen, waitFor, type RenderResult } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ExploreWorldSnapshot } from '@shared/explore'
@@ -8,7 +8,7 @@ import '../i18n'
 import { WORLD_RATING_KEEP_MS } from '../queries/worldRating'
 import ExploreWorldSheet from './ExploreWorldSheet'
 import WorldRatingControl, { WORLD_RATING_ERROR_MS } from './WorldRatingControl'
-import { render as renderIn } from '../test-utils/render'
+import { render as renderIn, emptyClient } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
 
 let queryClient: QueryClient
@@ -54,7 +54,7 @@ beforeEach(() => {
   getWorldRating = vi.fn(async () => ({ ok: true, value: null }) as const)
   setWorldRating = vi.fn(async () => ({ ok: true, value: 'like' }) as const)
   window.vrx = stubBridge({ getWorldRating, setWorldRating })
-  queryClient = new QueryClient()
+  queryClient = emptyClient()
   signIn('usr_me')
 })
 

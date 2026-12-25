@@ -8,7 +8,7 @@
  * is isPending forever (no auth polling), hanging social views on "Loading…".
  */
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
-import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, type QueryClient } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AuthState, AuthStatus, Friend } from '@shared/types'
 import { DEFAULT_SETTINGS } from '@shared/settings'
@@ -16,6 +16,7 @@ import { useSettingsStore } from '../stores/settings'
 import { fullFriend } from '../test-utils/friendFixture'
 import { useFriends, friendsQueryKey } from './friends'
 import { stubBridge } from '../test-utils/stubBridge'
+import { emptyClient, clientWrapper } from '../test-utils/render'
 
 const useAuthStatusMock = vi.hoisted(() => vi.fn())
 vi.mock('./auth', async (importOriginal) => ({
@@ -35,11 +36,8 @@ function renderFriends(): {
 } {
   const getFriends = vi.fn().mockResolvedValue([])
   window.vrx = stubBridge({ getFriends })
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const wrapper = ({ children }: { children: React.ReactNode }): React.JSX.Element => (
-    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-  )
-  const { result } = renderHook(() => useFriends('vrchat'), { wrapper })
+  const queryClient = emptyClient()
+  const { result } = renderHook(() => useFriends('vrchat'), { wrapper: clientWrapper(queryClient) })
   return { result, getFriends, queryClient }
 }
 
@@ -100,16 +98,15 @@ describe('useFriends while the OS reports offline', () => {
   } {
     const getFriends = vi.fn().mockRejectedValue(new Error('network_error'))
     window.vrx = stubBridge({ getFriends })
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const queryClient = emptyClient()
     if (cached) {
       queryClient.setQueryData(friendsQueryKey('vrchat'), cached, {
         updatedAt: Date.now() - 3 * 3_600_000
       })
     }
-    const wrapper = ({ children }: { children: React.ReactNode }): React.JSX.Element => (
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-    )
-    const { result } = renderHook(() => useFriends('vrchat'), { wrapper })
+    const { result } = renderHook(() => useFriends('vrchat'), {
+      wrapper: clientWrapper(queryClient)
+    })
     return { result, getFriends }
   }
 
@@ -186,11 +183,8 @@ describe('useFriends background reconcile cadence (VRX-77)', () => {
     })
     const getFriends = vi.fn().mockResolvedValue([fullFriend('usr_a', 'vrchat')])
     window.vrx = stubBridge({ getFriends })
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const wrapper = ({ children }: { children: React.ReactNode }): React.JSX.Element => (
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-    )
-    const view = renderHook(() => useFriends('vrchat'), { wrapper })
+    const queryClient = emptyClient()
+    const view = renderHook(() => useFriends('vrchat'), { wrapper: clientWrapper(queryClient) })
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0)
     })
@@ -268,11 +262,8 @@ describe('useFriends background reconcile cadence (VRX-77)', () => {
     })
     const getFriends = vi.fn().mockResolvedValue([])
     window.vrx = stubBridge({ getFriends })
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const wrapper = ({ children }: { children: React.ReactNode }): React.JSX.Element => (
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-    )
-    const first = renderHook(() => useFriends('vrchat'), { wrapper })
+    const queryClient = emptyClient()
+    const first = renderHook(() => useFriends('vrchat'), { wrapper: clientWrapper(queryClient) })
     // Deterministic settle under fake timers: flush microtasks until the query
     // SUCCEEDS — an unsettled query legitimately refetches on remount, which
     // made a fixed two-flush version CI-flaky.
@@ -291,7 +282,7 @@ describe('useFriends background reconcile cadence (VRX-77)', () => {
       await vi.advanceTimersByTimeAsync(3_600_000)
     })
     first.unmount()
-    const second = renderHook(() => useFriends('vrchat'), { wrapper })
+    const second = renderHook(() => useFriends('vrchat'), { wrapper: clientWrapper(queryClient) })
     for (let i = 0; i < 20 && second.result.current.fetchStatus !== 'idle'; i++) {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(0)
@@ -372,14 +363,12 @@ describe('useFriends cold-start merge (VRX-258)', () => {
 
     const getFriends = vi.fn().mockResolvedValue(fetched)
     window.vrx = stubBridge({ getFriends })
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const queryClient = emptyClient()
     queryClient.setQueryData(['friends', 'vrchat'], seeded)
 
-    const wrapper = ({ children }: { children: React.ReactNode }): React.JSX.Element => (
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-    )
-
-    const { result } = renderHook(() => useFriends('vrchat'), { wrapper })
+    const { result } = renderHook(() => useFriends('vrchat'), {
+      wrapper: clientWrapper(queryClient)
+    })
 
     // With manual reconcile + seeded cache, the observer mounts on the known data
     // and does not fetch yet.
@@ -445,7 +434,7 @@ describe('useFriends world-name survival during in-flight refetch (VRX-258)', ()
       unsaved: null
     })
 
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const queryClient = emptyClient()
     queryClient.setQueryData(friendsQueryKey('vrchat'), [friendWith(null)])
 
     let release!: (v: Friend[]) => void
@@ -455,10 +444,7 @@ describe('useFriends world-name survival during in-flight refetch (VRX-258)', ()
     const getFriends = vi.fn().mockReturnValue(pending)
     window.vrx = stubBridge({ getFriends })
 
-    const wrapper = ({ children }: { children: React.ReactNode }): React.JSX.Element => (
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-    )
-    renderHook(() => useFriends('vrchat'), { wrapper })
+    renderHook(() => useFriends('vrchat'), { wrapper: clientWrapper(queryClient) })
 
     // Trigger the refetch, but do not await it — the promise is blocked.
     void queryClient.invalidateQueries({ queryKey: friendsQueryKey('vrchat') })

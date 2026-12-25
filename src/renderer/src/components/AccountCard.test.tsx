@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import type { QueryClient } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PLATFORM_NAMES, type AuthStatus, type Friend, type Platform } from '@shared/types'
 import {
@@ -16,6 +16,7 @@ import { deserializePersistedQueryCache, QUERY_CACHE_STORAGE_KEY } from '../quer
 import { fullFriend } from '../test-utils/friendFixture'
 import { translate as msg } from '../i18n/translate'
 import AccountCard from './AccountCard'
+import { emptyClient, render } from '../test-utils/render'
 
 type TestBridge = {
   getAuthStatus: ReturnType<typeof vi.fn>
@@ -35,12 +36,8 @@ function renderCard(
   { profileEditing = false }: { profileEditing?: boolean } = {}
 ): QueryClient {
   setBridge(bridge)
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(
-    <QueryClientProvider client={queryClient}>
-      <AccountCard platform={platform} profileEditing={profileEditing} />
-    </QueryClientProvider>
-  )
+  const queryClient = emptyClient()
+  render(<AccountCard platform={platform} profileEditing={profileEditing} />, queryClient)
   return queryClient
 }
 
@@ -690,11 +687,7 @@ describe('AccountCard — VRChat two-factor flow', () => {
     })
 
     cleanup()
-    render(
-      <QueryClientProvider client={queryClient}>
-        <AccountCard platform="vrchat" />
-      </QueryClientProvider>
-    )
+    render(<AccountCard platform="vrchat" />, queryClient)
     expect(await screen.findByLabelText(msg('login.username'))).toBeTruthy()
     expect(screen.queryByLabelText(msg('login.twoFactor.code'))).toBeNull()
   })

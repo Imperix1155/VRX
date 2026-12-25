@@ -56,9 +56,6 @@ export default function PerformanceSettings({
     enabled: active,
     queryFn: () => window.vrx.getPerformance(),
     refetchInterval: active ? PERFORMANCE_POLL_MS : false,
-    refetchIntervalInBackground: false,
-    retry: false,
-    networkMode: 'always',
     staleTime: 0,
     gcTime: 0
   })

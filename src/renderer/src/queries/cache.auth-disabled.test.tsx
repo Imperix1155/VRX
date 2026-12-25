@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
-import { QueryClient } from '@tanstack/react-query'
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Friend, Platform } from '@shared/types'
@@ -18,6 +17,7 @@ import {
   QUERY_CACHE_STORAGE_KEY
 } from './cache'
 import { stubBridge } from '../test-utils/stubBridge'
+import { emptyClient } from '../test-utils/render'
 
 function staleFriend(): Friend {
   return {
@@ -102,7 +102,7 @@ describe('persisted roster under disabled auth', () => {
     window.localStorage.setItem(QUERY_CACHE_STORAGE_KEY, persistedRoster([staleFriend()]))
     const getFriends = vi.fn()
     installBridge(getFriends)
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const queryClient = emptyClient()
 
     render(
       <PersistQueryClientProvider

@@ -17,12 +17,12 @@
  * dead session) would fail here and nowhere else in the committed suite.
  */
 import { renderHook, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AuthStatus, Platform } from '@shared/types'
 import { authStatusQueryKey } from './auth'
 import { friendsQueryKey, useFriends } from './friends'
 import { stubBridge } from '../test-utils/stubBridge'
+import { emptyClient, clientWrapper } from '../test-utils/render'
 
 afterEach(() => {})
 
@@ -38,11 +38,10 @@ describe('useFriends dead-session convergence (no doom loop)', () => {
       const getFriends = vi.fn(() => Promise.reject(new Error('auth_expired_401')))
       window.vrx = stubBridge({ getAuthStatus, getFriends })
 
-      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-      const wrapper = ({ children }: { children: React.ReactNode }): React.JSX.Element => (
-        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-      )
-      const { result } = renderHook(() => useFriends(platform), { wrapper })
+      const queryClient = emptyClient()
+      const { result } = renderHook(() => useFriends(platform), {
+        wrapper: clientWrapper(queryClient)
+      })
 
       // Auth settles `error` → the gate enables → the doomed fetch fires once.
       await waitFor(() => expect(getFriends).toHaveBeenCalledTimes(1))

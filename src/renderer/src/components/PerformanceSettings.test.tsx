@@ -1,11 +1,10 @@
 // @vitest-environment jsdom
-import type { JSX } from 'react'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { formatReadAt, type PerformanceSnapshot } from '@shared/performance'
 import i18n from '../i18n'
 import PerformanceSettings from './PerformanceSettings'
+import { emptyClient, render } from '../test-utils/render'
 
 const msg = (key: string): string => i18n.t(key)
 
@@ -41,15 +40,11 @@ const snapshot: PerformanceSnapshot = {
 }
 
 function renderPage(getPerformance: () => Promise<PerformanceSnapshot>): void {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const client = emptyClient()
   ;(window as unknown as { vrx?: { getPerformance: typeof getPerformance } }).vrx = {
     getPerformance
   }
-  render(
-    <QueryClientProvider client={client}>
-      <PerformanceSettings />
-    </QueryClientProvider>
-  )
+  render(<PerformanceSettings />, client)
 }
 
 afterEach(() => {
@@ -156,28 +151,23 @@ describe('PerformanceSettings', () => {
   it('does not ask main while the section is closed, and starts when it opens', async () => {
     vi.useFakeTimers()
     const getPerformance = vi.fn(() => Promise.resolve(snapshot))
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const client = emptyClient()
     ;(window as unknown as { vrx?: { getPerformance: typeof getPerformance } }).vrx = {
       getPerformance
     }
-    const page = (active: boolean): JSX.Element => (
-      <QueryClientProvider client={client}>
-        <PerformanceSettings active={active} />
-      </QueryClientProvider>
-    )
-    const { rerender } = render(page(false))
+    const { rerender } = render(<PerformanceSettings active={false} />, client)
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10_000)
     })
     expect(getPerformance).not.toHaveBeenCalled()
 
-    rerender(page(true))
+    rerender(<PerformanceSettings active />)
     await act(async () => {
       await Promise.resolve()
     })
     expect(getPerformance).toHaveBeenCalledTimes(1)
     const whileOpen = getPerformance.mock.calls.length
-    rerender(page(false))
+    rerender(<PerformanceSettings active={false} />)
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10_000)
     })

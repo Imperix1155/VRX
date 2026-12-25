@@ -34,9 +34,7 @@ export function useAccountList<List>(
     queryKey: [name, platform, accountId],
     queryFn: () => read({ platform, accountId: accountId! }),
     enabled: accountId !== null && enabled,
-    staleTime: Infinity,
-    refetchOnMount: rereadOnShow ? 'always' : true,
-    networkMode: 'always'
+    refetchOnMount: rereadOnShow ? 'always' : true
   })
 }
 

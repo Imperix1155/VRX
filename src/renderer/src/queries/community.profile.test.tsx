@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
-import { type QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { QueryClient } from '@tanstack/react-query'
 import type { PersonProfile, ProfileResult } from '@shared/community'
 import type { RelationshipResult } from '@shared/socialActions'
 import type { Friend, Platform } from '@shared/types'
@@ -20,7 +20,7 @@ import {
   useProfile
 } from './community'
 import { EMPTY_ROSTER_PLACEHOLDER, friendsQueryKey } from './friends'
-import { newClient } from '../test-utils/render'
+import { newClient, clientWrapper } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
 
 const VRC_ID = 'usr_5a3c1e2d-0000-4000-8000-000000000001'
@@ -36,12 +36,6 @@ function friend(platform: Platform, platformUserId: string): Friend {
 
 const bridge = {
   getProfile: vi.fn<(req: { platform: Platform; userId: string }) => Promise<ProfileResult>>()
-}
-
-function wrapper(client: QueryClient) {
-  return function Wrapper({ children }: { children: React.ReactNode }): React.JSX.Element {
-    return <QueryClientProvider client={client}>{children}</QueryClientProvider>
-  }
 }
 
 beforeEach(() => {
@@ -62,7 +56,7 @@ describe('useProfile', () => {
       .mockResolvedValueOnce({ ok: false, reason: 'unknown-person' })
       .mockResolvedValue({ ok: true, profile: profile('vrchat', VRC_ID, true) })
     const { result } = renderHook(() => useProfile('vrchat', VRC_ID), {
-      wrapper: wrapper(newClient())
+      wrapper: clientWrapper(newClient())
     })
     await act(async () => {
       await vi.advanceTimersByTimeAsync(PROFILE_WAIT_MS * 2)
@@ -75,7 +69,7 @@ describe('useProfile', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     bridge.getProfile.mockResolvedValue({ ok: false, reason: 'unknown-person' })
     const { result } = renderHook(() => useProfile('vrchat', VRC_ID), {
-      wrapper: wrapper(newClient())
+      wrapper: clientWrapper(newClient())
     })
     await act(async () => {
       await vi.advanceTimersByTimeAsync(PROFILE_WAIT_MS * (PROFILE_WAIT_TRIES + 3))
@@ -90,7 +84,7 @@ describe('useProfile', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     bridge.getProfile.mockResolvedValue({ ok: false, reason: 'unknown-person' })
     const client = newClient()
-    renderHook(() => useProfile('vrchat', VRC_ID), { wrapper: wrapper(client) })
+    renderHook(() => useProfile('vrchat', VRC_ID), { wrapper: clientWrapper(client) })
     await waitFor(() => expect(bridge.getProfile).toHaveBeenCalledTimes(1))
     await act(async () => {
       await client.cancelQueries()
@@ -117,10 +111,12 @@ describe('useProfile', () => {
   it('asks again on the next open after "unknown person", but keeps a platform failure', async () => {
     const client = newClient()
     bridge.getProfile.mockResolvedValue({ ok: false, reason: 'unavailable' })
-    const first = renderHook(() => useProfile('chilloutvr', CVR_ID), { wrapper: wrapper(client) })
+    const first = renderHook(() => useProfile('chilloutvr', CVR_ID), {
+      wrapper: clientWrapper(client)
+    })
     await waitFor(() => expect(first.result.current.data).toBeDefined())
     first.unmount()
-    renderHook(() => useProfile('chilloutvr', CVR_ID), { wrapper: wrapper(client) })
+    renderHook(() => useProfile('chilloutvr', CVR_ID), { wrapper: clientWrapper(client) })
     // A platform failure has its own Try again; opening again doesn't re-ask.
     expect(bridge.getProfile).toHaveBeenCalledTimes(1)
 
@@ -130,7 +126,9 @@ describe('useProfile', () => {
       signedOutForNow
     )
     bridge.getProfile.mockResolvedValue({ ok: true, profile: profile('chilloutvr', CVR_ID, true) })
-    const again = renderHook(() => useProfile('chilloutvr', CVR_ID), { wrapper: wrapper(client) })
+    const again = renderHook(() => useProfile('chilloutvr', CVR_ID), {
+      wrapper: clientWrapper(client)
+    })
     await waitFor(() => expect(again.result.current.data?.ok).toBe(true))
     expect(bridge.getProfile).toHaveBeenCalledTimes(2)
   })
@@ -166,7 +164,7 @@ describe('useFollowFriendship', () => {
     const client = newClient()
     seed(client, 'chilloutvr', CVR_ID, false)
     client.setQueryData(friendsQueryKey('chilloutvr'), [friend('chilloutvr', CVR_ID.toUpperCase())])
-    renderHook(() => useFollowFriendship('chilloutvr', CVR_ID), { wrapper: wrapper(client) })
+    renderHook(() => useFollowFriendship('chilloutvr', CVR_ID), { wrapper: clientWrapper(client) })
     expect(saved(client, 'chilloutvr', CVR_ID)).toEqual([true, true])
   })
 
@@ -174,7 +172,7 @@ describe('useFollowFriendship', () => {
     const client = newClient()
     seed(client, 'vrchat', VRC_ID, false)
     client.setQueryData(friendsQueryKey('vrchat'), [])
-    renderHook(() => useFollowFriendship('vrchat', VRC_ID), { wrapper: wrapper(client) })
+    renderHook(() => useFollowFriendship('vrchat', VRC_ID), { wrapper: clientWrapper(client) })
     expect(saved(client, 'vrchat', VRC_ID)).toEqual([false, false])
 
     act(() => {
@@ -192,7 +190,7 @@ describe('useFollowFriendship', () => {
     const client = newClient()
     seed(client, 'vrchat', VRC_ID, true)
     client.setQueryData(friendsQueryKey('vrchat'), [friend('vrchat', VRC_ID)])
-    renderHook(() => useFollowFriendship('vrchat', VRC_ID), { wrapper: wrapper(client) })
+    renderHook(() => useFollowFriendship('vrchat', VRC_ID), { wrapper: clientWrapper(client) })
     expect(saved(client, 'vrchat', VRC_ID)).toEqual([true, true])
 
     // useSocialAction's answer, before the platform's own removal arrives.
@@ -222,7 +220,7 @@ describe('useFollowFriendship', () => {
   it('never calls someone not a friend from a list that is still loading', () => {
     const client = newClient()
     seed(client, 'vrchat', VRC_ID, true)
-    renderHook(() => useFollowFriendship('vrchat', VRC_ID), { wrapper: wrapper(client) })
+    renderHook(() => useFollowFriendship('vrchat', VRC_ID), { wrapper: clientWrapper(client) })
     act(() => {
       client.setQueryData(friendsQueryKey('vrchat'), [], EMPTY_ROSTER_PLACEHOLDER)
     })

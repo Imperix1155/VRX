@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
-import { QueryClient } from '@tanstack/react-query'
 import type { LinkSnapshot } from '@shared/linkedProfiles'
 import { fullFriend } from '../test-utils/friendFixture'
 import { stubBridge } from '../test-utils/stubBridge'
@@ -12,6 +11,7 @@ import {
   subscribeLinkedProfiles,
   retainNewestLinkSnapshot
 } from './linkedProfiles'
+import { emptyClient } from '../test-utils/render'
 
 describe('linked profile snapshots', () => {
   it('clears ownership at a boundary and cannot restore it from a late read', async () => {
@@ -33,11 +33,12 @@ describe('linked profile snapshots', () => {
           finish = resolve
         })
     })
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const client = emptyClient()
     client.setQueryData(linkedProfilesKey, old)
     const dispose = subscribeLinkedProfiles(client)
     const read = client
       .fetchQuery({
+        staleTime: 0,
         queryKey: linkedProfilesKey,
         queryFn: ({ signal }) => fetchLinkedProfiles(signal)
       })
@@ -53,7 +54,7 @@ describe('linked profile snapshots', () => {
   })
   it('refreshes fallback names after friend-name changes but not presence-only updates', () => {
     vi.useFakeTimers()
-    const client = new QueryClient()
+    const client = emptyClient()
     const friend = fullFriend('First name', 'vrchat')
     client.setQueryData(['friends', 'vrchat'], [friend])
     const invalidate = vi.spyOn(client, 'invalidateQueries')
@@ -77,7 +78,7 @@ describe('linked profile snapshots', () => {
   })
   it('refreshes fallback names when a friend is added or removed', () => {
     vi.useFakeTimers()
-    const client = new QueryClient()
+    const client = emptyClient()
     const first = fullFriend('First', 'vrchat')
     const second = { ...fullFriend('Second', 'vrchat'), platformUserId: 'usr_second' }
     client.setQueryData(['friends', 'vrchat'], [first])
@@ -98,7 +99,7 @@ describe('linked profile snapshots', () => {
   })
   it('reads linked profiles once for a burst of renames', () => {
     vi.useFakeTimers()
-    const client = new QueryClient()
+    const client = emptyClient()
     const friend = fullFriend('First name', 'vrchat')
     client.setQueryData(['friends', 'vrchat'], [friend])
     const invalidate = vi.spyOn(client, 'invalidateQueries')
@@ -123,10 +124,11 @@ describe('linked profile snapshots', () => {
         }),
       changeLinkedProfile: () => Promise.resolve({ ok: true, value: newer })
     })
-    const client = new QueryClient()
+    const client = emptyClient()
     const earlier = { ...newer, storeRevision: 1 }
     client.setQueryData(linkedProfilesKey, earlier)
     const read = client.fetchQuery({
+      staleTime: 0,
       queryKey: linkedProfilesKey,
       queryFn: ({ signal }) => fetchLinkedProfiles(signal),
       structuralSharing: retainNewestLinkSnapshot
@@ -145,7 +147,7 @@ describe('linked profile snapshots', () => {
     window.vrx = stubBridge({
       changeLinkedProfile: () => new Promise((resolve) => replies.push(resolve))
     })
-    const client = new QueryClient()
+    const client = emptyClient()
     client.setQueryData(linkedProfilesKey, { profiles: [], lease: 'lease', storeRevision: 1 })
     const change = { kind: 'unlink' as const, personId: 'person', expectedRevision: 1 }
     const earlier = changeLinkedProfile(client, 'lease', change)
@@ -190,7 +192,7 @@ describe('linked profile snapshots', () => {
   it('returns typed storage failures without retrying the write', async () => {
     const change = vi.fn().mockResolvedValue({ ok: false, reason: 'storage' })
     window.vrx = stubBridge({ changeLinkedProfile: change })
-    const client = new QueryClient()
+    const client = emptyClient()
     client.setQueryData(linkedProfilesKey, { profiles: [], lease: 'lease' })
     expect(
       await changeLinkedProfile(client, 'lease', {
@@ -215,7 +217,7 @@ describe('linked profile snapshots', () => {
           finish = resolve
         })
     })
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const client = emptyClient()
     client.setQueryData(linkedProfilesKey, {
       profiles: [],
       lease: 'old',

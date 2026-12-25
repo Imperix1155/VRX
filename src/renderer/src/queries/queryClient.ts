@@ -7,46 +7,35 @@ export function isRateLimitedError(error: unknown): boolean {
 }
 
 /**
- * Local refusals are deterministic inside their window (an IPC rate limit, a
- * platform cooldown or pause, an overflowing live journal), so they are never
- * retried; any other failure is retried up to `maxRetries` times.
- */
-function retryUpTo(maxRetries: number) {
-  return (failureCount: number, error: unknown): boolean =>
-    isRateLimitedError(error) || error instanceof FriendEventReplayOverflowError
-      ? false
-      : failureCount < maxRetries
-}
-
-/**
- * Shared TanStack Query client (VRX-22).
+ * The window's query client. These defaults hold for every read and write; a
+ * query names only what differs.
  *
- * Defaults follow API policy (docs/api-policy.md): the WebSocket is the live
- * path, so REST is initial-load + slow reconcile, never a fast poll, and
- * queries do not refetch on window focus. A failed background refetch keeps the last good data and
- * surfaces `error` separately (stale-while-revalidate; never blank-on-error).
- * Per-query cadence (staleTime/refetchInterval) lives with each query.
+ * All of them go to VRX's own main process, so they run whatever the browser
+ * thinks of the network: main decides what reaches a platform. Nothing is read
+ * again by itself (docs/api-policy.md): main says when something changed. A
+ * failed read says so, next to the last good answer.
  */
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
+      networkMode: 'always',
+      staleTime: Infinity,
+      retry: false,
       refetchOnWindowFocus: false,
-      refetchOnReconnect: true,
-      // Local IPC rate-limit denials are deterministic inside their window;
-      // retrying them only consumes more channel budget. An overflowing live
-      // journal also needs an explicit retry, not another roster in the burst.
-      // Other failures keep
-      // the existing three-retry policy and TanStack's exponential backoff.
-      retry: retryUpTo(3)
-    }
+      refetchOnReconnect: false
+    },
+    mutations: { networkMode: 'always' }
   }
 })
 
-// The friends list is the heaviest read VRX makes (every VRChat page), so a
-// failed one is tried once more, not three times. Three failures in a row would
-// also pause the whole platform for a minute after a single Refresh press.
-// The key prefix matches `friendsQueryKey` for both platforms.
-queryClient.setQueryDefaults(['friends'], { retry: retryUpTo(1) })
+// A failed friends list is tried once more: it is the heaviest read VRX makes
+// (every VRChat page), and three failures in a row would pause the whole
+// platform for a minute. A refusal by VRX itself (too many calls, an
+// overflowing live journal) would only be repeated.
+queryClient.setQueryDefaults(['friends'], {
+  retry: (failures, error) =>
+    failures < 1 && !isRateLimitedError(error) && !(error instanceof FriendEventReplayOverflowError)
+})
 
 /** Main said this changed. An answer still on its way may be from before that,
  *  so it is dropped and asked for again. */

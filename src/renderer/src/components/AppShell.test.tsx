@@ -12,7 +12,6 @@
  */
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { act, screen, cleanup } from '@testing-library/react'
-import { QueryClientProvider } from '@tanstack/react-query'
 import { newClient, render } from '../test-utils/render'
 import i18n from '../i18n'
 import { useUiStore } from '../stores/ui'
@@ -118,11 +117,7 @@ describe('AppShell view switching', () => {
 describe('AppShell stacked glass pages', () => {
   it('puts the Dashboard on a Friends-padded back panel that hugs its content', () => {
     const client = newClient()
-    render(
-      <QueryClientProvider client={client}>
-        <AppShell />
-      </QueryClientProvider>
-    )
+    render(<AppShell />, client)
     const panel = document.querySelector('[data-page-panel]')
     expect(panel?.className).toContain('glass-panel')
     expect(panel?.className).toContain('p-[var(--space-4)]')

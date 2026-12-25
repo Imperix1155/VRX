@@ -1,22 +1,19 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render } from '@testing-library/react'
+import { act, cleanup, fireEvent } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { QueryClient } from '@tanstack/react-query'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import { appBackgroundKey, type AppBackgroundData } from '../queries/appBackground'
 import { useSettingsStore } from '../stores/settings'
 import AppBackdrop from './AppBackdrop'
+import { emptyClient, render } from '../test-utils/render'
 
 const PICTURE = 'data:image/jpeg;base64,AAAA'
 
 function renderBackdrop(data: AppBackgroundData): QueryClient {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const client = emptyClient()
   client.setQueryData(appBackgroundKey, data)
-  render(
-    <QueryClientProvider client={client}>
-      <AppBackdrop />
-    </QueryClientProvider>
-  )
+  render(<AppBackdrop />, client)
   return client
 }
 

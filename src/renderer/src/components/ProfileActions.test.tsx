@@ -6,8 +6,8 @@
  * person, and both platforms get the same buttons in the same order.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { type QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import type { QueryClient } from '@tanstack/react-query'
 import type {
   Relationship,
   RelationshipResult,
@@ -17,7 +17,7 @@ import type {
 import type { Platform } from '@shared/types'
 import { translate as msg } from '../i18n/translate'
 import ProfileActions from './ProfileActions'
-import { newClient } from '../test-utils/render'
+import { newClient, render } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
 
 const IDS: Record<Platform, string> = {
@@ -53,11 +53,7 @@ const bridge = {
 
 function renderActions(platform: Platform = 'vrchat'): QueryClient {
   const client = newClient()
-  render(
-    <QueryClientProvider client={client}>
-      <ProfileActions platform={platform} userId={IDS[platform]} name="Lumen" />
-    </QueryClientProvider>
-  )
+  render(<ProfileActions platform={platform} userId={IDS[platform]} name="Lumen" />, client)
   return client
 }
 
@@ -131,11 +127,7 @@ describe('ProfileActions', () => {
   it('names only blocking on a profile that is not a friend', async () => {
     state = { isFriend: false, blocked: false }
     const client = newClient()
-    render(
-      <QueryClientProvider client={client}>
-        <ProfileActions platform="vrchat" userId={IDS.vrchat} name="Lumen" notFriend />
-      </QueryClientProvider>
-    )
+    render(<ProfileActions platform="vrchat" userId={IDS.vrchat} name="Lumen" notFriend />, client)
     expect(screen.queryByRole('button', { name: msg('profile.actions.show') })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: msg('profile.actions.showBlock') }))
     await screen.findByRole('button', { name: msg('profile.actions.block') })
@@ -163,11 +155,8 @@ describe('ProfileActions', () => {
   })
 
   it('closes an open question, sending nothing, when the drawer or sheet around it closes', async () => {
-    const client = newClient()
     const actions = (panelOpen: boolean): React.JSX.Element => (
-      <QueryClientProvider client={client}>
-        <ProfileActions platform="vrchat" userId={IDS.vrchat} name="Lumen" panelOpen={panelOpen} />
-      </QueryClientProvider>
+      <ProfileActions platform="vrchat" userId={IDS.vrchat} name="Lumen" panelOpen={panelOpen} />
     )
     const view = render(actions(true))
     await openOptions()
@@ -320,11 +309,8 @@ describe('ProfileActions', () => {
   })
 
   it('drops "✓ Unfriended" once friend details close, so a later visit starts clean', async () => {
-    const client = newClient()
     const actions = (panelOpen: boolean): React.JSX.Element => (
-      <QueryClientProvider client={client}>
-        <ProfileActions platform="vrchat" userId={IDS.vrchat} name="Lumen" panelOpen={panelOpen} />
-      </QueryClientProvider>
+      <ProfileActions platform="vrchat" userId={IDS.vrchat} name="Lumen" panelOpen={panelOpen} />
     )
     const view = render(actions(true))
     await openOptions()
@@ -346,11 +332,8 @@ describe('ProfileActions', () => {
     bridge.socialAction.mockImplementationOnce(
       () => new Promise<SocialActionResult>((resolve) => (answer = resolve))
     )
-    const client = newClient()
     const actions = (panelOpen: boolean): React.JSX.Element => (
-      <QueryClientProvider client={client}>
-        <ProfileActions platform="vrchat" userId={IDS.vrchat} name="Lumen" panelOpen={panelOpen} />
-      </QueryClientProvider>
+      <ProfileActions platform="vrchat" userId={IDS.vrchat} name="Lumen" panelOpen={panelOpen} />
     )
     const view = render(actions(true))
     await openOptions()

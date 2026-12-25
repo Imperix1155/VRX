@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import type { QueryClient } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OwnProfile } from '@shared/ownProfile'
 import { PLATFORM_NAMES, type Platform } from '@shared/types'
@@ -8,6 +8,7 @@ import { translate as msg } from '../i18n/translate'
 import { authStatusQueryKey } from '../queries/auth'
 import AccountCard from './AccountCard'
 import { stubBridge } from '../test-utils/stubBridge'
+import { emptyClient, render } from '../test-utils/render'
 
 function stored(platform: Platform): OwnProfile {
   return platform === 'vrchat'
@@ -35,12 +36,8 @@ function setup(platform: Platform): {
     saveOwnProfile,
     logout: vi.fn()
   })
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(
-    <QueryClientProvider client={client}>
-      <AccountCard platform={platform} profileEditing />
-    </QueryClientProvider>
-  )
+  const client = emptyClient()
+  render(<AccountCard platform={platform} profileEditing />, client)
   return { getOwnProfile, saveOwnProfile, client }
 }
 
@@ -300,11 +297,7 @@ describe('Edit profile — welcome setup', () => {
       }),
       logout: vi.fn()
     })
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <AccountCard platform="vrchat" />
-      </QueryClientProvider>
-    )
+    render(<AccountCard platform="vrchat" />, emptyClient())
     expect(
       await screen.findByRole('button', { name: msg('settings.accounts.signOut') })
     ).toBeTruthy()

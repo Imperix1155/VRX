@@ -71,10 +71,7 @@ export function useAvatarLibrary(
     },
     enabled: enabled && accountId !== null,
     staleTime: AVATAR_LIBRARY_STALE_MS,
-    gcTime: AVATAR_LIBRARY_GC_MS,
-    refetchOnReconnect: false,
-    retry: false,
-    networkMode: 'always'
+    gcTime: AVATAR_LIBRARY_GC_MS
   })
 }
 
@@ -89,10 +86,7 @@ export function useAvatarDetails(
     queryFn: () => window.vrx.getAvatarDetails({ platform, avatarId: avatarId! }),
     enabled: accountId !== null && avatarId !== null,
     staleTime: AVATAR_LIBRARY_STALE_MS,
-    gcTime: AVATAR_LIBRARY_GC_MS,
-    refetchOnReconnect: false,
-    retry: false,
-    networkMode: 'always'
+    gcTime: AVATAR_LIBRARY_GC_MS
   })
 }
 
@@ -116,7 +110,6 @@ export function useSwitchAvatar(): UseMutationResult<AvatarSwitchResult, Error, 
   return useMutation({
     mutationFn: ({ avatar }) =>
       window.vrx.switchAvatar({ platform: avatar.platform, avatarId: avatar.avatarId }),
-    networkMode: 'always',
     onSuccess: (result, { avatar, accountId }) => {
       if (!result.ok) return
       const key = avatarLibraryQueryKey(avatar.platform, accountId)

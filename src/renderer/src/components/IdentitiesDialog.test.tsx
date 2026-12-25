@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Friend } from '@shared/types'
 import type { LinkSnapshot } from '@shared/linkedProfiles'
@@ -10,6 +10,7 @@ import { resolveLinkedProfile } from '../utils/projectLinkedFriends'
 import i18n from '../i18n'
 import IdentitiesDialog from './IdentitiesDialog'
 import { stubBridge } from '../test-utils/stubBridge'
+import { emptyClient } from '../test-utils/render'
 
 const source = fullFriend('Origin', 'vrchat')
 const candidate = {
@@ -53,7 +54,7 @@ beforeEach(() => {
     this.removeAttribute('open')
   }
   snapshot = { lease: 'lease', storeRevision: 1, profiles: [], accountIds: {} }
-  client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  client = emptyClient()
   client.setQueryData(linkedProfilesKey, snapshot)
   mutate = vi.fn().mockResolvedValue({ ok: false, reason: 'storage' })
   window.vrx = stubBridge({

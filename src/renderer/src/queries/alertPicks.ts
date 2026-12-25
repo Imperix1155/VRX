@@ -43,8 +43,7 @@ export function useFriendAlertEditor(friends: readonly FriendAccount[]): FriendA
     // Another friend starts without this one's save and its answer.
     mutationKey: ['alert-picks', ...friends.map((friend) => friend.platformUserId)],
     mutationFn: ({ choice, on }: { choice: AlertChoice; on: boolean }) =>
-      saveAlertPick(client, friends, choice, on),
-    networkMode: 'always'
+      saveAlertPick(client, friends, choice, on)
   })
   return {
     picks,

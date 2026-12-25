@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import type { AuthState, Platform } from '@shared/types'
@@ -9,6 +8,7 @@ import { useSettingsStore } from '../../stores/settings'
 import { useUiStore } from '../../stores/ui'
 import SetupWizard from './SetupWizard'
 import { layoutOf } from '../../test-utils/layoutOf'
+import { emptyClient, render } from '../../test-utils/render'
 
 // jsdom has no ResizeObserver; the segmented controls' bubble hook needs one.
 vi.stubGlobal(
@@ -42,12 +42,8 @@ function renderWizard(
   extra: Record<string, unknown> = {}
 ): void {
   setBridge(states, extra)
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(
-    <QueryClientProvider client={queryClient}>
-      <SetupWizard />
-    </QueryClientProvider>
-  )
+  const queryClient = emptyClient()
+  render(<SetupWizard />, queryClient)
 }
 
 const signedIn = { vrchat: 'authenticated', chilloutvr: 'unauthenticated' } as const

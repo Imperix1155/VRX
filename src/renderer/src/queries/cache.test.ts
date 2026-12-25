@@ -19,6 +19,7 @@ import {
   QUERY_CACHE_STORAGE_KEY,
   shouldDehydrateQuery
 } from './cache'
+import { emptyClient } from '../test-utils/render'
 
 describe('query cache buster', () => {
   it('builds a static buster from app version and schema version', () => {
@@ -30,7 +31,7 @@ describe('shouldDehydrateQuery', () => {
   let client: QueryClient
 
   beforeEach(() => {
-    client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    client = emptyClient()
   })
 
   afterEach(() => {
@@ -69,6 +70,7 @@ describe('shouldDehydrateQuery', () => {
     // Start a fetch that never resolves so the query stays pending.
     const promise = new Promise<unknown[]>(() => {})
     const pendingFetch = client.fetchQuery({
+      staleTime: 0,
       queryKey: ['friends', 'vrchat'],
       queryFn: () => promise,
       retry: false
@@ -121,6 +123,7 @@ describe('shouldDehydrateQuery', () => {
   it('excludes an errored query that never held data', async () => {
     await expect(
       client.fetchQuery({
+        staleTime: 0,
         queryKey: ['friends', 'vrchat'],
         queryFn: () => Promise.reject(new Error('network')),
         retry: false
@@ -159,7 +162,7 @@ describe('persistQueryCacheNow — outage survival (round-4 F-A regression)', ()
   })
 
   it('a platform whose background refetch failed keeps its last good roster on disk, verified through the real restore path', () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const client = emptyClient()
     client.setQueryData(['friends', 'vrchat'], [fullFriend('VrcFriend', 'vrchat')])
     client.setQueryData(['friends', 'chilloutvr'], [fullFriend('CvrFriend', 'chilloutvr')])
     const cvr = client.getQueryCache().find({ queryKey: ['friends', 'chilloutvr'], exact: true })
@@ -196,7 +199,7 @@ describe('persistQueryCacheOnPageHide', () => {
   })
 
   it('writes the latest roster when the page goes away, and stops after cleanup', () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const client = emptyClient()
     const remove = persistQueryCacheOnPageHide(client)
     client.setQueryData(['friends', 'vrchat'], [fullFriend('Latest', 'vrchat')])
     expect(window.localStorage.getItem(QUERY_CACHE_STORAGE_KEY)).toBeNull()
@@ -216,7 +219,7 @@ describe('persistQueryCacheOnPageHide', () => {
   })
 
   it('keeps one listener when installed twice', () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const client = emptyClient()
     const setItem = vi.spyOn(Storage.prototype, 'setItem')
     const remove = persistQueryCacheOnPageHide(client)
     expect(persistQueryCacheOnPageHide(client)).toBe(remove)
@@ -242,12 +245,13 @@ describe('write-path normalization — logout-after-outage (round-2 re-review F1
     vi.useFakeTimers()
     try {
       window.localStorage.clear()
-      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      const client = emptyClient()
       client.setQueryData(['friends', 'vrchat'], [fullFriend('VrcFriend', 'vrchat')])
       client.setQueryData(['friends', 'chilloutvr'], [fullFriend('CvrFriend', 'chilloutvr')])
       // Real failed background refetch: data retained, fetchFailureReason set.
       await expect(
         client.fetchQuery({
+          staleTime: 0,
           queryKey: ['friends', 'chilloutvr'],
           queryFn: () => Promise.reject(new Error('cvr outage')),
           retry: false
@@ -461,7 +465,7 @@ describe('createQueryCachePersister', () => {
     const setItem = vi.spyOn(Storage.prototype, 'setItem')
     try {
       window.localStorage.clear()
-      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      const client = emptyClient()
       client.setQueryData(['friends', 'vrchat'], [fullFriend('VrcFriend', 'vrchat')])
       const options = buildPersistOptions()
       const offer = async (): Promise<void> => {

@@ -8,7 +8,7 @@
  */
 import { useEffect } from 'react'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
-import { QueryClient } from '@tanstack/react-query'
+import type { QueryClient } from '@tanstack/react-query'
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Friend } from '@shared/types'
@@ -27,6 +27,7 @@ import {
   QUERY_CACHE_STORAGE_KEY
 } from './cache'
 import { stubBridge } from '../test-utils/stubBridge'
+import { emptyClient } from '../test-utils/render'
 
 const useAuthStatusMock = vi.hoisted(() => vi.fn())
 vi.mock('./auth', async (importOriginal) => ({
@@ -171,7 +172,7 @@ describe('PersistQueryClientProvider hydrate', () => {
     const getFriends = vi.fn().mockImplementation(() => new Promise<Friend[]>(() => {}))
     window.vrx = stubBridge({ getFriends })
 
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const queryClient = emptyClient()
     mountHydrate(queryClient, vi.fn())
 
     await waitFor(() =>
@@ -203,7 +204,7 @@ describe('PersistQueryClientProvider hydrate', () => {
     })
     await seedPersistedCache(payload)
 
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const queryClient = emptyClient()
     mountHydrate(queryClient, vi.fn())
 
     await waitFor(() =>
@@ -254,7 +255,7 @@ describe('PersistQueryClientProvider hydrate', () => {
       })
     )
 
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const queryClient = emptyClient()
     mountHydrate(queryClient, vi.fn())
 
     await waitFor(() => {
@@ -321,7 +322,7 @@ describe('PersistQueryClientProvider hydrate', () => {
     })
     await seedPersistedCache(payload)
 
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const queryClient = emptyClient()
     const observed: (Friend[] | undefined)[] = []
     const onData = (friends: Friend[] | undefined): void => {
       observed.push(friends)
@@ -360,7 +361,7 @@ describe('PersistQueryClientProvider hydrate', () => {
     await seedPersistedCache(payload)
     const getFriends = vi.fn().mockResolvedValue([])
     window.vrx = stubBridge({ getFriends })
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const queryClient = emptyClient()
 
     mountFriendsListHydrate(queryClient)
 

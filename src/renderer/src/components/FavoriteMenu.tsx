@@ -172,7 +172,7 @@ function groupsOf(state: GameFavoritesState, target: GameFavoriteTarget): readon
 
 function LocalSection({ local }: { local: LocalStar }): React.JSX.Element {
   const { t } = useTranslation()
-  const save = useMutation({ mutationFn: () => local.toggle(), networkMode: 'always' })
+  const save = useMutation({ mutationFn: () => local.toggle() })
   return (
     <section className="alert-bell-step flex flex-col gap-[var(--space-1)]" style={step(1)}>
       <h4 className="text-[11.5px] font-semibold text-[var(--text-dim)]">
@@ -215,8 +215,7 @@ function GameSection({
   const client = useQueryClient()
   const save = useMutation({
     mutationFn: ({ groupKey, on }: { groupKey: string; on: boolean }) =>
-      setGameFavorite(client, target, groupKey, on),
-    networkMode: 'always'
+      setGameFavorite(client, target, groupKey, on)
   })
   if (state.state === 'hidden' || state.state === 'not-authenticated') return null
   const platformName = PLATFORM_NAMES[target.platform]

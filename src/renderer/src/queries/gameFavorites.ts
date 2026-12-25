@@ -74,12 +74,9 @@ export function useGameFavorites(
     queryKey: gameFavoritesKey(platform, accountId),
     queryFn: () => window.vrx.getGameFavorites({ platform, accountId: accountId! }),
     enabled: accountId !== null && on && enabled,
-    staleTime: Infinity,
     // Explore → Favorites asks again each time it shows, so its world
     // references are fresh. Main answers from memory (no platform request).
-    refetchOnMount: rereadOnShow ? 'always' : true,
-    retry: false,
-    networkMode: 'always'
+    refetchOnMount: rereadOnShow ? 'always' : true
   })
   const refresh = useCallback(() => refreshGameFavorites(client, platform), [client, platform])
   const live = accountId !== null && on

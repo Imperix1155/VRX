@@ -1,8 +1,6 @@
 // @vitest-environment jsdom
 /** Saved history in the window: a list is one answer, and is read again whole. */
 import { act, cleanup, renderHook, waitFor, type RenderHookResult } from '@testing-library/react'
-import { QueryClientProvider } from '@tanstack/react-query'
-import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ActivityEntry, ActivityFilter, ActivityListRequest } from '@shared/activity'
 import { HISTORY_LIST_STEP } from '@shared/constants'
@@ -16,6 +14,7 @@ import {
 } from './history'
 import { queryClient } from './queryClient'
 import { stubBridge } from '../test-utils/stubBridge'
+import { clientWrapper } from '../test-utils/render'
 
 const entry = (id: number, extra: Partial<ActivityEntry> = {}): ActivityEntry => ({
   id,
@@ -70,10 +69,6 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-const wrapper = ({ children }: { children: ReactNode }): React.JSX.Element => (
-  <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-)
-
 interface Asked {
   filter?: ActivityFilter
   enabled?: boolean
@@ -91,7 +86,7 @@ function openList(asked: Asked = {}): RenderHookResult<OpenHistoryList<ActivityE
       seen.push(list)
       return list
     },
-    { wrapper, initialProps: asked }
+    { wrapper: clientWrapper(queryClient), initialProps: asked }
   )
   return { ...view, seen }
 }
@@ -253,7 +248,7 @@ describe('the Friends list’s Recent order', () => {
     saved = [entry(2, { platform: 'chilloutvr' }), entry(1)]
     const { result, rerender } = renderHook(
       ({ wanted }: { wanted: boolean }) => useActivityForFriendsOrder(wanted),
-      { wrapper, initialProps: { wanted: false } }
+      { wrapper: clientWrapper(queryClient), initialProps: { wanted: false } }
     )
     expect(getActivity).not.toHaveBeenCalled()
     rerender({ wanted: true })
@@ -269,28 +264,36 @@ describe('the Friends list’s Recent order', () => {
 
   it('orders by the last read until the next one answers', async () => {
     saved = [entry(1)]
-    const first = renderHook(() => useActivityForFriendsOrder(true), { wrapper })
+    const first = renderHook(() => useActivityForFriendsOrder(true), {
+      wrapper: clientWrapper(queryClient)
+    })
     await waitFor(() => expect(ids(first.result.current)).toEqual([1]))
     first.unmount()
 
     saved = [entry(2)]
     changed()
     const seen: Array<number[] | undefined> = []
-    renderHook(() => seen.push(ids(useActivityForFriendsOrder(true))), { wrapper })
+    renderHook(() => seen.push(ids(useActivityForFriendsOrder(true))), {
+      wrapper: clientWrapper(queryClient)
+    })
     expect(seen[0]).toEqual([1])
     await waitFor(() => expect(seen.at(-1)).toEqual([2]))
   })
 
   it('never orders by the list of an account that is gone', async () => {
     saved = [entry(1)]
-    const first = renderHook(() => useActivityForFriendsOrder(true), { wrapper })
+    const first = renderHook(() => useActivityForFriendsOrder(true), {
+      wrapper: clientWrapper(queryClient)
+    })
     await waitFor(() => expect(ids(first.result.current)).toEqual([1]))
     first.unmount()
 
     saved = []
     accountChanged()
     const seen: Array<number[] | undefined> = []
-    renderHook(() => seen.push(ids(useActivityForFriendsOrder(true))), { wrapper })
+    renderHook(() => seen.push(ids(useActivityForFriendsOrder(true))), {
+      wrapper: clientWrapper(queryClient)
+    })
     await waitFor(() => expect(seen.at(-1)).toEqual([]))
     expect(seen).not.toContainEqual([1])
   })
@@ -301,7 +304,9 @@ describe('who was there', () => {
     Object.assign(window.vrx, {
       getInstanceVisitPeople: () => Promise.reject(new Error('no answer'))
     })
-    const { result } = renderHook(() => useVisitPeople('vrchat', 3), { wrapper })
+    const { result } = renderHook(() => useVisitPeople('vrchat', 3), {
+      wrapper: clientWrapper(queryClient)
+    })
     expect(result.current).toEqual({ people: undefined, failed: false })
     await waitFor(() => expect(result.current.failed).toBe(true))
   })

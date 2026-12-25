@@ -4,9 +4,8 @@
  * choices, default Off. Main mirrors the choice to the operating system; the
  * row says so, in words, when the computer does not match what was saved.
  */
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import type { LoginItemStatus } from '@shared/ipc'
 import type { StartWithComputer } from '@shared/types'
@@ -15,6 +14,7 @@ import { useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
 import { loginItemProblem } from '../queries/loginItem'
 import SettingsView from './SettingsView'
+import { emptyClient, render } from '../test-utils/render'
 
 vi.stubGlobal(
   'ResizeObserver',
@@ -49,13 +49,7 @@ function renderAbout(choice: StartWithComputer = 'off'): void {
     saving: false
   })
   useUiStore.setState({ settingsCategory: 'about' })
-  render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
-      <SettingsView />
-    </QueryClientProvider>
-  )
+  render(<SettingsView />, emptyClient())
 }
 
 const group = (): HTMLElement =>

@@ -17,8 +17,6 @@ export function useAutoBackupStatus(): AutoBackupStatus | undefined {
     queryKey: autoBackupKey,
     queryFn: () => window.vrx.getAutoBackup(),
     // Read on each visit: a copy can come or go by hand.
-    gcTime: 0,
-    retry: false,
-    networkMode: 'always'
+    gcTime: 0
   }).data
 }
