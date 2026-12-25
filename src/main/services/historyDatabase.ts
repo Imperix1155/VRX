@@ -895,8 +895,9 @@ export class HistoryDatabase {
     })
   }
 
-  /** The moment an account's instance log was last forgotten, or 0. A room
-   *  entered at or before it is not saved again. */
+  /** The moment up to which an account's instance log was forgotten (cleared,
+   *  or past what is kept), or 0. A room entered at or before it is not saved
+   *  again. */
   instanceLogFloor(accountKey: string): number {
     const row = this.attempt(
       () =>
@@ -907,38 +908,40 @@ export class HistoryDatabase {
     return typeof row?.at === 'number' ? row.at : 0
   }
 
-  /** Remove ended visits that began before `olderThan` (null for no age
-   *  limit), then the oldest ended visits beyond `maxVisits`. */
-  pruneInstanceLog(olderThan: number | null, maxVisits: number): void {
+  /**
+   * Remove the visits that began before `olderThan` (null for no age limit),
+   * then the oldest beyond `maxVisits`. Only the visits `inProgress` stay: one
+   * without an end may be from a room VRX was closed in, and is no newer for it.
+   */
+  pruneInstanceLog(
+    olderThan: number | null,
+    maxVisits: number,
+    inProgress: readonly number[]
+  ): void {
     this.prune((saved) => {
-      if (olderThan !== null) {
-        saved
-          .statement(
-            `DELETE FROM encounters WHERE visit_id IN (
-             SELECT id FROM visits WHERE entered_at < ? AND left_at IS NOT NULL
-           )`
-          )
-          .run(olderThan)
-        saved
-          .statement('DELETE FROM visits WHERE entered_at < ? AND left_at IS NOT NULL')
-          .run(olderThan)
-      }
+      if (olderThan !== null) saved.deleteVisitsBefore(olderThan, inProgress)
       const cutoff = saved
         .statement('SELECT entered_at FROM visits ORDER BY entered_at DESC LIMIT 1 OFFSET ?')
         .get(maxVisits) as { entered_at?: unknown } | undefined
       if (typeof cutoff?.entered_at === 'number') {
-        saved
-          .statement(
-            `DELETE FROM encounters WHERE visit_id IN (
-             SELECT id FROM visits WHERE entered_at <= ? AND left_at IS NOT NULL
-           )`
-          )
-          .run(cutoff.entered_at)
-        saved
-          .statement('DELETE FROM visits WHERE entered_at <= ? AND left_at IS NOT NULL')
-          .run(cutoff.entered_at)
+        saved.deleteVisitsBefore(cutoff.entered_at + 1, inProgress)
       }
     })
+  }
+
+  /** The newest visit removed becomes its account's `instanceLogFloor`, so a
+   *  game log read again after a longer choice brings none of them back. */
+  private deleteVisitsBefore(before: number, inProgress: readonly number[]): void {
+    const past = `entered_at < ? AND id NOT IN (${inProgress.map(() => '?').join(', ')})`
+    this.statement(
+      `INSERT INTO instance_log_floor (account_key, at)
+       SELECT account_key, MAX(entered_at) FROM visits WHERE ${past} GROUP BY account_key
+       ON CONFLICT (account_key) DO UPDATE SET at = MAX(at, excluded.at)`
+    ).run(before, ...inProgress)
+    this.statement(
+      `DELETE FROM encounters WHERE visit_id IN (SELECT id FROM visits WHERE ${past})`
+    ).run(before, ...inProgress)
+    this.statement(`DELETE FROM visits WHERE ${past}`).run(before, ...inProgress)
   }
 
   // ── Brought in from elsewhere, backup and restore ─────────────────────────

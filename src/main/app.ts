@@ -777,19 +777,7 @@ app
       accountKeyFor: historyAccountKeyFor,
       keepFor
     })
-    // Apply the Keep activity for setting at launch and a few times a day.
-    const pruneHistory = (): void => {
-      activityHistory.prune()
-      friendHistory.prune()
-    }
-    pruneHistory()
-    const historyPruneTimer = setInterval(pruneHistory, ACTIVITY_PRUNE_INTERVAL_MS)
-    historyPruneTimer.unref()
-    let appliedActivityKeepFor = getSettingsSnapshot().activityKeepFor
-
-    // The Activity page's list (activityFeed.ts): fed by the same events as
-    // the alerts, no requests, saved per account through activityHistory.
-    // Changes reach the renderer coalesced.
+    // Changes to what the Activity page shows reach the renderer coalesced.
     let activityPushTimer: ReturnType<typeof setTimeout> | null = null
     const pushActivityChanged = (): void => {
       if (activityPushTimer !== null) return
@@ -801,6 +789,30 @@ app
       }, ACTIVITY_PUSH_COALESCE_MS)
       activityPushTimer.unref()
     }
+    // The instance log (instanceLog.ts): the rooms the user was in and who
+    // was there. VRChat's comes from the game's own log file on this computer
+    // (read-only); ChilloutVR's from the live connection. No requests.
+    const isKeepingInstanceLog = (): boolean => keepFor() !== 'session'
+    const instanceLog = new InstanceLog({
+      database: historyDatabase,
+      accountKeyFor: historyAccountKeyFor,
+      isSaving: isKeepingInstanceLog,
+      onChanged: pushActivityChanged,
+      keepCutoff: () => activityHistory.cutoff()
+    })
+    // Apply the Keep activity for setting at launch and a few times a day.
+    const pruneHistory = (): void => {
+      activityHistory.prune()
+      friendHistory.prune()
+      instanceLog.prune()
+    }
+    pruneHistory()
+    const historyPruneTimer = setInterval(pruneHistory, ACTIVITY_PRUNE_INTERVAL_MS)
+    historyPruneTimer.unref()
+    let appliedActivityKeepFor = getSettingsSnapshot().activityKeepFor
+
+    // The Activity page's list (activityFeed.ts): fed by the same events as
+    // the alerts, no requests, saved per account through activityHistory.
     const activityFeed = new ActivityFeed({
       store: activityHistory,
       now: () => Date.now(),
@@ -821,17 +833,6 @@ app
       isEnabled: () => getSettingsSnapshot().showActivityPage,
       record: (change) => activityFeed.recordFriendChange(change),
       store: friendHistory
-    })
-    // The instance log (instanceLog.ts): the rooms the user was in and who
-    // was there. VRChat's comes from the game's own log file on this computer
-    // (read-only); ChilloutVR's from the live connection. No requests.
-    const isKeepingInstanceLog = (): boolean => keepFor() !== 'session'
-    const instanceLog = new InstanceLog({
-      database: historyDatabase,
-      accountKeyFor: historyAccountKeyFor,
-      isSaving: isKeepingInstanceLog,
-      onChanged: pushActivityChanged,
-      keepCutoff: () => activityHistory.cutoff()
     })
     const runningGames = new RunningGames(processNameListerFor(process.platform))
     const endDoNotDisturb = (): void => {

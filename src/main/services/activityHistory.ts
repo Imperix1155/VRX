@@ -16,7 +16,7 @@ import {
   type ActivityKind,
   type ActivityPageRequest
 } from '@shared/activity'
-import { ACTIVITY_MAX_SAVED_ROWS, INSTANCE_LOG_MAX_SAVED_VISITS } from '@shared/constants'
+import { ACTIVITY_MAX_SAVED_ROWS } from '@shared/constants'
 import type { Settings } from '@shared/settings'
 import type { Platform } from '@shared/types'
 import type { ActivityStore } from './activityFeed'
@@ -134,16 +134,8 @@ export class ActivityHistory implements ActivityStore {
    *  the setting changes. "Until VRX closes" removes everything saved. */
   prune(): void {
     const keepFor = this.options.keepFor()
-    const database = this.options.database
-    if (keepFor === 'session') {
-      database.deleteAllActivity()
-      database.deleteAllInstanceLog(this.options.now())
-      return
-    }
-    const olderThan = this.cutoff()
-    database.pruneActivity(olderThan, ACTIVITY_MAX_SAVED_ROWS)
-    // The instance log follows the same choice.
-    database.pruneInstanceLog(olderThan, INSTANCE_LOG_MAX_SAVED_VISITS)
+    if (keepFor === 'session') this.options.database.deleteAllActivity()
+    else this.options.database.pruneActivity(this.cutoff(), ACTIVITY_MAX_SAVED_ROWS)
   }
 
   /** The oldest moment the setting still keeps, or null when nothing is

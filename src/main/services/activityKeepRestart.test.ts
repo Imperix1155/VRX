@@ -11,6 +11,7 @@ import type { ActivityEntry, ActivityKeepFor } from '@shared/activity'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import { ActivityHistory, activityKeptFor, FriendHistory } from './activityHistory'
 import { HISTORY_FILE_NAME, HistoryDatabase, type SavedActivityRow } from './historyDatabase'
+import { InstanceLog } from './instanceLog'
 
 const DAY_MS = 86_400_000
 const ACCOUNT = 'vrchat:usr_me'
@@ -55,6 +56,7 @@ describe('activity across a close and the next open', () => {
     database: HistoryDatabase
     history: ActivityHistory
     friends: FriendHistory
+    rooms: InstanceLog
   } {
     const database = new HistoryDatabase({ path, now: () => NOW })
     const options = {
@@ -66,7 +68,12 @@ describe('activity across a close and the next open', () => {
     return {
       database,
       history: new ActivityHistory(options),
-      friends: new FriendHistory(options)
+      friends: new FriendHistory(options),
+      rooms: new InstanceLog({
+        ...options,
+        isSaving: () => keepFor !== 'session',
+        onChanged: () => undefined
+      })
     }
   }
 
@@ -139,6 +146,7 @@ describe('activity across a close and the next open', () => {
     expect(after.history.recent('vrchat', 10)).toEqual([])
     after.history.prune()
     after.friends.prune()
+    after.rooms.prune()
     expect(after.database.recentActivity(ACCOUNT, 10)).toEqual([])
     expect(after.database.savedFriends(ACCOUNT)).toEqual([])
     expect(

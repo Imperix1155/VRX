@@ -60,8 +60,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - What a shorter Keep activity for deletes also leaves the list you are
     looking at, and is never saved again, also when you choose it while VRCX
     history is being brought in.
+  - A shorter Keep activity for also removes a room you were still in when VRX
+    closed. Rooms it removed no longer come back from VRChat's own log file
+    when you choose a longer one later.
   - The list no longer shows deleted entries again when you come back to it
-    after a restore or after turning the Activity page off and on.
+    after a restore, also one that is still running, or after turning the
+    Activity page off and on.
   - Show older reaches every entry after you restore a history backup, and a
     search every match, also one that starts to match while you are looking.
     Under Instances it no longer skips a room entered in the same second as

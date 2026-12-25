@@ -261,7 +261,7 @@ describe('HistoryDatabase', () => {
 
     for (const olderThan of [250, null]) {
       db.pruneActivity(olderThan, 1_000)
-      db.pruneInstanceLog(olderThan, 1_000)
+      db.pruneInstanceLog(olderThan, 1_000, [])
     }
     // Everything else goes on: the list can be read, only no copy is made.
     expect(db.recentActivity(VRC, 10)).toHaveLength(3)
