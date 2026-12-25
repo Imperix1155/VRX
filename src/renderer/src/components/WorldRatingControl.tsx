@@ -25,7 +25,7 @@ const FAILURE_KEYS: Readonly<Record<SetWorldRatingFailure, string>> = {
 }
 
 const BUTTON =
-  'inline-flex items-center gap-[var(--space-1)] rounded-[10px] border px-[var(--space-3)] py-[var(--space-1)] text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] disabled:cursor-default disabled:text-[var(--text-faint)]'
+  'inline-flex items-center gap-[var(--space-1)] rounded-[10px] border px-[var(--space-3)] py-[var(--space-1)] text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] aria-disabled:cursor-default aria-disabled:text-[var(--text-faint)]'
 
 function Thumb({ down }: { down?: boolean }): React.JSX.Element {
   return (
@@ -228,7 +228,8 @@ function RateButton({
   return (
     <button
       type="button"
-      disabled={disabled}
+      // Not `disabled`: a disabled button drops keyboard focus.
+      aria-disabled={disabled}
       aria-pressed={pressed}
       aria-label={ariaLabel}
       onClick={onClick}

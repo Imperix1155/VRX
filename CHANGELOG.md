@@ -47,6 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   meantime.
 - A favorite you add while Refresh is running stays. It could disappear from VRX
   until the next Refresh.
+- Like and Dislike on a world keep keyboard focus while your rating is saved.
 - Favorite groups you never named are called "Group 1" and so on in VRX's own
   language. They were always in English.
 - ChilloutVR: while you are signed out, VRX no longer wakes up every minute to

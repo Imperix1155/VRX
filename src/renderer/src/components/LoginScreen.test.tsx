@@ -898,6 +898,16 @@ describe('LoginScreen — platform tabs (VRX-217)', () => {
     expect(cvrTab().getAttribute('aria-checked')).toBe('true')
   })
 
+  it('opens the ChilloutVR tab after Back from a saved session’s code prompt', () => {
+    renderLogin('totp')
+    fireEvent.click(screen.getByRole('button', { name: msg('common.back') }))
+    fireEvent.click(screen.getByRole('radio', { name: 'ChilloutVR' }))
+    expect(screen.getByLabelText(msg('login.email'))).toBeTruthy()
+    // The code is still asked for on VRChat's own tab.
+    fireEvent.click(screen.getByRole('radio', { name: 'VRChat' }))
+    expect(screen.getByLabelText(msg('login.twoFactor.code'))).toBeTruthy()
+  })
+
   it('leaves the ChilloutVR tab alone while it is in use when VRChat asks for a code', async () => {
     let answer!: (result: LoginResult) => void
     setBridge({

@@ -64,7 +64,7 @@ export default function LoginScreen(): React.JSX.Element {
       ? 'chilloutvr'
       : null
   const flows = { vrchat: useAuthFlow('vrchat'), chilloutvr: useAuthFlow('chilloutvr') }
-  const needsCode = flows.vrchat.pending2fa !== null
+  const needsCode = vrcAuth?.state === 'needs-2fa'
   const [platform, setPlatform] = useState<Platform>(() =>
     needsCode ? 'vrchat' : (endedPlatform ?? readLastLoginPlatform())
   )

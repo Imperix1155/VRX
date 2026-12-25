@@ -64,7 +64,7 @@ async function readyLike(): Promise<HTMLButtonElement> {
   const button = await screen.findByRole<HTMLButtonElement>('button', {
     name: 'Like Sunset Lounge'
   })
-  await waitFor(() => expect(button.disabled).toBe(false))
+  await waitFor(() => expect(button.getAttribute('aria-disabled')).toBe('false'))
   return button
 }
 
@@ -92,11 +92,15 @@ describe('WorldRatingControl', () => {
       />
     )
     expect(
-      screen.getByRole<HTMLButtonElement>('button', { name: 'Like Sunset Lounge' }).disabled
-    ).toBe(true)
+      screen
+        .getByRole<HTMLButtonElement>('button', { name: 'Like Sunset Lounge' })
+        .getAttribute('aria-disabled')
+    ).toBe('true')
     expect(
-      screen.getByRole<HTMLButtonElement>('button', { name: 'Dislike Sunset Lounge' }).disabled
-    ).toBe(true)
+      screen
+        .getByRole<HTMLButtonElement>('button', { name: 'Dislike Sunset Lounge' })
+        .getAttribute('aria-disabled')
+    ).toBe('true')
     expect(screen.getByText('Sign in to VRChat to rate this world.')).toBeTruthy()
     expect(getWorldRating).not.toHaveBeenCalled()
   })
@@ -107,7 +111,7 @@ describe('WorldRatingControl', () => {
     const liked = await screen.findByRole<HTMLButtonElement>('button', {
       name: 'Liked. Clear your rating of Sunset Lounge'
     })
-    await waitFor(() => expect(liked.disabled).toBe(false))
+    await waitFor(() => expect(liked.getAttribute('aria-disabled')).toBe('false'))
     expect(liked.getAttribute('aria-pressed')).toBe('true')
     expect(getWorldRating).toHaveBeenCalledTimes(1)
     expect(getWorldRating).toHaveBeenCalledWith({ platform: 'vrchat', worldRef: 'ref-a' })
@@ -154,13 +158,17 @@ describe('WorldRatingControl', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: 'Like Sunset Lounge' }))
     expect(
-      screen.getByRole<HTMLButtonElement>('button', {
-        name: 'Liked. Clear your rating of Sunset Lounge'
-      }).disabled
-    ).toBe(true)
+      screen
+        .getByRole<HTMLButtonElement>('button', {
+          name: 'Liked. Clear your rating of Sunset Lounge'
+        })
+        .getAttribute('aria-disabled')
+    ).toBe('true')
     expect(
-      screen.getByRole<HTMLButtonElement>('button', { name: 'Dislike Sunset Lounge' }).disabled
-    ).toBe(true)
+      screen
+        .getByRole<HTMLButtonElement>('button', { name: 'Dislike Sunset Lounge' })
+        .getAttribute('aria-disabled')
+    ).toBe('true')
     expect(screen.getByText('Saving your rating…')).toBeTruthy()
 
     vi.useFakeTimers()
@@ -194,7 +202,7 @@ describe('WorldRatingControl', () => {
     const pending = screen.getByRole<HTMLButtonElement>('button', {
       name: 'Liked. Clear your rating of Sunset Lounge'
     })
-    expect(pending.disabled).toBe(true)
+    expect(pending.getAttribute('aria-disabled')).toBe('true')
     expect(screen.getByText('Saving your rating…')).toBeTruthy()
     expect(setWorldRating).toHaveBeenCalledTimes(1)
 
@@ -202,7 +210,7 @@ describe('WorldRatingControl', () => {
       finish({ ok: true, value: 'like' })
       await Promise.resolve()
     })
-    await waitFor(() => expect(pending.disabled).toBe(false))
+    await waitFor(() => expect(pending.getAttribute('aria-disabled')).toBe('false'))
 
     setWorldRating.mockResolvedValue({ ok: true, value: null })
     fireEvent.click(pending)
@@ -233,13 +241,17 @@ describe('WorldRatingControl', () => {
       await vi.advanceTimersByTimeAsync(0)
     })
     const liked = { name: 'Liked. Clear your rating of Sunset Lounge' }
-    expect(screen.getByRole<HTMLButtonElement>('button', liked).disabled).toBe(false)
+    expect(screen.getByRole<HTMLButtonElement>('button', liked).getAttribute('aria-disabled')).toBe(
+      'false'
+    )
 
     // Long past the time an unused rating is kept for.
     await act(async () => {
       await vi.advanceTimersByTimeAsync(WORLD_RATING_KEEP_MS * 3)
     })
-    expect(screen.getByRole<HTMLButtonElement>('button', liked).disabled).toBe(false)
+    expect(screen.getByRole<HTMLButtonElement>('button', liked).getAttribute('aria-disabled')).toBe(
+      'false'
+    )
     expect(screen.queryByText('Loading your rating…')).toBeNull()
     expect(getWorldRating).toHaveBeenCalledTimes(1)
 
@@ -266,13 +278,17 @@ describe('WorldRatingControl', () => {
     expect(screen.queryByText('Loading your rating…')).toBeNull()
     expect(screen.getByRole('alert').textContent).toBe("Couldn't load your rating.")
     expect(
-      screen.getByRole<HTMLButtonElement>('button', { name: 'Like Sunset Lounge' }).disabled
-    ).toBe(true)
+      screen
+        .getByRole<HTMLButtonElement>('button', { name: 'Like Sunset Lounge' })
+        .getAttribute('aria-disabled')
+    ).toBe('true')
     expect(getWorldRating).toHaveBeenCalledTimes(1)
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
     await waitFor(() =>
-      expect(screen.getByRole<HTMLButtonElement>('button', liked).disabled).toBe(false)
+      expect(
+        screen.getByRole<HTMLButtonElement>('button', liked).getAttribute('aria-disabled')
+      ).toBe('false')
     )
     expect(screen.queryByRole('alert')).toBeNull()
     expect(getWorldRating).toHaveBeenCalledTimes(2)
@@ -310,7 +326,7 @@ describe('WorldRatingControl', () => {
     expect((await screen.findByRole('alert')).textContent).toBe("Couldn't load your rating.")
     expect(screen.queryByText('Loading your rating…')).toBeNull()
     const like = screen.getByRole<HTMLButtonElement>('button', { name: 'Like Sunset Lounge' })
-    expect(like.disabled).toBe(true)
+    expect(like.getAttribute('aria-disabled')).toBe('true')
     // Nothing is retried on its own.
     expect(getWorldRating).toHaveBeenCalledTimes(1)
 
@@ -319,7 +335,7 @@ describe('WorldRatingControl', () => {
     expect(document.activeElement).toBe(
       screen.getByRole('group', { name: 'Your rating of this world' })
     )
-    await waitFor(() => expect(like.disabled).toBe(false))
+    await waitFor(() => expect(like.getAttribute('aria-disabled')).toBe('false'))
     expect(getWorldRating).toHaveBeenCalledTimes(2)
     expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
@@ -369,7 +385,7 @@ describe('WorldRatingControl', () => {
     const like = await screen.findByRole<HTMLButtonElement>('button', {
       name: 'Like Quiet Library'
     })
-    await waitFor(() => expect(like.disabled).toBe(false))
+    await waitFor(() => expect(like.getAttribute('aria-disabled')).toBe('false'))
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
