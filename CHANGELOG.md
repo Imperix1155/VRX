@@ -45,6 +45,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A note or a favorite that waits its turn is not sent to your account when that
   person has left your friends list, or the setting was turned off, in the
   meantime.
+- With more than 2,048 friends, everyone's alerts and Activity entries come
+  through. VRX used to lose track of some of them.
 - A favorite you add while Refresh is running stays. It could disappear from VRX
   until the next Refresh.
 - Like and Dislike on a world keep keyboard focus while your rating is saved.

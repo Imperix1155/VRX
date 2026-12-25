@@ -415,8 +415,7 @@ export class ExploreService {
     const room = world.detail?.rooms.get(roomId)
     if (!room?.evidence || room.evidence.joinEligibility !== 'eligible')
       return { ok: false, reason: 'not-joinable' }
-    const key = hotInstanceKey(platform, roomId, world.evidence.worldId)
-    if (!key) return { ok: false, reason: 'stale' }
+    const key = hotInstanceKey(platform, { worldId: world.evidence.worldId, instanceId: roomId })
     const permit = this.options.joinCoordinator.acquire(platform, key)
     if (!permit) return { ok: false, reason: 'cooldown' }
     let job: Job | null = null

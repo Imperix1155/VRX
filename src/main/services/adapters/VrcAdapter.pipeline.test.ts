@@ -6,7 +6,6 @@ import {
   markVrcSessionEstablished as markSessionEstablished,
   instantAdmission
 } from './__testutils__/adapterTestKit'
-import { FriendAlerts, type FriendAlert } from '../friendAlerts'
 import { AppStatusService } from '../appStatus'
 import type { MetadataResolver } from './MetadataResolver'
 import type { WorldMeta } from './vrchat/WorldResolver'
@@ -290,15 +289,8 @@ describe('VrcAdapter', () => {
       unsub()
     })
 
-    it('401 auth invalidation fences two late old-socket events out of subscribers and alert state', async () => {
+    it('401 auth invalidation fences two late old-socket events out of subscribers', async () => {
       const sockets: FakeSocket[] = []
-      const alerts: FriendAlert[] = []
-      const engine = new FriendAlerts({
-        notify: (alert) => alerts.push(alert),
-        clock: () => 0,
-        isEnabled: () => true,
-        resolveName: () => 'Late Friend'
-      })
       const events: AdapterEvent[] = []
       const adapter = new VrcAdapter(fakeStore('auth=account-a'), instantAdmission(), {
         socketFactory: () => {
@@ -319,10 +311,7 @@ describe('VrcAdapter', () => {
           )
         })
       )
-      const unsub = adapter.subscribe((event) => {
-        events.push(event)
-        engine.consume(event)
-      })
+      const unsub = adapter.subscribe((event) => events.push(event))
       await vi.waitFor(() => expect(sockets).toHaveLength(1))
       const oldSocket = sockets[0]!
       oldSocket.fire('open')
@@ -350,9 +339,6 @@ describe('VrcAdapter', () => {
 
       expect(events).toEqual(invalidated)
       expect(oldSocket.close).toHaveBeenCalled()
-      expect(alerts).toEqual([])
-      const state = engine as unknown as { presence: Map<string, Map<string, unknown>> }
-      expect(state.presence.get('vrchat')?.size ?? 0).toBe(0)
       unsub()
     })
 
@@ -377,14 +363,7 @@ describe('VrcAdapter', () => {
           )
         })
       )
-      const alerts: FriendAlert[] = []
-      const engine = new FriendAlerts({
-        notify: (alert) => alerts.push(alert),
-        clock: () => 0,
-        isEnabled: () => true,
-        resolveName: () => 'Late Friend'
-      })
-      const reset = vi.spyOn(engine, 'clearPlatform')
+      const onIdentity = vi.fn()
       const events: AdapterEvent[] = []
       const appStatus = new AppStatusService()
       const adapter = new VrcAdapter(fakeStore(), instantAdmission(), {
@@ -393,9 +372,7 @@ describe('VrcAdapter', () => {
           sockets.push(socket)
           return socket
         },
-        onIdentity: (accountId) => {
-          if (accountId === null) engine.clearPlatform('vrchat')
-        }
+        onIdentity
       })
 
       expect(await adapter.login(creds)).toMatchObject({ needs2fa: true })
@@ -403,24 +380,18 @@ describe('VrcAdapter', () => {
       const unsub = adapter.subscribe((event) => {
         events.push(event)
         appStatus.consume(event)
-        engine.consume(event)
       })
       expect(sockets).toEqual([])
       expect(appStatus.snapshot().ws.vrchat).toBe('down')
-      const state = engine as unknown as { presence: Map<string, Map<string, unknown>> }
 
       expect(await adapter.verify2fa('123456')).toEqual({ ok: true })
       expect((adapter as unknown as { sessionGeneration: number }).sessionGeneration).toBe(
         before + 1
       )
-      expect(reset).toHaveBeenCalledWith('vrchat')
-      expect(state.presence.get('vrchat')?.size ?? 0).toBe(0)
+      expect(onIdentity).toHaveBeenCalledWith(null)
       await vi.waitFor(() => expect(sockets).toHaveLength(1))
       expect(events).toEqual([{ type: 'connection', platform: 'vrchat', health: 'reconnecting' }])
       expect(appStatus.snapshot().ws.vrchat).toBe('reconnecting')
-
-      expect(alerts).toEqual([])
-      expect(state.presence.get('vrchat')?.size ?? 0).toBe(0)
 
       sockets[0]!.fire('open')
       expect(events).toEqual([

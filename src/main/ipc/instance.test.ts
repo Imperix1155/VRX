@@ -122,7 +122,7 @@ describe('join-instance handler', () => {
     })
     const target = friend()
     seed(target)
-    const key = hotInstanceKey('vrchat', target.instance!.instanceId, target.instance!.worldId)!
+    const key = hotInstanceKey('vrchat', target.instance!)
     const explore = coordinator.acquire('vrchat', key)!
     await expect(call('join-instance', joinReq(target))).resolves.toEqual({
       ok: false,
@@ -696,8 +696,7 @@ describe('join-invite handler', () => {
       now: () => 1,
       clock: () => now,
       onChanged: () => undefined,
-      notify: () => undefined,
-      isAlertEnabled: () => false
+      notify: () => false
     })
     // The real link builders: the test follows the invite's own location.
     vi.mocked(adapter.buildJoinUrl).mockImplementation((instance) =>

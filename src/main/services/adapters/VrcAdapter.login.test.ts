@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AUTH_IDENTITY_UNAVAILABLE, type AdapterEvent } from '@shared/types'
 import { VrcAdapter } from './VrcAdapter'
 import { jsonResponse, instantAdmission } from './__testutils__/adapterTestKit'
-import { FriendAlerts, type FriendAlert } from '../friendAlerts'
 import { AccountSession } from '../accountSession'
 import {
   fakeStore,
@@ -1296,13 +1295,6 @@ describe('VrcAdapter', () => {
         return Promise.resolve(jsonResponse({ error: 'refresh failed' }, { status: 500 }))
       })
       vi.stubGlobal('fetch', fetchMock)
-      const alerts: FriendAlert[] = []
-      const engine = new FriendAlerts({
-        notify: (alert) => alerts.push(alert),
-        clock: () => 0,
-        isEnabled: () => true,
-        resolveName: () => 'Account A Friend'
-      })
       const events: AdapterEvent[] = []
       const identities: Array<string | null> = []
       const adapter = new VrcAdapter(fakeStore('auth=account-a'), instantAdmission(), {
@@ -1311,17 +1303,11 @@ describe('VrcAdapter', () => {
           sockets.push(socket)
           return socket
         },
-        onIdentity: (accountId) => {
-          identities.push(accountId)
-          if (accountId === null) engine.clearPlatform('vrchat')
-        }
+        onIdentity: (accountId) => identities.push(accountId)
       })
 
       expect(await adapter.getAuthStatus()).toMatchObject({ displayName: 'Account A' })
-      const unsubscribe = adapter.subscribe((event) => {
-        events.push(event)
-        engine.consume(event)
-      })
+      const unsubscribe = adapter.subscribe((event) => events.push(event))
       await vi.waitFor(() => expect(sockets).toHaveLength(1))
       const oldSocket = sockets[0]!
       oldSocket.fire('open')
@@ -1354,7 +1340,6 @@ describe('VrcAdapter', () => {
       )
       // Only the stopped socket's own "down"; nothing of account A's gets through.
       expect(events).toEqual([{ type: 'connection', platform: 'vrchat', health: 'down' }])
-      expect(alerts).toEqual([])
 
       expect(await adapter.verify2fa('123456')).toEqual({
         ok: false,

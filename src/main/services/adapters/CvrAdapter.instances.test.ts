@@ -3,7 +3,7 @@ import type { AdapterEvent } from '@shared/types'
 import { CvrAdapter } from './CvrAdapter'
 import { ApiAdmissionController } from './ApiAdmissionController'
 import { jsonResponse, instantAdmission } from './__testutils__/adapterTestKit'
-import { FriendAlerts, type FriendAlert } from '../friendAlerts'
+import { FriendMoves, type FriendMove } from '../friendMoves'
 import {
   fakeStore,
   authPayload,
@@ -12,6 +12,18 @@ import {
   markSessionEstablishedForTest
 } from './__testutils__/cvrAdapterTestKit'
 import { FakeSocket } from './__testutils__/fakeSocket'
+
+/** What a friend would be told to have done, from the adapter's own events. */
+function friendMoves(): { moves: FriendMove[]; hear: (event: AdapterEvent) => void } {
+  const engine = new FriendMoves({ nameOf: () => 'Known Friend', hotThreshold: () => 2 })
+  const moves: FriendMove[] = []
+  return {
+    moves,
+    hear: (event) => {
+      if (event.type !== 'inbox') moves.push(...engine.consume(event).moves)
+    }
+  }
+}
 
 describe('CvrAdapter', () => {
   afterEach(() => {
@@ -217,7 +229,7 @@ describe('CvrAdapter', () => {
 
       // Immediate snapshot carries the WIRE values (worldId = instance id;
       // worldName = the creator-set label, the UI's fallback until resolution —
-      // FriendAlerts independently strips it from alert copy).
+      // `worldNameOf` keeps it out of alerts and history).
       expect(snapshots[0]!.entries[0]!.instance).toMatchObject({
         worldId: 'i_abc',
         worldName: taggedName
@@ -527,16 +539,10 @@ describe('CvrAdapter', () => {
           socketFactory: () => new FakeSocket()
         }
       )
-      const alerts: FriendAlert[] = []
-      const friendAlerts = new FriendAlerts({
-        notify: (alert) => alerts.push(alert),
-        clock: () => 0,
-        isEnabled: () => true,
-        resolveName: () => 'Known Friend'
-      })
+      const { moves, hear } = friendMoves()
       const snapshots: AdapterEvent[] = []
       const unsub = adapter.subscribe((event) => {
-        friendAlerts.consume(event)
+        hear(event)
         if (event.type === 'presence-snapshot') snapshots.push(event)
       })
       const drive = adapter as unknown as {
@@ -602,7 +608,7 @@ describe('CvrAdapter', () => {
         ]
       })
       expect(snapshots).toHaveLength(2)
-      expect(alerts).toEqual([])
+      expect(moves).toEqual([])
       unsub()
     })
 
@@ -723,14 +729,8 @@ describe('CvrAdapter', () => {
           socketFactory: () => new FakeSocket()
         }
       )
-      const alerts: FriendAlert[] = []
-      const engine = new FriendAlerts({
-        notify: (alert) => alerts.push(alert),
-        clock: () => 0,
-        isEnabled: () => true,
-        resolveName: () => 'Known Friend'
-      })
-      const unsub = adapter.subscribe((event) => engine.consume(event))
+      const { moves, hear } = friendMoves()
+      const unsub = adapter.subscribe(hear)
       const drive = adapter as unknown as {
         handlePipelineEvent: (event: AdapterEvent) => void
       }
@@ -782,7 +782,10 @@ describe('CvrAdapter', () => {
         ]
       })
 
-      expect(alerts).toContainEqual(expect.objectContaining({ type: 'in-game', worldName: null }))
+      expect(moves.at(-1)).toMatchObject({
+        kinds: ['online', 'in-game'],
+        place: { worldName: null }
+      })
       unsub()
     })
 
@@ -863,29 +866,16 @@ describe('CvrAdapter', () => {
 
       const sockets = [new FakeSocket(), new FakeSocket()]
       let dial = 0
-      const alerts: FriendAlert[] = []
-      const friendAlerts = new FriendAlerts({
-        notify: (alert) => alerts.push(alert),
-        clock: () => 0,
-        isEnabled: () => true,
-        resolveName: () => 'Account A Friend'
-      })
       const events: AdapterEvent[] = []
       const adapter = new CvrAdapter(
         fakeStore({ username: 'account-a', accessKey: 'key-a' }),
         instantAdmission(),
         {
-          socketFactory: () => sockets[dial++]!,
-          onIdentity: (accountId) => {
-            if (accountId === null) friendAlerts.clearPlatform('chilloutvr')
-          }
+          socketFactory: () => sockets[dial++]!
         }
       )
       markSessionEstablishedForTest(adapter)
-      const unsub = adapter.subscribe((event) => {
-        events.push(event)
-        friendAlerts.consume(event)
-      })
+      const unsub = adapter.subscribe((event) => events.push(event))
       await vi.waitFor(() => expect(dial).toBe(1))
       sockets[0]!.fire('open')
       sockets[0]!.fire(
@@ -932,11 +922,6 @@ describe('CvrAdapter', () => {
       await new Promise((resolve) => setImmediate(resolve))
 
       expect(events.filter((event) => event.type === 'presence-snapshot')).toEqual([])
-      expect(alerts).toEqual([])
-      const engineState = friendAlerts as unknown as {
-        presence: Map<string, Map<string, unknown>>
-      }
-      expect(engineState.presence.get('chilloutvr')?.size ?? 0).toBe(0)
       const resolver = (
         adapter as unknown as {
           instanceResolver: { peek: (id: string) => unknown }

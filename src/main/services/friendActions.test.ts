@@ -472,13 +472,12 @@ describe('FriendActionsService with the real inbox', () => {
     advance: (ms: number) => void
   } {
     let mono = 0
-    const notify = vi.fn()
+    const notify = vi.fn(() => true)
     const inbox = new InboxService({
       now: () => 1_000_000 + mono,
       clock: () => mono,
       onChanged: () => undefined,
-      notify,
-      isAlertEnabled: () => true
+      notify
     })
     const service = new FriendActionsService({
       adapters: new Map<Platform, FriendActionsAdapter>([

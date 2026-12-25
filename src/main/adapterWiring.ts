@@ -2,6 +2,7 @@ import type { BroadcastAdapterEvent } from '@shared/ipc'
 import type { AdapterEvent } from '@shared/types'
 
 import log from './logger'
+import { NO_NEWS, type FriendNews } from './services/friendMoves'
 
 export interface AdapterEventSource {
   subscribe: (listener: (event: AdapterEvent) => void) => () => void
@@ -11,12 +12,16 @@ interface AdapterWiringOptions {
   sources: readonly AdapterEventSource[]
   /** Hears every event: inbox changes, plus friend adds that settle a request. */
   inbox: { consume: (event: AdapterEvent) => void }
+  /** Works out what friends did, for everyone below. */
+  friendMoves: { consume: (event: BroadcastAdapterEvent) => FriendNews }
   /**
    * Everyone else, by the name a failure is logged under, in the order they
    * hear each event. Inbox changes carry no presence or roster data, so none
    * of these gets them.
    */
-  consumers: Readonly<Record<string, { consume: (event: BroadcastAdapterEvent) => void }>>
+  consumers: Readonly<
+    Record<string, { consume: (event: BroadcastAdapterEvent, news: FriendNews) => void }>
+  >
 }
 
 function formatConsumerError(err: unknown): string {
@@ -51,12 +56,21 @@ function runConsumerSafely(name: string, eventType: string, run: () => void): vo
   }
 }
 
-export function wireAdapterEvents({ sources, inbox, consumers }: AdapterWiringOptions): () => void {
+export function wireAdapterEvents({
+  sources,
+  inbox,
+  friendMoves,
+  consumers
+}: AdapterWiringOptions): () => void {
   const handleAdapterEvent = (event: AdapterEvent): void => {
     runConsumerSafely('inbox', event.type, () => inbox.consume(event))
     if (event.type === 'inbox') return
+    let news = NO_NEWS
+    runConsumerSafely('friendMoves', event.type, () => {
+      news = friendMoves.consume(event)
+    })
     for (const [name, consumer] of Object.entries(consumers)) {
-      runConsumerSafely(name, event.type, () => consumer.consume(event))
+      runConsumerSafely(name, event.type, () => consumer.consume(event, news))
     }
   }
 

@@ -56,9 +56,8 @@ function visibleInstance(row: LinkedRow): ShownInstance | null {
     if (account.presence.state !== 'in-game' || isWorldHidden(account)) continue
     const instance = account.instance
     if (instance === null) continue
-    const key = hotInstanceKey(account.platform, instance.instanceId, instance.worldId)
-    if (key === null) continue
-    return { key: `${account.platform}\u0000${key}`, worldName: instance.worldName ?? '' }
+    const key = `${account.platform}\u0000${hotInstanceKey(account.platform, instance)}`
+    return { key, worldName: instance.worldName ?? '' }
   }
   return null
 }

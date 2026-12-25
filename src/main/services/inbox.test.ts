@@ -1,9 +1,9 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi, type Mock } from 'vitest'
 import {
   MAX_INBOX_DISMISSED_PER_PLATFORM,
   MAX_INBOX_ITEMS_PER_PLATFORM,
   type InboxEntry,
-  type InboxKind
+  type InboxItem
 } from '@shared/inbox'
 import type { AdapterEvent, Friend, Platform } from '@shared/types'
 import {
@@ -14,23 +14,17 @@ import {
   InboxService
 } from './inbox'
 
-function rig(alerts: Partial<Record<InboxKind, boolean>> = {}): {
+function rig(): {
   inbox: InboxService
   onChanged: ReturnType<typeof vi.fn>
-  notify: ReturnType<typeof vi.fn>
+  notify: Mock<(item: InboxItem) => boolean>
   advance: (ms: number) => void
 } {
   let wall = 1_000_000
   let mono = 0
   const onChanged = vi.fn()
-  const notify = vi.fn()
-  const inbox = new InboxService({
-    now: () => wall,
-    clock: () => mono,
-    onChanged,
-    notify,
-    isAlertEnabled: (kind) => alerts[kind] === true
-  })
+  const notify = vi.fn<(item: InboxItem) => boolean>(() => true)
+  const inbox = new InboxService({ now: () => wall, clock: () => mono, onChanged, notify })
   return {
     inbox,
     onChanged,
@@ -102,7 +96,7 @@ describe('InboxService', () => {
   })
 
   it('treats a replay as the same row: no new time, no change unless names moved', () => {
-    const r = rig({ invite: true })
+    const r = rig()
     r.inbox.consume(add('chilloutvr', entry()))
     r.advance(1_000)
     r.inbox.consume(add('chilloutvr', entry()))
@@ -118,7 +112,7 @@ describe('InboxService', () => {
   })
 
   it('a reused record ID from someone else replaces the row instead of mixing the two', () => {
-    const r = rig({ invite: true })
+    const r = rig()
     r.inbox.consume(add('chilloutvr', entry({ sourceId: 'inv-1', worldName: 'First' })))
     r.advance(1_000)
     r.inbox.consume(
@@ -278,35 +272,13 @@ describe('InboxService', () => {
     expect(MAX_INBOX_DISMISSED_PER_PLATFORM).toBeLessThan(300)
   })
 
-  it('alerts only when switched on, per kind, read at dispatch', () => {
-    const switches: Partial<Record<InboxKind, boolean>> = {}
-    const notify = vi.fn()
-    const inbox = new InboxService({
-      now: () => 0,
-      clock: () => 0,
-      onChanged: vi.fn(),
-      notify,
-      isAlertEnabled: (kind) => switches[kind] === true
-    })
-    inbox.consume(add('vrchat', entry()))
-    expect(notify).not.toHaveBeenCalled()
-
-    switches['friend-request'] = true
-    inbox.consume(
-      add('vrchat', entry({ sourceId: 'not_2', kind: 'friend-request', senderId: 'usr_b' }))
-    )
-    inbox.consume(add('vrchat', entry({ sourceId: 'not_3', senderId: 'usr_c' })))
-    expect(notify).toHaveBeenCalledTimes(1)
-    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ kind: 'friend-request' }))
-  })
-
-  it('counts no alert that a mute kept from showing', () => {
-    const r = rig({ invite: true })
+  it('counts no alert that was not shown', () => {
+    const r = rig()
     r.notify.mockReturnValue(false)
     for (let i = 0; i < INBOX_ALERT_LIMIT; i++) {
       r.inbox.consume(add('vrchat', entry({ sourceId: `muted_${i}`, senderId: `usr_${i}` })))
     }
-    r.notify.mockReset()
+    r.notify.mockClear().mockReturnValue(true)
 
     // The mute ended: the same friend invites again within the minute.
     r.inbox.consume(add('vrchat', entry({ sourceId: 'not_after', senderId: 'usr_0' })))
@@ -314,7 +286,7 @@ describe('InboxService', () => {
   })
 
   it('rate limits alerts per platform and per sender', () => {
-    const r = rig({ invite: true })
+    const r = rig()
     for (let i = 0; i < INBOX_ALERT_LIMIT + 2; i++) {
       r.inbox.consume(add('vrchat', entry({ sourceId: `not_${i}`, senderId: `usr_${i}` })))
     }
@@ -331,7 +303,7 @@ describe('InboxService', () => {
   })
 
   it('shows what ChilloutVR lists as it connects without alerting; later rows alert', () => {
-    const r = rig({ 'friend-request': true, invite: true })
+    const r = rig()
     const request = (id: string): InboxEntry =>
       entry({ sourceId: id, kind: 'friend-request', senderId: id, worldName: null })
     r.inbox.consume({ type: 'connection', platform: 'chilloutvr', health: 'live' })
@@ -354,15 +326,10 @@ describe('InboxService', () => {
     expect(r.notify).toHaveBeenCalledTimes(2)
   })
 
-  it('a throwing switch or notifier never breaks the inbox', () => {
-    const inbox = new InboxService({
-      now: () => 0,
-      clock: () => 0,
-      onChanged: vi.fn(),
-      notify: () => {
-        throw new Error('native boom')
-      },
-      isAlertEnabled: () => true
+  it('a throwing notifier never breaks the inbox', () => {
+    const { inbox, notify } = rig()
+    notify.mockImplementation(() => {
+      throw new Error('native boom')
     })
     expect(() => inbox.consume(add('vrchat', entry()))).not.toThrow()
     expect(inbox.snapshot().items).toHaveLength(1)

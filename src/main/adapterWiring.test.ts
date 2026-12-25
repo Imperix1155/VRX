@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AdapterEvent, Friend, VrcFriend } from '@shared/types'
+import type { AdapterEvent } from '@shared/types'
 import type { AdapterEventSource } from './adapterWiring'
 
 import log from './logger'
@@ -8,7 +8,9 @@ import { stubPlatformAdapter } from './services/adapters/__testutils__/adapterTe
 import { savedHistory } from './services/__testutils__/savedHistory'
 import { ActivityFeed } from './services/activityFeed'
 import { AppStatusService } from './services/appStatus'
+import { vrcFriend } from './services/__testutils__/friends'
 import { FriendAlerts, type FriendAlert } from './services/friendAlerts'
+import { FriendMoves, NO_NEWS, type FriendNews } from './services/friendMoves'
 import { createFriendRosterReader } from './services/friendRoster'
 import { LocationAuthority } from './services/locationAuthority'
 import { RosterCatchUp } from './rosterCatchUp'
@@ -42,6 +44,9 @@ function fakeAdapter(): {
   }
 }
 
+/** Friends did nothing. */
+const quiet = { consume: (): FriendNews => NO_NEWS }
+
 /** A consumer that writes down what it heard, then throws `failure` if given. */
 function listener(name: string, heard: string[], failure?: unknown): { consume: AdapterListener } {
   return {
@@ -73,6 +78,7 @@ describe('wireAdapterEvents', () => {
     wireAdapterEvents({
       sources: [vrc.adapter, cvr.adapter],
       inbox: listener('inbox', heard),
+      friendMoves: quiet,
       consumers: { first: listener('first', heard), second: listener('second', heard) }
     })
 
@@ -89,12 +95,41 @@ describe('wireAdapterEvents', () => {
     ])
   })
 
+  it('hands everyone what friends did, and nothing when that cannot be told', () => {
+    const news: FriendNews = {
+      moves: [],
+      hot: [{ platform: 'vrchat', instanceId: '100', friendCount: 2, worldName: null }]
+    }
+    const consume = vi.fn(() => news)
+    const first = { consume: vi.fn() }
+    const second = { consume: vi.fn() }
+    const source = fakeAdapter()
+    wireAdapterEvents({
+      sources: [source.adapter],
+      inbox: { consume: vi.fn() },
+      friendMoves: { consume },
+      consumers: { first, second }
+    })
+
+    source.emit(offline)
+    expect(consume).toHaveBeenCalledExactlyOnceWith(offline)
+    expect(first.consume).toHaveBeenLastCalledWith(offline, news)
+    expect(second.consume).toHaveBeenLastCalledWith(offline, news)
+
+    consume.mockImplementationOnce(() => {
+      throw new Error('boom')
+    })
+    source.emit(offline)
+    expect(first.consume).toHaveBeenLastCalledWith(offline, NO_NEWS)
+  })
+
   it('gives inbox changes to the inbox only', () => {
     const heard: string[] = []
     const source = fakeAdapter()
     wireAdapterEvents({
       sources: [source.adapter],
       inbox: listener('inbox', heard),
+      friendMoves: quiet,
       consumers: { other: listener('other', heard) }
     })
 
@@ -110,6 +145,7 @@ describe('wireAdapterEvents', () => {
     const teardown = wireAdapterEvents({
       sources: [vrc.adapter, cvr.adapter],
       inbox: listener('inbox', heard),
+      friendMoves: quiet,
       consumers: {}
     })
 
@@ -128,6 +164,7 @@ describe('wireAdapterEvents', () => {
     wireAdapterEvents({
       sources: [source.adapter],
       inbox: listener('inbox', heard, new Error('inbox boom')),
+      friendMoves: quiet,
       consumers: {
         first: listener('first', heard, 'stringy failure'),
         // String() itself throws for null-prototype objects; without a total
@@ -160,6 +197,7 @@ describe('wireAdapterEvents', () => {
     wireAdapterEvents({
       sources: [source.adapter],
       inbox: listener('inbox', heard),
+      friendMoves: quiet,
       consumers: {
         first: listener('first', heard, new Error('boom')),
         last: listener('last', heard)
@@ -172,41 +210,25 @@ describe('wireAdapterEvents', () => {
 })
 
 describe('wireAdapterEvents roster catch-up', () => {
-  function alice(state: Friend['presence']['state']): VrcFriend {
-    return {
-      platform: 'vrchat',
-      platformUserId: 'usr_alice',
-      displayName: 'Alice',
-      avatarUrl: null,
-      status: 'online',
-      statusDescription: null,
-      trustRank: null,
-      presence: { state },
-      instance: null
-    }
-  }
-
   it('with no window open, a reconnect reads the roster so the next change still alerts', async () => {
     const source = fakeAdapter()
     const alerts: FriendAlert[] = []
+    const friendMoves = new FriendMoves({ nameOf: () => null, hotThreshold: () => 2 })
     const friendAlerts = new FriendAlerts({
-      notify: (alert) => alerts.push(alert),
-      clock: () => 0,
-      isEnabled: () => true,
-      resolveName: () => null
+      notify: (alert) => {
+        alerts.push(alert)
+        return true
+      },
+      clock: () => 0
     })
     const activityFeed = new ActivityFeed({
       saved: savedHistory(),
       now: () => 0,
-      clock: () => 0,
       isEnabled: () => true,
-      resolveName: () => null,
       onChanged: () => undefined
     })
     const adapter = stubPlatformAdapter({
-      getFriends: vi
-        .fn()
-        .mockResolvedValue({ friends: [alice('offline')], completeness: 'complete' })
+      getFriends: vi.fn().mockResolvedValue({ friends: [vrcFriend()], completeness: 'complete' })
     })
     const locationAuthority = new LocationAuthority()
     // The same hand-off as app.ts `onFriendRoster`.
@@ -214,14 +236,12 @@ describe('wireAdapterEvents roster catch-up', () => {
       new Map([['vrchat', adapter]]),
       locationAuthority,
       new AppStatusService(() => 0),
-      (platform, friends) => {
-        friendAlerts.seedRoster(platform, friends)
-        activityFeed.seedRoster(platform, friends)
-      }
+      (platform, friends) => friendMoves.seedRoster(platform, friends)
     )
     wireAdapterEvents({
       sources: [source.adapter],
       inbox: { consume: vi.fn() },
+      friendMoves,
       consumers: {
         locationAuthority,
         friendAlerts,
@@ -240,7 +260,8 @@ describe('wireAdapterEvents roster catch-up', () => {
     source.emit({ type: 'connection', platform: 'vrchat', health: 'live' })
     expect(adapter.getFriends).toHaveBeenCalledOnce()
     await new Promise((resolve) => setTimeout(resolve, 0))
-    source.emit({ type: 'friend-presence', platform: 'vrchat', friend: alice('active') })
+    const friend = vrcFriend({ presence: { state: 'active' } })
+    source.emit({ type: 'friend-presence', platform: 'vrchat', friend })
 
     expect(alerts.map((alert) => alert.type)).toEqual(['online'])
     const { rows } = activityFeed.list({ platforms: ['vrchat'], filter: 'all', count: 10 })

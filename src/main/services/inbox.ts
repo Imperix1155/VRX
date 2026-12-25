@@ -21,7 +21,6 @@ import {
   MAX_INBOX_ITEMS_PER_PLATFORM,
   type InboxEntry,
   type InboxItem,
-  type InboxKind,
   type InboxLocation,
   type InboxSnapshot
 } from '@shared/inbox'
@@ -45,9 +44,8 @@ export interface InboxServiceOptions {
   clock: () => number
   /** Rows changed; main tells the renderer to read again. */
   onChanged: () => void
-  /** False when nothing was shown, so the alert does not count toward the limits. */
-  notify: (item: InboxItem) => unknown
-  isAlertEnabled: (kind: InboxKind) => boolean
+  /** Shows an alert, unless something holds it back. Whether it was shown. */
+  notify: (item: InboxItem) => boolean
 }
 
 interface StoredItem {
@@ -331,13 +329,6 @@ export class InboxService {
   }
 
   private alert(inbox: PlatformInbox, item: InboxItem): void {
-    let enabled: boolean
-    try {
-      enabled = this.options.isAlertEnabled(item.kind)
-    } catch {
-      enabled = false
-    }
-    if (!enabled) return
     const now = this.options.clock()
     const cutoff = now - INBOX_ALERT_WINDOW_MS
     inbox.recentAlerts = inbox.recentAlerts.filter((entry) => entry.at > cutoff && entry.at <= now)
@@ -345,7 +336,8 @@ export class InboxService {
     if (inbox.recentAlerts.length >= INBOX_ALERT_LIMIT) return
     if (inbox.recentAlerts.some((entry) => entry.key === key)) return
     try {
-      if (this.options.notify({ ...item }) !== false) inbox.recentAlerts.push({ at: now, key })
+      // One that was not shown takes nothing from the limits.
+      if (this.options.notify({ ...item })) inbox.recentAlerts.push({ at: now, key })
     } catch {
       // A failing notifier never blocks the inbox; the notifier logs itself.
     }

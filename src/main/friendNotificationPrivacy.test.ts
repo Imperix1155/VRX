@@ -1,15 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_SETTINGS } from '@shared/settings'
 import { VrcAdapter } from './services/adapters/VrcAdapter'
 import type { MetadataResolver } from './services/adapters/MetadataResolver'
 import type { WorldMeta } from './services/adapters/vrchat/WorldResolver'
 import { FriendAlerts, type FriendAlert } from './services/friendAlerts'
+import { FriendMoves } from './services/friendMoves'
 import {
   instantAdmission,
   jsonResponse,
   markVrcSessionEstablished
 } from './services/adapters/__testutils__/adapterTestKit'
-import { isFriendAlertEnabled, notificationPresenter } from './friendNotifications'
+import { notificationPresenter } from './friendNotifications'
 import { FakeSocket } from './services/adapters/__testutils__/fakeSocket'
 
 vi.mock('electron', () => ({ Notification: class {} }))
@@ -24,12 +24,13 @@ describe('live pipeline notification privacy', () => {
     'masks hidden cached world metadata in the arrival alert (%s)',
     async (status) => {
       const alerts: FriendAlert[] = []
-      const settings = { ...DEFAULT_SETTINGS, notifyFriendOnline: true, notifyFriendInGame: true }
-      const engine = new FriendAlerts({
+      const moves = new FriendMoves({ nameOf: () => null, hotThreshold: () => 2 })
+      const friendAlerts = new FriendAlerts({
         clock: () => 0,
-        isEnabled: (type) => isFriendAlertEnabled(type, settings),
-        resolveName: () => null,
-        notify: (alert) => alerts.push(alert)
+        notify: (alert) => {
+          alerts.push(alert)
+          return true
+        }
       })
       const socket = new FakeSocket()
       const dial = vi.fn(() => socket)
@@ -47,7 +48,9 @@ describe('live pipeline notification privacy', () => {
         { socketFactory: dial }
       )
       markVrcSessionEstablished(adapter)
-      const unsubscribe = adapter.subscribe((event) => engine.consume(event))
+      const unsubscribe = adapter.subscribe((event) => {
+        if (event.type !== 'inbox') friendAlerts.consume(event, moves.consume(event))
+      })
       try {
         await vi.waitFor(() => expect(dial).toHaveBeenCalled())
         socket.fire('open')
@@ -69,8 +72,6 @@ describe('live pipeline notification privacy', () => {
         )
         if (status !== 'active')
           expect(alerts.every((alert) => alert.worldName === null)).toBe(true)
-        expect(isFriendAlertEnabled('in-game', DEFAULT_SETTINGS)).toBe(false)
-        expect(isFriendAlertEnabled('online', DEFAULT_SETTINGS)).toBe(false)
       } finally {
         unsubscribe()
       }

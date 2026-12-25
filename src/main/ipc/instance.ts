@@ -103,8 +103,7 @@ export function registerInstanceHandlers(
     if (url === null || !isAllowedLaunchUrl(url)) return denied(platform, 'invalid-url')
     const stillCurrent = accountFence(platform)
     if (!stillCurrent()) return denied(platform, 'stale')
-    const destination = hotInstanceKey(platform, instance.instanceId, instance.worldId)
-    const permit = joins.acquire(platform, destination!, personId)
+    const permit = joins.acquire(platform, hotInstanceKey(platform, instance), personId)
     if (!permit) return denied(platform, 'cooldown')
     try {
       const result = await handoff.deliver(
@@ -155,10 +154,7 @@ export function registerInstanceHandlers(
     // The place the page expected is only compared, never opened.
     const instance = resolved.friend.instance!
     const { expectedTarget } = req
-    if (
-      hotInstanceKey(req.platform, instance.instanceId, instance.worldId) !==
-      hotInstanceKey(req.platform, expectedTarget.instanceId, expectedTarget.worldId)
-    ) {
+    if (hotInstanceKey(req.platform, instance) !== hotInstanceKey(req.platform, expectedTarget)) {
       return denied(req.platform, 'target-changed')
     }
     return join(adapter, instance, req.mode, req.friendId)

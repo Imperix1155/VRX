@@ -1,10 +1,11 @@
 import { Notification as NativeNotification } from 'electron'
-import type { InboxItem, InboxKind } from '@shared/inbox'
-import { alertsMuted, gateAlert } from '@shared/doNotDisturb'
+import type { InboxItem } from '@shared/inbox'
+import type { FriendAlertKind } from '@shared/alertPicks'
+import { alertsMuted } from '@shared/doNotDisturb'
 import type { OwnStatus } from '@shared/ownProfile'
 import type { Settings } from '@shared/settings'
 import type { Platform } from '@shared/types'
-import type { FriendAlert, FriendAlertType } from './services/friendAlerts'
+import type { FriendAlert } from './services/friendAlerts'
 import type { FriendAlertPicks } from './services/friendAlertPicks'
 import { mt } from './i18n'
 
@@ -162,23 +163,41 @@ export function createFriendNotificationNotifier({
   }
 }
 
-/** The picked-friends scope: with `picked`, only friends the current account
- *  picked may fire online, joins-a-world and offline alerts. */
-export function isFriendAlertIncluded(settings: Settings, isPicked: () => boolean): boolean {
-  return settings.friendAlertScope !== 'picked' || isPicked()
-}
+const FRIEND_ALERT_SETTING = {
+  online: 'notifyFriendOnline',
+  'in-game': 'notifyFriendInGame',
+  offline: 'notifyFriendOffline'
+} as const satisfies Record<FriendAlertKind, keyof Settings>
 
-/** Invites and invite requests share one switch; friend requests have their own. */
-export function isInboxAlertEnabled(kind: InboxKind, settings: Settings): boolean {
-  return kind === 'friend-request' ? settings.notifyFriendRequests : settings.notifyInvites
+/** Whether the user asked for this alert at all. */
+function isWanted(alert: NativeAlert, settings: Settings, picks: FriendAlertPicks): boolean {
+  switch (alert.type) {
+    case 'inbox':
+      // Invites and invite requests share one switch.
+      return alert.item.kind === 'friend-request'
+        ? settings.notifyFriendRequests
+        : settings.notifyInvites
+    case 'hot-instance':
+      // The Dashboard's Hot Instances switch only hides that section.
+      return settings.notifyHotInstance
+    default: {
+      const { type, platform, platformUserId } = alert
+      return (
+        settings[FRIEND_ALERT_SETTING[type]] &&
+        (settings.friendAlertScope === 'everyone' || picks.isPicked(platform, platformUserId)) &&
+        picks.isTypeEnabled(platform, platformUserId, type)
+      )
+    }
+  }
 }
 
 /**
- * The one delivery gate for desktop notifications and the VR overlay.
- * A friend's own type switch and the global switch both have to be on.
- * Do not disturb, including Follow my status, still drops the alert unless
- * that friend bypasses it, and a bypass never revives a type that is off.
- * The Settings test button does not use this.
+ * The one gate in front of desktop notifications and the VR overlay. It reads
+ * the settings at each alert, so a switch just changed applies to the next one,
+ * and answers whether the alert went out. An alert the user did not ask for
+ * never does. Do not disturb, also when it follows the user's status, holds
+ * back the rest, except about friends who may go past it. The Settings test
+ * button does not come through here.
  */
 export function createShowAlert(options: {
   getSettings: () => Settings
@@ -187,45 +206,19 @@ export function createShowAlert(options: {
   picks: FriendAlertPicks
   deliver: (alert: NativeAlert) => void
 }): (alert: NativeAlert) => boolean {
-  return gateAlert({
-    muted: () => {
-      const settings = options.getSettings()
-      return alertsMuted({
-        doNotDisturb: settings.doNotDisturb,
-        doNotDisturbUntil: settings.doNotDisturbUntil,
-        doNotDisturbFollowStatus: settings.doNotDisturbFollowStatus,
-        ownStatus: options.ownStatus(),
-        now: options.now()
-      })
-    },
-    allowed: (alert) => {
-      const settings = options.getSettings()
-      if (alert.type === 'inbox') return isInboxAlertEnabled(alert.item.kind, settings)
-      if (alert.type === 'hot-instance') return isFriendAlertEnabled(alert.type, settings)
-      return (
-        isFriendAlertEnabled(alert.type, settings) &&
-        options.picks.isTypeEnabled(alert.platform, alert.platformUserId, alert.type)
-      )
-    },
-    bypassesMute: (alert) =>
-      alert.type !== 'inbox' &&
-      alert.type !== 'hot-instance' &&
-      options.picks.bypassesDoNotDisturb(alert.platform, alert.platformUserId),
-    deliver: options.deliver
-  })
-}
-
-/** Read the current snapshot at dispatch. The Dashboard's Hot Instances switch
- *  only hides that Dashboard section, so it no longer gates the alert. */
-export function isFriendAlertEnabled(type: FriendAlertType, settings: Settings): boolean {
-  switch (type) {
-    case 'online':
-      return settings.notifyFriendOnline
-    case 'in-game':
-      return settings.notifyFriendInGame
-    case 'offline':
-      return settings.notifyFriendOffline
-    case 'hot-instance':
-      return settings.notifyHotInstance
+  const { picks } = options
+  return (alert) => {
+    const settings = options.getSettings()
+    if (!isWanted(alert, settings, picks)) return false
+    const isMuted = alertsMuted({
+      ...settings,
+      ownStatus: options.ownStatus(),
+      now: options.now()
+    })
+    const mayPass =
+      'platformUserId' in alert && picks.bypassesDoNotDisturb(alert.platform, alert.platformUserId)
+    if (isMuted && !mayPass) return false
+    options.deliver(alert)
+    return true
   }
 }

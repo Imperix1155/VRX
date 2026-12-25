@@ -3,7 +3,6 @@ import {
   DO_NOT_DISTURB_MS,
   alertsMuted,
   doNotDisturbRemain,
-  gateAlert,
   isDoNotDisturbActive,
   startDoNotDisturb
 } from './doNotDisturb'
@@ -26,62 +25,10 @@ describe('isDoNotDisturbActive', () => {
 })
 
 describe('alertsMuted', () => {
-  it('suppresses every alert while Do not disturb is active and resumes after expiry', () => {
-    const desktop: string[] = []
-    const vr: string[] = []
-    const deliver = (alert: string): void => {
-      desktop.push(alert)
-      vr.push(alert)
-    }
-    const active = gateAlert({
-      muted: () =>
-        alertsMuted({
-          doNotDisturb: '1h',
-          doNotDisturbUntil: NOW + HOUR,
-          doNotDisturbFollowStatus: false,
-          ownStatus: null,
-          now: NOW
-        }),
-      deliver
-    })
-    active('friend')
-    expect(desktop).toEqual([])
-    expect(vr).toEqual([])
-
-    const expired = gateAlert({
-      muted: () =>
-        alertsMuted({
-          doNotDisturb: '1h',
-          doNotDisturbUntil: NOW,
-          doNotDisturbFollowStatus: false,
-          ownStatus: null,
-          now: NOW
-        }),
-      deliver
-    })
-    expired('friend')
-    expect(desktop).toEqual(['friend'])
-    expect(vr).toEqual(['friend'])
-  })
-
-  it('lets a bypass through a mute and still drops a type that is off', () => {
-    const desktop: string[] = []
-    const vr: string[] = []
-    const deliver = (alert: string): void => {
-      desktop.push(alert)
-      vr.push(alert)
-    }
-    const muted = gateAlert({
-      muted: () => true,
-      bypassesMute: (alert) => alert === 'bypass-online',
-      allowed: (alert) => alert !== 'bypass-offline',
-      deliver
-    })
-    expect(muted('bypass-online')).toBe(true)
-    expect(muted('bypass-offline')).toBe(false)
-    expect(muted('friend')).toBe(false)
-    expect(desktop).toEqual(['bypass-online'])
-    expect(vr).toEqual(['bypass-online'])
+  it('mutes until the chosen time has passed', () => {
+    const base = { doNotDisturb: '1h', doNotDisturbFollowStatus: false, ownStatus: null } as const
+    expect(alertsMuted({ ...base, doNotDisturbUntil: NOW + HOUR, now: NOW })).toBe(true)
+    expect(alertsMuted({ ...base, doNotDisturbUntil: NOW, now: NOW })).toBe(false)
   })
 
   it('mutes while the signed-in VRChat status is Ask Me or Do Not Disturb, and only when that switch is on', () => {

@@ -607,10 +607,12 @@ describe('applyFriendEvent', () => {
   })
 
   it('returns the SAME array reference for a no-change presence-snapshot', () => {
-    const list = [friend()]
+    const list = [
+      { ...friend(), platform: 'chilloutvr', status: null, trustRank: null } as CvrFriend
+    ]
     const next = applyFriendEvent(list, {
       type: 'presence-snapshot',
-      platform: 'vrchat',
+      platform: 'chilloutvr',
       entries: [
         {
           platformUserId: 'usr_1',

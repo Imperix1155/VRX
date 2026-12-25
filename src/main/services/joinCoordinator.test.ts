@@ -15,7 +15,7 @@ describe('shared main Join coordinator', () => {
   it('shares successful destination cooldown across entry points without losing friend cooldown', () => {
     let now = 0
     const joins = new JoinCoordinator(() => now)
-    const key = hotInstanceKey('vrchat', 'room-a', 'world-a')!
+    const key = hotInstanceKey('vrchat', { worldId: 'world-a', instanceId: 'room-a' })
     const friend = joins.acquire('vrchat', key, 'friend-a')!
     friend.complete()
     friend.release()

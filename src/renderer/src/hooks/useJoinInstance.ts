@@ -255,11 +255,10 @@ function readFriendsCache(platform: Platform): {
 }
 
 /** Build the JoinTarget the user is seeing for a live friend. */
-function targetFor(friend: Friend): JoinTarget | null {
-  if (!friend.instance) return null
-  const key = hotInstanceKey(friend.platform, friend.instance.instanceId, friend.instance.worldId)
-  if (key === null) return null
-  return { key, worldId: friend.instance.worldId, instanceId: friend.instance.instanceId }
+function targetFor({ platform, instance }: Friend): JoinTarget | null {
+  if (!instance) return null
+  const { worldId, instanceId } = instance
+  return { key: hotInstanceKey(platform, instance), worldId, instanceId }
 }
 
 /**

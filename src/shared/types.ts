@@ -481,7 +481,7 @@ export type AdapterEvent =
    */
   | {
       type: 'presence-snapshot'
-      platform: Platform
+      platform: 'chilloutvr'
       entries: Array<{
         platformUserId: string
         /**

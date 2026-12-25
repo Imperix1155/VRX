@@ -234,9 +234,7 @@ describe('main account boundary wiring', () => {
     const order = [...consumers.matchAll(/^ {8}(\w+)(?=,|:)/gm)].map((match) => match[1])
     expect(order[0]).toBe('appStatus')
     expect(order.slice(-2)).toEqual(['accountBoundary', 'windows'])
-    // A reconnect empties the alerts and the list; the roster read teaches them again.
-    const taught = order.slice(0, order.indexOf('rosterCatchUp'))
-    expect(taught).toEqual(expect.arrayContaining(['friendAlerts', 'activity']))
+    expect(order).toEqual(expect.arrayContaining(['friendAlerts', 'activity']))
   })
 })
 

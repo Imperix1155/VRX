@@ -61,7 +61,7 @@ export function getHotInstances(friends: readonly Friend[], threshold: number): 
   for (const friend of friends) {
     const { platform, instance } = friend
     if (instance === null || !isHotInstanceMember(friend)) continue
-    const groupKey = `${platform} ${hotInstanceKey(platform, instance.instanceId, instance.worldId)}`
+    const groupKey = `${platform} ${hotInstanceKey(platform, instance)}`
     const group = groups.get(groupKey)
     if (group === undefined) groups.set(groupKey, [{ friend, instance }])
     else group.push({ friend, instance })

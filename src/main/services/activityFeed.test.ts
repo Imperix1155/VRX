@@ -1,84 +1,44 @@
 import { describe, expect, it, vi } from 'vitest'
-import type {
-  AdapterEvent,
-  CvrFriend,
-  Friend,
-  InstanceInfo,
-  Platform,
-  VrcFriend
-} from '@shared/types'
 import type { ActivityEntry, ActivityKind, ActivityListRequest } from '@shared/activity'
+import type { BroadcastAdapterEvent } from '@shared/ipc'
+import type { InstanceInfo, Platform } from '@shared/types'
+import { instanceInfo, vrcFriend } from './__testutils__/friends'
 import { savedHistory, type SavedHistory } from './__testutils__/savedHistory'
 import { ActivityFeed } from './activityFeed'
+import { FriendMoves, NO_NEWS, type FriendMove, type Place } from './friendMoves'
 
-function instance(
-  worldId: string,
-  instanceId: string,
-  worldName: string | null = 'The Great Pug'
-): InstanceInfo {
-  return {
-    worldId,
-    instanceId,
-    worldName,
-    thumbnailUrl: null,
-    type: 'public',
-    openness: 'public',
-    isGroup: false,
-    groupName: null,
-    groupId: null,
-    groupImageUrl: null,
-    region: null,
-    userCount: null
+/** An event that names no world. */
+const QUIET: BroadcastAdapterEvent = { type: 'roster-changed', platform: 'vrchat' }
+
+const at = (worldName: string | null, room = '1'): Place => ({
+  worldId: `wrld_${room}`,
+  instanceId: room,
+  worldName
+})
+
+/** Friends do this, one after another. Alice, on VRChat, unless a test says otherwise. */
+function happens(feed: ActivityFeed, ...moves: Partial<FriendMove>[]): void {
+  const alice = { platform: 'vrchat', platformUserId: 'usr_a', displayName: 'Alice' } as const
+  for (const move of moves) {
+    feed.consume(QUIET, {
+      moves: [{ ...alice, kinds: ['online'], place: null, ...move }],
+      hot: []
+    })
   }
 }
+const kai = { platform: 'chilloutvr', platformUserId: 'cvr-1', displayName: 'Kai' } as const
 
-function vrcFriend(
-  state: Friend['presence']['state'],
-  currentInstance: InstanceInfo | null = null,
-  platformUserId = 'usr_a',
-  status: VrcFriend['status'] = 'online',
-  displayName = 'Alice'
-): VrcFriend {
-  return {
-    platformUserId,
-    platform: 'vrchat',
-    displayName,
-    avatarUrl: null,
-    presence: { state },
-    instance: currentInstance,
-    status,
-    statusDescription: null,
-    trustRank: null
-  }
+/** VRChat says what a world is called. */
+function named(feed: ActivityFeed, worldId: string, worldName: string): void {
+  const event = { type: 'world-metadata', platform: 'vrchat', worldId, worldName } as const
+  feed.consume({ ...event, thumbnailUrl: null }, NO_NEWS)
 }
 
-function cvrFriend(platformUserId: string, displayName: string): CvrFriend {
-  return {
-    platformUserId,
-    platform: 'chilloutvr',
-    displayName,
-    avatarUrl: null,
-    presence: { state: 'offline' },
-    instance: null,
-    status: null,
-    statusDescription: null,
-    trustRank: null
-  }
-}
-
-function presence(friend: Friend): AdapterEvent {
-  return { type: 'friend-presence', platform: friend.platform, friend }
-}
-
-function cvrSnapshot(
-  entries: Array<{ platformUserId: string; instance: InstanceInfo | null }>
-): AdapterEvent {
-  return {
-    type: 'presence-snapshot',
-    platform: 'chilloutvr',
-    entries: entries.map((entry) => ({ ...entry, presence: { state: 'in-game' as const } }))
-  }
-}
+const cvrSnapshot = (instance: InstanceInfo): BroadcastAdapterEvent => ({
+  type: 'presence-snapshot',
+  platform: 'chilloutvr',
+  entries: [{ platformUserId: 'cvr-1', presence: { state: 'in-game' }, instance }]
+})
 
 function setup(enabled = true): {
   feed: ActivityFeed
@@ -97,9 +57,7 @@ function setup(enabled = true): {
     new ActivityFeed({
       saved,
       now: () => wall,
-      clock: () => wall,
       isEnabled: () => isOn,
-      resolveName: () => null,
       onChanged
     })
   return {
@@ -116,17 +74,9 @@ function setup(enabled = true): {
   }
 }
 
-/** Friends the feed learns silently, who then come online: one entry each. */
+/** These friends come online, one entry each. */
 function bringOnline(feed: ActivityFeed, ...ids: string[]): void {
-  feed.seedRoster(
-    'vrchat',
-    ids.map((id) => vrcFriend('offline', null, id))
-  )
-  for (const id of ids) feed.consume(presence(vrcFriend('active', null, id)))
-}
-
-function goOffline(feed: ActivityFeed, platformUserId: string): void {
-  feed.consume({ type: 'friend-offline', platform: 'vrchat', platformUserId })
+  happens(feed, ...ids.map((platformUserId) => ({ platformUserId })))
 }
 
 /** What a page shows: both platforms, every kind, the newest 300. */
@@ -152,15 +102,13 @@ const savedKinds = ({ database }: SavedHistory): ActivityKind[] =>
     .map((row) => row.kind)
 
 describe('ActivityFeed', () => {
-  it('records online into a world as one entry, then moves and going offline', () => {
+  it('records coming online into a world as one entry, then moves and going offline', () => {
     const { feed, advance } = setup()
-    feed.seedRoster('vrchat', [vrcFriend('offline')])
-
-    feed.consume(presence(vrcFriend('in-game', instance('wrld_1', '100', 'Pug Lounge'))))
+    happens(feed, { kinds: ['online', 'in-game'], place: at('Pug Lounge') })
     advance(1000)
-    feed.consume(presence(vrcFriend('in-game', instance('wrld_2', '200', 'Night Market'))))
+    happens(feed, { kinds: ['in-game'], place: at('Night Market', '2') })
     advance(1000)
-    feed.consume({ type: 'friend-offline', platform: 'vrchat', platformUserId: 'usr_a' })
+    happens(feed, { kinds: ['offline'] })
 
     expect(
       listed(feed).map(({ kind, worldName, displayName }) => [kind, worldName, displayName])
@@ -174,117 +122,76 @@ describe('ActivityFeed', () => {
     expect(world.at).toBe(1_001_000)
     expect(offline.at).toBe(1_002_000)
     expect(offline.id).toBeGreaterThan(world.id)
-    // Main-only backfill keys never cross IPC.
+    // The place itself never crosses IPC.
     expect(Object.keys(online).sort()).toEqual(
       ['at', 'displayName', 'id', 'kind', 'platform', 'platformUserId', 'worldName'].sort()
     )
   })
 
-  it('never records a world or a move for Ask Me and Do Not Disturb friends', () => {
-    const { feed } = setup()
-    feed.seedRoster('vrchat', [vrcFriend('offline', null, 'usr_a', 'ask-me')])
-
-    feed.consume(presence(vrcFriend('in-game', instance('wrld_1', '100'), 'usr_a', 'ask-me')))
-    feed.consume(presence(vrcFriend('in-game', instance('wrld_2', '200'), 'usr_a', 'dnd')))
-    feed.consume({
-      type: 'world-metadata',
-      platform: 'vrchat',
-      worldId: 'wrld_1',
-      worldName: 'Secret Room',
-      thumbnailUrl: null
-    })
+  it('never records a world or a move of a friend who hides where they are', () => {
+    const { feed, saved } = setup()
+    const moves = new FriendMoves({ nameOf: () => null, hotThreshold: () => 2 })
+    moves.seedRoster('vrchat', [vrcFriend()])
+    for (const [status, room] of [
+      ['ask-me', '1'],
+      ['dnd', '2']
+    ] as const) {
+      const friend = vrcFriend({
+        status,
+        presence: { state: 'in-game' },
+        instance: instanceInfo({ worldId: `wrld_${room}`, instanceId: room })
+      })
+      const event = { type: 'friend-presence', platform: 'vrchat', friend } as const
+      feed.consume(event, moves.consume(event))
+    }
+    named(feed, 'wrld_1', 'Secret Room')
 
     expect(listed(feed).map(({ kind, worldName }) => [kind, worldName])).toEqual([['online', null]])
+    expect(savedKinds(saved)).toEqual(['online'])
   })
 
-  it('fills a VRChat world name that resolves shortly after, but not much later', () => {
+  it('fills in a VRChat world name that arrives shortly after, but not much later', () => {
     const { feed, advance, onChanged } = setup()
-    feed.seedRoster('vrchat', [
-      vrcFriend('offline', null, 'usr_a'),
-      vrcFriend('offline', null, 'usr_b', 'online', 'Bob')
-    ])
-    feed.consume(presence(vrcFriend('in-game', instance('wrld_1', '100', null), 'usr_a')))
+    happens(feed, { kinds: ['online', 'in-game'], place: at(null) })
     onChanged.mockClear()
 
-    feed.consume({
-      type: 'world-metadata',
-      platform: 'vrchat',
-      worldId: 'wrld_1',
-      worldName: 'Pug Lounge',
-      thumbnailUrl: null
-    })
+    named(feed, 'wrld_1', 'Pug Lounge')
     expect(listed(feed)[0]?.worldName).toBe('Pug Lounge')
     expect(onChanged).toHaveBeenCalledTimes(1)
 
-    feed.consume(
-      presence(vrcFriend('in-game', instance('wrld_9', '900', null), 'usr_b', 'online', 'Bob'))
-    )
+    happens(feed, { displayName: 'Bob', kinds: ['in-game'], place: at(null, '9') })
     advance(11 * 60_000)
-    feed.consume({
-      type: 'world-metadata',
-      platform: 'vrchat',
-      worldId: 'wrld_9',
-      worldName: 'Too Late',
-      thumbnailUrl: null
-    })
+    named(feed, 'wrld_9', 'Too Late')
     expect(listed(feed)[0]).toMatchObject({ displayName: 'Bob', worldName: null })
   })
 
-  it('records ChilloutVR the same way and fills its world once resolved', () => {
+  it('fills in a ChilloutVR world once an instance says which it is', () => {
     const { feed } = setup()
-    feed.seedRoster('chilloutvr', [cvrFriend('cvr-1', 'Kai')])
-    // The first snapshot is the baseline.
-    feed.consume(cvrSnapshot([]))
+    happens(feed, { ...kai, kinds: ['online', 'in-game'], place: { ...at(null), worldId: '1' } })
+    // Until then its name is the label of the instance, never shown as a world.
+    const label = instanceInfo({ worldId: '1', instanceId: '1', worldName: 'Room (#42)' })
+    feed.consume(cvrSnapshot(label), NO_NEWS)
+    expect(listed(feed)).toMatchObject([{ kind: 'online', displayName: 'Kai', worldName: null }])
 
-    // Unresolved: the world id repeats the instance id and the name is the
-    // instance's own label, which is never shown as a world.
-    feed.consume(
-      cvrSnapshot([{ platformUserId: 'cvr-1', instance: instance('i-1', 'i-1', 'Room (#42)') }])
-    )
-    expect(listed(feed)).toMatchObject([
-      { kind: 'online', platform: 'chilloutvr', displayName: 'Kai', worldName: null }
-    ])
-
-    feed.consume(
-      cvrSnapshot([{ platformUserId: 'cvr-1', instance: instance('w-1', 'i-1', 'Sunset Bay') }])
-    )
+    const known = instanceInfo({ worldId: 'w-1', instanceId: '1', worldName: 'Sunset Bay' })
+    feed.consume(cvrSnapshot(known), NO_NEWS)
     expect(listed(feed)).toMatchObject([{ kind: 'online', worldName: 'Sunset Bay' }])
-
-    feed.consume(cvrSnapshot([]))
-    expect(listed(feed).map((entry) => entry.kind)).toEqual(['offline', 'online'])
-  })
-
-  it('keeps every transition in a burst, unlike the rate-limited toasts', () => {
-    const { feed } = setup()
-    const ids = Array.from({ length: 10 }, (_, i) => `usr_${i}`)
-    feed.seedRoster(
-      'vrchat',
-      ids.map((id) => vrcFriend('offline', null, id))
-    )
-    for (const id of ids) feed.consume(presence(vrcFriend('active', null, id)))
-    expect(listed(feed)).toHaveLength(10)
   })
 
   it('records nothing while turned off, and picks up cleanly when turned back on', () => {
     const { feed, onChanged, setEnabled } = setup(false)
-    feed.seedRoster('vrchat', [vrcFriend('offline')])
-    feed.consume(presence(vrcFriend('active')))
+    happens(feed, { kinds: ['online'] })
     expect(listed(feed)).toEqual([])
     expect(onChanged).not.toHaveBeenCalled()
 
     setEnabled(true)
-    feed.consume({ type: 'friend-offline', platform: 'vrchat', platformUserId: 'usr_a' })
+    happens(feed, { kinds: ['offline'] })
     expect(listed(feed).map((entry) => entry.kind)).toEqual(['offline'])
   })
 
   it('clears only the platforms and the kind the page shows', () => {
     const { feed } = setup()
-    feed.seedRoster('vrchat', [vrcFriend('offline')])
-    feed.seedRoster('chilloutvr', [cvrFriend('cvr-1', 'Kai')])
-    feed.consume(presence(vrcFriend('active')))
-    feed.consume({ type: 'friend-offline', platform: 'vrchat', platformUserId: 'usr_a' })
-    feed.consume(cvrSnapshot([]))
-    feed.consume(cvrSnapshot([{ platformUserId: 'cvr-1', instance: null }]))
+    happens(feed, { kinds: ['online'] }, { kinds: ['offline'] }, kai)
     const kinds = (): string[] => listed(feed).map((entry) => `${entry.platform}:${entry.kind}`)
     expect(kinds()).toEqual(['chilloutvr:online', 'vrchat:offline', 'vrchat:online'])
 
@@ -303,10 +210,8 @@ describe('ActivityFeed', () => {
 
   it('does not announce changes for events that record nothing', () => {
     const { feed, onChanged } = setup()
-    feed.seedRoster('vrchat', [vrcFriend('active')])
-    feed.consume(presence(vrcFriend('active')))
-    feed.consume({ type: 'connection', platform: 'vrchat', health: 'live' })
-    feed.consume({ type: 'roster-changed', platform: 'chilloutvr' })
+    feed.consume(QUIET, NO_NEWS)
+    named(feed, 'wrld_1', 'Pug Lounge')
     expect(onChanged).not.toHaveBeenCalled()
   })
 })
@@ -351,8 +256,7 @@ describe('ActivityFeed and the file', () => {
 
   it('names no restored entry after a world that belonged to another one', () => {
     const { feed, saved } = setup()
-    feed.seedRoster('vrchat', [vrcFriend('offline', null, 'usr_a')])
-    feed.consume(presence(vrcFriend('in-game', instance('wrld_1', '100', null), 'usr_a')))
+    happens(feed, { kinds: ['in-game'], place: at(null) })
     const { id } = listed(feed)[0]!
 
     // The backup came from another computer, where this id was someone else's.
@@ -368,13 +272,7 @@ describe('ActivityFeed and the file', () => {
       at: 5
     })
     feed.restored()
-    feed.consume({
-      type: 'world-metadata',
-      platform: 'vrchat',
-      worldId: 'wrld_1',
-      worldName: 'Pug Lounge',
-      thumbnailUrl: null
-    })
+    named(feed, 'wrld_1', 'Pug Lounge')
     expect(listed(feed)).toMatchObject([{ id, displayName: 'Restored', worldName: null }])
   })
 
@@ -386,13 +284,11 @@ describe('ActivityFeed and the file', () => {
     saved.isSaving = isSaving
     bringOnline(feed, 'usr_a')
 
-    feed.clearPlatform('vrchat')
     saved.accounts.vrchat = 'vrchat:usr_other'
     expect(people(feed)).toEqual([])
     bringOnline(feed, 'usr_z')
     expect(people(feed)).toEqual(['usr_z'])
 
-    feed.clearPlatform('vrchat')
     delete saved.accounts.vrchat
     onChanged.mockClear()
     bringOnline(feed, 'usr_nobody')
@@ -425,9 +321,7 @@ describe('ActivityFeed and the file', () => {
     const { feed, saved } = setup()
     saved.isSaving = isSaving
     bringOnline(feed, 'same-id', 'usr_b')
-    feed.seedRoster('chilloutvr', [cvrFriend('same-id', 'Kai')])
-    feed.consume(cvrSnapshot([]))
-    feed.consume(cvrSnapshot([{ platformUserId: 'same-id', instance: null }]))
+    happens(feed, { ...kai, platformUserId: 'same-id' })
     const platforms = (on: Platform[], request: Partial<ActivityListRequest> = {}): Platform[] =>
       listed(feed, {
         friends: on.map((platform) => ({ platform, friendId: 'same-id' })),
@@ -445,15 +339,11 @@ describe('ActivityFeed and the file', () => {
   ])('finds entries, %s, by name, kind and inclusive dates', (_, isSaving) => {
     const { feed, saved, advance } = setup()
     saved.isSaving = isSaving
-    feed.seedRoster('vrchat', [
-      vrcFriend('offline', null, 'usr_a'),
-      vrcFriend('offline', null, 'usr_b', 'online', 'Bob')
-    ])
-    feed.consume(presence(vrcFriend('active', null, 'usr_a')))
+    happens(feed, {})
     advance(1_000)
-    feed.consume(presence(vrcFriend('active', null, 'usr_b', 'online', 'Bob')))
+    happens(feed, { platformUserId: 'usr_b', displayName: 'Bob' })
     advance(1_000)
-    goOffline(feed, 'usr_a')
+    happens(feed, { kinds: ['offline'] })
 
     const found = (
       query: ActivityListRequest['query'],
@@ -472,7 +362,7 @@ describe('ActivityFeed and the file', () => {
     const { feed, saved } = setup()
     saved.isSaving = false
     bringOnline(feed, 'usr_a')
-    feed.consume(presence(vrcFriend('in-game', instance('wrld_1', '100', null))))
+    happens(feed, { kinds: ['in-game'], place: at(null) })
     const before = listed(feed)
     expect(before.map((entry) => entry.kind)).toEqual(['world', 'online'])
     expect(savedKinds(saved)).toEqual([])
@@ -483,13 +373,7 @@ describe('ActivityFeed and the file', () => {
     expect(savedKinds(saved)).toEqual(['world', 'online'])
     expect(listed(feed)).toEqual(before)
 
-    feed.consume({
-      type: 'world-metadata',
-      platform: 'vrchat',
-      worldId: 'wrld_1',
-      worldName: 'Pug Lounge',
-      thumbnailUrl: null
-    })
+    named(feed, 'wrld_1', 'Pug Lounge')
     expect(listed(feed)[0]?.worldName).toBe('Pug Lounge')
   })
 
@@ -512,15 +396,5 @@ describe('ActivityFeed and the file', () => {
     bringOnline(feed, 'usr_b')
     feed.forget()
     expect(people(feed)).toEqual(['usr_a'])
-  })
-
-  it("never saves a hidden friend's world", () => {
-    const { feed, saved } = setup()
-    feed.seedRoster('vrchat', [vrcFriend('offline', null, 'usr_a', 'ask-me')])
-    feed.consume(
-      presence(vrcFriend('in-game', instance('wrld_1', '100', 'Private Room'), 'usr_a', 'ask-me'))
-    )
-    expect(savedKinds(saved)).toEqual(['online'])
-    expect(listed(feed)[0]?.worldName).toBeNull()
   })
 })

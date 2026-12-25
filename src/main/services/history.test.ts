@@ -9,7 +9,8 @@ import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ACTIVITY_PRUNE_INTERVAL_MS, ACTIVITY_PUSH_COALESCE_MS } from '@shared/constants'
 import { DEFAULT_SETTINGS } from '@shared/settings'
-import type { InstanceInfo, Platform, VrcFriend } from '@shared/types'
+import type { Platform } from '@shared/types'
+import { instanceInfo, vrcFriend } from './__testutils__/friends'
 import { History, type HistoryOptions } from './history'
 import { HISTORY_FILE_NAME, HistoryDatabase } from './historyDatabase'
 import { VRCHAT_LOG_INTERVAL_MS } from './vrchatGameLog'
@@ -55,8 +56,7 @@ function launch(): History {
     vrchatLogDirectories: [gameLogs],
     isVrchatRunning: () => Promise.resolve(true),
     onChanged,
-    now: () => now,
-    clock: () => now
+    now: () => now
   })
   running.add(history)
   history.start()
@@ -78,50 +78,23 @@ function choose(history: History, changes: Partial<typeof settings>): void {
 
 const FRIENDS = ['usr_a', 'usr_b', 'usr_c']
 
-function friend(platformUserId: string, state: VrcFriend['presence']['state']): VrcFriend {
-  return {
-    platformUserId,
-    platform: 'vrchat',
-    displayName: platformUserId,
-    avatarUrl: null,
-    presence: { state },
-    instance: null,
-    status: 'online',
-    statusDescription: null,
-    trustRank: null
-  }
-}
-
 /** The friends list is read, and one friend on it comes online. */
 function comesOnline(history: History, platformUserId: string): void {
-  history.rosterRead(
+  history.friends.rosterRead(
     'vrchat',
-    FRIENDS.map((id) => friend(id, 'offline')),
+    FRIENDS.map((id) => vrcFriend({ platformUserId: id, displayName: id })),
     'complete'
   )
-  history.activity.consume({
-    type: 'friend-presence',
-    platform: 'vrchat',
-    friend: friend(platformUserId, 'active')
-  })
+  const friend = { platform: 'vrchat', platformUserId, displayName: platformUserId } as const
+  history.activity.consume(
+    { type: 'roster-changed', platform: 'vrchat' },
+    { moves: [{ ...friend, kinds: ['online'], place: null }], hot: [] }
+  )
 }
 
 /** ChilloutVR says which room the user is in. */
 function isInRoom(history: History, room: string): void {
-  const instance: InstanceInfo = {
-    worldId: `world-${room}`,
-    instanceId: room,
-    worldName: room,
-    thumbnailUrl: null,
-    type: 'public',
-    openness: 'public',
-    isGroup: false,
-    groupName: null,
-    groupId: null,
-    groupImageUrl: null,
-    region: null,
-    userCount: null
-  }
+  const instance = instanceInfo({ worldId: `world-${room}`, instanceId: room, worldName: room })
   history.cvrRooms.consume({
     type: 'presence-snapshot',
     platform: 'chilloutvr',

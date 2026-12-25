@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { AdapterEvent, Friend, InstanceInfo, VrcFriend } from '@shared/types'
-import {
-  FriendAlerts,
-  type FriendAlert,
-  type HotInstanceAlert
-} from '../../../main/services/friendAlerts'
+import type { Friend, InstanceInfo, VrcFriend } from '@shared/types'
+import { FriendMoves } from '../../../main/services/friendMoves'
 import { getHotInstances, pickOnePerPlatform } from './dashboardAggregations'
 
 // ─── Shared fixtures ──────────────────────────────────────────────────────────
@@ -399,138 +395,7 @@ describe('getHotInstances', () => {
     expect(result).toHaveLength(1)
     expect(result[0]!.members.length).toBe(3)
   })
-})
 
-// ─── Alignment pin: dashboard grouping ≡ alert-engine hot key (VRX-237) ──────
-
-describe('hot-instance key alignment (VRX-237)', () => {
-  it('the dashboard grouping and the FriendAlerts hot key agree on the same roster', () => {
-    // Same roster, two consumers, ONE shared hotInstanceKey: the Fish Pyramid
-    // near-miss produces NO hot alert and NO hot card; moving one friend into
-    // another's exact instance produces exactly one of each — for the SAME
-    // instance id.
-    const alerts: FriendAlert[] = []
-    const engine = new FriendAlerts({
-      notify: (alert) => alerts.push(alert),
-      clock: () => 0,
-      isEnabled: () => true,
-      hotInstanceThreshold: () => 2,
-      resolveName: () => null
-    })
-    const event = (f: Friend): AdapterEvent => ({
-      type: 'friend-presence',
-      platform: f.platform,
-      friend: f
-    })
-    const pyramid = (instanceId: string): InstanceInfo =>
-      instance('wrld_fish', 'Fish Pyramid', instanceId)
-
-    const a = vrcFriend('a', 'in-game', pyramid('wrld_fish:aaa~public'))
-    const b = vrcFriend('b', 'in-game', pyramid('wrld_fish:bbb~public'))
-    const c = vrcFriend('c', 'in-game', pyramid('wrld_fish:ccc~public'))
-
-    // Baseline offline first — a never-seen in-game friend baselines silently.
-    for (const f of [a, b, c]) {
-      engine.consume(event({ ...f, presence: { state: 'offline' }, instance: null }))
-    }
-    for (const f of [a, b, c]) engine.consume(event(f))
-
-    // Near-miss: three different instances of one world — NEITHER consumer
-    // calls it hot (the false same-world signal is dead on both sides).
-    expect(alerts.filter((x) => x.type === 'hot-instance')).toEqual([])
-    expect(getHotInstances([a, b, c], 2)).toEqual([])
-
-    // c joins a's exact instance: BOTH consumers now see exactly one hot
-    // instance, and it is the same instance id.
-    const cMoved = vrcFriend('c', 'in-game', pyramid('wrld_fish:aaa~public'))
-    engine.consume(event(cMoved))
-
-    const hot = alerts.filter((x): x is HotInstanceAlert => x.type === 'hot-instance')
-    expect(hot).toHaveLength(1)
-    expect(hot[0]!.instanceId).toBe('wrld_fish:aaa~public')
-
-    const cards = getHotInstances([a, b, cMoved], 2)
-    expect(cards).toHaveLength(1)
-    expect(cards[0]!.instance.instanceId).toBe(hot[0]!.instanceId)
-    expect(cards[0]!.members.map((m) => m.platformUserId)).toEqual(['a', 'c'])
-  })
-
-  it('both consumers exclude NON-in-game friends even with a populated instance (VRX-237 H1)', () => {
-    // The swallowed-buckets shape: presence flipped 'offline' while `instance`
-    // stays populated. Neither the engine nor the dashboard may count these.
-    const alerts: FriendAlert[] = []
-    const engine = new FriendAlerts({
-      notify: (alert) => alerts.push(alert),
-      clock: () => 0,
-      isEnabled: () => true,
-      hotInstanceThreshold: () => 2,
-      resolveName: () => null
-    })
-    const inst = instance('wrld_1', 'The Great Pug')
-    const ghosts: Friend[] = [vrcFriend('a', 'offline', inst), vrcFriend('b', 'offline', inst)]
-    for (const f of ghosts) {
-      engine.consume({ type: 'friend-presence', platform: f.platform, friend: f })
-    }
-    expect(alerts.filter((x) => x.type === 'hot-instance')).toEqual([])
-    expect(getHotInstances(ghosts, 2)).toEqual([])
-  })
-
-  it('the alert engine never counts a hidden-location friend either (owner privacy law, 2026-08-01)', () => {
-    const alerts: FriendAlert[] = []
-    const engine = new FriendAlerts({
-      notify: (alert) => alerts.push(alert),
-      clock: () => 0,
-      isEnabled: () => true,
-      hotInstanceThreshold: () => 2,
-      resolveName: () => null
-    })
-    const event = (f: Friend): AdapterEvent => ({
-      type: 'friend-presence',
-      platform: f.platform,
-      friend: f
-    })
-    const inst = instance('wrld_1', 'The Great Pug')
-    const a = vrcFriend('a', 'in-game', inst)
-    const hidden = vrcFriend('b', 'in-game', inst, 'dnd') // same instance, invisible
-    const c = vrcFriend('c', 'in-game', inst)
-
-    // Baseline offline first — a never-seen in-game friend baselines silently.
-    for (const f of [a, hidden, c]) {
-      engine.consume(event({ ...f, presence: { state: 'offline' }, instance: null }))
-    }
-
-    engine.consume(event(a))
-    engine.consume(event(hidden))
-    // ONE visible member < threshold 2: no toast, no card.
-    expect(alerts.filter((x) => x.type === 'hot-instance')).toEqual([])
-    expect(getHotInstances([a, hidden], 2)).toEqual([])
-
-    engine.consume(event(c))
-    // The crossing fires at TWO visible members — the hidden friend is not
-    // counted on either side.
-    const hot = alerts.filter((x): x is HotInstanceAlert => x.type === 'hot-instance')
-    expect(hot).toHaveLength(1)
-    expect(hot[0]!.friendCount).toBe(2)
-    const cards = getHotInstances([a, hidden, c], 2)
-    expect(cards).toHaveLength(1)
-    expect(cards[0]!.members.length).toBe(2)
-    expect(cards[0]!.members.map((m) => m.platformUserId)).toEqual(['a', 'c'])
-
-    // A status-ONLY update re-evaluates membership (VRX-237): a newly-hidden
-    // visible member drops the engine's count silently — and the dashboard's
-    // roster recomputation agrees.
-    const aHidden = vrcFriend('a', 'in-game', inst, 'ask-me')
-    engine.consume({ type: 'friend-updated', platform: a.platform, friend: aHidden })
-    expect(alerts.filter((x) => x.type === 'hot-instance')).toHaveLength(1)
-    expect(getHotInstances([aHidden, hidden, c], 2)).toEqual([])
-
-    // Flipping back is a fresh crossing on BOTH sides.
-    engine.consume({ type: 'friend-updated', platform: a.platform, friend: a })
-    const reAdded = alerts.filter((x): x is HotInstanceAlert => x.type === 'hot-instance')
-    expect(reAdded).toHaveLength(2)
-    expect(reAdded[1]!.friendCount).toBe(2)
-    expect(getHotInstances([a, hidden, c], 2)).toHaveLength(1)
-  })
   it('back-fills group metadata from a later member of the same instance (same groupId only)', () => {
     // Members of one exact instance can transiently disagree after hydration:
     // the first member may still carry nulls while a later member retained the
@@ -558,6 +423,76 @@ describe('hot-instance key alignment (VRX-237)', () => {
     const [hot] = getHotInstances([first, second], 2)
     expect(hot!.instance.groupName).toBe('Pixel Pals')
     expect(hot!.instance.groupImageUrl).toBe('https://example.com/pals.png')
+  })
+})
+
+describe('an alert and the cards count the same friends (VRX-237)', () => {
+  type Hot = { instanceId: string; friendCount: number }
+
+  /** What main tells as hot when these friends, offline until now, show up. */
+  function alerted(friends: Friend[]): Hot[] {
+    const moves = new FriendMoves({ nameOf: () => null, hotThreshold: () => 2 })
+    moves.seedRoster(
+      'vrchat',
+      friends.map((friend) => vrcFriend(friend.platformUserId, 'offline'))
+    )
+    return friends
+      .flatMap((friend) => {
+        const event = { type: 'friend-presence', platform: 'vrchat', friend } as const
+        return moves.consume(event).hot
+      })
+      .map(({ instanceId, friendCount }) => ({ instanceId, friendCount }))
+  }
+
+  const carded = (friends: Friend[]): Hot[] =>
+    getHotInstances(friends, 2).map(({ instance: { instanceId }, members }) => ({
+      instanceId,
+      friendCount: members.length
+    }))
+
+  const at = (room: string): InstanceInfo => instance('wrld_fish', 'Fish Pyramid', room)
+
+  it.each<[string, Friend[], Hot[]]>([
+    [
+      'friends in three instances of one world',
+      [
+        vrcFriend('a', 'in-game', at('1')),
+        vrcFriend('b', 'in-game', at('2')),
+        vrcFriend('c', 'in-game', at('3'))
+      ],
+      []
+    ],
+    [
+      'two of three friends in one instance',
+      [
+        vrcFriend('a', 'in-game', at('1')),
+        vrcFriend('b', 'in-game', at('2')),
+        vrcFriend('c', 'in-game', at('1'))
+      ],
+      [{ instanceId: '1', friendCount: 2 }]
+    ],
+    [
+      'friends who are offline and kept an old instance',
+      [vrcFriend('a', 'offline', at('1')), vrcFriend('b', 'offline', at('1'))],
+      []
+    ],
+    [
+      'a friend who hides where they are',
+      [vrcFriend('a', 'in-game', at('1')), vrcFriend('b', 'in-game', at('1'), 'dnd')],
+      []
+    ],
+    [
+      'a friend who hides it, next to two who do not',
+      [
+        vrcFriend('a', 'in-game', at('1')),
+        vrcFriend('b', 'in-game', at('1'), 'dnd'),
+        vrcFriend('c', 'in-game', at('1'))
+      ],
+      [{ instanceId: '1', friendCount: 2 }]
+    ]
+  ])('%s', (_, friends, hot) => {
+    expect(alerted(friends)).toEqual(hot)
+    expect(carded(friends)).toEqual(hot)
   })
 })
 

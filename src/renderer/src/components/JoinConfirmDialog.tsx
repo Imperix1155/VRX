@@ -29,7 +29,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ExploreRoom } from '@shared/explore'
-import type { Friend, JoinHandoff, JoinMode, JoinModePreference, Platform } from '@shared/types'
+import type { JoinHandoff, JoinMode, JoinModePreference, Platform } from '@shared/types'
 import { isFriendJoinable } from '@shared/joinability'
 import { hotInstanceKey } from '@shared/hotInstanceKey'
 import { useFriends } from '../queries/friends'
@@ -521,10 +521,7 @@ function FriendJoinDialog({ pending }: { pending: FriendPendingConfirm }): React
   // in it stands in once the one Join went through has left.
   const liveFriend = friendForPending(liveQuery.data, pending)
   const liveInstance = liveFriend?.instance ?? null
-  const liveKey =
-    liveInstance !== null
-      ? hotInstanceKey(platform, liveInstance.instanceId, liveInstance.worldId)
-      : null
+  const liveKey = liveInstance !== null ? hotInstanceKey(platform, liveInstance) : null
   const isWaiting =
     pending.awaitingCacheAfter !== null &&
     (liveQuery.dataUpdatedAt ?? 0) <= pending.awaitingCacheAfter
@@ -567,13 +564,11 @@ function FriendJoinDialog({ pending }: { pending: FriendPendingConfirm }): React
   // (isFriendJoinable — the owner privacy law hides Ask Me/DND). One
   // derivation with the hot card: the dialog never contradicts the card.
   const present = (liveQuery.data ?? []).filter(
-    (f): f is Friend =>
+    (f) =>
       instance !== null &&
-      liveKey !== null &&
-      f.platform === platform &&
+      f.instance !== null &&
       isFriendJoinable(f) &&
-      hotInstanceKey(f.platform, f.instance?.instanceId ?? null, f.instance?.worldId ?? null) ===
-        liveKey
+      hotInstanceKey(platform, f.instance) === liveKey
   )
   // Alphabetical, like the hot card and sheet, so the faces come in the same
   // order everywhere this instance shows them.

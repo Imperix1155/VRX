@@ -22,10 +22,9 @@ import {
   INSTANCE_LOG_MAX_SAVED_VISITS
 } from '@shared/constants'
 import type { Settings } from '@shared/settings'
-import type { Friend, Platform } from '@shared/types'
+import type { Platform } from '@shared/types'
 import { accountKey } from './accountSession'
 import { ActivityFeed } from './activityFeed'
-import type { RosterCompleteness } from './adapters/IPlatformAdapter'
 import { CvrInstanceWatch, type CvrInstanceWatchOptions } from './cvrInstanceWatch'
 import { FriendLog } from './friendLog'
 import type { HistoryAccess, HistoryDatabase } from './historyDatabase'
@@ -51,8 +50,6 @@ export interface HistoryOptions {
   /** Something a window may be showing is different now. */
   onChanged: () => void
   now?: () => number
-  /** Monotonic, for the order of what friends do. */
-  clock?: () => number
 }
 
 interface Choice {
@@ -96,14 +93,7 @@ export class History {
 
     this.database = database
     this.now = now
-    this.activity = new ActivityFeed({
-      saved,
-      now,
-      clock: options.clock ?? (() => performance.now()),
-      isEnabled: isListed,
-      resolveName: friendName,
-      onChanged
-    })
+    this.activity = new ActivityFeed({ saved, now, isEnabled: isListed, onChanged })
     this.friends = new FriendLog({
       saved,
       now,
@@ -163,16 +153,6 @@ export class History {
     return days === null ? null : this.now() - days * DAY_MS
   }
 
-  /** A friends list was read. */
-  rosterRead(
-    platform: Platform,
-    friends: readonly Friend[],
-    completeness: RosterCompleteness
-  ): void {
-    this.activity.seedRoster(platform, friends)
-    this.friends.rosterRead(platform, friends, completeness)
-  }
-
   /** What is saved about one friendship. */
   friendFacts(platform: Platform, friendId: string): FriendHistoryFacts {
     return {
@@ -188,7 +168,6 @@ export class History {
 
   /** An account is gone: what it saved stays in the file, under its own key. */
   clearPlatform(platform: Platform): void {
-    this.activity.clearPlatform(platform)
     this.friends.clearPlatform(platform)
     this.rooms.clearPlatform(platform)
     if (platform === 'vrchat') this.vrchatRooms.reset()

@@ -170,8 +170,8 @@ Turning off a Dashboard section keeps its child preferences, such as the thresho
 | `JoinMode` | [`types.ts`](../../src/shared/types.ts) | Wire launch mode `desktop` \| `vr` passed to `buildJoinUrl`. Distinct from `JoinModePreference`, which adds `ask`. |
 | `isFriendJoinable` | [`joinability.ts`](../../src/shared/joinability.ts) | In game, a real instance, not a sentinel world id, not VRChat Ask Me or DND, not a ChilloutVR offline instance. Rule: check before showing or sending any friend-instance action. |
 | `isWorldHidden` / `HotVisibilityView` | [`hotInstanceKey.ts`](../../src/shared/hotInstanceKey.ts) | True for an in-game VRChat friend set to Ask Me or DND. Rule: hide that friend's location everywhere, including alerts and hot instances. |
-| `isHotInstanceMember` / `HotMembershipView` | [`hotInstanceKey.ts`](../../src/shared/hotInstanceKey.ts) | In game, instance present, location not hidden. The one membership test used by the Dashboard and `FriendAlerts`. |
-| `hotInstanceKey` | [`hotInstanceKey.ts`](../../src/shared/hotInstanceKey.ts) | Exact instance identity: VRChat `worldId` plus `instanceId`, ChilloutVR `instanceId` alone; null without an instance. Never groups by world or type. Also the join cooldown destination key. |
+| `isHotInstanceMember` / `HotMembershipView` | [`hotInstanceKey.ts`](../../src/shared/hotInstanceKey.ts) | In game, instance present, location not hidden. The one membership test used by the Dashboard and `FriendMoves`. |
+| `hotInstanceKey` | [`hotInstanceKey.ts`](../../src/shared/hotInstanceKey.ts) | Exact instance identity: VRChat `worldId` plus `instanceId`, ChilloutVR `instanceId` alone. Never groups by world or type. Also the join cooldown destination key. |
 | `backgroundPictureRefusal` / `backgroundPictureWarning` | [`backgroundPicture.ts`](../../src/shared/backgroundPicture.ts) | Fit of a background picture to the landscape window (`object-fit: cover`). Refuses under 640 × 360 or outside 0.6–5 width ÷ height (main, before decoding); warns about taller than 0.9, wider than 3, or under 1280 × 720 (Settings, one line). |
 
 ### Auth and accounts

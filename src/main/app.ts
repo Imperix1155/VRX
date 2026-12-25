@@ -63,6 +63,7 @@ import { openWindows, pickPath, pickSavePath, sendToWindows } from './windows'
 import { isQuitShortcut } from './quitShortcut'
 import { keepMinimumSizeOnScreen } from './windowMinimumSize'
 import { FriendAlerts } from './services/friendAlerts'
+import { FriendMoves } from './services/friendMoves'
 import { History } from './services/history'
 import { isOffLimitsFolder } from './services/offLimitsFolder'
 import { vrchatLogDirectories } from './services/vrchatGameLog'
@@ -82,13 +83,7 @@ import { createShowGate, type ShowGate } from './showGate'
 import { AppStatusService } from './services/appStatus'
 import { createFriendRosterReader } from './services/friendRoster'
 import { createCvrSocket, createVrcSocket } from './socketFactory'
-import {
-  createFriendNotificationNotifier,
-  createShowAlert,
-  isFriendAlertEnabled,
-  isFriendAlertIncluded,
-  isInboxAlertEnabled
-} from './friendNotifications'
+import { createFriendNotificationNotifier, createShowAlert } from './friendNotifications'
 import { createVrOverlayAlerts } from './vrOverlayAlerts'
 import { DoNotDisturbGameWatch } from './doNotDisturbWatch'
 import { OwnAlertStatus } from './ownAlertStatus'
@@ -578,17 +573,13 @@ app
     // Only ChilloutVR sends presence without a name.
     const friendName = (platform: Platform, platformUserId: string): string | null =>
       platform === 'chilloutvr' ? cvrAdapter.resolveFriendName(platformUserId) : null
+    const friendMoves = new FriendMoves({
+      nameOf: friendName,
+      hotThreshold: () => settingsStore.current().hotInstanceThreshold
+    })
     const friendAlerts = new FriendAlerts({
       notify: showAlert,
-      // Monotonic time keeps limiter windows correct across wall-clock adjustments.
-      clock: () => performance.now(),
-      isEnabled: (type) => isFriendAlertEnabled(type, settingsStore.current()),
-      isFriendIncluded: (platform, platformUserId) =>
-        isFriendAlertIncluded(settingsStore.current(), () =>
-          alertPicks.isPicked(platform, platformUserId)
-        ),
-      hotInstanceThreshold: () => settingsStore.current().hotInstanceThreshold,
-      resolveName: friendName
+      clock: () => performance.now()
     })
 
     const signedInId = (platform: Platform): string | null => accountSession.accountId(platform)
@@ -677,8 +668,7 @@ app
       now: () => Date.now(),
       clock: () => performance.now(),
       onChanged: () => sendToWindows('inbox-changed'),
-      notify: (item) => showAlert({ type: 'inbox', item }),
-      isAlertEnabled: (kind) => isInboxAlertEnabled(kind, settingsStore.current())
+      notify: (item) => showAlert({ type: 'inbox', item })
     })
 
     // VRX-202: the avatar fetcher needs the live VRChat auth cookie (the image
@@ -838,11 +828,11 @@ app
       friends: Friend[],
       completeness: RosterCompleteness
     ): void => {
-      // Settle requests first: it cannot throw, and an alert failure must not skip it.
+      // Settle requests first: it cannot throw, and another's failure must not skip it.
       inbox.settleRoster(platform, friends)
       rosterCatchUp.rosterRead(platform)
-      friendAlerts.seedRoster(platform, friends)
-      history.rosterRead(platform, friends, completeness)
+      friendMoves.seedRoster(platform, friends)
+      history.friends.rosterRead(platform, friends, completeness)
     }
     const readFriendRoster = createFriendRosterReader(
       adapters,
@@ -873,7 +863,7 @@ app
           }
         }
       ],
-      accountParts: [friendAlerts, inbox, history],
+      accountParts: [friendMoves, inbox, history],
       onSignedIn: () => history.signedIn(),
       onGone: (platform) => sendToWindows('identity-boundary', { platform })
     })
@@ -1035,6 +1025,7 @@ app
     const teardownAdapterEvents = wireAdapterEvents({
       sources: [vrcAdapter, cvrAdapter],
       inbox,
+      friendMoves,
       consumers: {
         appStatus,
         locationAuthority,

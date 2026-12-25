@@ -13,6 +13,7 @@
  * VRChat's side reads the game's own log instead (`vrchatGameLog.ts`).
  */
 import type { AdapterEvent } from '@shared/types'
+import { worldNameOf } from './friendMoves'
 
 export interface CvrInstanceWatchSink {
   enter(
@@ -54,7 +55,7 @@ export class CvrInstanceWatch {
   constructor(private readonly options: CvrInstanceWatchOptions) {}
 
   consume(event: AdapterEvent): void {
-    if (event.type !== 'presence-snapshot' || event.platform !== 'chilloutvr') return
+    if (event.type !== 'presence-snapshot') return
     if (!this.options.isEnabled()) {
       // Start over once it is kept again: the next list opens the room anew.
       this.reset()
@@ -73,9 +74,7 @@ export class CvrInstanceWatch {
       }
       return
     }
-    // Until the instance read answers, the world id is the instance id and
-    // the name is only the instance's label.
-    const worldName = instance.worldId === instance.instanceId ? null : instance.worldName
+    const worldName = worldNameOf(instance)
     if (instance.instanceId !== this.instanceId) {
       this.reset()
       this.instanceId = instance.instanceId

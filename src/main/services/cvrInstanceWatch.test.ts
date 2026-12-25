@@ -204,10 +204,9 @@ describe('CvrInstanceWatch', () => {
     expect(sink.enter).toHaveBeenCalledTimes(1)
   })
 
-  it('ignores other platforms and other events', () => {
+  it('ignores other events', () => {
     const { watch, sink } = setup()
     watch.consume({ type: 'connection', platform: 'chilloutvr', health: 'live' })
-    watch.consume({ ...snapshot([[ME, instance('i-1')]]), platform: 'vrchat' })
     expect(sink.enter).not.toHaveBeenCalled()
   })
 })

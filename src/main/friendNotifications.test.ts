@@ -1,10 +1,4 @@
 import type { InboxItem } from '@shared/inbox'
-import { DEFAULT_SETTINGS } from '@shared/settings'
-import {
-  isFriendAlertEnabled,
-  isFriendAlertIncluded,
-  isInboxAlertEnabled
-} from './friendNotifications'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FriendAlert } from './services/friendAlerts'
 
@@ -279,39 +273,6 @@ describe('createFriendNotificationNotifier', () => {
   })
 })
 
-describe('feature-aware alert consent', () => {
-  it('follows only the hot alert preference; the Dashboard switch never gates it', () => {
-    const settings = {
-      ...DEFAULT_SETTINGS,
-      notifyHotInstance: true,
-      notifyFriendOnline: true,
-      hotInstancesEnabled: false
-    }
-    expect(isFriendAlertEnabled('hot-instance', settings)).toBe(true)
-    expect(isFriendAlertEnabled('online', settings)).toBe(true)
-    expect(isFriendAlertEnabled('offline', settings)).toBe(false)
-    expect(isFriendAlertEnabled('in-game', settings)).toBe(false)
-    expect(isFriendAlertEnabled('hot-instance', { ...settings, hotInstancesEnabled: true })).toBe(
-      true
-    )
-    expect(isFriendAlertEnabled('hot-instance', { ...settings, notifyHotInstance: false })).toBe(
-      false
-    )
-  })
-})
-
-describe('picked-friends scope', () => {
-  it('includes everyone by default and asks about the pick only when limited', () => {
-    const isPicked = vi.fn(() => false)
-    expect(isFriendAlertIncluded(DEFAULT_SETTINGS, isPicked)).toBe(true)
-    expect(isPicked).not.toHaveBeenCalled()
-
-    const limited = { ...DEFAULT_SETTINGS, friendAlertScope: 'picked' as const }
-    expect(isFriendAlertIncluded(limited, isPicked)).toBe(false)
-    expect(isFriendAlertIncluded(limited, () => true)).toBe(true)
-  })
-})
-
 describe('inbox alerts', () => {
   const item = (kind: InboxItem['kind'], overrides: Partial<InboxItem> = {}): InboxItem => ({
     id: `${kind}:x`,
@@ -339,16 +300,5 @@ describe('inbox alerts', () => {
     expect(
       notificationPresenter({ type: 'inbox', item: item('friend-request', { senderName: null }) })
     ).toEqual({ title: 'Friend Request', body: 'Someone sent you a friend request' })
-  })
-
-  it('invites and invite requests share a switch; friend requests have their own', () => {
-    const invites = { ...DEFAULT_SETTINGS, notifyInvites: true }
-    expect(isInboxAlertEnabled('invite', invites)).toBe(true)
-    expect(isInboxAlertEnabled('invite-request', invites)).toBe(true)
-    expect(isInboxAlertEnabled('friend-request', invites)).toBe(false)
-    const requests = { ...DEFAULT_SETTINGS, notifyFriendRequests: true }
-    expect(isInboxAlertEnabled('invite', requests)).toBe(false)
-    expect(isInboxAlertEnabled('friend-request', requests)).toBe(true)
-    expect(isInboxAlertEnabled('invite', DEFAULT_SETTINGS)).toBe(false)
   })
 })

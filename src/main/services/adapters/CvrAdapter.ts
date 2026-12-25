@@ -1270,7 +1270,7 @@ export class CvrAdapter
       if (event.health === 'live') this.warmFriendNames()
       return
     }
-    if (event.type !== 'presence-snapshot' || event.platform !== 'chilloutvr') {
+    if (event.type !== 'presence-snapshot') {
       this.emit(event)
       return
     }
@@ -1306,9 +1306,8 @@ export class CvrAdapter
         if (enrichment == null) {
           // Unresolved: keep the wire values — the creator-set Instance.Name
           // stays as the UI's world-line fallback (VRX-59 UX; display strips
-          // the (#…) suffix). FriendAlerts independently nulls it for alert
-          // copy via the worldId===instanceId unresolved marker, so the label
-          // can never reach a notification body.
+          // the (#…) suffix). `worldNameOf` keeps the label out of alerts and
+          // history while the world's id is still the instance's.
           return entry
         }
         return { ...entry, instance: this.mergeResolved(entry.instance, enrichment) }
