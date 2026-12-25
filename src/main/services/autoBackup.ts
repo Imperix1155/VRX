@@ -78,7 +78,7 @@ export interface AutoBackupOptions {
   ) => Promise<HistoryRestoreResult>
   /**
    * Share the history queue with a VRCX import and a manual backup or restore.
-   * Absent in tests, which run one action at a time themselves.
+   * Without it each check and restore starts at once.
    */
   inTurn?: <T>(run: () => Promise<T>, failed: T) => Promise<T>
   /**
@@ -642,14 +642,14 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
     const copies = newestFirst(ofThisHistory(await listCopies(folder)), options.now())
     let removed = false
     for (const [index, copy] of [...copies.entries()].reverse()) {
-      const newer = copies.slice(0, index).filter((other) => !other.beforeRestore).length
       // More than a week ahead is a wrong clock, so that is old too.
       if (copy.beforeRestore && Math.abs(options.now() - copy.createdAt) < SAFETY_STAYS_MS) continue
+      const newer = copies.slice(0, index).filter((other) => !other.beforeRestore).length
       const extra = (): boolean => {
         const { autoBackup, autoBackupKeep } = options.settings()
         return autoBackup && newer >= keepCount(autoBackupKeep)
       }
-      if (await removeContainedDirectory(folder, copy.name, extra)) removed = true
+      if (extra() && (await removeContainedDirectory(folder, copy.name, extra))) removed = true
     }
     return removed
   }

@@ -64,6 +64,8 @@ let autoBackup: boolean
 let autoBackupInterval: AutoBackupInterval
 let autoBackupKeep: number
 let now: number
+/** Checks and restores under way. */
+let running = 0
 const open: HistoryDatabase[] = []
 
 function row(
@@ -144,9 +146,16 @@ function copiesIn(folder: string): string[] {
 }
 
 /** Choosing a folder backs up without being waited for, and flushing a copy to
- *  a busy disk can take seconds. */
+ *  a busy disk can take seconds. The check goes on for a moment after its copy
+ *  is there, and one asked for by then is skipped, so that end is awaited too. */
 async function copiesArrive(folder: string, count = 1): Promise<void> {
-  await vi.waitFor(() => expect(copiesIn(folder)).toHaveLength(count), { timeout: 10_000 })
+  await vi.waitFor(
+    () => {
+      expect(running).toBe(0)
+      expect(copiesIn(folder)).toHaveLength(count)
+    },
+    { timeout: 10_000 }
+  )
 }
 
 function safetyNames(): string[] {
@@ -169,6 +178,14 @@ const restoreWith: AutoBackupOptions['restoreHistory'] = (source, beforeReplace)
 
 function service(overrides: Partial<AutoBackupOptions> = {}): AutoBackup {
   return createAutoBackup({
+    inTurn: async (run) => {
+      running += 1
+      try {
+        return await run()
+      } finally {
+        running -= 1
+      }
+    },
     userDataDir: () => userData,
     snapshotHistory: realSnapshot,
     historyId: () => database.fileId,
