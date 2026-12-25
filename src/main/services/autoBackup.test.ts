@@ -33,15 +33,21 @@ import {
   type AutoBackupOptions
 } from './autoBackup'
 
-/** A drive that cannot say where its folders really are (some network and
- *  virtual drives): `realpath` fails there, everything else works. */
-const noRealPath = vi.hoisted(() => ({ under: null as string | null }))
+/** `under`: a drive that cannot say where its folders really are (some network
+ *  and virtual drives), where `realpath` fails and everything else works.
+ *  `asked`: called with every path before it is looked up. */
+const realPaths = vi.hoisted(() => ({
+  under: null as string | null,
+  asked: null as ((path: string) => void) | null
+}))
 vi.mock('node:fs/promises', async (importActual) => {
   const actual = await importActual<typeof import('node:fs/promises')>()
-  const realpath = (path: string): Promise<string> =>
-    noRealPath.under !== null && path.startsWith(noRealPath.under)
+  const realpath = (path: string): Promise<string> => {
+    realPaths.asked?.(path)
+    return realPaths.under !== null && path.startsWith(realPaths.under)
       ? Promise.reject(Object.assign(new Error('EISDIR'), { code: 'EISDIR' }))
       : actual.realpath(path)
+  }
   return { ...actual, default: { ...actual, realpath }, realpath }
 })
 
@@ -207,7 +213,8 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  noRealPath.under = null
+  realPaths.under = null
+  realPaths.asked = null
   for (const created of open.splice(0)) created.close()
   rmSync(root, { recursive: true, force: true })
 })
@@ -513,6 +520,41 @@ describe('scheduled local backups', () => {
     expect(backupNames()).toHaveLength(AUTO_BACKUP_KEEP_MIN + 1)
   })
 
+  it.each([
+    { change: 'switched off', kept: 'both', apply: () => (autoBackup = false) },
+    {
+      change: 'told to keep one more',
+      kept: 'one',
+      apply: () => (autoBackupKeep = AUTO_BACKUP_KEEP_MIN + 1)
+    }
+  ])('stops clearing old copies away as soon as it is $change', async ({ kept, apply }) => {
+    database.insertActivity(row(1, 'Original'))
+    autoBackup = true
+    autoBackupKeep = AUTO_BACKUP_KEEP_MIN + 1
+    for (let index = 0; index <= AUTO_BACKUP_KEEP_MIN; index += 1) {
+      now += DAY
+      await service().check()
+    }
+    const [oldest, next] = backupNames().toSorted()
+    now += DAY
+    autoBackupKeep = AUTO_BACKUP_KEEP_MIN
+    // Two copies are over the number now. The choice changes at the second look
+    // at the oldest since the new copy: the first lists it, this one is the last
+    // thing done before it is deleted.
+    let looks = 0
+    realPaths.asked = (path) => {
+      if (!path.endsWith(oldest!) || backupNames().length !== AUTO_BACKUP_KEEP_MIN + 2) return
+      looks += 1
+      if (looks === 2) apply()
+    }
+    await service().check()
+    expect(looks).toBe(2)
+    const names = backupNames()
+    expect(names).toContain(next)
+    expect(names.includes(oldest!)).toBe(kept === 'both')
+    expect(names).toHaveLength(AUTO_BACKUP_KEEP_MIN + (kept === 'both' ? 2 : 1))
+  })
+
   it('records a failed snapshot and discards a copy that does not check out', async () => {
     autoBackup = true
     const failed = service({ snapshotHistory: () => 'failed' })
@@ -799,7 +841,7 @@ describe('scheduled local backups', () => {
     await backups.setDirectory(chosen)
     await copiesArrive(chosen)
 
-    noRealPath.under = chosen
+    realPaths.under = chosen
     expect(await backups.setDirectory(chosen)).toEqual({ ok: false, reason: 'failed' })
     now += 2 * DAY
     await backups.check()

@@ -272,13 +272,18 @@ async function ensureDefaultFolder(userData: string): Promise<string | null> {
   return (await usableDirectory(folder)) ? folder : null
 }
 
-async function removeContainedDirectory(folder: string, name: string): Promise<boolean> {
+/** `wanted` is asked last, right before anything is deleted. */
+async function removeContainedDirectory(
+  folder: string,
+  name: string,
+  wanted: () => boolean = () => true
+): Promise<boolean> {
   if (name !== basename(name) || name.includes('..')) return false
   const target = join(folder, name)
   try {
     const info = await lstat(target)
     if (info.isSymbolicLink() || !info.isDirectory()) return false
-    if (!(await contained(folder, target))) return false
+    if (!(await contained(folder, target)) || !wanted()) return false
     await rm(target, { recursive: true })
     return true
   } catch {
@@ -620,11 +625,17 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
     }
   }
 
-  const rotate = async (folder: string, keep: number): Promise<boolean> => {
+  /** Remove the oldest copies past the number to keep. Switched off, or told
+   *  to keep more, while this runs: what is left stays. */
+  const rotate = async (folder: string): Promise<boolean> => {
     const copies = newestFirst(ofThisHistory(await listBackupCopies(folder)), options.now())
     let removed = false
-    for (const extra of copies.slice(keep)) {
-      if (await removeContainedDirectory(folder, extra.name)) removed = true
+    for (let index = copies.length - 1; index >= AUTO_BACKUP_KEEP_MIN; index -= 1) {
+      const extra = (): boolean => {
+        const { autoBackup, autoBackupKeep } = options.settings()
+        return autoBackup && index >= keepCount(autoBackupKeep)
+      }
+      if (await removeContainedDirectory(folder, copies[index]!.name, extra)) removed = true
     }
     return removed
   }
@@ -689,9 +700,7 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
     } else if (state.lastError === 'folder') {
       notify = await clearError(userData, state)
     }
-    // Switched off, or told to keep more, while this ran: old copies stay.
-    const latest = options.settings()
-    if (latest.autoBackup && (await rotate(folder, keepCount(latest.autoBackupKeep)))) notify = true
+    if (await rotate(folder)) notify = true
     return notify
   }
 
