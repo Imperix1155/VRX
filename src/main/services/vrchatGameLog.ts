@@ -16,6 +16,7 @@
  */
 import { lstat, open, readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { linuxSteamFolders } from './linuxSteamFolders'
 
 /** VRChat's line prefix is a fixed width: time, level, " -  ". */
 const MESSAGE_OFFSET = 34
@@ -122,11 +123,7 @@ export function vrchatLogDirectories(host: NodeJS.Platform, home: string): strin
     'steamuser',
     ...inProfile
   ]
-  return [
-    join(home, '.local', 'share', 'Steam', ...inSteam),
-    join(home, '.steam', 'steam', ...inSteam),
-    join(home, '.var', 'app', 'com.valvesoftware.Steam', '.local', 'share', 'Steam', ...inSteam)
-  ]
+  return linuxSteamFolders(home).map((steam) => join(steam, ...inSteam))
 }
 
 /** What the reader tells: the instance log's own steps. */

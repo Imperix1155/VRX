@@ -802,9 +802,9 @@ the user presses it. VRX never writes any VRCX file.
   documented format.
 - **Defensive parsing:** the database is copied into a private folder of VRX's
   own and the copy is opened read-only. A non-empty `-wal`, `-shm` or `-journal`
-  file counts as VRCX running and imports nothing. Symlinks, hard links, a
-  source that changed while it was copied, a database over 4 GiB or more than
-  256 KiB of cookie data import nothing. Exactly one `auth` cookie (and at most
+  file counts as VRCX running and imports nothing. A linked or hard-linked file
+  (its side files may be elsewhere), a source that changed while it was copied,
+  a database over 4 GiB or more than 256 KiB of cookie data import nothing. Exactly one `auth` cookie (and at most
   one `twoFactorAuth`) for `vrchat.cloud` is accepted.
 - **After import:** `VrcAdapter.importSession` checks the cookie with
   `GET /auth/user` before it replaces anything. `requiresTwoFactorAuth` opens
@@ -1268,9 +1268,10 @@ only when the user presses it. VRX never writes either source.
   folder next to the CVRX `CVRExecutable` when it is an absolute local path to
   `ChilloutVR.exe` or `ChilloutVR` (any case).
 - **Steam libraries:** Windows uses `Steam` under the Program Files folders,
-  Linux uses `~/.local/share/Steam` and `~/.steam/steam`, and macOS uses
-  `<appData>/Steam`. Each Steam root is a library, and extra libraries come
-  from `"path"` entries in its `steamapps/libraryfolders.vdf`.
+  Linux uses `~/.local/share/Steam`, `~/.steam/steam` and the Flatpak's own
+  folder, and macOS uses `<appData>/Steam`. Each Steam root is a library, and
+  extra libraries come from `"path"` entries in its
+  `steamapps/libraryfolders.vdf`.
 - **Source-derived, checked 2026-08-24:** the CVRX wrapper and field names follow
   [CVRX `server/config.js`](https://github.com/AstroDogeDX/CVRX/blob/main/server/config.js).
 - **Selection:** one unique profile pair wins. Several profiles are narrowed to
@@ -1278,16 +1279,13 @@ only when the user presses it. VRX never writes either source.
   matching `ActiveUsername` when it is set. Any remaining ambiguity imports
   nothing.
 - **Defensive parsing:**
-  - A DOCTYPE, CDATA, processing instruction, nested element or duplicate field
-    invalidates a profile.
-  - Limits: JSON 1 MiB, profile 128 KiB, `libraryfolders.vdf` 1 MiB, 512
-    directory entries, 128 CVRX records, 16 game data folders, 32 profile files,
-    750 ms per file operation and 1 s overall.
-  - Symlinked, non-regular or oversized files are skipped. Relative and network
-    (UNC) paths are ignored, and an unsafe app-data or home root stops the
-    import before any read.
-  - Timeouts, budget overruns and files or folders that change identity during
-    the read disable the profile source; VRX then uses CVRX only.
+  - A profile's `Username` and `AccessKey` count only when each is there once,
+    as plain text. CDATA, an element inside one, or any entity but XML's own
+    five make the profile unusable.
+  - Linked, non-regular or unreadable files and files over 1 MiB count as
+    absent. Relative and network (UNC) paths are never opened.
+  - The game's folders get one second in all; when a drive does not answer in
+    that time, VRX uses CVRX's file only.
 - **After import:** both values must be printable ASCII. `CvrAdapter.importSession`
   checks the pair with `AuthType: 1`, then saves the key CVR returns with its
   owner. A rejected pair changes nothing.

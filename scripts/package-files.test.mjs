@@ -91,7 +91,9 @@ describe('packaged application file boundary', () => {
       const needs = lock[`node_modules/${name}`]?.dependencies ?? {}
       for (const needed of Object.keys(needs)) loaded.add(needed)
     }
-    expect([...loaded]).toEqual(expect.arrayContaining(['electron-updater', 'ws', 'xmlchars']))
+    expect([...loaded]).toEqual(
+      expect.arrayContaining(['electron-updater', 'ws', 'builder-util-runtime'])
+    )
   })
 })
 

@@ -157,7 +157,7 @@ describe('createVrcxReader', () => {
     expect(copyFile).not.toHaveBeenCalled()
   })
 
-  it('refuses a folder that is a link', async () => {
+  it('reads through a folder that is a link to another drive', async () => {
     createDatabase()
     await rename(dirname(database), join(root, 'elsewhere'))
     await symlink(
@@ -165,9 +165,12 @@ describe('createVrcxReader', () => {
       dirname(database),
       process.platform === 'win32' ? 'junction' : 'dir'
     )
+    await expect(readVrcx(readValue)).resolves.toEqual({ ok: true, value: { value: 'saved' } })
 
-    await expect(readVrcx(readValue)).resolves.toEqual(UNAVAILABLE)
-    expect(copyFile).not.toHaveBeenCalled()
+    const vrcx = new DatabaseSync(join(root, 'elsewhere', 'VRCX.sqlite3'))
+    vrcx.exec('BEGIN; DELETE FROM kept')
+    await expect(readVrcx(readValue)).resolves.toEqual(BUSY)
+    vrcx.close()
   })
 
   // Windows would take these 4 GB from the disk.

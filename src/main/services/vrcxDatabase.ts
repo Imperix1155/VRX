@@ -5,7 +5,7 @@
  */
 import type { BigIntStats } from 'node:fs'
 import { copyFile, lstat, mkdir, rm } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { isDeepStrictEqual } from 'node:util'
 import log from '../logger'
@@ -29,13 +29,10 @@ class VrcxIsOpenError extends Error {}
 async function sourceState(
   path: string
 ): Promise<Pick<BigIntStats, 'dev' | 'ino' | 'size' | 'mtimeNs' | 'ctimeNs'>> {
-  // SQLite looks for a database's side files next to the real file, so behind
-  // a link VRX could not tell whether VRCX has it open.
-  const folder = await lstat(dirname(path))
   const file = await lstat(path, { bigint: true })
-  if (!folder.isDirectory() || !file.isFile() || file.nlink !== 1n) {
-    throw new Error('a link, or not a file')
-  }
+  // SQLite keeps a database's side files next to the real file. Behind another
+  // name of it, VRX could not tell whether VRCX has it open.
+  if (!file.isFile() || file.nlink !== 1n) throw new Error('a link, or not a file')
   // A side file with content holds changes the database itself does not.
   for (const suffix of ['-wal', '-shm', '-journal']) {
     const sideFile = await lstat(`${path}${suffix}`).catch((error: unknown) => {

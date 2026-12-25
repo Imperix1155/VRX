@@ -105,12 +105,11 @@ them there, not here.
 - Importers only read and return. The adapter checks the material with the
   platform before it replaces anything, binds the owner, then persists. A
   dead, unreadable or ownerless import leaves the current session as it was.
-- Discovery is read-only and bounded (time, file size, entries, profiles).
-  Accept only local absolute paths; reject symlinks, sources that change
-  during the read, XML DTD/CDATA and ambiguous credential sets.
-  `vrcxDatabase.ts` reads a private copy it removes again, treats a non-empty
-  `-wal`, `-shm` or `-journal` as VRCX running, and never creates or changes a
-  file in a VRCX folder.
+- Discovery is read-only and bounded (time, file size). Paths found in other
+  programs' files must be local and absolute. Linked files and ambiguous
+  sign-ins are refused. `vrcxDatabase.ts` reads a private copy it removes
+  again, treats a non-empty `-wal`, `-shm` or `-journal` as VRCX running, and
+  never creates or changes a file in a VRCX folder.
 
 **Stores**
 

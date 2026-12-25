@@ -1,19 +1,21 @@
-import type { BigIntStats, Dir } from 'node:fs'
-import { lstat, open, opendir, type FileHandle } from 'node:fs/promises'
-import { basename, dirname, isAbsolute, join, win32 as win32Path } from 'node:path'
-import { SaxesParser } from 'saxes'
+import { lstat, readFile, readdir } from 'node:fs/promises'
+import { basename, dirname, isAbsolute, join, win32 } from 'node:path'
+import { isRecord } from '@shared/isRecord'
 import type { CVRCredentials } from './adapters/CvrApiClient'
 import { isValidCvrSession } from './adapters/credentialValidation'
+import { linuxSteamFolders } from './linuxSteamFolders'
 
-const MAX_JSON_BYTES = 1_048_576
-const MAX_PROFILE_BYTES = 131_072
-const MAX_STEAM_METADATA_BYTES = 1_048_576
-const MAX_DIRECTORY_ENTRIES = 512
-const MAX_CREDENTIAL_RECORDS = 128
-const MAX_GAME_DATA_PATHS = 16
-const MAX_PROFILE_FILES = 32
-const FILE_IO_TIMEOUT_MS = 750
-const IMPORT_TIMEOUT_MS = 1_000
+/** A Steam library may be on a drive that is asleep or gone; the button does
+ *  not wait for it longer than this. */
+const GAME_FOLDERS_TIMEOUT_MS = 1_000
+const MAX_FILE_BYTES = 1_048_576
+const XML_ENTITIES = new Map([
+  ['&amp;', '&'],
+  ['&lt;', '<'],
+  ['&gt;', '>'],
+  ['&quot;', '"'],
+  ['&apos;', "'"]
+])
 
 export interface CvrSessionImportPaths {
   appDataPath: string
@@ -22,569 +24,135 @@ export interface CvrSessionImportPaths {
   environment: Readonly<Record<string, string | undefined>>
 }
 
-interface CvrxConfig {
-  activeUsername: string | null
-  executablePath: string | null
-}
-
-interface ImportContext {
-  controller: AbortController
-  deadline: number
-  remainingProfiles: number
-  sourceAInvalid: boolean
-}
-
-const settleWithin = <T>(
-  operation: Promise<T>,
-  context: ImportContext,
-  disposeLateValue?: (value: T) => void,
-  onTimeout?: () => void,
-  onRejected?: () => void
-): Promise<T | null> =>
-  new Promise((resolve) => {
-    let settled = false
-    const remaining = Math.max(0, context.deadline - Date.now())
-    if (remaining === 0 || context.controller.signal.aborted) {
-      onTimeout?.()
-      operation.then(disposeLateValue, () => undefined)
-      resolve(null)
-      return
-    }
-    const timer = setTimeout(
-      () => {
-        settled = true
-        onTimeout?.()
-        resolve(null)
-      },
-      Math.min(FILE_IO_TIMEOUT_MS, remaining)
-    )
-    timer.unref()
-    operation.then(
-      (value) => {
-        if (settled) {
-          disposeLateValue?.(value)
-          return
-        }
-        settled = true
-        clearTimeout(timer)
-        resolve(value)
-      },
-      () => {
-        if (settled) return
-        settled = true
-        clearTimeout(timer)
-        onRejected?.()
-        resolve(null)
-      }
-    )
-  })
-
-const closeHandle = (handle: FileHandle): void => {
-  void handle.close().catch(() => undefined)
-}
-
-const closeDirectory = (directory: Dir): void => {
-  void directory.close().catch(() => undefined)
-}
-
-const sameFile = (
-  left: Awaited<ReturnType<typeof lstat>>,
-  right: Awaited<ReturnType<FileHandle['stat']>>
-): boolean => left.dev === right.dev && left.ino === right.ino
-
-const sameDirectory = (left: BigIntStats, right: BigIntStats): boolean =>
-  left.dev === right.dev && left.ino === right.ino && left.ctimeNs === right.ctimeNs
-
-const readBoundedFile = async (
-  path: string,
-  maxBytes: number,
-  context: ImportContext,
-  onTimeout?: () => void,
-  onRejected?: () => void
-): Promise<string | null> => {
-  if (context.controller.signal.aborted || Date.now() >= context.deadline) {
-    onTimeout?.()
-    return null
-  }
-  const pathStat = await settleWithin(lstat(path), context, undefined, onTimeout, onRejected)
-  if (
-    pathStat === null ||
-    !pathStat.isFile() ||
-    pathStat.isSymbolicLink() ||
-    pathStat.size > maxBytes
-  ) {
-    return null
-  }
-  const handle = await settleWithin(open(path, 'r'), context, closeHandle, onTimeout, onRejected)
-  if (handle === null) return null
+/** A file's text, or null when there is none VRX can use. */
+async function readText(path: string): Promise<string | null> {
   try {
-    const handleStat = await settleWithin(handle.stat(), context, undefined, onTimeout, onRejected)
-    if (handleStat === null) return null
-    if (!handleStat.isFile() || handleStat.size > maxBytes || !sameFile(pathStat, handleStat)) {
-      onRejected?.()
-      return null
-    }
-    const buffer = Buffer.alloc(maxBytes + 1)
-    let bytesRead = 0
-    while (bytesRead < buffer.length) {
-      const result = await settleWithin(
-        handle.read(buffer, bytesRead, buffer.length - bytesRead, bytesRead),
-        context,
-        undefined,
-        onTimeout,
-        onRejected
-      )
-      if (result === null) return null
-      if (result.bytesRead === 0) break
-      bytesRead += result.bytesRead
-    }
-    if (bytesRead > maxBytes) return null
-    return buffer.subarray(0, bytesRead).toString('utf8')
-  } finally {
-    closeHandle(handle)
-  }
-}
-
-const parseJsonObject = async (
-  path: string,
-  context: ImportContext
-): Promise<Record<string, unknown> | null> => {
-  const contents = await readBoundedFile(path, MAX_JSON_BYTES, context)
-  if (contents === null) return null
-  try {
-    const parsed: unknown = JSON.parse(contents)
-    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : null
+    const file = await lstat(path)
+    return file.isFile() && file.size <= MAX_FILE_BYTES ? await readFile(path, 'utf8') : null
   } catch {
     return null
   }
 }
 
-const parseCvrxConfig = async (path: string, context: ImportContext): Promise<CvrxConfig> => {
-  const parsed = await parseJsonObject(path, context)
-  if (parsed?.['FileVersion'] !== 1) return { activeUsername: null, executablePath: null }
-  const data = parsed['data']
-  if (typeof data !== 'object' || data === null || Array.isArray(data)) {
-    return { activeUsername: null, executablePath: null }
-  }
-  const record = data as Record<string, unknown>
-  return {
-    activeUsername: typeof record['ActiveUsername'] === 'string' ? record['ActiveUsername'] : null,
-    executablePath: typeof record['CVRExecutable'] === 'string' ? record['CVRExecutable'] : null
-  }
-}
-
-const parseLoginProfile = (contents: string): CVRCredentials | null => {
-  let invalid = false
-  let depth = 0
-  let rootSeen = false
-  let capture: 'Username' | 'AccessKey' | null = null
-  let captureDepth = 0
-  let captureText = ''
-  let username: string | null = null
-  let accessKey: string | null = null
-  const parser = new SaxesParser({ xmlns: false })
-
-  parser.on('doctype', () => {
-    invalid = true
-  })
-  parser.on('cdata', () => {
-    invalid = true
-  })
-  parser.on('processinginstruction', () => {
-    invalid = true
-  })
-  parser.on('opentag', (tag) => {
-    depth += 1
-    if (depth === 1) {
-      rootSeen = tag.name === 'LoginProfile'
-      if (!rootSeen) invalid = true
-      return
-    }
-    if (capture !== null) {
-      invalid = true
-      return
-    }
-    if (depth !== 2 || (tag.name !== 'Username' && tag.name !== 'AccessKey')) return
-    if (
-      (tag.name === 'Username' && username !== null) ||
-      (tag.name === 'AccessKey' && accessKey !== null)
-    ) {
-      invalid = true
-      return
-    }
-    capture = tag.name
-    captureDepth = depth
-    captureText = ''
-  })
-  parser.on('text', (text) => {
-    if (capture !== null) captureText += text
-    else if (depth === 0 && text.trim() !== '') invalid = true
-  })
-  parser.on('closetag', () => {
-    if (capture !== null && depth === captureDepth) {
-      if (capture === 'Username') username = captureText
-      else accessKey = captureText
-      capture = null
-    }
-    depth -= 1
-  })
-  parser.on('error', () => {
-    invalid = true
-  })
-
+/** What one of CVRX's files holds: `{ FileVersion: 1, data: { … } }`. */
+async function readCvrxFile(path: string): Promise<Record<string, unknown>> {
   try {
-    parser.write(contents).close()
+    const file: unknown = JSON.parse((await readText(path)) ?? 'null')
+    return isRecord(file) && file.FileVersion === 1 && isRecord(file.data) ? file.data : {}
   } catch {
-    invalid = true
-  }
-  if (
-    invalid ||
-    !rootSeen ||
-    depth !== 0 ||
-    capture !== null ||
-    username === null ||
-    accessKey === null ||
-    !isValidCvrSession(username, accessKey)
-  ) {
-    return null
-  }
-  return { username, accessKey }
-}
-
-const isLocalAbsolutePath = (path: string, platform: NodeJS.Platform): boolean => {
-  if (platform !== 'win32') return isAbsolute(path)
-  const normalized = path.replaceAll('/', '\\')
-  if (normalized.startsWith('\\\\')) return false
-  return isAbsolute(path) || win32Path.isAbsolute(normalized)
-}
-
-const configuredGameDataPath = (
-  executablePath: string | null,
-  platform: NodeJS.Platform
-): string | null => {
-  if (executablePath === null || !isLocalAbsolutePath(executablePath, platform)) return null
-  const executableName = basename(executablePath).toLowerCase()
-  if (executableName !== 'chilloutvr.exe' && executableName !== 'chilloutvr') return null
-  return join(dirname(executablePath), 'ChilloutVR_Data')
-}
-
-const steamRoots = (paths: CvrSessionImportPaths): string[] => {
-  switch (paths.platform) {
-    case 'darwin':
-      return [join(paths.appDataPath, 'Steam')]
-    case 'linux':
-      return [
-        join(paths.homePath, '.local', 'share', 'Steam'),
-        join(paths.homePath, '.steam', 'steam')
-      ]
-    case 'win32': {
-      const candidates = [
-        paths.environment['ProgramFiles(x86)'],
-        paths.environment['PROGRAMFILES(X86)'],
-        paths.environment['ProgramFiles'],
-        paths.environment['PROGRAMFILES']
-      ]
-      const roots = candidates
-        .filter(
-          (candidate): candidate is string =>
-            candidate !== undefined &&
-            candidate !== '' &&
-            isLocalAbsolutePath(candidate, paths.platform)
-        )
-        .map((candidate) => join(candidate, 'Steam'))
-      return [...new Set(roots)]
-    }
-    default:
-      return []
+    return {}
   }
 }
 
-const decodeSteamPath = (rawPath: string): string | null => {
-  let decoded = ''
-  for (let index = 0; index < rawPath.length; index += 1) {
-    const character = rawPath[index]
-    if (character !== '\\') {
-      decoded += character
-      continue
-    }
-    const escaped = rawPath[index + 1]
-    if (escaped !== '\\' && escaped !== '/') return null
-    decoded += escaped
-    index += 1
-  }
-  return decoded
-}
-
-const parseSteamLibraryPaths = async (
-  steamRoot: string,
-  paths: CvrSessionImportPaths,
-  context: ImportContext
-): Promise<string[] | null> => {
-  const contents = await readBoundedFile(
-    join(steamRoot, 'steamapps', 'libraryfolders.vdf'),
-    MAX_STEAM_METADATA_BYTES,
-    context,
-    () => {
-      context.sourceAInvalid = true
-    }
-  )
-  if (contents === null) return []
-  const libraries: string[] = []
-  const pathExpression = /"path"\s+"((?:\\.|[^"\\])*)"/g
-  for (const match of contents.matchAll(pathExpression)) {
-    const rawPath = match[1]
-    if (rawPath === undefined) continue
-    const decodedPath = decodeSteamPath(rawPath)
-    if (
-      decodedPath === null ||
-      decodedPath.includes('\0') ||
-      !isLocalAbsolutePath(decodedPath, paths.platform)
-    ) {
-      continue
-    }
-    if (libraries.length >= MAX_GAME_DATA_PATHS) return null
-    libraries.push(decodedPath)
-  }
-  return libraries
-}
-
-const steamGameDataPaths = async (
-  paths: CvrSessionImportPaths,
-  context: ImportContext
-): Promise<string[] | null> => {
-  const candidates = new Set<string>()
-  const roots = steamRoots(paths)
-  for (const steamRoot of roots) {
-    if (context.controller.signal.aborted) {
-      context.sourceAInvalid = true
-      return []
-    }
-    const discoveredLibraries = await parseSteamLibraryPaths(steamRoot, paths, context)
-    if (discoveredLibraries === null) return null
-    const libraries = [steamRoot, ...discoveredLibraries]
-    for (const library of libraries) {
-      candidates.add(join(library, 'steamapps', 'common', 'ChilloutVR', 'ChilloutVR_Data'))
-      if (candidates.size > MAX_GAME_DATA_PATHS) return null
-    }
-  }
-  return [...candidates]
-}
-
-const profileCredentials = async (
-  directory: string,
-  context: ImportContext
-): Promise<CVRCredentials[] | null> => {
-  const invalidateSource = (): void => {
-    context.sourceAInvalid = true
-  }
-  if (context.controller.signal.aborted) {
-    invalidateSource()
-    return []
-  }
-  const stat = await settleWithin(
-    lstat(directory, { bigint: true }),
-    context,
-    undefined,
-    invalidateSource
-  )
-  if (stat === null || !stat.isDirectory() || stat.isSymbolicLink()) return []
-  const directoryIsUnchanged = async (): Promise<boolean> => {
-    const current = await settleWithin(
-      lstat(directory, { bigint: true }),
-      context,
-      undefined,
-      invalidateSource,
-      invalidateSource
-    )
-    const unchanged =
-      current !== null &&
-      current.isDirectory() &&
-      !current.isSymbolicLink() &&
-      sameDirectory(stat, current)
-    if (!unchanged) invalidateSource()
-    return unchanged
-  }
-  const directoryHandle = await settleWithin(
-    opendir(directory),
-    context,
-    closeDirectory,
-    invalidateSource,
-    invalidateSource
-  )
-  if (directoryHandle === null) return []
-  try {
-    const profileNames: string[] = []
-    let entriesRead = 0
-    while (true) {
-      const entry = await settleWithin(
-        directoryHandle.read(),
-        context,
-        undefined,
-        invalidateSource,
-        invalidateSource
-      )
-      if (entry === null) break
-      entriesRead += 1
-      if (entriesRead > MAX_DIRECTORY_ENTRIES) {
-        invalidateSource()
-        return null
-      }
-      if (entry.isFile() && /^autologin[^/\\]*\.profile$/i.test(entry.name)) {
-        if (context.remainingProfiles === 0) {
-          context.sourceAInvalid = true
-          return null
-        }
-        context.remainingProfiles -= 1
-        profileNames.push(entry.name)
-      }
-    }
-    const candidates: CVRCredentials[] = []
-    for (const profileName of profileNames.sort((left, right) => left.localeCompare(right))) {
-      if (!(await directoryIsUnchanged())) return null
-      const contents = await readBoundedFile(
-        join(directory, profileName),
-        MAX_PROFILE_BYTES,
-        context,
-        invalidateSource,
-        invalidateSource
-      )
-      if (contents === null) {
-        if (context.sourceAInvalid) return null
-        continue
-      }
-      if (!(await directoryIsUnchanged())) return null
-      const credentials = parseLoginProfile(contents)
-      if (credentials !== null) candidates.push(credentials)
-    }
-    return candidates
-  } finally {
-    closeDirectory(directoryHandle)
-  }
-}
-
-const discoverProfileCredentials = async (
-  dataPaths: Promise<string[] | null>,
-  context: ImportContext,
-  claimedPaths: Set<string>
-): Promise<CVRCredentials[]> => {
-  const discoveredPaths = await dataPaths
-  if (discoveredPaths === null) {
-    context.sourceAInvalid = true
-    return []
-  }
-  const profiles: CVRCredentials[] = []
-  for (const dataPath of discoveredPaths) {
-    if (claimedPaths.has(dataPath)) continue
-    if (claimedPaths.size >= MAX_GAME_DATA_PATHS) {
-      context.sourceAInvalid = true
-      return []
-    }
-    claimedPaths.add(dataPath)
-    const discovered = await profileCredentials(dataPath, context)
-    if (discovered === null) {
-      context.sourceAInvalid = true
-      return []
-    }
-    profiles.push(...discovered)
-  }
-  return profiles
-}
-
-const cvrxCredentials = async (path: string, context: ImportContext): Promise<CVRCredentials[]> => {
-  const parsed = await parseJsonObject(path, context)
-  if (parsed?.['FileVersion'] !== 1) return []
-  const data = parsed['data']
-  if (typeof data !== 'object' || data === null || Array.isArray(data)) return []
-  const values = Object.values(data as Record<string, unknown>)
-  if (values.length > MAX_CREDENTIAL_RECORDS) return []
-
-  return values.flatMap((value) => {
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) return []
-    const record = value as Record<string, unknown>
-    const username = record['Username']
-    const accessKey = record['AccessKey']
-    if (
-      typeof username !== 'string' ||
-      typeof accessKey !== 'string' ||
-      !isValidCvrSession(username, accessKey)
-    ) {
-      return []
-    }
-    return [{ username, accessKey }]
-  })
-}
-
-const selectCredential = (
-  credentials: CVRCredentials[],
-  activeUsername: string | null
-): CVRCredentials | null => {
-  const eligible =
-    activeUsername === null
-      ? credentials
-      : credentials.filter((credential) => credential.username === activeUsername)
-  const unique = new Map<string, CVRCredentials>()
-  for (const credential of eligible) {
-    const key = `${credential.username.length}:${credential.username}${credential.accessKey}`
-    unique.set(key, credential)
-  }
-  return unique.size === 1 ? ([...unique.values()][0] ?? null) : null
+function credentials(username: unknown, accessKey: unknown): CVRCredentials[] {
+  return typeof username === 'string' &&
+    typeof accessKey === 'string' &&
+    isValidCvrSession(username, accessKey)
+    ? [{ username, accessKey }]
+    : []
 }
 
 /**
- * Read-only CVR session discovery. Game auto-login profiles are preferred;
- * CVRX credentials are the fallback. Malformed, unsafe, absent, ambiguous, or
- * over-budget inputs and unsafe root paths are ignored before source I/O; null
- * means neither source produced one safe, unambiguous credential pair.
+ * The text of an XML element that is there once and holds text only. Anything
+ * but XML's own five entities becomes a NUL, which no sign-in may hold.
+ */
+function xmlText(xml: string, element: string): string | null {
+  const found = [...xml.matchAll(new RegExp(`<${element}>([^<]*)</${element}>`, 'g'))]
+  const text = found.length === 1 ? found[0]?.[1] : undefined
+  return text?.replace(/&[^;]*;?/g, (entity) => XML_ENTITIES.get(entity) ?? '\0') ?? null
+}
+
+/** Other programs name these folders, so they may only be on this computer. */
+function isLocal(path: string, platform: NodeJS.Platform): boolean {
+  return platform === 'win32' ? win32.isAbsolute(path) && !/^[\\/]{2}/.test(path) : isAbsolute(path)
+}
+
+function steamFolders({
+  appDataPath,
+  homePath,
+  platform,
+  environment
+}: CvrSessionImportPaths): string[] {
+  if (platform === 'darwin') return [join(appDataPath, 'Steam')]
+  if (platform === 'linux') return linuxSteamFolders(homePath)
+  return [environment['ProgramFiles(x86)'], environment.ProgramFiles].flatMap((folder) =>
+    folder ? [join(folder, 'Steam')] : []
+  )
+}
+
+/** Every `ChilloutVR_Data` folder: in each Steam library, and beside the game
+ *  CVRX starts. */
+async function gameFolders(
+  paths: CvrSessionImportPaths,
+  executable: unknown
+): Promise<Set<string>> {
+  const folders = new Set<string>()
+  for (const steam of steamFolders(paths)) {
+    const list = (await readText(join(steam, 'steamapps', 'libraryfolders.vdf'))) ?? ''
+    const others = [...list.matchAll(/"path"\s+"((?:\\.|[^"\\])*)"/g)]
+      .map((match) => (match[1] ?? '').replace(/\\(.)/g, '$1'))
+      .filter((path) => isLocal(path, paths.platform))
+    for (const library of [steam, ...others]) {
+      folders.add(join(library, 'steamapps', 'common', 'ChilloutVR', 'ChilloutVR_Data'))
+    }
+  }
+  if (
+    typeof executable === 'string' &&
+    isLocal(executable, paths.platform) &&
+    /^chilloutvr(\.exe)?$/i.test(basename(executable))
+  ) {
+    folders.add(join(dirname(executable), 'ChilloutVR_Data'))
+  }
+  return folders
+}
+
+/** The sign-ins the game itself keeps: `autologin*.profile`, a small XML file. */
+async function gameProfiles(folders: Iterable<string>): Promise<CVRCredentials[]> {
+  const found: CVRCredentials[] = []
+  for (const folder of folders) {
+    const names = await readdir(folder).catch(() => [])
+    for (const name of names.filter((each) => /^autologin.*\.profile$/i.test(each))) {
+      const xml = (await readText(join(folder, name))) ?? ''
+      found.push(...credentials(xmlText(xml, 'Username'), xmlText(xml, 'AccessKey')))
+    }
+  }
+  return found
+}
+
+/** The one sign-in among them (for `username`, when given), or null when there
+ *  are several: VRX does not guess which one is meant. */
+function theOnly(found: CVRCredentials[], username: string | null): CVRCredentials | null {
+  const distinct = new Map(
+    found
+      .filter((each) => username === null || each.username === username)
+      .map((each) => [JSON.stringify(each), each])
+  )
+  const [first = null] = distinct.values()
+  return distinct.size === 1 ? first : null
+}
+
+/**
+ * Find the ChilloutVR sign-in saved on this computer: in the game's own
+ * profile files, else in CVRX's. Only reads, and returns null unless there is
+ * exactly one to choose; several are narrowed to the account CVRX has active.
  */
 export async function importCvrSession(
   paths: CvrSessionImportPaths
 ): Promise<CVRCredentials | null> {
-  if (
-    !isLocalAbsolutePath(paths.appDataPath, paths.platform) ||
-    !isLocalAbsolutePath(paths.homePath, paths.platform)
-  ) {
-    return null
-  }
-  const controller = new AbortController()
-  const context: ImportContext = {
-    controller,
-    deadline: Date.now() + IMPORT_TIMEOUT_MS,
-    remainingProfiles: MAX_PROFILE_FILES,
-    sourceAInvalid: false
-  }
-  const deadlineTimer = setTimeout(() => controller.abort(), IMPORT_TIMEOUT_MS)
-  deadlineTimer.unref()
-  try {
-    const configDirectory = join(paths.appDataPath, 'CVRX', 'CVRConfigs')
-    const configPromise = parseCvrxConfig(join(configDirectory, 'config.json'), context)
-    const fallbackPromise = cvrxCredentials(join(configDirectory, 'credentials.json'), context)
-    const claimedPaths = new Set<string>()
-    const steamProfilesPromise = discoverProfileCredentials(
-      steamGameDataPaths(paths, context),
-      context,
-      claimedPaths
-    )
-    const config = await configPromise
-    const configured = configuredGameDataPath(config.executablePath, paths.platform)
-    const configuredProfilesPromise = discoverProfileCredentials(
-      Promise.resolve(configured === null ? [] : [configured]),
-      context,
-      claimedPaths
-    )
-    const [steamProfiles, configuredProfiles, fallbackCredentials] = await Promise.all([
-      steamProfilesPromise,
-      configuredProfilesPromise,
-      fallbackPromise
-    ])
-    const profiles = [...steamProfiles, ...configuredProfiles]
-    const preferred = context.sourceAInvalid
-      ? null
-      : (selectCredential(profiles, null) ?? selectCredential(profiles, config.activeUsername))
-    return preferred ?? selectCredential(fallbackCredentials, config.activeUsername)
-  } finally {
-    clearTimeout(deadlineTimer)
-    controller.abort()
-  }
+  const cvrxFolder = join(paths.appDataPath, 'CVRX', 'CVRConfigs')
+  const [config, saved] = await Promise.all([
+    readCvrxFile(join(cvrxFolder, 'config.json')),
+    readCvrxFile(join(cvrxFolder, 'credentials.json'))
+  ])
+  const active = typeof config.ActiveUsername === 'string' ? config.ActiveUsername : null
+  const profiles = await Promise.race([
+    gameFolders(paths, config.CVRExecutable).then(gameProfiles),
+    new Promise<CVRCredentials[]>((resolve) => {
+      setTimeout(resolve, GAME_FOLDERS_TIMEOUT_MS, []).unref()
+    })
+  ])
+  const cvrx = Object.values(saved)
+    .filter(isRecord)
+    .flatMap((each) => credentials(each.Username, each.AccessKey))
+  return theOnly(profiles, null) ?? theOnly(profiles, active) ?? theOnly(cvrx, active)
 }
