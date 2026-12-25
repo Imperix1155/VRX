@@ -118,7 +118,8 @@ interface ListedCopy extends ReadCopy {
 }
 
 type CopyPrefix = 'vrx-backup' | 'vrx-safety'
-type CopyOutcome = 'saved' | 'failed' | 'integrity'
+/** `off`: automatic backups were switched off before the copy was finished. */
+type CopyOutcome = 'saved' | 'failed' | 'integrity' | 'off'
 
 interface WrittenCopy {
   outcome: CopyOutcome
@@ -540,14 +541,21 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
   const writeCopy = async (
     folder: string,
     userData: string,
-    prefix: CopyPrefix
+    prefix: CopyPrefix,
+    /** Asked again before anything is copied and before the copy counts. */
+    wanted: () => boolean = () => true
   ): Promise<WrittenCopy> => {
     const createdAt = options.now()
     const name = `${prefix}-${formatStamp(createdAt)}`
     const partial = join(folder, `${name}.partial`)
+    const giveUp = async (outcome: CopyOutcome): Promise<WrittenCopy> => {
+      await discard(partial)
+      return { outcome, name: null }
+    }
     await discard(partial)
     try {
       await mkdir(partial, { mode: PRIVATE_DIR })
+      if (!wanted()) return await giveUp('off')
       options.beforeCopy?.()
       const files: string[] = []
       if (options.keepsHistory()) {
@@ -560,37 +568,28 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
         } catch {
           snap = 'failed'
         }
-        if (snap === 'failed') {
-          await discard(partial)
-          return { outcome: 'failed', name: null }
-        }
+        if (snap === 'failed') return await giveUp('failed')
         // `stopped` means history is not being kept. Settings, notes and links
         // are still copied.
         if (snap === 'saved') {
           const checked = verifiedHistory(historyPath)
-          if (checked !== 'ok') {
-            await discard(partial)
-            return { outcome: checked, name: null }
-          }
+          if (checked !== 'ok') return await giveUp(checked)
           files.push(HISTORY_FILE)
         }
       }
       // A safety copy exists to hold the rows a restore replaces.
-      if (prefix === 'vrx-safety' && files.length === 0) {
-        await discard(partial)
-        return { outcome: 'failed', name: null }
-      }
+      if (prefix === 'vrx-safety' && files.length === 0) return await giveUp('failed')
       for (const fileName of JSON_FILES) {
         if (await copyRegularFile(join(userData, fileName), join(partial, fileName))) {
           files.push(fileName)
         }
       }
       await writeManifest(partial, createdAt, files)
+      if (!wanted()) return await giveUp('off')
       await rename(partial, join(folder, name))
       return { outcome: 'saved', name }
     } catch {
-      await discard(partial)
-      return { outcome: 'failed', name: null }
+      return giveUp('failed')
     }
   }
 
@@ -648,7 +647,7 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
 
   const runCheck = async (): Promise<boolean> => {
     const settings = options.settings()
-    if (!settings.autoBackup) return false
+    const wanted = (): boolean => options.settings().autoBackup
     const userData = options.userDataDir()
     const state = await readState(userData)
     const folder = await resolveFolder(userData, state.directory)
@@ -667,7 +666,8 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
     const due = newest === undefined || newest > now + DAY_MS || now - newest >= interval
     let notify = false
     if (due) {
-      const written = await writeCopy(folder, userData, 'vrx-backup')
+      const written = await writeCopy(folder, userData, 'vrx-backup', wanted)
+      if (written.outcome === 'off') return false
       if (written.outcome === 'saved') {
         await clearError(userData, state)
         options.log('automatic backup saved')
@@ -689,7 +689,9 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
     } else if (state.lastError === 'folder') {
       notify = await clearError(userData, state)
     }
-    if (await rotate(folder, keepCount(settings.autoBackupKeep))) notify = true
+    // Switched off, or told to keep more, while this ran: old copies stay.
+    const latest = options.settings()
+    if (latest.autoBackup && (await rotate(folder, keepCount(latest.autoBackupKeep)))) notify = true
     return notify
   }
 

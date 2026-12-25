@@ -463,6 +463,56 @@ describe('scheduled local backups', () => {
     expect(readFileSync(join(dir, 'settings.json'), 'utf8')).toBe('{"fresh":true}')
   })
 
+  it.each([
+    { when: 'before the copy', offAt: 'begin' },
+    { when: 'while it copies', offAt: 'copy' }
+  ])('makes and removes nothing once it is switched off $when', async ({ offAt }) => {
+    database.insertActivity(row(1, 'Original'))
+    autoBackup = true
+    autoBackupKeep = AUTO_BACKUP_KEEP_MIN
+    for (let index = 0; index < AUTO_BACKUP_KEEP_MIN; index += 1) {
+      now += DAY
+      await service().check()
+    }
+    const before = backupNames()
+    expect(before).toHaveLength(AUTO_BACKUP_KEEP_MIN)
+    now += DAY
+    let snapshots = 0
+    await service({
+      historyId: () => {
+        // Asked for while the copies are listed, before anything is written.
+        if (offAt === 'begin') autoBackup = false
+        return database.fileId
+      },
+      snapshotHistory: (dest) => {
+        snapshots += 1
+        autoBackup = false
+        return realSnapshot(dest)
+      }
+    }).check()
+    expect(autoBackup).toBe(false)
+    expect(snapshots).toBe(offAt === 'copy' ? 1 : 0)
+    expect(readdirSync(backupFolder()).toSorted()).toEqual(before)
+  })
+
+  it('removes no copy past a higher number chosen while it copies', async () => {
+    database.insertActivity(row(1, 'Original'))
+    autoBackup = true
+    autoBackupKeep = AUTO_BACKUP_KEEP_MIN
+    for (let index = 0; index < AUTO_BACKUP_KEEP_MIN; index += 1) {
+      now += DAY
+      await service().check()
+    }
+    now += DAY
+    await service({
+      snapshotHistory: (dest) => {
+        autoBackupKeep = AUTO_BACKUP_KEEP_MIN + 1
+        return realSnapshot(dest)
+      }
+    }).check()
+    expect(backupNames()).toHaveLength(AUTO_BACKUP_KEEP_MIN + 1)
+  })
+
   it('records a failed snapshot and discards a copy that does not check out', async () => {
     autoBackup = true
     const failed = service({ snapshotHistory: () => 'failed' })
