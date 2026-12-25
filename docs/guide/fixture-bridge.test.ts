@@ -118,16 +118,7 @@ describe('design guide account isolation', () => {
     await expect(second.getFriendNote(key)).resolves.toMatchObject({ note: expect.any(String) })
   })
 
-  it('excludes guide runtime and output from application packages', () => {
-    const builder = readFileSync('electron-builder.yml', 'utf8')
-    for (const path of [
-      'docs/guide/**',
-      'docs/design.html',
-      'docs/glass.html',
-      'dist/design-guide/**'
-    ]) {
-      expect(builder).toContain(`'!${path}'`)
-    }
+  it('keeps the renderer entry independent of the guide', () => {
     const entry = readFileSync('src/renderer/src/main.tsx', 'utf8')
     expect(entry).not.toContain('docs/guide')
   })

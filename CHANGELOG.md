@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- VRX takes about 8 MB less space: libraries it carried twice are in the app
+  once now.
+
 ### Fixed
 
 - Beta updates: a check no longer fails, or misses a new stable release, once

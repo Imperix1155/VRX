@@ -31,5 +31,5 @@ Isolation rules contributors must honor:
 - A guide-owned overlay that takes focus opens only after reader input and returns focus to its opener (the drawer and join scenes open from a button).
 - Label each example as a static sample, interactive fixture or proposal, and keep guide controls outside the app examples.
 - Dark is the default scene. Check light parity, and keep the 900×670 desktop floor; let the guide scroll rather than hide controls.
-- Keep guide source and output out of packages. `electron-builder.yml` excludes `docs/guide/**`, `docs/design.html`, `docs/glass.html` and `dist/design-guide/**`, and the renderer entry never imports `docs/guide`.
+- Keep guide source and output out of packages. `electron-builder.yml` packages `out/`, `resources/` and the license only, and the renderer entry never imports `docs/guide`.
 - When the bridge type changes, update `createFixtureBridge` in the same PR; `npm run guide:typecheck` fails until it matches.

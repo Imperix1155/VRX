@@ -8,10 +8,6 @@ const packageJson = JSON.parse(readFileSync(resolve('package.json'), 'utf8')) as
 }
 const probeSource = readFileSync(resolve('scripts/credential-persistence-probe.ts'), 'utf8')
 const ciWorkflow = readFileSync(resolve('.github/workflows/ci.yml'), 'utf8')
-const builderConfig = readFileSync(resolve('electron-builder.yml'), 'utf8')
-const builderFilesBlock = builderConfig.match(/^files:\r?\n((?: {2}- .*\r?\n)+)/m)?.[1]
-if (!builderFilesBlock) throw new Error('missing electron-builder files block')
-const builderFileEntries = builderFilesBlock.split(/\r?\n/).map((line) => line.trim())
 
 function expectArgumentError(argv: string[], label: string): void {
   try {
@@ -356,17 +352,5 @@ describe('Linux credential persistence probe contract', () => {
       expect(exportIndex).toBeLessThan(evalIndex)
       expect(stopExportIndex).toBeGreaterThan(evalIndex)
     }
-  })
-
-  it('keeps test-only probe artifacts out of application packages', () => {
-    expect(builderFileEntries).toEqual(
-      expect.arrayContaining([
-        "- '!out/credential-probe/**'",
-        "- '!electron-vite.credential-probe.config.ts'",
-        "- '!scripts/credential-persistence-probe-arguments.ts'",
-        "- '!scripts/credential-persistence-probe.ts'",
-        "- '!scripts/credential-persistence-probe-contract.test.ts'"
-      ])
-    )
   })
 })

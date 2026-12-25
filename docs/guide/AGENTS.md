@@ -71,7 +71,7 @@ Builds the design guide (`docs/design.html`) and isolated scenes
   returns focus to its opener.
 - Show the source revision and component references without cluttering
   examples. Guide source and output stay out of application packages
-  (`fixture-bridge.test.ts` checks). A source or build check does not prove
+  (`scripts/package-files.test.mjs` checks). A source or build check does not prove
   installed-app visual fidelity.
 
 ## Work Guidance

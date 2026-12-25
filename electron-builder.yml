@@ -2,34 +2,15 @@ appId: com.imperix.vrx
 productName: VRX
 directories:
   buildResources: build
+# Only what the app runs. `package.json` and the production dependencies come
+# along on their own; the window's libraries are already built into out/renderer.
 files:
-  - '!{coverage,test-results,playwright-report,blob-report,.claude,.codex,.cursor,.superpowers,.fallow}/**'
-  - '!{local-notes,vrx-design}/**'
-  - '!**/*.{test,spec}.{ts,tsx,js,mjs,cjs}'
-  - '!**/__testutils__/**'
-  - '!scripts/generate-app-icons.mjs'
-  - '!docs/guide/**'
-  - '!docs/design.html'
-  - '!docs/glass.html'
-  - '!dist/design-guide/**'
-  - '!**/.vscode/*'
-  - '!src/*'
+  - out/**
   - '!out/credential-probe/**'
-  - '!electron-vite.credential-probe.config.ts'
-  - '!scripts/credential-persistence-probe-arguments.ts'
-  - '!scripts/credential-persistence-probe.ts'
-  - '!scripts/credential-persistence-probe-contract.test.ts'
-  - '!electron.vite.config.{js,ts,mjs,cjs}'
-  - '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml}'
-  # Repository docs, contributor tooling and CI config are not part of the app.
-  # LICENSE stays; CHANGELOG.md ships separately through extraResources.
-  - '!*.md'
-  - '!docs/**'
-  - '!scripts/**'
-  - '!e2e/**'
-  - '!{.coderabbit.yaml,.fallowrc.json,.gitleaks.toml,.nvmrc,vitest.config.ts}'
-  - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
-  - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
+  - resources/**
+  - LICENSE
+  - '!node_modules/{@tanstack,html-parse-stringify,i18next,react-i18next,zustand}/**'
+  - '!**/*.{test,spec}.{ts,tsx,js,mjs,cjs}'
 asarUnpack:
   - resources/**
 # Include release notes as a packaged resource; there is no in-app notes viewer.
