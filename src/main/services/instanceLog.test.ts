@@ -198,7 +198,6 @@ describe('InstanceLog', () => {
     log.join('vrchat', { platformUserId: 'usr_a', displayName: 'Alice', at: 2_000 })
     log.resetPlatform('vrchat')
     expect(log.page(all).visits[0]).toMatchObject({ leftAt: 2_000, current: false })
-    expect(log.currentInstanceId('vrchat')).toBeNull()
   })
 
   it('saves nothing while saving is off', () => {

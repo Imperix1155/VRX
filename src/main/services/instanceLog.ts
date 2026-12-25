@@ -41,7 +41,6 @@ export interface InstanceLogOptions {
 interface CurrentVisit {
   accountKey: string
   visitId: number
-  instanceId: string
 }
 
 export class InstanceLog {
@@ -84,13 +83,8 @@ export class InstanceLog {
     // An earlier visit whose end was never seen (the game closed without
     // saying so) must not read as "there now" forever.
     database.closeStaleVisits(accountKey, room.at)
-    this.current.set(platform, { accountKey, visitId, instanceId: room.instanceId })
+    this.current.set(platform, { accountKey, visitId })
     this.options.onChanged()
-  }
-
-  /** The room the user is in, or null. */
-  currentInstanceId(platform: Platform): string | null {
-    return this.live(platform)?.instanceId ?? null
   }
 
   /** The world's name arrived after the user entered. */

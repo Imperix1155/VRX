@@ -970,12 +970,12 @@ body::before {
 [data-theme='light'] .app-backdrop img {
   filter: saturate(1.15);
 }
-/* Words and small controls that still sit on the bare canvas take the Layer 3
-   frosted pane (same fill, blur and lift as .glass-layer). Text and quiet
+/* Words that still sit on the bare canvas take the Layer 3 frosted pane (same
+   fill, blur and lift as .glass-layer). Text and quiet
    buttons already on a back panel stay plain or use --control-fill, the way
    Friends group headings and Refresh sit on the list. Never a solid
    information backing.
-   IN @layer components so hover fills and focus rings can override the pane. */
+   IN @layer components so a utility can override the pane. */
 @layer components {
   .canvas-text:not(:empty) {
     width: fit-content;
@@ -984,14 +984,6 @@ body::before {
     border-radius: var(--radius-control);
     border: 1px solid var(--glass-border);
     background-color: var(--glass-layer);
-    box-shadow: var(--glass-layer-depth);
-    -webkit-backdrop-filter: var(--glass-blur);
-    backdrop-filter: var(--glass-blur);
-  }
-  .canvas-control {
-    --control-fill: var(--glass-layer);
-    --control-fill-hover: color-mix(in srgb, var(--glass-layer), var(--text) 8%);
-    border: 1px solid var(--glass-border);
     box-shadow: var(--glass-layer-depth);
     -webkit-backdrop-filter: var(--glass-blur);
     backdrop-filter: var(--glass-blur);

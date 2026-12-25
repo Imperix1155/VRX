@@ -500,10 +500,9 @@ opens a second row, Picture fade: Low, Medium (default) or High.
   `--app-backdrop-fade`: 35%, 55% or 75% in dark and 18%, 34% or 55% in light
   for Low, Medium and High. Light also raises the picture's saturation to
   115%.
-- Words and small controls that still sit on the canvas (`.canvas-text`,
-  `.canvas-control`) take the Layer 3 frosted pane: `--glass-layer` fill,
-  `--glass-blur`, `--glass-border` and `--glass-layer-depth`. On a back
-  panel, non-interactive headings and hints stay plain text, the way Friends
+- Words that still sit on the canvas (`.canvas-text`) take the Layer 3
+  frosted pane: `--glass-layer` fill, `--glass-blur`, `--glass-border` and
+  `--glass-layer-depth`. On a back panel, non-interactive headings and hints stay plain text, the way Friends
   favorite-group sub-headings sit on the list. Interactive fields, rows and
   quiet buttons stack frost the way Friends search, Friends section headers
   and Refresh do. The pane is never a solid `--glass-information` backing.
@@ -511,10 +510,9 @@ opens a second row, Picture fade: Low, Medium (default) or High.
   refuses pictures it cannot use and warns about ones that will crop badly,
   in a line under the row.
 
-Mark any text placed directly on the canvas with `.canvas-text` and any small
-button there with `.canvas-control`, so it keeps a frosted pane. Page titles
-and the top-bar counts do this. Headings and hints already on a back panel
-stay plain text.
+Mark any text placed directly on the canvas with `.canvas-text`, so it keeps
+a frosted pane. Page titles and the top-bar counts do this. Headings and hints
+already on a back panel stay plain text.
 
 Sources: [`main.css`](../src/renderer/src/assets/main.css),
 [`useApplyGlow.ts`](../src/renderer/src/hooks/useApplyGlow.ts),
@@ -2723,7 +2721,7 @@ aside.glass-panel::after {
 Also in the stylesheet, and described in §3: the hover rules for
 `.glass-hover`, the corner helpers `.glass-clip-top`, `.glass-clip-left` and
 `.glass-clip-all`, the `.platform-row` platform modifiers, `.status-badge`,
-`.setting-card`, and the canvas helpers `.canvas-text` and `.canvas-control`.
+`.setting-card`, and the canvas helper `.canvas-text`.
 
 ### B.2 Stacking the layers
 

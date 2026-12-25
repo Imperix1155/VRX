@@ -1,5 +1,4 @@
 {
-  "appName": "VRX",
   "listSeparator": "、",
   "linking": {
     "chooser": {
@@ -354,9 +353,7 @@
     "confirmJoin": {
       "label": "参加前に確認",
       "description": "フレンドのインスタンスへの参加を開始する前に確認します。",
-      "aria": "参加前に確認",
-      "on": "オン",
-      "off": "オフ"
+      "aria": "参加前に確認"
     },
     "joinMode": {
       "label": "参加モード",
@@ -387,7 +384,6 @@
         "aria": "通知の対象"
       },
       "picked": {
-        "label": "選んだフレンド",
         "description": "VRChat: {{vrchat}} · ChilloutVR: {{chilloutvr}}。フレンドの詳細から選べます。",
         "show": "表示",
         "showAria": "選んだフレンドを表示",
@@ -1015,7 +1011,6 @@
       "bellOn": "{{name}} の通知: オン",
       "bellOff": "{{name}} の通知: オフ",
       "everyone": "すべてのフレンドが通知の対象です。一部のフレンドだけにするには、設定の「通知の対象」を変更してください。",
-      "allOff": "フレンドの通知はすべてオフです。",
       "settings": "通知の設定",
       "kinds": {
         "label": "フレンドの通知",
@@ -1143,7 +1138,6 @@
     "platformCvr": "ChilloutVR",
     "friendsOverflow": "+{{count}}",
     "friendsHereAria_other": "{{count}}人がここにいます: {{names}}",
-    "joinInstance": "参加",
     "emptyHeading": "ホットインスタンスはありません",
     "emptyHint": "{{threshold}}人以上のフレンドが同じインスタンスにいると、ここに表示されます。",
     "hotThresholdAria": "ホットインスタンスの最少フレンド数",
@@ -1222,7 +1216,6 @@
     "worldsShownAria": "表示するワールド数",
     "openWorldAria": "{{world}}（{{platform}}）。ルームを見る",
     "viewRooms": "ルームを見る",
-    "confirmAria": "{{world}} への参加を確認",
     "refresh": "更新",
     "refreshing": "更新中…",
     "joinFailed": "このルームに参加できませんでした。更新してからもう一度お試しください。",

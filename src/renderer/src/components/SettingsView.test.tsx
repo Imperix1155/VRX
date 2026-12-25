@@ -421,12 +421,12 @@ describe('SettingsView — Behavior section (VRX-78/231)', () => {
     const group = screen.getByRole('radiogroup', { name: msg('settings.confirmJoin.aria') })
     const radios = [...group.querySelectorAll('[role="radio"]')]
     expect(radios.map((radio) => radio.textContent)).toEqual([
-      msg('settings.confirmJoin.on'),
-      msg('settings.confirmJoin.off')
+      msg('settings.boolean.on'),
+      msg('settings.boolean.off')
     ])
     // Cautious-by-default (owner ruling): On.
     expect(group.querySelector('[aria-checked="true"]')?.textContent).toBe(
-      msg('settings.confirmJoin.on')
+      msg('settings.boolean.on')
     )
 
     fireEvent.click(radios[1]!)

@@ -1,5 +1,4 @@
 {
-  "appName": "VRX",
   "listSeparator": ", ",
   "linking": {
     "chooser": {
@@ -357,9 +356,7 @@
     "confirmJoin": {
       "label": "Confirm before joining",
       "description": "Ask before VRX launches you into a friend's instance.",
-      "aria": "Confirm before joining",
-      "on": "On",
-      "off": "Off"
+      "aria": "Confirm before joining"
     },
     "joinMode": {
       "label": "Join in",
@@ -390,7 +387,6 @@
         "aria": "Who alerts you"
       },
       "picked": {
-        "label": "Picked friends",
         "description": "VRChat: {{vrchat}} · ChilloutVR: {{chilloutvr}}. Pick a friend from their details.",
         "show": "Show",
         "showAria": "Show picked friends",
@@ -1019,7 +1015,6 @@
       "bellOn": "Alerts for {{name}}: on",
       "bellOff": "Alerts for {{name}}: off",
       "everyone": "Every friend can alert you. To pick only some friends, change Who alerts you in Settings.",
-      "allOff": "Friend alerts are all off.",
       "settings": "Alert settings",
       "kinds": {
         "label": "Friend alerts",
@@ -1149,7 +1144,6 @@
     "friendsOverflow": "+{{count}}",
     "friendsHereAria_one": "{{count}} friend here: {{names}}",
     "friendsHereAria_other": "{{count}} friends here: {{names}}",
-    "joinInstance": "Join",
     "emptyHeading": "No hot instances currently",
     "emptyHint": "When {{threshold}} or more friends gather in the same instance, it'll show up here.",
     "hotThresholdAria": "Min. friends for a hot instance",
@@ -1230,7 +1224,6 @@
     "worldsShownAria": "Worlds shown",
     "openWorldAria": "{{world}} on {{platform}}. View rooms",
     "viewRooms": "View rooms",
-    "confirmAria": "Confirm joining {{world}}",
     "refresh": "Refresh",
     "refreshing": "Refreshing…",
     "joinFailed": "Couldn’t join this room. Try again after refreshing.",

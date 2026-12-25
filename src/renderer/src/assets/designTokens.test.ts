@@ -650,27 +650,22 @@ describe('compiled glass material', () => {
     expect(header).not.toMatch(/backdrop-filter:\s*var\(--glass-blur\)/)
   })
 
-  it('puts canvas text and controls on a glass-layer pane, never a solid information backing', () => {
+  it('puts canvas text on a glass-layer pane, never a solid information backing', () => {
     const code = css.replace(/\/\*[\s\S]*?\*\//g, '')
     expect(code).toContain('.canvas-text:not(:empty)')
-    expect(code).toContain('.canvas-control')
     expect(code).not.toContain("[data-theme='light'][data-app-background] .canvas-text")
     expect(code).not.toContain('[data-app-background] .canvas-text:not(:empty)')
     const text = /\.canvas-text:not\(:empty\)\s*\{([^{}]*)\}/.exec(code)?.[1]
-    const control = /\.canvas-control\s*\{([^{}]*)\}/.exec(code)?.[1]
     expect(text).toMatch(/background-color:\s*var\(--glass-layer\)/)
     expect(text).toMatch(/(?<!-webkit-)backdrop-filter:\s*var\(--glass-blur\)/)
     expect(text).not.toMatch(/--glass-information/)
-    expect(control).toMatch(/--control-fill:\s*var\(--glass-layer\)/)
-    expect(control).toMatch(/(?<!-webkit-)backdrop-filter:\s*var\(--glass-blur\)/)
-    expect(control).not.toMatch(/--glass-information/)
   })
 
   it('keeps canvas pane defaults inside @layer components so hover and focus utilities can win', () => {
     const code = css.replace(/\/\*[\s\S]*?\*\//g, '')
     const spans = componentsLayerSpans(code)
     expect(spans.length).toBeGreaterThan(0)
-    const occurrences = [...code.matchAll(/\.canvas-(?:text|control)[^{}]*\{/g)]
+    const occurrences = [...code.matchAll(/\.canvas-text[^{}]*\{/g)]
     expect(occurrences.length).toBeGreaterThan(0)
     for (const occ of occurrences) {
       const at = occ.index
