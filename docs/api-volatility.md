@@ -17,7 +17,8 @@ source of truth:
   [`CvrAdapter.ts`](../src/main/services/adapters/CvrAdapter.ts),
   [`cvr/`](../src/main/services/adapters/cvr/AGENTS.md) and
   [`cvrSessionImport.ts`](../src/main/services/cvrSessionImport.ts).
-- VRCX sign-in: [`vrcxSessionImport.ts`](../src/main/services/vrcxSessionImport.ts).
+- VRCX sign-in: [`vrcxSessionImport.ts`](../src/main/services/vrcxSessionImport.ts)
+  and [`vrcxDatabase.ts`](../src/main/services/vrcxDatabase.ts).
 
 Request pacing, 429 cooldowns, retries, the User-Agent, Explore budgets and the
 "no polling, no mass actions" rules live in [API policy](api-policy.md). This
@@ -799,11 +800,12 @@ the user presses it. VRX never writes any VRCX file.
   `default`: base64 JSON of cookie records `{ Name, Value, Domain }`.
 - **Source-derived (VRCX):** the shape follows VRCX's own cookie storage; not a
   documented format.
-- **Defensive parsing:** the database is copied into a private temp folder and
-  opened read-only. A non-empty `-wal`, `-shm` or `-journal` file counts as VRCX
-  running and imports nothing. Symlinks, hard links, a changing source, more
-  than 64 rows, 256 KiB of cookie data or 64 cookies import nothing. Exactly one
-  `auth` cookie (and at most one `twoFactorAuth`) for `vrchat.cloud` is accepted.
+- **Defensive parsing:** the database is copied into a private folder of VRX's
+  own and the copy is opened read-only. A non-empty `-wal`, `-shm` or `-journal`
+  file counts as VRCX running and imports nothing. Symlinks, hard links, a
+  source that changed while it was copied, a database over 4 GiB or more than
+  256 KiB of cookie data import nothing. Exactly one `auth` cookie (and at most
+  one `twoFactorAuth`) for `vrchat.cloud` is accepted.
 - **After import:** `VrcAdapter.importSession` checks the cookie with
   `GET /auth/user` before it replaces anything. `requiresTwoFactorAuth` opens
   the normal code prompt; a 401 reports "no longer accepted".

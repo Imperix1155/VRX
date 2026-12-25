@@ -256,7 +256,7 @@ describe('main credential wiring', () => {
     const wiringEnd = executableSource.indexOf('onLogout:', wiringStart)
     const wiring = executableSource.slice(wiringStart, wiringEnd)
     expect(wiringStart).toBeGreaterThan(adapterStart)
-    expect(wiring).toContain('discoverVrchat: importVrcxSession')
+    expect(wiring).toContain('importVrcxSession(readVrcx)')
     expect(wiring).toContain('importCvrSession({')
     expect(wiring).toContain('vrchat: vrcAdapter')
     expect(wiring).toContain('chilloutvr: cvrAdapter')

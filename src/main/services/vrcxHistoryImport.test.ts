@@ -19,13 +19,12 @@ const T0 = Date.UTC(2026, 9, 1, 12, 0, 0)
 const MINUTE = 60_000
 
 let dir: string
-let vrcxPath: string
 let vrcx: DatabaseSync
 let database: HistoryDatabase
 let keeping: boolean
 let accountId: string | null
 let cutoff: number | null
-let snapshot: 'ok' | 'busy' | 'unavailable'
+let vrcxFile: 'ok' | 'busy' | 'unavailable'
 
 function options(overrides: Partial<VrcxHistoryImportOptions> = {}): VrcxHistoryImportOptions {
   return {
@@ -34,15 +33,8 @@ function options(overrides: Partial<VrcxHistoryImportOptions> = {}): VrcxHistory
     accountId: () => accountId,
     keepCutoff: () => cutoff,
     maxVisits: 1_000,
-    readSnapshot: async (read) => {
-      if (snapshot !== 'ok') return { ok: false, reason: snapshot }
-      vrcx.close()
-      try {
-        return { ok: true, value: await read(vrcxPath) }
-      } finally {
-        vrcx = new DatabaseSync(vrcxPath)
-      }
-    },
+    readVrcx: async (read) =>
+      vrcxFile === 'ok' ? { ok: true, value: await read(vrcx) } : { ok: false, reason: vrcxFile },
     ...overrides
   }
 }
@@ -85,13 +77,6 @@ function person(
     .run(iso(at), type, name, location, userId, stayedMs)
 }
 
-/** Many rows as one write, so a large VRCX file is quick to build. */
-function bulk(step: () => void): void {
-  vrcx.exec('BEGIN')
-  step()
-  vrcx.exec('COMMIT')
-}
-
 function friend(userId: string, displayName: string, since: number, sinceKnown = false): void {
   database.saveFriends(KEY, [{ platformUserId: userId, displayName, since, sinceKnown, misses: 0 }])
 }
@@ -102,8 +87,7 @@ function visits(accountKey = KEY): SavedVisit[] {
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'vrx-vrcx-history-'))
-  vrcxPath = join(dir, 'VRCX.sqlite3')
-  vrcx = new DatabaseSync(vrcxPath)
+  vrcx = new DatabaseSync(':memory:')
   vrcx.exec(`
     CREATE TABLE ${PREFIX}_friend_log_history (id INTEGER PRIMARY KEY, created_at TEXT, type TEXT, user_id TEXT, display_name TEXT, previous_display_name TEXT, trust_level TEXT, previous_trust_level TEXT, friend_number INTEGER);
     CREATE TABLE gamelog_location (id INTEGER PRIMARY KEY, created_at TEXT, location TEXT, world_id TEXT, world_name TEXT, time INTEGER, group_name TEXT, UNIQUE(created_at, location));
@@ -113,7 +97,7 @@ beforeEach(() => {
   keeping = true
   accountId = ME
   cutoff = null
-  snapshot = 'ok'
+  vrcxFile = 'ok'
 })
 
 afterEach(() => {
@@ -148,9 +132,9 @@ describe('importVrcxHistory', () => {
   })
 
   it('says when VRCX is open and when it is not on this computer', async () => {
-    snapshot = 'busy'
+    vrcxFile = 'busy'
     await expect(importVrcxHistory(options())).resolves.toEqual({ ok: false, reason: 'busy' })
-    snapshot = 'unavailable'
+    vrcxFile = 'unavailable'
     await expect(importVrcxHistory(options())).resolves.toEqual({
       ok: false,
       reason: 'not-found'
@@ -358,11 +342,9 @@ describe('importVrcxHistory', () => {
   })
 
   it('stops when the account changes part way', async () => {
-    bulk(() => {
-      for (let index = 0; index < 2_500; index += 1) {
-        room(`wrld_cccc:${index}`, T0 + index * MINUTE, 1_000)
-      }
-    })
+    for (let index = 0; index < 2_500; index += 1) {
+      room(`wrld_cccc:${index}`, T0 + index * MINUTE, 1_000)
+    }
     const result = await importVrcxHistory(
       options({
         pause: () => {
@@ -377,17 +359,15 @@ describe('importVrcxHistory', () => {
 
   it('finishes a run that stopped part way, without adding anything twice', async () => {
     const second = 'wrld_bbbb:1'
-    bulk(() => {
-      room(ROOM, T0, 10 * MINUTE)
-      person('OnPlayerJoined', 'usr_a', 'Alice', T0 + MINUTE)
-      person('OnPlayerLeft', 'usr_a', 'Alice', T0 + 5 * MINUTE)
-      // More people than one step reads, so the run can stop inside this room.
-      room(second, T0 + 60 * MINUTE, 600 * MINUTE, 'Crowded')
-      for (let index = 0; index < 1_500; index += 1) {
-        person('OnPlayerJoined', `usr_p${index}`, `P${index}`, T0 + 61 * MINUTE, 0, second)
-        person('OnPlayerLeft', `usr_p${index}`, `P${index}`, T0 + 90 * MINUTE, 0, second)
-      }
-    })
+    room(ROOM, T0, 10 * MINUTE)
+    person('OnPlayerJoined', 'usr_a', 'Alice', T0 + MINUTE)
+    person('OnPlayerLeft', 'usr_a', 'Alice', T0 + 5 * MINUTE)
+    // More people than one step reads, so the run can stop inside this room.
+    room(second, T0 + 60 * MINUTE, 600 * MINUTE, 'Crowded')
+    for (let index = 0; index < 1_500; index += 1) {
+      person('OnPlayerJoined', `usr_p${index}`, `P${index}`, T0 + 61 * MINUTE, 0, second)
+      person('OnPlayerLeft', `usr_p${index}`, `P${index}`, T0 + 90 * MINUTE, 0, second)
+    }
 
     const stopped = await importVrcxHistory(
       options({
@@ -423,14 +403,9 @@ describe('importVrcxHistory', () => {
     /** The copy takes a while, and `change` happens during it. */
     function whileCopying(change: () => void): Partial<VrcxHistoryImportOptions> {
       return {
-        readSnapshot: async (read) => {
+        readVrcx: async (read) => {
           change()
-          vrcx.close()
-          try {
-            return { ok: true, value: await read(vrcxPath) }
-          } finally {
-            vrcx = new DatabaseSync(vrcxPath)
-          }
+          return { ok: true, value: await read(vrcx) }
         }
       }
     }
@@ -602,10 +577,8 @@ describe('importVrcxHistory', () => {
     vrcx.exec(
       'CREATE TABLE gamelog_location (id TEXT, created_at TEXT, location TEXT, world_name TEXT, time INTEGER)'
     )
-    bulk(() => {
-      const add = vrcx.prepare('INSERT INTO gamelog_location VALUES (?, ?, ?, ?, 0)')
-      for (let index = 0; index < 2_000; index += 1) add.run(`row-${index}`, iso(T0), ROOM, 'Room')
-    })
+    const add = vrcx.prepare('INSERT INTO gamelog_location VALUES (?, ?, ?, ?, 0)')
+    for (let index = 0; index < 2_000; index += 1) add.run(`row-${index}`, iso(T0), ROOM, 'Room')
     await expect(importVrcxHistory(options())).resolves.toEqual({ ok: false, reason: 'failed' })
     expect(visits()).toEqual([])
   })

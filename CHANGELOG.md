@@ -174,7 +174,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An invite or friend request that a mute kept quiet no longer counts toward
   the limit on alerts, so the next one after the mute shows.
 - "Use my sign-in from VRCX" and "Bring in from VRCX" no longer fail because
-  another program saved something beside VRCX's folder.
+  another program saved something beside VRCX's folder. The sign-in also works
+  when VRCX's database is larger than 512 MB.
 - Dashboard: in a window with room for one column, reordering no longer offers
   edges to drag on blocks that are always as wide as the page.
 - Changing the update channel while VRX is checking for updates now checks the

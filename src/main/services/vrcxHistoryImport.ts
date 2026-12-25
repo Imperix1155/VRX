@@ -8,9 +8,9 @@
  * - the rooms the user was in and who was there (VRCX's game log).
  *
  * VRCX's file is never opened for writing: the read runs against the private
- * copy `vrcxSessionImport.ts` makes and removes. Nothing is sent anywhere and
- * no platform is asked for anything. VRCX keeps no ChilloutVR history, so this
- * is VRChat only.
+ * copy `vrcxDatabase.ts` makes and removes. Nothing is sent anywhere and no
+ * platform is asked for anything. VRCX keeps no ChilloutVR history, so this is
+ * VRChat only.
  *
  * Bringing the same history in twice adds nothing twice.
  *
@@ -23,20 +23,16 @@
  * through `HistoryDatabase.job`, which asks again at that moment whether
  * history is still kept and the same account is still signed in.
  */
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
 import type { VrcxHistoryImportResult } from '@shared/historyTransfer'
 import { accountKey } from './accountSession'
 import type { HistoryDatabase, HistoryJobWrites } from './historyDatabase'
-
-/** The largest VRCX database read for its history. */
-export const MAX_VRCX_HISTORY_DATABASE_BYTES = 4 * 1024 ** 3
+import type { ReadVrcx } from './vrcxDatabase'
 
 const CHUNK_ROWS = 2_000
 const MAX_FRIEND_LOG_ROWS = 200_000
 const MAX_JOIN_LEAVE_ROWS = 3_000_000
 const MAX_TEXT_BYTES = 2_048
-
-type SnapshotAnswer<T> = { ok: true; value: T } | { ok: false; reason: 'busy' | 'unavailable' }
 
 /** One row of a VRCX table, as read: any column may hold anything. */
 type SourceRow = Record<string, unknown>
@@ -51,11 +47,7 @@ export interface VrcxHistoryImportOptions {
   keepCutoff: () => number | null
   /** The most rooms brought in, newest first. */
   maxVisits: number
-  /** Run one read against a private read-only copy of VRCX's database. */
-  readSnapshot: <T>(
-    read: (snapshotPath: string) => T | Promise<T>,
-    maxBytes: number
-  ) => Promise<SnapshotAnswer<T>>
+  readVrcx: ReadVrcx
   /** Give the rest of the app a turn between steps. */
   pause?: () => Promise<void>
 }
@@ -98,19 +90,16 @@ export async function importVrcxHistory(
   const writes = options.database.job(
     () => options.isKeeping() && options.accountId() === accountId
   )
-  const answer = await options.readSnapshot<ReadOutcome>(async (snapshotPath) => {
+  const answer = await options.readVrcx<ReadOutcome>(async (vrcx) => {
     // Making the copy took a while. What was true before it is asked again
     // here, and by `writes` at every write after it.
     if (!writes.holds()) return stopped(options)
-    const source = new DatabaseSync(snapshotPath, { readOnly: true, timeout: 25 })
     try {
-      return await new Import(options, writes, accountId, prefix, source).run()
+      return await new Import(options, writes, accountId, prefix, vrcx).run()
     } catch {
       return stopped(options)
-    } finally {
-      source.close()
     }
-  }, MAX_VRCX_HISTORY_DATABASE_BYTES)
+  })
   if (!answer.ok) return { ok: false, reason: answer.reason === 'busy' ? 'busy' : 'not-found' }
   return answer.value
 }

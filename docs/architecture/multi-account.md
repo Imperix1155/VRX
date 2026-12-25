@@ -104,10 +104,11 @@ All files live under `app.getPath('userData')`.
 | `history.sqlite3`  | [`historyDatabase.ts`](../../src/main/services/historyDatabase.ts)   | Every row keyed by `accountKey`                     |
 | `image-cache/`     | [`imageDiskStore.ts`](../../src/main/services/imageDiskStore.ts)     | Installation-wide, VRChat API-host pictures         |
 | `vrchat-metadata/` | [`vrcMetadataStore.ts`](../../src/main/services/vrcMetadataStore.ts) | One file per VRChat account (world and group names) |
+| `vrcx-copy/`       | [`vrcxDatabase.ts`](../../src/main/services/vrcxDatabase.ts)         | Only while VRCX's database is read                  |
 
-An explicit VRChat sign-out deletes both folders' contents. A session boundary
-without a sign-out leaves them; the adapter seeds names only for the account
-that owns the file.
+An explicit VRChat sign-out empties `image-cache/` and `vrchat-metadata/`. A
+session boundary without a sign-out leaves them; the adapter seeds names only
+for the account that owns the file.
 
 The renderer's friends cache is in `localStorage` (`vrx-query-cache`), keyed by
 platform only. It is kept correct by the identity-boundary clear above and

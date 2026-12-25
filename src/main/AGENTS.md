@@ -107,8 +107,8 @@ them there, not here.
   dead, unreadable or ownerless import leaves the current session as it was.
 - Discovery is read-only and bounded (time, file size, entries, profiles).
   Accept only local absolute paths; reject symlinks, sources that change
-  during the read, XML DTD/CDATA and ambiguous credential sets. The VRCX
-  reader snapshots the database to private temp files, treats a non-empty
+  during the read, XML DTD/CDATA and ambiguous credential sets.
+  `vrcxDatabase.ts` reads a private copy it removes again, treats a non-empty
   `-wal`, `-shm` or `-journal` as VRCX running, and never creates or changes a
   file in a VRCX folder.
 

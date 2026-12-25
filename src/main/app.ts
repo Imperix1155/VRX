@@ -92,7 +92,8 @@ import { wireAdapterEvents } from './adapterWiring'
 import { reconnectLiveOnWake } from './wakeReconnect'
 import { RosterCatchUp } from './rosterCatchUp'
 import { importCvrSession } from './services/cvrSessionImport'
-import { importVrcxSession, readVrcxDatabaseSnapshot } from './services/vrcxSessionImport'
+import { createVrcxReader } from './services/vrcxDatabase'
+import { importVrcxSession } from './services/vrcxSessionImport'
 import { importVrcxHistory } from './services/vrcxHistoryImport'
 import {
   backUpHistory,
@@ -626,6 +627,10 @@ app
       workDirectory: () => app.getPath('temp'),
       afterRestore: () => history.restored()
     }
+    const readVrcx = createVrcxReader({
+      database: join(app.getPath('appData'), 'VRCX', 'VRCX.sqlite3'),
+      copyFolder: join(app.getPath('userData'), 'vrcx-copy')
+    })
     const autoBackup = createAutoBackup({
       userDataDir: () => app.getPath('userData'),
       note: new StoredJson('auto-backup'),
@@ -949,7 +954,7 @@ app
             accountId: () => signedInId('vrchat'),
             keepCutoff: () => history.cutoff(),
             maxVisits: INSTANCE_LOG_MAX_SAVED_VISITS,
-            readSnapshot: readVrcxDatabaseSnapshot,
+            readVrcx,
             pause: () => new Promise((resolve) => setImmediate(resolve))
           })
           history.imported()
@@ -992,7 +997,7 @@ app
       loginItem,
       history,
       importSession: createSessionImporter({
-        discoverVrchat: importVrcxSession,
+        discoverVrchat: () => importVrcxSession(readVrcx),
         discoverChilloutvr: () =>
           importCvrSession({
             appDataPath: app.getPath('appData'),
