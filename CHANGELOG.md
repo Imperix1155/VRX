@@ -64,7 +64,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     with each new entry.
   - What a shorter Keep activity for deletes also leaves the list you are
     looking at, and is never saved again, also when you choose it while VRCX
-    history is being brought in.
+    history is being brought in. The same goes for entries that get too old
+    while VRX is open.
   - A shorter Keep activity for also removes a room you were still in when VRX
     closed. Rooms it removed no longer come back from VRChat's own log file
     when you choose a longer one later.
@@ -79,6 +80,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     alphabet, so "élodie" finds Élodie. It used to do so only for A to Z.
 - The alert bell on a linked friend no longer reads On when neither account
   can alert you. Turning a type on or off with the keyboard keeps your place.
+- Activity → Instances, a friend's History and who was there no longer stop
+  loading more after a minute with many friends coming and going.
 - Follow my status notices a VRChat status you changed while VRX was offline,
   and an answer that comes late no longer undoes a newer one.
 - Dashboard: the number cards and the Launch buttons stack in a narrow
@@ -104,7 +107,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   menu.
 - "End when a game starts" no longer ends Do not disturb for a game that was
   already open when you turned it on, also when you turn it off and straight
-  back on.
+  back on, or choose a time again just as the last one runs out.
 - Settings: Dashboard, Behavior and About fit the default window again without
   scrolling. Some of their notes are shorter.
 - Bringing in VRCX history says so when it could not save, instead of reporting
