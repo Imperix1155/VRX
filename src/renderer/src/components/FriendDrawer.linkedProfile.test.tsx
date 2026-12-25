@@ -13,7 +13,7 @@ import type { LinkedProfile } from '@shared/linkedProfiles'
 import type { Friend, Platform } from '@shared/types'
 import { fullFriend } from '../test-utils/friendFixture'
 import { linkedProfilesKey } from '../queries/linkedProfiles'
-import { authStatusQueryKey } from '../queries/authKey'
+import { authStatusQueryKey } from '../queries/auth'
 import { queryClient } from '../queries/queryClient'
 import { resetNoteEditsForTests } from '../hooks/useNoteEditor'
 import { resolveLinkedProfile, type ProfileTarget } from '../utils/projectLinkedFriends'
@@ -21,7 +21,8 @@ import '../i18n'
 import FriendDrawer from './FriendDrawer'
 import { stubBridge } from '../test-utils/stubBridge'
 
-vi.mock('../queries/auth', () => ({
+vi.mock('../queries/auth', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../queries/auth')>()),
   useAuthStatus: (platform: Platform) => ({
     data: {
       platform,

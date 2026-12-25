@@ -7,7 +7,7 @@ import { authStatusQueryKey } from './auth'
 import { queryClient } from './queryClient'
 
 /** One cached rating: one account's own rating of one world. */
-export const worldRatingQueryKey = (
+const worldRatingQueryKey = (
   accountId: string,
   worldRef: string
 ): readonly ['world-rating', 'vrchat', string, string] =>

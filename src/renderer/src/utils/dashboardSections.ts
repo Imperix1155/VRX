@@ -1,6 +1,6 @@
 import type { DashboardBlock, DashboardSpan } from '@shared/dashboardLayout'
 import type { Settings } from '@shared/settings'
-import type { DashboardSection, Platform } from '@shared/types'
+import type { DashboardSection } from '@shared/types'
 import type { Translate } from '../i18n/translate'
 
 type ShowSetting = keyof Pick<
@@ -41,15 +41,4 @@ export const WIDTH_KEYS: Readonly<Record<DashboardSpan, string>> = {
 /** A section's name, or the number row's, which has no setting. */
 export function blockName(block: DashboardBlock, t: Translate): string {
   return t(block === 'stats' ? 'reorder.stats' : SECTION_SETTINGS[block].labelKey)
-}
-
-/** Platforms that get a launch button: signed in, or a check that is failing. */
-export function quickLaunchPlatforms(
-  platforms: readonly Platform[],
-  auth: Readonly<Record<Platform, string | undefined>>
-): Platform[] {
-  return platforms.filter((platform) => {
-    const state = auth[platform]
-    return state === 'authenticated' || state === 'error'
-  })
 }

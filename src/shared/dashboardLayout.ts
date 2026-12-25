@@ -21,16 +21,15 @@ import { DASHBOARD_SECTIONS, type DashboardSection } from './types'
 export const DASHBOARD_COLUMNS = 6 as const
 
 /** Gap between dashboard columns, matching `.dashboard-grid`. */
-export const DASHBOARD_COLUMN_GAP_PX = 14
+const DASHBOARD_COLUMN_GAP_PX = 14
 
 /** The number row. It is part of the layout, not a Settings section. */
-export const DASHBOARD_STATS = 'stats' as const
+const DASHBOARD_STATS = 'stats' as const
 
 export const DASHBOARD_SPANS = [2, 3, 4, 6] as const
 export type DashboardSpan = (typeof DASHBOARD_SPANS)[number]
 
-export const DASHBOARD_ALONE = ['fill', 'keep'] as const
-export type DashboardAlone = (typeof DASHBOARD_ALONE)[number]
+export type DashboardAlone = 'fill' | 'keep'
 
 /** A section, or the number row. */
 export type DashboardBlock = DashboardSection | typeof DASHBOARD_STATS

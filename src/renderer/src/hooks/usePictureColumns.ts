@@ -45,7 +45,7 @@ export function useContentWidth(): number {
 }
 
 /** The dashboard stacks its columns once the content pane is this narrow. */
-export const DASHBOARD_NARROW_PX = 520
+const DASHBOARD_NARROW_PX = 520
 
 const isNarrow = (width: number): boolean => width < DASHBOARD_NARROW_PX
 

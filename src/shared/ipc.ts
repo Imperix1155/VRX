@@ -568,9 +568,4 @@ export interface IpcNotifications {
 }
 
 export type IpcInvokeChannel = keyof IpcInvoke
-export type IpcEventChannel = keyof IpcEvents
 export type IpcNotificationChannel = keyof IpcNotifications
-
-// Channels deliberately deferred until their feature exists — we don't define
-// payload types for things that aren't built yet (keeps the contract honest):
-//   'launch-app'                     → LaunchResult (process launch, VRX-98)

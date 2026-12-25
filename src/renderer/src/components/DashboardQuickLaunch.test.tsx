@@ -8,33 +8,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { GameLaunchResult } from '@shared/ipc'
-import { PLATFORM_NAMES, type AuthState, type AuthStatus, type Platform } from '@shared/types'
-import { DEFAULT_SETTINGS } from '@shared/settings'
+import { PLATFORM_NAMES, type Platform } from '@shared/types'
 import { translate as msg } from '../i18n/translate'
-import { useSettingsStore } from '../stores/settings'
 import DashboardQuickLaunch, {
   QUICK_LAUNCH_NOTICE_MS,
   QUICK_LAUNCH_STARTING_MS
 } from './DashboardQuickLaunch'
 import { stubBridge } from '../test-utils/stubBridge'
-
-const authState = vi.hoisted((): Record<'vrchat' | 'chilloutvr', string> => ({
-  vrchat: 'authenticated',
-  chilloutvr: 'authenticated'
-}))
-vi.mock('../queries/auth', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../queries/auth')>()),
-  useAuthStatus: (platform: Platform) => {
-    const state = authState[platform] as AuthState
-    const data: AuthStatus = {
-      platform,
-      state,
-      accountId: state === 'authenticated' ? `${platform}-me` : null,
-      displayName: state === 'authenticated' ? 'Me' : null
-    }
-    return { data }
-  }
-}))
 
 const BOTH: Platform[] = ['vrchat', 'chilloutvr']
 const label = (key: string, platform: Platform): string =>
@@ -62,14 +42,11 @@ beforeEach(() => {
   vi.useFakeTimers()
   launchGame.mockReset().mockResolvedValue({ ok: true, state: 'started' })
   window.vrx = stubBridge({ launchGame })
-  useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS } })
 })
 
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
-  authState.vrchat = 'authenticated'
-  authState.chilloutvr = 'authenticated'
 })
 
 describe('DashboardQuickLaunch: what shows', () => {
@@ -94,31 +71,10 @@ describe('DashboardQuickLaunch: what shows', () => {
     expect(full.container.querySelector('.dashboard-section-header')).toBeNull()
   })
 
-  it('follows the platform filter', () => {
+  it('has a button for the platforms it is given only', () => {
     render(<DashboardQuickLaunch platforms={['chilloutvr']} />)
     expect(launchButton('chilloutvr')).toBeTruthy()
     expect(screen.queryByRole('button', { name: label('launch', 'vrchat') })).toBeNull()
-  })
-
-  it('leaves out a platform VRX has no account for, and keeps one whose check is failing', () => {
-    authState.vrchat = 'error'
-    authState.chilloutvr = 'unauthenticated'
-    render(<DashboardQuickLaunch platforms={BOTH} />)
-    expect(launchButton('vrchat')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: label('launch', 'chilloutvr') })).toBeNull()
-  })
-
-  it('shows nothing when switched off, or when no platform has a button', () => {
-    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, dashboardQuickLaunch: false } })
-    const off = render(<DashboardQuickLaunch platforms={BOTH} />)
-    expect(off.container.innerHTML).toBe('')
-    off.unmount()
-
-    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS } })
-    authState.vrchat = 'needs-2fa'
-    authState.chilloutvr = 'unauthenticated'
-    const none = render(<DashboardQuickLaunch platforms={BOTH} />)
-    expect(none.container.innerHTML).toBe('')
   })
 })
 

@@ -109,10 +109,10 @@ export interface ExplorePlatformSnapshot extends ExploreLoadState {
 }
 
 /** Bounds for the world details a sheet lists under Show more. */
-export const EXPLORE_ABOUT_CREATOR_MAX = 64
-export const EXPLORE_ABOUT_DESCRIPTION_MAX = 2_048
-export const EXPLORE_ABOUT_MAX_TAGS = 12
-export const EXPLORE_ABOUT_TAG_MAX = 32
+const EXPLORE_ABOUT_CREATOR_MAX = 64
+const EXPLORE_ABOUT_DESCRIPTION_MAX = 2_048
+const EXPLORE_ABOUT_MAX_TAGS = 12
+const EXPLORE_ABOUT_TAG_MAX = 32
 
 /**
  * What the world's own page says about it. Display only: every field comes

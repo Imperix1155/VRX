@@ -4,7 +4,7 @@ import type { ConnectionHealth } from '@shared/types'
 import { SETTINGS_CATEGORIES, useUiStore, type SettingsCategory } from '../stores/ui'
 import { useFriendsStore, shownPlatforms, type PlatformFilter } from '../stores/friends'
 import { useFriends, scopeByPlatformFilter } from '../queries/friends'
-import { useAuthStatus } from '../queries/auth'
+import { isSignedIn, useAuthStatus } from '../queries/auth'
 import { useLinkedProfiles } from '../queries/linkedProfiles'
 import { useConnectionHealth } from '../queries/appStatus'
 import { useSegmentedBubble } from '../hooks/useSegmentedBubble'
@@ -158,8 +158,6 @@ export default function TopBar(): React.JSX.Element {
   const connectionHealth = useConnectionHealth()
   const windowFocused = useWindowFocused()
 
-  const isSignedIn = (state: string | undefined): boolean =>
-    state === 'authenticated' || state === 'error'
   const vrcSignedIn = isSignedIn(vrcAuth?.state)
   const cvrSignedIn = isSignedIn(cvrAuth?.state)
   // A platform the user signed out of on purpose doesn't count, so one signed-in

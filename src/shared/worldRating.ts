@@ -14,8 +14,7 @@ export const WORLD_RATING_CACHE_MS = 5 * 60 * 1000
 /** Spacing between two rating changes on VRChat. One change runs at a time. */
 export const WORLD_RATING_WRITE_SPACING_MS = 1_000
 
-export const WORLD_RATINGS = ['like', 'dislike'] as const
-export type WorldRatingValue = (typeof WORLD_RATINGS)[number]
+export type WorldRatingValue = 'like' | 'dislike'
 
 /** `null` means the signed-in user has not rated the world. */
 export type WorldRating = WorldRatingValue | null

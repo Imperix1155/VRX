@@ -28,7 +28,8 @@ vi.mock('../queries/linkedProfiles', async (original) => ({
   ...(await original<typeof import('../queries/linkedProfiles')>()),
   useLinkedProfiles: mocks.links
 }))
-vi.mock('../queries/auth', () => ({
+vi.mock('../queries/auth', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../queries/auth')>()),
   useAuthStatus: (platform: string) => ({
     data: {
       platform,

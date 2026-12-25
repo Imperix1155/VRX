@@ -16,7 +16,8 @@ let vrchatErrorUpdatedAt = 0
 let vrchatEnded = false
 let cvrState = 'authenticated'
 let cvrEnded = false
-vi.mock('../queries/auth', () => ({
+vi.mock('../queries/auth', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../queries/auth')>()),
   useAuthStatus: (platform: string) => ({
     data:
       platform === 'vrchat'

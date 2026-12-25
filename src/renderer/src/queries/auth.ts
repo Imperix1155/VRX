@@ -1,12 +1,32 @@
 import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
-import type { AuthStatus, Platform } from '@shared/types'
+import type { AuthState, AuthStatus, Platform } from '@shared/types'
 
-import { authStatusQueryKey } from './authKey'
+/** Per-platform query key for auth status (mirrors `friendsQueryKey`, VRX-37). */
+export function authStatusQueryKey(platform: Platform): readonly ['auth-status', Platform] {
+  return ['auth-status', platform] as const
+}
 
-/** Per-platform query key for auth status (mirrors `friendsQueryKey`, VRX-37).
- *  It lives in its own module so readers that only observe the auth cache
- *  (favorites) don't import this file's query hooks. */
-export { authStatusQueryKey }
+/**
+ * Signed in, or a check that failed: the session may still be alive then, so
+ * the account counts as there and VRX never asks for the password over it.
+ */
+export function isSignedIn(state: AuthState | undefined): boolean {
+  return state === 'authenticated' || state === 'error'
+}
+
+/**
+ * Whether a platform's sign-in check failed, also while one that failed with
+ * nothing loaded runs again: TanStack Query reports that run as pending, not
+ * as an error, until it answers. App keeps the shell, and the account notice
+ * keeps its Retry, through that run.
+ */
+export function isAuthCheckFailing({
+  isError,
+  status,
+  errorUpdatedAt
+}: Pick<UseQueryResult<AuthStatus, Error>, 'isError' | 'status' | 'errorUpdatedAt'>): boolean {
+  return isError || (status === 'pending' && errorUpdatedAt > 0)
+}
 
 /** How often an `error` auth status is re-checked (see useAuthStatus). */
 export const AUTH_ERROR_RECHECK_MS = 60_000

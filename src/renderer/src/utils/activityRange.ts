@@ -5,11 +5,11 @@
 export const ACTIVITY_DATE_PRESETS = ['today', '7d', '30d', 'all', 'custom'] as const
 export type ActivityDatePreset = (typeof ACTIVITY_DATE_PRESETS)[number]
 
-export function startOfLocalDay(date: Date): number {
+function startOfLocalDay(date: Date): number {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
 }
 
-export function endOfLocalDay(date: Date): number {
+function endOfLocalDay(date: Date): number {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate(), 23, 59, 59, 999).getTime()
 }
 

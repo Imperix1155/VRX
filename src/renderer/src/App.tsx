@@ -1,11 +1,9 @@
 import { useEffect } from 'react'
-import type { AuthState } from '@shared/types'
 import AppShell from './components/AppShell'
 import LoginScreen from './components/LoginScreen'
 import BootSplash from './components/BootSplash'
 import SetupWizard from './components/setup/SetupWizard'
-import { useAuthStatus } from './queries/auth'
-import { isAuthCheckFailing } from './queries/authCheck'
+import { isAuthCheckFailing, isSignedIn, useAuthStatus } from './queries/auth'
 import { useApplyTheme } from './hooks/useApplyTheme'
 import { useApplyGlow } from './hooks/useApplyGlow'
 import { useLiveFriendEvents } from './hooks/useLiveFriendEvents'
@@ -80,8 +78,6 @@ function App(): React.JSX.Element {
   // duplicate session. The shell (AccountCard) is where the error is presented.
   // A failed check stays in the shell while Retry runs it again, so its notice
   // and keyboard focus stay (see isAuthCheckFailing).
-  const entersShell = (state?: AuthState): boolean => state === 'authenticated' || state === 'error'
-
   // Hydration gate (VRX-212): do not reveal the UI until the persisted settings
   // load has resolved. An empty tree keeps the default dark canvas visible, so
   // a saved light theme or non-standard glow is applied before anything renders.
@@ -94,8 +90,8 @@ function App(): React.JSX.Element {
   if (setupPending) return <SetupWizard />
 
   if (
-    entersShell(vrcAuthStatus?.state) ||
-    entersShell(cvrAuthStatus?.state) ||
+    isSignedIn(vrcAuthStatus?.state) ||
+    isSignedIn(cvrAuthStatus?.state) ||
     isAuthCheckFailing({ isError: isVrcError, status: vrcCheck, errorUpdatedAt: vrcFailedAt }) ||
     isAuthCheckFailing({ isError: isCvrError, status: cvrCheck, errorUpdatedAt: cvrFailedAt })
   ) {

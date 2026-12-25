@@ -33,7 +33,10 @@ vi.mock('../queries/friends', async (original) => ({
   ...(await original<typeof import('../queries/friends')>()),
   useFriends: friends
 }))
-vi.mock('../queries/auth', () => ({ useAuthStatus: auth }))
+vi.mock('../queries/auth', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../queries/auth')>()),
+  useAuthStatus: auth
+}))
 vi.mock('../queries/linkedProfiles', () => ({ useLinkedProfiles: profiles }))
 vi.stubGlobal(
   'ResizeObserver',

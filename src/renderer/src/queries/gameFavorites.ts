@@ -10,7 +10,7 @@ import type {
 } from '@shared/gameFavorites'
 import type { AccountRevision, AuthStatus, Platform } from '@shared/types'
 import { useSettingsStore } from '../stores/settings'
-import { authStatusQueryKey } from './authKey'
+import { authStatusQueryKey } from './auth'
 import { useSignedInAccount } from './favorites'
 import { queryClient } from './queryClient'
 

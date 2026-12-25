@@ -14,7 +14,7 @@ import type { Platform } from './types'
 const PRESENCE_KINDS = ['online', 'world', 'offline'] as const
 /** The friends list itself changing (owner, 2026-11-15): a new friend, someone
  *  no longer on the list, a friend's new name. */
-export const FRIEND_LIST_KINDS = ['added', 'removed', 'renamed'] as const
+const FRIEND_LIST_KINDS = ['added', 'removed', 'renamed'] as const
 export type FriendListKind = (typeof FRIEND_LIST_KINDS)[number]
 
 /** What happened. */

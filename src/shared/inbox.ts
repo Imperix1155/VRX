@@ -12,10 +12,9 @@
  */
 import type { Platform } from './types'
 
-export const INBOX_KINDS = ['invite', 'invite-request', 'friend-request'] as const
 /** `invite`: the sender invited the user. `invite-request`: the sender asked
  *  the user for an invite. `friend-request`: the sender wants to be friends. */
-export type InboxKind = (typeof INBOX_KINDS)[number]
+export type InboxKind = 'invite' | 'invite-request' | 'friend-request'
 
 /**
  * Where an invite leads. Main only: it is kept beside the row and never sent

@@ -26,9 +26,9 @@ import { loadedSettings } from './test-utils/loadedSettings'
 import type { LoadedSettings } from '@shared/ipc'
 
 const useAuthStatusMock = vi.hoisted(() => vi.fn())
-vi.mock('./queries/auth', () => ({
-  useAuthStatus: useAuthStatusMock,
-  authStatusQueryKey: (platform: string = 'vrchat') => ['auth-status', platform]
+vi.mock('./queries/auth', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./queries/auth')>()),
+  useAuthStatus: useAuthStatusMock
 }))
 // AppShell drags in the whole shell tree — stub it; the gate is what's under test.
 vi.mock('./components/AppShell', () => ({

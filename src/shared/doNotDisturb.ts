@@ -28,7 +28,7 @@ export function isDoNotDisturbActive(
 }
 
 /** Ask Me and Do Not Disturb. Online and Join Me do not mute. */
-export function statusMutesAlerts(status: OwnStatus | null): boolean {
+function statusMutesAlerts(status: OwnStatus | null): boolean {
   return status === 'ask-me' || status === 'dnd'
 }
 

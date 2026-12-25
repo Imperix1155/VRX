@@ -1,6 +1,6 @@
 import type { ConnectionHealth, Platform, UpdateChannel } from './types'
 
-export const PERFORMANCE_PROCESS_KINDS = ['browser', 'renderer', 'gpu', 'utility', 'other'] as const
+const PERFORMANCE_PROCESS_KINDS = ['browser', 'renderer', 'gpu', 'utility', 'other'] as const
 export type PerformanceProcessKind = (typeof PERFORMANCE_PROCESS_KINDS)[number]
 
 export const CPU_SAMPLE_MAX_GAP_MS = 3_500
@@ -58,7 +58,7 @@ interface CpuBaseline {
 
 const KIND_ORDER = new Map(PERFORMANCE_PROCESS_KINDS.map((kind, index) => [kind, index]))
 
-export function performanceProcessKind(type: string): PerformanceProcessKind {
+function performanceProcessKind(type: string): PerformanceProcessKind {
   if (type === 'Browser') return 'browser'
   if (type === 'Tab') return 'renderer'
   if (type === 'GPU') return 'gpu'

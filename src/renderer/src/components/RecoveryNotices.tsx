@@ -4,8 +4,7 @@ import { SETTINGS_VERSION } from '@shared/settings'
 import { PLATFORM_NAMES, type Platform } from '@shared/types'
 import { useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
-import { useAuthStatus } from '../queries/auth'
-import { isAuthCheckFailing } from '../queries/authCheck'
+import { isAuthCheckFailing, useAuthStatus } from '../queries/auth'
 import { useSignedOutByPlatform } from '../hooks/useSignedOutByPlatform'
 
 // A compact one-row strip: text and its action share the row, so a notice

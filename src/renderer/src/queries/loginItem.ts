@@ -9,8 +9,6 @@ import type { LoginItemStatus } from '@shared/ipc'
 import type { StartWithComputer } from '@shared/types'
 import { useSettingsStore } from '../stores/settings'
 
-export const loginItemQueryKey = ['login-item'] as const
-
 /** What Settings says under the row, or null when the computer matches the choice. */
 export type LoginItemProblem = 'not-applied' | 'still-on' | 'unavailable'
 
@@ -31,7 +29,7 @@ export function useLoginItemProblem(choice: StartWithComputer): LoginItemProblem
   const unsaved = useSettingsStore((s) => s.unsaved !== null)
   const { data } = useQuery({
     // Keyed by the choice: a new choice never shows the last one's answer.
-    queryKey: [...loginItemQueryKey, choice],
+    queryKey: ['login-item', choice],
     queryFn: () => window.vrx.getLoginItem(),
     enabled: !unsaved,
     staleTime: 0,

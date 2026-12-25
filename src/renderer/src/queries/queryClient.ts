@@ -10,7 +10,7 @@ function isRateLimitedError(error: unknown): boolean {
  * platform cooldown or pause, an overflowing live journal), so they are never
  * retried; any other failure is retried up to `maxRetries` times.
  */
-export function retryUpTo(maxRetries: number) {
+function retryUpTo(maxRetries: number) {
   return (failureCount: number, error: unknown): boolean =>
     isRateLimitedError(error) || error instanceof FriendEventReplayOverflowError
       ? false
@@ -41,11 +41,8 @@ export const queryClient = new QueryClient({
   }
 })
 
-/** Retries after a failed friends read (see below). */
-export const FRIENDS_READ_RETRIES = 1
-
 // The friends list is the heaviest read VRX makes (every VRChat page), so a
 // failed one is tried once more, not three times. Three failures in a row would
 // also pause the whole platform for a minute after a single Refresh press.
 // The key prefix matches `friendsQueryKey` for both platforms.
-queryClient.setQueryDefaults(['friends'], { retry: retryUpTo(FRIENDS_READ_RETRIES) })
+queryClient.setQueryDefaults(['friends'], { retry: retryUpTo(1) })

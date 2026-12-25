@@ -29,10 +29,14 @@ vi.mock('./DashboardGlance', () => ({
 vi.mock('../hooks/useGlance', () => ({
   useGlance: () => ({ wearing: [], invites: { latest: [], total: 0 } })
 }))
+const authState = vi.hoisted((): Record<'vrchat' | 'chilloutvr', string> => ({
+  vrchat: 'authenticated',
+  chilloutvr: 'authenticated'
+}))
 vi.mock('../queries/auth', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../queries/auth')>()),
   useAuthStatus: (platform: 'vrchat' | 'chilloutvr') => ({
-    data: { platform, state: 'authenticated', accountId: `${platform}-test`, displayName: 'Me' }
+    data: { platform, state: authState[platform], accountId: `${platform}-test`, displayName: 'Me' }
   })
 }))
 
@@ -57,6 +61,8 @@ afterEach(() => {
   useFriendsMock.mockReset()
   useFriendsStore.setState({ platformFilter: 'all' })
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS })
+  authState.vrchat = 'authenticated'
+  authState.chilloutvr = 'authenticated'
 })
 
 describe('Dashboard Quick launch placement', () => {
@@ -92,6 +98,15 @@ describe('Dashboard Quick launch placement', () => {
     useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, dashboardQuickLaunch: false } })
     render(<DashboardView />)
     expect(screen.queryByRole('region', { name: msg('dashboard.quickLaunch.heading') })).toBeNull()
+  })
+
+  it('leaves out a platform VRX has no account for, and keeps one whose check is failing', () => {
+    stubQueries()
+    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS } })
+    authState.vrchat = 'error'
+    authState.chilloutvr = 'unauthenticated'
+    render(<DashboardView />)
+    expect(buttonNames()).toEqual([launchLabel('vrchat')])
   })
 
   it('stays while friends load and when they cannot be loaded', () => {

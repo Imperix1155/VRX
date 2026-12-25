@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useAuthStatus } from '../../queries/auth'
+import { isSignedIn, useAuthStatus } from '../../queries/auth'
 import { useSettingsStore } from '../../stores/settings'
 import { useUiStore } from '../../stores/ui'
 import { SettingsPersistenceNotice } from '../RecoveryNotices'
@@ -14,7 +14,7 @@ import {
   SignInStep,
   WelcomeStep
 } from './SetupSteps'
-import { isAccountReady, SECONDARY_BUTTON } from './setupModel'
+import { SECONDARY_BUTTON } from './setupModel'
 
 /**
  * First-run welcome setup (owner, 2026-10-20: concept A, the welcome wizard).
@@ -117,7 +117,7 @@ export default function SetupWizard(): React.JSX.Element {
   const firstStep = useRef(true)
 
   const authStates = { vrchat: vrcStatus?.state, chilloutvr: cvrStatus?.state }
-  const readyCount = [vrcStatus?.state, cvrStatus?.state].filter(isAccountReady).length
+  const readyCount = [vrcStatus?.state, cvrStatus?.state].filter(isSignedIn).length
   const anyReady = readyCount > 0
 
   // Announce each new step: focus its heading (not on the first render, so

@@ -31,7 +31,7 @@ import { queryClient } from './queryClient'
 
 /** Not persisted in the renderer: only the `friends` namespace survives a
  *  restart here (cache.ts). Main saves history itself. */
-export const historyKey = ['history'] as const
+const historyKey = ['history'] as const
 
 const localRead = {
   staleTime: Infinity,

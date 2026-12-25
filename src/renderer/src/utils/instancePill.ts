@@ -22,7 +22,7 @@ export type PillTier =
   | 'group-plus'
   | 'group'
 
-export const OPENNESS_TIER: Record<InstanceType, PillTier | null> = {
+const OPENNESS_TIER: Record<InstanceType, PillTier | null> = {
   // VRChat types
   public: 'public',
   'friends-plus': 'friends-plus',

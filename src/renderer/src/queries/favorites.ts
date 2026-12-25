@@ -9,7 +9,7 @@ import {
   type Friend,
   type Platform
 } from '@shared/types'
-import { authStatusQueryKey } from './authKey'
+import { authStatusQueryKey } from './auth'
 import { queryClient } from './queryClient'
 
 type FavoriteFriends = IpcInvoke['get-favorite-friends']['res']

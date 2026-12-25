@@ -18,9 +18,9 @@ import { useFriends, friendsQueryKey } from './friends'
 import { stubBridge } from '../test-utils/stubBridge'
 
 const useAuthStatusMock = vi.hoisted(() => vi.fn())
-vi.mock('./auth', () => ({
-  useAuthStatus: useAuthStatusMock,
-  authStatusQueryKey: (platform: string = 'vrchat') => ['auth-status', platform]
+vi.mock('./auth', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./auth')>()),
+  useAuthStatus: useAuthStatusMock
 }))
 
 function mockAuthState(state: AuthState): void {

@@ -43,8 +43,7 @@ import {
 import { useContentWidth, useDashboardNarrow } from '../hooks/usePictureColumns'
 import { dashboardCardColumns, dashboardSectionCards } from '../utils/pictureColumns'
 import { useGlance } from '../hooks/useGlance'
-import { useAuthStatus } from '../queries/auth'
-import { quickLaunchPlatforms } from '../utils/dashboardSections'
+import { isSignedIn, useAuthStatus } from '../queries/auth'
 import { useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
 import FriendsSourceNotice from './FriendsSourceNotice'
@@ -148,12 +147,12 @@ function DashboardContent(): React.JSX.Element {
   const scopedPlatforms = shownPlatforms(platformFilter)
   const narrow = useDashboardNarrow()
   const glance = useGlance(scopedPlatforms)
-  const vrcAuth = useAuthStatus('vrchat').data?.state
-  const cvrAuth = useAuthStatus('chilloutvr').data?.state
-  const launchPlatforms = quickLaunchPlatforms(scopedPlatforms, {
-    vrchat: vrcAuth,
-    chilloutvr: cvrAuth
-  })
+  const signedIn = {
+    vrchat: isSignedIn(useAuthStatus('vrchat').data?.state),
+    chilloutvr: isSignedIn(useAuthStatus('chilloutvr').data?.state)
+  }
+  // Someone who uses one platform gets no launch button for the other.
+  const launchPlatforms = scopedPlatforms.filter((platform) => signedIn[platform])
   // Compute hot instances BEFORE any early return so the sheet hook runs on
   // every render without breaking hook order. The sheet derives from the full
   // uncapped list (the page's list), so an open sheet stays put even if its
@@ -255,7 +254,7 @@ function DashboardContent(): React.JSX.Element {
         return (
           <DashboardQuickLaunch
             key="quick-launch"
-            platforms={scopedPlatforms}
+            platforms={launchPlatforms}
             span={span}
             narrow={narrow}
           />

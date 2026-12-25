@@ -17,9 +17,6 @@ import { useTranslation } from 'react-i18next'
 import { DASHBOARD_COLUMNS, cellGridColumn } from '@shared/dashboardLayout'
 import type { GameLaunchResult } from '@shared/ipc'
 import { PLATFORM_NAMES, type Platform } from '@shared/types'
-import { useAuthStatus } from '../queries/auth'
-import { useSettingsStore } from '../stores/settings'
-import { quickLaunchPlatforms } from '../utils/dashboardSections'
 import Glyph from './Glyph'
 
 /** How long "Starting…" holds the button after main opened the game. */
@@ -112,18 +109,15 @@ export default function DashboardQuickLaunch({
   span = 6,
   narrow = false
 }: {
-  /** The platforms in the global filter's scope. */
+  /** The platforms that get a button: in the filter, with an account. */
   platforms: readonly Platform[]
   /** Columns this section occupies after packing. */
   span?: number
   /** The pane is too narrow for columns, so the section is full width. */
   narrow?: boolean
-}): React.JSX.Element | null {
+}): React.JSX.Element {
   const { t } = useTranslation()
   const headingId = useId()
-  const shown = useSettingsStore((s) => s.settings.dashboardQuickLaunch)
-  const vrcAuth = useAuthStatus('vrchat').data?.state
-  const cvrAuth = useAuthStatus('chilloutvr').data?.state
   const [failure, setFailure] = useState<LaunchFailure | null>(null)
 
   useEffect(() => {
@@ -132,8 +126,6 @@ export default function DashboardQuickLaunch({
     return () => clearTimeout(timer)
   }, [failure])
 
-  const buttons = quickLaunchPlatforms(platforms, { vrchat: vrcAuth, chilloutvr: cvrAuth })
-  if (!shown || buttons.length === 0) return null
   const sharesRow = span < DASHBOARD_COLUMNS && !narrow
 
   return (
@@ -153,7 +145,7 @@ export default function DashboardQuickLaunch({
           row has no heading, so it does not. */}
       {sharesRow ? <div aria-hidden="true" className="dashboard-section-header" /> : null}
       <ul className="fit-row fit-row--launch">
-        {buttons.map((platform) => (
+        {platforms.map((platform) => (
           <LaunchButton
             key={platform}
             platform={platform}

@@ -8,7 +8,7 @@ import {
   exploreQueryKey,
   setExploreImagePlatforms
 } from '../queries/explore'
-import { useAuthStatus } from '../queries/auth'
+import { isSignedIn, useAuthStatus } from '../queries/auth'
 import { queryClient } from '../queries/queryClient'
 import { useFriendsStore } from '../stores/friends'
 import { useSettingsStore } from '../stores/settings'
@@ -36,7 +36,7 @@ export function eligibleExploreAutomatic(
   now = Date.now()
 ): boolean {
   if (auth?.accountId === null || auth?.accountId === undefined) return false
-  if (auth.state !== 'authenticated' && auth.state !== 'error') return false
+  if (!isSignedIn(auth.state)) return false
   const stale =
     snapshot === undefined ||
     snapshot.isStale ||
@@ -57,7 +57,7 @@ function selectedPlatforms(
       (filter === 'all' || filter === platform) &&
       status?.accountId !== null &&
       status?.accountId !== undefined &&
-      (status.state === 'authenticated' || status.state === 'error')
+      isSignedIn(status.state)
     )
   })
 }

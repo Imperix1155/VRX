@@ -6,7 +6,7 @@ import type { Friend, Platform } from '@shared/types'
 import { MAX_FRIENDS, RECONCILE_INTERVAL_MS } from '@shared/constants'
 import type { PlatformFilter } from '../stores/friends'
 import { useSettingsStore } from '../stores/settings'
-import { useAuthStatus } from './auth'
+import { isSignedIn, useAuthStatus } from './auth'
 import { mergeKnownInstanceMetadata } from '../utils/mergeKnownInstanceMetadata'
 import { shareFriendReplayResult, withFriendEventReplay } from './friendEventReplay'
 
@@ -166,7 +166,7 @@ export function useFriends(platform: Platform): UseQueryResult<Friend[], Error> 
     staleTime: reconcileIntervalMs === false ? Infinity : reconcileIntervalMs,
     refetchInterval:
       reconcileIntervalMs === false ? false : () => reconcileDelay(platform, reconcileIntervalMs),
-    enabled: auth.data?.state === 'authenticated' || auth.data?.state === 'error',
+    enabled: isSignedIn(auth.data?.state),
     // A local IPC read: main decides reachability and fails fast. Pausing it
     // while the OS reports offline showed an old roster as current with no
     // failed-refresh line, or Loading with no end.
@@ -233,31 +233,6 @@ export interface FriendSourceFailure {
   retry: () => void
 }
 
-/**
- * Fold the two per-platform friends queries into one view according to the
- * platform filter (VRX-66). Single-platform filters pass that query's state
- * through unchanged (preserving the pre-VRX-66 behavior); `all` concatenates
- * VRChat-then-ChilloutVR in adapter order — a deliberate simple default, with
- * presence-based sectioning deferred to VRX-67.
- *
- * `friends` stays `undefined` until at least one scoped query returns, so the
- * list never flashes "empty" or an error while data is still loading (matching
- * the stale-while-revalidate render in FriendsList). Error/empty only surface
- * once every enabled scoped query has resolved with nothing. Disabled queries
- * do not hold loading/error recovery open and are skipped by explicit refresh.
- */
-export function combineFriendQueries(
-  filter: PlatformFilter,
-  vrc: FriendQuery,
-  cvr: FriendQuery
-): CombinedFriendsView {
-  const scoped = scopeByPlatformFilter(filter, vrc, cvr)
-  const friends = scoped.some((q) => q.data !== undefined)
-    ? scoped.flatMap((q) => q.data ?? [])
-    : undefined
-  return combinedView(scoped, friends, scopeByPlatformFilter(filter, 'vrchat', 'chilloutvr'))
-}
-
 /** Disabled queries can remain pending forever and refetch bypasses their gate. */
 function combinedView(
   scoped: FriendQuery[],
@@ -309,14 +284,11 @@ function combinedView(
 }
 
 /**
- * React hook wrapper for `combineFriendQueries` that memoizes the combined
- * `friends` array on the underlying stable data (`vrc.data`, `cvr.data`) and
- * the filter. This prevents `FriendsList`'s downstream `useMemo` (search /
- * section grouping) from re-running on every unrelated render when the query
- * layer was returning a fresh array each time (2026-07 audit OP-B1 fix).
+ * The two platforms' friends as one list, as the platform filter says.
  *
- * TanStack Query's structural sharing keeps `vrc.data`/`cvr.data` references
- * stable across no-change refetches, so memoizing on them is sound.
+ * `friends` stays `undefined` until one of them has answered, so the list never
+ * flashes "empty" or an error while it is still loading. It stays the same array
+ * while neither list changed, so nothing built from it is worked out again.
  */
 export function useCombineFriendQueries(
   filter: PlatformFilter,

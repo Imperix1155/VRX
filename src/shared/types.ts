@@ -424,8 +424,7 @@ export type StartWithComputer = (typeof START_WITH_COMPUTER)[number]
 
 /** What a Join did, or would do now: start the game, hand the join to the
  *  game that is already open, or send a VRChat self-invite into it. */
-export const JOIN_HANDOFFS = ['launch', 'in-game', 'invite'] as const
-export type JoinHandoff = (typeof JOIN_HANDOFFS)[number]
+export type JoinHandoff = 'launch' | 'in-game' | 'invite'
 
 /** Which GitHub update feed Settings follows. `stable` is the public release. */
 export const UPDATE_CHANNELS = ['stable', 'beta', 'dev'] as const

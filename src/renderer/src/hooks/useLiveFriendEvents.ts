@@ -29,7 +29,7 @@
  */
 import { useEffect } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import type { Friend } from '@shared/types'
+import type { AuthState, AuthStatus, Friend } from '@shared/types'
 import { EMPTY_ROSTER_PLACEHOLDER, friendsQueryKey } from '../queries/friends'
 import { setConnectionHealth } from '../queries/appStatus'
 import {
@@ -37,7 +37,7 @@ import {
   clearFriendEventReplay,
   recordFriendEventForReplay
 } from '../queries/friendEventReplay'
-import { authStatusQueryKey } from '../queries/auth'
+import { authStatusQueryKey, isSignedIn } from '../queries/auth'
 import { alertPicksPlatformKey } from '../queries/alertPicks'
 import { favoritesPlatformKeys } from '../queries/favorites'
 import { gameFavoritesPlatformKey } from '../queries/gameFavorites'
@@ -93,7 +93,7 @@ export function useLiveFriendEvents(): void {
     const quarantined = new Set<Friend['platform']>()
     // Last auth-status state per platform: a recovery from `error` (the check
     // could not reach the platform) must refetch a roster that failed meanwhile.
-    const lastAuthState = new Map<Friend['platform'], string | undefined>()
+    const lastAuthState = new Map<Friend['platform'], AuthState | undefined>()
     // Platforms whose community answers (search, lists, profiles, groups) went
     // stale at a data-path 401. Main forgot them and their world references, so
     // the next authenticated status resets them and the shown page reads again.
@@ -338,7 +338,7 @@ export function useLiveFriendEvents(): void {
       // 2026-07-08). auth-status is never setQueryData'd by THIS hook, so there's
       // no re-apply loop to guard against here.
       if (key[0] === 'auth-status') {
-        const status = cacheEvent.query.state.data as { state?: string } | undefined
+        const status = cacheEvent.query.state.data as AuthStatus | undefined
         const previousState = lastAuthState.get(platform)
         lastAuthState.set(platform, status?.state)
         if (status?.state === 'authenticated' && staleCommunity.delete(platform)) {
@@ -355,7 +355,7 @@ export function useLiveFriendEvents(): void {
           (quarantined.delete(platform) || previousState === 'error')
         ) {
           void queryClient.invalidateQueries({ queryKey: friendsQueryKey(platform) })
-        } else if (status?.state !== 'authenticated' && status?.state !== 'error') {
+        } else if (!isSignedIn(status?.state)) {
           // Hydration can restore a successful friends query before auth settles.
           // If auth disables useFriends (signed out / needs 2FA / unknown state),
           // no refetch will run to disprove that stale disk roster. Quarantine it,

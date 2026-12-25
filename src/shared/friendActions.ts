@@ -10,8 +10,7 @@
  */
 import type { Platform } from './types'
 
-export const FRIEND_REQUEST_ANSWERS = ['accept', 'decline'] as const
-export type FriendRequestAnswer = (typeof FRIEND_REQUEST_ANSWERS)[number]
+export type FriendRequestAnswer = 'accept' | 'decline'
 
 /**
  * Least time between two friend actions on one platform. Presses that come
