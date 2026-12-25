@@ -42,29 +42,30 @@ const WHO_HERE_MAX_NAMES = 4
 export type HotInstanceCardLayout = 'bar' | 'picture'
 
 export default function HotInstanceCard({
-  instance,
+  hot,
   layout = 'bar',
   onOpen
 }: {
-  instance: HotInstance
+  hot: HotInstance
   layout?: HotInstanceCardLayout
-  onOpen: (instance: HotInstance, opener: HTMLElement) => void
+  onOpen: (hot: HotInstance, opener: HTMLElement) => void
 }): React.JSX.Element {
   const { t } = useTranslation()
+  const { platform, instance, members } = hot
   const labelScheme = useSettingsStore((s) => s.settings.labelScheme)
   // The ONE shared join flow (VRX-237): the card's Join routes through a MEMBER
   // friend — any member works because they provably share the exact instance.
   // `members` is alphabetical, so the first JOINABLE member is a deterministic
   // target. The confirmation dialog (VRX-210) intercepts via the same flow.
   const { isJoining, joinFailureFor, join } = useJoinInstance()
-  const joinTarget = instance.members.find(isFriendJoinable) ?? null
+  const joinTarget = members.find(isFriendJoinable) ?? null
   // What the last Join through any member said: the dialog may join through
   // another friend still there (friendForPending), not this first one.
   const joinFailure =
     joinTarget !== null
-      ? (instance.members.map(joinFailureFor).find((reason) => reason !== null) ?? null)
+      ? (members.map(joinFailureFor).find((reason) => reason !== null) ?? null)
       : null
-  const isVrc = instance.platform === 'vrchat'
+  const isVrc = platform === 'vrchat'
   const cardRef = useRef<HTMLDivElement>(null)
   const openerRef = useRef<HTMLButtonElement>(null)
   const descriptionId = useId()
@@ -78,26 +79,24 @@ export default function HotInstanceCard({
   const image = imageKey !== null && imageKey !== failedImageKey ? imageDataUrl : null
   const markImageFailed = (): void => setFailedImageKey(imageKey)
 
-  const resolvedPill = instancePillFor(
-    { type: instance.instanceType, opennessUnknown: instance.opennessUnknown },
-    labelScheme
-  )
+  const resolvedPill = instancePillFor(instance, labelScheme)
   const opennessLabel = t(resolvedPill.labelKey)
   const tier = resolvedPill.tier
   // Display-only: drop the CVR "(#instanceNumber)" from the face (VRX-198).
   const worldName = instance.worldName
     ? stripInstanceSuffix(instance.worldName)
     : t('friends.instance.unknownWorld')
-  const platformName = PLATFORM_NAMES[instance.platform]
+  const platformName = PLATFORM_NAMES[platform]
   const tintClass = isVrc ? 'tint-vrc' : 'tint-cvr'
 
   // Who's-here: first WHO_HERE_MAX_NAMES names, then "+N". The full list feeds the
   // screen-reader label so nobody is hidden from assistive tech (audit W5 pattern).
-  const shownNames = instance.friendNames.slice(0, WHO_HERE_MAX_NAMES)
-  const overflow = instance.friendCount - shownNames.length
+  const names = members.map((member) => member.displayName)
+  const shownNames = names.slice(0, WHO_HERE_MAX_NAMES)
+  const overflow = members.length - shownNames.length
   const whoHereAria = t('dashboard.friendsHereAria', {
-    count: instance.friendCount,
-    names: instance.friendNames.join(t('listSeparator'))
+    count: members.length,
+    names: names.join(t('listSeparator'))
   })
 
   function joinCardTarget(event: React.MouseEvent<HTMLButtonElement>): void {
@@ -128,7 +127,7 @@ export default function HotInstanceCard({
       selection.getRangeAt(0).intersectsNode(event.currentTarget)
     )
       return
-    if (openerRef.current !== null) onOpen(instance, openerRef.current)
+    if (openerRef.current !== null) onOpen(hot, openerRef.current)
   }
 
   // The card's opener: a native button (Enter and Space click it) named for
@@ -140,7 +139,7 @@ export default function HotInstanceCard({
         ref={openerRef}
         type="button"
         data-hot-open
-        onClick={(event) => onOpen(instance, event.currentTarget)}
+        onClick={(event) => onOpen(hot, event.currentTarget)}
         aria-label={t('hotSheet.ariaLabel', { world: worldName })}
         aria-describedby={descriptionId}
         // Tooltip shows the FULL untrimmed name (VRX-199) — reveals both a
@@ -233,7 +232,7 @@ export default function HotInstanceCard({
   const cardProps = {
     ref: cardRef,
     'data-hot-sheet-opener': true,
-    'data-list-key': instance.groupKey,
+    'data-list-key': hot.groupKey,
     'data-hot-card-layout': layout,
     onClick: openSheet
   } as const
@@ -266,7 +265,7 @@ export default function HotInstanceCard({
               onError={markImageFailed}
             />
           ) : null}
-          <PictureBadge platform={instance.platform} />
+          <PictureBadge platform={platform} />
           <span className="sr-only">{platformName}</span>
         </div>
         <div className="picture-card-body">
@@ -291,7 +290,7 @@ export default function HotInstanceCard({
       className={`glass glass-layer ${tintClass} glass-hover relative cursor-pointer ${focusRing}`}
     >
       {description}
-      <CardPictureBackdrop image={image} platform={instance.platform} onError={markImageFailed} />
+      <CardPictureBackdrop image={image} platform={platform} onError={markImageFailed} />
 
       <div
         className="relative p-[14px_16px]"
@@ -324,7 +323,7 @@ export default function HotInstanceCard({
           backed={image !== null}
           className="col-start-2 row-start-3 self-end mt-[16px]"
         >
-          <PlatformPill platform={instance.platform} className="w-full" />
+          <PlatformPill platform={platform} className="w-full" />
         </PictureBackedPill>
       </div>
     </div>

@@ -71,19 +71,26 @@ export default function HotInstanceSheet({
     joinTarget !== null && shown !== null
       ? (shown.members.map(joinFailureFor).find((reason) => reason !== null) ?? null)
       : null
-  const bannerDataUrl = useAvatar(shown?.thumbnailUrl ?? null, bannerRef, 'picture')
+  const bannerDataUrl = useAvatar(shown?.instance.thumbnailUrl ?? null, bannerRef, 'picture')
   const [failedBannerKey, setFailedBannerKey] = useState<string | null>(null)
-  const bannerImageKey = bannerDataUrl ? `${shown?.thumbnailUrl ?? ''}\u0000${bannerDataUrl}` : null
+  const bannerImageKey = bannerDataUrl
+    ? `${shown?.instance.thumbnailUrl ?? ''}\u0000${bannerDataUrl}`
+    : null
   const showBannerImage = bannerImageKey !== null && bannerImageKey !== failedBannerKey
 
-  const groupDataUrl = useAvatar(shown?.groupImageUrl ?? null, groupCardRef)
+  const groupDataUrl = useAvatar(shown?.instance.groupImageUrl ?? null, groupCardRef)
   const [failedGroupKey, setFailedGroupKey] = useState<string | null>(null)
-  const groupImageKey = groupDataUrl ? `${shown?.groupImageUrl ?? ''}\u0000${groupDataUrl}` : null
+  const groupImageKey = groupDataUrl
+    ? `${shown?.instance.groupImageUrl ?? ''}\u0000${groupDataUrl}`
+    : null
   const showGroupImage = groupImageKey !== null && groupImageKey !== failedGroupKey
   // The groupId/groupName null-discriminator IS the truthfulness gate;
   // CVR data is live-verified real (VRX-263).
   const showGroupCard =
-    shown !== null && shown.isGroup && shown.groupId !== null && shown.groupName !== null
+    shown !== null &&
+    shown.instance.isGroup &&
+    shown.instance.groupId !== null &&
+    shown.instance.groupName !== null
 
   // Initial focus lands on the ✕ button — keyed on `open` ONLY, so the join
   // confirmation dialog (a modal sibling) does not steal focus back here.
@@ -130,51 +137,45 @@ export default function HotInstanceSheet({
     return <div inert aria-hidden />
   }
 
-  const worldName = shown.worldName ?? t('friends.instance.unknownWorld')
-  const resolvedPill = instancePillFor(
-    { type: shown.instanceType, opennessUnknown: shown.opennessUnknown },
-    labelScheme
-  )
+  const worldName = shown.instance.worldName ?? t('friends.instance.unknownWorld')
+  const resolvedPill = instancePillFor(shown.instance, labelScheme)
   const typeLabel = t(resolvedPill.labelKey)
   const tier = resolvedPill.tier
   const policySpace = shown.policySpace
 
   const notShown = t('common.notShown')
-  // Every member provably shares this instance, so the first one that knows
-  // the region or head count speaks for it.
-  const region = shown.members.map((m) => m.instance?.region ?? null).find((r) => r !== null)
-  const regionKey = regionLabelKey(shown.platform, region ?? null)
-  const userCount = shown.members
-    .map((m) => m.instance?.userCount ?? null)
-    .find((n): n is number => n !== null)
+  const regionKey = regionLabelKey(shown.platform, shown.instance.region)
+  const { userCount } = shown.instance
   const instanceLink = shareLink({
     kind: 'instance',
     platform: shown.platform,
-    worldId: shown.worldId,
-    instanceId: shown.instanceId
+    worldId: shown.instance.worldId,
+    instanceId: shown.instance.instanceId
   })
   const moreFacts: SheetFact[] = [
     {
       label: t('hotSheet.more.people'),
       value:
-        userCount === undefined
+        userCount === null
           ? notShown
-          : new Intl.NumberFormat(i18n.language).format(Math.max(userCount, shown.friendCount))
+          : new Intl.NumberFormat(i18n.language).format(Math.max(userCount, shown.members.length))
     },
     {
       label: t('hotSheet.more.friends'),
-      value: new Intl.NumberFormat(i18n.language).format(shown.friendCount)
+      value: new Intl.NumberFormat(i18n.language).format(shown.members.length)
     },
     { label: t('hotSheet.more.region'), value: regionKey === null ? notShown : t(regionKey) },
     { label: t('hotSheet.more.access'), value: typeLabel },
     {
       label: t('hotSheet.more.group'),
       // isGroup says whether a group hosts it; the name can still be unknown.
-      value: shown.isGroup ? (shown.groupName ?? notShown) : t('hotSheet.more.noGroup')
+      value: shown.instance.isGroup
+        ? (shown.instance.groupName ?? notShown)
+        : t('hotSheet.more.noGroup')
     },
     {
       label: t('hotSheet.more.instanceId'),
-      value: shown.instanceId,
+      value: shown.instance.instanceId,
       mono: true,
       copyLink:
         instanceLink === null
@@ -350,7 +351,7 @@ export default function HotInstanceSheet({
                   className="mb-[var(--space-2)] text-[10.5px] font-semibold uppercase tracking-[1.4px] text-[var(--text-dim)]"
                   style={{ letterSpacing: '1.4px' }}
                 >
-                  {t('hotSheet.friendsHereHeading', { count: shown.friendCount })}
+                  {t('hotSheet.friendsHereHeading', { count: shown.members.length })}
                 </h3>
                 <div className="flex flex-wrap gap-[var(--space-2)]">
                   {shown.members.map((friend) => (
@@ -382,7 +383,7 @@ export default function HotInstanceSheet({
                     ref={groupCardRef}
                     data-testid="hot-sheet-group-card"
                     role="img"
-                    aria-label={t('hotSheet.hostedBy', { group: shown.groupName })}
+                    aria-label={t('hotSheet.hostedBy', { group: shown.instance.groupName })}
                     className="relative h-[80px] w-[200px] overflow-hidden rounded-control"
                     style={{
                       background: showGroupImage
@@ -410,13 +411,13 @@ export default function HotInstanceSheet({
                     <div className="absolute inset-x-0 bottom-0 p-[var(--space-2)]">
                       <span
                         className="block truncate text-[12.5px] font-semibold"
-                        title={shown.groupName ?? undefined}
+                        title={shown.instance.groupName ?? undefined}
                         style={{
                           color: 'var(--text)',
                           textShadow: 'var(--hot-sheet-banner-title-shadow)'
                         }}
                       >
-                        {shown.groupName}
+                        {shown.instance.groupName}
                       </span>
                     </div>
                   </div>
@@ -426,10 +427,10 @@ export default function HotInstanceSheet({
                   <code
                     className="block max-w-[260px] truncate text-[10.5px] text-[var(--text-faint)]"
                     style={{ fontFamily: 'ui-monospace, monospace' }}
-                    title={shown.instanceId}
+                    title={shown.instance.instanceId}
                     data-testid="hot-sheet-instance-id"
                   >
-                    {shown.instanceId}
+                    {shown.instance.instanceId}
                   </code>
                 )}
               </div>

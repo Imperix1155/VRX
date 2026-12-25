@@ -29,7 +29,7 @@ export default function HotInstancesView(): React.JSX.Element {
   // The same sources and loading rules as the Dashboard.
   const { friends, hasData, isLoading, retry, sourceFailures, isAuthStatusPending, notConnected } =
     useFriendSummary()
-  const hotInstances = getHotInstances(friends, threshold, Infinity)
+  const hotInstances = getHotInstances(friends, threshold)
   const { selectedInstance, openSheet, closeSheet, focusFallbackRef } =
     useHotInstanceSheet(hotInstances)
   // A card that leaves by itself (its friends moved on) hands keyboard focus
@@ -77,13 +77,8 @@ export default function HotInstancesView(): React.JSX.Element {
               onFocus={onHotGridFocus}
               onBlur={onHotGridBlur}
             >
-              {hotInstances.map((inst) => (
-                <HotInstanceCard
-                  key={inst.groupKey}
-                  instance={inst}
-                  layout="picture"
-                  onOpen={openSheet}
-                />
+              {hotInstances.map((hot) => (
+                <HotInstanceCard key={hot.groupKey} hot={hot} layout="picture" onOpen={openSheet} />
               ))}
             </div>
           </div>

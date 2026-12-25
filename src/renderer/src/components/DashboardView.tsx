@@ -157,7 +157,7 @@ function DashboardContent(): React.JSX.Element {
   // every render without breaking hook order. The sheet derives from the full
   // uncapped list (the page's list), so an open sheet stays put even if its
   // card drops out of the two shown.
-  const hotInstances = hotEnabled ? getHotInstances(friends, hotThreshold, Infinity) : []
+  const hotInstances = hotEnabled ? getHotInstances(friends, hotThreshold) : []
   const allHotCount = hotInstances.length
   // One row. A full-width picture section uses every column that fits.
   // Compact cards, and any section sharing the row, stop at two.
@@ -330,10 +330,10 @@ function DashboardContent(): React.JSX.Element {
                     hint={t('dashboard.emptyHint', { threshold: hotThreshold })}
                   />
                 ) : (
-                  shownHot.map((inst) => (
+                  shownHot.map((hot) => (
                     <HotInstanceCard
-                      key={inst.groupKey}
-                      instance={inst}
+                      key={hot.groupKey}
+                      hot={hot}
                       layout={compact.hot ? 'bar' : 'picture'}
                       onOpen={openSheet}
                     />

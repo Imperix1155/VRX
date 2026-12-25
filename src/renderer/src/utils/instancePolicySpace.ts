@@ -9,47 +9,36 @@
 import type { CvrInstanceType, InstanceInfo, Platform, VrcInstanceType } from '@shared/types'
 
 export type PolicySpace = 'public' | 'private' | 'unknown'
-type KnownPolicySpace = Exclude<PolicySpace, 'unknown'>
 
-const VRC_POLICY_SPACE = {
-  public: 'public',
-  'friends-plus': 'private',
-  friends: 'private',
-  'invite-plus': 'private',
-  invite: 'private',
-  'group-public': 'public',
-  'group-plus': 'private',
-  group: 'private'
-} satisfies Record<VrcInstanceType, KnownPolicySpace>
-
-const CVR_POLICY_SPACE = {
-  public: 'public',
-  'friends-of-friends': 'public',
-  friends: 'private',
-  'everyone-can-invite': 'private',
-  'owner-must-invite': 'private',
-  'group-public': 'public',
-  'friends-of-members': 'public',
-  'members-only': 'private',
-  offline: 'private'
-} satisfies Record<CvrInstanceType, KnownPolicySpace>
+const POLICY_SPACES = {
+  vrchat: {
+    public: 'public',
+    'friends-plus': 'private',
+    friends: 'private',
+    'invite-plus': 'private',
+    invite: 'private',
+    'group-public': 'public',
+    'group-plus': 'private',
+    group: 'private'
+  } satisfies Record<VrcInstanceType, PolicySpace>,
+  chilloutvr: {
+    public: 'public',
+    'friends-of-friends': 'public',
+    friends: 'private',
+    'everyone-can-invite': 'private',
+    'owner-must-invite': 'private',
+    'group-public': 'public',
+    'friends-of-members': 'public',
+    'members-only': 'private',
+    offline: 'private'
+  } satisfies Record<CvrInstanceType, PolicySpace>
+}
 
 export function policySpaceFor(
   platform: Platform,
   instance: Pick<InstanceInfo, 'type' | 'opennessUnknown'>
 ): PolicySpace {
   if (instance.opennessUnknown === true) return 'unknown'
-
-  let policySpaceByType: Partial<Record<InstanceInfo['type'], KnownPolicySpace>>
-  if (platform === 'vrchat') {
-    policySpaceByType = VRC_POLICY_SPACE
-  } else if (platform === 'chilloutvr') {
-    policySpaceByType = CVR_POLICY_SPACE
-  } else {
-    return 'unknown'
-  }
-  const policySpace = Object.hasOwn(policySpaceByType, instance.type)
-    ? policySpaceByType[instance.type]
-    : undefined
-  return policySpace ?? 'unknown'
+  const spaces: Partial<Record<InstanceInfo['type'], PolicySpace>> = POLICY_SPACES[platform]
+  return spaces[instance.type] ?? 'unknown'
 }

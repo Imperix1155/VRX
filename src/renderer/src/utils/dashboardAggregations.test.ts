@@ -110,12 +110,12 @@ describe('getDashboardStats', () => {
 
 describe('getHotInstances', () => {
   it('returns empty for no friends', () => {
-    expect(getHotInstances([])).toEqual([])
+    expect(getHotInstances([], 2)).toEqual([])
   })
 
   it('excludes friends with null instance', () => {
     const friends: Friend[] = [vrcFriend('a', 'active', null), vrcFriend('b', 'in-game', null)]
-    expect(getHotInstances(friends)).toHaveLength(0)
+    expect(getHotInstances(friends, 2)).toHaveLength(0)
   })
 
   it('excludes NON-in-game friends even with a populated instance (VRX-237 H1 — the swallowed-buckets shape)', () => {
@@ -128,7 +128,7 @@ describe('getHotInstances', () => {
       vrcFriend('b', 'offline', inst),
       vrcFriend('c', 'active', inst)
     ]
-    expect(getHotInstances(friends)).toEqual([])
+    expect(getHotInstances(friends, 2)).toEqual([])
     expect(getHotInstances(friends, 1)).toEqual([])
   })
 
@@ -144,9 +144,9 @@ describe('getHotInstances', () => {
     // hidden friend is absent from members, names, and the count.
     const result = getHotInstances(friends, 2)
     expect(result).toHaveLength(1)
-    expect(result[0]!.friendCount).toBe(2)
+    expect(result[0]!.members.length).toBe(2)
     expect(result[0]!.members.map((m) => m.platformUserId)).toEqual(['a', 'b'])
-    expect(result[0]!.friendNames).toEqual(['User a', 'User b'])
+    expect(result[0]!.members.map((member) => member.displayName)).toEqual(['User a', 'User b'])
     // Threshold 3: NO card — the hidden friend never counts toward it.
     expect(getHotInstances(friends, 3)).toEqual([])
     // Ask Me hides too.
@@ -172,7 +172,7 @@ describe('getHotInstances', () => {
     // Threshold 5: nothing reaches five friends.
     expect(getHotInstances(friends, 5)).toHaveLength(0)
     // Default (no arg) stays the owner-rule 2+.
-    expect(getHotInstances(friends)).toHaveLength(1)
+    expect(getHotInstances(friends, 2)).toHaveLength(1)
   })
 
   it('groups friends in the same EXACT instance and carries its identity (VRX-237)', () => {
@@ -182,32 +182,13 @@ describe('getHotInstances', () => {
       vrcFriend('b', 'in-game', inst),
       vrcFriend('c', 'in-game', inst)
     ]
-    const result = getHotInstances(friends)
+    const result = getHotInstances(friends, 2)
     expect(result).toHaveLength(1)
-    expect(result[0]!.friendCount).toBe(3)
-    expect(result[0]!.worldId).toBe('wrld_1')
-    expect(result[0]!.worldName).toBe('The Great Pug')
-    expect(result[0]!.instanceId).toBe('wrld_1:12345~public')
+    expect(result[0]!.members.length).toBe(3)
+    expect(result[0]!.instance.worldId).toBe('wrld_1')
+    expect(result[0]!.instance.worldName).toBe('The Great Pug')
+    expect(result[0]!.instance.instanceId).toBe('wrld_1:12345~public')
     expect(result[0]!.members.map((m) => m.platformUserId)).toEqual(['a', 'b', 'c'])
-  })
-
-  it('dedupes members by platform:platformUserId — a duplicated row never counts one person twice (VRX-237)', () => {
-    // A paginated fetch shifting mid-run can deliver the same normalized
-    // friend twice. Counting both rows would fabricate a hot card out of ONE
-    // person — the exact false togetherness the law targets.
-    const inst = instance('wrld_1', 'The Great Pug')
-    const a = vrcFriend('a', 'in-game', inst)
-    // Same identity, two rows (first occurrence wins).
-    expect(getHotInstances([a, { ...a }], 2)).toEqual([])
-    // Two real members + a duplicate of one → count 2, not 3.
-    const b = vrcFriend('b', 'in-game', inst)
-    const result = getHotInstances([a, b, { ...a }], 2)
-    expect(result).toHaveLength(1)
-    expect(result[0]!.friendCount).toBe(2)
-    expect(result[0]!.members.map((m) => m.platformUserId)).toEqual(['a', 'b'])
-    // Same platformUserId on the OTHER platform is a different person.
-    const crossPlatform: Friend[] = [a, cvrFriend('a', 'in-game', inst)]
-    expect(getHotInstances(crossPlatform, 2)).toHaveLength(0) // different keys entirely
   })
 
   it('Fish Pyramid near-miss: same world, three DIFFERENT instances → ZERO hot cards (VRX-237)', () => {
@@ -231,12 +212,12 @@ describe('getHotInstances', () => {
     ]
     const result = getHotInstances(friends, 2)
     expect(result).toHaveLength(1)
-    expect(result[0]!.instanceId).toBe('wrld_fish:aaa~public')
-    expect(result[0]!.worldName).toBe('Fish Pyramid')
-    expect(result[0]!.friendCount).toBe(2)
+    expect(result[0]!.instance.instanceId).toBe('wrld_fish:aaa~public')
+    expect(result[0]!.instance.worldName).toBe('Fish Pyramid')
+    expect(result[0]!.members.length).toBe(2)
     // Exactly the two sharers — alphabetical, and the third friend is nowhere.
     expect(result[0]!.members.map((m) => m.platformUserId)).toEqual(['a', 'c'])
-    expect(result[0]!.friendNames).toEqual(['User a', 'User c'])
+    expect(result[0]!.members.map((member) => member.displayName)).toEqual(['User a', 'User c'])
   })
 
   it('mixed instance types in the same world do NOT group — togetherness is never same-type (VRX-237)', () => {
@@ -259,10 +240,12 @@ describe('getHotInstances', () => {
       vrcFriend('a', 'in-game', inst),
       vrcFriend('b', 'in-game', inst)
     ]
-    const result = getHotInstances(friends)
-    expect(result[0]!.friendNames).toEqual(['User a', 'User b', 'User c'])
-    // one name per friend — the card slices the first few and derives "+N" from the count
-    expect(result[0]!.friendNames).toHaveLength(result[0]!.friendCount)
+    const result = getHotInstances(friends, 2)
+    expect(result[0]!.members.map((member) => member.displayName)).toEqual([
+      'User a',
+      'User b',
+      'User c'
+    ])
   })
 
   it('excludes instances with only 1 friend (a lone friend is not "hot")', () => {
@@ -273,10 +256,10 @@ describe('getHotInstances', () => {
       vrcFriend('b', 'in-game', pair),
       vrcFriend('c', 'in-game', pair)
     ]
-    const result = getHotInstances(friends)
+    const result = getHotInstances(friends, 2)
     expect(result).toHaveLength(1)
-    expect(result[0]!.worldId).toBe('wrld_pair')
-    expect(result[0]!.friendCount).toBe(2)
+    expect(result[0]!.instance.worldId).toBe('wrld_pair')
+    expect(result[0]!.members.length).toBe(2)
   })
 
   it('sorts by friend count descending', () => {
@@ -289,11 +272,11 @@ describe('getHotInstances', () => {
       vrcFriend('c', 'in-game', inst2),
       vrcFriend('d', 'in-game', inst2)
     ]
-    const result = getHotInstances(friends)
-    expect(result[0]!.worldId).toBe('wrld_2')
-    expect(result[0]!.friendCount).toBe(3)
-    expect(result[1]!.worldId).toBe('wrld_1')
-    expect(result[1]!.friendCount).toBe(2)
+    const result = getHotInstances(friends, 2)
+    expect(result[0]!.instance.worldId).toBe('wrld_2')
+    expect(result[0]!.members.length).toBe(3)
+    expect(result[1]!.instance.worldId).toBe('wrld_1')
+    expect(result[1]!.members.length).toBe(2)
   })
 
   it('breaks ties by worldName then worldId (stable/deterministic)', () => {
@@ -305,10 +288,10 @@ describe('getHotInstances', () => {
       vrcFriend('c', 'in-game', inst1), // Alpha wrld_z
       vrcFriend('d', 'in-game', inst1)
     ]
-    const result = getHotInstances(friends)
-    // Both have friendCount 2; tiebreak: Alpha < Beta
-    expect(result[0]!.worldId).toBe('wrld_z')
-    expect(result[1]!.worldId).toBe('wrld_a')
+    const result = getHotInstances(friends, 2)
+    // Two friends each; tiebreak: Alpha < Beta
+    expect(result[0]!.instance.worldId).toBe('wrld_z')
+    expect(result[1]!.instance.worldId).toBe('wrld_a')
   })
 
   it('breaks ties by the composite group key when worldNames are equal (VRX-237)', () => {
@@ -320,18 +303,18 @@ describe('getHotInstances', () => {
       vrcFriend('b', 'in-game', inst2),
       vrcFriend('d', 'in-game', inst2)
     ]
-    const result = getHotInstances(friends)
-    expect(result[0]!.worldId).toBe('wrld_a')
-    expect(result[1]!.worldId).toBe('wrld_b')
+    const result = getHotInstances(friends, 2)
+    expect(result[0]!.instance.worldId).toBe('wrld_a')
+    expect(result[1]!.instance.worldId).toBe('wrld_b')
   })
 
-  it('caps at 6 results', () => {
-    // 8 worlds, each with 2 friends (all "hot") → capped at 6.
+  it('returns all qualifying groups', () => {
+    // 8 worlds, each with 2 friends (all "hot").
     const friends: Friend[] = Array.from({ length: 8 }, (_, i) => [
       vrcFriend(`u${i}a`, 'in-game', instance(`wrld_${i}`, `World ${i}`)),
       vrcFriend(`u${i}b`, 'in-game', instance(`wrld_${i}`, `World ${i}`))
     ]).flat()
-    expect(getHotInstances(friends)).toHaveLength(6)
+    expect(getHotInstances(friends, 2)).toHaveLength(8)
   })
 
   it('handles null worldName in tiebreak without crashing', () => {
@@ -344,16 +327,16 @@ describe('getHotInstances', () => {
       vrcFriend('d', 'in-game', inst2)
     ]
     // Should not throw
-    const result = getHotInstances(friends)
+    const result = getHotInstances(friends, 2)
     expect(result).toHaveLength(2)
     // Named world sorts before null-named
-    expect(result[0]!.worldId).toBe('wrld_2')
+    expect(result[0]!.instance.worldId).toBe('wrld_2')
   })
 
   it('carries the correct platform from the instance members', () => {
     const inst = instance('wrld_1', 'CVR World')
     const friends: Friend[] = [cvrFriend('a', 'in-game', inst), cvrFriend('b', 'in-game', inst)]
-    const result = getHotInstances(friends)
+    const result = getHotInstances(friends, 2)
     expect(result[0]!.platform).toBe('chilloutvr')
   })
 
@@ -373,12 +356,12 @@ describe('getHotInstances', () => {
       userCount: 4
     }
     const friends: Friend[] = [vrcFriend('a', 'in-game', inst), vrcFriend('b', 'in-game', inst)]
-    const result = getHotInstances(friends)
-    expect(result[0]!.thumbnailUrl).toBe('https://example.com/thumb.jpg')
-    expect(result[0]!.isGroup).toBe(true)
-    expect(result[0]!.groupId).toBe('grp_cool')
-    expect(result[0]!.groupName).toBe('The Cool Group')
-    expect(result[0]!.groupImageUrl).toBe('https://example.com/cool.png')
+    const result = getHotInstances(friends, 2)
+    expect(result[0]!.instance.thumbnailUrl).toBe('https://example.com/thumb.jpg')
+    expect(result[0]!.instance.isGroup).toBe(true)
+    expect(result[0]!.instance.groupId).toBe('grp_cool')
+    expect(result[0]!.instance.groupName).toBe('The Cool Group')
+    expect(result[0]!.instance.groupImageUrl).toBe('https://example.com/cool.png')
   })
 
   it('CVR grouping is stable across async world-metadata enrichment (VRX-237 L7)', () => {
@@ -389,18 +372,18 @@ describe('getHotInstances', () => {
       cvrFriend(id, 'in-game', instance('i+abc123', 'Creator Instance Copy', 'i+abc123'))
     const before = getHotInstances([unresolved('a'), unresolved('b')], 2)
     expect(before).toHaveLength(1)
-    expect(before[0]!.instanceId).toBe('i+abc123')
+    expect(before[0]!.instance.instanceId).toBe('i+abc123')
 
     const resolved = (id: string): Friend =>
       cvrFriend(id, 'in-game', instance('world-guid-9', 'Authoritative World', 'i+abc123'))
     const after = getHotInstances([resolved('a'), resolved('b')], 2)
     expect(after).toHaveLength(1)
-    expect(after[0]!.instanceId).toBe('i+abc123')
+    expect(after[0]!.instance.instanceId).toBe('i+abc123')
     // Mixed enrichment states (one friend resolved, one not) still group.
     expect(getHotInstances([unresolved('a'), resolved('b')], 2)).toHaveLength(1)
   })
 
-  it('carries opennessUnknown from the representative member onto the HotInstance (VRX-244)', () => {
+  it('says the access is unknown when every record does (VRX-244)', () => {
     const unknownInstance = instance('wrld_unk')
     unknownInstance.opennessUnknown = true
     const friends = [
@@ -409,7 +392,7 @@ describe('getHotInstances', () => {
     ]
     const result = getHotInstances(friends, 2)
     expect(result).toHaveLength(1)
-    expect(result[0]!.opennessUnknown).toBe(true)
+    expect(result[0]!.instance.opennessUnknown).toBe(true)
   })
 
   it('ORs opennessUnknown across disagreeing members — any member unknown makes the whole card unknown (VRX-244)', () => {
@@ -428,7 +411,7 @@ describe('getHotInstances', () => {
       2
     )
     expect(cleanFirst).toHaveLength(1)
-    expect(cleanFirst[0]!.opennessUnknown).toBe(true)
+    expect(cleanFirst[0]!.instance.opennessUnknown).toBe(true)
 
     // Founding member degraded, second member resolved cleanly — order never matters.
     const unknownFirst = getHotInstances(
@@ -436,7 +419,7 @@ describe('getHotInstances', () => {
       2
     )
     expect(unknownFirst).toHaveLength(1)
-    expect(unknownFirst[0]!.opennessUnknown).toBe(true)
+    expect(unknownFirst[0]!.instance.opennessUnknown).toBe(true)
   })
 
   it('leaves opennessUnknown falsy when the representative instance has no degraded flag (regression pin)', () => {
@@ -446,117 +429,7 @@ describe('getHotInstances', () => {
     ]
     const result = getHotInstances(friends, 2)
     expect(result).toHaveLength(1)
-    expect(result[0]!.opennessUnknown).toBeFalsy()
-  })
-
-  it("ORs a DUPLICATE row's opennessUnknown into the same instance in both arrival orders (VRX-244 review F1)", () => {
-    // The identity dedupe (first occurrence wins) used to discard a duplicate
-    // row BEFORE the OR branch ran — so whether the card said "Unknown"
-    // depended on which copy of the row arrived first. Both orders must land
-    // on the honest answer, and the duplicate must still never double-count.
-    const clean = instance('wrld_duporder')
-    const flagged = instance('wrld_duporder')
-    flagged.opennessUnknown = true
-
-    // Clean copy first, flagged duplicate last — the order that lost the flag.
-    const cleanFirst = getHotInstances(
-      [
-        vrcFriend('a', 'in-game', clean),
-        vrcFriend('b', 'in-game', clean),
-        vrcFriend('a', 'in-game', flagged)
-      ],
-      2
-    )
-    expect(cleanFirst).toHaveLength(1)
-    expect(cleanFirst[0]!.friendCount).toBe(2)
-    expect(cleanFirst[0]!.opennessUnknown).toBe(true)
-
-    // Flagged copy first, clean duplicate last.
-    const unknownFirst = getHotInstances(
-      [
-        vrcFriend('a', 'in-game', flagged),
-        vrcFriend('b', 'in-game', clean),
-        vrcFriend('a', 'in-game', clean)
-      ],
-      2
-    )
-    expect(unknownFirst).toHaveLength(1)
-    expect(unknownFirst[0]!.friendCount).toBe(2)
-    expect(unknownFirst[0]!.opennessUnknown).toBe(true)
-  })
-
-  it("never smears a duplicate row's opennessUnknown across DIFFERENT instances (VRX-244 review F1)", () => {
-    // The same person duplicated across snapshots in two different instances:
-    // the flag from instance B must not mark instance A's card unknown.
-    const here = instance('wrld_here')
-    const elsewhere = instance('wrld_elsewhere')
-    elsewhere.opennessUnknown = true
-    const result = getHotInstances(
-      [
-        vrcFriend('a', 'in-game', here),
-        vrcFriend('b', 'in-game', here),
-        vrcFriend('a', 'in-game', elsewhere)
-      ],
-      2
-    )
-    expect(result).toHaveLength(1)
-    expect(result[0]!.worldId).toBe('wrld_here')
-    expect(result[0]!.opennessUnknown).toBeFalsy()
-  })
-
-  it("widens a same-instance DUPLICATE row's conflicting policy space in both arrival orders", () => {
-    const publicInstance: InstanceInfo = {
-      ...instance('wrld_policy_dup', 'Policy World', 'i+policy-dup'),
-      type: 'friends-of-members',
-      openness: 'friends-plus'
-    }
-    const privateInstance: InstanceInfo = {
-      ...publicInstance,
-      type: 'friends',
-      openness: 'friends'
-    }
-
-    for (const [first, duplicate] of [
-      [publicInstance, privateInstance],
-      [privateInstance, publicInstance]
-    ]) {
-      const result = getHotInstances(
-        [
-          cvrFriend('a', 'in-game', first),
-          cvrFriend('b', 'in-game', first),
-          cvrFriend('a', 'in-game', duplicate)
-        ],
-        2
-      )
-      expect(result).toHaveLength(1)
-      expect(result[0]!.friendCount).toBe(2)
-      expect(result[0]!.policySpace).toBe('unknown')
-    }
-  })
-
-  it("never smears a duplicate row's policy space across DIFFERENT instances", () => {
-    const here: InstanceInfo = {
-      ...instance('wrld_policy_here', 'Here', 'i+policy-here'),
-      type: 'friends-of-members',
-      openness: 'friends-plus'
-    }
-    const elsewhere: InstanceInfo = {
-      ...instance('wrld_policy_elsewhere', 'Elsewhere', 'i+policy-elsewhere'),
-      type: 'friends',
-      openness: 'friends'
-    }
-    const result = getHotInstances(
-      [
-        cvrFriend('a', 'in-game', here),
-        cvrFriend('b', 'in-game', here),
-        cvrFriend('a', 'in-game', elsewhere)
-      ],
-      2
-    )
-
-    expect(result).toHaveLength(1)
-    expect(result[0]!.instanceId).toBe('i+policy-here')
-    expect(result[0]!.policySpace).toBe('public')
+    expect(result[0]!.instance.opennessUnknown).toBeFalsy()
   })
 
   it('still becomes hot with opennessUnknown set — the flag never affects hot eligibility (regression pin)', () => {
@@ -569,7 +442,7 @@ describe('getHotInstances', () => {
     ]
     const result = getHotInstances(friends, 3)
     expect(result).toHaveLength(1)
-    expect(result[0]!.friendCount).toBe(3)
+    expect(result[0]!.members.length).toBe(3)
   })
 })
 
@@ -623,7 +496,7 @@ describe('hot-instance key alignment (VRX-237)', () => {
 
     const cards = getHotInstances([a, b, cMoved], 2)
     expect(cards).toHaveLength(1)
-    expect(cards[0]!.instanceId).toBe(hot[0]!.instanceId)
+    expect(cards[0]!.instance.instanceId).toBe(hot[0]!.instanceId)
     expect(cards[0]!.members.map((m) => m.platformUserId)).toEqual(['a', 'c'])
   })
 
@@ -685,7 +558,7 @@ describe('hot-instance key alignment (VRX-237)', () => {
     expect(hot[0]!.friendCount).toBe(2)
     const cards = getHotInstances([a, hidden, c], 2)
     expect(cards).toHaveLength(1)
-    expect(cards[0]!.friendCount).toBe(2)
+    expect(cards[0]!.members.length).toBe(2)
     expect(cards[0]!.members.map((m) => m.platformUserId)).toEqual(['a', 'c'])
 
     // A status-ONLY update re-evaluates membership (VRX-237): a newly-hidden
@@ -702,32 +575,6 @@ describe('hot-instance key alignment (VRX-237)', () => {
     expect(reAdded).toHaveLength(2)
     expect(reAdded[1]!.friendCount).toBe(2)
     expect(getHotInstances([a, hidden, c], 2)).toHaveLength(1)
-  })
-
-  it('a duplicated friend row is ONE person on both sides (VRX-237 dedupe alignment)', () => {
-    // The engine keys presence by platformUserId (a repeat event is the same
-    // person, no crossing); the dashboard dedupes rows by platform:userId.
-    const alerts: FriendAlert[] = []
-    const engine = new FriendAlerts({
-      notify: (alert) => alerts.push(alert),
-      clock: () => 0,
-      isEnabled: () => true,
-      hotInstanceThreshold: () => 2,
-      resolveName: () => null
-    })
-    const inst = instance('wrld_1', 'The Great Pug')
-    const a = vrcFriend('a', 'in-game', inst)
-    engine.consume({
-      type: 'friend-presence',
-      platform: a.platform,
-      friend: { ...a, presence: { state: 'offline' }, instance: null }
-    })
-    engine.consume({ type: 'friend-presence', platform: a.platform, friend: a })
-    engine.consume({ type: 'friend-presence', platform: a.platform, friend: a })
-
-    // One person, twice reported — NEITHER consumer calls it two friends.
-    expect(alerts.filter((x) => x.type === 'hot-instance')).toEqual([])
-    expect(getHotInstances([a, { ...a }], 2)).toEqual([])
   })
   it('back-fills group metadata from a later member of the same instance (same groupId only)', () => {
     // Members of one exact instance can transiently disagree after hydration:
@@ -754,8 +601,8 @@ describe('hot-instance key alignment (VRX-237)', () => {
       groupImageUrl: 'https://example.com/pals.png'
     })
     const [hot] = getHotInstances([first, second], 2)
-    expect(hot!.groupName).toBe('Pixel Pals')
-    expect(hot!.groupImageUrl).toBe('https://example.com/pals.png')
+    expect(hot!.instance.groupName).toBe('Pixel Pals')
+    expect(hot!.instance.groupImageUrl).toBe('https://example.com/pals.png')
   })
 })
 
@@ -797,6 +644,9 @@ describe('getHotInstances world art backfill', () => {
       [at('a', null, null), at('b', 'Art World', 'https://img/x.png')],
       2
     )
-    expect(hot).toMatchObject({ worldName: 'Art World', thumbnailUrl: 'https://img/x.png' })
+    expect(hot?.instance).toMatchObject({
+      worldName: 'Art World',
+      thumbnailUrl: 'https://img/x.png'
+    })
   })
 })

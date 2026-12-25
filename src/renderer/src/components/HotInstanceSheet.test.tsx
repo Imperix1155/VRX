@@ -56,6 +56,13 @@ const cvrGroupInstance: InstanceInfo = {
   userCount: 3
 }
 
+const noGroup = {
+  isGroup: false,
+  groupName: null,
+  groupId: null,
+  groupImageUrl: null
+} satisfies Partial<InstanceInfo>
+
 function makeFriend(platform: Platform, displayName: string, instance: InstanceInfo): Friend {
   const base = {
     platformUserId: `usr_${displayName.toLowerCase()}`,
@@ -76,48 +83,30 @@ function makeFriend(platform: Platform, displayName: string, instance: InstanceI
   }
 }
 
-function makeHotInstance(overrides?: Partial<HotInstance>): HotInstance {
-  const members = [makeFriend('vrchat', 'Alex', groupInstance)]
+function makeHotInstance(
+  instance: Partial<InstanceInfo> = {},
+  hot: Partial<HotInstance> = {}
+): HotInstance {
+  const full = { ...groupInstance, ...instance }
   return {
-    worldId: groupInstance.worldId,
-    worldName: groupInstance.worldName,
-    instanceId: groupInstance.instanceId,
-    instanceType: groupInstance.type,
-    policySpace: 'private',
-    isGroup: true,
-    groupName: groupInstance.groupName,
-    groupId: groupInstance.groupId,
-    groupImageUrl: groupInstance.groupImageUrl,
-    thumbnailUrl: groupInstance.thumbnailUrl,
-    platform: 'vrchat',
-    friendCount: members.length,
-    friendNames: members.map((m) => m.displayName),
-    members,
     groupKey: 'vrchat key',
-    ...overrides
+    platform: 'vrchat',
+    instance: full,
+    policySpace: 'private',
+    members: [makeFriend('vrchat', 'Alex', full)],
+    ...hot
   }
 }
 
-function makeCvrHotInstance(overrides?: Partial<HotInstance>): HotInstance {
-  const members = [makeFriend('chilloutvr', 'Alex', cvrGroupInstance)]
-  return makeHotInstance({
-    worldId: cvrGroupInstance.worldId,
-    worldName: cvrGroupInstance.worldName,
-    instanceId: cvrGroupInstance.instanceId,
-    instanceType: cvrGroupInstance.type,
-    policySpace: 'public',
-    isGroup: true,
-    groupName: cvrGroupInstance.groupName,
-    groupId: cvrGroupInstance.groupId,
-    groupImageUrl: cvrGroupInstance.groupImageUrl,
-    thumbnailUrl: cvrGroupInstance.thumbnailUrl,
-    platform: 'chilloutvr',
-    friendCount: members.length,
-    friendNames: members.map((m) => m.displayName),
-    members,
+function makeCvrHotInstance(instance: Partial<InstanceInfo> = {}): HotInstance {
+  const full = { ...cvrGroupInstance, ...instance }
+  return {
     groupKey: 'cvr key',
-    ...overrides
-  })
+    platform: 'chilloutvr',
+    instance: full,
+    policySpace: 'public',
+    members: [makeFriend('chilloutvr', 'Alex', full)]
+  }
 }
 
 function stubIntersectionObserver(): { trigger: () => void } {
@@ -217,15 +206,10 @@ describe('HotInstanceSheet', () => {
     stubIntersectionObserver()
     render(
       <HotInstanceSheet
-        instance={makeHotInstance({
-          instanceType: 'invite',
-          policySpace: 'unknown',
-          opennessUnknown: true,
-          isGroup: false,
-          groupName: null,
-          groupId: null,
-          groupImageUrl: null
-        })}
+        instance={makeHotInstance(
+          { ...noGroup, type: 'invite', opennessUnknown: true },
+          { policySpace: 'unknown' }
+        )}
         onClose={() => {}}
       />
     )
@@ -237,28 +221,20 @@ describe('HotInstanceSheet', () => {
   })
 
   it('the instance pill and policy pill read the SAME carried unknown flag (VRX-244)', () => {
-    // Regression for a review finding: the pill and the policy context used to read
-    // two different members after `getHotInstances` sorts `members`
-    // alphabetically — a founding member's degraded flag could paint the
-    // pill "Unknown" while the secondary signal, reading a DIFFERENT
-    // (alphabetically first) member, asserted a confident claim. Both must now
-    // derive from the ONE carried `HotInstance.opennessUnknown` field.
+    // Both read what the hot instance says as a whole, never one member's own
+    // record, which can be out of date.
     stubIntersectionObserver()
-    const cleanMemberInstance: InstanceInfo = { ...groupInstance, type: 'invite', isGroup: false }
     render(
       <HotInstanceSheet
-        instance={makeHotInstance({
-          instanceType: 'invite',
-          policySpace: 'unknown',
-          opennessUnknown: true,
-          isGroup: false,
-          groupName: null,
-          groupId: null,
-          groupImageUrl: null,
-          // The member array's own instance disagrees with the carried flag —
-          // a stale/mismatched per-member snapshot must not leak through.
-          members: [makeFriend('vrchat', 'Alex', cleanMemberInstance)]
-        })}
+        instance={makeHotInstance(
+          { ...noGroup, type: 'invite', opennessUnknown: true },
+          {
+            policySpace: 'unknown',
+            members: [
+              makeFriend('vrchat', 'Alex', { ...groupInstance, ...noGroup, type: 'invite' })
+            ]
+          }
+        )}
         onClose={() => {}}
       />
     )
@@ -277,13 +253,7 @@ describe('HotInstanceSheet', () => {
     stubIntersectionObserver()
     render(
       <HotInstanceSheet
-        instance={makeHotInstance({
-          instanceType: 'invite',
-          isGroup: false,
-          groupName: null,
-          groupId: null,
-          groupImageUrl: null
-        })}
+        instance={makeHotInstance({ ...noGroup, type: 'invite' })}
         onClose={() => {}}
       />
     )
@@ -353,7 +323,7 @@ describe('HotInstanceSheet', () => {
       screen.getByRole('dialog').querySelector<HTMLElement>('.overflow-y-auto')!
     scroller().scrollTop = 240
     rerender(<HotInstanceSheet instance={second} onClose={vi.fn()} />)
-    expect(screen.getByRole('dialog').getAttribute('aria-label')).toBe(second.worldName)
+    expect(screen.getByRole('dialog').getAttribute('aria-label')).toBe(second.instance.worldName)
     expect(scroller().scrollTop).toBe(0)
     scroller().scrollTop = 120
     // A roster refresh hands the sheet a new object for the same instance: no jump.
@@ -367,11 +337,10 @@ describe('HotInstanceSheet', () => {
   it('opens a VRChat instance in another world at the top, though the instance number matches', () => {
     stubIntersectionObserver()
     const first = makeHotInstance()
-    const second = makeHotInstance({
-      worldId: 'wrld_other',
-      worldName: 'Other World',
-      groupKey: 'vrchat other key'
-    })
+    const second = makeHotInstance(
+      { worldId: 'wrld_other', worldName: 'Other World' },
+      { groupKey: 'vrchat other key' }
+    )
     const { rerender } = render(<HotInstanceSheet instance={first} onClose={vi.fn()} />)
     const scroller = (): HTMLElement =>
       screen.getByRole('dialog').querySelector<HTMLElement>('.overflow-y-auto')!
@@ -409,7 +378,7 @@ describe('HotInstanceSheet', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Show more' }))
       fireEvent.click(
         screen.getByRole('button', {
-          name: `Copy a link to this instance in ${instance.worldName}`
+          name: `Copy a link to this instance in ${instance.instance.worldName}`
         })
       )
       await act(async () => {
@@ -446,9 +415,9 @@ describe('HotInstanceSheet', () => {
         'Instance ID'
       ])
       // The full instance ID moves into the details instead of the truncated line.
-      expect(within(more).getByText(instance.instanceId)).toBeTruthy()
+      expect(within(more).getByText(instance.instance.instanceId)).toBeTruthy()
       expect(screen.queryByTestId('hot-sheet-instance-id')).toBeNull()
-      expect(within(more).getByText(instance.groupName!)).toBeTruthy()
+      expect(within(more).getByText(instance.instance.groupName!)).toBeTruthy()
 
       fireEvent.keyDown(bar, { key: 'ArrowDown' })
       expect(screen.queryByRole('region', { name: 'About this instance' })).toBeNull()
@@ -484,12 +453,7 @@ describe('HotInstanceSheet', () => {
     expect(groupValue()).toBe('Not shown')
     cleanup()
 
-    render(
-      <HotInstanceSheet
-        instance={makeHotInstance({ isGroup: false, groupName: null, groupId: null })}
-        onClose={vi.fn()}
-      />
-    )
+    render(<HotInstanceSheet instance={makeHotInstance(noGroup)} onClose={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: 'Show more' }))
     expect(groupValue()).toBe('None')
   })

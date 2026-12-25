@@ -5,7 +5,6 @@
  * No React, no i18n — pure TS so they're unit-testable in plain Vitest.
  */
 import type { DashboardSection, Friend, InstanceInfo, Platform } from '@shared/types'
-import { HOT_INSTANCE_THRESHOLD } from '@shared/constants'
 import { hotInstanceKey, isHotInstanceMember } from '@shared/hotInstanceKey'
 import { policySpaceFor, type PolicySpace } from './instancePolicySpace'
 
@@ -40,238 +39,84 @@ export function getDashboardStats(friends: Friend[], hotInstancesCount: number):
 
 // ─── Hot instances ────────────────────────────────────────────────────────────
 
-/** One hot instance — the exact instance identity + the friends provably inside it. */
+/** One hot instance: friends in the very same instance, and what is known about it. */
 export interface HotInstance {
-  worldId: string
-  worldName: string | null
-  /** The exact instance id EVERY member shares (VRX-237). */
-  instanceId: string
-  /**
-   * Representative platform instance type for the access pill. Transient
-   * member disagreement does not leak into moderation context; `policySpace`
-   * is reconciled independently below.
-   */
-  instanceType: InstanceInfo['type']
-  /**
-   * Moderation context reconciled across every visible member. Any
-   * disagreement widens to Unknown so the answer never depends on which
-   * member happened to create the aggregate.
-   */
-  policySpace: PolicySpace
-  /**
-   * True when ANY member's privacy value was unrecognized and openness was
-   * degraded (VRX-244) — OR'd across members in `getHotInstances` so a
-   * transient per-member disagreement (a cache-restored member still
-   * degraded while a fresh-roster member resolved cleanly) can only widen
-   * toward the honest answer, never narrow past it. Every pill surface
-   * renders the honest "Unknown" treatment from this ONE field instead of
-   * asserting a degraded fallback type as fact.
-   */
-  opennessUnknown?: boolean
-  /** True for group instances (carried from every member's InstanceInfo). */
-  isGroup: boolean
-  /** Owning group's display name, when isGroup. */
-  groupName: string | null
-  /** Owning group's id, when isGroup and the platform exposes it. */
-  groupId: string | null
-  /** Owning group's image/icon URL, when known. */
-  groupImageUrl: string | null
-  /** World thumbnail, when known; carried from the shared InstanceInfo. */
-  thumbnailUrl: string | null
-  platform: Platform
-  friendCount: number
-  /**
-   * Display names of the friends here, sorted alphabetically for a stable order
-   * (VRX-198). Derived from `members` (same order); the card shows the first few
-   * then "+N". (Favorites-first ordering is a future nicety once favorites wire up.)
-   */
-  friendNames: string[]
-  /**
-   * The member friends themselves, sorted alphabetically by displayName
-   * (VRX-237) — the card's Join affordance routes through the first JOINABLE
-   * member; any member works because they provably share the instance.
-   */
-  members: Friend[]
-  /** The composite group identity (platform + shared hotInstanceKey) — the deterministic tiebreak and the React key. */
+  /** The platform and the shared key of the instance: the React key, and the last tiebreak. */
   groupKey: string
+  platform: Platform
+  /** What the friends' records say about it together. */
+  instance: InstanceInfo
+  /** Which moderation context applies; unknown when the records disagree. */
+  policySpace: PolicySpace
+  /** By name. The cards name the first few, and Join goes through the first one it can. */
+  members: Friend[]
 }
 
-const MAX_HOT_INSTANCES = 6
+/**
+ * One instance from every friend's record of it. The records can disagree for a
+ * moment: a name, a picture or a count that one still misses comes from another,
+ * and an access that one could not read makes the answer unknown (VRX-244).
+ */
+function mergedInstance(records: InstanceInfo[]): InstanceInfo {
+  const known = <Field extends keyof InstanceInfo>(field: Field): InstanceInfo[Field] =>
+    (records.find((record) => record[field] !== null) ?? records[0]!)[field]
+  return {
+    ...records[0]!,
+    worldName: known('worldName'),
+    thumbnailUrl: known('thumbnailUrl'),
+    groupName: known('groupName'),
+    groupId: known('groupId'),
+    groupImageUrl: known('groupImageUrl'),
+    region: known('region'),
+    userCount: known('userCount'),
+    opennessUnknown: records.some((record) => record.opennessUnknown === true)
+  }
+}
+
+const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 
 /**
- * Groups friends by EXACT INSTANCE and returns the top instances sorted by
- * friend count (desc), with stable tiebreaks on worldName then the composite
- * group key.
+ * The instances with at least `threshold` friends in them, the fullest first.
  *
- * - Grouping by EXACT INSTANCE (platform + shared `hotInstanceKey` — VRChat
- *   `[worldId, instanceId]`, CVR instance id) is THE LAW (owner, 2026-08-01,
- *   VRX-237): a hot instance is multiple friends in the SAME instance — exact
- *   instanceId equality, never same-world, never same-type. The old worldId
- *   grouping manufactured a false social signal (it implied friends were
- *   hanging out together who were in different instances of one world). This
- *   SUPERSEDES the audit W5 disposition ("keep worldId, do not switch to
- *   instanceId") and the stale DESIGN.md §6.1 "same world" citation that
- *   stood here. The key shape is shared with the main-process alert engine
- *   (`FriendAlerts`) via `@shared/hotInstanceKey` so the toast and the cards
- *   can never disagree about what "the same instance" means.
- * - Membership is the shared `isHotInstanceMember` predicate (VRX-237 — the
- *   SAME predicate the alert engine uses, so toast and cards count the same
- *   people): `state === 'in-game'` AND `instance` non-null AND NOT
- *   hidden-location. The state gate matters — a swallowed /auth/user bucket
- *   read can leave every friend 'offline' with a stale populated `instance`;
- *   that must never render a hot card of "offline" friends. The privacy half
- *   is the owner law (2026-08-01): Ask Me / DND friends are INVISIBLE to the
- *   whole hot system — they never count toward the threshold, never appear
- *   in members/names/aria, never contribute world/openness. A card exists
- *   iff VISIBLE members alone ≥ threshold.
- * - Members are deduped by `platform:platformUserId` (first occurrence
- *   wins) — a duplicated row must never count one person twice.
- * - Capped at `limit` (default MAX_HOT_INSTANCES, 6). The Hot Instances page
- *   passes `Infinity` to show every hot instance.
- * - `threshold` is the user's `settings.hotInstanceThreshold` (VRX-78);
- *   defaults to the project constant so non-UI callers stay unchanged.
+ * A hot instance is several friends in the SAME instance (owner, 2026-08-01,
+ * VRX-237): never the same world, never the same access. Who counts and which
+ * instance they are in are the two shared rules in `@shared/hotInstanceKey`,
+ * which the main process uses for its alert too, so a toast and the cards never
+ * disagree. Friends who hide where they are (Ask Me, Do Not Disturb) do not
+ * count and are never named.
  */
-export function getHotInstances(
-  friends: Friend[],
-  threshold: number = HOT_INSTANCE_THRESHOLD,
-  limit: number = MAX_HOT_INSTANCES
-): HotInstance[] {
-  const map = new Map<string, HotInstance>()
-  // Dedupe by identity (first occurrence wins for membership and friendCount):
-  // a duplicated normalized friend row (a paginated fetch shifting mid-run is
-  // a real producer) must never count ONE person twice — that would fabricate
-  // the exact false togetherness VRX-237 exists to kill. The alert engine keys
-  // by platformUserId; the dashboard now agrees. Maps identity → the groupKey
-  // that person's first row landed in (null when it was filtered out) so a
-  // duplicate's opennessUnknown can still be consulted below (VRX-244).
-  const seen = new Map<string, string | null>()
-
-  for (const f of friends) {
-    // THE shared membership predicate (VRX-237) — see the docblock above.
-    if (!isHotInstanceMember(f)) continue
-    const identity = `${f.platform}:${f.platformUserId}`
-    if (seen.has(identity)) {
-      // First-wins holds for membership and friendCount, but a duplicate row
-      // for the SAME person can still carry the degraded opennessUnknown flag
-      // its first row lacked (VRX-244 review F1) — discarding it here made a
-      // card's honesty depend on row arrival order (clean-row-first silently
-      // lost the flag). OR it into the person's own entry ONLY when the
-      // duplicate names that exact same instance: a duplicate locating them
-      // in a DIFFERENT instance must never smear its flag across.
-      const dup = f.instance
-      if (dup !== null) {
-        const dupKey = hotInstanceKey(f.platform, dup.instanceId, dup.worldId)
-        const dupGroupKey = dupKey === null ? null : `${f.platform} ${dupKey}`
-        if (dupGroupKey !== null && dupGroupKey === seen.get(identity)) {
-          const entry = map.get(dupGroupKey)
-          if (entry !== undefined) {
-            if (dup.opennessUnknown === true) entry.opennessUnknown = true
-            if (entry.policySpace !== policySpaceFor(f.platform, dup)) {
-              entry.policySpace = 'unknown'
-            }
-          }
-        }
-      }
-      continue
-    }
-    seen.set(identity, null)
-
-    const instance = f.instance
-    if (instance === null) continue
-    const { worldId, worldName, type, instanceId } = instance
-    const key = hotInstanceKey(f.platform, instanceId, worldId)
-    if (key === null) continue
-    // The shared key is platform-relative (the alert engine namespaces via
-    // per-platform maps); the dashboard merges both platforms into one list,
-    // so it prefixes the platform — cross-platform collision is impossible.
-    const groupKey = `${f.platform} ${key}`
-    seen.set(identity, groupKey)
-    const existing = map.get(groupKey)
-    if (existing) {
-      existing.friendCount++
-      existing.members.push(f)
-      // Members of the SAME exact instance can transiently disagree on
-      // opennessUnknown too (e.g. a cache-restored member still carries the
-      // degraded flag while a fresh-roster member for the same instance
-      // resolved cleanly). OR across members — any member unknown makes the
-      // whole card's privacy claim unknown — so the flag can only ever widen
-      // toward the safe/honest answer, matching the defensive-understatement
-      // philosophy `parseCvrPrivacy` already applies per-member (VRX-244).
-      if (instance.opennessUnknown === true) existing.opennessUnknown = true
-      // Policy space is a separate axis from access. Reconcile its broad
-      // classification across every member so transient type disagreement can
-      // only widen to Unknown and never make the sheet row-order dependent.
-      if (existing.policySpace !== policySpaceFor(f.platform, instance)) {
-        existing.policySpace = 'unknown'
-      }
-      // Members of the SAME exact instance can transiently disagree on group
-      // metadata (e.g. after hydration the merge filled one member but a
-      // fresh-roster member is still null). Back-fill nulls from any member
-      // that knows more — same groupId only, never across (CodeRabbit, VRX-260).
-      // World art and name are identical across one exact instance, so a
-      // member that is already enriched fills a still-null first member's
-      // gap; the picture cards would otherwise keep the placeholder.
-      if (existing.thumbnailUrl === null && instance.thumbnailUrl !== null) {
-        existing.thumbnailUrl = instance.thumbnailUrl
-      }
-      if (existing.worldName === null && worldName !== null) existing.worldName = worldName
-      if (existing.isGroup && existing.groupId !== null && instance.groupId === existing.groupId) {
-        if (existing.groupName === null && instance.groupName !== null) {
-          existing.groupName = instance.groupName
-        }
-        if (existing.groupImageUrl === null && instance.groupImageUrl !== null) {
-          existing.groupImageUrl = instance.groupImageUrl
-        }
-      }
-    } else {
-      map.set(groupKey, {
-        worldId,
-        worldName,
-        instanceId,
-        instanceType: type,
-        policySpace: policySpaceFor(f.platform, instance),
-        opennessUnknown: instance.opennessUnknown,
-        isGroup: instance.isGroup,
-        groupName: instance.groupName,
-        groupId: instance.groupId,
-        groupImageUrl: instance.groupImageUrl,
-        thumbnailUrl: instance.thumbnailUrl,
-        platform: f.platform,
-        friendCount: 1,
-        friendNames: [],
-        members: [f],
-        groupKey
-      })
-    }
+export function getHotInstances(friends: readonly Friend[], threshold: number): HotInstance[] {
+  const groups = new Map<string, { friend: Friend; instance: InstanceInfo }[]>()
+  for (const friend of friends) {
+    const { platform, instance } = friend
+    if (instance === null || !isHotInstanceMember(friend)) continue
+    const groupKey = `${platform} ${hotInstanceKey(platform, instance.instanceId, instance.worldId)}`
+    const group = groups.get(groupKey)
+    if (group === undefined) groups.set(groupKey, [{ friend, instance }])
+    else group.push({ friend, instance })
   }
-
-  // Stable alphabetical member order so the "first few + N" and the card Join's
-  // deterministic target are stable; friendNames derives from the ONE sort.
-  for (const h of map.values()) {
-    h.members.sort((a, b) => a.displayName.localeCompare(b.displayName))
-    h.friendNames = h.members.map((m) => m.displayName)
-  }
-
-  return (
-    [...map.values()]
-      // A "hot" instance needs `threshold`+ friends IN THE SAME INSTANCE
-      // (user-configurable, VRX-78; the 2+ default is the owner rule — a
-      // single friend in an instance isn't hot).
-      .filter((h) => h.friendCount >= threshold)
-      .sort((a, b) => {
-        // Primary: descending friend count
-        if (b.friendCount !== a.friendCount) return b.friendCount - a.friendCount
-        // Tiebreak 1: worldName lexicographic (nulls last)
-        const aName = a.worldName ?? '￿'
-        const bName = b.worldName ?? '￿'
-        if (aName !== bName) return aName < bName ? -1 : 1
-        // Tiebreak 2: the composite group key (always defined, guarantees
-        // full determinism — two hot instances can share world + name).
-        if (a.groupKey !== b.groupKey) return a.groupKey < b.groupKey ? -1 : 1
-        return 0
-      })
-      .slice(0, limit)
-  )
+  return [...groups]
+    .filter(([, group]) => group.length >= threshold)
+    .map(([groupKey, group]): HotInstance => {
+      const { platform } = group[0]!.friend
+      const spaces = new Set(group.map(({ instance }) => policySpaceFor(platform, instance)))
+      return {
+        groupKey,
+        platform,
+        instance: mergedInstance(group.map(({ instance }) => instance)),
+        policySpace: spaces.size === 1 ? [...spaces][0]! : 'unknown',
+        members: group
+          .map(({ friend }) => friend)
+          .sort((a, b) => a.displayName.localeCompare(b.displayName))
+      }
+    })
+    .sort(
+      (a, b) =>
+        b.members.length - a.members.length ||
+        // A world without a name yet goes last.
+        byText(a.instance.worldName ?? '\uffff', b.instance.worldName ?? '\uffff') ||
+        byText(a.groupKey, b.groupKey)
+    )
 }
 
 /**
