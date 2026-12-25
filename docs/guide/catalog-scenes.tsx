@@ -28,7 +28,7 @@ import {
   getPlatformSnapshot,
   getWorldSnapshot,
   instanceExamples,
-  linkedSnapshot,
+  linkedPeople,
   worldImages,
   worlds
 } from './fixtures'
@@ -228,7 +228,7 @@ function SemanticsScene(): React.JSX.Element {
         <PolicySpacePill space="unknown" />
       </div>
       <p className="mt-[var(--space-4)] text-sm text-[var(--text-dim)]">
-        Linked profile: {linkedSnapshot.profiles[0]?.defaultName ?? 'Synthetic profile'}
+        Linked profile: {linkedPeople[0]!.defaultName}
       </p>
     </SceneFrame>
   )
@@ -456,7 +456,7 @@ function LayersScene(): React.JSX.Element {
           )}
           <div className="platform-row platform-row--vrx flex items-center gap-[var(--space-3)] py-[var(--space-2)] pr-[var(--space-2)] pl-[var(--space-3)]">
             <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-[var(--text)]">
-              {linkedSnapshot.profiles[0]?.defaultName ?? 'Linked person'}
+              {linkedPeople[0]!.defaultName}
             </span>
             <span className="fixture-layer-tag">.platform-row--vrx</span>
             <PolicySpacePill space="public" />

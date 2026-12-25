@@ -1,527 +1,462 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  renderHook,
+  screen,
+  waitFor,
+  within
+} from '@testing-library/react'
 import type { QueryClient } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { LinkChange, LinkedProfile, LinkResult } from '@shared/linkedProfiles'
 import { PLATFORMS, type Friend } from '@shared/types'
-import type { LinkSnapshot } from '@shared/linkedProfiles'
-import { fullFriend } from '../test-utils/friendFixture'
-import { friendsQueryKey } from '../queries/friends'
-import { linkedProfilesKey } from '../queries/linkedProfiles'
-import { resolveLinkedProfile } from '../utils/projectLinkedFriends'
+import { resetNoteEditsForTests } from '../hooks/useNoteEditor'
+import { usePersonNote } from '../hooks/usePersonNote'
 import i18n from '../i18n'
-import IdentitiesDialog from './IdentitiesDialog'
+import { EMPTY_ROSTER_PLACEHOLDER, friendsQueryKey, useFriends } from '../queries/friends'
+import { linkedProfilesKey, useLinkedProfiles } from '../queries/linkedProfiles'
+import { fullFriend, linkedPerson, withPresence } from '../test-utils/friendFixture'
+import { clientWrapper, newClient, render } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
-import { emptyClient, render } from '../test-utils/render'
+import { resolveLinkedProfile, targetOf } from '../utils/projectLinkedFriends'
+import IdentitiesDialog from './IdentitiesDialog'
 
-const source = fullFriend('Origin', 'vrchat')
-const candidate = {
-  ...fullFriend('Counterpart', 'chilloutvr'),
-  presence: { state: 'offline' as const }
-}
-let snapshot: LinkSnapshot
+const alex = fullFriend('Alex', 'vrchat')
+const axel = withPresence(fullFriend('Axel', 'chilloutvr'), 'offline')
+const bo = fullFriend('Bo', 'vrchat')
+const bea = fullFriend('Bea', 'chilloutvr')
+const ids = { vrchat: alex.platformUserId, chilloutvr: axel.platformUserId }
+
 let client: QueryClient
-let mutate: ReturnType<typeof vi.fn>
+/** Main's copy of who is linked. */
+let people: LinkedProfile[]
+const change = vi.fn<(next: LinkChange) => Promise<LinkResult>>()
 const navigate = vi.fn()
 const close = vi.fn()
-/** Opens it, with these friends listed, on the VRChat account or the pair. */
-function open(
-  friends: Friend[] = [source, candidate],
-  view: 'account' | 'combined' = 'account'
-): void {
+
+function list(...friends: Friend[]): void {
   for (const platform of PLATFORMS) {
-    const listed = friends.filter((friend) => friend.platform === platform)
-    client.setQueryData(friendsQueryKey(platform), listed)
+    const theirs = friends.filter((friend) => friend.platform === platform)
+    client.setQueryData(friendsQueryKey(platform), theirs)
   }
-  const ref = { platform: 'vrchat' as const, friendId: source.platformUserId }
-  const selection = resolveLinkedProfile(
-    view === 'combined'
-      ? { kind: 'person', personId: snapshot.profiles[0]!.id, anchor: ref }
-      : { kind: 'account', personId: snapshot.profiles[0]?.id ?? null, account: ref },
-    { friends, profiles: snapshot.profiles, accountIds: snapshot.accountIds }
-  )!
-  render(<IdentitiesDialog selection={selection} onClose={close} onNavigate={navigate} />, client)
 }
+function link(...linked: LinkedProfile[]): void {
+  people = linked
+  client.setQueryData(linkedProfilesKey, people)
+}
+/** The dialog as Alex's details have it: with what the lists say now. */
+function Details({ alone }: { alone: boolean }): React.JSX.Element | null {
+  const { data: linked = [] } = useLinkedProfiles()
+  const friends = [...(useFriends('vrchat').data ?? []), ...(useFriends('chilloutvr').data ?? [])]
+  const selection = resolveLinkedProfile(targetOf(alex, alone), friends, linked)
+  return (
+    selection && <IdentitiesDialog selection={selection} onNavigate={navigate} onClose={close} />
+  )
+}
+function open(alone = false): void {
+  render(<Details alone={alone} />, client)
+}
+const button = (name: string | RegExp): HTMLButtonElement => screen.getByRole('button', { name })
+const press = (name: string | RegExp): void => void fireEvent.click(button(name))
+const choices = (): HTMLElement => screen.getByRole('list', { name: 'Friends' })
+const choose = (name: RegExp): void =>
+  void fireEvent.click(within(choices()).getByRole('button', { name }))
+/** "Replace account" of that platform, VRChat's first. */
+const replace = (platform: 'vrchat' | 'chilloutvr'): HTMLButtonElement =>
+  screen.getAllByRole<HTMLButtonElement>('button', { name: 'Replace account' })[
+    PLATFORMS.indexOf(platform)
+  ]!
+
 beforeEach(() => {
-  snapshot = {
-    lease: 'lease',
-    storeRevision: 1,
-    profiles: [],
-    accountIds: { vrchat: 'v', chilloutvr: 'c' }
-  }
-  client = emptyClient()
-  client.setQueryData(linkedProfilesKey, snapshot)
-  mutate = vi.fn().mockResolvedValue({ ok: false, reason: 'storage' })
-  window.vrx = stubBridge({
-    getLinkedProfiles: vi
-      .fn()
-      .mockImplementation(() => Promise.resolve({ ok: true, value: snapshot })),
-    changeLinkedProfile: mutate,
-    onIdentityBoundary: () => () => {}
+  resetNoteEditsForTests()
+  client = newClient()
+  change.mockReset().mockImplementation(async (next) => {
+    if (next.kind === 'update')
+      people = people.map((person) =>
+        person.id === next.personId ? { ...person, ...next.patch } : person
+      )
+    return { ok: true, people }
   })
-  navigate.mockClear()
-  close.mockClear()
-  // jsdom has no layout. virtual-core 3.19 reads the scrollport from
-  // clientHeight; row measurement still falls back to offsetHeight.
-  const measuredSize = function (this: HTMLElement): number {
+  navigate.mockReset()
+  close.mockReset()
+  window.vrx = stubBridge({ changeLinkedProfile: change })
+  list(alex, axel)
+  link()
+  // jsdom has no layout: the picker's box is 420 px high and a row 58 px.
+  const height = function (this: HTMLElement): number {
     if (this.classList.contains('overflow-y-auto')) return 420
     return this.tagName === 'LI' && this.dataset.index !== undefined ? 58 : 0
   }
-  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(measuredSize)
-  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(measuredSize)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(height)
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(height)
 })
 afterEach(async () => {
-  vi.restoreAllMocks()
   cleanup()
-  client.clear()
+  vi.restoreAllMocks()
   await i18n.changeLanguage('en')
 })
-describe('identity management', () => {
+
+describe('identities of someone who is not linked', () => {
   it.each([
     ['en', 'Close'],
     ['ja', '閉じる']
-  ])(
-    'closes the unlinked introduction without changing identities in %s',
-    async (language, label) => {
-      await i18n.changeLanguage(language)
+  ])('closes without changing anything (%s)', async (language, label) => {
+    await i18n.changeLanguage(language)
+    open()
+    // ✕, and the button under the text.
+    const exits = screen.getAllByRole('button', { name: label })
+    expect(exits).toHaveLength(2)
+    fireEvent.click(exits[1]!)
+    expect(close).toHaveBeenCalledOnce()
+    expect(change).not.toHaveBeenCalled()
+    expect(navigate).not.toHaveBeenCalled()
+  })
+
+  it.each(['not read yet', 'signed out'])(
+    'says why linking is off: the other list is %s',
+    (state) => {
+      const key = friendsQueryKey('chilloutvr')
+      if (state === 'signed out') client.setQueryData(key, [], EMPTY_ROSTER_PLACEHOLDER)
+      else client.removeQueries({ queryKey: key })
       open()
-      const panel = screen.getByRole('dialog')
-      const exits = within(panel).getAllByRole('button', { name: label })
-      expect(exits).toHaveLength(2)
-      const footer = exits.find((button) => button.textContent === label)!
-      expect(footer).toBeTruthy()
-      expect(within(panel).queryByRole('button', { name: 'Done' })).toBeNull()
-      fireEvent.click(footer)
-      expect(close).toHaveBeenCalledOnce()
-      expect(mutate).not.toHaveBeenCalled()
-      expect(navigate).not.toHaveBeenCalled()
-      expect(client.getQueryData<LinkSnapshot>(linkedProfilesKey)?.profiles).toEqual([])
-    }
-  )
-
-  it.each(['missing', 'different-owner'])(
-    'disables replacement when the retained account is %s, keeping its healthy counterpart usable',
-    (unavailable) => {
-      snapshot.profiles = [
-        {
-          id: 'pair',
-          members: [
-            { platform: 'vrchat', platformAccountId: 'v', friendId: source.platformUserId },
-            {
-              platform: 'chilloutvr',
-              platformAccountId: unavailable === 'different-owner' ? 'old-c' : 'c',
-              friendId: candidate.platformUserId
-            }
-          ],
-          customName: null,
-          defaultName: 'Origin',
-          preferredPlatform: 'vrchat',
-          pictureMode: 'preferred',
-          sharedNote: '',
-          revision: 1
-        }
-      ]
-      client.setQueryData(linkedProfilesKey, snapshot)
-      open(unavailable === 'missing' ? [source] : [source, candidate])
-      expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy()
-      expect(screen.getAllByRole('button', { name: 'Close' })).toHaveLength(1)
-      const replacements = screen.getAllByRole<HTMLButtonElement>('button', {
-        name: 'Replace account'
-      })
-      expect(replacements).toHaveLength(2)
-      expect(replacements[0]!.disabled).toBe(true)
-      expect(replacements[1]!.disabled).toBe(false)
-      fireEvent.click(replacements[0]!)
-      expect(screen.queryByRole('searchbox')).toBeNull()
-      fireEvent.click(replacements[1]!)
-      expect(screen.getByRole('searchbox')).toBeTruthy()
-      expect(mutate).not.toHaveBeenCalled()
-    }
-  )
-
-  it.each(['initial', 'reload'])(
-    'offers explicit retry after a linked-profile %s failure',
-    async (stage) => {
-      if (stage === 'initial') client.removeQueries({ queryKey: linkedProfilesKey })
-      const read = vi.mocked(window.vrx.getLinkedProfiles)
-      read.mockResolvedValueOnce({ ok: false, reason: 'storage' })
-      open()
-      if (stage === 'reload')
-        await act(async () => {
-          await client.invalidateQueries({ queryKey: linkedProfilesKey })
-        })
-      expect(
-        await screen.findByText(
-          'Could not load linked profiles. Retry to restore identity management.'
-        )
-      ).toBeTruthy()
-      expect(
-        screen.getByRole<HTMLButtonElement>('button', { name: 'Link an account' }).disabled
-      ).toBe(true)
-      let finish!: (result: { ok: true; value: LinkSnapshot }) => void
-      read.mockReturnValueOnce(
-        new Promise((resolve) => {
-          finish = resolve
-        })
+      expect(button('Link an account').disabled).toBe(true)
+      expect(button('Link an account').getAttribute('aria-describedby')).toBe(
+        screen.getByText('Both platforms must be signed in and available to link.').id
       )
-      const retry = screen.getByRole<HTMLButtonElement>('button', { name: 'Retry linked profiles' })
-      fireEvent.click(retry)
-      fireEvent.click(retry)
-      // aria-disabled while it reads, so keyboard focus stays on Retry.
-      await waitFor(() => expect(retry.getAttribute('aria-disabled')).toBe('true'))
-      expect(read).toHaveBeenCalledTimes(2)
-      await act(async () => finish({ ok: true, value: snapshot }))
-      await waitFor(() =>
-        expect(screen.queryByRole('button', { name: 'Retry linked profiles' })).toBeNull()
-      )
-      expect(
-        screen.getByRole<HTMLButtonElement>('button', { name: 'Link an account' }).disabled
-      ).toBe(false)
-      expect(mutate).not.toHaveBeenCalled()
     }
   )
 
-  it('offers View only for an account friend details are not showing already', () => {
-    snapshot.profiles = [
-      {
-        id: 'pair',
-        members: [
-          { platform: 'vrchat', platformAccountId: 'v', friendId: source.platformUserId },
-          { platform: 'chilloutvr', platformAccountId: 'c', friendId: candidate.platformUserId }
-        ],
-        customName: null,
-        defaultName: 'Origin',
-        preferredPlatform: 'vrchat',
-        pictureMode: 'preferred',
-        sharedNote: '',
-        revision: 1
-      }
-    ]
-    client.setQueryData(linkedProfilesKey, snapshot)
-    // The combined view can switch to either account.
-    open(undefined, 'combined')
-    expect(screen.getByRole('button', { name: 'View VRChat profile' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'View ChilloutVR profile' })).toBeTruthy()
+  it('waits for the links, which the question has to know', async () => {
+    client.removeQueries({ queryKey: linkedProfilesKey })
+    const { promise, resolve } = Promise.withResolvers<LinkedProfile[]>()
+    window.vrx = stubBridge({ getLinkedProfiles: () => promise })
+    open()
+    expect(button('Link an account').disabled).toBe(true)
+    expect(button('Link an account').hasAttribute('aria-describedby')).toBe(false)
+    resolve([])
+    await waitFor(() => expect(button('Link an account').disabled).toBe(false))
+  })
+
+  it('says when they could not be read', async () => {
+    client.removeQueries({ queryKey: linkedProfilesKey })
+    window.vrx = stubBridge({ getLinkedProfiles: () => Promise.reject(new Error('refused')) })
+    open()
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Could not load linked profiles.'
+    )
+    expect(button('Link an account').disabled).toBe(true)
+  })
+})
+
+describe('identities of a linked person', () => {
+  const pair = linkedPerson(alex, axel)
+
+  it('offers to show an account only when the details do not already', () => {
+    link(pair)
+    open()
+    expect(button('View VRChat profile')).toBeTruthy()
+    press('View ChilloutVR profile')
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(targetOf(axel, true))
+    expect(close).toHaveBeenCalledOnce()
     cleanup()
 
-    // The VRChat account's own view: its View could only close the dialog.
-    open()
+    open(true)
     expect(screen.queryByRole('button', { name: 'View VRChat profile' })).toBeNull()
-    expect(screen.getAllByRole('button', { name: 'Replace account' })).toHaveLength(2)
-    fireEvent.click(screen.getByRole('button', { name: 'View ChilloutVR profile' }))
-    expect(navigate).toHaveBeenCalledWith({
-      kind: 'account',
-      personId: 'pair',
-      account: { platform: 'chilloutvr', friendId: candidate.platformUserId }
-    })
-    expect(close).toHaveBeenCalledOnce()
-    expect(mutate).not.toHaveBeenCalled()
+    expect(button('View ChilloutVR profile')).toBeTruthy()
   })
 
-  it('shows no View for the only account of someone not linked yet', () => {
+  it('replaces an account only while the one it stays with is listed', () => {
+    link(pair)
+    list(alex)
     open()
-    expect(screen.getByText('Origin')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'View VRChat profile' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Link an account' })).toBeTruthy()
+    expect(screen.getByText('Alex')).toBeTruthy()
+    expect(screen.getByText('Unavailable')).toBeTruthy()
+    // Said once: for the account that is missing.
+    expect(screen.getByText('This account is still linked.')).toBeTruthy()
+    expect(button('View ChilloutVR profile').disabled).toBe(true)
+    expect(replace('vrchat').disabled).toBe(true)
+    fireEvent.click(replace('chilloutvr'))
+    expect(screen.getByRole('searchbox')).toBeTruthy()
   })
 
-  it('says why Link an account is off when the other platform is not signed in', () => {
-    snapshot.accountIds = { vrchat: 'v' }
-    client.setQueryData(linkedProfilesKey, snapshot)
-    open([source])
-    const link = screen.getByRole<HTMLButtonElement>('button', { name: 'Link an account' })
-    expect(link.disabled).toBe(true)
-    const reason = screen.getByText(i18n.t('linking.manage.linkNeedsBoth'))
-    expect(link.getAttribute('aria-describedby')).toBe(reason.id)
-  })
-
-  it('shows no reason line while linking is possible', () => {
+  it('replaces nothing with one platform signed out', () => {
+    link(linkedPerson(alex, null))
+    client.setQueryData(friendsQueryKey('chilloutvr'), [], EMPTY_ROSTER_PLACEHOLDER)
     open()
-    expect(screen.queryByText(i18n.t('linking.manage.linkNeedsBoth'))).toBeNull()
+    expect(replace('vrchat').disabled).toBe(true)
+    expect(replace('chilloutvr').disabled).toBe(true)
   })
 
-  it('waits for the first lease without closing and still closes on a later lease change', async () => {
-    client.removeQueries({ queryKey: linkedProfilesKey })
-    let finish!: (result: { ok: true; value: LinkSnapshot }) => void
-    vi.mocked(window.vrx.getLinkedProfiles).mockReturnValue(
-      new Promise((resolve) => {
-        finish = resolve
-      })
-    )
+  it('names them after the preferred platform, but leaves a typed name alone', async () => {
+    link(pair)
     open()
-    expect(
-      screen.getByRole<HTMLButtonElement>('button', { name: 'Link an account' }).disabled
-    ).toBe(true)
-    await act(async () => finish({ ok: true, value: snapshot }))
-    await waitFor(() =>
-      expect(
-        screen.getByRole<HTMLButtonElement>('button', { name: 'Link an account' }).disabled
-      ).toBe(false)
-    )
-    expect(close).not.toHaveBeenCalled()
-    act(() => {
-      client.setQueryData(linkedProfilesKey, { ...snapshot, lease: 'next-session' })
-    })
-    await waitFor(() => expect(close).toHaveBeenCalled())
-  })
+    const name = screen.getByRole<HTMLInputElement>('textbox', { name: 'VRX name' })
+    const platform = screen.getByRole('combobox', { name: 'Preferred platform' })
+    expect(name.value).toBe('Alex')
+    fireEvent.change(platform, { target: { value: 'chilloutvr' } })
+    await waitFor(() => expect(name.value).toBe('Axel'))
 
-  it('updates the automatic name after a successful preference change without overwriting typed text', async () => {
-    snapshot.profiles = [
-      {
-        id: 'pair',
-        members: [
-          { platform: 'vrchat', platformAccountId: 'v', friendId: source.platformUserId },
-          { platform: 'chilloutvr', platformAccountId: 'c', friendId: candidate.platformUserId }
-        ],
-        customName: null,
-        defaultName: 'Origin',
-        preferredPlatform: 'vrchat',
-        pictureMode: 'preferred',
-        sharedNote: '',
-        revision: 1
-      }
-    ]
-    client.setQueryData(linkedProfilesKey, snapshot)
-    mutate.mockImplementation(({ change }) => {
-      snapshot = {
-        ...snapshot,
-        storeRevision: snapshot.storeRevision + 1,
-        profiles: [
-          {
-            ...snapshot.profiles[0]!,
-            ...change.patch,
-            revision: snapshot.profiles[0]!.revision + 1
-          }
-        ]
-      }
-      return Promise.resolve({ ok: true, value: snapshot })
-    })
-    open()
-    fireEvent.change(screen.getByRole('combobox', { name: 'Preferred platform' }), {
-      target: { value: 'chilloutvr' }
-    })
-    await waitFor(() =>
-      expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'VRX name' }).value).toBe(
-        'Counterpart'
-      )
-    )
-    expect(snapshot.profiles[0]?.customName).toBeNull()
-    fireEvent.change(screen.getByRole('textbox', { name: 'VRX name' }), {
-      target: { value: 'My draft' }
-    })
-    fireEvent.change(screen.getByRole('combobox', { name: 'Preferred platform' }), {
-      target: { value: 'vrchat' }
-    })
-    await waitFor(() => expect(mutate).toHaveBeenCalledTimes(2))
-    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'VRX name' }).value).toBe(
-      'My draft'
+    fireEvent.change(name, { target: { value: ' Al ' } })
+    fireEvent.change(platform, { target: { value: 'vrchat' } })
+    await waitFor(() => expect(button('Save name').disabled).toBe(false))
+    expect(name.value).toBe(' Al ')
+    press('Save name')
+    await waitFor(() => expect(name.value).toBe('Al'))
+    expect(change.mock.calls.map(([next]) => next)).toEqual(
+      [
+        { preferredPlatform: 'chilloutvr' },
+        { preferredPlatform: 'vrchat' },
+        { customName: 'Al' }
+      ].map((patch) => ({ kind: 'update', personId: 'pair', patch }))
     )
   })
-  it('mounts only a window of a large picker and still finds any friend by search', () => {
+
+  it('goes back to the platform’s name, but keeps what is typed meanwhile', async () => {
+    link({ ...pair, customName: 'Al' })
+    open()
+    const name = screen.getByRole<HTMLInputElement>('textbox', { name: 'VRX name' })
+    press('Use platform name')
+    fireEvent.change(name, { target: { value: 'Typed since' } })
+    await waitFor(() => expect(button('Save name').disabled).toBe(false))
+    expect(change.mock.lastCall?.[0]).toMatchObject({ patch: { customName: null } })
+    expect(name.value).toBe('Typed since')
+
+    press('Use platform name')
+    await waitFor(() => expect(name.value).toBe('Alex'))
+    fireEvent.change(name, { target: { value: '  ' } })
+    expect(button('Save name').disabled).toBe(true)
+  })
+
+  it('merges their pictures on request', async () => {
+    link(pair)
+    open()
+    const merged = screen.getByRole<HTMLInputElement>('checkbox')
+    fireEvent.click(merged)
+    await waitFor(() => expect(merged.checked).toBe(true))
+    expect(change.mock.lastCall?.[0]).toMatchObject({ patch: { pictureMode: 'merged' } })
+    fireEvent.click(merged)
+    await waitFor(() => expect(merged.checked).toBe(false))
+    expect(change.mock.lastCall?.[0]).toMatchObject({ patch: { pictureMode: 'preferred' } })
+  })
+})
+
+describe('choosing the other account', () => {
+  it('draws only the friends in sight, and finds any of them', () => {
     const many = Array.from({ length: 2000 }, (_, index) => ({
-      ...candidate,
+      ...axel,
       platformUserId: `cvr_${index}`,
       displayName: `Friend ${index}`
     }))
-    open([source, ...many])
-    fireEvent.click(screen.getByRole('button', { name: 'Link an account' }))
-    const list = screen.getByRole('list', { name: 'Friends' })
-    const mounted = within(list).getAllByRole('button')
-    expect(mounted.length).toBeGreaterThan(0)
-    expect(mounted.length).toBeLessThan(40)
-    expect(within(list).getAllByRole('listitem')[0]?.getAttribute('aria-setsize')).toBe('2000')
-    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Friend 1999' } })
-    expect(
-      within(list)
-        .getAllByRole('button')
-        .map((button) => button.textContent)
-    ).toEqual([expect.stringContaining('Friend 1999')])
-  })
-  it('lists the other platform’s friends by name, as the friends list does', () => {
-    const named = (displayName: string, platformUserId: string): Friend => ({
-      ...candidate,
-      platformUserId,
-      displayName
-    })
-    open([
-      source,
-      named('Nyx', 'cvr_1'),
-      named('iris', 'cvr_2'),
-      named('Vale', 'cvr_3'),
-      named('Ember', 'cvr_4'),
-      named('kai', 'cvr_5')
-    ])
-    fireEvent.click(screen.getByRole('button', { name: 'Link an account' }))
-    const list = screen.getByRole('list', { name: 'Friends' })
-    expect(
-      within(list)
-        .getAllByText(/^(Nyx|iris|Vale|Ember|kai)$/)
-        .map((name) => name.textContent)
-    ).toEqual(['Ember', 'iris', 'kai', 'Nyx', 'Vale'])
-  })
-  it('selects duplicate names by exact friend identity and creates a blank-note link', async () => {
-    const duplicate = { ...candidate, platformUserId: 'different_friend' }
-    open([source, candidate, duplicate])
-    fireEvent.click(screen.getByRole('button', { name: 'Link an account' }))
-    const choices = within(screen.getByRole('list', { name: 'Friends' })).getAllByRole('button')
-    // The same name sorts by id, so the duplicate leads; the roster lists it second.
-    fireEvent.click(choices[0]!)
-    expect(screen.queryByRole('checkbox')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Link accounts' }))
-    await waitFor(() => expect(mutate).toHaveBeenCalledOnce())
-    expect(mutate.mock.calls[0]?.[0]).toEqual({
-      lease: 'lease',
-      change: {
-        kind: 'replace',
-        members: [
-          { platform: 'vrchat', friendId: source.platformUserId },
-          { platform: 'chilloutvr', friendId: 'different_friend' }
-        ],
-        preferredPlatform: 'vrchat',
-        defaultName: 'Origin',
-        expectedPeople: []
-      }
-    })
-  })
-  it('keeps one healthy identity usable for acknowledged unlink', async () => {
-    snapshot.profiles = [
-      {
-        id: 'pair',
-        members: [
-          { platform: 'vrchat', platformAccountId: 'v', friendId: source.platformUserId },
-          { platform: 'chilloutvr', platformAccountId: 'old-c', friendId: candidate.platformUserId }
-        ],
-        customName: null,
-        defaultName: 'Origin',
-        preferredPlatform: 'vrchat',
-        pictureMode: 'preferred',
-        sharedNote: 'Save me first',
-        revision: 4
-      }
-    ]
-    snapshot.accountIds = { vrchat: 'v' }
-    client.setQueryData(linkedProfilesKey, snapshot)
-    open([source])
-    expect(screen.getByText('This account is still linked.')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Unlink accounts' }))
-    expect(
-      screen.getByRole<HTMLButtonElement>('button', { name: 'Unlink and delete shared note' })
-        .disabled
-    ).toBe(true)
-    expect(screen.getByText('Save me first')).toBeTruthy()
-    fireEvent.click(screen.getByRole('checkbox'))
-    fireEvent.click(screen.getByRole('button', { name: 'Unlink and delete shared note' }))
-    await waitFor(() => expect(mutate).toHaveBeenCalledOnce())
-    expect(mutate.mock.calls[0]?.[0]).toEqual({
-      lease: 'lease',
-      change: { kind: 'unlink', personId: 'pair', expectedRevision: 4 }
-    })
-  })
-  it('closes a reviewed confirmation when the session lease changes', async () => {
+    list(alex, ...many)
     open()
-    fireEvent.click(screen.getByRole('button', { name: 'Link an account' }))
-    fireEvent.click(within(screen.getByRole('list', { name: 'Friends' })).getByRole('button'))
-    client.setQueryData(linkedProfilesKey, { profiles: [], lease: 'different', storeRevision: 2 })
-    await waitFor(() => expect(close).toHaveBeenCalled())
-    fireEvent.click(screen.getByRole('button', { name: 'Link accounts' }))
-    expect(mutate).not.toHaveBeenCalled()
-  })
-  it('includes offline friends and searches without changing accounts', () => {
-    open()
-    fireEvent.click(screen.getByRole('button', { name: 'Link an account' }))
-    const results = screen.getByRole('list', { name: 'Friends' })
-    expect(within(results).getByText('Counterpart')).toBeTruthy()
-    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'no match' } })
+    press('Link an account')
+    const drawn = within(choices()).getAllByRole('listitem')
+    expect(drawn.length).toBeLessThan(40)
+    expect(drawn[0]!.getAttribute('aria-setsize')).toBe('2000')
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: ' friend 1999 ' } })
+    expect(within(choices()).getByRole('button').textContent).toContain('Friend 1999')
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'nobody' } })
+    expect(within(choices()).queryByRole('button')).toBeNull()
     expect(screen.getByText('No matching friends.')).toBeTruthy()
-    expect(mutate).not.toHaveBeenCalled()
-  })
-  it('does not offer a new link while the other list has not loaded', async () => {
-    open()
-    const link = screen.getByRole<HTMLButtonElement>('button', { name: 'Link an account' })
-    expect(link.disabled).toBe(false)
-    void client.resetQueries({ queryKey: friendsQueryKey('chilloutvr') })
-    await waitFor(() => expect(link.disabled).toBe(true))
-  })
-  it('keeps a newer typed draft when Use platform name completes', async () => {
-    snapshot.profiles = [
-      {
-        id: 'pair',
-        members: [
-          { platform: 'vrchat', platformAccountId: 'v', friendId: source.platformUserId },
-          { platform: 'chilloutvr', platformAccountId: 'c', friendId: candidate.platformUserId }
-        ],
-        customName: 'Custom',
-        defaultName: 'Origin',
-        preferredPlatform: 'vrchat',
-        pictureMode: 'preferred',
-        sharedNote: '',
-        revision: 1
-      }
-    ]
-    client.setQueryData(linkedProfilesKey, snapshot)
-    let finish!: (result: { ok: true; value: LinkSnapshot }) => void
-    mutate.mockReturnValue(
-      new Promise((resolve) => {
-        finish = resolve
-      })
-    )
-    open()
-    fireEvent.click(screen.getByRole('button', { name: 'Use platform name' }))
-    fireEvent.change(screen.getByRole('textbox', { name: 'VRX name' }), {
-      target: { value: 'Newer draft' }
-    })
-    await act(async () =>
-      finish({
-        ok: true,
-        value: {
-          ...snapshot,
-          storeRevision: 2,
-          profiles: [{ ...snapshot.profiles[0]!, customName: null, revision: 2 }]
-        }
-      })
-    )
-    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'VRX name' }).value).toBe(
-      'Newer draft'
-    )
-    fireEvent.click(screen.getByRole('button', { name: 'Save name' }))
-    expect(mutate.mock.calls[1]?.[0].change.patch).toEqual({ customName: 'Newer draft' })
+    press('Back to Identities')
+    expect(button('Link an account')).toBeTruthy()
   })
 
-  it('keeps custom names when preference changes and clears custom mode only explicitly', async () => {
-    snapshot.profiles = [
-      {
-        id: 'pair',
-        members: [
-          { platform: 'vrchat', platformAccountId: 'v', friendId: source.platformUserId },
-          { platform: 'chilloutvr', platformAccountId: 'c', friendId: candidate.platformUserId }
-        ],
-        customName: 'Custom',
-        defaultName: 'Origin',
-        preferredPlatform: 'vrchat',
-        pictureMode: 'preferred',
-        sharedNote: '',
-        revision: 1
-      }
-    ]
-    client.setQueryData(linkedProfilesKey, snapshot)
-    open()
-    fireEvent.change(screen.getByRole('combobox', { name: 'Preferred platform' }), {
-      target: { value: 'chilloutvr' }
-    })
-    await waitFor(() => expect(mutate).toHaveBeenCalledOnce())
-    expect(mutate.mock.calls[0]?.[0].change.patch).toEqual({
-      preferredPlatform: 'chilloutvr',
-      defaultName: 'Counterpart'
-    })
-    await waitFor(() =>
-      expect(
-        screen.getByRole<HTMLButtonElement>('button', { name: 'Use platform name' }).disabled
-      ).toBe(false)
+  it('lists them by name, without the one already linked, and says who is linked', () => {
+    link(linkedPerson(alex, axel), linkedPerson(bo, bea, { id: 'other' }))
+    list(
+      alex,
+      bo,
+      ...['Nyx', 'iris', 'Ember'].map((name) => fullFriend(name, 'chilloutvr')),
+      axel,
+      bea
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Use platform name' }))
-    await waitFor(() => expect(mutate).toHaveBeenCalledTimes(2))
-    expect(mutate.mock.calls[1]?.[0].change.patch).toEqual({
-      customName: null,
-      defaultName: 'Origin'
+    open()
+    fireEvent.click(replace('chilloutvr'))
+    const rows = within(choices()).getAllByRole('listitem')
+    expect(rows.map((row) => /Nyx|iris|Ember|Axel|Bea/.exec(row.textContent)?.[0])).toEqual([
+      'Bea',
+      'Ember',
+      'iris',
+      'Nyx'
+    ])
+    expect(screen.getAllByText('Already linked · Review before replacing')).toHaveLength(1)
+    expect(rows[0]!.textContent).toContain('Already linked')
+  })
+})
+
+describe('the question before two accounts are linked', () => {
+  it('links the one chosen, whoever else has that name', async () => {
+    const twin = { ...axel, platformUserId: 'another_axel' }
+    list(alex, axel, twin)
+    open()
+    press('Link an account')
+    // The same name: in the order of the friends list.
+    fireEvent.click(within(choices()).getAllByRole('button')[1]!)
+    expect(screen.getByRole('dialog', { name: 'Link these accounts?' })).toBeTruthy()
+    expect(screen.queryByRole('checkbox')).toBeNull()
+    expect(screen.queryByText('Existing links will be replaced')).toBeNull()
+    expect(screen.queryByText(/^Save any shared-note text/)).toBeNull()
+    press('Link accounts')
+    await waitFor(() => expect(close).toHaveBeenCalledOnce())
+    expect(change).toHaveBeenCalledExactlyOnceWith({
+      kind: 'link',
+      friendIds: { ...ids, chilloutvr: 'another_axel' },
+      preferredPlatform: 'vrchat'
     })
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(targetOf(alex, false))
+  })
+
+  it('names every link it ends and every note it deletes, and asks to confirm that', async () => {
+    link(
+      linkedPerson(alex, axel, { sharedNote: 'About Alex' }),
+      linkedPerson(bo, bea, { id: 'other', customName: 'Bobea', sharedNote: 'About Bo' })
+    )
+    list(alex, bo, axel, bea)
+    open()
+    fireEvent.click(replace('chilloutvr'))
+    choose(/Bea/)
+    expect(screen.getByText('Alex + Axel')).toBeTruthy()
+    expect(screen.getByText('Bo + Bea')).toBeTruthy()
+    expect(screen.getByText(/^Save any shared-note text/)).toBeTruthy()
+    const newPair = screen.getByRole('group', { name: 'New linked pair' })
+    expect(within(newPair).getByText('Alex + Bea')).toBeTruthy()
+    const left = screen.getByRole('list', { name: 'Accounts left unlinked' })
+    expect(
+      within(left)
+        .getAllByRole('listitem')
+        .map(({ textContent }) => textContent)
+    ).toEqual(['Axel will become unlinked, not deleted.', 'Bo will become unlinked, not deleted.'])
+    expect(screen.getByText('Shared note for Saved name')).toBeTruthy()
+    expect(screen.getByText('About Alex')).toBeTruthy()
+    expect(screen.getByText('Shared note for Bobea')).toBeTruthy()
+    expect(screen.getByText('About Bo')).toBeTruthy()
+
+    expect(button('Replace and link').disabled).toBe(true)
+    fireEvent.click(screen.getByRole('checkbox'))
+    press('Replace and link')
+    await waitFor(() => expect(close).toHaveBeenCalledOnce())
+    expect(change).toHaveBeenCalledExactlyOnceWith({
+      kind: 'link',
+      friendIds: { ...ids, chilloutvr: bea.platformUserId },
+      preferredPlatform: 'vrchat'
+    })
+  })
+
+  it('starts with the platform of the account that stays, and shows the name each gives', async () => {
+    link(linkedPerson(alex, axel))
+    list(alex, bo, axel)
+    open()
+    // Alex goes, Axel stays.
+    fireEvent.click(replace('vrchat'))
+    choose(/Bo/)
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: 'ChilloutVR' }).checked).toBe(true)
+    expect(screen.getByText('Axel', { selector: 'strong' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('radio', { name: 'VRChat' }))
+    expect(screen.getByText('Bo', { selector: 'strong' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('checkbox'))
+    press('Replace and link')
+    await waitFor(() => expect(close).toHaveBeenCalledOnce())
+    expect(change).toHaveBeenCalledExactlyOnceWith({
+      kind: 'link',
+      friendIds: { ...ids, vrchat: bo.platformUserId },
+      preferredPlatform: 'vrchat'
+    })
+  })
+
+  it('goes a step back when a friend it needs leaves the friends list', async () => {
+    link(linkedPerson(alex, axel))
+    list(alex, axel, bea)
+    open()
+    fireEvent.click(replace('chilloutvr'))
+    choose(/Bea/)
+    act(() => list(alex, axel))
+    expect(await screen.findByRole('searchbox')).toBeTruthy()
+    act(() => list(axel))
+    expect(await screen.findByRole('button', { name: 'Done' })).toBeTruthy()
+  })
+})
+
+describe('the question before a link ends', () => {
+  function ask(sharedNote = ''): void {
+    link(linkedPerson(alex, null, { sharedNote }))
+    client.setQueryData(friendsQueryKey('chilloutvr'), [], EMPTY_ROSTER_PLACEHOLDER)
+    open()
+    press('Unlink accounts')
+  }
+  const agree = (): void => void fireEvent.click(screen.getByRole('checkbox'))
+
+  it('needs only one of the accounts, and a yes to deleting the note', async () => {
+    ask()
+    expect(screen.getByRole('dialog', { name: 'Unlink accounts?' })).toBeTruthy()
+    expect(screen.getByText('Alex + Unavailable')).toBeTruthy()
+    expect(screen.getByText('No shared note')).toBeTruthy()
+    expect(button('Unlink and delete shared note').disabled).toBe(true)
+    agree()
+    press('Unlink and delete shared note')
+    await waitFor(() => expect(close).toHaveBeenCalledOnce())
+    expect(change).toHaveBeenCalledExactlyOnceWith({ kind: 'unlink', personId: 'pair' })
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(targetOf(alex, false))
+  })
+
+  it('shows the note as typed, also when it could not be saved', async () => {
+    link(linkedPerson(alex, axel, { sharedNote: 'Saved' }))
+    change.mockResolvedValueOnce({ ok: false, reason: 'failed' })
+    const note = renderHook(() => usePersonNote('pair'), { wrapper: clientWrapper(client) }).result
+    act(() => note.current.setValue('Typed'))
+    act(() => note.current.onBlur())
+    await waitFor(() => expect(note.current.saveFailed).toBe(true))
+    open()
+    press('Unlink accounts')
+    expect(screen.getByText('Typed')).toBeTruthy()
+  })
+
+  it.each([
+    ['unavailable', 'Both platforms must be signed in and available to link.'],
+    ['failed', 'Save failed. Existing links and notes are unchanged. Try again or cancel.'],
+    ['rate-limited', 'Too many local changes. Wait a moment, then try again.'],
+    ['no answer', 'Save failed. Existing links and notes are unchanged. Try again or cancel.']
+  ] as const)('says why it failed and lets the user try again: %s', async (reason, text) => {
+    ask()
+    agree()
+    if (reason === 'no answer') change.mockRejectedValueOnce(new Error('refused'))
+    else change.mockResolvedValueOnce({ ok: false, reason })
+    press('Unlink and delete shared note')
+    expect((await screen.findByRole('alert')).textContent).toBe(text)
+    expect(close).not.toHaveBeenCalled()
+    press('Unlink and delete shared note')
+    await waitFor(() => expect(close).toHaveBeenCalledOnce())
+    expect(change).toHaveBeenCalledTimes(2)
+  })
+
+  it('leaves the failure behind on the way back', async () => {
+    ask()
+    agree()
+    change.mockResolvedValueOnce({ ok: false, reason: 'failed' })
+    press('Unlink and delete shared note')
+    await screen.findByRole('alert')
+    press('Back')
+    expect(button('Done')).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+    press('Unlink accounts')
+    expect(screen.getByRole<HTMLInputElement>('checkbox').checked).toBe(false)
+  })
+
+  it('takes no other press while it is saving', async () => {
+    ask()
+    agree()
+    const { promise, resolve } = Promise.withResolvers<LinkResult>()
+    change.mockReturnValueOnce(promise)
+    press('Unlink and delete shared note')
+    const saving = await screen.findByRole<HTMLButtonElement>('button', { name: 'Saving…' })
+    fireEvent.click(saving)
+    expect(change).toHaveBeenCalledOnce()
+    for (const other of [saving, ...['Back', 'Cancel', 'Close'].map(button)]) {
+      expect(other.disabled).toBe(true)
+    }
+    await act(async () => resolve({ ok: true, people: [] }))
+    expect(close).toHaveBeenCalledOnce()
   })
 })

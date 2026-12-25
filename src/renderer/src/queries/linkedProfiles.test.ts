@@ -1,250 +1,97 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from 'vitest'
-import type { LinkSnapshot } from '@shared/linkedProfiles'
-import { fullFriend } from '../test-utils/friendFixture'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { LinkedProfile, LinkResult } from '@shared/linkedProfiles'
+import { linkedPerson } from '../test-utils/friendFixture'
+import { clientWrapper, emptyClient } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
 import {
-  fetchLinkedProfiles,
   changeLinkedProfile,
-  LINKED_ROSTER_SETTLE_MS,
   linkedProfilesKey,
-  subscribeLinkedProfiles,
-  retainNewestLinkSnapshot
+  useLinkedProfileEvents,
+  useLinkedProfiles
 } from './linkedProfiles'
-import { emptyClient } from '../test-utils/render'
 
-describe('linked profile snapshots', () => {
-  it('clears ownership at a boundary and cannot restore it from a late read', async () => {
-    let boundary = (): void => {}
-    let finish!: (value: unknown) => void
-    const old = {
-      profiles: [],
-      lease: 'old',
-      storeRevision: 1,
-      accountIds: { vrchat: 'old-owner' }
+const [first, second] = ['First', 'Second'].map((defaultName) => [
+  linkedPerson(null, null, { defaultName })
+]) as [LinkedProfile[], LinkedProfile[]]
+const unlink = { kind: 'unlink', personId: 'pair' } as const
+/** Main's reads, in order; each waits to be answered. */
+let reads: PromiseWithResolvers<LinkedProfile[]>[]
+let changed: () => void
+let boundary: () => void
+const answer = (index: number, people: LinkedProfile[]): Promise<void> =>
+  act(async () => reads[index]!.resolve(people))
+
+beforeEach(() => {
+  reads = []
+  window.vrx = stubBridge({
+    getLinkedProfiles: () => {
+      reads.push(Promise.withResolvers())
+      return reads.at(-1)!.promise
+    },
+    onLinkedProfilesChanged: (listener: () => void) => {
+      changed = listener
+      return vi.fn()
+    },
+    onIdentityBoundary: (listener: () => void) => {
+      boundary = listener
+      return vi.fn()
     }
-    window.vrx = stubBridge({
-      onIdentityBoundary: (fn: () => void) => {
-        boundary = fn
-        return () => {}
-      },
-      getLinkedProfiles: () =>
-        new Promise((resolve) => {
-          finish = resolve
-        })
-    })
-    const client = emptyClient()
-    client.setQueryData(linkedProfilesKey, old)
-    const dispose = subscribeLinkedProfiles(client)
-    const read = client
-      .fetchQuery({
-        staleTime: 0,
-        queryKey: linkedProfilesKey,
-        queryFn: ({ signal }) => fetchLinkedProfiles(signal)
-      })
-      .catch(() => undefined)
-    boundary()
-    const cleared = { profiles: [], lease: '', storeRevision: 0, accountIds: {} }
-    expect(client.getQueryData(linkedProfilesKey)).toEqual(cleared)
-    finish({ ok: true, value: old })
-    await read
-    expect(client.getQueryData(linkedProfilesKey)).toEqual(cleared)
-    dispose()
-    client.clear()
   })
-  it('refreshes fallback names after friend-name changes but not presence-only updates', () => {
-    vi.useFakeTimers()
-    const client = emptyClient()
-    const friend = fullFriend('First name', 'vrchat')
-    client.setQueryData(['friends', 'vrchat'], [friend])
-    const invalidate = vi.spyOn(client, 'invalidateQueries')
-    const dispose = subscribeLinkedProfiles(client)
-    client.setQueryData(['friends', 'vrchat'], [{ ...friend, presence: { state: 'offline' } }])
-    vi.advanceTimersByTime(LINKED_ROSTER_SETTLE_MS)
-    expect(invalidate).not.toHaveBeenCalled()
-    client.setQueryData(['friends', 'vrchat'], [{ ...friend, displayName: 'Renamed' }])
-    vi.advanceTimersByTime(LINKED_ROSTER_SETTLE_MS)
-    expect(invalidate).toHaveBeenCalledTimes(1)
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: linkedProfilesKey })
-    client.setQueryData(
-      ['friends', 'vrchat'],
-      [{ ...friend, displayName: 'Renamed', status: 'busy' }]
-    )
-    vi.advanceTimersByTime(LINKED_ROSTER_SETTLE_MS)
-    expect(invalidate).toHaveBeenCalledTimes(1)
-    dispose()
-    client.clear()
-    vi.useRealTimers()
-  })
-  it('refreshes fallback names when a friend is added or removed', () => {
-    vi.useFakeTimers()
-    const client = emptyClient()
-    const first = fullFriend('First', 'vrchat')
-    const second = { ...fullFriend('Second', 'vrchat'), platformUserId: 'usr_second' }
-    client.setQueryData(['friends', 'vrchat'], [first])
-    const invalidate = vi.spyOn(client, 'invalidateQueries')
-    const dispose = subscribeLinkedProfiles(client)
-    client.setQueryData(['friends', 'vrchat'], [first, second])
-    vi.advanceTimersByTime(LINKED_ROSTER_SETTLE_MS)
-    expect(invalidate).toHaveBeenCalledTimes(1)
-    client.setQueryData(['friends', 'vrchat'], [second])
-    vi.advanceTimersByTime(LINKED_ROSTER_SETTLE_MS)
-    expect(invalidate).toHaveBeenCalledTimes(2)
-    client.setQueryData(['friends', 'vrchat'], [{ ...second, presence: { state: 'offline' } }])
-    vi.advanceTimersByTime(LINKED_ROSTER_SETTLE_MS)
-    expect(invalidate).toHaveBeenCalledTimes(2)
-    dispose()
-    client.clear()
-    vi.useRealTimers()
-  })
-  it('reads linked profiles once for a burst of renames', () => {
-    vi.useFakeTimers()
-    const client = emptyClient()
-    const friend = fullFriend('First name', 'vrchat')
-    client.setQueryData(['friends', 'vrchat'], [friend])
-    const invalidate = vi.spyOn(client, 'invalidateQueries')
-    const dispose = subscribeLinkedProfiles(client)
-    for (let index = 0; index < 100; index += 1) {
-      client.setQueryData(['friends', 'vrchat'], [{ ...friend, displayName: `Name ${index}` }])
-    }
-    expect(invalidate).not.toHaveBeenCalled()
-    vi.advanceTimersByTime(LINKED_ROSTER_SETTLE_MS)
-    expect(invalidate).toHaveBeenCalledTimes(1)
-    dispose()
-    client.clear()
-    vi.useRealTimers()
-  })
-  it('does not let an earlier read roll back a committed mutation', async () => {
-    let finish!: (value: unknown) => void
-    const newer = { profiles: [], lease: 'lease', storeRevision: 2 }
-    window.vrx = stubBridge({
-      getLinkedProfiles: () =>
-        new Promise((resolve) => {
-          finish = resolve
-        }),
-      changeLinkedProfile: () => Promise.resolve({ ok: true, value: newer })
-    })
-    const client = emptyClient()
-    const earlier = { ...newer, storeRevision: 1 }
-    client.setQueryData(linkedProfilesKey, earlier)
-    const read = client.fetchQuery({
-      staleTime: 0,
-      queryKey: linkedProfilesKey,
-      queryFn: ({ signal }) => fetchLinkedProfiles(signal),
-      structuralSharing: retainNewestLinkSnapshot
-    })
-    await changeLinkedProfile(client, 'lease', {
-      kind: 'unlink',
-      personId: 'p',
-      expectedRevision: 1
-    })
-    finish({ ok: true, value: earlier })
-    await read
-    expect(client.getQueryData(linkedProfilesKey)).toEqual(newer)
-  })
-  it('does not publish an older mutation reply over a newer document', async () => {
-    const replies: Array<(value: unknown) => void> = []
-    window.vrx = stubBridge({
-      changeLinkedProfile: () => new Promise((resolve) => replies.push(resolve))
-    })
-    const client = emptyClient()
-    client.setQueryData(linkedProfilesKey, { profiles: [], lease: 'lease', storeRevision: 1 })
-    const change = { kind: 'unlink' as const, personId: 'person', expectedRevision: 1 }
-    const earlier = changeLinkedProfile(client, 'lease', change)
-    const later = changeLinkedProfile(client, 'lease', { ...change, personId: 'second' })
-    const newest = { profiles: [], lease: 'lease', storeRevision: 3 }
-    replies[1]!({ ok: true, value: newest })
-    await later
-    replies[0]!({ ok: true, value: { ...newest, storeRevision: 2 } })
-    expect(await earlier).toEqual({ ok: true, value: newest })
-    expect(client.getQueryData(linkedProfilesKey)).toEqual(newest)
-  })
-  it('keeps the current snapshot identity when a re-read is unchanged', () => {
-    const current: LinkSnapshot = {
-      profiles: [
-        {
-          id: 'person',
-          members: [
-            { platform: 'vrchat', platformAccountId: 'vrc-account', friendId: 'vrc-friend' },
-            { platform: 'chilloutvr', platformAccountId: 'cvr-account', friendId: 'cvr-friend' }
-          ],
-          customName: null,
-          defaultName: 'Name',
-          preferredPlatform: 'vrchat',
-          pictureMode: 'preferred',
-          sharedNote: '',
-          revision: 1
-        }
-      ],
-      lease: 'lease',
-      storeRevision: 2,
-      accountIds: {}
-    }
-    expect(retainNewestLinkSnapshot(current, structuredClone(current))).toBe(current)
-    const renamed = { ...structuredClone(current), storeRevision: 3 }
-    renamed.profiles[0]!.customName = 'Renamed'
-    const adopted = retainNewestLinkSnapshot(current, renamed)
-    expect(adopted).toEqual(renamed)
-    expect(adopted).not.toBe(current)
-    const replacement = { ...structuredClone(current), lease: 'replacement' }
-    expect(retainNewestLinkSnapshot(current, replacement)).toEqual(replacement)
-  })
-  it('returns typed storage failures without retrying the write', async () => {
-    const change = vi.fn().mockResolvedValue({ ok: false, reason: 'storage' })
+})
+afterEach(cleanup)
+
+describe('changing a linked person', () => {
+  it('takes everyone linked from the answer', async () => {
+    const change = vi.fn(async (): Promise<LinkResult> => ({ ok: true, people: second }))
     window.vrx = stubBridge({ changeLinkedProfile: change })
     const client = emptyClient()
-    client.setQueryData(linkedProfilesKey, { profiles: [], lease: 'lease' })
-    expect(
-      await changeLinkedProfile(client, 'lease', {
-        kind: 'unlink',
-        personId: 'person',
-        expectedRevision: 1
-      })
-    ).toEqual({ ok: false, reason: 'storage' })
-    expect(change).toHaveBeenCalledTimes(1)
+    client.setQueryData(linkedProfilesKey, first)
+    expect(await changeLinkedProfile(client, unlink)).toEqual({ ok: true, people: second })
+    expect(change).toHaveBeenCalledExactlyOnceWith(unlink)
+    expect(client.getQueryData(linkedProfilesKey)).toEqual(second)
   })
-  it('clears mounted data at an identity boundary and rejects an old write result', async () => {
-    let boundary = (): void => {}
-    let finish!: (value: unknown) => void
-    window.vrx = stubBridge({
-      onIdentityBoundary: (fn: () => void) => {
-        boundary = fn
-        return () => {}
-      },
-      onLinkedProfilesChanged: () => () => {},
-      changeLinkedProfile: () =>
-        new Promise((resolve) => {
-          finish = resolve
-        })
-    })
+
+  it('leaves them as they were when nothing changed, and does not try again', async () => {
+    const change = vi.fn(async (): Promise<LinkResult> => ({ ok: false, reason: 'failed' }))
+    window.vrx = stubBridge({ changeLinkedProfile: change })
     const client = emptyClient()
-    client.setQueryData(linkedProfilesKey, {
-      profiles: [],
-      lease: 'old',
-      accountIds: { vrchat: 'old-owner' }
-    })
-    const dispose = subscribeLinkedProfiles(client)
-    const pending = changeLinkedProfile(client, 'old', {
-      kind: 'unlink',
-      personId: 'person',
-      expectedRevision: 1
-    })
-    boundary()
-    finish({
-      ok: true,
-      value: {
-        profiles: [{ id: 'private-old-person' }],
-        lease: 'old',
-        accountIds: { vrchat: 'old-owner' }
-      }
-    })
-    expect(await pending).toEqual({ ok: false, reason: 'stale' })
-    expect(client.getQueryData(linkedProfilesKey)).toEqual({
-      profiles: [],
-      lease: '',
-      storeRevision: 0,
-      accountIds: {}
-    })
-    dispose()
+    client.setQueryData(linkedProfilesKey, first)
+    expect(await changeLinkedProfile(client, unlink)).toEqual({ ok: false, reason: 'failed' })
+    expect(change).toHaveBeenCalledOnce()
+    expect(client.getQueryData(linkedProfilesKey)).toBe(first)
+  })
+})
+
+describe('who is linked', () => {
+  const open = (): { current: LinkedProfile[] | undefined } =>
+    renderHook(
+      () => {
+        useLinkedProfileEvents()
+        return useLinkedProfiles().data
+      },
+      { wrapper: clientWrapper(emptyClient()) }
+    ).result
+
+  it('starts over when main says it changed', async () => {
+    const shown = open()
+    act(() => changed())
+    await waitFor(() => expect(reads).toHaveLength(2))
+    // The answer from before the change comes too late.
+    await answer(0, first)
+    expect(shown.current).toBeUndefined()
+    await answer(1, second)
+    await waitFor(() => expect(shown.current).toEqual(second))
+  })
+
+  it('shows nobody after an account change until main answers for the new one', async () => {
+    const shown = open()
+    await answer(0, first)
+    await waitFor(() => expect(shown.current).toEqual(first))
+    act(() => boundary())
+    await waitFor(() => expect(shown.current).toBeUndefined())
+    await answer(1, second)
+    await waitFor(() => expect(shown.current).toEqual(second))
   })
 })

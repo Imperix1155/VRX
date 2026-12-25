@@ -1,67 +1,26 @@
 import { useQueryClient } from '@tanstack/react-query'
-import type { LinkSnapshot, LinkedProfile } from '@shared/linkedProfiles'
+import type { LinkedProfile } from '@shared/linkedProfiles'
 import {
   changeLinkedProfile,
   linkedProfilesKey,
-  linkedProfilesQuery,
   useLinkedProfiles
 } from '../queries/linkedProfiles'
 import type { NoteField } from './useFriendNote'
-import { useNoteEditor, useUnsavedNotes } from './useNoteEditor'
+import { useNoteEditor } from './useNoteEditor'
 
-function noteKey(personId: string): string {
-  return `person:${personId}`
-}
-
-/** Blocks a destructive link review while a person's note holds unsaved text. */
-export function usePersonNoteGuard(personIds: string[]): {
-  blockedIds: string[]
-  isBlocked: () => boolean
-} {
-  const unsaved = useUnsavedNotes(personIds.map(noteKey))
-  const blocked = unsaved()
-  return {
-    blockedIds: personIds.filter((id) => blocked.includes(noteKey(id))),
-    isBlocked: () => unsaved().length > 0
-  }
-}
-
-/** The note of a linked person, kept in VRX only. */
+/** The user's note about a linked person. It stays in VRX. */
 export function usePersonNote(personId: string): NoteField {
-  const queryClient = useQueryClient()
-  const query = useLinkedProfiles()
-  const find = (snapshot: LinkSnapshot | undefined): LinkedProfile | undefined =>
-    snapshot?.profiles.find((profile) => profile.id === personId)
-  const held = (): LinkSnapshot | undefined => queryClient.getQueryData(linkedProfilesKey)
-  const profile = find(query.data)
-  const editor = useNoteEditor(
-    profile === undefined
-      ? null
-      : {
-          key: noteKey(personId),
-          platform: null,
-          isWritable: !query.isError,
-          saved: () => find(held())?.sharedNote ?? '',
-          save: async (sharedNote) => {
-            const snapshot = held()
-            const current = find(snapshot)
-            if (snapshot === undefined || current === undefined) return false
-            const result = await changeLinkedProfile(queryClient, snapshot.lease, {
-              kind: 'update',
-              personId,
-              expectedRevision: current.revision,
-              patch: { sharedNote }
-            })
-            if (!result.ok && result.reason === 'stale') {
-              await queryClient.fetchQuery({ ...linkedProfilesQuery, staleTime: 0 })
-            }
-            return result.ok
-          }
-        }
-  )
-  return {
-    ...editor,
-    loadFailed: query.isError || (query.isSuccess && profile === undefined),
-    retryLoad: () => void query.refetch()
-  }
+  const client = useQueryClient()
+  const { isSuccess, isError, refetch } = useLinkedProfiles()
+  const editor = useNoteEditor({
+    key: `person:${personId}`,
+    platform: null,
+    isWritable: isSuccess,
+    saved: () =>
+      client.getQueryData<LinkedProfile[]>(linkedProfilesKey)?.find(({ id }) => id === personId)
+        ?.sharedNote ?? '',
+    save: async (sharedNote) =>
+      (await changeLinkedProfile(client, { kind: 'update', personId, patch: { sharedNote } })).ok
+  })
+  return { ...editor, loadFailed: isError, retryLoad: () => void refetch() }
 }

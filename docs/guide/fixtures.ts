@@ -15,7 +15,7 @@ import type {
   ExploreWorld,
   ExploreWorldSnapshot
 } from '@shared/explore'
-import type { LinkSnapshot } from '@shared/linkedProfiles'
+import type { LinkedProfile } from '@shared/linkedProfiles'
 import type { ActivityEntry, ActivityFriendRef } from '@shared/activity'
 import type { InstanceVisit } from '@shared/instanceLog'
 import type { AvatarItem } from '@shared/avatarLibrary'
@@ -663,26 +663,17 @@ export function getWorldSnapshot(
   }
 }
 
-export const linkedSnapshot: LinkSnapshot = {
-  lease: 'guide-only-link-lease',
-  accountIds: { vrchat: 'usr-guide-owner', chilloutvr: 'cvr-guide-owner' },
-  storeRevision: 4,
-  profiles: [
-    {
-      id: 'person-guide-nyx',
-      members: [
-        { platform: 'vrchat', platformAccountId: 'usr-guide-owner', friendId: 'usr-guide-nyx' },
-        { platform: 'chilloutvr', platformAccountId: 'cvr-guide-owner', friendId: 'cvr-guide-nyx' }
-      ],
-      customName: null,
-      defaultName: 'Nyx Hyperion',
-      preferredPlatform: 'vrchat',
-      pictureMode: 'merged',
-      sharedNote: 'Synthetic guide fixture; never persisted.',
-      revision: 2
-    }
-  ]
-}
+export const linkedPeople: LinkedProfile[] = [
+  {
+    id: 'person-guide-nyx',
+    friendIds: { vrchat: 'usr-guide-nyx', chilloutvr: 'cvr-guide-nyx' },
+    customName: null,
+    defaultName: 'Nyx Hyperion',
+    preferredPlatform: 'vrchat',
+    pictureMode: 'merged',
+    sharedNote: 'Synthetic guide fixture; never persisted.'
+  }
+]
 
 export const instanceExamples: ReadonlyArray<{ platform: Platform; instance: InstanceInfo }> = [
   ...(

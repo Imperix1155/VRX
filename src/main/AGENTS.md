@@ -119,10 +119,9 @@ them there, not here.
   damaged one is renamed to `settings.corrupt-<time>.json`, and saves are
   refused while it stays unreadable. Only a missing file queues the welcome
   setup. Read fire-time policy from `settingsStore.current()`.
-- `SocialStore` and the link graph check the account or revision before a
-  change. Their `JsonFile` validates the whole file, publishes memory only
-  after a successful write, sets a damaged file aside, and refuses a newer or
-  unreadable one.
+- `SocialStore` and `LinkGraphStore` work for the accounts signed in now. Their
+  `JsonFile` validates the whole file, publishes memory only after a successful
+  write, sets a damaged file aside, and refuses a newer or unreadable one.
 
 **Events, alerts and activity**
 

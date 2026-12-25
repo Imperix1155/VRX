@@ -154,7 +154,7 @@ export default function TopBar(): React.JSX.Element {
   const cvrAuth = useAuthStatus('chilloutvr').data
   const vrcFriends = useFriends('vrchat')
   const cvrFriends = useFriends('chilloutvr')
-  const linkedSnapshot = useLinkedProfiles().data
+  const linkedPeople = useLinkedProfiles().data
   const connectionHealth = useConnectionHealth()
   const windowFocused = useWindowFocused()
 
@@ -209,8 +209,7 @@ export default function TopBar(): React.JSX.Element {
     if (activeTab === 'friends') {
       return countOnlinePeople({
         friends: [...(vrcData ?? []), ...(cvrData ?? [])],
-        profiles: linkedSnapshot?.profiles ?? [],
-        accountIds: linkedSnapshot?.accountIds ?? {},
+        people: linkedPeople ?? [],
         filter: platform,
         search: ''
       })
@@ -219,7 +218,7 @@ export default function TopBar(): React.JSX.Element {
       .flatMap((data) => data ?? [])
       .filter((friend) => friend.presence.state === 'active' || friend.presence.state === 'in-game')
       .length
-  }, [activeTab, vrcData, cvrData, linkedSnapshot, platform])
+  }, [activeTab, vrcData, cvrData, linkedPeople, platform])
 
   // Player counts follow the same filter (owner, 2026-11-01).
   const showPlayerCounts = useSettingsStore((s) => s.settings.dashboardPlayersOnline)

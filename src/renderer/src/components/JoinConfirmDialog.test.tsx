@@ -215,11 +215,9 @@ describe('asking first', () => {
   })
 
   it('opened from friend details, those stay open and get the focus back', () => {
-    useProfileSelection.getState().select({
-      kind: 'account',
-      personId: null,
-      account: { platform: 'vrchat', friendId: 'usr_alex' }
-    })
+    useProfileSelection
+      .getState()
+      .select({ platform: 'vrchat', platformUserId: 'usr_alex', alone: false })
     list()
     const details = screen.getByRole('dialog', { name: 'Alex' })
     const join = within(details).getByRole('button', { name: 'Join' })

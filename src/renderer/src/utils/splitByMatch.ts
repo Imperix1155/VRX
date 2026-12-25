@@ -71,6 +71,11 @@ function foldWithOffsets(text: string): FoldedText {
   return { value: value.replace(KATAKANA_WITH_HIRAGANA, toHiragana), starts, ends }
 }
 
+/** Whether a search finds this text. An empty one finds everything. */
+export function matches(text: string, query: string): boolean {
+  return query === '' || foldWithOffsets(text).value.includes(foldWithOffsets(query).value)
+}
+
 /**
  * Split a display name into matched and unmatched segments. Matching is
  * case-insensitive, diacritic-insensitive and hiragana/katakana-insensitive,

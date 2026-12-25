@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PLATFORM_NAMES, type Friend } from '@shared/types'
+import { friendKey } from '../utils/friendKey'
 import { inPlatformOrder } from '../utils/platformOrder'
 import PlatformPill from './PlatformPill'
 import ProfileDetails from './ProfileDetails'
@@ -38,7 +39,7 @@ export default function DrawerFullProfile({
       </button>
       {sections.map(({ platform, platformUserId, trustRank }) => (
         <div
-          key={`${platform}:${platformUserId}`}
+          key={friendKey({ platform, platformUserId })}
           data-profile-section={platform}
           // With two accounts the same buttons appear twice (Show worlds,
           // Unfriend or block); the group's name says which one each acts on.

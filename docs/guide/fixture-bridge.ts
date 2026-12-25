@@ -20,7 +20,7 @@ import {
   earlierActivity,
   inboxSample,
   instanceVisits,
-  linkedSnapshot,
+  linkedPeople,
   visitors
 } from './fixtures'
 import { friendsFailureFor, joinHandoffFor } from './scenarios'
@@ -33,7 +33,7 @@ export function fixtureAuth(platform: Platform): AuthStatus {
   return {
     platform,
     state: 'authenticated',
-    accountId: linkedSnapshot.accountIds[platform] ?? `fixture-owner-${platform}`,
+    accountId: platform === 'vrchat' ? 'usr-guide-owner' : 'cvr-guide-owner',
     displayName: 'Guide visitor'
   }
 }
@@ -57,7 +57,7 @@ export function createFixtureBridge(variant: string): FixtureBridge {
     progressPercent: variant === 'downloading' ? 46 : 0,
     failure: null
   }
-  const links = structuredClone(linkedSnapshot)
+  let people = linkedPeople
   // Two sample friends per platform start picked for alerts.
   const alertPicks: Record<Platform, Set<string>> = {
     vrchat: new Set(friends.vrchat.slice(0, 2).map((friend) => friend.platformUserId)),
@@ -209,16 +209,13 @@ export function createFixtureBridge(variant: string): FixtureBridge {
     getWorldRating: () => Promise.resolve({ ok: true, value: null }),
     setWorldRating: ({ value }) => Promise.resolve({ ok: true, value }),
     onExploreChanged: unsubscribe,
-    getLinkedProfiles: () => Promise.resolve({ ok: true, value: structuredClone(links) }),
-    changeLinkedProfile: ({ change }) => {
+    getLinkedProfiles: () => Promise.resolve(people),
+    changeLinkedProfile: (change) => {
       if (change.kind !== 'update') return Promise.resolve({ ok: false, reason: 'unavailable' })
-      const person = links.profiles.find((item) => item.id === change.personId)
-      if (!person || person.revision !== change.expectedRevision)
-        return Promise.resolve({ ok: false, reason: 'stale' })
-      Object.assign(person, change.patch)
-      person.revision += 1
-      links.storeRevision += 1
-      return Promise.resolve({ ok: true, value: structuredClone(links) })
+      people = people.map((person) =>
+        person.id === change.personId ? { ...person, ...change.patch } : person
+      )
+      return Promise.resolve({ ok: true, people })
     },
     onLinkedProfilesChanged: unsubscribe,
     getFriends: ({ platform }) =>

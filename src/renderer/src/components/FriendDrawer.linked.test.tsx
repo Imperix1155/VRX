@@ -1,216 +1,191 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import type { QueryClient } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { LinkedProfile } from '@shared/linkedProfiles'
-import { fullFriend } from '../test-utils/friendFixture'
-import { linkedProfilesKey } from '../queries/linkedProfiles'
+import type { LinkChange } from '@shared/linkedProfiles'
+import type { Friend, Platform } from '@shared/types'
 import { resetNoteEditsForTests } from '../hooks/useNoteEditor'
-import { resolveLinkedProfile, type ProfileTarget } from '../utils/projectLinkedFriends'
 import '../i18n'
-import FriendDrawer from './FriendDrawer'
+import { linkedProfilesKey } from '../queries/linkedProfiles'
+import { fullFriend, linkedPerson, withPresence } from '../test-utils/friendFixture'
 import { newClient, render } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
+import { resolveLinkedProfile, targetOf } from '../utils/projectLinkedFriends'
+import FriendDrawer from './FriendDrawer'
 
 const vrc = fullFriend('VRC', 'vrchat')
 const cvr = fullFriend('CVR', 'chilloutvr')
-const profile: LinkedProfile = {
-  id: 'pair',
-  members: [
-    { platform: 'vrchat', platformAccountId: 'vrchat-me', friendId: vrc.platformUserId },
-    { platform: 'chilloutvr', platformAccountId: 'chilloutvr-me', friendId: cvr.platformUserId }
-  ],
-  preferredPlatform: 'vrchat',
-  customName: 'Together',
-  defaultName: 'VRC',
-  pictureMode: 'preferred',
-  sharedNote: 'Shared saved text',
-  revision: 1
-}
-const person: ProfileTarget = {
-  kind: 'person',
-  personId: 'pair',
-  anchor: { platform: 'vrchat', friendId: vrc.platformUserId }
-}
+const pair = linkedPerson(vrc, cvr, { customName: 'Together', sharedNote: 'Saved' })
 let client: QueryClient
-let change: ReturnType<typeof vi.fn>
-let getAccountNote: ReturnType<typeof vi.fn>
+const change = vi.fn()
 const navigate = vi.fn()
+
+/** The details of the pair, or of one account of it. */
 function drawer(
-  target: ProfileTarget,
+  shown: Friend | null = null,
   friends = [vrc, cvr],
-  pictureMode = profile.pictureMode
+  person = pair
 ): React.JSX.Element {
-  const selection = resolveLinkedProfile(target, {
-    friends,
-    profiles: [{ ...profile, pictureMode }],
-    accountIds: { vrchat: 'vrchat-me', chilloutvr: 'chilloutvr-me' }
-  })
+  const target = targetOf(shown ?? friends[0]!, shown !== null)
+  const selection = resolveLinkedProfile(target, friends, [person])
   return <FriendDrawer selection={selection} onClose={vi.fn()} onNavigate={navigate} />
 }
+const button = (name: string | RegExp): HTMLButtonElement => screen.getByRole('button', { name })
+/** A press as a browser makes it: the button takes focus, then the click. */
+function press(button: HTMLElement): void {
+  button.focus()
+  fireEvent.click(button)
+}
+const note = (): HTMLTextAreaElement => screen.getByRole('textbox')
+
 beforeEach(() => {
   resetNoteEditsForTests()
+  change.mockReset().mockImplementation(async (next: LinkChange) => ({
+    ok: true,
+    people: [{ ...pair, ...(next.kind === 'update' && next.patch) }]
+  }))
+  navigate.mockReset()
   client = newClient()
-  const snapshot = { profiles: [profile], lease: 'lease' }
-  client.setQueryData(linkedProfilesKey, snapshot)
-  change = vi.fn().mockImplementation(({ change }) =>
-    Promise.resolve({
-      ok: true,
-      value: {
-        ...snapshot,
-        profiles: [{ ...profile, sharedNote: change.patch.sharedNote, revision: 2 }]
-      }
-    })
-  )
-  getAccountNote = vi.fn(async ({ platform }) => `${platform} private note`)
+  client.setQueryData(linkedProfilesKey, [pair])
   window.vrx = stubBridge({
-    getLinkedProfiles: vi.fn().mockResolvedValue({ ok: true, value: snapshot }),
     changeLinkedProfile: change,
-    getFriendNote: getAccountNote,
-    setFriendNote: vi.fn().mockResolvedValue({ ok: true }),
-    onIdentityBoundary: () => () => {}
+    getFriendNote: async ({ platform }: { platform: Platform }) => `${platform} note`
   })
-  navigate.mockClear()
 })
 afterEach(cleanup)
-describe('linked drawer ownership', () => {
-  it('names an empty-name account drawer with the visible fallback', () => {
-    render(
-      drawer(
-        {
-          kind: 'account',
-          personId: 'pair',
-          account: { platform: 'vrchat', friendId: vrc.platformUserId }
-        },
-        [{ ...vrc, displayName: '' }, cvr]
-      ),
-      client
-    )
+
+describe('details of a linked person', () => {
+  it('goes to one account and back, with focus on the way back', async () => {
+    const view = render(drawer(), client)
+    expect(screen.getByRole('dialog', { name: 'Together' })).toBeTruthy()
+    expect(note().value).toBe('Saved')
+    expect(screen.getByLabelText('Shared notes (yours, private)')).toBe(note())
+    // It looks like the platform's badge, so its name says where it goes.
+    expect(button('View VRChat profile').textContent).toBe('VRChat')
+    const there = button('View ChilloutVR profile')
+    expect(there.title).toBe('View ChilloutVR profile')
+
+    press(there)
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(targetOf(cvr, true))
+    view.rerender(drawer(cvr))
+    expect(screen.getByRole('dialog', { name: 'CVR' })).toBeTruthy()
+    const back = button('Back to combined profile')
+    expect(document.activeElement).toBe(back)
+    await waitFor(() => expect(note().value).toBe('chilloutvr note'))
+
+    press(back)
+    expect(navigate).toHaveBeenLastCalledWith(targetOf(cvr, false))
+    view.rerender(drawer())
+    expect(document.activeElement).toBe(button('View ChilloutVR profile'))
+  })
+
+  it('has a name for someone whose name is empty', () => {
+    render(drawer(vrc, [{ ...vrc, displayName: '' }, cvr]), client)
     expect(screen.getByRole('dialog', { name: 'Unknown friend' })).toBeTruthy()
   })
 
-  it('shows only the shared note in a combined profile, preserving its editor across presence changes', async () => {
-    const view = render(drawer(person), client)
-    const editor = screen.getByRole<HTMLTextAreaElement>('textbox', {
-      name: 'Shared notes (yours, private)'
-    })
-    await waitFor(() => expect(editor.value).toBe('Shared saved text'))
-    expect(getAccountNote).not.toHaveBeenCalled()
-    fireEvent.change(editor, { target: { value: 'Unsaved shared draft' } })
-    editor.focus()
-    editor.setSelectionRange(5, 8)
-    view.rerender(drawer(person, [vrc, { ...cvr, presence: { state: 'offline' } }]))
-    expect(screen.getByRole('textbox')).toBe(editor)
-    expect(editor.value).toBe('Unsaved shared draft')
-    expect(editor.selectionStart).toBe(5)
-    expect(screen.getByRole('dialog').getAttribute('aria-label')).toBe('Together')
-    expect(change).not.toHaveBeenCalled()
-  })
-  it('keeps account notes separate and provides explicit navigation back', async () => {
-    render(
-      drawer({
-        kind: 'account',
-        personId: 'pair',
-        account: { platform: 'vrchat', friendId: vrc.platformUserId }
-      }),
-      client
-    )
-    const editor = screen.getByRole<HTMLTextAreaElement>('textbox')
-    await waitFor(() => expect(editor.value).toBe('vrchat private note'))
-    expect(screen.queryByText('Shared notes (yours, private)')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Back to combined profile' }))
-    expect(navigate).toHaveBeenCalledWith(person)
-  })
-  it.each(['VRChat', 'ChilloutVR'])(
-    'names the %s pill in a combined profile by the view it opens',
-    (platform) => {
-      render(drawer(person), client)
-      const pill = screen.getByRole('button', { name: `View ${platform} profile` })
-      expect(pill.textContent).toBe(platform)
-      expect(pill.getAttribute('title')).toBe(`View ${platform} profile`)
-      expect(pill.className).toContain('focus:ring-1')
-    }
-  )
-  it('does not go to an account that has left the friends list', () => {
-    render(drawer(person, [vrc]), client)
-    const view = (platform: string): HTMLButtonElement =>
-      screen.getByRole('button', { name: `View ${platform} profile` })
-    expect(view('VRChat').disabled).toBe(false)
-    expect(view('ChilloutVR').disabled).toBe(true)
-    expect(view('ChilloutVR').title).toBe('Unavailable')
-  })
-  it('shows both pictures of a person only when they are merged', () => {
+  it('shows both pictures only when they are merged', () => {
     const halves = (): (string | null)[] =>
       [...document.querySelectorAll('[data-avatar-platform]')].map((half) => half.textContent)
-    const page = render(drawer(person), client)
+    const view = render(drawer(), client)
     expect(halves()).toEqual([])
-    page.rerender(drawer(person, [vrc, cvr], 'merged'))
+    view.rerender(drawer(null, [vrc, cvr], { ...pair, pictureMode: 'merged' }))
     expect(halves()).toEqual(['V', 'C'])
   })
-  it('keeps keyboard focus in the drawer when moving between the combined and account views', () => {
-    const account: ProfileTarget = {
-      kind: 'account',
-      personId: 'pair',
-      account: { platform: 'chilloutvr', friendId: cvr.platformUserId }
-    }
-    const view = render(drawer(person), client)
-    const cvrButton = screen.getByRole('button', { name: 'View ChilloutVR profile' })
-    cvrButton.focus()
-    fireEvent.click(cvrButton)
-    view.rerender(drawer(account))
-    expect(document.activeElement).toBe(
-      screen.getByRole('button', { name: 'Back to combined profile' })
-    )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Back to combined profile' }))
-    view.rerender(drawer(person))
-    expect(document.activeElement).toBe(
-      screen.getByRole('button', { name: 'View ChilloutVR profile' })
-    )
+  it('keeps the note being typed while an account changes', () => {
+    const view = render(drawer(), client)
+    const field = note()
+    fireEvent.change(field, { target: { value: 'Being typed' } })
+    field.focus()
+    field.setSelectionRange(5, 8)
+    view.rerender(drawer(null, [vrc, withPresence(cvr, 'offline')]))
+    expect(note()).toBe(field)
+    expect(field.value).toBe('Being typed')
+    expect(field.selectionStart).toBe(5)
+    expect(change).not.toHaveBeenCalled()
   })
 
-  it('saves a shared note being typed when the page closes for a quit', async () => {
-    render(drawer(person), client)
-    const editor = screen.getByRole<HTMLTextAreaElement>('textbox')
-    await waitFor(() => expect(editor.value).toBe('Shared saved text'))
-    editor.focus()
-    fireEvent.change(editor, { target: { value: 'Typed before quitting' } })
-    fireEvent(window, new Event('beforeunload'))
+  it.each(['quit', 'other details'])('saves the note being typed before a %s', async (end) => {
+    const view = render(drawer(), client)
+    fireEvent.change(note(), { target: { value: 'Typed' } })
+    // Neither blurs the field.
+    if (end === 'quit') fireEvent(window, new Event('beforeunload'))
+    else view.rerender(drawer(cvr))
     await waitFor(() =>
-      expect(change).toHaveBeenCalledWith({
-        lease: 'lease',
-        change: {
-          kind: 'update',
-          personId: 'pair',
-          expectedRevision: 1,
-          patch: { sharedNote: 'Typed before quitting' }
-        }
-      })
-    )
-  })
-
-  it('flushes the old shared owner when navigation removes the editor without a browser blur', async () => {
-    const view = render(drawer(person), client)
-    const editor = screen.getByRole<HTMLTextAreaElement>('textbox')
-    await waitFor(() => expect(editor.value).toBe('Shared saved text'))
-    fireEvent.change(editor, { target: { value: 'Keep this edit' } })
-    view.rerender(
-      drawer({
-        kind: 'account',
+      expect(change).toHaveBeenCalledExactlyOnceWith({
+        kind: 'update',
         personId: 'pair',
-        account: { platform: 'chilloutvr', friendId: cvr.platformUserId }
+        patch: { sharedNote: 'Typed' }
       })
     )
-    await waitFor(() =>
-      expect(change).toHaveBeenCalledWith({
-        lease: 'lease',
-        change: {
-          kind: 'update',
-          personId: 'pair',
-          expectedRevision: 1,
-          patch: { sharedNote: 'Keep this edit' }
+  })
+})
+
+describe('a linked person while one account leaves the friends list', () => {
+  it('no longer goes to that account', () => {
+    render(drawer(null, [vrc]), client)
+    expect(button('View VRChat profile').disabled).toBe(false)
+    expect(button('View ChilloutVR profile').disabled).toBe(true)
+    expect(button('View ChilloutVR profile').title).toBe('Unavailable')
+  })
+
+  it('keeps its section in the open full profile, with its open question', async () => {
+    window.vrx = stubBridge({
+      getProfile: async ({ platform, userId }: { platform: Platform; userId: string }) => ({
+        ok: true,
+        profile: {
+          platform,
+          userId,
+          displayName: 'Someone',
+          imageUrl: null,
+          isFriend: true,
+          pronouns: null,
+          bio: null,
+          rank: null,
+          badges: []
         }
+      }),
+      getRelationship: async (who: { platform: Platform; userId: string }) => ({
+        ok: true,
+        relationship: { ...who, isFriend: true, blocked: false }
       })
-    )
+    })
+    const sections = (): HTMLElement[] =>
+      screen.queryAllByRole('group', { name: /VRChat|ChilloutVR/ })
+    const view = render(drawer(), client)
+    fireEvent.click(button('Show full profile'))
+    expect(sections()).toHaveLength(2)
+    const theirs = within(sections()[1]!)
+    press(await theirs.findByRole('button', { name: 'Unfriend or block' }))
+    press(await theirs.findByRole('button', { name: 'Unfriend' }))
+    const question = screen.getByRole('alertdialog')
+    const focused = document.activeElement
+    expect(question.contains(focused)).toBe(true)
+
+    // They unfriended first. With the section, "✓ Unfriended" and Block would
+    // go too, right after an Unfriend from here.
+    view.rerender(drawer(null, [vrc]))
+    expect(sections()).toHaveLength(2)
+    expect(screen.getByRole('alertdialog')).toBe(question)
+    expect(document.activeElement).toBe(focused)
+
+    // Closing the full profile lets it go.
+    fireEvent.click(within(question).getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(button('Hide full profile'))
+    fireEvent.click(button('Show full profile'))
+    expect(document.querySelectorAll('[data-profile-section]')).toHaveLength(1)
+  })
+
+  it('keeps the star panel open, with focus', async () => {
+    window.vrx = stubBridge({ getFavoriteFriends: async () => [] })
+    const view = render(drawer(), client)
+    press(button(/^Favorites for Together/))
+    const local = button('Star in VRX (this PC only)')
+    await waitFor(() => expect(local.disabled).toBe(false))
+    local.focus()
+    view.rerender(drawer(null, [cvr]))
+    expect(button('Star in VRX (this PC only)')).toBe(local)
+    expect(document.activeElement).toBe(local)
   })
 })

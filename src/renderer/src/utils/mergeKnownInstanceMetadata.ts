@@ -26,6 +26,7 @@
  * no-op merge returns the `fresh` array itself.
  */
 import type { Friend } from '@shared/types'
+import { friendKey } from './friendKey'
 
 export function mergeKnownInstanceMetadata(
   cached: Friend[] | undefined,
@@ -33,13 +34,13 @@ export function mergeKnownInstanceMetadata(
 ): Friend[] {
   if (!cached || cached.length === 0) return fresh
 
-  const byKey = new Map(cached.map((f) => [`${f.platform}:${f.platformUserId}`, f]))
+  const byKey = new Map(cached.map((friend) => [friendKey(friend), friend]))
   let changed = false
   const next = fresh.map((friend): Friend => {
     const freshInstance = friend.instance
     if (freshInstance === null) return friend
 
-    const cachedFriend = byKey.get(`${friend.platform}:${friend.platformUserId}`)
+    const cachedFriend = byKey.get(friendKey(friend))
     if (!cachedFriend) return friend
 
     const cachedInstance = cachedFriend.instance

@@ -219,11 +219,13 @@ describe('main account boundary wiring', () => {
     expect(checked.length).toBeGreaterThan(10)
   })
 
-  it('brings saved activity back the moment the account is known, and tells the windows it went', () => {
+  it('brings back what is saved the moment the account is known, and tells the windows it went', () => {
     // Waiting for the friends list to be read first left the Activity page
     // saying "No activity yet" for many seconds after every launch.
     const options = optionsOf('new AccountBoundary')
-    expect(options).toContain('onSignedIn: () => history.signedIn()')
+    expect(options).toMatch(
+      /onSignedIn: \(\) => \{\s+history\.signedIn\(\)\s+sendToWindows\('linked-profiles-changed'\)\s+\}/
+    )
     expect(options).toContain(
       "onGone: (platform) => sendToWindows('identity-boundary', { platform })"
     )

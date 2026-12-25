@@ -1,89 +1,31 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
-import type { LinkSnapshot } from '@shared/linkedProfiles'
-import {
-  linkedProfilesKey,
-  subscribeLinkedProfiles,
-  useLinkedProfiles
-} from '../queries/linkedProfiles'
+import { afterEach, expect, it } from 'vitest'
+import type { LinkedProfile } from '@shared/linkedProfiles'
 import '../i18n'
-import LinkedProfilesLoadError from './LinkedProfilesLoadError'
-import { stubBridge } from '../test-utils/stubBridge'
+import { useLinkedProfiles } from '../queries/linkedProfiles'
 import { emptyClient, render } from '../test-utils/render'
+import { stubBridge } from '../test-utils/stubBridge'
+import LinkedProfilesLoadError from './LinkedProfilesLoadError'
 
-function Feedback(): React.JSX.Element | null {
+function Line(): React.JSX.Element | null {
   return <LinkedProfilesLoadError query={useLinkedProfiles()} />
 }
-afterEach(() => {
-  cleanup()
-})
+afterEach(cleanup)
 
-it('fences an explicit retry when an identity boundary starts a fresh local read', async () => {
-  const client = emptyClient()
-  const previous: LinkSnapshot = {
-    lease: 'previous',
-    profiles: [],
-    storeRevision: 1,
-    accountIds: { vrchat: 'old-owner' }
-  }
-  const next: LinkSnapshot = {
-    lease: 'next',
-    profiles: [],
-    storeRevision: 1,
-    accountIds: { vrchat: 'new-owner' }
-  }
-  let boundary = (): void => {}
-  let finish!: (result: { ok: true; value: LinkSnapshot }) => void
-  const read = vi
-    .fn()
-    .mockResolvedValueOnce({ ok: false, reason: 'storage' })
-    .mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve
-        })
-    )
-    .mockResolvedValueOnce({ ok: true, value: next })
+it('keeps keyboard focus on Retry while it reads, and when that fails again', async () => {
+  const reads: PromiseWithResolvers<LinkedProfile[]>[] = []
   window.vrx = stubBridge({
-    getLinkedProfiles: read,
-    onIdentityBoundary: (callback: () => void) => {
-      boundary = callback
-      return () => {}
+    getLinkedProfiles: () => {
+      reads.push(Promise.withResolvers())
+      return reads.at(-1)!.promise
     }
   })
-  const dispose = subscribeLinkedProfiles(client)
-  render(<Feedback />, client)
-  fireEvent.click(await screen.findByRole('button', { name: 'Retry linked profiles' }))
-  expect(read).toHaveBeenCalledTimes(2)
-  await act(async () => boundary())
-  await waitFor(() => expect(client.getQueryData(linkedProfilesKey)).toEqual(next))
-  await act(async () => finish({ ok: true, value: previous }))
-  expect(client.getQueryData(linkedProfilesKey)).toEqual(next)
-  expect(read).toHaveBeenCalledTimes(3)
+  render(<Line />, emptyClient())
   expect(screen.queryByRole('alert')).toBeNull()
-  dispose()
-  client.clear()
-})
-
-it('keeps keyboard focus on Retry while it reads, and there when the read fails again', async () => {
-  const client = emptyClient()
-  let fail!: (result: { ok: false; reason: 'storage' }) => void
-  const read = vi
-    .fn()
-    .mockResolvedValueOnce({ ok: false, reason: 'storage' })
-    .mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          fail = resolve
-        })
-    )
-  window.vrx = stubBridge({
-    getLinkedProfiles: read,
-    onIdentityBoundary: () => () => {}
-  })
-  const dispose = subscribeLinkedProfiles(client)
-  render(<Feedback />, client)
+  const fail = (index: number): Promise<void> =>
+    act(async () => reads[index]!.reject(new Error('refused')))
+  await fail(0)
   const retry = await screen.findByRole('button', { name: 'Retry linked profiles' })
   retry.focus()
   fireEvent.click(retry)
@@ -91,11 +33,12 @@ it('keeps keyboard focus on Retry while it reads, and there when the read fails 
   // A disabled button would drop focus to the page.
   expect(retry.hasAttribute('disabled')).toBe(false)
   fireEvent.click(retry)
-  expect(read).toHaveBeenCalledTimes(2)
-  await act(async () => fail({ ok: false, reason: 'storage' }))
+  expect(reads).toHaveLength(2)
+  await fail(1)
   await waitFor(() => expect(retry.getAttribute('aria-disabled')).toBeNull())
-  expect(screen.getByRole('button', { name: 'Retry linked profiles' })).toBe(retry)
   expect(document.activeElement).toBe(retry)
-  dispose()
-  client.clear()
+
+  fireEvent.click(retry)
+  await act(async () => reads[2]!.resolve([]))
+  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
 })

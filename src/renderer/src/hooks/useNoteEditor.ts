@@ -65,14 +65,6 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-/** Which of these notes hold text that is not saved yet; asks again on every call. */
-export function useUnsavedNotes(keys: readonly string[]): () => string[] {
-  const unsaved = (): string[] => keys.filter((key) => edits.has(key))
-  const read = (): string => unsaved().join()
-  useSyncExternalStore(subscribe, read, read)
-  return unsaved
-}
-
 /** Trailing spaces are never saved, so they are not a change. */
 function sameNote(left: string, right: string): boolean {
   return left.trimEnd() === right.trimEnd()

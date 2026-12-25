@@ -18,7 +18,6 @@ import {
   formatStay
 } from '../utils/activityText'
 import { stripInstanceSuffix } from '../utils/worldName'
-import { inPlatformOrder } from '../utils/platformOrder'
 import Dialog from './Dialog'
 import HistoryListBody from './HistoryListBody'
 import PlatformPill from './PlatformPill'
@@ -163,12 +162,11 @@ export default function FriendHistoryDialog({
   onClose: () => void
 }): React.JSX.Element {
   const { t, i18n } = useTranslation()
-  const ordered = inPlatformOrder([...accounts])
-  const friends = ordered.map(({ platform, platformUserId }) => ({
+  const friends = accounts.map(({ platform, platformUserId }) => ({
     platform,
     friendId: platformUserId
   }))
-  const platforms = [...new Set(ordered.map((account) => account.platform))]
+  const platforms = accounts.map(({ platform }) => platform)
   const list = useActivityList({ platforms, filter: 'all', friends })
   const facts = useFriendHistory(friends).filter(
     (item) => item.since !== null || item.previousNames.length > 0 || item.met !== null

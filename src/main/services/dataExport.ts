@@ -209,19 +209,15 @@ export function buildDataExport(sources: DataExportSources): DataExportBuild {
     return { ok: false, reason: 'not-ready' }
   }
 
-  // A link is exported only when both of its people belong to the accounts signed in now.
+  // A link is exported only when both of its friends belong to the accounts signed in now.
   const linkedProfiles: ExportedLink[] = []
-  for (const profile of sources.linkedProfiles()) {
-    const vrchat = profile.members.find((member) => member.platform === 'vrchat')
-    const chilloutvr = profile.members.find((member) => member.platform === 'chilloutvr')
-    if (!vrchat || !chilloutvr) continue
-    if (vrchat.platformAccountId !== accounts.vrchat) continue
-    if (chilloutvr.platformAccountId !== accounts.chilloutvr) continue
+  for (const { friendIds, customName, defaultName, sharedNote } of sources.linkedProfiles()) {
+    if (friendIds.vrchat === null || friendIds.chilloutvr === null) continue
     linkedProfiles.push({
-      name: profile.customName ?? profile.defaultName,
-      vrchatId: vrchat.friendId,
-      chilloutvrId: chilloutvr.friendId,
-      note: profile.sharedNote
+      name: customName ?? defaultName,
+      vrchatId: friendIds.vrchat,
+      chilloutvrId: friendIds.chilloutvr,
+      note: sharedNote
     })
   }
   linkedProfiles.sort(

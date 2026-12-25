@@ -62,16 +62,12 @@ function sources(w: World): DataExportSources {
 function link(overrides: Partial<LinkedProfile> = {}): LinkedProfile {
   return {
     id: 'link-1',
-    members: [
-      { platform: 'vrchat', platformAccountId: VRC_ME, friendId: 'usr_a' },
-      { platform: 'chilloutvr', platformAccountId: CVR_ME, friendId: 'cvr-c' }
-    ],
+    friendIds: { vrchat: 'usr_a', chilloutvr: 'cvr-c' },
     customName: null,
     defaultName: 'Ari',
     preferredPlatform: 'vrchat',
     pictureMode: 'preferred',
     sharedNote: '',
-    revision: 1,
     ...overrides
   }
 }
@@ -221,29 +217,22 @@ describe('buildDataExport', () => {
     expect(included.file.vrchat?.gameFavorites).toBe('included')
   })
 
-  it('exports a link only when both people belong to the accounts signed in now', () => {
+  it('exports a link only while both of its friends can be seen', () => {
     const w = world()
     w.links = [
       link({ customName: 'Ari everywhere', sharedNote: 'same person' }),
       link({
         id: 'link-2',
         defaultName: 'Other',
-        members: [
-          { platform: 'vrchat', platformAccountId: 'usr_someone_else', friendId: 'usr_z' },
-          { platform: 'chilloutvr', platformAccountId: CVR_ME, friendId: 'cvr-z' }
-        ]
-      })
+        friendIds: { vrchat: null, chilloutvr: 'cvr-z' }
+      }),
+      link({ id: 'link-3', friendIds: { vrchat: 'usr_y', chilloutvr: null } })
     ]
     const { file, counts } = built(w)
     expect(file.linkedProfiles).toEqual([
       { name: 'Ari everywhere', vrchatId: 'usr_a', chilloutvrId: 'cvr-c', note: 'same person' }
     ])
     expect(counts.notes).toBe(3)
-
-    const oneAccount = built(
-      world({ accounts: { vrchat: VRC_ME, chilloutvr: null }, links: w.links })
-    )
-    expect(oneAccount.file.linkedProfiles).toEqual([])
   })
 
   it('writes readable JSON that reads back the same', () => {

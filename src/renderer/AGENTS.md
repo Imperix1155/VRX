@@ -96,12 +96,9 @@ or launch authority.
   account returns, since main forgot them at the 401. Avatar
   libraries otherwise stay in memory for the session, keyed by account. An old reply never publishes
   under the replacement account.
-- `projectLinkedFriends` projects only qualified people; raw friend caches stay
-  account-scoped. Linked snapshots keep the newest `storeRevision` within a
-  lease, and main-owned `accountIds` keep ownership through transient auth
-  errors. Shared person notes are installation-global. Drafts stay in memory,
-  saves are serialized and retried only explicitly, and requests never choose
-  note or account ownership.
+- Main names a linked person's friends only for the accounts signed in, so the
+  window never compares accounts itself. Note drafts stay in memory; saves are
+  serialized and retried only explicitly.
 
 **Join and Explore**
 

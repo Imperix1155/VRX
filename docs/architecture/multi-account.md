@@ -85,7 +85,6 @@ checks ownership at the point of the write:
 | Network requests                                     | A request lease bound to the adapter's session generation, checked before admission, after admission, and after the response                                           |
 | Notes, stars, alert choices and game favorites (IPC) | Each request names its account (`AccountRef`). For any account but the one signed in, a read answers `null` (game favorites: `not-authenticated`) and a change `stale` |
 | Notes and game favorites sent to a platform          | The lease taken when the write was asked for, checked again right before it goes out                                                                                   |
-| Linked profiles IPC                                  | A lease that rotates whenever the account signed in on either platform changes, plus a per-profile revision on every change                                            |
 | `ExploreService`                                     | Per-platform state of one account; work from an older state is cancelled and discarded                                                                                 |
 
 The same account signed out and in again is the same account: what was typed or
@@ -151,18 +150,17 @@ be read. `link-graph.json` follows the same rule.
 ### Linked profiles
 
 `link-graph.json` (format version 2) is shared by the whole installation, not
-keyed by account. Each profile links exactly one VRChat friend and one
+keyed by account. Each person links exactly one VRChat friend and one
 ChilloutVR friend. Each member is `{ platform, platformAccountId, friendId }`,
-so a link always records which of the user's accounts owns that friend. A
-member belongs to at most one profile, and the file holds at most 5,000
-profiles.
+so a link always records which of the user's accounts has that friend. A
+member belongs to at most one person, and the file holds at most 5,000.
 
-- `get-linked-profiles` returns only profiles with at least one member owned by
-  a currently signed-in account.
+- The window sees and changes only people with a friend of an account signed
+  in now, and only that friend's id. The other id is `null` there.
 - A new link requires both platforms to be signed in. Main fills in each
   member's `platformAccountId`.
-- A profile's shared note (500 characters) belongs to the profile. It is
-  separate from the per-account friend notes in `social.json`.
+- A person's shared note (500 characters) belongs to the link. It is separate
+  from the per-account friend notes in `social.json`.
 
 ### Credentials
 

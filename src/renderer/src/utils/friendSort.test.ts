@@ -41,13 +41,7 @@ function friend(
 }
 
 function rows(friends: Friend[]): LinkedRow[] {
-  return projectLinkedFriends({
-    friends,
-    profiles: [],
-    accountIds: { vrchat: 'vrc', chilloutvr: 'cvr' },
-    filter: 'all',
-    search: ''
-  }).rows
+  return projectLinkedFriends({ friends, people: [], filter: 'all', search: '' })
 }
 
 const names = (list: { name: string }[]): string[] => list.map((row) => row.name)

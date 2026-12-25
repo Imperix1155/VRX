@@ -68,7 +68,7 @@ afterEach(() => {
 
 it('offers each place that can be joined, and closes before it joins the chosen one', () => {
   const onClose = vi.fn(() => expect(joinInstance).not.toHaveBeenCalled())
-  render(chooser([cvr, vrc], onClose))
+  render(chooser([vrc, cvr], onClose))
   expect(joins().map((button) => button.textContent)).toEqual([
     'Join on VRChat',
     'Join on ChilloutVR'

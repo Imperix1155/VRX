@@ -2170,8 +2170,9 @@ Opened from "Identities". Its buttons are small bordered buttons (12 px).
   other platform." and "Link an account". That opens a picker: "Choose the
   {platform} account belonging to this same person. Offline friends are
   included.", a search field and a scrolling list of friends on the other
-  platform. A friend who is already linked is marked "Already linked ·
-  Review before replacing". No match reads "No matching friends."
+  platform, by name and without the one already linked to this friend. A
+  friend who is linked to someone else is marked "Already linked · Review
+  before replacing". No match reads "No matching friends."
 - For a linked person: each account with "View {platform} profile" and
   "Replace account"; "VRX name" with "Save name" and "Use platform name"
   ("Only changes the name in VRX."); "Preferred platform" as a native
@@ -2181,9 +2182,9 @@ Opened from "Identities". Its buttons are small bordered buttons (12 px).
 - Linking needs both platforms signed in and reachable; otherwise the dialog
   says "Both platforms must be signed in and available to link."
 
-**Confirming a link change** ([`LinkConfirmDialog.tsx`](../src/renderer/src/components/LinkConfirmDialog.tsx)).
-Every link, replacement and unlink is reviewed inside the same dialog before
-it is saved.
+**Confirming a link change** ([`LinkQuestions.tsx`](../src/renderer/src/components/LinkQuestions.tsx)).
+Every link, replacement and unlink is confirmed inside the same dialog before
+it is saved. Each shared note that would go is shown in full, as typed.
 
 - Link: "Link these accounts?", "Do these accounts belong to the same
   person?", the two accounts, a "Preferred platform" choice, the combined
@@ -2198,8 +2199,8 @@ it is saved.
   shared note will be deleted." before "Unlink and delete shared note"
   works.
 - While saving, the action reads "Saving…". A failure keeps the dialog open
-  and says nothing was changed ("Save failed. Existing links and notes are
-  unchanged. Try again or cancel.").
+  and says under its buttons that nothing was changed ("Save failed. Existing
+  links and notes are unchanged. Try again or cancel.").
 
 **Shared dialog frame** ([`Dialog.tsx`](../src/renderer/src/components/Dialog.tsx)).
 Identities, Choose a destination, Picked friends, Edit profile, a friend's
@@ -2222,6 +2223,8 @@ If linked profiles cannot be read, Friends and the Identities dialog show
 Source: [`FriendRow.tsx`](../src/renderer/src/components/FriendRow.tsx),
 [`LinkedWorlds.tsx`](../src/renderer/src/components/LinkedWorlds.tsx),
 [`LinkedDestinationChooser.tsx`](../src/renderer/src/components/LinkedDestinationChooser.tsx),
+[`LinkPicker.tsx`](../src/renderer/src/components/LinkPicker.tsx),
+[`SmallButton.tsx`](../src/renderer/src/components/SmallButton.tsx),
 [`LinkedProfilesLoadError.tsx`](../src/renderer/src/components/LinkedProfilesLoadError.tsx),
 [`projectLinkedFriends.ts`](../src/renderer/src/utils/projectLinkedFriends.ts).
 

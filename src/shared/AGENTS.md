@@ -30,7 +30,7 @@ through `@shared`.
   looks like on each platform, in one place.
 - `socialActions.ts`: the profile's Unfriend, Block and Unblock vocabulary,
   the relationship result, and the action pause and cache times.
-- `linkedProfiles.ts`: versioned linked-person values, changes, and snapshots.
+- `linkedProfiles.ts`: linked people, their changes and results.
 - `activity.ts`: Activity entry values, the page's Show filter, and the
   search and date window (`ActivityListQuery`). Entries carry no location,
   only a world name that is null for hidden worlds.
@@ -106,10 +106,9 @@ through `@shared`.
   and DND friends in a world are hidden from the whole hot system, actions, and
   alerts. `isFriendJoinable` also rejects hidden world IDs and offline CVR
   instances.
-- Linked snapshots carry a `storeRevision` and main-owned `accountIds`. Shared
-  notes belong to the installation-global person; per-friend notes stay
-  account-scoped.
-  Never mix linked-person, account cache, and installation-global data.
+- A linked person names a friend only on platforms whose account is signed in
+  (`friendIds`, else `null`). Shared notes belong to the link; per-friend notes
+  stay account-scoped.
 - Changed unofficial API assumptions belong in
   [`docs/api-volatility.md`](../../docs/api-volatility.md); etiquette changes
   also update [`docs/api-policy.md`](../../docs/api-policy.md).

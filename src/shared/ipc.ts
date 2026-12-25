@@ -57,7 +57,7 @@ import type {
   AutoBackupStatus
 } from './autoBackup'
 import type { AnswerFriendRequest, FriendActionResult, SendFriendRequest } from './friendActions'
-import type { LinkRequest, LinkResult, LinkSnapshot } from './linkedProfiles'
+import type { LinkChange, LinkedProfile, LinkResult } from './linkedProfiles'
 import type {
   ActivityEntry,
   ActivityFilter,
@@ -235,11 +235,9 @@ export interface IpcInvoke {
     req: { platform: Platform; worldRef: string; value: WorldRating }
     res: SetWorldRatingResult
   }
-  'get-linked-profiles': { req: void; res: LinkResult<LinkSnapshot> }
-  'change-linked-profile': {
-    req: { lease: string; change: LinkRequest }
-    res: LinkResult<LinkSnapshot>
-  }
+  /** The people the user linked, as the accounts signed in now see them. */
+  'get-linked-profiles': { req: void; res: LinkedProfile[] }
+  'change-linked-profile': { req: LinkChange; res: LinkResult }
   'get-friends': {
     req: { platform: Platform }
     // VRChat carries physical-read ordering; legacy/CVR complete results remain arrays.

@@ -11,6 +11,7 @@ import type {
 import type { Platform } from '@shared/types'
 import { useSettingsStore } from '../stores/settings'
 import { signedInAccount, useSignedInAccount } from './auth'
+import { friendKey } from '../utils/friendKey'
 
 /** Prefix key for every account's game favorites on one platform (boundary clearing). */
 export function gameFavoritesPlatformKey(
@@ -100,15 +101,19 @@ export function useGameFavorites(
   }
 }
 
-/** Both platforms' friends in a game favorite group, as `platform:friendId` keys. */
+/** Both platforms' friends in a game favorite group, each as a `friendKey`. */
 export function useGameFavoriteFriendKeys(): ReadonlySet<string> {
   const vrc = useGameFavorites('vrchat').favorites?.friends
   const cvr = useGameFavorites('chilloutvr').favorites?.friends
   return useMemo(
     () =>
       new Set([
-        ...Object.keys(vrc ?? {}).map((id) => `vrchat:${id}`),
-        ...Object.keys(cvr ?? {}).map((id) => `chilloutvr:${id}`)
+        ...Object.keys(vrc ?? {}).map((id) =>
+          friendKey({ platform: 'vrchat', platformUserId: id })
+        ),
+        ...Object.keys(cvr ?? {}).map((id) =>
+          friendKey({ platform: 'chilloutvr', platformUserId: id })
+        )
       ]),
     [vrc, cvr]
   )

@@ -2,418 +2,106 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import type { QueryClient } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { LinkSnapshot } from '@shared/linkedProfiles'
-import { linkedProfilesKey, subscribeLinkedProfiles } from '../queries/linkedProfiles'
+import type { LinkChange, LinkedProfile, LinkResult } from '@shared/linkedProfiles'
+import { PLATFORMS, type Platform } from '@shared/types'
+import { linkedProfilesKey, useLinkedProfileEvents } from '../queries/linkedProfiles'
+import { linkedPerson } from '../test-utils/friendFixture'
+import { clientWrapper, emptyClient } from '../test-utils/render'
+import { stubBridge } from '../test-utils/stubBridge'
+import type { NoteField } from './useFriendNote'
 import { resetNoteEditsForTests } from './useNoteEditor'
 import { usePersonNote } from './usePersonNote'
-import { stubBridge } from '../test-utils/stubBridge'
-import { emptyClient, clientWrapper } from '../test-utils/render'
 
-function snapshot(
-  lease: string,
-  personId: string,
-  sharedNote: string,
-  revision = 1,
-  defaultName = 'Person'
-): LinkSnapshot {
-  return {
-    lease,
-    accountIds: {},
-    storeRevision: revision,
-    profiles: [
-      {
-        id: personId,
-        members: [
-          {
-            platform: 'vrchat',
-            platformAccountId: 'vrc-self',
-            friendId: `vrc-${personId}`
-          },
-          {
-            platform: 'chilloutvr',
-            platformAccountId: 'cvr-self',
-            friendId: `cvr-${personId}`
-          }
-        ],
-        customName: null,
-        defaultName,
-        preferredPlatform: 'vrchat',
-        pictureMode: 'preferred',
-        sharedNote,
-        revision
-      }
-    ]
-  }
+// The editor itself: useFriendNote.test.tsx.
+
+const person = linkedPerson(null, null, { sharedNote: 'Saved' })
+let client: QueryClient
+const read = vi.fn<() => Promise<LinkedProfile[]>>()
+const change = vi.fn<(change: LinkChange) => Promise<LinkResult>>()
+let boundaries: Set<(event: { platform: Platform }) => void>
+
+beforeEach(() => {
+  resetNoteEditsForTests()
+  client = emptyClient()
+  boundaries = new Set()
+  read.mockReset().mockResolvedValue([person])
+  change.mockReset().mockResolvedValue({ ok: false, reason: 'failed' })
+  window.vrx = stubBridge({
+    getLinkedProfiles: read,
+    changeLinkedProfile: change,
+    onIdentityBoundary: (listener: (event: { platform: Platform }) => void) => {
+      boundaries.add(listener)
+      return () => boundaries.delete(listener)
+    }
+  })
+})
+afterEach(cleanup)
+
+function open(): { current: NoteField } {
+  return renderHook(
+    () => {
+      useLinkedProfileEvents()
+      return usePersonNote('pair')
+    },
+    { wrapper: clientWrapper(client) }
+  ).result
 }
-
-const subscriptions: Array<() => void> = []
-function createClient(): QueryClient {
-  const client = emptyClient()
-  subscriptions.push(subscribeLinkedProfiles(client))
-  return client
+/** Types a note and leaves the field. */
+function write(note: { current: NoteField }, text: string): void {
+  act(() => note.current.setValue(text))
+  act(() => note.current.onBlur())
 }
 
 describe('usePersonNote', () => {
-  let getLinkedProfiles: ReturnType<typeof vi.fn>
-  let changeLinkedProfile: ReturnType<typeof vi.fn>
-  let boundaries: Array<(event: { platform: 'vrchat' }) => void>
+  it('saves an edit as a change to that person, and again on Retry when that failed', async () => {
+    const note = open()
+    await waitFor(() => expect(note.current.value).toBe('Saved'))
+    write(note, 'Edited')
+    await waitFor(() => expect(note.current.saveFailed).toBe(true))
 
-  beforeEach(() => {
-    resetNoteEditsForTests()
-    boundaries = []
-    getLinkedProfiles = vi
-      .fn()
-      .mockResolvedValue({ ok: true, value: snapshot('lease-1', 'p1', 'Saved') })
-    changeLinkedProfile = vi.fn().mockImplementation(({ change }) =>
-      Promise.resolve({
-        ok: true,
-        value: snapshot(
-          'lease-2',
-          change.personId,
-          change.patch.sharedNote,
-          change.expectedRevision + 1
-        )
-      })
-    )
-    window.vrx = stubBridge({
-      getLinkedProfiles,
-      changeLinkedProfile,
-      onIdentityBoundary: vi.fn((callback) => {
-        boundaries.push(callback)
-        return () => {
-          boundaries = boundaries.filter((candidate) => candidate !== callback)
-        }
-      })
-    })
+    const people = [{ ...person, sharedNote: 'Edited' }]
+    change.mockResolvedValue({ ok: true, people })
+    act(() => note.current.retry())
+    await waitFor(() => expect(note.current.isEditing).toBe(false))
+    expect(note.current).toMatchObject({ value: 'Edited', saveFailed: false })
+    const save = { kind: 'update', personId: 'pair', patch: { sharedNote: 'Edited' } }
+    expect(change.mock.calls).toEqual([[save], [save]])
+    expect(client.getQueryData(linkedProfilesKey)).toEqual(people)
   })
 
-  afterEach(() => {
-    cleanup()
-    subscriptions.splice(0).forEach((dispose) => dispose())
-    vi.restoreAllMocks()
+  it('keeps the text being typed when something else about them changes', async () => {
+    const note = open()
+    await waitFor(() => expect(note.current.value).toBe('Saved'))
+    act(() => note.current.setValue('Being typed'))
+    act(() => void client.setQueryData(linkedProfilesKey, [{ ...person, customName: 'Renamed' }]))
+    expect(note.current.value).toBe('Being typed')
   })
 
-  const fireBoundary = (): void =>
-    boundaries.forEach((callback) => callback({ platform: 'vrchat' }))
+  it.each(['Not loaded yet', 'Shown already'])(
+    'takes no text while the note cannot be read, until Retry reads it: %s',
+    async (when) => {
+      if (when === 'Shown already') client.setQueryData(linkedProfilesKey, [person])
+      read.mockRejectedValueOnce(new Error('refused'))
+      const note = open()
+      act(() => void client.invalidateQueries())
+      await waitFor(() => expect(note.current.loadFailed).toBe(true))
+      expect(note.current.isWritable).toBe(false)
+      act(() => note.current.setValue('Over what is not known'))
+      expect(note.current.value).toBe(when === 'Shown already' ? 'Saved' : '')
 
-  it('loads the shared note without reading an account note', async () => {
-    const getFriendNote = vi.fn()
-    window.vrx = { ...window.vrx, getFriendNote }
-    const client = createClient()
-    const { result } = renderHook(() => usePersonNote('p1'), { wrapper: clientWrapper(client) })
+      act(() => note.current.retryLoad())
+      await waitFor(() => expect(note.current.isWritable).toBe(true))
+      expect(note.current).toMatchObject({ value: 'Saved', loadFailed: false })
+    }
+  )
 
-    await waitFor(() => expect(result.current.value).toBe('Saved'))
-    expect(result.current.isWritable).toBe(true)
-    expect(getLinkedProfiles).toHaveBeenCalledOnce()
-    expect(getFriendNote).not.toHaveBeenCalled()
-  })
-
-  it('keeps a local draft when a live profile revision and name change', async () => {
-    const client = createClient()
-    const { result } = renderHook(() => usePersonNote('p1'), { wrapper: clientWrapper(client) })
-    await waitFor(() => expect(result.current.value).toBe('Saved'))
-
-    act(() => result.current.setValue('Local draft'))
-    act(() => {
-      client.setQueryData(linkedProfilesKey, snapshot('lease-2', 'p1', 'Saved', 2, 'Renamed'))
-    })
-
-    expect(result.current.value).toBe('Local draft')
-  })
-
-  it('caps drafts at 500 characters and ignores trailing-space-only changes', async () => {
-    const client = createClient()
-    const { result } = renderHook(() => usePersonNote('p1'), { wrapper: clientWrapper(client) })
-    await waitFor(() => expect(result.current.value).toBe('Saved'))
-
-    act(() => result.current.setValue('x'.repeat(501)))
-    expect(result.current.value).toHaveLength(500)
-    act(() => result.current.setValue('Saved   '))
-    act(() => result.current.onBlur())
-    expect(changeLinkedProfile).not.toHaveBeenCalled()
-  })
-
-  it('serializes saves and sends only the newest queued draft', async () => {
-    const replies: Array<(result: ReturnType<typeof success>) => void> = []
-    const success = (
-      note: string,
-      revision: number,
-      lease: string
-    ): { ok: true; value: LinkSnapshot } => ({
-      ok: true as const,
-      value: snapshot(lease, 'p1', note, revision)
-    })
-    changeLinkedProfile.mockImplementation(
-      ({ change }) =>
-        new Promise((resolve) => {
-          replies.push((result) => resolve(result))
-          expect(change.kind).toBe('update')
-        })
-    )
-    const client = createClient()
-    const { result } = renderHook(() => usePersonNote('p1'), { wrapper: clientWrapper(client) })
-    await waitFor(() => expect(result.current.value).toBe('Saved'))
-
-    act(() => result.current.setValue('One'))
-    act(() => result.current.onBlur())
-    await waitFor(() => expect(changeLinkedProfile).toHaveBeenCalledTimes(1))
-    act(() => result.current.setValue('Two'))
-    act(() => result.current.onBlur())
-    act(() => result.current.setValue('Three'))
-    act(() => result.current.onBlur())
-
-    act(() => replies[0]?.(success('One', 2, 'lease-2')))
-    await waitFor(() => expect(changeLinkedProfile).toHaveBeenCalledTimes(2))
-    expect(changeLinkedProfile).toHaveBeenLastCalledWith({
-      lease: 'lease-2',
-      change: {
-        kind: 'update',
-        personId: 'p1',
-        expectedRevision: 2,
-        patch: { sharedNote: 'Three' }
-      }
-    })
-    act(() => replies[1]?.(success('Three', 3, 'lease-3')))
-  })
-
-  it('saves a revert typed while the edit before it is still saving', async () => {
-    const replies: Array<() => void> = []
-    changeLinkedProfile.mockImplementation(
-      ({ change }) =>
-        new Promise((resolve) => {
-          replies.push(() =>
-            resolve({
-              ok: true,
-              value: snapshot('lease-1', 'p1', change.patch.sharedNote, change.expectedRevision + 1)
-            })
-          )
-        })
-    )
-    const client = createClient()
-    const { result } = renderHook(() => usePersonNote('p1'), { wrapper: clientWrapper(client) })
-    await waitFor(() => expect(result.current.value).toBe('Saved'))
-
-    act(() => result.current.setValue('Edited'))
-    act(() => result.current.onBlur())
-    await waitFor(() => expect(changeLinkedProfile).toHaveBeenCalledTimes(1))
-    act(() => result.current.setValue('Saved'))
-    act(() => result.current.onBlur())
-
-    act(() => replies[0]?.())
-    await waitFor(() => expect(changeLinkedProfile).toHaveBeenCalledTimes(2))
-    expect(changeLinkedProfile.mock.calls[1]?.[0].change.patch).toEqual({ sharedNote: 'Saved' })
-    act(() => replies[1]?.())
-    await waitFor(() =>
-      expect(client.getQueryData<LinkSnapshot>(linkedProfilesKey)?.profiles[0]?.sharedNote).toBe(
-        'Saved'
-      )
-    )
-    expect(result.current.value).toBe('Saved')
-  })
-
-  it('stops queued auto-saves after failure and retries the newest draft explicitly', async () => {
-    let failFirst: (value: { ok: false; reason: 'storage' }) => void = () => {}
-    changeLinkedProfile
-      .mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            failFirst = resolve
-          })
-      )
-      .mockResolvedValueOnce({ ok: true, value: snapshot('lease-2', 'p1', 'Newest', 2) })
-    const client = createClient()
-    const { result } = renderHook(() => usePersonNote('p1'), { wrapper: clientWrapper(client) })
-    await waitFor(() => expect(result.current.value).toBe('Saved'))
-
-    act(() => result.current.setValue('First'))
-    act(() => result.current.onBlur())
-    await waitFor(() => expect(changeLinkedProfile).toHaveBeenCalledOnce())
-    act(() => result.current.setValue('Newest'))
-    act(() => result.current.onBlur())
-    act(() => failFirst({ ok: false, reason: 'storage' }))
-
-    await waitFor(() => expect(result.current.saveFailed).toBe(true))
-    expect(changeLinkedProfile).toHaveBeenCalledOnce()
-    act(() => result.current.onBlur())
-    expect(changeLinkedProfile).toHaveBeenCalledOnce()
-    act(() => result.current.retry())
-    await waitFor(() => expect(changeLinkedProfile).toHaveBeenCalledTimes(2))
-    expect(changeLinkedProfile).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        change: expect.objectContaining({ patch: { sharedNote: 'Newest' } })
-      })
-    )
-  })
-
-  it('keeps an old-person completion from targeting the newly selected person', async () => {
-    let finishP1: (value: { ok: true; value: LinkSnapshot }) => void = () => {}
-    getLinkedProfiles.mockResolvedValue({
-      ok: true,
-      value: {
-        lease: 'lease-1',
-        profiles: [
-          ...snapshot('lease-1', 'p1', 'P1').profiles,
-          ...snapshot('lease-1', 'p2', 'P2').profiles
-        ]
-      }
-    })
-    changeLinkedProfile
-      .mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            finishP1 = resolve
-          })
-      )
-      .mockResolvedValueOnce({ ok: true, value: snapshot('lease-3', 'p2', 'P2 edit', 2) })
-    const client = createClient()
-    const { result, rerender } = renderHook(({ id }: { id: string }) => usePersonNote(id), {
-      initialProps: { id: 'p1' },
-      wrapper: clientWrapper(client)
-    })
-    await waitFor(() => expect(result.current.value).toBe('P1'))
-    act(() => result.current.setValue('P1 edit'))
-    act(() => result.current.onBlur())
-    await waitFor(() => expect(changeLinkedProfile).toHaveBeenCalledOnce())
-
-    rerender({ id: 'p2' })
-    await waitFor(() => expect(result.current.value).toBe('P2'))
-    act(() => finishP1({ ok: true, value: snapshot('lease-2', 'p1', 'P1 edit', 2) }))
-    expect(result.current.value).toBe('P2')
-    expect(changeLinkedProfile).toHaveBeenCalledTimes(1)
-  })
-
-  it('restores a failed draft after remount and retries it', async () => {
-    changeLinkedProfile
-      .mockResolvedValueOnce({ ok: false, reason: 'storage' })
-      .mockResolvedValueOnce({ ok: true, value: snapshot('lease-2', 'p1', 'Retained', 2) })
-    const client = createClient()
-    const first = renderHook(() => usePersonNote('p1'), { wrapper: clientWrapper(client) })
-    await waitFor(() => expect(first.result.current.value).toBe('Saved'))
-    act(() => first.result.current.setValue('Retained'))
-    act(() => first.result.current.onBlur())
-    await waitFor(() => expect(first.result.current.saveFailed).toBe(true))
-    first.unmount()
-
-    const second = renderHook(() => usePersonNote('p1'), { wrapper: clientWrapper(client) })
-    await waitFor(() => expect(second.result.current.value).toBe('Retained'))
-    expect(second.result.current.saveFailed).toBe(true)
-    act(() => second.result.current.retry())
-    await waitFor(() => expect(second.result.current.saveFailed).toBe(false))
-  })
-
-  it('refreshes a stale shared CAS but waits for explicit Retry before overwriting an external edit', async () => {
-    getLinkedProfiles
-      .mockResolvedValueOnce({ ok: true, value: snapshot('lease-1', 'p1', 'Saved', 1) })
-      .mockResolvedValueOnce({ ok: true, value: snapshot('lease-2', 'p1', 'External edit', 2) })
-    changeLinkedProfile
-      .mockResolvedValueOnce({ ok: false, reason: 'stale' })
-      .mockResolvedValueOnce({ ok: true, value: snapshot('lease-3', 'p1', 'Local edit', 3) })
-    const client = createClient()
-    const { result } = renderHook(() => usePersonNote('p1'), { wrapper: clientWrapper(client) })
-    await waitFor(() => expect(result.current.value).toBe('Saved'))
-    act(() => result.current.setValue('Local edit'))
-    act(() => result.current.onBlur())
-
-    await waitFor(() => expect(result.current.saveFailed).toBe(true))
-    expect(result.current.value).toBe('Local edit')
-    expect(getLinkedProfiles).toHaveBeenCalledTimes(2)
-    expect(changeLinkedProfile).toHaveBeenCalledOnce()
-    act(() => result.current.onBlur())
-    expect(changeLinkedProfile).toHaveBeenCalledOnce()
-    act(() => result.current.retry())
-    await waitFor(() => expect(changeLinkedProfile).toHaveBeenCalledTimes(2))
-    expect(changeLinkedProfile).toHaveBeenLastCalledWith({
-      lease: 'lease-2',
-      change: {
-        kind: 'update',
-        personId: 'p1',
-        expectedRevision: 2,
-        patch: { sharedNote: 'Local edit' }
-      }
-    })
-  })
-
-  it('clears every retained draft on an identity boundary while unmounted', async () => {
-    changeLinkedProfile.mockResolvedValueOnce({ ok: false, reason: 'storage' })
-    const client = createClient()
-    const first = renderHook(() => usePersonNote('p1'), { wrapper: clientWrapper(client) })
-    await waitFor(() => expect(first.result.current.value).toBe('Saved'))
-    act(() => first.result.current.setValue('Private draft'))
-    act(() => first.result.current.onBlur())
-    await waitFor(() => expect(first.result.current.saveFailed).toBe(true))
-    first.unmount()
-
-    act(() => fireBoundary())
-    expect(client.getQueryData(linkedProfilesKey)).toEqual({
-      profiles: [],
-      lease: '',
-      storeRevision: 0,
-      accountIds: {}
-    })
-    const second = renderHook(() => usePersonNote('p1'), { wrapper: clientWrapper(client) })
-    await waitFor(() => expect(second.result.current.value).toBe('Saved'))
-    expect(second.result.current.saveFailed).toBe(false)
-  })
-
-  it('fences a completion from before the identity boundary', async () => {
-    let settle: (value: { ok: true; value: LinkSnapshot }) => void = () => {}
-    changeLinkedProfile.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          settle = resolve
-        })
-    )
-    const client = createClient()
-    const { result } = renderHook(() => usePersonNote('p1'), { wrapper: clientWrapper(client) })
-    await waitFor(() => expect(result.current.value).toBe('Saved'))
-    act(() => result.current.setValue('Old account draft'))
-    act(() => result.current.onBlur())
-    await waitFor(() => expect(changeLinkedProfile).toHaveBeenCalledOnce())
-
-    const nextAccount = { profiles: [], lease: 'new-account', storeRevision: 2 }
-    getLinkedProfiles.mockResolvedValue({ ok: true, value: nextAccount })
-    act(() => fireBoundary())
-    act(() => settle({ ok: true, value: snapshot('old-new-lease', 'p1', 'Old account draft', 2) }))
-    await act(async () => Promise.resolve())
-
-    expect(client.getQueryData(linkedProfilesKey)).toEqual(nextAccount)
-    expect(result.current.value).toBe('')
-  })
-
-  it('keeps a failed read read-only until an explicit load retry succeeds', async () => {
-    getLinkedProfiles.mockRejectedValueOnce(new Error('read failed')).mockResolvedValueOnce({
-      ok: true,
-      value: snapshot('lease-1', 'p1', 'Recovered')
-    })
-    window.vrx = stubBridge({
-      getLinkedProfiles,
-      changeLinkedProfile,
-      onIdentityBoundary: vi.fn(() => () => {})
-    })
-    const failed = renderHook(() => usePersonNote('p1'), { wrapper: clientWrapper(createClient()) })
-    await waitFor(() => expect(failed.result.current.loadFailed).toBe(true))
-    expect(failed.result.current.isWritable).toBe(false)
-    act(() => failed.result.current.retryLoad())
-    await waitFor(() => expect(failed.result.current.value).toBe('Recovered'))
-    expect(failed.result.current.isWritable).toBe(true)
-  })
-
-  it('makes a cached note read-only when a live profile refresh fails', async () => {
-    const client = createClient()
-    getLinkedProfiles
-      .mockResolvedValueOnce({ ok: true, value: snapshot('lease-1', 'p1', 'Cached') })
-      .mockRejectedValueOnce(new Error('refresh failed'))
-    const { result } = renderHook(() => usePersonNote('p1'), { wrapper: clientWrapper(client) })
-    await waitFor(() => expect(result.current.value).toBe('Cached'))
-    expect(result.current.isWritable).toBe(true)
-
-    await act(async () => {
-      await client.invalidateQueries({ queryKey: linkedProfilesKey })
-    })
-
-    await waitFor(() => expect(result.current.loadFailed).toBe(true))
-    expect(result.current.isWritable).toBe(false)
-    act(() => result.current.setValue('Must not edit stale data'))
-    expect(result.current.value).toBe('Cached')
+  it.each(PLATFORMS)('drops unsaved text when the %s account changes', async (platform) => {
+    const note = open()
+    await waitFor(() => expect(note.current.value).toBe('Saved'))
+    write(note, 'Refused')
+    await waitFor(() => expect(note.current.saveFailed).toBe(true))
+    act(() => boundaries.forEach((listener) => listener({ platform })))
+    await waitFor(() => expect(note.current.value).toBe('Saved'))
+    expect(note.current).toMatchObject({ saveFailed: false, isEditing: false })
   })
 })

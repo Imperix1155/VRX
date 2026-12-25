@@ -10,9 +10,7 @@ import { ACTIVITY_KEEP_FOR, deletesSavedHistory, type ActivityKeepFor } from '@s
 import { ACTIVITY_KEEP_LABEL_KEYS } from '../utils/activityText'
 import Dialog from './Dialog'
 import HistoryTransfer from './HistoryTransfer'
-
-const buttonClass =
-  'rounded-control border border-[var(--border)] px-[var(--space-3)] py-[var(--space-2)] text-[12px] text-[var(--text)] hover:bg-[var(--surface-hover)] focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--text-dim)] motion-safe:transition-colors'
+import SmallButton from './SmallButton'
 
 /**
  * Pick how long activity is kept. A longer choice applies at once, like every
@@ -88,26 +86,21 @@ export function ActivityKeepDialog({
               : t('activity.keep.askShorter', { choice: t(ACTIVITY_KEEP_LABEL_KEYS[asking]) })}
           </p>
           <div className="mt-[var(--space-2)] flex flex-wrap gap-[var(--space-2)]">
-            <button type="button" className={buttonClass} onClick={() => setAsking(null)}>
-              {t('common.cancel')}
-            </button>
-            <button
-              type="button"
-              className={`${buttonClass} font-semibold`}
+            <SmallButton onClick={() => setAsking(null)}>{t('common.cancel')}</SmallButton>
+            <SmallButton
+              className="font-semibold"
               onClick={() => {
                 setAsking(null)
                 onChange(asking)
               }}
             >
               {t('activity.keep.askConfirm')}
-            </button>
+            </SmallButton>
           </div>
         </div>
       )}
       <div className="mt-[var(--space-4)] flex justify-end">
-        <button type="button" className={buttonClass} onClick={onClose}>
-          {t('common.done')}
-        </button>
+        <SmallButton onClick={onClose}>{t('common.done')}</SmallButton>
       </div>
     </Dialog>
   )
@@ -131,19 +124,16 @@ export function ActivityClearDialog({
         {body ?? t('activity.clearConfirm.body')}
       </p>
       <div className="mt-[var(--space-4)] flex justify-end gap-[var(--space-2)]">
-        <button type="button" className={buttonClass} onClick={onClose}>
-          {t('common.cancel')}
-        </button>
-        <button
-          type="button"
-          className={`${buttonClass} font-semibold`}
+        <SmallButton onClick={onClose}>{t('common.cancel')}</SmallButton>
+        <SmallButton
+          className="font-semibold"
           onClick={() => {
             onConfirm()
             onClose()
           }}
         >
           {t('activity.clearConfirm.confirm')}
-        </button>
+        </SmallButton>
       </div>
     </Dialog>
   )

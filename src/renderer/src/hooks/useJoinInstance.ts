@@ -9,6 +9,7 @@ import type { Friend, JoinHandoff, JoinMode, JoinModePreference, Platform } from
 import { appStatusQueryKey, type ConnectionHealthByPlatform } from '../queries/appStatus'
 import { friendsQueryKey } from '../queries/friends'
 import { useSettingsStore } from '../stores/settings'
+import { friendKey } from '../utils/friendKey'
 
 /** A Join through a friend, into the instance the user saw them in. */
 export interface FriendJoin {
@@ -107,8 +108,6 @@ const useJoinStore = create<{
 let run = 0
 let lineTimer: ReturnType<typeof setTimeout> | undefined
 
-const friendKey = (friend: Pick<Friend, 'platform' | 'platformUserId'>): string =>
-  `friend:${friend.platform}:${friend.platformUserId}`
 const roomKey = (world: ExploreWorld, room: ExploreRoom): string =>
   `room:${world.platform}:${world.worldId}:${room.roomId}`
 const inviteKey = ({ platform, id }: Pick<InboxItem, 'platform' | 'id'>): string =>

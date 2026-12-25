@@ -46,7 +46,8 @@ import { registerGameFavoritesHandlers } from './gameFavorites'
 import type { GameFavoritesService } from '../services/gameFavorites'
 import type { Favorites } from '../services/favorites'
 import type { FriendAlertPicks } from '../services/friendAlertPicks'
-import { registerLinksHandlers, type LinksHandlerOptions } from './links'
+import { registerLinksHandlers } from './links'
+import type { LinkGraphStore } from '../services/linkGraphStore'
 import { registerSettingsHandlers } from './settings'
 import { registerUpdaterHandlers } from './updater'
 import { registerVrAlertHandlers } from './vr-alerts'
@@ -98,7 +99,7 @@ export interface IpcHandlerOptions extends AuthHandlerOptions {
   alertPicks: FriendAlertPicks
   favorites: Favorites
   gameFavorites: GameFavoritesService
-  links: Omit<LinksHandlerOptions, 'accountSession'>
+  linkGraph: LinkGraphStore
   appStatus: AppStatusService
   loginItem: Pick<LoginItem, 'status'>
   history: History
@@ -182,11 +183,7 @@ export function registerIpcHandlers(
     registerAuthHandlers(adapters, options)
     registerNotesHandlers(options.accountNotes)
     registerAlertPicksHandlers(options.alertPicks)
-    registerLinksHandlers({
-      ...options.links,
-      accountSession: options.accountSession,
-      locationAuthority: options.locationAuthority
-    })
+    registerLinksHandlers(options.linkGraph)
     registerInstanceHandlers(adapters, options.locationAuthority, {
       ...options.instance,
       accountSession: options.accountSession

@@ -2,13 +2,8 @@ import { useMemo } from 'react'
 import type { QueryClient, UseQueryResult } from '@tanstack/react-query'
 import type { ExploreWorld } from '@shared/explore'
 import type { Platform } from '@shared/types'
-import {
-  saveFriendsToList,
-  saveToList,
-  useAccountList,
-  type FriendAccount,
-  type SaveFailure
-} from './accountLists'
+import { friendKey, type FriendAccount } from '../utils/friendKey'
+import { saveFriendsToList, saveToList, useAccountList, type SaveFailure } from './accountLists'
 
 /** The friends the signed-in account starred in VRX, or null or undefined until they are known. */
 export function useFavoriteFriends(platform: Platform): string[] | null | undefined {
@@ -17,15 +12,15 @@ export function useFavoriteFriends(platform: Platform): string[] | null | undefi
   ).data
 }
 
-/** Both platforms' favorite friends as `platform:friendId` keys. */
+/** Both platforms' favorite friends, each as a `friendKey`. */
 export function useFavoriteFriendKeys(): ReadonlySet<string> {
   const vrc = useFavoriteFriends('vrchat')
   const cvr = useFavoriteFriends('chilloutvr')
   return useMemo(
     () =>
       new Set([
-        ...(vrc ?? []).map((id) => `vrchat:${id}`),
-        ...(cvr ?? []).map((id) => `chilloutvr:${id}`)
+        ...(vrc ?? []).map((id) => friendKey({ platform: 'vrchat', platformUserId: id })),
+        ...(cvr ?? []).map((id) => friendKey({ platform: 'chilloutvr', platformUserId: id }))
       ]),
     [vrc, cvr]
   )
@@ -36,7 +31,7 @@ export function isFavoriteAccount(
   keys: ReadonlySet<string>,
   accounts: readonly FriendAccount[]
 ): boolean {
-  return accounts.some((account) => keys.has(`${account.platform}:${account.platformUserId}`))
+  return accounts.some((account) => keys.has(friendKey(account)))
 }
 
 /** Star or unstar a friend, or every account of a linked person together.

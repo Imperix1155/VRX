@@ -1,9 +1,11 @@
 import type { ActivityEntry } from '@shared/activity'
-import { FRIEND_SECTIONS, type Friend, type FriendSort, type OpennessTier } from '@shared/types'
+import type { FriendSort, OpennessTier } from '@shared/types'
 import { isFriendJoinable } from '@shared/joinability'
 import { hotInstanceKey } from '@shared/hotInstanceKey'
+import { compareNames } from './compareNames'
+import { friendKey } from './friendKey'
+import { sectionRank, type LinkedRow } from './projectLinkedFriends'
 import { isWorldHidden } from './statusRing'
-import type { LinkedRow } from './projectLinkedFriends'
 
 /**
  * Friends list order inside each group (owner, 2026-11-02). Every choice keeps
@@ -12,8 +14,6 @@ import type { LinkedRow } from './projectLinkedFriends'
  * order. Nothing here reads a platform: Recent uses the Activity list VRX
  * already keeps, World and Joinable use the presence each row already has.
  */
-
-const SECTION_ORDER = new Map(FRIEND_SECTIONS.map((section, index) => [section, index]))
 
 /** Most open first; matches the instance pill ladder (DESIGN.md §6). */
 const OPENNESS_RANK: Record<OpennessTier, number> = {
@@ -25,19 +25,13 @@ const OPENNESS_RANK: Record<OpennessTier, number> = {
   offline: 5
 }
 
-const nameCollator = new Intl.Collator(undefined, { sensitivity: 'base' })
-
-function friendKey(platform: Friend['platform'], platformUserId: string): string {
-  return `${platform}\u0000${platformUserId}`
-}
-
 /** Newest Activity time per friend. The list is newest first. */
 export function latestActivityByFriend(
   entries: readonly ActivityEntry[] | undefined
 ): Map<string, number> {
   const latest = new Map<string, number>()
   for (const entry of entries ?? []) {
-    const key = friendKey(entry.platform, entry.platformUserId)
+    const key = friendKey(entry)
     const current = latest.get(key)
     if (current === undefined || entry.at > current) latest.set(key, entry.at)
   }
@@ -62,24 +56,20 @@ function visibleInstance(row: LinkedRow): ShownInstance | null {
   return null
 }
 
-function joinRank(row: LinkedRow): number {
-  let best = Number.POSITIVE_INFINITY
-  for (const account of row.accounts) {
-    if (!isFriendJoinable(account) || account.instance === null) continue
-    best = Math.min(best, OPENNESS_RANK[account.instance.openness] ?? 5)
-  }
-  return best
+/** How open the most open place is that VRX can join, or Infinity for none. */
+function joinRank({ accounts }: LinkedRow): number {
+  return Math.min(
+    ...accounts.filter(isFriendJoinable).map(({ instance }) => OPENNESS_RANK[instance.openness])
+  )
 }
 
-function recentAt(row: LinkedRow, latest: ReadonlyMap<string, number>): number {
-  let newest = Number.NEGATIVE_INFINITY
-  for (const account of row.accounts) {
-    newest = Math.max(
-      newest,
-      latest.get(friendKey(account.platform, account.platformUserId)) ?? Number.NEGATIVE_INFINITY
-    )
-  }
-  return newest
+function recentAt({ accounts }: LinkedRow, latest: ReadonlyMap<string, number>): number {
+  return Math.max(...accounts.map((account) => latest.get(friendKey(account)) ?? -Infinity))
+}
+
+/** Highest first. Two infinite keys are alike: subtracting them would not say so. */
+function descending(left: number, right: number): number {
+  return left === right ? 0 : right > left ? 1 : -1
 }
 
 export interface FriendSortContext {
@@ -97,7 +87,6 @@ export function sortFriendRows(
   context: FriendSortContext
 ): LinkedRow[] {
   if (sort === 'name') return rows as LinkedRow[]
-  const position = new Map(rows.map((row, index) => [row, index]))
   // World: friends in the same instance sit together, the biggest crowd first.
   const crowd = new Map<string, number>()
   if (sort === 'world') {
@@ -109,14 +98,12 @@ export function sortFriendRows(
   }
   const compareKey = (left: LinkedRow, right: LinkedRow): number => {
     if (sort === 'recent') {
-      const leftAt = recentAt(left, context.latestActivity)
-      const rightAt = recentAt(right, context.latestActivity)
-      if (leftAt !== rightAt) return rightAt > leftAt ? 1 : -1
-      return 0
+      return descending(
+        recentAt(left, context.latestActivity),
+        recentAt(right, context.latestActivity)
+      )
     }
-    if (sort === 'joinable') {
-      return joinRank(left) - joinRank(right) || 0
-    }
+    if (sort === 'joinable') return descending(joinRank(right), joinRank(left))
     const leftInstance = visibleInstance(left)
     const rightInstance = visibleInstance(right)
     if (leftInstance === null || rightInstance === null) {
@@ -127,15 +114,12 @@ export function sortFriendRows(
     if (leftKey === rightKey) return 0
     const bySize = (crowd.get(rightKey) ?? 0) - (crowd.get(leftKey) ?? 0)
     if (bySize !== 0) return bySize
-    const byWorld = nameCollator.compare(leftInstance.worldName, rightInstance.worldName)
+    const byWorld = compareNames(leftInstance.worldName, rightInstance.worldName)
     return byWorld !== 0 ? byWorld : leftKey < rightKey ? -1 : 1
   }
-  return [...rows].sort((left, right) => {
-    const bySection =
-      (SECTION_ORDER.get(left.section) ?? 0) - (SECTION_ORDER.get(right.section) ?? 0)
-    if (bySection !== 0) return bySection
-    const byKey = compareKey(left, right)
-    if (byKey !== 0 && !Number.isNaN(byKey)) return byKey
-    return (position.get(left) ?? 0) - (position.get(right) ?? 0)
-  })
+  // Friends who are alike stay in name order: the sort is stable.
+  return [...rows].sort(
+    (left, right) =>
+      sectionRank(left.section) - sectionRank(right.section) || compareKey(left, right)
+  )
 }

@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { LinkSnapshot } from '@shared/linkedProfiles'
+import type { LinkedProfile } from '@shared/linkedProfiles'
 import type { UseQueryResult } from '@tanstack/react-query'
+import SmallButton from './SmallButton'
 
 /** Retry only the local read, coalescing with an already active read. */
 export default function LinkedProfilesLoadError({
   query
 }: {
-  query: UseQueryResult<LinkSnapshot, Error>
+  query: UseQueryResult<LinkedProfile[], Error>
 }): React.JSX.Element | null {
   const { t } = useTranslation()
   const [retrying, setRetrying] = useState(false)
@@ -20,12 +21,11 @@ export default function LinkedProfilesLoadError({
   return (
     <div className="my-[var(--space-3)] text-[13px] text-[var(--text-dim)]">
       <p role="alert">{t('linking.loadFailed')}</p>
-      <button
-        type="button"
+      <SmallButton
         // Not `disabled` while it reads: keyboard focus stays on Retry, and is
         // still there if the read fails again.
         aria-disabled={busy || undefined}
-        className="mt-[var(--space-2)] rounded-control border border-[var(--border)] px-[var(--space-3)] py-[var(--space-2)] text-[var(--text)] hover:bg-[var(--surface-hover)] aria-disabled:cursor-default aria-disabled:opacity-50"
+        className="mt-[var(--space-2)] aria-disabled:cursor-default aria-disabled:opacity-50"
         onClick={() => {
           if (busy) return
           setRetrying(true)
@@ -33,7 +33,7 @@ export default function LinkedProfilesLoadError({
         }}
       >
         {t('linking.retryLoad')}
-      </button>
+      </SmallButton>
     </div>
   )
 }

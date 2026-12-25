@@ -489,11 +489,17 @@ app
     const alertPicks = new FriendAlertPicks(accountSession, socialStore)
     // Favorite friends and worlds: local stars, never sent to a platform.
     const favorites = new Favorites(socialStore)
-    const linkGraph = new LinkGraphStore(new StoredJson('link-graph'), warn)
     const locationAuthority = new LocationAuthority({
       clock: () => performance.now(),
       log: logAt
     })
+    // The user's linked people, kept on this computer.
+    const linkGraph = new LinkGraphStore(
+      accountSession,
+      (platform, friendId) => locationAuthority.friendName(platform, friendId),
+      new StoredJson('link-graph'),
+      warn
+    )
     const vrcAdmission = new ApiAdmissionController()
     const cvrAdmission = new ApiAdmissionController()
     // World and group names wait in the same one-per-second line as everything
@@ -838,6 +844,7 @@ app
       rosterCatchUp.rosterRead(platform)
       friendMoves.seedRoster(platform, friends)
       history.friends.rosterRead(platform, friends, completeness)
+      if (linkGraph.refreshNames()) sendToWindows('linked-profiles-changed')
     }
     const readFriendRoster = createFriendRosterReader(
       adapters,
@@ -869,7 +876,10 @@ app
         }
       ],
       accountParts: [friendMoves, inbox, history],
-      onSignedIn: () => history.signedIn(),
+      onSignedIn: () => {
+        history.signedIn()
+        sendToWindows('linked-profiles-changed')
+      },
       onGone: (platform) => sendToWindows('identity-boundary', { platform })
     })
 
@@ -992,7 +1002,7 @@ app
       gameFavorites,
       alertPicks,
       favorites,
-      links: { linkGraph, onChanged: () => sendToWindows('linked-profiles-changed') },
+      linkGraph,
       appStatus,
       loginItem,
       history,

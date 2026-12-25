@@ -23,9 +23,13 @@ import { useUiStore } from '@renderer/stores/ui'
 import { useApplyTheme } from '@renderer/hooks/useApplyTheme'
 import { useApplyGlow } from '@renderer/hooks/useApplyGlow'
 import { useJoinInstance } from '@renderer/hooks/useJoinInstance'
-import { resolveLinkedProfile, type ProfileTarget } from '@renderer/utils/projectLinkedFriends'
+import {
+  resolveLinkedProfile,
+  targetOf,
+  type ProfileTarget
+} from '@renderer/utils/projectLinkedFriends'
 import { fixtureAuth } from './fixture-bridge'
-import { backgroundPicture, friends, getPlatformSnapshot, linkedSnapshot } from './fixtures'
+import { backgroundPicture, friends, getPlatformSnapshot, linkedPeople } from './fixtures'
 import CatalogScene from './catalog-scenes'
 import { alertScopeFor, friendsFailureFor, guideDashboardLayout } from './scenarios'
 
@@ -37,20 +41,12 @@ function DrawerScene({
   variant: string
 }): React.JSX.Element {
   const [target, setTarget] = useState<ProfileTarget | null>(null)
-  const selection = resolveLinkedProfile(target, {
-    friends: [...friends.vrchat, ...friends.chilloutvr],
-    ...linkedSnapshot
-  })
-  const friendId = friends[platform][0]!.platformUserId
+  const listed = [...friends.vrchat, ...friends.chilloutvr]
+  const selection = resolveLinkedProfile(target, listed, linkedPeople)
   return (
     <main className="fixture-canvas" tabIndex={-1}>
       <div className="fixture-controls">
-        <button
-          type="button"
-          onClick={() =>
-            setTarget({ kind: 'account', account: { platform, friendId }, personId: null })
-          }
-        >
+        <button type="button" onClick={() => setTarget(targetOf(friends[platform][0]!, true))}>
           Open {platform === 'vrchat' ? 'VRChat' : 'ChilloutVR'} drawer
         </button>
         {variant === 'note-load-error' && (
@@ -217,7 +213,7 @@ export function mountScene(root: HTMLElement, params: URLSearchParams): void {
         errorUpdateCount: 1
       })
   }
-  queryClient.setQueryData(linkedProfilesKey, structuredClone(linkedSnapshot))
+  queryClient.setQueryData(linkedProfilesKey, linkedPeople)
   queryClient.setQueryData(
     appBackgroundKey,
     params.get('picture') === '1' ? { dataUrl: backgroundPicture } : null

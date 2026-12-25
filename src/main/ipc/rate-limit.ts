@@ -191,7 +191,6 @@ export function ipcRateLimitDenial(channel: IpcInvokeChannel): unknown {
     case 'set-favorite-friend':
     case 'set-favorite-world':
     case 'set-game-favorite':
-    case 'get-linked-profiles':
     case 'change-linked-profile':
     case 'test-vr-alert':
     case 'export-data':

@@ -5,12 +5,12 @@ import { PLATFORM_NAMES, type Friend } from '@shared/types'
 import { isWith, useJoinInstance } from '../hooks/useJoinInstance'
 import { useSettingsStore } from '../stores/settings'
 import { instancePillFor } from '../utils/instancePill'
-import { inPlatformOrder } from '../utils/platformOrder'
 import { policySpaceFor } from '../utils/instancePolicySpace'
 import InstancePill from './InstancePill'
 import JoinButton from './JoinButton'
 import Dialog from './Dialog'
 import PolicySpacePill from './PolicySpacePill'
+import SmallButton from './SmallButton'
 
 /** Which account of a linked person to join. */
 export default function LinkedDestinationChooser({
@@ -23,7 +23,7 @@ export default function LinkedDestinationChooser({
   const { t } = useTranslation()
   // The choice is between the places shown on opening. One whose friend has
   // left stays in view, turned off, so nothing moves under the pointer.
-  const [choices] = useState(() => inPlatformOrder(accounts).filter(isFriendJoinable))
+  const [choices] = useState(() => accounts.filter(isFriendJoinable))
   const { join, isJoining, pendingConfirm } = useJoinInstance()
   const { allowJoinInstances, labelScheme } = useSettingsStore((state) => state.settings)
   const busy = isJoining || pendingConfirm !== null
@@ -83,14 +83,9 @@ export default function LinkedDestinationChooser({
           )
         })}
         <div className="flex justify-end">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={busy}
-            className="rounded-control border border-[var(--border)] px-[var(--space-3)] py-[var(--space-2)] text-[12px] text-[var(--text)] hover:bg-[var(--surface-hover)] focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] disabled:opacity-50"
-          >
+          <SmallButton onClick={onClose} disabled={busy}>
             {t('common.cancel')}
-          </button>
+          </SmallButton>
         </div>
       </div>
     </Dialog>

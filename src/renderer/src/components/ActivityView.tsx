@@ -21,21 +21,17 @@ import {
   type ActivityEntry,
   type ActivityFilter
 } from '@shared/activity'
-import type { LinkSnapshot } from '@shared/linkedProfiles'
 import { PLATFORM_NAMES, type Friend } from '@shared/types'
 import { asTranslate } from '../i18n/translate'
 import { useAuthStatus } from '../queries/auth'
 import { useFriends } from '../queries/friends'
 import { useActivityList, useInstanceVisits } from '../queries/history'
-import { useLinkedProfiles } from '../queries/linkedProfiles'
 import { useAppliedSearch } from '../hooks/useAppliedSearch'
 import { useNotConnectedGate } from '../hooks/useNotConnectedGate'
 import { useFriendsStore, shownPlatforms } from '../stores/friends'
 import { useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
 import { useProfileSelection } from '../stores/profileSelection'
-import type { PlatformFilter } from '../stores/friends'
-import type { ProfileTarget } from '../utils/projectLinkedFriends'
 import {
   ACTIVITY_KEEP_LABEL_KEYS,
   activityTimeFormats,
@@ -51,7 +47,9 @@ import NotConnectedCard from './NotConnectedCard'
 import PlatformPill from './PlatformPill'
 import SearchBox from './SearchBox'
 import SegmentedControl from './SegmentedControl'
+import { friendKey } from '../utils/friendKey'
 import { initialOf } from '../utils/initialOf'
+import { targetOf } from '../utils/projectLinkedFriends'
 import {
   ACTIVITY_DATE_PRESETS,
   activityDateBounds,
@@ -76,32 +74,6 @@ const DATE_LABEL_KEYS: Record<ActivityDatePreset, string> = {
   '30d': 'activity.range.30d',
   all: 'activity.range.all',
   custom: 'activity.range.custom'
-}
-
-function friendKey(platform: Friend['platform'], platformUserId: string): string {
-  return `${platform}\u0000${platformUserId}`
-}
-
-/** The same target a Friends row for this account would carry: a linked
- *  person under All, otherwise the one account. */
-function profileTargetFor(
-  entry: ActivityEntry,
-  links: LinkSnapshot | undefined,
-  platformFilter: PlatformFilter
-): ProfileTarget {
-  const ref = { platform: entry.platform, friendId: entry.platformUserId }
-  const person = links?.profiles.find((profile) =>
-    profile.members.some(
-      (member) =>
-        member.platform === entry.platform &&
-        member.friendId === entry.platformUserId &&
-        links.accountIds[member.platform] === member.platformAccountId
-    )
-  )
-  if (person === undefined) return { kind: 'account', account: ref, personId: null }
-  return platformFilter === 'all'
-    ? { kind: 'person', personId: person.id, anchor: ref }
-    : { kind: 'account', account: ref, personId: person.id }
 }
 
 function ActivityRow({
@@ -188,16 +160,16 @@ export default function ActivityView(): React.JSX.Element {
   const filter = useSettingsStore((s) => s.settings.activityFilter)
   const keepFor = useSettingsStore((s) => s.settings.activityKeepFor)
   const updateSettings = useSettingsStore((s) => s.updateSettings)
-  const links = useLinkedProfiles().data
   const openFriend = (entry: ActivityEntry): void => {
-    useProfileSelection.getState().select(profileTargetFor(entry, links, platformFilter))
+    // As their row in the Friends list would.
+    useProfileSelection.getState().select(targetOf(entry, platformFilter !== 'all'))
     useUiStore.getState().setActiveTab('friends')
   }
   const { notConnected } = useNotConnectedGate(platformFilter)
   const friendsByKey = useMemo(() => {
     const byKey = new Map<string, Friend>()
     for (const friend of [...(vrcFriends ?? []), ...(cvrFriends ?? [])]) {
-      byKey.set(friendKey(friend.platform, friend.platformUserId), friend)
+      byKey.set(friendKey(friend), friend)
     }
     return byKey
   }, [vrcFriends, cvrFriends])
@@ -378,7 +350,7 @@ export default function ActivityView(): React.JSX.Element {
                 <li key={entry.id} className={`platform-row platform-row--${entry.platform}`}>
                   <ActivityRow
                     entry={entry}
-                    friend={friendsByKey.get(friendKey(entry.platform, entry.platformUserId))}
+                    friend={friendsByKey.get(friendKey(entry))}
                     time={formatActivityTime(at, now, formats)}
                     dateTime={at.toISOString()}
                     onOpen={openFriend}

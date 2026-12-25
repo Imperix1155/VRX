@@ -1,145 +1,42 @@
 import { useEffect } from 'react'
 import {
-  type QueryClient,
-  replaceEqualDeep,
   useQuery,
   useQueryClient,
+  type QueryClient,
   type UseQueryResult
 } from '@tanstack/react-query'
-import type { LinkRequest, LinkResult, LinkSnapshot } from '@shared/linkedProfiles'
-import type { Friend } from '@shared/types'
-import { coalesce } from '../utils/coalesce'
+import type { LinkChange, LinkedProfile, LinkResult } from '@shared/linkedProfiles'
+import { askAgain } from './queryClient'
 
 export const linkedProfilesKey = ['linked-profiles'] as const
-const emptyLinkSnapshot: LinkSnapshot = {
-  profiles: [],
-  lease: '',
-  storeRevision: 0,
-  accountIds: {}
+
+/** Everyone the user linked, as far as the accounts signed in now can see them. */
+export function useLinkedProfiles(): UseQueryResult<LinkedProfile[], Error> {
+  return useQuery({
+    queryKey: linkedProfilesKey,
+    queryFn: () => window.vrx.getLinkedProfiles()
+  })
 }
 
-/**
- * Used at publication time by every read and write, not at request start. An
- * accepted snapshot keeps TanStack's default structural sharing, so a re-read
- * with unchanged content keeps its identity and does not re-project the roster.
- */
-export function retainNewestLinkSnapshot(previous: unknown, incoming: unknown): LinkSnapshot {
-  const current = previous as LinkSnapshot | undefined
-  const next = incoming as LinkSnapshot
-  return current?.lease === next.lease && current.storeRevision > next.storeRevision
-    ? current
-    : replaceEqualDeep(current, next)
-}
-
-export async function fetchLinkedProfiles(signal?: AbortSignal): Promise<LinkSnapshot> {
-  const result = await window.vrx.getLinkedProfiles()
-  if (signal?.aborted) throw new Error('stale')
-  if (!result.ok) throw new Error(result.reason)
-  return result.value
-}
-
-export const linkedProfilesQuery = {
-  queryKey: linkedProfilesKey,
-  queryFn: ({ signal }: { signal: AbortSignal }) => fetchLinkedProfiles(signal),
-  structuralSharing: retainNewestLinkSnapshot
-} as const
-
-export function useLinkedProfiles(): UseQueryResult<LinkSnapshot, Error> {
-  return useQuery(linkedProfilesQuery)
-}
-
+/** Main makes the change and answers with everyone linked after it. */
 export async function changeLinkedProfile(
   client: QueryClient,
-  lease: string,
-  change: LinkRequest
-): Promise<LinkResult<LinkSnapshot>> {
-  if (!lease || client.getQueryData<LinkSnapshot>(linkedProfilesKey)?.lease !== lease)
-    return { ok: false, reason: 'stale' }
-  try {
-    const result = await window.vrx.changeLinkedProfile({ lease, change })
-    if (client.getQueryData<LinkSnapshot>(linkedProfilesKey)?.lease !== lease)
-      return { ok: false, reason: 'stale' }
-    if (result.ok) {
-      const adopted = client.setQueryData<LinkSnapshot>(linkedProfilesKey, (previous) =>
-        retainNewestLinkSnapshot(previous, result.value)
-      )
-      return { ok: true, value: adopted ?? result.value }
-    }
-    return result
-  } catch {
-    return { ok: false, reason: 'storage' }
-  }
+  change: LinkChange
+): Promise<LinkResult> {
+  const result = await window.vrx.changeLinkedProfile(change)
+  if (result.ok) client.setQueryData(linkedProfilesKey, result.people)
+  return result
 }
 
-/** A linked-profile re-read after roster name changes waits for them to pause this long... */
-export const LINKED_ROSTER_SETTLE_MS = 400
-/** ...but no longer than this while they keep coming. */
-const LINKED_ROSTER_MAX_WAIT_MS = 3_000
-
-/** One app-lifetime subscription; shared notes never enter persisted friends caches. */
-export function subscribeLinkedProfiles(client: QueryClient): () => void {
-  // Friend rosters seen per query. Only an added, removed or renamed friend can
-  // change linked-profile names, so live presence events (a new array whose
-  // rows keep their identity through structural sharing) compare row by row
-  // instead of serializing the whole roster each time.
-  const rosters = new Map<string, readonly Friend[]>()
-  const rosterOf = (data: unknown): readonly Friend[] =>
-    Array.isArray(data) ? (data as Friend[]) : []
-  const namesChanged = (previous: readonly Friend[], next: readonly Friend[]): boolean => {
-    if (previous === next) return false
-    if (previous.length !== next.length) return true
-    for (let index = 0; index < next.length; index += 1) {
-      const before = previous[index]
-      const after = next[index]
-      if (before === after) continue
-      if (
-        before?.platformUserId !== after?.platformUserId ||
-        before?.displayName !== after?.displayName
-      )
-        return true
-    }
-    return false
-  }
-  for (const query of client.getQueryCache().getAll()) {
-    if (query.queryKey[0] === 'friends') rosters.set(query.queryHash, rosterOf(query.state.data))
-  }
-  const invalidate = (): void => {
-    void client.invalidateQueries({ queryKey: linkedProfilesKey })
-  }
-  // Renames and list changes arrive one live event at a time; a burst of them
-  // becomes one read instead of using up the read budget.
-  const rosterChange = coalesce(invalidate, LINKED_ROSTER_SETTLE_MS, LINKED_ROSTER_MAX_WAIT_MS)
-  const changed = window.vrx.onLinkedProfilesChanged(invalidate)
-  const boundary = window.vrx.onIdentityBoundary(() => {
-    void client.cancelQueries({ queryKey: linkedProfilesKey })
-    client.setQueryData(linkedProfilesKey, emptyLinkSnapshot)
-    invalidate()
-  })
-  const auth = client.getQueryCache().subscribe((event) => {
-    const queryKey = event.query.queryKey as readonly unknown[]
-    if (event.type === 'updated' && queryKey[0] === 'friends' && event.action.type === 'success') {
-      const next = rosterOf(event.query.state.data)
-      const previous = rosters.get(event.query.queryHash)
-      rosters.set(event.query.queryHash, next)
-      if (previous === undefined) invalidate()
-      else if (namesChanged(previous, next)) rosterChange.trigger()
-    }
-    if (
-      event.type === 'updated' &&
-      queryKey[0] === 'auth-status' &&
-      event.action.type === 'success'
-    )
-      invalidate()
-  })
-  return () => {
-    changed?.()
-    boundary?.()
-    auth()
-    rosterChange.cancel()
-  }
-}
-
+/** Once for the whole window: reads again what main says has changed. */
 export function useLinkedProfileEvents(): void {
   const client = useQueryClient()
-  useEffect(() => subscribeLinkedProfiles(client), [client])
+  useEffect(() => {
+    const removers = [
+      window.vrx.onLinkedProfilesChanged(() => void askAgain(client, linkedProfilesKey)),
+      // Another account sees other people: nobody shows until main answers.
+      window.vrx.onIdentityBoundary(() => void client.resetQueries({ queryKey: linkedProfilesKey }))
+    ]
+    return () => removers.forEach((remove) => remove())
+  }, [client])
 }

@@ -1,4 +1,5 @@
-import type { Friend } from '@shared/types'
+import type { LinkedProfile } from '@shared/linkedProfiles'
+import type { Friend, PresenceState } from '@shared/types'
 import type { ResolvedProfile } from '../utils/projectLinkedFriends'
 
 /**
@@ -35,15 +36,37 @@ export function fullFriend(name: string, platform: Friend['platform']): Friend {
   }
 }
 
+/** That friend in another state. ChilloutVR has no `active`; VRX sorts it all the same. */
+export function withPresence(friend: Friend, state: PresenceState): Friend {
+  return { ...friend, presence: { state } } as Friend
+}
+
+/** These friends as one linked person. Null: that account is not signed in. */
+export function linkedPerson(
+  vrchat: Friend | null,
+  chilloutvr: Friend | null,
+  more: Partial<LinkedProfile> = {}
+): LinkedProfile {
+  return {
+    id: 'pair',
+    friendIds: {
+      vrchat: vrchat?.platformUserId ?? null,
+      chilloutvr: chilloutvr?.platformUserId ?? null
+    },
+    customName: null,
+    defaultName: 'Saved name',
+    preferredPlatform: 'vrchat',
+    pictureMode: 'preferred',
+    sharedNote: '',
+    ...more
+  }
+}
+
 /** What friend details show for one friend who is not linked. */
 export function detailsOf(friend: Friend): ResolvedProfile {
   return {
-    target: {
-      kind: 'account',
-      account: { platform: friend.platform, friendId: friend.platformUserId },
-      personId: null
-    },
-    profile: null,
+    person: null,
+    combined: false,
     accounts: [friend],
     header: friend,
     name: friend.displayName

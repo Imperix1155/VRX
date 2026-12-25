@@ -191,12 +191,9 @@ Turning off a Dashboard section keeps its child preferences, such as the thresho
 
 | Symbol | File | Purpose |
 | --- | --- | --- |
-| `LinkedPersonMember` | [`types.ts`](../../src/shared/types.ts) | One friend qualified by platform, platform account id and friend id. Never a bare upstream id. |
-| `LinkedProfile` / `LinkProfileFile` | [`linkedProfiles.ts`](../../src/shared/linkedProfiles.ts) | Version 2 person: two members, custom and default names, preferred platform, picture mode (`preferred` \| `merged`), shared note and revision. The file adds a document revision. |
-| `LinkChange` | [`linkedProfiles.ts`](../../src/shared/linkedProfiles.ts) | Main-side mutation: `replace` (link two members, confirming expected people), `unlink` or `update`, each with expected revisions. |
-| `LinkRequest` / `FriendRef` | [`linkedProfiles.ts`](../../src/shared/linkedProfiles.ts) | Renderer-side request. `replace` names friends by `{ platform, friendId }`; main adds account ownership. |
-| `LinkFailure` / `LinkResult<T>` | [`linkedProfiles.ts`](../../src/shared/linkedProfiles.ts) | Typed result: `invalid`, `stale`, `unavailable`, `storage` or `rate-limited`. |
-| `LinkProfileSnapshot` / `LinkSnapshot` | [`linkedProfiles.ts`](../../src/shared/linkedProfiles.ts) | Profiles plus `storeRevision`; the IPC snapshot adds a `lease` and main-owned ready `accountIds`. Readers keep the newest revision within a lease. |
+| `LinkedProfile` | [`linkedProfiles.ts`](../../src/shared/linkedProfiles.ts) | One linked person: the friend id per platform (`null` where the account that has this friend is not signed in), custom and default names, preferred platform, picture mode (`preferred` \| `merged`) and shared note. |
+| `LinkChange`, `LinkPatch` | [`linkedProfiles.ts`](../../src/shared/linkedProfiles.ts) | What the user can do: `link` two friends, `update` a person (the fields of `LinkPatch`) or `unlink` them. |
+| `LinkResult`, `LinkFailure` | [`linkedProfiles.ts`](../../src/shared/linkedProfiles.ts) | Everyone linked after the change, or why nothing changed: `unavailable` (a link needs both platforms signed in), `failed` or `rate-limited`. |
 
 ### Explore
 

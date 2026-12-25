@@ -27,6 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - One sheet, friend details, panel or menu is open at a time, also when you open
   them with the keyboard. Escape closes the newest one first.
 - A sheet also slides in the first time you open one.
+- Identities: the list to choose an account from leaves out the one that is
+  linked already. The question before you replace or end a link shows the shared
+  note as you typed it, also when it could not be saved. It used to send you
+  back to the note first.
 
 ### Fixed
 
@@ -197,6 +201,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   them there any more.
 - Choosing where to join a linked friend: a place they left and came back to can
   be chosen again without opening the list anew.
+- Export says so when the file with your linked people can't be read. It used
+  to leave them out without a word.
+- Identities stays open when your other platform signs in meanwhile. Linking
+  works while a friends list VRX already has could not be refreshed.
+- Friends: a linked person who left your friends list is gone from it at once,
+  also under the pointer.
 - Escape no longer closes friend details while a dialog above them is saving.
 - Dialogs like Identities, History and Edit profile show their whole soft
   shadow. It was cut off in square corners.

@@ -5,11 +5,11 @@ import type { Range } from '@tanstack/react-virtual'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { LinkedProfile } from '@shared/linkedProfiles'
 import {
   FRIEND_LIST_SECTIONS,
   FRIEND_SORTS,
   PLATFORM_SHORT_NAMES,
-  type Friend,
   type FriendListSection,
   type FriendSort
 } from '@shared/types'
@@ -47,16 +47,11 @@ const FAVORITE_GROUP_ROW_ESTIMATE = 24
 const FRIEND_ROW_ESTIMATE = 72
 const VIRTUAL_OVERSCAN = 5
 const EMPTY_LINKED_ROWS: LinkedRow[] = []
+const NOBODY_LINKED: LinkedProfile[] = []
 /** A favorite in game shows twice: under Favorites and in its own group. The
  *  Favorites copy gets its own row key so focus, arrows and the virtual list
  *  tell the two apart. */
 const FAVORITE_COPY_PREFIX = 'favorite-copy:'
-
-function projectionKeyOf(rowKey: string): string {
-  return rowKey.startsWith(FAVORITE_COPY_PREFIX)
-    ? rowKey.slice(FAVORITE_COPY_PREFIX.length)
-    : rowKey
-}
 
 const SORT_LABEL_KEY: Record<FriendSort, string> = {
   name: 'friends.sort.name',
@@ -69,24 +64,7 @@ function findActiveStickyIndex(
   stickyIndexes: readonly number[],
   startIndex: number
 ): number | undefined {
-  return [...stickyIndexes].reverse().find((index) => startIndex >= index) ?? stickyIndexes[0]
-}
-
-function friendRowKey(friend: Friend): string {
-  return friend.platform + ':' + friend.platformUserId
-}
-
-// Projection keeps an unchanged friend's row object across live updates; keep
-// the re-keyed copy just as stable so that friend's memoized row is skipped.
-const keyedUnlinkedRows = new WeakMap<LinkedRow, LinkedRow>()
-
-function withFriendRowKey(row: LinkedRow): LinkedRow {
-  let keyed = keyedUnlinkedRows.get(row)
-  if (keyed === undefined) {
-    keyed = { ...row, key: friendRowKey(row.accounts[0]!) }
-    keyedUnlinkedRows.set(row, keyed)
-  }
-  return keyed
+  return stickyIndexes.findLast((index) => startIndex >= index) ?? stickyIndexes[0]
 }
 
 type VirtualFriendRow =
@@ -106,7 +84,6 @@ type VirtualFriendRow =
   | {
       kind: 'friend'
       key: string
-      friend: Friend | null
       projection: LinkedRow
     }
 
@@ -153,7 +130,7 @@ export default function FriendsList(): React.JSX.Element {
   const vrcFriends = useFriends('vrchat')
   const cvrFriends = useFriends('chilloutvr')
   const links = useLinkedProfiles()
-  const accountIds = useMemo(() => links.data?.accountIds ?? {}, [links.data])
+  const people = links.data ?? NOBODY_LINKED
   const allFriends = useMemo(
     () => [...(vrcFriends.data ?? []), ...(cvrFriends.data ?? [])],
     [vrcFriends.data, cvrFriends.data]
@@ -205,32 +182,19 @@ export default function FriendsList(): React.JSX.Element {
     () => (friendSort === 'recent' ? latestActivityByFriend(activity) : new Map<string, number>()),
     [friendSort, activity]
   )
-  const { filteredFriends, searchActive, personCount } = useMemo(() => {
-    const searchActive = searchQuery.length > 0
-    const projected = projectLinkedFriends({
+  const searchActive = searchQuery.length > 0
+  const isListed = friends !== undefined
+  const filteredFriends = useMemo(() => {
+    if (!isListed) return undefined
+    const rows = projectLinkedFriends({
       friends: allFriends,
-      profiles: links.data?.profiles ?? [],
-      accountIds,
+      people,
       filter: platformFilter,
       search: searchQuery
     })
-    const rows = sortFriendRows(
-      projected.rows.map((row) => (row.target.personId === null ? withFriendRowKey(row) : row)),
-      friendSort,
-      { latestActivity }
-    )
-    const filteredFriends = friends === undefined ? undefined : rows
-    return { filteredFriends, searchActive, personCount: projected.personCount }
-  }, [
-    friends,
-    allFriends,
-    links.data,
-    accountIds,
-    platformFilter,
-    searchQuery,
-    friendSort,
-    latestActivity
-  ])
+    return sortFriendRows(rows, friendSort, { latestActivity })
+  }, [isListed, allFriends, people, platformFilter, searchQuery, friendSort, latestActivity])
+  const personCount = new Set(filteredFriends?.map(({ personKey }) => personKey)).size
   const stableRows = useStableLinkedRows(
     filteredFriends ?? EMPTY_LINKED_ROWS,
     interactionView === viewIdentity ? (focusedLinkedRowKey ?? hoveredRowKey) : null,
@@ -277,10 +241,6 @@ export default function FriendsList(): React.JSX.Element {
   // One flattened stream lets a single virtualizer own headers and friend rows.
   // Keeping headers in the same index space is what makes a section-aware sticky
   // range possible without adding a second scroll container inside <main>.
-  const profileById = useMemo(
-    () => new Map((links.data?.profiles ?? []).map((profile) => [profile.id, profile])),
-    [links.data]
-  )
   const virtualRows = useMemo(() => {
     const rows: VirtualFriendRow[] = []
     if (sections === undefined) return rows
@@ -296,21 +256,9 @@ export default function FriendsList(): React.JSX.Element {
       })
       if (!collapsed) {
         const pushFriend = (projection: LinkedRow): void => {
-          // Hand the resolver only this row's profile: a full-array scan per row
-          // made preparation O(rows × profiles) on every live update.
-          const profile = profileById.get(projection.target.personId ?? '')
-          const friend =
-            resolveLinkedProfile(projection.target, {
-              friends: projection.accounts,
-              profiles: profile === undefined ? [] : [profile],
-              accountIds
-            })?.header ??
-            projection.accounts[0] ??
-            null
           rows.push({
             kind: 'friend',
             key: section === 'favorites' ? FAVORITE_COPY_PREFIX + projection.key : projection.key,
-            friend,
             projection
           })
         }
@@ -327,7 +275,7 @@ export default function FriendsList(): React.JSX.Element {
       }
     }
     return rows
-  }, [sections, searchActive, collapsedSections, profileById, accountIds, gameFavorites])
+  }, [sections, searchActive, collapsedSections, gameFavorites])
 
   const friendKeys = useMemo(
     () => virtualRows.flatMap((row) => (row.kind === 'friend' ? [row.key] : [])),
@@ -468,32 +416,25 @@ export default function FriendsList(): React.JSX.Element {
   }, [])
   // Row callbacks read the current rows through this ref so their identity
   // survives live updates; a new callback would re-render every mounted row.
-  const latestRowsRef = useRef({
-    stableRows,
-    friendKeys,
-    friendPositionByKey,
-    friendVirtualIndexByKey
-  })
+  const latestRowsRef = useRef({ friendKeys, friendPositionByKey, friendVirtualIndexByKey })
   useLayoutEffect(() => {
-    latestRowsRef.current = { stableRows, friendKeys, friendPositionByKey, friendVirtualIndexByKey }
-  }, [stableRows, friendKeys, friendPositionByKey, friendVirtualIndexByKey])
-  const onRowFocus = useCallback((key: string): void => {
+    latestRowsRef.current = { friendKeys, friendPositionByKey, friendVirtualIndexByKey }
+  }, [friendKeys, friendPositionByKey, friendVirtualIndexByKey])
+  const onRowHover = useCallback((row: LinkedRow | null): void => {
+    setHoveredRowKey(row?.person ? row.key : null)
+  }, [])
+  const onRowFocus = useCallback((key: string, row: LinkedRow): void => {
     focusedRowKeyRef.current = key
-    const projectionKey = projectionKeyOf(key)
-    setFocusedLinkedRowKey(projectionKey.startsWith('person:') ? projectionKey : null)
-    focusedPersonRef.current =
-      latestRowsRef.current.stableRows.find(
-        (row) => row.key === projectionKey && row.target.personId !== null
-      )?.personKey ?? null
+    setFocusedLinkedRowKey(row.person ? row.key : null)
+    focusedPersonRef.current = row.person ? row.personKey : null
     // Join is a separate native control after the avatar in each row. If Tab
     // reaches it, that row must also own the roving avatar stop so a live
     // update that removes Join can hand focus back to the connected avatar.
     setRovingKey(key)
   }, [])
-  const onRowBlur = useCallback((key: string): void => {
+  const onRowBlur = useCallback((key: string, row: LinkedRow): void => {
     if (focusedRowKeyRef.current === key) focusedRowKeyRef.current = null
-    const projectionKey = projectionKeyOf(key)
-    setFocusedLinkedRowKey((current) => (current === projectionKey ? null : current))
+    setFocusedLinkedRowKey((current) => (current === row.key ? null : current))
   }, [])
   const onSectionFocus = useCallback((section: FriendListSection): void => {
     setFocusedSection(section)
@@ -568,12 +509,11 @@ export default function FriendsList(): React.JSX.Element {
   // Look up in the UNFILTERED list of both platforms, so neither an active
   // search nor the platform filter closes an open drawer. A friend that leaves
   // the roster closes it.
-  const lists = useMemo(
-    () => ({ friends: allFriends, profiles: links.data?.profiles ?? [], accountIds }),
-    [allFriends, links.data, accountIds]
+  const selection = useMemo(
+    () => resolveLinkedProfile(target, allFriends, people),
+    [target, allFriends, people]
   )
-  const selection = useMemo(() => resolveLinkedProfile(target, lists), [target, lists])
-  const chooserProfile = resolveLinkedProfile(chooserTarget, lists)
+  const chooserProfile = resolveLinkedProfile(chooserTarget, allFriends, people)
 
   // Someone who is no longer listed, or a list that is gone: the details close
   // for good instead of opening again by themselves when the data returns.
@@ -747,7 +687,7 @@ export default function FriendsList(): React.JSX.Element {
             onChange={(value) => updateSettings({ friendSort: value })}
           />
         </div>
-        {links.data?.profiles.length ? (
+        {people.length > 0 ? (
           <span data-testid="linked-person-count" className="text-xs text-[var(--text-dim)]">
             {t('common.people', { count: personCount })}
           </span>
@@ -899,40 +839,13 @@ export default function FriendsList(): React.JSX.Element {
 
                 const positionInSet = friendPositionByKey.get(row.key)
                 if (positionInSet === undefined) return null
-                if (row.friend === null)
-                  return (
-                    <li
-                      key={virtualItem.key}
-                      data-index={virtualItem.index}
-                      data-virtual-kind="friend"
-                      data-friend-key={row.key}
-                      style={virtualStyle}
-                      className="min-h-[60px] rounded-control border border-[var(--border)] px-[var(--space-3)] text-[var(--text-dim)]"
-                      onPointerLeave={() => setHoveredRowKey(null)}
-                    >
-                      <button
-                        type="button"
-                        aria-disabled="true"
-                        ref={(element) => setAvatarElement(row.key, element)}
-                        onFocus={() => onRowFocus(row.key)}
-                        onBlur={() => onRowBlur(row.key)}
-                      >
-                        {t('linking.unavailable')}
-                      </button>
-                    </li>
-                  )
-
                 return (
                   <FriendRow
                     key={virtualItem.key}
                     rowKey={row.key}
-                    friend={row.friend}
                     projection={row.projection}
-                    linkedProfile={links.data?.profiles.find(
-                      (profile) => profile.id === row.projection.target.personId
-                    )}
                     onChoose={setChooserTarget}
-                    onRowHover={setHoveredRowKey}
+                    onRowHover={onRowHover}
                     searchQuery={searchQuery}
                     onOpen={selectProfile}
                     isRovingStop={row.key === renderedRovingKey}

@@ -3,9 +3,8 @@ import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent, RefCallback } fro
 import { useTranslation } from 'react-i18next'
 import { PLATFORM_NAMES, PLATFORM_SHORT_NAMES, type Friend } from '@shared/types'
 import { isFriendJoinable } from '@shared/joinability'
-import type { LinkedProfile } from '@shared/linkedProfiles'
 import { useSettingsStore } from '../stores/settings'
-import type { LinkedRow, ProfileTarget } from '../utils/projectLinkedFriends'
+import { targetOf, type LinkedRow, type ProfileTarget } from '../utils/projectLinkedFriends'
 import { StarGlyph } from './FavoriteStar'
 import LinkedWorlds from './LinkedWorlds'
 import InstancePill from './InstancePill'
@@ -13,7 +12,6 @@ import { Avatar } from './Avatar'
 import { instancePillFor, type PillTier } from '../utils/instancePill'
 import { isWorldHidden } from '../utils/statusRing'
 import { splitByMatch } from '../utils/splitByMatch'
-import { inPlatformOrder } from '../utils/platformOrder'
 import { useJoinInstance, JOIN_TEXT } from '../hooks/useJoinInstance'
 
 /**
@@ -107,9 +105,7 @@ function SearchHighlight({ text, query }: { text: string; query: string }): Reac
 // re-rendering an unchanged visible row when unrelated list state changes.
 export const FriendRow = memo(function FriendRow({
   rowKey,
-  friend,
   projection,
-  linkedProfile,
   onChoose,
   onRowHover,
   searchQuery,
@@ -130,11 +126,9 @@ export const FriendRow = memo(function FriendRow({
 }: {
   /** The list row's own key; differs from the projection key on a Favorites copy. */
   rowKey: string
-  friend: Friend
   projection: LinkedRow
-  linkedProfile: LinkedProfile | undefined
   onChoose: (target: ProfileTarget) => void
-  onRowHover: (key: string | null) => void
+  onRowHover: (projection: LinkedRow | null) => void
   searchQuery: string
   /** Shows the details of this row's friend. Stable, so the memo holds. */
   onOpen: (target: ProfileTarget) => void
@@ -143,8 +137,8 @@ export const FriendRow = memo(function FriendRow({
   positionInSet: number
   setSize: number
   onRovingFocus: (key: string) => void
-  onRowFocus: (key: string) => void
-  onRowBlur: (key: string) => void
+  onRowFocus: (key: string, projection: LinkedRow) => void
+  onRowBlur: (key: string, projection: LinkedRow) => void
   onArrowNavigate: (key: string, direction: -1 | 1) => void
   setAvatarElement: (key: string, element: HTMLButtonElement | null) => void
   virtualIndex: number
@@ -165,7 +159,8 @@ export const FriendRow = memo(function FriendRow({
   // card gives it focus first, so focus comes back to it.
   const avatarButtonRef = useRef<HTMLButtonElement>(null)
   const key = rowKey
-  const combined = projection.target.kind === 'person'
+  const { header: friend, person, combined } = projection
+  const target = targetOf(friend, person !== null && !combined)
   const destinations = projection.accounts.filter(isFriendJoinable)
   const destination = destinations[0]
   const twoLocations = combined && destinations.length === 2
@@ -237,7 +232,7 @@ export const FriendRow = memo(function FriendRow({
     // puts a click target under it again. Belt-and-suspenders with the li's
     // `closest('[data-join-pill]')` guard below: join wins over open, always.
     event.stopPropagation()
-    if (combined) onChoose(projection.target)
+    if (combined) onChoose(target)
     else if (isFriendJoinable(friend)) void join(friend)
   }
 
@@ -247,13 +242,13 @@ export const FriendRow = memo(function FriendRow({
   // flattening finding): the avatar button remains the semantic/keyboard
   // opener; this handler only widens the pointer target onto the same path.
   function openFromRow(event: MouseEvent<HTMLLIElement>): void {
-    const target = event.target
-    if (!(target instanceof Element)) return
+    const pressed = event.target
+    if (!(pressed instanceof Element)) return
     // Join-pill containment: the pill is an independent sibling control and
     // join wins over open. Don't rely on the pill's own stopPropagation alone
     // (VRX-225 removed it once precisely because nothing sat under the pill —
     // that premise changed again, so the robust guard lives HERE too).
-    if (target.closest('[data-join-pill]') !== null) return
+    if (pressed.closest('[data-join-pill]') !== null) return
     // Selection-drag guard: a plain click collapses the document selection on
     // mousedown (before click fires); after a drag-select across row text it
     // is still non-collapsed at click time — that mouseup must NOT open.
@@ -272,7 +267,7 @@ export const FriendRow = memo(function FriendRow({
     )
       return
     avatarButtonRef.current?.focus({ preventScroll: true })
-    onOpen(projection.target)
+    onOpen(target)
   }
 
   function navigateFromAvatar(event: ReactKeyboardEvent<HTMLButtonElement>): void {
@@ -292,7 +287,7 @@ export const FriendRow = memo(function FriendRow({
       data-friend-key={key}
       data-person-key={projection.personKey}
       data-gesture-key={JSON.stringify([
-        projection.target,
+        projection.key,
         projection.accounts.map((account) => [
           account.platform,
           account.platformUserId,
@@ -306,17 +301,15 @@ export const FriendRow = memo(function FriendRow({
             : account.instance?.instanceId
         ])
       ])}
-      onPointerEnter={() =>
-        onRowHover(projection.key.startsWith('person:') ? projection.key : null)
-      }
+      onPointerEnter={() => onRowHover(projection)}
       onPointerLeave={() => onRowHover(null)}
       aria-posinset={positionInSet}
       aria-setsize={setSize}
-      onFocusCapture={() => onRowFocus(key)}
+      onFocusCapture={() => onRowFocus(key, projection)}
       onBlurCapture={(event) => {
         const nextTarget = event.relatedTarget
         if (nextTarget instanceof Node && event.currentTarget.contains(nextTarget)) return
-        onRowBlur(key)
+        onRowBlur(key, projection)
       }}
       style={{
         position: 'absolute',
@@ -366,7 +359,7 @@ export const FriendRow = memo(function FriendRow({
         type="button"
         id={`${rowId}-avatar`}
         data-drawer-opener
-        onClick={() => onOpen(projection.target)}
+        onClick={() => onOpen(target)}
         onFocus={() => onRovingFocus(key)}
         onKeyDown={navigateFromAvatar}
         tabIndex={isRovingStop ? 0 : -1}
@@ -376,7 +369,7 @@ export const FriendRow = memo(function FriendRow({
         <Avatar
           friend={friend}
           mergedWith={
-            combined && linkedProfile?.pictureMode === 'merged'
+            combined && person?.pictureMode === 'merged'
               ? projection.accounts.find((account) => account.platform !== friend.platform)
               : undefined
           }
@@ -456,7 +449,7 @@ export const FriendRow = memo(function FriendRow({
             // The diagonal halves carry each location's access tier in color;
             // the world subline names each one beside its platform tag, and
             // the tooltip spells both out.
-            title={inPlatformOrder(destinations)
+            title={destinations
               .map(
                 (account) =>
                   `${PLATFORM_NAMES[account.platform]}: ${t(instancePillFor(account.instance, labelScheme).labelKey)}`

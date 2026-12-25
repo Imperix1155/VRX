@@ -278,9 +278,9 @@ describe('ActivityView', () => {
     fireEvent.click(within(items[1]!).getByRole('button'))
     expect(useUiStore.getState().activeTab).toBe('friends')
     expect(useProfileSelection.getState().target).toEqual({
-      kind: 'account',
-      account: { platform: 'vrchat', friendId: alice.platformUserId },
-      personId: null
+      platform: 'vrchat',
+      platformUserId: alice.platformUserId,
+      alone: false
     })
   })
 

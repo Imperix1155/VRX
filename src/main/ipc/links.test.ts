@@ -1,11 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { AccountSession } from '../services/accountSession'
-import { LocationAuthority } from '../services/locationAuthority'
-import { fullFriend } from '../../renderer/src/test-utils/friendFixture'
-import { LinkGraphStore } from '../services/linkGraphStore'
-import { MemoryJson } from '../services/__testutils__/memoryJson'
+import type { LinkChange } from '@shared/linkedProfiles'
 import { registerLinksHandlers } from './links'
-import type { LinkSnapshot } from '@shared/linkedProfiles'
 
 const { handlers, trusted } = vi.hoisted(() => ({
   handlers: new Map<string, (...args: unknown[]) => unknown>(),
@@ -15,232 +10,69 @@ vi.mock('electron', () => ({
   ipcMain: { handle: (name: string, fn: (...args: unknown[]) => unknown) => handlers.set(name, fn) }
 }))
 vi.mock('./security', () => ({ isTrustedIpcSender: trusted }))
-const vrc = { platform: 'vrchat' as const, friendId: 'friend_vrc' }
-const cvr = { platform: 'chilloutvr' as const, friendId: 'friend_cvr' }
-function invoke(
-  name: string,
-  request?: unknown
-): { ok: boolean; value: LinkSnapshot; reason?: string } {
-  // Test captures Electron's dynamically registered callbacks.
-  return handlers.get(name)!({ senderFrame: {} }, request) as ReturnType<typeof invoke>
+
+const links = { list: vi.fn(), apply: vi.fn() }
+const invoke = (channel: string, request?: unknown): unknown =>
+  handlers.get(channel)!({ senderFrame: {} }, request)
+
+const link: LinkChange = {
+  kind: 'link',
+  friendIds: { vrchat: 'usr_a', chilloutvr: 'cvr_a' },
+  preferredPlatform: 'vrchat'
 }
+
 beforeEach(() => {
-  handlers.clear()
+  vi.clearAllMocks()
   trusted.mockReturnValue(true)
+  registerLinksHandlers(links)
 })
-function setup(locationAuthority?: LocationAuthority): {
-  session: AccountSession
-  graph: LinkGraphStore
-  storage: MemoryJson
-  changed: ReturnType<typeof vi.fn>
-} {
-  const storage = new MemoryJson()
-  const session = new AccountSession()
-  session.setAccount('vrchat', 'owner_vrc')
-  session.setAccount('chilloutvr', 'owner_cvr')
-  const graph = new LinkGraphStore(storage, undefined, () => 'person')
-  const changed = vi.fn()
-  registerLinksHandlers({
-    accountSession: session,
-    linkGraph: graph,
-    onChanged: changed,
-    locationAuthority
-  })
-  return { session, graph, storage, changed }
-}
-function create(): ReturnType<typeof invoke> {
-  const read = invoke('get-linked-profiles')
-  return invoke('change-linked-profile', {
-    lease: read.value.lease,
-    change: {
-      kind: 'replace',
-      members: [vrc, cvr],
-      preferredPlatform: 'vrchat',
-      defaultName: 'Alex',
-      expectedPeople: []
-    }
-  })
-}
-describe('scoped linked profile IPC', () => {
-  it.each(['read-only disk', 'full disk'])(
-    'keeps saved profiles readable when a background name refresh fails on %s',
-    (failure) => {
-      const authority = new LocationAuthority()
-      const { storage, changed } = setup(authority)
-      const saved = create().value
-      const before = structuredClone(storage.read())
-      changed.mockClear()
-      storage.writeError = new Error(failure)
-      authority.consume({ type: 'connection', platform: 'vrchat', health: 'live' })
-      authority.seed(
-        'vrchat',
-        [{ ...fullFriend('Fresh name', 'vrchat'), platformUserId: vrc.friendId }],
-        authority.captureSeedRevision('vrchat')
-      )
-      expect(invoke('get-linked-profiles')).toEqual({ ok: true, value: saved })
-      expect(storage.read()).toEqual(before)
-      expect(changed).not.toHaveBeenCalled()
-    }
-  )
-  it('publishes only current main-owned account scopes with every leased snapshot', () => {
-    const { session } = setup()
-    const initial = create().value
-    expect(initial).toHaveProperty('accountIds', {
-      vrchat: 'owner_vrc',
-      chilloutvr: 'owner_cvr'
-    })
-    expect(invoke('get-linked-profiles').value).toEqual(initial)
-    session.setAccount('vrchat', null)
-    const signedOut = invoke('get-linked-profiles').value
-    expect(signedOut).toHaveProperty('accountIds', { chilloutvr: 'owner_cvr' })
-    expect(signedOut.lease).not.toBe(initial.lease)
-    session.setAccount('vrchat', 'replacement_owner')
-    expect(invoke('get-linked-profiles').value).toHaveProperty('accountIds', {
-      vrchat: 'replacement_owner',
-      chilloutvr: 'owner_cvr'
-    })
-  })
-  it('persists only fresh preferred names from the matching main-owned account scope', () => {
-    const authority = new LocationAuthority()
-    const { session, graph } = setup(authority)
-    create()
-    const friend = { ...fullFriend('Renamed', 'vrchat'), platformUserId: vrc.friendId }
-    authority.consume({ type: 'connection', platform: 'vrchat', health: 'live' })
-    authority.seed('vrchat', [friend], authority.captureSeedRevision('vrchat'))
-    const updated = invoke('get-linked-profiles').value
-    expect(updated.profiles[0]?.defaultName).toBe('Renamed')
-    expect(graph.snapshot().profiles[0]?.defaultName).toBe('Renamed')
-    const revision = updated.storeRevision
-    authority.clearPlatform('vrchat')
-    expect(invoke('get-linked-profiles').value.storeRevision).toBe(revision)
-    session.setAccount('vrchat', 'another_owner')
-    authority.consume({ type: 'connection', platform: 'vrchat', health: 'live' })
-    authority.seed(
-      'vrchat',
-      [{ ...friend, displayName: 'Other account name' }],
-      authority.captureSeedRevision('vrchat')
-    )
-    expect(invoke('get-linked-profiles').value.profiles[0]?.defaultName).toBe('Renamed')
-  })
-  it('publishes monotonic document revisions without rotating a healthy session lease', () => {
-    setup()
-    const before = invoke('get-linked-profiles').value
-    const after = create().value
-    expect(after.lease).toBe(before.lease)
-    expect(after.storeRevision).toBe(before.storeRevision + 1)
-    expect(invoke('get-linked-profiles').value).toEqual(after)
-  })
-  it('answers storage while the saved links cannot be read, and works again after', () => {
-    const { storage } = setup()
-    storage.readError = new Error('locked')
-    expect(invoke('get-linked-profiles')).toEqual({ ok: false, reason: 'storage' })
-    storage.readError = null
-    expect(create().ok).toBe(true)
-  })
-  it('qualifies both selected identities in main and publishes successful changes', () => {
-    const { changed } = setup()
-    const result = create()
-    expect(result.ok).toBe(true)
-    expect(result.value.profiles[0]?.members).toEqual([
-      { ...vrc, platformAccountId: 'owner_vrc' },
-      { ...cvr, platformAccountId: 'owner_cvr' }
-    ])
-    expect(changed).toHaveBeenCalledTimes(1)
-  })
-  it('checks sender trust before reading or writing', () => {
-    const { storage } = setup()
+
+describe('linked friends over IPC', () => {
+  it('answers only the VRX window', () => {
     trusted.mockReturnValue(false)
     expect(() => invoke('get-linked-profiles')).toThrow('Untrusted IPC sender')
-    expect(() => invoke('change-linked-profile', {})).toThrow('Untrusted IPC sender')
-    expect(storage.writes).toBe(0)
+    expect(() => invoke('change-linked-profile', link)).toThrow('Untrusted IPC sender')
+    expect(links.list).not.toHaveBeenCalled()
+    expect(links.apply).not.toHaveBeenCalled()
   })
-  it('rejects a lease from before another account signed in', () => {
-    const { session, storage } = setup()
-    const result = create()
-    const before = structuredClone(storage.read())
-    session.setAccount('vrchat', 'replacement_owner')
-    expect(
-      invoke('change-linked-profile', {
-        lease: result.value.lease,
-        change: { kind: 'unlink', personId: 'person', expectedRevision: 1 }
-      })
-    ).toEqual({ ok: false, reason: 'stale' })
-    expect(storage.read()).toEqual(before)
+
+  it('lists everyone linked, and says so when it cannot', () => {
+    links.list.mockReturnValueOnce(['everyone']).mockImplementationOnce(() => {
+      throw new Error('locked')
+    })
+    expect(invoke('get-linked-profiles')).toEqual(['everyone'])
+    expect(() => invoke('get-linked-profiles')).toThrow('locked')
   })
-  it('does not report a stale review when the friend was renamed before the change', () => {
-    const authority = new LocationAuthority()
-    const { graph } = setup(authority)
-    const created = create().value
-    const person = created.profiles[0]!
-    authority.consume({ type: 'connection', platform: 'vrchat', health: 'live' })
-    authority.seed(
-      'vrchat',
-      [{ ...fullFriend('Renamed meanwhile', 'vrchat'), platformUserId: vrc.friendId }],
-      authority.captureSeedRevision('vrchat')
-    )
-    expect(
-      invoke('change-linked-profile', {
-        lease: created.lease,
-        change: { kind: 'unlink', personId: person.id, expectedRevision: person.revision }
-      }).ok
-    ).toBe(true)
-    expect(graph.list()).toEqual([])
+
+  it.each<LinkChange>([
+    link,
+    { kind: 'unlink', personId: 'one' },
+    { kind: 'update', personId: 'one', patch: { customName: null } },
+    { kind: 'update', personId: 'one', patch: { customName: 'Al', sharedNote: '' } },
+    { kind: 'update', personId: 'one', patch: { preferredPlatform: 'vrchat' } },
+    { kind: 'update', personId: 'one', patch: { pictureMode: 'merged' } }
+  ])('hands on the change %j', (change) => {
+    links.apply.mockReturnValue('answer')
+    expect(invoke('change-linked-profile', change)).toBe('answer')
+    expect(links.apply).toHaveBeenCalledExactlyOnceWith(change)
   })
-  it('keeps a healthy anchor and permits unlink while the other account is unavailable', () => {
-    const { session, graph } = setup()
-    create()
-    session.setAccount('chilloutvr', null)
-    const read = invoke('get-linked-profiles')
-    expect(read.value.profiles).toHaveLength(1)
-    expect(
-      invoke('change-linked-profile', {
-        lease: read.value.lease,
-        change: { kind: 'unlink', personId: 'person', expectedRevision: 1 }
-      }).ok
-    ).toBe(true)
-    expect(graph.list()).toEqual([])
-  })
-  it('hides profiles after both identities change without deleting durable data', () => {
-    const { session, storage } = setup()
-    create()
-    const before = structuredClone(storage.read())
-    session.setAccount('vrchat', 'other_vrc')
-    session.setAccount('chilloutvr', 'other_cvr')
-    const read = invoke('get-linked-profiles')
-    expect(read.value.profiles).toEqual([])
-    expect(
-      invoke('change-linked-profile', {
-        lease: read.value.lease,
-        change: { kind: 'unlink', personId: 'person', expectedRevision: 1 }
-      })
-    ).toEqual({ ok: false, reason: 'unavailable' })
-    expect(storage.read()).toEqual(before)
-  })
+
   it.each([
-    { ...vrc, platformAccountId: 'forged' },
-    { ...vrc, friendId: '../bad' },
-    { ...vrc, platform: 'unknown' }
-  ])('rejects a forged or malformed friend selection', (member) => {
-    const { storage } = setup()
-    const read = invoke('get-linked-profiles')
-    expect(
-      invoke('change-linked-profile', {
-        lease: read.value.lease,
-        change: {
-          kind: 'replace',
-          members: [member, cvr],
-          preferredPlatform: 'vrchat',
-          defaultName: 'A',
-          expectedPeople: []
-        }
-      })
-    ).toEqual({ ok: false, reason: 'invalid' })
-    expect(storage.writes).toBe(0)
-  })
-  it('does not create links with a missing platform login', () => {
-    const { session, storage } = setup()
-    session.setAccount('chilloutvr', null)
-    expect(create()).toEqual({ ok: false, reason: 'unavailable' })
-    expect(storage.writes).toBe(0)
+    undefined,
+    { ...link, kind: 'replace' },
+    { ...link, friendIds: { vrchat: 'usr_a' } },
+    { ...link, friendIds: { vrchat: '../bad', chilloutvr: 'cvr_a' } },
+    { ...link, preferredPlatform: 'other' },
+    { ...link, platformAccountId: 'mine' },
+    { kind: 'unlink', personId: '__proto__' },
+    { kind: 'update', personId: 'one' },
+    { kind: 'update', personId: 'one', patch: { customName: ' ' } },
+    { kind: 'update', personId: 'one', patch: { sharedNote: 'n'.repeat(501) } },
+    // Main's own: the window can't set them.
+    { kind: 'update', personId: 'one', patch: { defaultName: 'Al' } },
+    { kind: 'update', personId: 'one', patch: { members: [] } }
+  ])('turns down %j', (request) => {
+    expect(invoke('change-linked-profile', request)).toEqual({ ok: false, reason: 'failed' })
+    expect(links.apply).not.toHaveBeenCalled()
   })
 })

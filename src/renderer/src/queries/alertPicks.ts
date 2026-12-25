@@ -1,12 +1,8 @@
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { AlertChoice, AlertPicks } from '@shared/alertPicks'
 import type { Platform } from '@shared/types'
-import {
-  saveFriendsToList,
-  useAccountList,
-  type FriendAccount,
-  type SaveFailure
-} from './accountLists'
+import { saveFriendsToList, useAccountList, type SaveFailure } from './accountLists'
+import type { FriendAccount } from '../utils/friendKey'
 
 /** The signed-in account's alert choices, or null or undefined until they are known. */
 export function useAlertPicks(platform: Platform): AlertPicks | null | undefined {

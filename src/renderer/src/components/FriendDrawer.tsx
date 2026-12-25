@@ -1,13 +1,13 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isFriendJoinable } from '@shared/joinability'
-import { PLATFORM_NAMES, PLATFORM_SHORT_NAMES } from '@shared/types'
+import { PLATFORM_NAMES, PLATFORM_SHORT_NAMES, PLATFORMS } from '@shared/types'
 import { JOIN_TEXT, useJoinInstance } from '../hooks/useJoinInstance'
 import { useLastShown } from '../hooks/useLastShown'
 import { useOverlay } from '../hooks/useOverlay'
+import { friendKey } from '../utils/friendKey'
 import { platformBadgeStyle } from '../utils/platformBadge'
-import { inPlatformOrder } from '../utils/platformOrder'
-import type { ProfileTarget, ResolvedProfile } from '../utils/projectLinkedFriends'
+import { targetOf, type ProfileTarget, type ResolvedProfile } from '../utils/projectLinkedFriends'
 import { ringFor } from '../utils/statusRing'
 import { TRUST_RANK_KEY } from '../utils/trustRank'
 import { Avatar } from './Avatar'
@@ -63,11 +63,8 @@ function Drawer({
   onClose: () => void
 }): React.JSX.Element {
   const { t } = useTranslation()
-  const { target } = selection
-  const owner =
-    target.kind === 'person'
-      ? `person:${target.personId}`
-      : `${target.account.platform}:${target.account.friendId}`
+  const { person, combined, header } = selection
+  const owner = person && combined ? `person:${person.id}` : friendKey(header)
   const panel = useRef<HTMLDivElement>(null)
   useOverlay({ open, panel, onClose, item: owner, switches: '[data-drawer-opener]' })
 
@@ -129,10 +126,10 @@ function Details({
   onNavigate: (target: ProfileTarget, undoneBy?: string) => void
 }): React.JSX.Element {
   const { t } = useTranslation()
-  const { target, profile, accounts, header } = selection
+  const { accounts, header } = selection
   const name = selection.name || t('linking.unknownName')
   /** The linked person whose details these are, or null for one account's. */
-  const person = target.kind === 'person' ? profile : null
+  const person = selection.combined ? selection.person : null
   const [dialog, setDialog] = useState<'join' | 'history' | 'identities' | null>(null)
   const closeDialog = (): void => setDialog(null)
   const { isJoining, joinFailureFor, join } = useJoinInstance()
@@ -151,16 +148,13 @@ function Details({
   return (
     <>
       <div className="flex min-h-0 flex-1 flex-col gap-[var(--space-4)] overflow-y-auto p-[var(--space-4)]">
-        {target.kind === 'account' && profile !== null && (
+        {selection.person && !person && (
           <button
             type="button"
             data-drawer-back=""
             className="self-start text-[12px] text-[var(--text-dim)] hover:text-[var(--text)]"
             onClick={() =>
-              onNavigate(
-                { kind: 'person', personId: profile.id, anchor: target.account },
-                `[data-drawer-account="${target.account.platform}"]`
-              )
+              onNavigate(targetOf(header, false), `[data-drawer-account="${header.platform}"]`)
             }
           >
             {t('linking.back')}
@@ -195,8 +189,8 @@ function Details({
             )}
             {person ? (
               <div className="mt-[var(--space-1)] flex gap-[var(--space-2)]">
-                {inPlatformOrder(person.members).map(({ platform, friendId }) => {
-                  const isListed = accounts.some((account) => account.platform === platform)
+                {PLATFORMS.map((platform) => {
+                  const account = accounts.find((account) => account.platform === platform)
                   // It looks like the platform badge, so its name says where it goes.
                   const view = t('linking.manage.view', { platform: PLATFORM_NAMES[platform] })
                   return (
@@ -204,16 +198,13 @@ function Details({
                       key={platform}
                       type="button"
                       data-drawer-account={platform}
-                      disabled={!isListed}
+                      disabled={!account}
                       aria-label={view}
-                      title={isListed ? view : t('linking.unavailable')}
+                      title={account ? view : t('linking.unavailable')}
                       className="rounded-pill border px-[var(--space-2)] text-[11px] focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] disabled:opacity-50"
                       style={platformBadgeStyle(platform)}
                       onClick={() =>
-                        onNavigate(
-                          { kind: 'account', personId: person.id, account: { platform, friendId } },
-                          '[data-drawer-back]'
-                        )
+                        account && onNavigate(targetOf(account, true), '[data-drawer-back]')
                       }
                     >
                       {PLATFORM_NAMES[platform]}

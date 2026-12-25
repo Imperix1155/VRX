@@ -161,14 +161,6 @@ export interface CvrFriend extends FriendBase {
 
 export type Friend = VrcFriend | CvrFriend
 
-// ─── Cross-platform linked person (DESIGN.md §10 / VRX-143) ───────────────────
-/** A friend identity qualified by its platform account, never just an upstream friend id. */
-export interface LinkedPersonMember {
-  platform: Platform
-  platformAccountId: string
-  friendId: string
-}
-
 // ─── Multi-account (VRX-24) ───────────────────────────────────────────────────
 /**
  * The account a page shows something of. Main compares it with the one signed

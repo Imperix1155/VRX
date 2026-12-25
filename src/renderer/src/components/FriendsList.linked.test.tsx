@@ -1,515 +1,340 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, within, type RenderResult } from '@testing-library/react'
+import type { QueryClient } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Friend, InstanceInfo } from '@shared/types'
 import type { LinkedProfile } from '@shared/linkedProfiles'
-import { DEFAULT_SETTINGS } from '@shared/settings'
-import { newClient, render, setAuth } from '../test-utils/render'
-import { fullFriend } from '../test-utils/friendFixture'
+import { DEFAULT_SETTINGS, type Settings } from '@shared/settings'
+import { PLATFORMS, type Friend, type InstanceInfo, type Platform } from '@shared/types'
+import '../i18n'
+import { friendsQueryKey } from '../queries/friends'
+import { linkedProfilesKey } from '../queries/linkedProfiles'
 import { useFriendsStore } from '../stores/friends'
-import { useSettingsStore } from '../stores/settings'
 import { useProfileSelection } from '../stores/profileSelection'
-import FriendsList from './FriendsList'
-import JoinConfirmDialog from './JoinConfirmDialog'
-import i18n from '../i18n'
+import { useSettingsStore } from '../stores/settings'
+import { fullFriend, linkedPerson, withPresence } from '../test-utils/friendFixture'
+import { newClient, render, setAuth } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
+import { targetOf } from '../utils/projectLinkedFriends'
+import FriendsList from './FriendsList'
 
-const mocks = vi.hoisted(() => ({
-  friends: vi.fn(),
-  links: vi.fn(),
-  accounts: { vrchat: 'vrchat-owner', chilloutvr: 'chilloutvr-owner' }
-}))
-vi.mock('../queries/friends', async (original) => ({
-  ...(await original<typeof import('../queries/friends')>()),
-  useFriends: mocks.friends
-}))
-vi.mock('../queries/linkedProfiles', async (original) => ({
-  ...(await original<typeof import('../queries/linkedProfiles')>()),
-  useLinkedProfiles: mocks.links
-}))
-const vrc = {
-  ...fullFriend('VRC alias', 'vrchat'),
-  platform: 'vrchat' as const,
-  presence: { state: 'in-game' as const },
-  status: 'online' as const
-}
-const cvr: Friend = fullFriend('CVR alias', 'chilloutvr')
-const world: InstanceInfo = {
-  worldId: 'world',
-  instanceId: 'world:1',
-  worldName: 'First world',
-  thumbnailUrl: null,
-  type: 'public',
-  openness: 'public',
-  isGroup: false,
-  groupName: null,
-  groupId: null,
-  groupImageUrl: null,
-  region: null,
-  userCount: null
-}
-const inWorldVrc: Friend = { ...vrc, instance: world }
-const inWorldCvr: Friend = {
-  ...cvr,
-  instance: {
-    ...world,
-    worldId: 'cvr-world',
-    instanceId: 'cvr:2',
-    worldName: 'Second world',
-    type: 'friends',
-    openness: 'friends'
+function world(worldName: string, type: InstanceInfo['type']): InstanceInfo {
+  return {
+    worldId: worldName,
+    instanceId: `${worldName}:1`,
+    worldName,
+    thumbnailUrl: null,
+    type,
+    openness: type === 'public' ? 'public' : 'friends',
+    isGroup: false,
+    groupName: null,
+    groupId: null,
+    groupImageUrl: null,
+    region: null,
+    userCount: null
   }
 }
-const profile: LinkedProfile = {
-  id: 'pair',
-  members: [
-    { platform: 'vrchat', platformAccountId: 'vrchat-owner', friendId: vrc.platformUserId },
-    { platform: 'chilloutvr', platformAccountId: 'chilloutvr-owner', friendId: cvr.platformUserId }
-  ],
-  preferredPlatform: 'vrchat',
-  defaultName: 'VRC alias',
-  customName: 'Combined',
-  pictureMode: 'preferred',
-  sharedNote: '',
-  revision: 1
+/** In game, but where is not known. */
+const vrc = {
+  ...withPresence(fullFriend('VRC alias', 'vrchat'), 'in-game'),
+  status: 'online'
+} as Friend
+const cvr = fullFriend('CVR alias', 'chilloutvr')
+const vrcInWorld = { ...vrc, instance: world('First world', 'public') } as Friend
+const cvrInWorld = { ...cvr, instance: world('Second world', 'friends') } as Friend
+const pair = linkedPerson(vrc, cvr, { customName: 'Combined' })
+const TOO_SOON = 'One moment — just launched a join'
+
+let client: QueryClient
+const joinInstance = vi.fn()
+let boundaries: Set<(event: { platform: Platform }) => void>
+
+function put(friends: Friend[], people: LinkedProfile[] = [pair]): void {
+  for (const platform of PLATFORMS) {
+    const theirs = friends.filter((friend) => friend.platform === platform)
+    client.setQueryData(friendsQueryKey(platform), theirs)
+  }
+  client.setQueryData(linkedProfilesKey, people)
 }
-function roster(friends: Friend[]): void {
-  mocks.friends.mockImplementation((platform: string) => ({
-    data: friends.filter((f) => f.platform === platform),
-    isPending: false,
-    isError: false,
-    isFetching: false,
-    refetch: vi.fn()
-  }))
+const later = (ms = 1): Promise<void> =>
+  act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+/** New lists while the page is open. */
+function update(friends: Friend[], people?: LinkedProfile[]): Promise<void> {
+  put(friends, people)
+  return later()
 }
+function open(friends: Friend[]): RenderResult {
+  put(friends)
+  return render(<FriendsList />, client)
+}
+function settings(changed: Partial<Settings>): void {
+  useSettingsStore.setState({
+    settings: { ...DEFAULT_SETTINGS, collapsedFriendSections: [], ...changed }
+  })
+}
+const list = (): HTMLElement => screen.getByRole('list', { name: 'Friends' })
+const rows = (): HTMLElement[] => within(list()).getAllByRole('listitem')
+const inList = (name: string | RegExp): HTMLElement => within(list()).getByRole('button', { name })
+const pills = (): HTMLElement[] => [...list().querySelectorAll<HTMLElement>('[data-instance-pill]')]
+const details = (): HTMLElement => screen.getByRole('dialog')
+const destinations = (): HTMLElement[] => screen.queryAllByRole('button', { name: /^Join on/ })
+
 beforeEach(() => {
-  mocks.accounts = { vrchat: 'vrchat-owner', chilloutvr: 'chilloutvr-owner' }
+  vi.useFakeTimers()
+  client = newClient()
+  boundaries = new Set()
+  joinInstance.mockReset().mockResolvedValue({ ok: false, reason: 'cooldown' })
+  window.vrx = stubBridge({
+    joinInstance,
+    onIdentityBoundary: (listener: (event: { platform: Platform }) => void) => {
+      boundaries.add(listener)
+      return () => boundaries.delete(listener)
+    }
+  })
   useFriendsStore.setState({ search: '', platformFilter: 'all' })
   useProfileSelection.getState().select(null)
-  useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, collapsedFriendSections: [] } })
-  mocks.links.mockImplementation(() => ({
-    data: { profiles: [profile], lease: 'lease', accountIds: mocks.accounts },
-    isError: false
-  }))
-  roster([vrc, cvr])
+  settings({ confirmJoin: false })
 })
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
 })
-describe('linked roster integration', () => {
-  it('keeps the roster available and offers a local linked-profile read retry', () => {
-    const refetch = vi.fn()
-    mocks.links.mockReturnValue({ data: undefined, isError: true, isFetching: false, refetch })
-    // The component awaits refetch just as the real query does.
-    refetch.mockReturnValue(new Promise(() => {}))
-    render(<FriendsList />)
-    expect(screen.getByText('VRC alias')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Retry linked profiles' }))
-    expect(refetch).toHaveBeenCalledExactlyOnceWith({ cancelRefetch: false })
-  })
 
-  it.each([
-    ['VRChat missing location', { ...vrc, instance: null }, cvr],
-    ['CVR missing location', { ...cvr, instance: null }, vrc],
-    ['VRChat Ask Me', { ...inWorldVrc, status: 'ask-me' }, cvr],
-    ['VRChat DND', { ...inWorldVrc, status: 'dnd' }, cvr]
-  ] as const)('keeps a neutral Private pill without Join for %s', (_label, active, other) => {
-    roster([active, { ...other, presence: { state: 'offline' }, instance: null }])
-    render(<FriendsList />)
-    const list = screen.getByRole('list', { name: 'Friends' })
-    const pills = list.querySelectorAll<HTMLElement>('[data-instance-pill]')
-    expect(pills).toHaveLength(1)
-    expect(pills[0]!.textContent).toBe('Private')
-    expect(pills[0]!.tagName).toBe('SPAN')
-    expect(pills[0]!.style.color).toBe('var(--text-dim)')
-    expect(within(list).queryByRole('button', { name: /Join / })).toBeNull()
-    expect(within(list).getByText('Hidden')).toBeTruthy()
-    expect(list.textContent).not.toContain('First world')
-    expect(list.textContent).not.toContain('Second world')
-  })
-
-  it('keeps the known non-joinable CVR instance label instead of calling it Private', () => {
-    roster([
-      { ...vrc, presence: { state: 'offline' }, instance: null },
-      { ...inWorldCvr, instance: { ...inWorldCvr.instance!, type: 'offline' } }
-    ])
-    render(<FriendsList />)
-    const list = screen.getByRole('list', { name: 'Friends' })
-    const pill = list.querySelector<HTMLElement>('[data-instance-pill]')
-    expect(pill?.textContent).toBe('Offline Instance')
-    expect(pill?.tagName).toBe('SPAN')
-    expect(within(list).queryByRole('button', { name: /Join / })).toBeNull()
-    expect(within(list).getByText('Second world')).toBeTruthy()
-  })
-
-  it.each(['offline', 'active'] as const)(
-    'does not revive stale instance pills when the linked header is %s',
-    (state) => {
-      roster([
-        { ...inWorldVrc, presence: { state } },
-        { ...inWorldCvr, presence: { state: 'offline' } }
-      ])
-      render(<FriendsList />)
-      const list = screen.getByRole('list', { name: 'Friends' })
-      expect(list.querySelectorAll('[data-instance-pill]')).toHaveLength(0)
-      expect(within(list).queryByRole('button', { name: /Join / })).toBeNull()
-      expect(list.textContent).not.toContain('First world')
-      expect(list.textContent).not.toContain('Second world')
-    }
-  )
-
-  it('keeps the linked row and open shared profile through transient auth errors', () => {
-    roster([inWorldVrc, inWorldCvr])
-    mocks.links.mockReturnValue({
-      data: { profiles: [profile], lease: 'lease', accountIds: mocks.accounts },
-      isError: false
-    })
-    const client = newClient()
-    render(<FriendsList />, client)
-    const list = screen.getByRole('list', { name: 'Friends' })
-    fireEvent.click(within(list).getByRole('button', { name: /^Combined/ }))
-    const drawer = screen.getByRole('dialog', { name: 'Combined' })
-    act(() => {
-      setAuth(client, 'vrchat', 'error')
-      setAuth(client, 'chilloutvr', 'error')
-    })
-    expect(within(list).getAllByRole('button', { name: /^Combined/ })).toHaveLength(1)
-    expect(screen.getByRole('dialog', { name: 'Combined' })).toBe(drawer)
-    expect(within(list).queryByRole('button', { name: /^CVR alias/ })).toBeNull()
-  })
-  it('discards a pending chooser join when that platforms identity changes', async () => {
-    roster([inWorldVrc, inWorldCvr])
-    useSettingsStore.setState({
-      settings: { ...DEFAULT_SETTINGS, confirmJoin: false, collapsedFriendSections: [] }
-    })
-    let finish!: (value: { ok: false; reason: 'cooldown' }) => void
-    const listeners = new Set<(event: { platform: 'chilloutvr' }) => void>()
-    const joinInstance = vi.fn().mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve
-        })
-    )
-    window.vrx = stubBridge({
-      joinInstance,
-      onIdentityBoundary: (listener: (event: { platform: 'chilloutvr' }) => void) => {
-        listeners.add(listener)
-        return () => listeners.delete(listener)
-      },
-      onFriendEvent: () => () => {}
-    })
-    const tree = (
-      <>
-        <FriendsList />
-        <JoinConfirmDialog />
-      </>
-    )
-    const view = render(tree)
-    const list = screen.getByRole('list', { name: 'Friends' })
-    // Its name starts with the words it shows, then says what it does and for whom.
+describe('a linked person in the friends list', () => {
+  it('is one row with both worlds, which opens details of both accounts', () => {
+    open([vrcInWorld, cvrInWorld])
+    expect(rows()).toHaveLength(1)
+    expect(within(list()).getByText('First world')).toBeTruthy()
+    expect(within(list()).getByText('Second world')).toBeTruthy()
+    // Not by color alone: who may join is said beside each world, and in the title.
     expect(
-      within(list).getByRole('button', {
-        name: '2 locations: Choose a destination to join Combined'
-      })
-    ).toBeTruthy()
-    // Each half's access tier is also spelled out, not color-only.
-    expect(
-      within(list)
-        .getByRole('button', { name: /^2 locations: / })
-        .getAttribute('title')
-    ).toMatch(/^VRChat: .+ · ChilloutVR: .+$/)
-    // The visible subline names each location's access beside its platform tag.
-    const access = [...list.querySelectorAll('[data-linked-world-access]')].map(
-      (node) => node.textContent
-    )
-    expect(access).toHaveLength(2)
-    expect(access.every((word) => word !== null && word.length > 0)).toBe(true)
-    fireEvent.click(within(list).getByRole('button', { name: /^2 locations: / }))
-    fireEvent.click(screen.getByRole('button', { name: /Join on ChilloutVR/ }))
-    expect(joinInstance).toHaveBeenCalledOnce()
-    mocks.accounts.chilloutvr = 'replacement-owner'
-    roster([inWorldVrc])
-    act(() => {
-      for (const listener of listeners) listener({ platform: 'chilloutvr' })
-    })
-    view.rerender(
-      <>
-        <FriendsList />
-        <JoinConfirmDialog />
-      </>
-    )
-    expect(
-      within(list).getByRole<HTMLButtonElement>('button', { name: /Join Combined/ }).disabled
-    ).toBe(false)
-    await act(async () => {
-      finish({ ok: false, reason: 'cooldown' })
-      await Promise.resolve()
-    })
-    expect(within(list).getByRole('status').textContent).toBe('')
-    const opener = within(list).getByRole('button', { name: /^Combined/ })
-    // Identity boundaries invalidate the old gesture; opening needs a fresh one.
-    fireEvent.pointerDown(opener)
-    fireEvent.click(opener)
-    expect(
-      within(screen.getByRole('dialog', { name: 'Combined' })).getByRole('status').textContent
-    ).toBe('')
+      [...list().querySelectorAll('[data-linked-world-access]')].map((node) => node.textContent)
+    ).toEqual(['Public', 'Friends'])
+    expect(inList(/^2 locations: /).title).toBe('VRChat: Public · ChilloutVR: Friends')
+    fireEvent.click(inList(/^Combined/))
+    expect(useProfileSelection.getState().target).toEqual(targetOf(vrc, false))
+    expect(details().getAttribute('aria-label')).toBe('Combined')
   })
 
-  it('does not attribute another owners same friend ID failure to a saved linked person', async () => {
-    mocks.accounts.chilloutvr = 'different-owner'
-    roster([inWorldVrc, inWorldCvr])
-    useSettingsStore.setState({
-      settings: { ...DEFAULT_SETTINGS, confirmJoin: false, collapsedFriendSections: [] }
-    })
-    window.vrx = stubBridge({
-      joinInstance: vi.fn().mockResolvedValue({ ok: false, reason: 'cooldown' })
-    })
-    render(<FriendsList />)
-    const list = screen.getByRole('list', { name: 'Friends' })
-    await act(async () => {
-      fireEvent.click(within(list).getByRole('button', { name: /Join CVR alias/ }))
-    })
-    const combined = document.querySelector<HTMLElement>('[data-friend-key="person:pair"]')!
-    const account = document.querySelector<HTMLElement>(
-      `[data-friend-key="chilloutvr:${cvr.platformUserId}"]`
-    )!
-    expect(within(account).getByRole('status').textContent).toContain(
-      i18n.t('friends.joinFailure.cooldown')
-    )
-    expect(within(combined).getByRole('status').textContent).toBe('')
-    fireEvent.click(within(combined).getByRole('button', { name: /^Combined/ }))
-    expect(
-      within(screen.getByRole('dialog', { name: 'Combined' })).getByRole('status').textContent
-    ).toBe('')
+  it('is one person in two rows while in game on one platform and only online on the other', () => {
+    open([withPresence(vrc, 'active'), cvr])
+    expect(rows()).toHaveLength(2)
+    expect(screen.getByTestId('linked-person-count').textContent).toBe('1 person')
+    fireEvent.click(inList(/^CVR alias/))
+    expect(useProfileSelection.getState().target).toEqual(targetOf(cvr, true))
   })
 
-  it('labels the one eligible counterpart rather than the hidden header account', () => {
-    roster([{ ...inWorldVrc, status: 'ask-me' }, inWorldCvr])
-    render(<FriendsList />)
-    const list = screen.getByRole('list', { name: 'Friends' })
-    const pill = within(list).getByRole('button', { name: /Join Combined/ })
-    expect(pill.textContent).toContain('Friends')
-    expect(pill.textContent).not.toContain('Private')
+  it('shows only that account under a platform filter', () => {
+    useFriendsStore.setState({ platformFilter: 'chilloutvr' })
+    open([vrc, cvr])
+    expect(rows()).toHaveLength(1)
+    expect(list().textContent).toContain('CVR alias')
+    expect(list().textContent).not.toMatch(/Combined|VRC alias/)
   })
-  it.each([false, true])(
-    'shows a failed counterpart join after the chooser closes (two locations: %s)',
-    async (both) => {
-      roster([both ? inWorldVrc : { ...inWorldVrc, status: 'ask-me' }, inWorldCvr])
-      useSettingsStore.setState({
-        settings: { ...DEFAULT_SETTINGS, confirmJoin: false, collapsedFriendSections: [] }
-      })
-      const joinInstance = vi.fn().mockResolvedValue({ ok: false, reason: 'cooldown' })
-      window.vrx = stubBridge({ joinInstance })
-      render(<FriendsList />)
-      const list = screen.getByRole('list', { name: 'Friends' })
-      fireEvent.click(
-        within(list).getByRole('button', { name: both ? /^2 locations: / : /Join Combined/ })
-      )
-      await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: /Join on ChilloutVR/ }))
-      })
-      expect(joinInstance).toHaveBeenCalledWith(
-        expect.objectContaining({ platform: 'chilloutvr', friendId: cvr.platformUserId })
-      )
-      expect(screen.queryByRole('button', { name: /Join on ChilloutVR/ })).toBeNull()
-      expect(within(list).getByRole('status').textContent).toContain(
-        i18n.t('friends.joinFailure.cooldown')
-      )
-      fireEvent.click(within(list).getByRole('button', { name: /^Combined/ }))
-      expect(
-        within(screen.getByRole('dialog', { name: 'Combined' })).getByRole('status').textContent
-      ).toContain(i18n.t('friends.joinFailure.cooldown'))
-      // The VRChat account alone was not joined.
-      act(() => useFriendsStore.setState({ platformFilter: 'vrchat' }))
-      expect(within(list).queryByText(i18n.t('friends.joinFailure.cooldown'))).toBeNull()
-    }
-  )
 
-  it('renders both in-game accounts as one named person and selects a person target', () => {
-    render(<FriendsList />)
-    const list = screen.getByRole('list', { name: 'Friends' })
-    expect(within(list).getAllByRole('listitem')).toHaveLength(1)
-    fireEvent.click(within(list).getByRole('button', { name: /^Combined/ }))
-    expect(useProfileSelection.getState().target).toMatchObject({
-      kind: 'person',
-      personId: 'pair'
-    })
-  })
-  it('keeps mixed rows separate but counts one person', () => {
-    roster([{ ...vrc, presence: { state: 'active' } }, cvr])
-    render(<FriendsList />)
-    const list = screen.getByRole('list', { name: 'Friends' })
-    expect(within(list).getAllByRole('listitem')).toHaveLength(2)
-    expect(screen.getByTestId('linked-person-count').textContent).toContain('1')
-    fireEvent.click(within(list).getByRole('button', { name: /^CVR alias/ }))
-    expect(useProfileSelection.getState().target).toMatchObject({
-      kind: 'account',
-      personId: 'pair',
-      account: { platform: 'chilloutvr' }
-    })
-  })
-  it('shows beside the name the account name a search found, when the shown name has no match', () => {
-    roster([{ ...vrc, statusDescription: 'Building worlds' }, cvr])
+  it('shows the account name a search found beside the name, in place of the custom status', () => {
+    const friends = [{ ...vrc, statusDescription: 'Building worlds' } as Friend, cvr]
     useFriendsStore.setState({ search: 'cvr' })
-    const view = render(<FriendsList />)
-    const list = screen.getByRole('list', { name: 'Friends' })
-    expect(within(list).getAllByRole('listitem')).toHaveLength(1)
-    const found = list.querySelector<HTMLElement>('[id$="-match"]')
+    const view = open(friends)
+    expect(rows()).toHaveLength(1)
+    // Screen readers hear it right after the name.
+    expect(inList(/^Combined CVR alias /)).toBeTruthy()
+    const found = list().querySelector('[id$="-match"]')
     expect(found?.textContent).toBe('CVR alias')
     expect(found?.querySelector('span')?.textContent).toBe('CVR')
-    expect(found?.querySelector('span')?.className).toContain('color-mix')
-    // It takes the custom status's place while the search lasts.
-    expect(within(list).queryByText('Building worlds')).toBeNull()
-    // Screen readers hear it right after the name.
-    expect(within(list).getByRole('button', { name: /^Combined CVR alias / })).toBeTruthy()
+    expect(within(list()).queryByText('Building worlds')).toBeNull()
 
     view.unmount()
     useFriendsStore.setState({ search: '' })
-    render(<FriendsList />)
+    open(friends)
     expect(document.querySelector('[id$="-match"]')).toBeNull()
     expect(screen.getByText('Building worlds')).toBeTruthy()
   })
-  it('uses only the selected platform name and avatar in a platform filter', () => {
-    useFriendsStore.setState({ platformFilter: 'chilloutvr' })
-    render(<FriendsList />)
-    const list = screen.getByRole('list', { name: 'Friends' })
-    expect(within(list).queryByText('Combined')).toBeNull()
-    expect(within(list).queryByText('VRC alias')).toBeNull()
-    expect(within(list).getByText('CVR alias')).toBeTruthy()
+
+  it('leaves the friends in place when the links cannot be read, and offers Retry', async () => {
+    client.setQueryData(friendsQueryKey('vrchat'), [vrc])
+    window.vrx = stubBridge({ getLinkedProfiles: () => Promise.reject(new Error('refused')) })
+    render(<FriendsList />, client)
+    await later()
+    expect(inList(/^VRC alias/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Retry linked profiles' })).toBeTruthy()
   })
-  it('shows attributed worlds and opens the same two-destination chooser from row and drawer', () => {
-    roster([inWorldVrc, inWorldCvr])
-    render(<FriendsList />)
-    const list = screen.getByRole('list', { name: 'Friends' })
-    expect(within(list).getByText('First world')).toBeTruthy()
-    expect(within(list).getByText('Second world')).toBeTruthy()
-    fireEvent.click(within(list).getByRole('button', { name: /^2 locations: / }))
-    expect(screen.getAllByRole('button', { name: /Join on/ })).toHaveLength(2)
+
+  it('stays one person, with the details open, while the sign-ins cannot be checked', async () => {
+    open([vrcInWorld, cvrInWorld])
+    fireEvent.click(inList(/^Combined/))
+    const opened = details()
+    setAuth(client, 'vrchat', 'error')
+    setAuth(client, 'chilloutvr', 'error')
+    await later()
+    expect(rows()).toHaveLength(1)
+    expect(details()).toBe(opened)
+  })
+})
+
+describe('where a linked person is', () => {
+  const hidden = [
+    ['a VRChat place that is not known', vrc],
+    ['a ChilloutVR place that is not known', cvr],
+    ['Ask Me', { ...vrcInWorld, status: 'ask-me' } as Friend],
+    ['Do Not Disturb', { ...vrcInWorld, status: 'dnd' } as Friend]
+  ] as const
+  it.each(hidden)('is Private, without Join, for %s', (_label, inGame) => {
+    const other = inGame.platform === 'vrchat' ? cvrInWorld : vrcInWorld
+    open([inGame, withPresence(other, 'offline')])
+    expect(pills().map(({ tagName, textContent }) => [tagName, textContent])).toEqual([
+      ['SPAN', 'Private']
+    ])
+    expect(pills()[0]!.style.color).toBe('var(--text-dim)')
+    expect(within(list()).getByText('Hidden')).toBeTruthy()
+    expect(list().textContent).not.toMatch(/First world|Second world/)
+  })
+
+  it('names a kind of ChilloutVR instance nobody can join', () => {
+    open([
+      withPresence(vrc, 'offline'),
+      { ...cvrInWorld, instance: world('Second world', 'offline') }
+    ])
+    expect(pills().map(({ tagName, textContent }) => [tagName, textContent])).toEqual([
+      ['SPAN', 'Offline Instance']
+    ])
+    expect(within(list()).getByText('Second world')).toBeTruthy()
+  })
+
+  it.each(['offline', 'active'] as const)('is no longer shown once they are %s', (state) => {
+    open([withPresence(vrcInWorld, state), withPresence(cvrInWorld, 'offline')])
+    expect(pills()).toEqual([])
+    expect(list().textContent).not.toMatch(/First world|Second world/)
+  })
+
+  it('is the one place that can be joined when the other is hidden', () => {
+    open([{ ...vrcInWorld, status: 'ask-me' } as Friend, cvrInWorld])
+    expect(inList(/Join Combined/).textContent).toBe('Friends')
+  })
+})
+
+describe('joining a linked person', () => {
+  it('asks for the destination from the row and from the details', () => {
+    open([vrcInWorld, cvrInWorld])
+    fireEvent.click(inList('2 locations: Choose a destination to join Combined'))
+    expect(destinations()).toHaveLength(2)
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-    fireEvent.click(within(list).getByRole('button', { name: /^Combined/ }))
-    fireEvent.click(
-      within(screen.getByRole('dialog', { name: 'Combined' })).getByRole('button', { name: 'Join' })
-    )
-    expect(screen.getAllByRole('button', { name: /Join on/ })).toHaveLength(2)
+    expect(destinations()).toHaveLength(0)
+    fireEvent.click(inList(/^Combined/))
+    fireEvent.click(within(details()).getByRole('button', { name: 'Join' }))
+    expect(destinations()).toHaveLength(2)
   })
+
+  it.each([
+    ['two places', vrcInWorld, /^2 locations: /],
+    ['one place', { ...vrcInWorld, status: 'ask-me' } as Friend, /Join Combined/]
+  ])('says on the person how it went: %s', async (_label, vrchat, pill) => {
+    open([vrchat, cvrInWorld])
+    fireEvent.click(inList(pill))
+    fireEvent.click(screen.getByRole('button', { name: /^Join on ChilloutVR/ }))
+    await later()
+    expect(joinInstance).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ platform: 'chilloutvr', friendId: cvr.platformUserId })
+    )
+    expect(destinations()).toHaveLength(0)
+    expect(within(list()).getByRole('status').textContent).toBe(TOO_SOON)
+    fireEvent.click(inList(/^Combined/))
+    expect(within(details()).getByRole('status').textContent).toBe(TOO_SOON)
+    // Nobody tried to join the VRChat account.
+    act(() => useFriendsStore.setState({ platformFilter: 'vrchat' }))
+    expect(list().textContent).not.toContain(TOO_SOON)
+  })
+
   it('offers no other destination while a Join runs', async () => {
-    roster([inWorldVrc, inWorldCvr])
-    useSettingsStore.setState({
-      settings: { ...DEFAULT_SETTINGS, confirmJoin: false, collapsedFriendSections: [] }
-    })
     const { promise, resolve } = Promise.withResolvers<{ ok: true }>()
-    window.vrx = stubBridge({ joinInstance: () => promise })
-    render(<FriendsList />)
-    fireEvent.click(
-      within(screen.getByRole('list', { name: 'Friends' })).getByRole('button', {
-        name: /^Combined/
-      })
-    )
-    const join = within(screen.getByRole('dialog', { name: 'Combined' })).getByRole('button', {
-      name: 'Join'
-    })
+    joinInstance.mockReturnValue(promise)
+    open([vrcInWorld, cvrInWorld])
+    fireEvent.click(inList(/^Combined/))
+    const join = within(details()).getByRole('button', { name: 'Join' })
     fireEvent.click(join)
-    fireEvent.click(screen.getByRole('button', { name: 'Join on VRChat' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Join on VRChat/ }))
     fireEvent.click(join)
-    expect(screen.queryByRole('button', { name: /Join on/ })).toBeNull()
-    await act(async () => resolve({ ok: true }))
+    expect(destinations()).toHaveLength(0)
+    resolve({ ok: true })
+    await later()
     fireEvent.click(join)
-    expect(screen.getAllByRole('button', { name: /Join on/ })).toHaveLength(2)
+    expect(destinations()).toHaveLength(2)
   })
-  it('retains a hovered combined shape until leave while removing unsafe destinations immediately', () => {
-    roster([inWorldVrc, inWorldCvr])
-    const view = render(<FriendsList />)
+})
+
+describe('a linked row under the pointer or with focus', () => {
+  const split = [withPresence(vrcInWorld, 'active'), cvrInWorld]
+
+  it('keeps its shape until the pointer leaves, but not a place that is gone', async () => {
+    open([vrcInWorld, cvrInWorld])
     const row = document.querySelector('[data-friend-key="person:pair"]')!
     fireEvent.pointerEnter(row)
-    roster([{ ...inWorldVrc, presence: { state: 'active' } }, inWorldCvr])
-    view.rerender(<FriendsList />)
-    expect(document.querySelectorAll('[data-virtual-kind="friend"]')).toHaveLength(1)
-    expect(screen.queryByRole('button', { name: /^2 locations: / })).toBeNull()
-    expect(within(row as HTMLElement).queryByText('First world')).toBeNull()
+    await update(split)
+    expect(rows()).toHaveLength(1)
+    expect(within(list()).queryByRole('button', { name: /^2 locations: / })).toBeNull()
+    expect(within(list()).queryByText('First world')).toBeNull()
     fireEvent.pointerLeave(row)
-    expect(document.querySelectorAll('[data-virtual-kind="friend"]')).toHaveLength(2)
+    expect(rows()).toHaveLength(2)
   })
-  it('releases a focused split transition at five seconds and restores the same person focus', () => {
-    vi.useFakeTimers()
-    roster([inWorldVrc, inWorldCvr])
-    const view = render(<FriendsList />)
-    const opener = screen.getByRole('button', { name: /^Combined/ })
-    act(() => opener.focus())
-    roster([{ ...inWorldVrc, presence: { state: 'active' } }, inWorldCvr])
-    view.rerender(<FriendsList />)
-    act(() => {
-      vi.advanceTimersByTime(4999)
-    })
-    expect(document.querySelectorAll('[data-virtual-kind="friend"]')).toHaveLength(1)
-    act(() => {
-      vi.advanceTimersByTime(1)
-    })
-    expect(document.querySelectorAll('[data-virtual-kind="friend"]')).toHaveLength(2)
-    expect(
-      document.activeElement?.closest('[data-friend-key]')?.getAttribute('data-friend-key')
-    ).toContain('person:pair:')
+
+  it('keeps it for five seconds with focus, which then stays with the person', async () => {
+    open([vrcInWorld, cvrInWorld])
+    act(() => inList(/^Combined/).focus())
+    await update(split)
+    await later(4_998)
+    expect(rows()).toHaveLength(1)
+    await later(2)
+    expect(rows()).toHaveLength(2)
+    const focused = document.activeElement?.closest('[data-friend-key]')
+    expect(focused?.getAttribute('data-friend-key')).toMatch(/^person:pair:/)
   })
-  it('keeps a removed held row inert and falls back to search at the deadline', () => {
-    vi.useFakeTimers()
-    roster([inWorldVrc, inWorldCvr])
-    const view = render(<FriendsList />)
-    act(() => screen.getByRole('button', { name: /^Combined/ }).focus())
-    roster([])
-    view.rerender(<FriendsList />)
-    expect(screen.queryByRole('button', { name: /^2 locations: / })).toBeNull()
-    act(() => {
-      vi.advanceTimersByTime(5000)
-    })
+
+  it('goes at once with someone who left the friends list; focus goes to the search', async () => {
+    open([vrcInWorld, cvrInWorld])
+    act(() => inList(/^Combined/).focus())
+    await update([fullFriend('Someone else', 'vrchat')])
+    expect(list().textContent).not.toContain('Combined')
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Search friends' }))
   })
-  it('cannot retarget a pointer gesture to a new row after a live split', () => {
-    roster([inWorldVrc, inWorldCvr])
-    const view = render(<FriendsList />)
-    fireEvent.pointerDown(screen.getByRole('button', { name: /^Combined/ }))
-    roster([{ ...inWorldVrc, presence: { state: 'active' } }, inWorldCvr])
-    view.rerender(<FriendsList />)
-    fireEvent.click(screen.getByRole('button', { name: /^CVR alias/ }))
+
+  it('goes at once when the link ends', async () => {
+    open([vrc, cvr])
+    fireEvent.pointerEnter(document.querySelector('[data-friend-key]')!)
+    await update([vrc, cvr], [])
+    expect(rows()).toHaveLength(2)
+    expect(document.querySelector('[data-friend-key="person:pair"]')).toBeNull()
+  })
+
+  it('goes at once under another platform filter', () => {
+    open([vrc, cvr])
+    fireEvent.pointerEnter(document.querySelector('[data-friend-key]')!)
+    act(() => useFriendsStore.setState({ platformFilter: 'chilloutvr' }))
+    expect(list().textContent).not.toContain('Combined')
+    expect(list().textContent).toContain('CVR alias')
+  })
+
+  it('does not open the row that took its place between press and release', async () => {
+    open([vrcInWorld, cvrInWorld])
+    fireEvent.pointerDown(inList(/^Combined/))
+    await update(split)
+    fireEvent.click(inList(/^CVR alias/))
     expect(useProfileSelection.getState().target).toBeNull()
   })
-  it('cancels an outgoing account gesture synchronously and gives focus back on a boundary', () => {
-    const listeners = new Set<(event: { platform: 'vrchat' }) => void>()
-    window.vrx = stubBridge({
-      onIdentityBoundary: (listener: (event: { platform: 'vrchat' }) => void) => {
-        listeners.add(listener)
-        return () => listeners.delete(listener)
-      }
-    })
-    render(<FriendsList />)
-    const opener = screen.getByRole('button', { name: /^Combined/ })
+})
+
+describe('an account change while a linked person’s details are open', () => {
+  it('closes them, gives focus back and ignores the press that was on its way', () => {
+    open([vrc, cvr])
+    const opener = inList(/^Combined/)
     opener.focus()
     fireEvent.click(opener)
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close' }))
+    expect(document.activeElement).toBe(within(details()).getByRole('button', { name: 'Close' }))
     fireEvent.pointerDown(opener)
-    act(() => {
-      for (const listener of listeners) listener({ platform: 'vrchat' })
-    })
+    act(() => boundaries.forEach((listener) => listener({ platform: 'vrchat' })))
     expect(document.activeElement).toBe(opener)
     fireEvent.click(opener)
     expect(useProfileSelection.getState().target).toBeNull()
     fireEvent.pointerDown(opener)
     fireEvent.click(opener)
-    expect(useProfileSelection.getState().target?.kind).toBe('person')
-  })
-  it('releases a held combined row immediately when unlink changes person identity', () => {
-    const view = render(<FriendsList />)
-    fireEvent.pointerEnter(document.querySelector('[data-friend-key]')!)
-    mocks.links.mockReturnValue({ data: { profiles: [], lease: 'lease' }, isError: false })
-    view.rerender(<FriendsList />)
-    expect(document.querySelectorAll('[data-virtual-kind="friend"]')).toHaveLength(2)
-    expect(document.querySelector('[data-friend-key="person:pair"]')).toBeNull()
-  })
-  it('applies a deliberate platform filter immediately despite a hovered combined row', () => {
-    render(<FriendsList />)
-    fireEvent.pointerEnter(document.querySelector('[data-friend-key]')!)
-    act(() => useFriendsStore.setState({ platformFilter: 'chilloutvr' }))
-    const list = screen.getByRole('list', { name: 'Friends' })
-    expect(within(list).queryByText('Combined')).toBeNull()
-    expect(within(list).getByText('CVR alias')).toBeTruthy()
+    expect(useProfileSelection.getState().target).toEqual(targetOf(vrc, false))
   })
 })

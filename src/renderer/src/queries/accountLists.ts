@@ -3,21 +3,13 @@
  * choices. Only VRX changes it, so it is read once, and again after a change.
  */
 import { useQuery, type QueryClient, type UseQueryResult } from '@tanstack/react-query'
-import {
-  PLATFORMS,
-  type AccountRef,
-  type AccountSaveResult,
-  type Friend,
-  type Platform
-} from '@shared/types'
+import { PLATFORMS, type AccountRef, type AccountSaveResult, type Platform } from '@shared/types'
+import type { FriendAccount } from '../utils/friendKey'
 import { signedInAccount, useSignedInAccount } from './auth'
 import { askAgain } from './queryClient'
 
 type ListName = 'alert-picks' | 'favorite-friends' | 'favorite-worlds'
 export type SaveFailure = Extract<AccountSaveResult, { ok: false }>['reason']
-
-/** A friend, or one account of a linked person. */
-export type FriendAccount = Pick<Friend, 'platform' | 'platformUserId'>
 
 /**
  * Null when main says the account is not signed in. `enabled` lets a page read

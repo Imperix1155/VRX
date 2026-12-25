@@ -340,8 +340,13 @@ export class LocationAuthority {
 
   /** Whether the last roster or live update named this friend. Says nothing about location. */
   hasFriend(platform: Platform, friendId: string): boolean {
+    return this.friendName(platform, friendId) !== null
+  }
+
+  /** The friend's name there, or null for someone it did not name. */
+  friendName(platform: Platform, friendId: string): string | null {
     const entry = this.states[platform].friends.get(friendId)
-    return entry !== undefined && (entry.friend !== null || entry.pendingProfile !== undefined)
+    return (entry?.friend ?? entry?.pendingProfile)?.displayName ?? null
   }
 
   resolve(platform: Platform, friendId: string): LocationResolution {

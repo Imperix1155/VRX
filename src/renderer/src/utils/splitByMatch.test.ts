@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { splitByMatch } from './splitByMatch'
+import { matches, splitByMatch } from './splitByMatch'
 
 describe('splitByMatch', () => {
   it('matches without regard to case while preserving the original text', () => {
@@ -93,5 +93,15 @@ describe('splitByMatch', () => {
   it('returns one unmatched segment when the query is empty or absent', () => {
     expect(splitByMatch('Alice', '')).toEqual([{ text: 'Alice', isMatch: false }])
     expect(splitByMatch('Alice', 'zed')).toEqual([{ text: 'Alice', isMatch: false }])
+  })
+})
+
+describe('matches', () => {
+  it('finds what splitByMatch would mark, and everything for an empty search', () => {
+    expect(matches('José Alvarez', 'jose')).toBe(true)
+    expect(matches('José Alvarez', 'zed')).toBe(false)
+    expect(matches('', 'zed')).toBe(false)
+    expect(matches('José', '')).toBe(true)
+    expect(matches('', '')).toBe(true)
   })
 })

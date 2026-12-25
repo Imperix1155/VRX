@@ -1,104 +1,59 @@
-import type { FriendRef, LinkedProfile } from '@shared/linkedProfiles'
-import { FRIEND_SECTIONS } from '@shared/types'
-import type { Friend, FriendSection, Platform } from '@shared/types'
-import { splitByMatch } from './splitByMatch'
+import type { LinkedProfile } from '@shared/linkedProfiles'
+import {
+  FRIEND_SECTIONS,
+  PLATFORMS,
+  type Friend,
+  type FriendSection,
+  type Platform
+} from '@shared/types'
+import { compareNames } from './compareNames'
+import { friendKey, type FriendAccount } from './friendKey'
+import { matches } from './splitByMatch'
 
-export type ProfileTarget =
-  | { kind: 'person'; personId: string; anchor: FriendRef }
-  | { kind: 'account'; account: FriendRef; personId: string | null }
-
-export interface LinkedRow {
-  key: string
-  personKey: string
-  target: ProfileTarget
-  accounts: Friend[]
-  name: string
-  /** While searching: the person's other name that matched when `name` does
-   *  not, so the row can show why it is listed. */
-  matchedName?: string
-  /** A linked person's names in the order `matchedName` prefers them, so a
-   *  row held in place (useStableLinkedRows) can ask the search itself. */
-  searchNames?: string[]
-  section: FriendSection
-  platformMark: Platform | 'vrx'
+/** Whose details to show: a friend, and with them the person they are linked to. */
+export type ProfileTarget = FriendAccount & {
+  /** Only this account, also when it is part of a linked person. */
+  alone: boolean
 }
 
-export interface ProjectionInput {
-  friends: Friend[]
-  profiles: LinkedProfile[]
-  accountIds: Partial<Record<Platform, string>>
-  filter: 'all' | Platform
-  search: string
+export function targetOf(
+  { platform, platformUserId }: FriendAccount,
+  alone: boolean
+): ProfileTarget {
+  return { platform, platformUserId, alone }
 }
 
-export interface Projection {
-  rows: LinkedRow[]
-  personCount: number
-  onlinePeople: number
-}
-
+/** A friend or a linked person, as the friends lists have them now. */
 export interface ResolvedProfile {
-  target: ProfileTarget
   /** The linked person, also while only one of their accounts is shown. */
-  profile: LinkedProfile | null
-  /** The accounts shown: all of a person that are listed, or the one picked. */
+  person: LinkedProfile | null
+  /** Whether this is that person as a whole. */
+  combined: boolean
+  /** The listed accounts it shows, VRChat's first. */
   accounts: Friend[]
   /** The one among them that gives picture and status. */
   header: Friend
   name: string
 }
 
-/** Resolve navigation independently of roster filters and presence placement. */
-export function resolveLinkedProfile(
-  target: ProfileTarget | null,
-  input: Pick<ProjectionInput, 'friends' | 'profiles' | 'accountIds'>
-): ResolvedProfile | null {
-  if (target === null) return null
-  const ref = target.kind === 'person' ? target.anchor : target.account
-  const profile = input.profiles.find((person) => person.id === target.personId) ?? null
-  const accounts: ResolvedAccount[] =
-    profile === null
-      ? []
-      : profile.members.flatMap((member) => {
-          if (input.accountIds[member.platform] !== member.platformAccountId) return []
-          const friend = input.friends.find(
-            (candidate) =>
-              candidate.platform === member.platform && candidate.platformUserId === member.friendId
-          )
-          return friend === undefined
-            ? []
-            : [{ friend, ref: { platform: member.platform, friendId: member.friendId } }]
-        })
-  if (target.kind === 'person' && profile !== null) {
-    if (accounts.length === 0) return null
-    return {
-      target,
-      profile,
-      accounts: accounts.map((account) => account.friend),
-      header: anchorFor(accounts, profile.preferredPlatform).friend,
-      name: nameFor(profile, accounts)
-    }
-  }
-  // A removed person returns to the original account; an unavailable linked
-  // account never borrows its counterpart's data.
-  const friend = (
-    profile === null ? input.friends : accounts.map((account) => account.friend)
-  ).find(
-    (candidate) => candidate.platform === ref.platform && candidate.platformUserId === ref.friendId
-  )
-  if (friend === undefined) return null
-  return {
-    target: { kind: 'account', account: ref, personId: profile?.id ?? null },
-    profile,
-    accounts: [friend],
-    header: friend,
-    name: friend.displayName
-  }
+export interface LinkedRow extends ResolvedProfile {
+  key: string
+  /** The same for every row of one person. */
+  personKey: string
+  /** While searching: the person's other name that matched when `name` does
+   *  not, so the row can show why it is listed. */
+  matchedName?: string
+  section: FriendSection
+  platformMark: Platform | 'vrx'
 }
 
-interface ResolvedAccount {
-  friend: Friend
-  ref: FriendRef
+export interface ProjectionInput {
+  /** Both platforms' friends, VRChat's first. */
+  friends: readonly Friend[]
+  people: readonly LinkedProfile[]
+  filter: 'all' | Platform
+  /** Trimmed; empty lists everyone. */
+  search: string
 }
 
 const SECTION_BY_STATE = {
@@ -107,229 +62,153 @@ const SECTION_BY_STATE = {
   offline: 'offline'
 } as const satisfies Record<Friend['presence']['state'], FriendSection>
 
-const PRESENCE_RANK = { offline: 0, active: 1, 'in-game': 2 } as const
-
-function accountKey(platform: Platform, friendId: string): string {
-  return `${platform}\u0000${friendId}`
-}
-
-function matchesSearch(values: string[], search: string): boolean {
-  const query = search.trim()
-  return (
-    query === '' || values.some((value) => splitByMatch(value, query).some((part) => part.isMatch))
-  )
-}
-
-/** While searching, the first of `names` that matched when the row's own
- *  `name` did not. */
-export function matchedName(name: string, names: string[], search: string): string | undefined {
-  const query = search.trim()
-  const matches = (value: string): boolean =>
-    splitByMatch(value, query).some((part) => part.isMatch)
-  if (query === '' || matches(name)) return undefined
-  return names.find((value) => value !== '' && matches(value))
-}
-
-function sectionFor(friend: Friend): FriendSection {
+function sectionOf(friend: Friend): FriendSection {
   return SECTION_BY_STATE[friend.presence.state]
 }
 
-function anchorFor(accounts: ResolvedAccount[], preferredPlatform: Platform): ResolvedAccount {
-  return accounts.reduce((best, candidate) => {
-    const candidateRank = PRESENCE_RANK[candidate.friend.presence.state]
-    const bestRank = PRESENCE_RANK[best.friend.presence.state]
-    if (candidateRank !== bestRank) return candidateRank > bestRank ? candidate : best
-    if (
-      candidate.friend.platform === preferredPlatform &&
-      best.friend.platform !== preferredPlatform
-    ) {
-      return candidate
-    }
-    return best
+/** A group's place in the list: the most present first. */
+export function sectionRank(section: FriendSection): number {
+  return FRIEND_SECTIONS.indexOf(section)
+}
+
+/** The most present account, or the preferred one of two that are alike. */
+function headerOf(accounts: readonly Friend[], person: LinkedProfile | null): Friend {
+  return accounts.reduce((best, account) => {
+    const order = sectionRank(sectionOf(account)) - sectionRank(sectionOf(best))
+    const isPreferred = account.platform === person?.preferredPlatform
+    return order < 0 || (order === 0 && isPreferred) ? account : best
   })
 }
 
-function nameFor(profile: LinkedProfile, accounts: ResolvedAccount[]): string {
-  if (profile.customName !== null) return profile.customName
-  return (
-    accounts.find((account) => account.friend.platform === profile.preferredPlatform)?.friend
-      .displayName ?? profile.defaultName
+/** What VRX calls a linked person. */
+export function nameFor(
+  { customName, preferredPlatform, defaultName }: LinkedProfile,
+  accounts: readonly Friend[]
+): string {
+  const preferred = accounts.find(({ platform }) => platform === preferredPlatform)
+  return customName ?? preferred?.displayName ?? defaultName
+}
+
+/** Everything a search finds a linked person by, the accounts' own names first. */
+function namesOf({ customName, defaultName }: LinkedProfile, accounts: Friend[]): string[] {
+  return [...accounts.map(({ displayName }) => displayName), customName ?? '', defaultName]
+}
+
+/** What a target shows now, or null when that friend is not listed. */
+export function resolveLinkedProfile(
+  target: ProfileTarget | null,
+  friends: readonly Friend[],
+  people: readonly LinkedProfile[]
+): ResolvedProfile | null {
+  if (target === null) return null
+  const person =
+    people.find(({ friendIds }) => friendIds[target.platform] === target.platformUserId) ?? null
+  const combined = person !== null && !target.alone
+  const accounts = friends.filter((friend) =>
+    combined
+      ? person.friendIds[friend.platform] === friend.platformUserId
+      : friendKey(friend) === friendKey(target)
   )
+  if (accounts.length === 0) return null
+  const header = headerOf(accounts, person)
+  const name = combined ? nameFor(person, accounts) : header.displayName
+  return { person, combined, accounts, header, name }
 }
 
-function combinedPlatformMark(accounts: ResolvedAccount[]): Platform | 'vrx' {
-  if (accounts.length === 1) return accounts.at(0)?.friend.platform ?? 'vrx'
-  const nonOffline = accounts.filter((account) => account.friend.presence.state !== 'offline')
-  return nonOffline.length === 1 ? (nonOffline.at(0)?.friend.platform ?? 'vrx') : 'vrx'
-}
-
-function isMixedInGameAndOnline(accounts: ResolvedAccount[]): boolean {
-  return (
-    accounts.length === 2 &&
-    accounts.some((account) => account.friend.presence.state === 'in-game') &&
-    accounts.some((account) => account.friend.presence.state === 'active')
-  )
-}
-
-// localeCompare(a, b, locales, options) builds a new Intl.Collator on every
-// call, which made each roster sort ~40-70ms at 1,000 rows. These shared
-// collators give the identical order (ECMA-402 defines localeCompare through
-// Intl.Collator) for ~2ms.
-const nameCollator = new Intl.Collator(undefined, { sensitivity: 'base' })
-const keyCollator = new Intl.Collator()
-
-const SECTION_ORDER = new Map(FRIEND_SECTIONS.map((section, index) => [section, index]))
-
-function sortRows(rows: LinkedRow[]): LinkedRow[] {
-  return rows.sort((left, right) => {
-    const sectionOrder =
-      (SECTION_ORDER.get(left.section) ?? 0) - (SECTION_ORDER.get(right.section) ?? 0)
-    if (sectionOrder !== 0) return sectionOrder
-    // Names show without their leading and trailing spaces, so they sort that way too.
-    const nameOrder = nameCollator.compare(left.name.trim(), right.name.trim())
-    return nameOrder === 0 ? keyCollator.compare(left.key, right.key) : nameOrder
-  })
-}
-
-/**
- * An unlinked friend's row depends only on that friend object and the owning
- * account id. Friend objects are replaced, never mutated, when anything about
- * them changes, so a live update for one friend keeps every other row's object
- * identity and their memoized list rows skip re-rendering.
- */
-const unlinkedRowCache = new WeakMap<Friend, { accountId: string; row: LinkedRow }>()
-
-function unlinkedRow(friend: Friend, accountId: string): LinkedRow {
-  const cached = unlinkedRowCache.get(friend)
-  if (cached !== undefined && cached.accountId === accountId) return cached.row
-  const personKey = `account:${friend.platform}:${accountId}:${friend.platformUserId}`
-  const account = { platform: friend.platform, friendId: friend.platformUserId }
-  const row: LinkedRow = {
-    key: personKey,
+/** The row of a linked person with these accounts, or of one of them `alone`. */
+export function personRow(
+  person: LinkedProfile,
+  accounts: Friend[],
+  search: string,
+  alone?: Friend
+): LinkedRow {
+  const personKey = `person:${person.id}`
+  const shown = alone ? [alone] : accounts
+  const header = headerOf(shown, person)
+  const name = alone ? alone.displayName : nameFor(person, accounts)
+  const present = shown.filter(({ presence }) => presence.state !== 'offline')
+  const [only, other] = present.length > 0 ? present : shown
+  return {
+    key: alone ? `${personKey}:${friendKey(alone)}` : personKey,
     personKey,
-    target: { kind: 'account', account, personId: null },
-    accounts: [friend],
-    name: friend.displayName,
-    section: sectionFor(friend),
-    platformMark: friend.platform
+    person,
+    combined: !alone,
+    accounts: shown,
+    header,
+    name,
+    matchedName: matches(name, search)
+      ? undefined
+      : namesOf(person, accounts).find((other) => matches(other, search)),
+    section: sectionOf(header),
+    platformMark: only && !other ? only.platform : 'vrx'
   }
-  unlinkedRowCache.set(friend, { accountId, row })
+}
+
+// A friend who changes becomes a new object. So a live update for one friend
+// leaves every other row, and what is drawn from it, as it was.
+const friendRows = new WeakMap<Friend, LinkedRow>()
+
+function friendRow(friend: Friend): LinkedRow {
+  let row = friendRows.get(friend)
+  if (row === undefined) {
+    const key = friendKey(friend)
+    row = {
+      key,
+      personKey: key,
+      person: null,
+      combined: false,
+      accounts: [friend],
+      header: friend,
+      name: friend.displayName,
+      section: sectionOf(friend),
+      platformMark: friend.platform
+    }
+    friendRows.set(friend, row)
+  }
   return row
 }
 
-/** Rows for the input in no particular order. */
-function buildRows(input: ProjectionInput): LinkedRow[] {
-  const friendsByKey = new Map<string, Friend>()
-  if (input.profiles.length > 0) {
-    for (const friend of input.friends) {
-      friendsByKey.set(accountKey(friend.platform, friend.platformUserId), friend)
+function buildRows({ friends, people, filter, search }: ProjectionInput): LinkedRow[] {
+  const personOf = new Map<string, LinkedProfile>()
+  for (const person of people) {
+    for (const platform of PLATFORMS) {
+      const platformUserId = person.friendIds[platform]
+      if (platformUserId !== null) personOf.set(friendKey({ platform, platformUserId }), person)
     }
   }
-
-  const consumed = new Set<string>()
+  const isShown = ({ platform }: Friend): boolean => filter === 'all' || platform === filter
   const rows: LinkedRow[] = []
-
-  for (const profile of input.profiles) {
-    const accounts: ResolvedAccount[] = []
-    for (const member of profile.members) {
-      if (input.accountIds[member.platform] !== member.platformAccountId) continue
-      const friend = friendsByKey.get(accountKey(member.platform, member.friendId))
-      if (friend === undefined) continue
-      accounts.push({ friend, ref: { platform: member.platform, friendId: member.friendId } })
-    }
-    if (accounts.length === 0) continue
-
-    for (const account of accounts)
-      consumed.add(accountKey(account.friend.platform, account.friend.platformUserId))
-    const aliases = [
-      profile.customName ?? '',
-      profile.defaultName,
-      ...accounts.map((account) => account.friend.displayName)
-    ]
-    if (!matchesSearch(aliases, input.search)) continue
-
-    const displayed =
-      input.filter === 'all'
-        ? accounts
-        : accounts.filter((account) => account.friend.platform === input.filter)
-    if (displayed.length === 0) continue
-    const name = nameFor(profile, accounts)
-    const personKey = `person:${profile.id}`
-    // A row whose shown name has no match names the one that matched,
-    // preferring the accounts' own names.
-    const otherNames = [
-      ...accounts.map((account) => account.friend.displayName),
-      profile.customName ?? '',
-      profile.defaultName
-    ]
-
-    if (input.filter === 'all' && !isMixedInGameAndOnline(accounts)) {
-      const anchor = anchorFor(accounts, profile.preferredPlatform)
-      rows.push({
-        key: personKey,
-        personKey,
-        target: { kind: 'person', personId: profile.id, anchor: anchor.ref },
-        accounts: displayed.map((account) => account.friend),
-        name,
-        matchedName: matchedName(name, otherNames, input.search),
-        searchNames: otherNames,
-        section: sectionFor(anchor.friend),
-        platformMark: combinedPlatformMark(accounts)
-      })
-      continue
-    }
-
-    for (const account of displayed) {
-      rows.push({
-        key: `${personKey}:${account.friend.platform}:${account.friend.platformUserId}`,
-        personKey,
-        target: { kind: 'account', account: account.ref, personId: profile.id },
-        accounts: [account.friend],
-        name: account.friend.displayName,
-        matchedName: matchedName(account.friend.displayName, otherNames, input.search),
-        searchNames: otherNames,
-        section: sectionFor(account.friend),
-        platformMark: account.friend.platform
-      })
-    }
+  const linked = new Map<LinkedProfile, Friend[]>()
+  for (const friend of friends) {
+    const person = personOf.get(friendKey(friend))
+    if (person) linked.set(person, [...(linked.get(person) ?? []), friend])
+    else if (isShown(friend) && matches(friend.displayName, search)) rows.push(friendRow(friend))
   }
-
-  const searching = input.search.trim() !== ''
-  for (const friend of input.friends) {
-    if (input.filter !== 'all' && input.filter !== friend.platform) continue
-    if (consumed.size > 0 && consumed.has(accountKey(friend.platform, friend.platformUserId)))
-      continue
-    if (searching && !matchesSearch([friend.displayName], input.search)) continue
-    rows.push(unlinkedRow(friend, input.accountIds[friend.platform] ?? ''))
+  for (const [person, accounts] of linked) {
+    if (!namesOf(person, accounts).some((name) => matches(name, search))) continue
+    const states = accounts.map(({ presence }) => presence.state)
+    // In game on one platform and only online on the other: a row in each group.
+    if (filter === 'all' && !(states.includes('in-game') && states.includes('active')))
+      rows.push(personRow(person, accounts, search))
+    else
+      for (const account of accounts.filter(isShown))
+        rows.push(personRow(person, accounts, search, account))
   }
   return rows
 }
 
-function countOnline(rows: LinkedRow[]): number {
-  const onlinePeople = new Set<string>()
-  for (const row of rows) {
-    if (row.accounts.some((friend) => friend.presence.state !== 'offline'))
-      onlinePeople.add(row.personKey)
-  }
-  return onlinePeople.size
+/** The friends list by group and name, with a linked person's accounts together. */
+export function projectLinkedFriends(input: ProjectionInput): LinkedRow[] {
+  return buildRows(input).sort(
+    (left, right) =>
+      sectionRank(left.section) - sectionRank(right.section) ||
+      compareNames(left.name, right.name) ||
+      (left.key < right.key ? -1 : 1)
+  )
 }
 
-/**
- * Projects account-shaped friend caches into roster rows without fabricating a
- * Friend. Links resolve only when their platform account, platform and friend
- * id all match the current cache scope.
- */
-export function projectLinkedFriends(input: ProjectionInput): Projection {
-  const sortedRows = sortRows(buildRows(input))
-  const representedPeople = new Set(sortedRows.map((row) => row.personKey))
-  return {
-    rows: sortedRows,
-    personCount: representedPeople.size,
-    onlinePeople: countOnline(sortedRows)
-  }
-}
-
-/** `projectLinkedFriends(input).onlinePeople` without building the sorted list. */
+/** How many people in that list are online or in game. */
 export function countOnlinePeople(input: ProjectionInput): number {
-  return countOnline(buildRows(input))
+  const online = buildRows(input).filter(({ section }) => section !== 'offline')
+  return new Set(online.map(({ personKey }) => personKey)).size
 }

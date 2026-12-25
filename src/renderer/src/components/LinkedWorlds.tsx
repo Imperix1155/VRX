@@ -4,8 +4,8 @@ import { isHotInstanceMember } from '@shared/hotInstanceKey'
 import { PLATFORM_SHORT_NAMES, type Friend, type Platform } from '@shared/types'
 import { useAvatar } from '../hooks/useAvatar'
 import { useSettingsStore } from '../stores/settings'
+import { friendKey } from '../utils/friendKey'
 import { instancePillFor } from '../utils/instancePill'
-import { inPlatformOrder } from '../utils/platformOrder'
 import InstancePill from './InstancePill'
 
 function RowWorld({
@@ -139,19 +139,13 @@ export default function LinkedWorlds({
   /** Row only: name each location's access (the row's split "2 locations" pill). */
   showAccess?: boolean
 }): React.JSX.Element | null {
-  const worlds = inPlatformOrder(
-    accounts.filter((friend) => friend.presence.state === 'in-game')
-  ).slice(0, 2)
+  const worlds = accounts.filter((friend) => friend.presence.state === 'in-game')
   if (worlds.length === 0) return null
   if (variant === 'row')
     return (
       <span data-linked-worlds="" className="linked-world-pair">
         {worlds.map((friend) => (
-          <RowWorld
-            key={`${friend.platform}:${friend.platformUserId}`}
-            friend={friend}
-            showAccess={showAccess}
-          />
+          <RowWorld key={friendKey(friend)} friend={friend} showAccess={showAccess} />
         ))}
       </span>
     )
@@ -161,11 +155,7 @@ export default function LinkedWorlds({
       className={`linked-world-composite ${worlds.length === 2 ? 'linked-world-split' : ''}`}
     >
       {worlds.map((friend) => (
-        <WorldLayer
-          key={`${friend.platform}:${friend.platformUserId}`}
-          friend={friend}
-          split={worlds.length === 2}
-        />
+        <WorldLayer key={friendKey(friend)} friend={friend} split={worlds.length === 2} />
       ))}
     </div>
   )
