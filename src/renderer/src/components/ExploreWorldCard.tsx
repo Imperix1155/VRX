@@ -12,7 +12,7 @@ export interface ExploreWorldCardProps {
   world: ExploreWorld
   /** A renderer-safe, already-resolved image. This component never reads API URLs. */
   image?: string
-  onOpen: (world: ExploreWorld, opener: HTMLElement) => void
+  onOpen: (world: ExploreWorld) => void
   /**
    * `card` (default): the full picture-first card. `bar`: the compact Dashboard
    * bar used when Popular now is the second section (owner, 2026-10-18). It
@@ -64,9 +64,9 @@ export default function ExploreWorldCard({
     return (
       <button
         type="button"
-        data-explore-sheet-opener
+        data-sheet-opener=""
         data-explore-card-layout="bar"
-        onClick={(event) => onOpen(world, event.currentTarget)}
+        onClick={() => onOpen(world)}
         aria-label={t('explore.openWorldAria', { world: world.name, platform: platformLabel })}
         aria-describedby={peopleId}
         className={`glass glass-layer ${isVrc ? 'tint-vrc' : 'tint-cvr'} glass-hover relative block w-full min-w-0 p-0 text-left focus:outline-none focus:ring-2 focus:ring-[var(--text-dim)]`}
@@ -122,8 +122,8 @@ export default function ExploreWorldCard({
   return (
     <button
       type="button"
-      data-explore-sheet-opener
-      onClick={(event) => onOpen(world, event.currentTarget)}
+      data-sheet-opener=""
+      onClick={() => onOpen(world)}
       aria-label={t('explore.openWorldAria', { world: world.name, platform: platformLabel })}
       aria-describedby={peopleId}
       className={`glass glass-layer ${isVrc ? 'tint-vrc' : 'tint-cvr'} glass-hover group relative flex w-full min-w-0 flex-col p-0 text-left focus:outline-none focus:ring-2 focus:ring-[var(--text-dim)]`}

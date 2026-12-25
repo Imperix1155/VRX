@@ -855,6 +855,7 @@ describe('Settings quick reorder panel', () => {
     render(<QuickReorderMenu />)
     const opener = screen.getByRole('button', { name: t('reorder.setting.open') })
     expect(opener.getAttribute('aria-expanded')).toBe('false')
+    opener.focus()
     fireEvent.click(opener)
     expect(opener.getAttribute('aria-expanded')).toBe('true')
     return opener
@@ -872,11 +873,10 @@ describe('Settings quick reorder panel', () => {
   it('starts reorder mode on the Dashboard, even with the switch off', () => {
     withSettings({ quickReorder: false })
     useUiStore.setState({ activeTab: 'settings' })
-    const opener = open()
+    open()
     fireEvent.click(screen.getByRole('button', { name: t('reorder.setting.start') }))
     expect(useUiStore.getState().reorderMode).toBe(true)
     expect(useUiStore.getState().activeTab).toBe('dashboard')
-    expect(opener.getAttribute('aria-expanded')).toBe('false')
   })
 
   it('resets the order, and folds on Esc with focus back on its button', () => {

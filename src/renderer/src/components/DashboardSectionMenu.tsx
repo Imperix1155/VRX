@@ -1,24 +1,27 @@
-/**
- * Right-click menu for one dashboard block (the number row or a section).
- * Width, what a short row does, and moving, without opening reorder mode.
- * The menu is absolute in the page, the same way `ReorderMenu` is, so a
- * section's overflow clip cannot cut it off.
- */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DASHBOARD_SPANS, type DashboardAlone, type DashboardBlock } from '@shared/dashboardLayout'
+import {
+  DASHBOARD_SPANS,
+  type DashboardAlone,
+  type DashboardBlock,
+  type DashboardCell
+} from '@shared/dashboardLayout'
+import type { Settings } from '@shared/settings'
 import { asTranslate } from '../i18n/translate'
-import { useReorderMode, type MenuPoint } from '../hooks/useReorderMode'
-import { stepMenuFocus } from '../utils/menuFocus'
-import { menuNudge } from '../utils/menuPlacement'
-import { moveItem } from '../utils/reorder'
 import { useSettingsStore } from '../stores/settings'
 import { blockName, WIDTH_KEYS } from '../utils/dashboardSections'
-import { GripIcon } from './ReorderControls'
+import type { MenuPoint } from '../utils/menu'
+import { moveItem } from '../utils/reorder'
+import { MenuHeading, MenuItem, MenuLine } from './ContextMenu'
+import { ReorderMenu } from './ReorderControls'
 
-const ITEM =
-  'flex w-full cursor-pointer items-center gap-[var(--space-2)] rounded-[8px] px-[10px] py-[7px] text-left text-[13px] font-medium whitespace-nowrap text-[var(--text)] hover:bg-[var(--surface-hover)] focus-visible:bg-[var(--surface-hover)] focus-visible:outline-none aria-disabled:cursor-default aria-disabled:text-[var(--text-faint)] aria-disabled:hover:bg-transparent'
+const ALONE_KEYS: Record<DashboardAlone, string> = {
+  fill: 'reorder.alone.fill',
+  keep: 'reorder.alone.keep'
+}
 
+/** The right-click menu of one Dashboard block (the number row or a section):
+ *  its width, what it does alone in a row, Compact and its place, all without
+ *  reorder mode. */
 export function DashboardSectionMenu({
   section,
   shown,
@@ -29,186 +32,85 @@ export function DashboardSectionMenu({
   /** The blocks on screen, in order: a move goes past those that are not. */
   shown: readonly DashboardBlock[]
   point: MenuPoint
-  onClose: (restoreFocus?: boolean) => void
+  onClose: () => void
 }): React.JSX.Element {
   const { t } = useTranslation()
-  const translate = asTranslate(t)
-  const { start } = useReorderMode()
-  const menuRef = useRef<HTMLDivElement>(null)
-  const [nudge, setNudge] = useState({ x: 0, y: 0 })
   const layout = useSettingsStore((s) => s.settings.dashboardLayout)
-  const dashboardCompact = useSettingsStore((s) => s.settings.dashboardCompact)
+  const compact = useSettingsStore((s) => s.settings.dashboardCompact)
   const updateSettings = useSettingsStore((s) => s.updateSettings)
   const cell = layout.find((item) => item.section === section)
-  const placeOf = (block: DashboardBlock | undefined): number =>
-    layout.findIndex((item) => item.section === block)
-  const at = shown.indexOf(section)
-  const moves = [
-    { label: 'reorder.moveUp', to: at > 0 ? placeOf(shown[at - 1]) : -1 },
-    { label: 'reorder.moveDown', to: at < 0 ? -1 : placeOf(shown[at + 1]) }
-  ]
-  const name = blockName(section, translate)
-  const compact = section === 'hot' || section === 'popular' ? dashboardCompact[section] : null
 
-  useLayoutEffect(() => {
-    const menu = menuRef.current
-    const container = menu?.parentElement
-    if (!menu || !container) return
-    setNudge(menuNudge(menu, container, point))
-    const checked = menu.querySelector<HTMLElement>('[aria-checked="true"]')
-    ;(
-      checked ?? menu.querySelector<HTMLElement>('[role="menuitemradio"], [role="menuitem"]')
-    )?.focus()
-  }, [point])
-
-  useEffect(() => {
-    const onPointerDown = (event: PointerEvent): void => {
-      const target = event.target
-      if (target instanceof Node && menuRef.current?.contains(target)) return
-      onClose()
-    }
-    const onBlur = (): void => onClose()
-    document.addEventListener('pointerdown', onPointerDown)
-    window.addEventListener('blur', onBlur)
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown)
-      window.removeEventListener('blur', onBlur)
-    }
-  }, [onClose])
-
-  const write = (next: typeof layout): void => {
-    updateSettings({ dashboardLayout: next })
-    onClose(true)
+  const change = (settings: Partial<Settings>): void => {
+    updateSettings(settings)
+    onClose()
   }
+  const changeCell = (next: Partial<DashboardCell>): void =>
+    change({
+      dashboardLayout: layout.map((item) => (item === cell ? { ...item, ...next } : item))
+    })
+  const at = shown.indexOf(section)
+  const placeOf = (block: DashboardBlock): number =>
+    layout.findIndex((item) => item.section === block)
+  const moves = [
+    { label: 'reorder.moveUp', past: shown[at - 1] },
+    { label: 'reorder.moveDown', past: shown[at + 1] }
+  ]
 
   return (
-    <div
-      ref={menuRef}
-      role="menu"
-      aria-label={t('reorder.sectionMenu', { name })}
-      data-section-menu={section}
-      className="glass glass-information absolute z-30 min-w-[196px] rounded-control p-[4px]"
-      style={{ left: point.x + nudge.x, top: point.y + nudge.y }}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') {
-          event.preventDefault()
-          event.stopPropagation()
-          onClose(true)
-        } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-          event.preventDefault()
-          stepMenuFocus(menuRef.current, event.key === 'ArrowDown' ? 1 : -1)
-        } else if (event.key === 'Enter' || event.key === ' ') {
-          const choice = document.activeElement
-          if (!(choice instanceof HTMLElement) || !menuRef.current?.contains(choice)) return
-          event.preventDefault()
-          choice.click()
-        } else if (event.key === 'Tab') {
-          onClose(true)
-        }
-      }}
-      onContextMenu={(event) => {
-        event.preventDefault()
-        event.stopPropagation()
-      }}
+    <ReorderMenu
+      label={t('reorder.sectionMenu', { name: blockName(section, asTranslate(t)) })}
+      point={point}
+      onClose={onClose}
     >
-      <p className="px-[10px] pt-[4px] text-[11px] font-semibold text-[var(--text-dim)]">
-        {t('reorder.widthLabel')}
-      </p>
+      <MenuHeading>{t('reorder.widthLabel')}</MenuHeading>
       {DASHBOARD_SPANS.map((span) => (
-        <button
+        <MenuItem
           key={span}
-          type="button"
           role="menuitemradio"
-          aria-checked={cell?.span === span}
-          className={ITEM}
-          onClick={() => {
-            if (cell === undefined || cell.span === span) {
-              onClose(true)
-              return
-            }
-            write(layout.map((item) => (item.section === section ? { ...item, span } : item)))
-          }}
+          checked={cell?.span === span}
+          onClick={() => changeCell({ span })}
         >
-          <span aria-hidden="true" className="w-[1ch]">
-            {cell?.span === span ? '✓' : ''}
-          </span>
           {t(WIDTH_KEYS[span])}
-        </button>
+        </MenuItem>
       ))}
-      <p className="mt-[4px] px-[10px] pt-[4px] text-[11px] font-semibold text-[var(--text-dim)]">
-        {t('reorder.alone.label')}
-      </p>
-      {(['fill', 'keep'] as const satisfies readonly DashboardAlone[]).map((alone) => (
-        <button
+      <MenuHeading>{t('reorder.alone.label')}</MenuHeading>
+      {(['fill', 'keep'] as const).map((alone) => (
+        <MenuItem
           key={alone}
-          type="button"
           role="menuitemradio"
-          aria-checked={cell?.alone === alone}
-          className={ITEM}
-          onClick={() => {
-            if (cell === undefined || cell.alone === alone) {
-              onClose(true)
-              return
-            }
-            write(layout.map((item) => (item.section === section ? { ...item, alone } : item)))
-          }}
+          checked={cell?.alone === alone}
+          onClick={() => changeCell({ alone })}
         >
-          <span aria-hidden="true" className="w-[1ch]">
-            {cell?.alone === alone ? '✓' : ''}
-          </span>
-          {t(alone === 'fill' ? 'reorder.alone.fill' : 'reorder.alone.keep')}
-        </button>
+          {t(ALONE_KEYS[alone])}
+        </MenuItem>
       ))}
-      {compact !== null ? (
+      <MenuLine />
+      {section === 'hot' || section === 'popular' ? (
         <>
-          <div className="mx-[6px] my-[4px] h-px bg-[var(--border)]" />
-          <button
-            type="button"
+          <MenuItem
             role="menuitemcheckbox"
-            aria-checked={compact}
-            className={ITEM}
-            onClick={() => {
-              if (section !== 'hot' && section !== 'popular') return
-              updateSettings({
-                dashboardCompact: { ...dashboardCompact, [section]: !compact }
-              })
-              onClose(true)
-            }}
+            checked={compact[section]}
+            onClick={() =>
+              change({ dashboardCompact: { ...compact, [section]: !compact[section] } })
+            }
           >
-            <span aria-hidden="true" className="w-[1ch]">
-              {compact ? '✓' : ''}
-            </span>
             {t('settings.dashboard.sections.compact')}
-          </button>
+          </MenuItem>
+          <MenuLine />
         </>
       ) : null}
-      <div className="mx-[6px] my-[4px] h-px bg-[var(--border)]" />
-      {moves.map(({ label, to }) => (
-        <button
+      {moves.map(({ label, past }) => (
+        <MenuItem
           key={label}
-          type="button"
-          role="menuitem"
-          aria-disabled={to < 0 || undefined}
-          className={ITEM}
+          aria-disabled={past === undefined || undefined}
           onClick={() => {
-            if (to >= 0) write(moveItem(layout, placeOf(section), to))
+            if (past !== undefined)
+              change({ dashboardLayout: moveItem(layout, placeOf(section), placeOf(past)) })
           }}
         >
           {t(label)}
-        </button>
+        </MenuItem>
       ))}
-      <button
-        type="button"
-        role="menuitem"
-        className={ITEM}
-        onClick={() => {
-          start()
-          onClose(true)
-        }}
-      >
-        <GripIcon className="text-[var(--text-dim)]" />
-        {t('reorder.start')}
-      </button>
-    </div>
+    </ReorderMenu>
   )
 }

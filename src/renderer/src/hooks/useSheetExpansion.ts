@@ -1,24 +1,9 @@
-/**
- * useSheetExpansion — the grab bar on every bottom sheet (Hot Instance,
- * Explore world, Avatar, person and group sheets).
- *
- * A sheet opens collapsed. Dragging the bar up expands it to nearly the full
- * window height, dragging down collapses it, and dragging a collapsed sheet
- * down closes it. A click, Enter or Space toggles; Arrow Up expands and Arrow
- * Down collapses. Every reopen starts collapsed (simple by default).
- *
- * The sheet animates between two explicit min/max heights, so CSS can tween
- * the change without measuring content. While a finger or mouse drags, the
- * height (or, below the collapsed height, the slide-down offset) follows the
- * pointer with transitions off; on release the inline values drop away and
- * the panel's own transition carries it to the chosen state.
- */
-import { useCallback, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { tryReleasePointerCapture, trySetPointerCapture } from '../utils/pointerCapture'
 
 /** The expanded sheet leaves this much of the page visible above it. */
-const SHEET_EXPANDED_GAP_PX = 64
-export const SHEET_EXPANDED_HEIGHT = `calc(100vh - ${SHEET_EXPANDED_GAP_PX}px)`
+const EXPANDED_GAP_PX = 64
+const EXPANDED_HEIGHT = `calc(100vh - ${EXPANDED_GAP_PX}px)`
 
 /** Below this, a press on the bar is a click, not a drag. */
 const DRAG_SLOP_PX = 4
@@ -35,11 +20,13 @@ export interface SheetHeights {
   maxHeight: string
 }
 
-interface DragState {
-  /** The panel height under the pointer, in px. */
+interface Press {
+  pointerId: number
+  y: number
   height: number
-  /** How far the collapsed panel has slid down, in px. */
-  offset: number
+  moved: boolean
+  /** The two latest movements, the newer one last, for the speed at release. */
+  path: [{ y: number; at: number }, { y: number; at: number }]
 }
 
 export interface SheetExpansion {
@@ -48,220 +35,135 @@ export interface SheetExpansion {
   /** Inline style for the panel: its heights, plus the drag override. */
   panelStyle: React.CSSProperties
   /** Spread onto the grab-bar button. */
-  handleProps: {
-    'aria-expanded': boolean
-    onPointerDown: (event: React.PointerEvent<HTMLElement>) => void
-    onPointerMove: (event: React.PointerEvent<HTMLElement>) => void
-    onPointerUp: (event: React.PointerEvent<HTMLElement>) => void
-    onPointerCancel: (event: React.PointerEvent<HTMLElement>) => void
-    onClick: (event: React.MouseEvent<HTMLElement>) => void
-    onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void
-  }
+  handleProps: React.ComponentProps<'button'>
 }
 
-interface Gesture {
-  pointerId: number
-  startY: number
-  startHeight: number
-  startExpanded: boolean
-  collapsedHeight: number
-  moved: boolean
-  /** The two latest pointer samples, for the release speed. */
-  prevY: number
-  prevTime: number
-  lastY: number
-  lastTime: number
-}
-
+/**
+ * The two sizes of a bottom sheet, and the grab bar that changes them. It
+ * starts collapsed. Dragging the bar up expands it to nearly the full window
+ * height, dragging down collapses it, and dragging a collapsed one down closes
+ * it. A click, Enter or Space toggles; Arrow Up expands and Arrow Down
+ * collapses.
+ *
+ * Both sizes are explicit min and max heights, so CSS can animate the change
+ * without measuring what is in the sheet. During a drag the height (or, below
+ * the collapsed height, how far the sheet has slid down) follows the pointer
+ * with transitions off; on release the panel's own transition takes over.
+ */
 export function useSheetExpansion({
-  open,
   onClose,
   panelRef,
   collapsed
 }: {
-  open: boolean
   onClose: () => void
   panelRef: React.RefObject<HTMLElement | null>
   collapsed: SheetHeights
 }): SheetExpansion {
   const [expanded, setExpanded] = useState(false)
-  const [drag, setDrag] = useState<DragState | null>(null)
-  // Each reopen starts collapsed. Reset on the opening edge, not on close,
-  // so a closing sheet slides away at the size it had.
-  const [wasOpen, setWasOpen] = useState(open)
-  if (open !== wasOpen) {
-    setWasOpen(open)
-    if (open) {
-      setExpanded(false)
-      setDrag(null)
-    }
+  const [drag, setDrag] = useState<{ height: number; slide: number } | null>(null)
+  const press = useRef<Press | null>(null)
+  /** As the panel last measured while it was collapsed. */
+  const collapsedHeight = useRef(0)
+  /** The click a drag sends on release is not a press on the bar. */
+  const ignoreClick = useRef(false)
+
+  const measure = (): number => {
+    const height = panelRef.current?.getBoundingClientRect().height ?? 0
+    if (!expanded) collapsedHeight.current = height
+    return height
+  }
+  const resize = (next: boolean): void => {
+    measure()
+    setExpanded(next)
   }
 
-  const gestureRef = useRef<Gesture | null>(null)
-  // The collapsed height, measured the last time the panel sat collapsed.
-  const collapsedHeightRef = useRef<number | null>(null)
-  // A pointer press already toggled; swallow the click event that follows it.
-  const suppressClickRef = useRef(false)
+  /** The press this event belongs to, over now. */
+  const release = (event: React.PointerEvent): Press | null => {
+    const released = press.current
+    if (released?.pointerId !== event.pointerId) return null
+    press.current = null
+    tryReleasePointerCapture(event.currentTarget, event.pointerId)
+    setDrag(null)
+    return released
+  }
 
-  const measure = useCallback((): number => {
-    return panelRef.current?.getBoundingClientRect().height ?? 0
-  }, [panelRef])
-
-  const expand = useCallback((): void => {
-    if (!expanded) collapsedHeightRef.current = measure()
-    setExpanded(true)
-  }, [expanded, measure])
-
-  const collapse = useCallback((): void => {
-    setExpanded(false)
-  }, [])
-
-  const onPointerDown = useCallback(
-    (event: React.PointerEvent<HTMLElement>): void => {
-      if (event.button !== 0 || gestureRef.current !== null) return
-      const startHeight = measure()
-      if (!expanded) collapsedHeightRef.current = startHeight
-      const now = performance.now()
-      gestureRef.current = {
-        pointerId: event.pointerId,
-        startY: event.clientY,
-        startHeight,
-        startExpanded: expanded,
-        collapsedHeight: collapsedHeightRef.current ?? startHeight,
-        moved: false,
-        prevY: event.clientY,
-        prevTime: now,
-        lastY: event.clientY,
-        lastTime: now
-      }
-      trySetPointerCapture(event.currentTarget, event.pointerId)
-    },
-    [expanded, measure]
-  )
-
-  const onPointerMove = useCallback((event: React.PointerEvent<HTMLElement>): void => {
-    const gesture = gestureRef.current
-    if (gesture === null || gesture.pointerId !== event.pointerId) return
-    const dy = event.clientY - gesture.startY
-    if (!gesture.moved && Math.abs(dy) < DRAG_SLOP_PX) return
-    gesture.moved = true
-    gesture.prevY = gesture.lastY
-    gesture.prevTime = gesture.lastTime
-    gesture.lastY = event.clientY
-    gesture.lastTime = performance.now()
-    const maxHeight = Math.max(gesture.collapsedHeight, window.innerHeight - SHEET_EXPANDED_GAP_PX)
-    const wanted = gesture.startHeight - dy
-    if (wanted >= gesture.collapsedHeight) {
-      setDrag({ height: Math.min(wanted, maxHeight), offset: 0 })
-    } else {
-      setDrag({ height: gesture.collapsedHeight, offset: gesture.collapsedHeight - wanted })
-    }
-  }, [])
-
-  const finish = useCallback(
-    (event: React.PointerEvent<HTMLElement>, cancelled: boolean): void => {
-      const gesture = gestureRef.current
-      if (gesture === null || gesture.pointerId !== event.pointerId) return
-      gestureRef.current = null
-      tryReleasePointerCapture(event.currentTarget, event.pointerId)
-      setDrag(null)
-      if (cancelled) return
-      suppressClickRef.current = true
-      if (!gesture.moved) {
-        // A plain press on the bar toggles, like a click.
-        if (gesture.startExpanded) collapse()
-        else expand()
-        return
-      }
-      const dy = event.clientY - gesture.startY
-      const now = performance.now()
-      const velocity =
-        now - gesture.lastTime > FLICK_WINDOW_MS
-          ? 0
-          : (event.clientY - gesture.prevY) / Math.max(1, now - gesture.prevTime)
-      const wanted = gesture.startHeight - dy
-      const below = gesture.collapsedHeight - wanted
-      if (below > 0 && (below >= CLOSE_DISTANCE_PX || velocity >= FLICK_PX_PER_MS * 2)) {
-        // Pulled down past the collapsed size: close.
-        onClose()
-        return
-      }
-      if (gesture.startExpanded) {
-        if (dy >= CHANGE_DISTANCE_PX || velocity >= FLICK_PX_PER_MS) collapse()
-        else setExpanded(true)
-      } else if (-dy >= CHANGE_DISTANCE_PX || velocity <= -FLICK_PX_PER_MS) {
-        setExpanded(true)
-      } else {
-        setExpanded(false)
-      }
-    },
-    [collapse, expand, onClose]
-  )
-
-  const onPointerUp = useCallback(
-    (event: React.PointerEvent<HTMLElement>): void => finish(event, false),
-    [finish]
-  )
-  const onPointerCancel = useCallback(
-    (event: React.PointerEvent<HTMLElement>): void => finish(event, true),
-    [finish]
-  )
-
-  const onClick = useCallback(
-    (event: React.MouseEvent<HTMLElement>): void => {
-      event.stopPropagation()
-      // A pointer press handled it already; keyboard and assistive-tech
-      // clicks arrive without one.
-      if (suppressClickRef.current) {
-        suppressClickRef.current = false
-        return
-      }
-      if (expanded) collapse()
-      else expand()
-    },
-    [collapse, expand, expanded]
-  )
-
-  const onKeyDown = useCallback(
-    (event: React.KeyboardEvent<HTMLElement>): void => {
-      suppressClickRef.current = false
-      if (event.key === 'ArrowUp') {
-        event.preventDefault()
-        expand()
-      } else if (event.key === 'ArrowDown') {
-        event.preventDefault()
-        collapse()
-      }
-    },
-    [collapse, expand]
-  )
-
-  const target = expanded ? SHEET_EXPANDED_HEIGHT : null
-  const panelStyle: React.CSSProperties =
-    drag === null
-      ? {
-          minHeight: target ?? collapsed.minHeight,
-          maxHeight: target ?? collapsed.maxHeight
-        }
-      : {
-          minHeight: `${drag.height}px`,
-          maxHeight: `${drag.height}px`,
-          translate: drag.offset > 0 ? `0 ${drag.offset}px` : undefined,
-          transition: 'none'
-        }
-
+  const target = expanded ? EXPANDED_HEIGHT : null
   return {
     expanded,
     dragging: drag !== null,
-    panelStyle,
+    panelStyle:
+      drag === null
+        ? {
+            minHeight: target ?? collapsed.minHeight,
+            maxHeight: target ?? collapsed.maxHeight
+          }
+        : {
+            minHeight: `${drag.height}px`,
+            maxHeight: `${drag.height}px`,
+            translate: drag.slide > 0 ? `0 ${drag.slide}px` : undefined,
+            transition: 'none'
+          },
     handleProps: {
       'aria-expanded': expanded,
-      onPointerDown,
-      onPointerMove,
-      onPointerUp,
-      onPointerCancel,
-      onClick,
-      onKeyDown
+      onPointerDown: (event) => {
+        if (event.button !== 0 || press.current !== null) return
+        const start = { y: event.clientY, at: performance.now() }
+        press.current = {
+          pointerId: event.pointerId,
+          y: event.clientY,
+          height: measure(),
+          moved: false,
+          path: [start, start]
+        }
+        trySetPointerCapture(event.currentTarget, event.pointerId)
+      },
+      onPointerMove: (event) => {
+        const held = press.current
+        if (held?.pointerId !== event.pointerId) return
+        const dy = event.clientY - held.y
+        if (!held.moved && Math.abs(dy) < DRAG_SLOP_PX) return
+        held.moved = true
+        held.path = [held.path[1], { y: event.clientY, at: performance.now() }]
+        const least = collapsedHeight.current
+        const most = Math.max(least, window.innerHeight - EXPANDED_GAP_PX)
+        const wanted = held.height - dy
+        setDrag({
+          height: Math.min(Math.max(wanted, least), most),
+          slide: Math.max(least - wanted, 0)
+        })
+      },
+      onPointerUp: (event) => {
+        const held = release(event)
+        if (!held?.moved) return
+        ignoreClick.current = true
+        setTimeout(() => {
+          ignoreClick.current = false
+        }, 0)
+        const dy = event.clientY - held.y
+        const now = performance.now()
+        const [before, last] = held.path
+        const speed =
+          now - last.at > FLICK_WINDOW_MS
+            ? 0
+            : (event.clientY - before.y) / Math.max(1, now - before.at)
+        const slide = collapsedHeight.current - (held.height - dy)
+        if (slide > 0 && (slide >= CLOSE_DISTANCE_PX || speed >= FLICK_PX_PER_MS * 2)) onClose()
+        // The way that changes its size: down for an expanded one, else up.
+        else if (
+          (expanded ? dy : -dy) >= CHANGE_DISTANCE_PX ||
+          (expanded ? speed : -speed) >= FLICK_PX_PER_MS
+        )
+          setExpanded(!expanded)
+      },
+      onPointerCancel: release,
+      onClick: () => {
+        if (!ignoreClick.current) resize(!expanded)
+      },
+      onKeyDown: (event) => {
+        if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+        event.preventDefault()
+        resize(event.key === 'ArrowUp')
+      }
     }
   }
 }

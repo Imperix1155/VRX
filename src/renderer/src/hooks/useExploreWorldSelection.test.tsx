@@ -41,7 +41,7 @@ describe('useExploreWorldSelection with its own recovery', () => {
     })
     const recover = vi.fn().mockResolvedValue([world('ref-new')])
     const { result } = renderHook(() => useExploreWorldSelection('all', recover))
-    act(() => result.current.open(world('ref-old'), document.body))
+    act(() => result.current.open(world('ref-old')))
     await waitFor(() => expect(result.current.sheet).toBe(snapshot))
     expect(recover).toHaveBeenCalledWith('chilloutvr')
     expect(readExploreSnapshot).not.toHaveBeenCalled()

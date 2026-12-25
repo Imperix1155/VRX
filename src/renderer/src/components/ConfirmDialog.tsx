@@ -56,7 +56,7 @@ export default function ConfirmDialog({
       {children}
       <div className="mt-[var(--space-1)] flex flex-wrap items-center justify-end gap-[var(--space-2)]">
         <button
-          data-dialog-start=""
+          data-focus-first=""
           type="button"
           aria-disabled={busy || undefined}
           onClick={busy ? undefined : onCancel}

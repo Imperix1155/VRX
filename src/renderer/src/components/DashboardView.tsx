@@ -21,7 +21,7 @@
  *    while friends load, fail to load or need a platform to be connected. The
  *    rest stays mounted but hidden, so nothing loads again afterwards.
  */
-import { useCallback, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useFriendSummary } from '../hooks/useFriendSummary'
 import { useHotInstanceSheet } from '../hooks/useHotInstanceSheet'
@@ -56,7 +56,8 @@ import NotConnectedCard from './NotConnectedCard'
 import DashboardReorderList from './DashboardReorderList'
 import { DashboardSectionMenu } from './DashboardSectionMenu'
 import { ReorderMenu } from './ReorderControls'
-import { useReorderMode, type MenuPoint } from '../hooks/useReorderMode'
+import { useReorderMode } from '../hooks/useReorderMode'
+import { menuPoint, type MenuPoint } from '../utils/menu'
 import { shownPlatforms } from '../stores/friends'
 
 // ─── StatCard ─────────────────────────────────────────────────────────────────
@@ -124,7 +125,6 @@ function DashboardContent(): React.JSX.Element {
   // "See all" leads to the Hot Instances page, so it goes when that page is off.
   const showHotInstancesPage = useSettingsStore((s) => s.settings.showHotInstancesPage)
   const hideEmpty = useSettingsStore((s) => s.settings.dashboardHideEmpty)
-  const [exploreDismissSignal, setExploreDismissSignal] = useState(0)
   // Popular now hides itself when it has nothing; it reports that here.
   const [popularHasContent, setPopularHasContent] = useState(true)
 
@@ -194,30 +194,15 @@ function DashboardContent(): React.JSX.Element {
   )
   const popularLayout = compact.popular ? 'bar' : 'card'
 
-  // The Dashboard has two contained, non-modal sheets. Opening one always
-  // clears the other selection so keyboard activation cannot stack panels.
-  const dismissExplore = useCallback(() => setExploreDismissSignal((signal) => signal + 1), [])
-  const { selectedInstance, openSheet, closeSheet, clearSelection, focusFallbackRef } =
-    useHotInstanceSheet(hotInstances, dismissExplore)
+  const sheet = useHotInstanceSheet(hotInstances)
+  const headerRef = useRef<HTMLElement>(null)
   // As on the Hot Instances page: a card that leaves by itself hands keyboard
   // focus to the card in its place, not the page.
   const {
     attach: attachHotGrid,
     onFocus: onHotGridFocus,
     onBlur: onHotGridBlur
-  } = useHotGridFocus(shownHot, focusFallbackRef)
-
-  // Quick reorder: no sheet left open over the reorder list once the mode
-  // starts. The right-click menu belongs to the whole page (`DashboardView`).
-  const reorderOn = useReorderMode().on
-  const [wasReorderOn, setWasReorderOn] = useState(reorderOn)
-  if (reorderOn !== wasReorderOn) {
-    setWasReorderOn(reorderOn)
-    if (reorderOn) {
-      clearSelection()
-      dismissExplore()
-    }
-  }
+  } = useHotGridFocus(shownHot, headerRef)
 
   if (isAuthStatusPending) {
     return <p className="text-sm text-[var(--text-dim)]">{t('common.loading')}</p>
@@ -277,8 +262,6 @@ function DashboardContent(): React.JSX.Element {
         return (
           <ExploreDashboardPreviewRoute
             key="popular"
-            onSheetOpen={clearSelection}
-            dismissSignal={exploreDismissSignal}
             cardLayout={popularLayout}
             onShownChange={setPopularHasContent}
             span={span}
@@ -297,7 +280,7 @@ function DashboardContent(): React.JSX.Element {
             style={{ gridColumn: cellGridColumn(span, narrow) }}
           >
             <HotInstancesHeader
-              ref={focusFallbackRef}
+              ref={headerRef}
               heading={<SectionHeading labelKey="shell.nav.hot" id="dashboard-hot-heading" />}
               extra={
                 allHotCount > 0 && showHotInstancesPage ? (
@@ -338,7 +321,7 @@ function DashboardContent(): React.JSX.Element {
                       key={hot.groupKey}
                       hot={hot}
                       layout={compact.hot ? 'bar' : 'picture'}
-                      onOpen={openSheet}
+                      onOpen={sheet.open}
                     />
                   ))
                 )}
@@ -364,8 +347,6 @@ function DashboardContent(): React.JSX.Element {
     popularNow && !popularShown ? (
       <div hidden>
         <ExploreDashboardPreviewRoute
-          onSheetOpen={clearSelection}
-          dismissSignal={exploreDismissSignal}
           cardLayout={popularLayout}
           onShownChange={setPopularHasContent}
           span={6}
@@ -411,7 +392,7 @@ function DashboardContent(): React.JSX.Element {
       {sectionGrid}
       {popularObserver}
 
-      <HotInstanceSheet instance={selectedInstance} onClose={closeSheet} />
+      <HotInstanceSheet instance={sheet.instance} onClose={sheet.close} />
     </div>
   )
 }
@@ -426,8 +407,6 @@ function DashboardContent(): React.JSX.Element {
  */
 export default function DashboardView(): React.JSX.Element {
   const { t } = useTranslation()
-  const pageRef = useRef<HTMLDivElement>(null)
-  const opener = useRef<HTMLElement | null>(null)
   const quickReorder = useSettingsStore((s) => s.settings.quickReorder)
   const reorderOn = useReorderMode().on
   const [menu, setMenu] = useState<{
@@ -436,44 +415,26 @@ export default function DashboardView(): React.JSX.Element {
     /** The blocks on screen, in order. */
     shown: DashboardBlock[]
   } | null>(null)
-  if (!quickReorder && menu !== null) setMenu(null)
-  const close = (restoreFocus = false): void => {
-    setMenu(null)
-    if (restoreFocus) opener.current?.focus()
-    opener.current = null
+  const openMenu = (event: React.MouseEvent<HTMLElement>): void => {
+    event.preventDefault()
+    const { currentTarget, target } = event
+    const pressed = target instanceof Element ? target.closest<HTMLElement>('[data-section]') : null
+    const section = pressed?.dataset.section
+    const shown = [
+      ...currentTarget.querySelectorAll<HTMLElement>('[data-dashboard-sections] [data-section]')
+    ].map((block) => block.dataset.section)
+    setMenu({
+      point: menuPoint(event),
+      section: !reorderOn && isDashboardBlock(section) ? section : null,
+      shown: shown.filter(isDashboardBlock)
+    })
   }
+  const closeMenu = (): void => setMenu(null)
   return (
     <div
-      ref={pageRef}
       className="relative flex min-h-full flex-1 flex-col"
       data-dashboard-page=""
-      onContextMenu={
-        quickReorder
-          ? (event) => {
-              const container = pageRef.current
-              if (!container) return
-              event.preventDefault()
-              const box = container.getBoundingClientRect()
-              const fromKeyboard = event.clientX === 0 && event.clientY === 0
-              const target = event.target instanceof Element ? event.target : container
-              const anchor = fromKeyboard ? target.getBoundingClientRect() : null
-              opener.current =
-                document.activeElement instanceof HTMLElement ? document.activeElement : null
-              const raw = target.closest('[data-section]')?.getAttribute('data-section')
-              const shown = [
-                ...container.querySelectorAll('[data-dashboard-sections] [data-section]')
-              ].map((block) => block.getAttribute('data-section'))
-              setMenu({
-                point: {
-                  x: (anchor ? anchor.left + 24 : event.clientX) - box.left,
-                  y: (anchor ? anchor.bottom : event.clientY) - box.top
-                },
-                section: !reorderOn && isDashboardBlock(raw) ? raw : null,
-                shown: shown.filter(isDashboardBlock)
-              })
-            }
-          : undefined
-      }
+      onContextMenu={quickReorder ? openMenu : undefined}
     >
       {/* Same outer panel as Friends: 16 px padding on every side, hugging
           the cards. Empty space below stays on this page so a right-click
@@ -496,15 +457,15 @@ export default function DashboardView(): React.JSX.Element {
           </button>
         </div>
       </div>
-      {menu?.section != null ? (
+      {menu === null ? null : menu.section === null ? (
+        <ReorderMenu point={menu.point} onClose={closeMenu} />
+      ) : (
         <DashboardSectionMenu
           section={menu.section}
           shown={menu.shown}
           point={menu.point}
-          onClose={close}
+          onClose={closeMenu}
         />
-      ) : (
-        <ReorderMenu point={menu?.point ?? null} onClose={close} />
       )}
     </div>
   )

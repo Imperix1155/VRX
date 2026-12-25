@@ -22,7 +22,6 @@ vi.mock('../queries/friends', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../queries/friends')>()),
   useFriends: useFriendsMock
 }))
-vi.mock('../hooks/useAvatar', () => ({ useAvatar: () => null }))
 // A marker for where the glance row mounts; it has its own tests.
 vi.mock('./DashboardGlance', () => ({
   default: () => <div data-testid="dashboard-glance" />

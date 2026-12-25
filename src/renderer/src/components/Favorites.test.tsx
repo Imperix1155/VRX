@@ -13,6 +13,7 @@ import '../i18n'
 import type { GameFavorites, GameFavoritesResult } from '@shared/gameFavorites'
 import { useFriendsStore } from '../stores/friends'
 import { useSettingsStore } from '../stores/settings'
+import FriendDrawer from './FriendDrawer'
 import FriendFavoriteStar from './FriendFavoriteStar'
 import WorldFavoriteStar from './WorldFavoriteStar'
 import ExploreFavorites from './ExploreFavorites'
@@ -135,8 +136,16 @@ beforeEach(() => {
   }))
 })
 
+/** The details of one friend, which stay open while another one is picked. */
+function details(displayName: string, platformUserId: string): React.JSX.Element {
+  return (
+    <FriendDrawer friend={{ ...friend('vrchat', platformUserId), displayName }} onClose={vi.fn()} />
+  )
+}
+
 async function openMenu(name: string): Promise<HTMLElement> {
   const star = await screen.findByRole('button', { name: new RegExp(`^Favorites for ${name}`) })
+  star.focus()
   await act(async () => fireEvent.click(star))
   expect(star.getAttribute('aria-expanded')).toBe('true')
   return star
@@ -245,37 +254,26 @@ describe('favorite friends', () => {
     expect(window.vrx.getGameFavorites).not.toHaveBeenCalled()
   })
 
-  // Friend details stay open while the user picks the next friend in the list.
   it("keeps a failed VRX star out of the next friend's panel", async () => {
     signIn('vrchat')
     const bridge = window.vrx as unknown as Record<string, ReturnType<typeof vi.fn>>
     bridge.setFavoriteFriend!.mockResolvedValue({ ok: false, reason: 'invalid' })
-    const view = render(
-      <FriendFavoriteStar accounts={[friend('vrchat', 'usr_alex')]} name="Alex" />
-    )
+    const view = render(details('Alex', 'usr_alex'))
     await openMenu('Alex')
     const alex = choice('Star in VRX (this PC only)')
     await waitFor(() => expect(alex.disabled).toBe(false))
     await act(async () => fireEvent.click(alex))
-    expect(await screen.findByRole('alert')).toHaveProperty(
-      'textContent',
-      "Couldn't save. Try again."
-    )
+    expect(await screen.findByText("Couldn't save. Try again.")).toBeTruthy()
 
-    fireEvent.pointerDown(document.body)
-    view.rerender(<FriendFavoriteStar accounts={[friend('vrchat', 'usr_bea')]} name="Bea" />)
+    view.rerender(details('Bea', 'usr_bea'))
     await openMenu('Bea')
-    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByText("Couldn't save. Try again.")).toBeNull()
   })
 
   it('keeps a linked person’s open panel and focus when their accounts change', async () => {
     signIn('vrchat')
     const view = render(
-      <FriendFavoriteStar
-        owner="person:alex"
-        accounts={[friend('vrchat', 'usr_alex')]}
-        name="Alex"
-      />
+      <FriendFavoriteStar accounts={[friend('vrchat', 'usr_alex')]} name="Alex" />
     )
     await openMenu('Alex')
     const star = choice('Star in VRX (this PC only)')
@@ -286,7 +284,6 @@ describe('favorite friends', () => {
     // Their ChilloutVR account joins the view once its roster arrives.
     view.rerender(
       <FriendFavoriteStar
-        owner="person:alex"
         accounts={[friend('vrchat', 'usr_alex'), friend('chilloutvr', 'cvr_alex')]}
         name="Alex"
       />
@@ -302,17 +299,14 @@ describe('favorite friends', () => {
     bridge.setFavoriteFriend!.mockImplementationOnce(
       () => new Promise((resolve) => (finish = resolve))
     )
-    const view = render(
-      <FriendFavoriteStar accounts={[friend('vrchat', 'usr_alex')]} name="Alex" />
-    )
+    const view = render(details('Alex', 'usr_alex'))
     await openMenu('Alex')
     const alex = choice('Star in VRX (this PC only)')
     await waitFor(() => expect(alex.disabled).toBe(false))
     fireEvent.click(alex)
     await waitFor(() => expect(alex.getAttribute('aria-disabled')).toBe('true'))
 
-    fireEvent.pointerDown(document.body)
-    view.rerender(<FriendFavoriteStar accounts={[friend('vrchat', 'usr_bea')]} name="Bea" />)
+    view.rerender(details('Bea', 'usr_bea'))
     await openMenu('Bea')
     expect(choice('Star in VRX (this PC only)').disabled).toBe(false)
     await act(async () => finish({ ok: true }))

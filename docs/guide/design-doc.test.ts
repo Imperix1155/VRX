@@ -58,7 +58,6 @@ describe('DESIGN.md stays in step with the stylesheet', () => {
       '--platform-row-border',
       '--app-backdrop-fade',
       '--aurora-floor',
-      '--alert-step',
       '--linked-platform',
       '--linked-badge-bg',
       '--glass-reach',

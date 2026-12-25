@@ -21,7 +21,6 @@ import { CommunityHeading, CommunityNotices } from './CommunityParts'
 import RefreshButton from './RefreshButton'
 import AvatarCard from './AvatarCard'
 import AvatarSheet from './AvatarSheet'
-import { useSheetSelection } from '../hooks/useSheetSelection'
 
 /** Quoted literals keep the locale parity scan aware of these keys. */
 const NO_CURRENT_KEYS: Record<Platform, string> = {
@@ -70,7 +69,7 @@ export default function AvatarsView(): React.JSX.Element {
   // Query results keep their identity between renders, so the merged, sorted
   // grid is rebuilt only when a library actually changes, not on every
   // fetching flag or sheet open.
-  const { ready, worn, wornIds, uploads, anyIncomplete } = useMemo(
+  const { ready, worn, wornKeys, uploads, anyIncomplete } = useMemo(
     () => summarizeLibraries([loaded.vrchat, loaded.chilloutvr], i18n.language),
     [loaded.vrchat, loaded.chilloutvr, i18n.language]
   )
@@ -80,21 +79,13 @@ export default function AvatarsView(): React.JSX.Element {
   // reads as none at all while the other is still loading.
   const showUploads = uploads.length > 0 || settled
 
-  const { selected, open, close, focusFallbackRef } = useSheetSelection<
-    AvatarItem,
-    HTMLDivElement
-  >()
+  const [selected, setSelected] = useState<AvatarItem | null>(null)
 
   const refreshable = sources.filter(({ query }) => query.isEnabled)
-  const wornAvatarId = (selected && loaded[selected.platform]?.current?.avatarId) ?? null
 
   return (
     <div>
-      <div
-        ref={focusFallbackRef}
-        tabIndex={-1}
-        className="mb-[var(--space-4)] flex items-center justify-end focus:outline-none"
-      >
+      <div className="mb-[var(--space-4)] flex items-center justify-end">
         <RefreshButton
           busy={refreshable.some(({ query }) => query.isFetching)}
           disabled={refreshable.length === 0}
@@ -114,10 +105,10 @@ export default function AvatarsView(): React.JSX.Element {
               <div style={WORN_GRID}>
                 {worn.map((avatar) => (
                   <AvatarCard
-                    key={`${avatar.platform}:${avatar.avatarId}`}
+                    key={avatarKey(avatar)}
                     avatar={avatar}
                     worn
-                    onOpen={open}
+                    onOpen={setSelected}
                     layout="bar"
                   />
                 ))}
@@ -148,10 +139,10 @@ export default function AvatarsView(): React.JSX.Element {
                 <div style={UPLOAD_GRID}>
                   {uploads.slice(0, drawnUploads).map((avatar) => (
                     <AvatarCard
-                      key={`${avatar.platform}:${avatar.avatarId}`}
+                      key={avatarKey(avatar)}
                       avatar={avatar}
-                      worn={wornIds.has(`${avatar.platform}:${avatar.avatarId}`)}
-                      onOpen={open}
+                      worn={wornKeys.has(avatarKey(avatar))}
+                      onOpen={setSelected}
                     />
                   ))}
                 </div>
@@ -166,9 +157,13 @@ export default function AvatarsView(): React.JSX.Element {
         </div>
       ) : null}
 
-      <AvatarSheet avatar={selected} wornAvatarId={wornAvatarId} onClose={close} />
+      <AvatarSheet avatar={selected} worn={worn} onClose={() => setSelected(null)} />
     </div>
   )
+}
+
+function avatarKey({ platform, avatarId }: AvatarItem): string {
+  return `${platform}:${avatarId}`
 }
 
 type ReadyLibrary = Extract<AvatarLibraryResult, { ok: true }>
@@ -179,18 +174,18 @@ function summarizeLibraries(
 ): {
   ready: ReadyLibrary[]
   worn: AvatarItem[]
-  wornIds: Set<string>
+  wornKeys: ReadonlySet<string>
   uploads: AvatarItem[]
   anyIncomplete: boolean
 } {
   const ready = results.filter((result) => result !== null)
   const worn = ready.flatMap((result) => (result.current ? [result.current] : []))
-  const wornIds = new Set(worn.map((avatar) => `${avatar.platform}:${avatar.avatarId}`))
+  const wornKeys = new Set(worn.map(avatarKey))
   const collator = new Intl.Collator(language, { sensitivity: 'base', numeric: true })
   // Name order keeps the mixed grid neutral: no platform is listed first.
   const uploads = ready
     .flatMap((result) => result.avatars)
     .sort((a, b) => collator.compare(a.name, b.name) || a.platform.localeCompare(b.platform))
   const anyIncomplete = ready.some((result) => !result.complete)
-  return { ready, worn, wornIds, uploads, anyIncomplete }
+  return { ready, worn, wornKeys, uploads, anyIncomplete }
 }

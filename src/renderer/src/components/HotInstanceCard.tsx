@@ -48,7 +48,7 @@ export default function HotInstanceCard({
 }: {
   hot: HotInstance
   layout?: HotInstanceCardLayout
-  onOpen: (hot: HotInstance, opener: HTMLElement) => void
+  onOpen: (hot: HotInstance) => void
 }): React.JSX.Element {
   const { t } = useTranslation()
   const { platform, instance, members } = hot
@@ -63,7 +63,7 @@ export default function HotInstanceCard({
   const joinFailure = joinFailureFor(...members)
   const isVrc = platform === 'vrchat'
   const cardRef = useRef<HTMLDivElement>(null)
-  const openerRef = useRef<HTMLButtonElement>(null)
+  const nameRef = useRef<HTMLButtonElement>(null)
   const descriptionId = useId()
 
   // World thumbnail through the shared main-issued image pipeline (the same
@@ -123,7 +123,8 @@ export default function HotInstanceCard({
       selection.getRangeAt(0).intersectsNode(event.currentTarget)
     )
       return
-    if (openerRef.current !== null) onOpen(hot, openerRef.current)
+    nameRef.current?.focus({ preventScroll: true })
+    onOpen(hot)
   }
 
   // The card's opener: a native button (Enter and Space click it) named for
@@ -132,10 +133,10 @@ export default function HotInstanceCard({
   function nameButton(className: string): React.JSX.Element {
     return (
       <button
-        ref={openerRef}
+        ref={nameRef}
         type="button"
         data-hot-open
-        onClick={(event) => onOpen(hot, event.currentTarget)}
+        onClick={() => onOpen(hot)}
         aria-label={t('hotSheet.ariaLabel', { world: worldName })}
         aria-describedby={descriptionId}
         // Tooltip shows the FULL untrimmed name (VRX-199) — reveals both a
@@ -227,7 +228,7 @@ export default function HotInstanceCard({
 
   const cardProps = {
     ref: cardRef,
-    'data-hot-sheet-opener': true,
+    'data-sheet-opener': '',
     'data-list-key': hot.groupKey,
     'data-hot-card-layout': layout,
     onClick: openSheet

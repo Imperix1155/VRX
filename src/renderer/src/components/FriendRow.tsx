@@ -138,8 +138,8 @@ export const FriendRow = memo(function FriendRow({
   onChoose: (target: ProfileTarget) => void
   onRowHover: (key: string | null) => void
   searchQuery: string
-  /** Open the friend drawer (VRX-69). Stable callback so the memo holds. */
-  onOpen: (friend: Friend, opener: HTMLElement, target: ProfileTarget) => void
+  /** Shows the details of this row's friend. Stable, so the memo holds. */
+  onOpen: (target: ProfileTarget) => void
   isRovingStop: boolean
   isFullyVisible: boolean
   positionInSet: number
@@ -163,9 +163,8 @@ export const FriendRow = memo(function FriendRow({
   // POINTER opener; 'avatar' = the VRX-225 avatar-only behavior.
   const drawerOpener = useSettingsStore((s) => s.settings.drawerOpener)
   const cardOpens = drawerOpener === 'card'
-  // The avatar button element — the SEMANTIC opener in both modes. Card-mode
-  // row clicks delegate to the same open path with THIS element as the opener
-  // so focus return still lands on the avatar (VRX-228 contract).
+  // The button that opens the details in both modes. A press elsewhere on the
+  // card gives it focus first, so focus comes back to it.
   const avatarButtonRef = useRef<HTMLButtonElement>(null)
   const key = rowKey
   const combined = projection.target.kind === 'person'
@@ -281,8 +280,8 @@ export const FriendRow = memo(function FriendRow({
       selection.getRangeAt(0).intersectsNode(event.currentTarget)
     )
       return
-    const opener = avatarButtonRef.current
-    if (opener !== null) onOpen(friend, opener, projection.target)
+    avatarButtonRef.current?.focus({ preventScroll: true })
+    onOpen(projection.target)
   }
 
   function navigateFromAvatar(event: ReactKeyboardEvent<HTMLButtonElement>): void {
@@ -376,7 +375,7 @@ export const FriendRow = memo(function FriendRow({
         type="button"
         id={`${rowId}-avatar`}
         data-drawer-opener
-        onClick={(event) => onOpen(friend, event.currentTarget, projection.target)}
+        onClick={() => onOpen(projection.target)}
         onFocus={() => onRovingFocus(key)}
         onKeyDown={navigateFromAvatar}
         tabIndex={isRovingStop ? 0 : -1}

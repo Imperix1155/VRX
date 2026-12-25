@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { QueryState } from '@tanstack/react-query'
-import type { ExplorePlatformSnapshot, ExploreRoom, ExploreWorld } from '@shared/explore'
+import type { ExplorePlatformSnapshot, ExploreRoom } from '@shared/explore'
 import type { AuthStatus, Platform } from '@shared/types'
 import { DASHBOARD_COLUMNS, dashboardSectionWidth } from '@shared/dashboardLayout'
 import { DEFAULT_EXPLORE_WORLD_TOTAL } from '@shared/explore'
@@ -138,14 +138,12 @@ export default function ExploreRoute(): React.JSX.Element {
     })
   }, [vrc.data?.worlds, cvr.data?.worlds, platformFilter, worldCount])
   const {
-    selected,
     sheet,
     image: sheetImage,
     open: openWorld,
     close: closeSheet,
     refresh: refreshSheet
   } = useExploreWorldSelection(platformFilter)
-  const [focusFallback, setFocusFallback] = useState<HTMLDivElement | null>(null)
   const { isJoining, joinExplore, joinExploreFailureFor } = useJoinInstance()
 
   const [tab, setTab] = useState<ExploreTab>('popular')
@@ -189,8 +187,8 @@ export default function ExploreRoute(): React.JSX.Element {
     return <NotConnectedCard page="explore" platform={notConnectedPlatform} />
   }
 
-  const shell = (
-    <>
+  return (
+    <div>
       <div className="mb-[var(--space-3)] flex flex-wrap items-center justify-between gap-[var(--space-3)]">
         <SegmentedControl
           values={EXPLORE_TABS}
@@ -224,8 +222,6 @@ export default function ExploreRoute(): React.JSX.Element {
           total={worldsShown}
           platformSnapshots={snapshots}
           sheet={sheet}
-          sheetOpener={selected?.opener ?? null}
-          focusFallback={focusFallback}
           images={sheet && sheetImage ? { [sheet.world.worldRef]: sheetImage } : undefined}
           onTotalChange={(exploreWorldsShown) => updateSettings({ exploreWorldsShown })}
           onOpenWorld={openWorld}
@@ -247,28 +243,17 @@ export default function ExploreRoute(): React.JSX.Element {
           }
         />
       ) : null}
-    </>
-  )
-  return (
-    // Focus lands here only when a closed sheet's opener is gone; like the main
-    // region, it draws no ring around the whole page.
-    <div ref={setFocusFallback} tabIndex={-1} className="outline-none">
-      {shell}
     </div>
   )
 }
 
 /** Dashboard-only shared cache preview. Cards use exactly the same ranking and sheet component. */
 export function ExploreDashboardPreviewRoute({
-  onSheetOpen,
-  dismissSignal = 0,
   cardLayout = 'card',
   onShownChange,
   span = 6,
   narrow = false
 }: {
-  onSheetOpen?: () => void
-  dismissSignal?: number
   /** `bar` while Compact is on for Popular now. */
   cardLayout?: 'card' | 'bar'
   /** Told whether the section shows, so the Dashboard can give its space away. */
@@ -306,37 +291,7 @@ export function ExploreDashboardPreviewRoute({
     listSeeds: EXPLORE_SESSION_SEEDS
   })
   const { isJoining, joinExplore, joinExploreFailureFor } = useJoinInstance()
-  const {
-    selected,
-    sheet,
-    image,
-    open,
-    close,
-    refresh: refreshSheet
-  } = useExploreWorldSelection(platformFilter)
-  const lastDismissSignal = useRef(dismissSignal)
-  const suppressFocusRestore = useRef(false)
-  const consumeFocusRestoreSuppression = useCallback(() => {
-    const suppressed = suppressFocusRestore.current
-    suppressFocusRestore.current = false
-    return suppressed
-  }, [])
-  const openWorld = useCallback(
-    (world: ExploreWorld, opener: HTMLElement) => {
-      // An empty preview can unmount the old sheet before it consumes a handoff.
-      // Suppression belongs only to that outgoing selection, never this new one.
-      suppressFocusRestore.current = false
-      onSheetOpen?.()
-      open(world, opener)
-    },
-    [onSheetOpen, open]
-  )
-  useEffect(() => {
-    if (dismissSignal === lastDismissSignal.current) return
-    lastDismissSignal.current = dismissSignal
-    if (sheet !== null) suppressFocusRestore.current = true
-    close()
-  }, [close, dismissSignal, sheet])
+  const { sheet, image, open, close, refresh } = useExploreWorldSelection(platformFilter)
   const hidden = isPopularNowHidden(worlds, snapshots)
   useEffect(() => {
     onShownChange?.(!hidden)
@@ -354,7 +309,7 @@ export function ExploreDashboardPreviewRoute({
         <ResolvedCard
           key={`${world.platform}:${world.worldId}`}
           world={world}
-          onOpen={openWorld}
+          onOpen={open}
           layout={cardLayout}
         />
       ))}
@@ -362,10 +317,8 @@ export function ExploreDashboardPreviewRoute({
       <ExploreWorldSheet
         snapshot={sheet}
         image={image}
-        opener={selected?.opener ?? null}
-        focusFallback={document.querySelector('main')}
         onClose={close}
-        onRefresh={refreshSheet}
+        onRefresh={refresh}
         onJoin={(room) => {
           if (sheet !== null) void joinExplore(sheet.world, room)
         }}
@@ -373,7 +326,6 @@ export function ExploreDashboardPreviewRoute({
         joinFailureFor={(room) =>
           sheet !== null ? joinExploreFailureFor(sheet.world, room) : null
         }
-        consumeFocusRestoreSuppression={consumeFocusRestoreSuppression}
       />
     </PopularNowSection>
   )

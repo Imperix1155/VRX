@@ -75,25 +75,11 @@ describe('WorldRatingControl', () => {
   it('stays off a ChilloutVR sheet and shows disabled choices when VRChat is signed out', () => {
     signIn(null)
     const { unmount } = render(
-      <ExploreWorldSheet
-        snapshot={sheet('chilloutvr')}
-        opener={null}
-        focusFallback={null}
-        onClose={vi.fn()}
-        onJoin={vi.fn()}
-      />
+      <ExploreWorldSheet snapshot={sheet('chilloutvr')} onClose={vi.fn()} onJoin={vi.fn()} />
     )
     expect(screen.queryByRole('group', { name: 'Your rating of this world' })).toBeNull()
     unmount()
-    render(
-      <ExploreWorldSheet
-        snapshot={sheet('vrchat')}
-        opener={null}
-        focusFallback={null}
-        onClose={vi.fn()}
-        onJoin={vi.fn()}
-      />
-    )
+    render(<ExploreWorldSheet snapshot={sheet('vrchat')} onClose={vi.fn()} onJoin={vi.fn()} />)
     expect(
       screen
         .getByRole<HTMLButtonElement>('button', { name: 'Like Sunset Lounge' })

@@ -118,10 +118,7 @@ export default function FriendsList(): React.JSX.Element {
   const platformFilter = useFriendsStore((s) => s.platformFilter)
   const search = useFriendsStore((s) => s.search)
   const setSearch = useFriendsStore((s) => s.setSearch)
-  // Drawer selection (VRX-69) — the store's existing view-state slot. The id is
-  // the composite row key (platform:platformUserId) so the two platforms can
-  // never collide. The opener element is remembered so focus RETURNS to the row
-  // on close (dialog a11y contract).
+  // Whose details are open.
   const target = useProfileSelection((s) => s.target)
   const selectProfile = useProfileSelection((s) => s.select)
   const [chooserTarget, setChooserTarget] = useState<ProfileTarget | null>(null)
@@ -135,47 +132,7 @@ export default function FriendsList(): React.JSX.Element {
     setFocusedLinkedRowKey(null)
   }
   const pointerIntent = useRef<string | null>(null)
-  // VRX-210: the modal join dialog suppresses the `/` search shortcut.
-  const openerRef = useRef<HTMLElement | null>(null)
-  const openerIdentityRef = useRef<string | null>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
-  const openDrawer = useCallback(
-    (_friend: Friend, opener: HTMLElement, target: ProfileTarget) => {
-      openerRef.current = opener
-      const ref = target.kind === 'person' ? target.anchor : target.account
-      openerIdentityRef.current =
-        target.personId === null ? `${ref.platform}:${ref.friendId}` : `person:${target.personId}`
-      selectProfile(target)
-    },
-    [selectProfile]
-  )
-  // The ONE close path for EVERY way the drawer shuts (Esc / scrim / ✕ /
-  // stale-selection cleanup). Focus returns to the opener row only if it is
-  // still in the document; otherwise it falls back to the search input so
-  // focus never silently drops to <body> (VRX-69 review).
-  const closeDrawer = useCallback(() => {
-    selectProfile(null)
-    const opener = openerRef.current
-    openerRef.current = null
-    // preventScroll (Codex review, VRX-225): the non-modal list can be freely
-    // scrolled while the card is open, so a plain .focus() on a now-offscreen
-    // opener would yank the list back to it on close — the exact jump this
-    // change exists to kill. Keyboard users regain a visible focus point on
-    // their next Tab/arrow, which scrolls normally.
-    if (opener?.isConnected) opener.focus({ preventScroll: true })
-    else {
-      const identity = openerIdentityRef.current
-      const replacement =
-        identity === null
-          ? undefined
-          : [...avatarElementsRef.current].find(
-              ([key]) => key === identity || key.startsWith(identity + ':')
-            )?.[1]
-      if (replacement?.isConnected) replacement.focus({ preventScroll: true })
-      else searchInputRef.current?.focus({ preventScroll: true })
-    }
-    openerIdentityRef.current = null
-  }, [selectProfile])
   useEffect(() => {
     const remove = window.vrx.onIdentityBoundary(() => {
       // A null intent means keyboard/no preceding pointer and permits a click.
@@ -184,10 +141,7 @@ export default function FriendsList(): React.JSX.Element {
       setChooserTarget(null)
       setHoveredRowKey(null)
       setFocusedLinkedRowKey(null)
-      openerRef.current = null
-      openerIdentityRef.current = null
       selectProfile(null)
-      searchInputRef.current?.focus({ preventScroll: true })
     })
     return () => {
       remove()
@@ -626,14 +580,11 @@ export default function FriendsList(): React.JSX.Element {
     accountIds
   })
 
-  // A selection whose friend is no longer renderable — gone from the settled
-  // roster OR the roster itself went undefined (refetch gap, account switch) —
-  // must close through the ONE close path (Codex re-review: the render alone
-  // passes null to the drawer, stranding focus on the inert ✕, keeping "/"
-  // disabled, and reopening the drawer uninvited when data returns).
+  // Someone who is no longer listed, or a list that is gone: the details close
+  // for good instead of opening again by themselves when the data returns.
   useEffect(() => {
-    if (target !== null && selectedFriend === null) closeDrawer()
-  }, [selectedFriend, target, closeDrawer])
+    if (target !== null && selectedFriend === null) selectProfile(null)
+  }, [selectedFriend, target, selectProfile])
 
   function toggleSection(section: FriendListSection): void {
     const next = collapsedSections.includes(section)
@@ -989,7 +940,7 @@ export default function FriendsList(): React.JSX.Element {
                     onChoose={setChooserTarget}
                     onRowHover={setHoveredRowKey}
                     searchQuery={searchQuery}
-                    onOpen={openDrawer}
+                    onOpen={selectProfile}
                     isRovingStop={row.key === renderedRovingKey}
                     isFullyVisible={fullyVisibleFriendKeySet.has(row.key)}
                     positionInSet={positionInSet + 1}
@@ -1020,7 +971,7 @@ export default function FriendsList(): React.JSX.Element {
           chilloutvr: !cvrFriends.isError && cvrFriends.data !== undefined
         }}
         onNavigate={selectProfile}
-        onClose={closeDrawer}
+        onClose={() => selectProfile(null)}
       />
       {chooserTarget && (
         <LinkedDestinationChooser

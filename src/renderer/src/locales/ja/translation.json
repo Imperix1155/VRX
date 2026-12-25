@@ -1004,7 +1004,10 @@
     "showLess": "表示を減らす",
     "expandHint": "上にドラッグするかクリックで詳しく表示",
     "collapseHint": "下にドラッグするかクリックで縮小",
-    "moreHeading": "その他の詳細"
+    "moreHeading": "その他の詳細",
+    "description": "説明",
+    "noDescription": "説明はありません。",
+    "details": "詳細"
   },
   "dashboard": {
     "error": "フレンドを読み込めませんでした",
@@ -1163,7 +1166,6 @@
     "more": {
       "heading": "このワールドについて",
       "creator": "作者",
-      "description": "説明",
       "tags": "タグ",
       "capacity": "ルームの定員",
       "people": "現在の人数",
@@ -1242,15 +1244,12 @@
       "unknown-avatar": "一覧を更新してから、もう一度お試しください。"
     },
     "details": {
-      "heading": "詳細",
       "creator": "作成者",
       "visibility": "公開設定",
       "public": "公開",
       "private": "非公開",
       "uploaded": "アップロード日",
       "updated": "更新日",
-      "description": "説明",
-      "noDescription": "説明はありません",
       "avatarId": "アバター ID"
     }
   },
@@ -1522,9 +1521,6 @@
     "members_other": "メンバー {{formatted}}人",
     "openAria": "{{name}}（{{platform}} のグループ）。詳細を表示",
     "sheetAria": "{{name}}（{{platform}} のグループ）",
-    "description": "説明",
-    "noDescription": "説明はありません。",
-    "details": "詳細",
     "code": "コード",
     "memberCount": "メンバー数",
     "yourRole": "あなたの役割",

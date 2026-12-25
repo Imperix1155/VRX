@@ -31,7 +31,6 @@ vi.mock('../queries/friends', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../queries/friends')>()),
   useFriends: useFriendsMock
 }))
-vi.mock('../hooks/useAvatar', () => ({ useAvatar: () => null }))
 vi.mock('./DashboardGlance', () => ({
   default: () => <div data-testid="dashboard-glance" />
 }))
@@ -174,7 +173,7 @@ describe('dashboard sections that share a row', () => {
     const hot = screen.getByRole('region', { name: msg('shell.nav.hot') })
     const popular = screen.getByRole('region', { name: 'Popular now' })
     expect(cardCount(hot, '[data-hot-card-layout="picture"]')).toBe(2)
-    expect(cardCount(popular, '[data-explore-sheet-opener]')).toBe(2)
+    expect(cardCount(popular, '[data-sheet-opener]')).toBe(2)
     expect(
       hot
         .querySelector<HTMLElement>('.dashboard-cards-grid')
@@ -227,7 +226,7 @@ describe('dashboard sections that share a row', () => {
     const hot = screen.getByRole('region', { name: msg('shell.nav.hot') })
     const popular = screen.getByRole('region', { name: 'Popular now' })
     expect(cardCount(hot, '[data-hot-card-layout="picture"]')).toBe(4)
-    expect(cardCount(popular, '[data-explore-sheet-opener]')).toBeGreaterThan(2)
+    expect(cardCount(popular, '[data-sheet-opener]')).toBeGreaterThan(2)
   })
 
   it('keeps compact cards at two even when the section is full width', () => {

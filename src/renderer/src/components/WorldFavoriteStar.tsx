@@ -26,9 +26,7 @@ export default function WorldFavoriteStar({
     <FavoriteMenu
       key={`${world.platform}:${world.worldId}`}
       name={world.name}
-      shape="square"
       placement="below"
-      anchored={false}
       local={{
         on,
         writable: true,

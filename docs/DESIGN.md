@@ -260,8 +260,7 @@ Some components set local variables that are not theme tokens:
 `--instance-pill-bg` (a pill's own fill), `--platform-row-color` and its
 `--platform-row-from`, `--platform-row-to`, `--platform-row-border` (a
 platform row's wash), `--app-backdrop-fade` (the fade over a background
-picture), `--aurora-floor`, `--alert-step` (stagger in the alerts panel),
-`--linked-platform` and `--linked-badge-bg` (a linked person's platform tag),
+picture), `--aurora-floor`, `--linked-platform` and `--linked-badge-bg` (a linked person's platform tag),
 and the edge-reach variables `--glass-reach`, `--glass-clip-radius`,
 `--glass-face`, `--glass-edge` (§3).
 
@@ -1006,8 +1005,8 @@ panel in the page. It is never a tour and never opens by itself.
   only when it needs the 2 px ring or an inset one.
 - `/` moves focus to the Friends search field, unless focus is in a text
   field or the join confirmation is open.
-- Escape closes the open sheet, friend details, menu or dialog and returns
-  focus to what opened it.
+- Escape closes the newest open sheet, friend details, panel, menu or dialog,
+  one at a time and wherever focus is, and returns focus to what opened it.
 - A held Enter key counts once: only its first keydown presses a button or
   sends a form, so a held key cannot repeat a join, a favorite or a sign-in.
   Text areas still take repeated new lines.
@@ -1452,8 +1451,9 @@ material):
 - A link, "Alert settings →", opens Settings → Notifications.
 
 Both panels spring open from their button (320 ms) and their lines follow one
-after another; with reduced motion they simply appear. Escape or a press
-outside closes them.
+after another (55 ms apart); with reduced motion they simply appear. Escape or
+a press outside closes them. "Order" in Settings (§9.8) is the same panel
+([`SmallPanel.tsx`](../src/renderer/src/components/SmallPanel.tsx)).
 
 Source: [`FriendDrawer.tsx`](../src/renderer/src/components/FriendDrawer.tsx),
 [`AccountNoteStatus.tsx`](../src/renderer/src/components/AccountNoteStatus.tsx),
@@ -1520,9 +1520,9 @@ safe choice gets first focus.
 
 #### Bottom sheets
 
-Four sheets rise from the bottom of the content area: the hot instance
-sheet, the Explore world sheet, the avatar sheet, and the person and group
-sheet. They share one frame.
+Five sheets rise from the bottom of the content area: the hot instance, the
+Explore world, the avatar, the person and the group sheet. They share one
+frame ([`BottomSheet.tsx`](../src/renderer/src/components/BottomSheet.tsx)).
 
 - **Frame.** `.glass-sheet`, fixed to the bottom, spanning the content area
   only (from `--content-inset-left` to `--content-inset-right`, so the
@@ -1531,9 +1531,12 @@ sheet. They share one frame.
   color behind a blur.
 - **Scrim.** `--scrim-soft` over the content area only. It takes no clicks.
 - **Not modal.** The page behind stays usable; pressing another card
-  switches the sheet. "✕" (top right), Escape and a press outside close it.
-  Focus moves to "✕" when the sheet opens and returns to the card that
-  opened it.
+  switches the sheet, from its top. "✕" (top right), Escape and a press
+  outside close it. Focus moves to "✕" when the sheet opens and returns to the
+  card that opened it.
+- **One at a time.** A sheet, friend details, panel or menu that opens closes
+  the one beside it, also from the keyboard. One that opens inside another
+  (the star's panel in friend details) leaves that open.
 - **Two heights.** A sheet opens collapsed and can expand to the window
   height less 64 px (606 px at the minimum window). Every reopen starts
   collapsed.
@@ -1586,9 +1589,11 @@ valid link shows without the button.
 The world, avatar, and person and group sheets are described with their
 pages in §9.4 and §9.7.
 
-Source: [`useSheetExpansion.ts`](../src/renderer/src/hooks/useSheetExpansion.ts),
-[`SheetGrabBar.tsx`](../src/renderer/src/components/SheetGrabBar.tsx),
-[`SheetFacts.tsx`](../src/renderer/src/components/SheetFacts.tsx).
+Source: [`BottomSheet.tsx`](../src/renderer/src/components/BottomSheet.tsx),
+[`SheetBanner.tsx`](../src/renderer/src/components/SheetBanner.tsx),
+[`SheetFacts.tsx`](../src/renderer/src/components/SheetFacts.tsx),
+[`useOverlay.ts`](../src/renderer/src/hooks/useOverlay.ts),
+[`useSheetExpansion.ts`](../src/renderer/src/hooks/useSheetExpansion.ts).
 
 ### §9.4 Explore, loading states and sign-in
 
@@ -1910,9 +1915,10 @@ takes `.glass-hover` and a 2 px focus ring. Three shapes:
 
 #### Person and group sheet
 
-[`CommunitySheet.tsx`](../src/renderer/src/components/CommunitySheet.tsx), in
-the shared sheet frame (§9.3). A banner with the name over its lower left
-(21 px / 700) and pills under the name; then the profile.
+In the shared sheet frame (§9.3), from Search and Groups. A banner
+([`SheetBanner.tsx`](../src/renderer/src/components/SheetBanner.tsx)) with the
+name over its lower left (21 px / 700) and pills under the name; then the
+profile, or the group's description and details.
 
 **Profile** ([`ProfileDetails.tsx`](../src/renderer/src/components/ProfileDetails.tsx)).
 A two-column fact list in 13 px (Pronouns, Rank; "Not shown" when the

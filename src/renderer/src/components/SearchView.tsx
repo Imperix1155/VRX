@@ -21,13 +21,15 @@ import { useFriendsStore, shownPlatforms } from '../stores/friends'
 import { interleave } from '../utils/community'
 import { usePageSources } from '../hooks/usePageSources'
 import { PLATFORM_NAMES } from '@shared/types'
-import CommunitySheet from './CommunitySheet'
-import { CommunityHeading, CommunityNotices, CommunityTile, TileGrid } from './CommunityParts'
-import ProfileDetails from './ProfileDetails'
 import type { RecoverWorlds } from '../hooks/useExploreWorldSelection'
-import WorldResults from './WorldResults'
 import { personCopyLink } from '../utils/copyLinks'
-import { useSheetSelection } from '../hooks/useSheetSelection'
+import BottomSheet from './BottomSheet'
+import { CommunityHeading, CommunityNotices, CommunityTile, TileGrid } from './CommunityParts'
+import PlatformPill from './PlatformPill'
+import ProfileDetails from './ProfileDetails'
+import SheetBanner from './SheetBanner'
+import { SheetFacts } from './SheetFacts'
+import WorldResults from './WorldResults'
 
 export default function SearchView(): React.JSX.Element {
   const { t } = useTranslation()
@@ -61,30 +63,21 @@ export default function SearchView(): React.JSX.Element {
     return result.data?.ok ? result.data.worlds : []
   }
 
-  const {
-    selected: person,
-    open: openPerson,
-    close: closePerson,
-    drop: dropPerson,
-    focusFallbackRef
-  } = useSheetSelection<PersonSummary, HTMLInputElement>()
+  const [person, setPerson] = useState<PersonSummary | null>(null)
   // The open sheet follows the latest result for the same person, so an
   // Unfriend from the profile clears its "Friend" tag at once.
-  const shownPerson = useMemo(
-    () =>
-      person === null
-        ? null
-        : (people.find(
-            (item) => item.platform === person.platform && item.userId === person.userId
-          ) ?? person),
-    [person, people]
-  )
+  const shownPerson =
+    person === null
+      ? null
+      : (people.find(
+          (item) => item.platform === person.platform && item.userId === person.userId
+        ) ?? person)
   function submit(event: React.FormEvent): void {
     event.preventDefault()
     const next = normalizeCommunityQuery(draft)
     setTooShort(next === null && draft.trim().length > 0)
     if (next === null) return
-    dropPerson()
+    setPerson(null)
     setQuery(next)
     // Pressing Search again after "One moment" (or another refusal) asks again.
     searchAgainIfRefused(next, shown)
@@ -98,7 +91,6 @@ export default function SearchView(): React.JSX.Element {
         className="mb-[var(--space-2)] flex items-center gap-[var(--space-2)]"
       >
         <input
-          ref={focusFallbackRef}
           type="search"
           value={draft}
           maxLength={COMMUNITY_QUERY_MAX_LENGTH}
@@ -134,35 +126,61 @@ export default function SearchView(): React.JSX.Element {
         showPeople={showPeople}
         showWorlds={showWorlds}
         recover={recover}
-        onOpenPerson={openPerson}
+        onOpenPerson={setPerson}
       />
-
-      <CommunitySheet
-        item={shownPerson}
-        itemKey={(item) => `${item.platform}:${item.userId}`}
-        header={(item) => ({
-          platform: item.platform,
-          title: item.displayName,
-          imageUrl: item.imageUrl,
-          ariaLabel: t('profile.aria', {
-            name: item.displayName,
-            platform: PLATFORM_NAMES[item.platform]
-          }),
-          tags: item.isFriend ? [t('search.friend')] : [],
-          more: [
-            {
-              label: t('profile.userId'),
-              value: item.userId,
-              mono: true,
-              copyLink: personCopyLink(item.platform, item.userId, item.displayName, t)
-            }
-          ]
-        })}
-        onClose={closePerson}
-      >
-        {(item) => <ProfileDetails platform={item.platform} userId={item.userId} />}
-      </CommunitySheet>
+      <PersonSheet person={shownPerson} onClose={() => setPerson(null)} />
     </div>
+  )
+}
+
+function PersonSheet({
+  person,
+  onClose
+}: {
+  person: PersonSummary | null
+  onClose: () => void
+}): React.JSX.Element {
+  const { t } = useTranslation()
+  return (
+    <BottomSheet
+      item={person}
+      itemKey={({ platform, userId }) => `${platform}:${userId}`}
+      label={({ platform, displayName }) =>
+        t('profile.aria', { name: displayName, platform: PLATFORM_NAMES[platform] })
+      }
+      collapsed={{ minHeight: '360px', maxHeight: '72vh' }}
+      onClose={onClose}
+    >
+      {({ platform, userId, displayName, imageUrl, isFriend }, expanded) => (
+        <>
+          <SheetBanner
+            // Profile pictures can be huge: the copy picked for them.
+            picture={{ url: imageUrl, rendition: 'original' }}
+            hasFace
+            height={expanded ? 'h-[240px]' : 'h-[132px]'}
+            title={displayName}
+            pills={[
+              <PlatformPill key="platform" platform={platform} />,
+              ...(isFriend ? [t('search.friend')] : [])
+            ]}
+          />
+          <ProfileDetails platform={platform} userId={userId} />
+          {expanded ? (
+            <SheetFacts
+              heading={t('sheet.moreHeading')}
+              facts={[
+                {
+                  label: t('profile.userId'),
+                  value: userId,
+                  mono: true,
+                  copyLink: personCopyLink(platform, userId, displayName, t)
+                }
+              ]}
+            />
+          ) : null}
+        </>
+      )}
+    </BottomSheet>
   )
 }
 
@@ -183,7 +201,7 @@ function SearchResults({
   showPeople: boolean
   showWorlds: boolean
   recover: RecoverWorlds
-  onOpenPerson: (person: PersonSummary, opener: HTMLElement) => void
+  onOpenPerson: (person: PersonSummary) => void
 }): React.JSX.Element | null {
   const { t } = useTranslation()
   if (!showPeople && !showWorlds) return null
@@ -197,10 +215,17 @@ function SearchResults({
           ) : (
             <TileGrid min={220}>
               {people.map((item) => (
-                <PersonTile
+                <CommunityTile
                   key={`${item.platform}:${item.userId}`}
-                  person={item}
-                  onOpen={(opener) => onOpenPerson(item, opener)}
+                  platform={item.platform}
+                  title={item.displayName}
+                  detail={item.isFriend ? t('search.friend') : null}
+                  imageUrl={item.imageUrl}
+                  onOpen={() => onOpenPerson(item)}
+                  ariaLabel={t('search.openPersonAria', {
+                    name: item.displayName,
+                    platform: PLATFORM_NAMES[item.platform]
+                  })}
                 />
               ))}
             </TileGrid>
@@ -218,28 +243,5 @@ function SearchResults({
         </section>
       ) : null}
     </div>
-  )
-}
-
-function PersonTile({
-  person,
-  onOpen
-}: {
-  person: PersonSummary
-  onOpen: (opener: HTMLElement) => void
-}): React.JSX.Element {
-  const { t } = useTranslation()
-  return (
-    <CommunityTile
-      platform={person.platform}
-      title={person.displayName}
-      detail={person.isFriend ? t('search.friend') : null}
-      imageUrl={person.imageUrl}
-      onOpen={onOpen}
-      ariaLabel={t('search.openPersonAria', {
-        name: person.displayName,
-        platform: PLATFORM_NAMES[person.platform]
-      })}
-    />
   )
 }

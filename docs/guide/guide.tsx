@@ -496,7 +496,7 @@ export default function Guide(): React.JSX.Element {
             name="groups"
             title="Groups"
             note="Cards wider than tall: the group's banner across the top with its icon in the corner, then the name and a VRC or CVR chip."
-            source="GroupsView.tsx · CommunityParts.tsx · CommunitySheet.tsx"
+            source="GroupsView.tsx · CommunityParts.tsx · BottomSheet.tsx · SheetBanner.tsx"
             height="tall"
           />
           <Scene
@@ -780,7 +780,7 @@ export default function Guide(): React.JSX.Element {
             name="drawer"
             title="Friend details"
             note="Interactive fixture. Compare both platforms, the status band, Where, Notes and quiet Trust, and the star and bell panels in the footer. Failure states recover through Retry."
-            source="FriendDrawer.tsx · FriendAlertBell.tsx · FriendFavoriteStar.tsx · FavoriteMenu.tsx"
+            source="FriendDrawer.tsx · SmallPanel.tsx · FriendAlertBell.tsx · FavoriteMenu.tsx"
             variant="vrchat"
             variants={drawerScenarios}
           />

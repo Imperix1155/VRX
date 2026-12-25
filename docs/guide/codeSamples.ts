@@ -100,7 +100,7 @@ export const JSX_SAMPLES = {
 applyTheme('dark', false)  // removes it: dark is the baseline
 applyGlow('vivid')         // sets data-glow; 'standard' removes it`,
   sheet: `<FriendDrawer friend={selected} onClose={close} />     // .glass .glass-sheet, non-modal
-<ExploreWorldSheet snapshot={snapshot} opener={opener} … /> // bottom sheet with SheetGrabBar
+<ExploreWorldSheet snapshot={snapshot} … />               // the shared BottomSheet, non-modal
 <JoinConfirmDialog />                                     // heavy-frosted true modal`
 } as const
 

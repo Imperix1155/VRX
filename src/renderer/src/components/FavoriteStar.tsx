@@ -22,53 +22,26 @@ export function StarGlyph({
 }
 
 /**
- * The star button. It opens the favorite panel (FavoriteMenu), so it is a
- * disclosure: `aria-expanded` says whether the panel shows, and the name says
- * whether the item is starred. `square` (28px) sits beside a sheet title;
- * `round` (32px glass) sits beside the friend details bell.
+ * The button that opens the favorite panel (FavoriteMenu). Its name says
+ * whether the item is starred. It is 28px and square beside the title of a
+ * sheet, and 32px, `round` and glass beside the friend details bell.
  */
 export function FavoriteStarButton({
-  ref,
   on,
-  disabled,
-  label,
-  hint,
-  expanded,
-  controls,
-  onToggle,
-  shape = 'square',
-  className = ''
-}: {
-  ref?: React.Ref<HTMLButtonElement>
-  on: boolean
-  disabled?: boolean
-  /** Names the button and says whether the item is starred. */
-  label: string
-  /** Tooltip naming what a press does. */
-  hint: string
-  expanded: boolean
-  controls: string
-  onToggle: () => void
-  shape?: 'square' | 'round'
-  className?: string
-}): React.JSX.Element {
-  const frame =
-    shape === 'round'
-      ? 'glass h-[var(--space-8)] w-[var(--space-8)] rounded-full focus-visible:ring-2'
-      : 'h-[28px] w-[28px] rounded-[9px] hover:bg-[var(--surface-hover)] focus-visible:ring-1'
+  round = false,
+  ...button
+}: { on: boolean; round?: boolean } & React.ComponentProps<'button'>): React.JSX.Element {
   return (
     <button
-      ref={ref}
       type="button"
+      {...button}
       data-favorite-star=""
       data-on={on}
-      aria-expanded={expanded}
-      aria-controls={controls}
-      aria-label={label}
-      title={hint}
-      disabled={disabled}
-      onClick={onToggle}
-      className={`favorite-star grid place-items-center focus:outline-none focus-visible:ring-[var(--text-dim)] disabled:opacity-50 ${frame} ${className}`}
+      className={`favorite-star grid shrink-0 place-items-center focus:outline-none focus-visible:ring-[var(--text-dim)] ${
+        round
+          ? 'glass h-[var(--space-8)] w-[var(--space-8)] rounded-full focus-visible:ring-2'
+          : 'h-[28px] w-[28px] rounded-[9px] hover:bg-[var(--surface-hover)] focus-visible:ring-1'
+      }`}
     >
       <StarGlyph on={on} className="h-[17px] w-[17px]" />
     </button>

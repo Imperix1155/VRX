@@ -45,7 +45,10 @@ vi.mock('../queries/friends', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../queries/friends')>()),
   useFriends: useFriendsMock
 }))
-vi.mock('../hooks/useAvatar', () => ({ useAvatar: () => avatarData.current }))
+vi.mock('../hooks/useAvatar', () => ({
+  useAvatar: () => avatarData.current,
+  useAvatarImage: () => ({ dataUrl: avatarData.current, pending: false })
+}))
 // The glance sections have their own tests (DashboardGlance.test.tsx); here each
 // is a marker that shows where it mounts.
 const SOME_GLANCE = vi.hoisted((): { wearing: object[] | null; invites: object | null } => ({
@@ -874,7 +877,7 @@ describe('HotInstanceSheet (VRX-250)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /SunDown hot instance details/ }))
     const panel = screen.getByRole('dialog', { name: 'SunDown' })
-    const scrim = screen.getByTestId('hot-sheet-scrim')
+    const scrim = screen.getByTestId('sheet-scrim')
 
     // Both surfaces carry the shared content-inset offset, not a full-window left-0.
     expect(panel.className).toContain('left-[var(--content-inset-left)]')
@@ -953,7 +956,7 @@ describe('HotInstanceSheet (VRX-250)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Group Hangout hot instance details/ }))
     const sheet = screen.getByRole('dialog', { name: 'Group Hangout' })
-    const banner = within(sheet).getByTestId('hot-sheet-banner')
+    const banner = within(sheet).getByTestId('sheet-banner')
 
     // The shared InstancePill (tier-colored openness label) sits on the banner —
     // asserted via the component-owned marker, so a locally re-implemented span
@@ -977,7 +980,7 @@ describe('HotInstanceSheet (VRX-250)', () => {
     render(<DashboardView />)
     fireEvent.click(screen.getByRole('button', { name: /SunDown hot instance details/ }))
     const publicSheet = screen.getByRole('dialog', { name: 'SunDown' })
-    const publicBanner = within(publicSheet).getByTestId('hot-sheet-banner')
+    const publicBanner = within(publicSheet).getByTestId('sheet-banner')
     const publicInstancePill = publicBanner.querySelector('[data-instance-pill]')
     expect(publicInstancePill).toBeTruthy()
     expect(publicInstancePill?.textContent).toBe('Public')
@@ -1025,7 +1028,7 @@ describe('HotInstanceSheet (VRX-250)', () => {
     // must not paint the guessed "Public" tier as fact — the neutral
     // "Unknown" pill renders instead, same recipe as Private/Offline Instance.
     const sheet = screen.getByRole('dialog', { name: 'Mystery World' })
-    const banner = within(sheet).getByTestId('hot-sheet-banner')
+    const banner = within(sheet).getByTestId('sheet-banner')
     const pill = banner.querySelector('[data-instance-pill]')
     expect(pill?.textContent).toBe('Unknown')
     expect((pill as HTMLElement).style.color).toBe('var(--text-dim)')
@@ -1059,7 +1062,7 @@ describe('HotInstanceSheet (VRX-250)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Mystery World hot instance details/ }))
     const sheet = screen.getByRole('dialog', { name: 'Mystery World' })
-    const banner = within(sheet).getByTestId('hot-sheet-banner')
+    const banner = within(sheet).getByTestId('sheet-banner')
     const pill = banner.querySelector('[data-instance-pill]')
     expect(pill?.textContent).toBe('Public')
     expect((pill as HTMLElement).style.color).toBe('var(--op-public-text)')
@@ -1139,6 +1142,7 @@ describe('HotInstanceSheet (VRX-250)', () => {
     render(<DashboardView />)
 
     const card = screen.getByRole('button', { name: /SunDown hot instance details/ })
+    card.focus()
     fireEvent.click(card)
     expect(screen.getByRole('dialog', { name: 'SunDown' })).toBeTruthy()
 
@@ -1154,7 +1158,7 @@ describe('HotInstanceSheet (VRX-250)', () => {
 
     // Outside pointerdown closes.
     fireEvent.click(card)
-    const scrim = screen.getByTestId('hot-sheet-scrim')
+    const scrim = screen.getByTestId('sheet-scrim')
     fireEvent.pointerDown(scrim)
     expect(screen.queryByRole('dialog', { name: 'SunDown' })).toBeNull()
   })
@@ -1300,8 +1304,8 @@ describe('HotInstanceCard keyboard (VRX-250 review)', () => {
       // Who's here reads as text, not as a label on a plain box.
       expect(within(card).getByText(friendsHere)).toBeTruthy()
 
-      // A native button dispatches its activation click with detail 0.
-      fireEvent.click(opener, { detail: 0 })
+      opener.focus()
+      fireEvent.click(opener)
       expect(screen.getByRole('dialog', { name: 'SunDown' })).toBeTruthy()
       fireEvent.click(screen.getByRole('button', { name: msg('drawer.close') }))
       expect(document.activeElement).toBe(opener)
@@ -1508,7 +1512,7 @@ describe('HotInstanceSheet live truth + presentation (VRX-250 review)', () => {
 
       const card = screen
         .getByRole('button', { name: /SunDown hot instance details/ })
-        .closest('[data-hot-sheet-opener]') as HTMLElement
+        .closest('[data-sheet-opener]') as HTMLElement
       expect(within(card).getByRole('status').textContent).not.toBe('')
       fireEvent.click(screen.getByRole('button', { name: /SunDown hot instance details/ }))
       const sheet = screen.getByRole('dialog', { name: 'SunDown' })
@@ -2011,10 +2015,7 @@ describe('Dashboard quick reorder (owner, 2026-11-15)', () => {
     expect(useSettingsStore.getState().settings.dashboardHideEmpty).toBe(true)
   })
 
-  it.each([
-    ['Enter', 'Enter'],
-    ['Space', ' ']
-  ] as const)('arrows onto Compact and toggles it with %s', (_label, key) => {
+  it('arrows onto Compact, a real button there, and toggles it', () => {
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, dashboardHideEmpty: false }
     })
@@ -2035,7 +2036,8 @@ describe('Dashboard quick reorder (owner, 2026-11-15)', () => {
       fireEvent.keyDown(menu, { key: 'ArrowDown' })
     }
     expect(document.activeElement).toBe(compact)
-    fireEvent.keyDown(menu, { key })
+    expect(compact.tagName).toBe('BUTTON')
+    fireEvent.click(compact)
     expect(useSettingsStore.getState().settings.dashboardCompact.hot).toBe(true)
     expect(screen.queryByRole('menu')).toBeNull()
   })
@@ -2073,7 +2075,11 @@ describe('Dashboard quick reorder (owner, 2026-11-15)', () => {
     const icon = renderReady().querySelector('[data-section="quick-launch"] svg')
     expect(icon).toBeInstanceOf(SVGElement)
     fireEvent.contextMenu(icon as SVGElement, { clientX: 80, clientY: 80 })
-    expect(screen.getByRole('menu').getAttribute('data-section-menu')).toBe('quick-launch')
+    expect(
+      screen.getByRole('menu', {
+        name: msg('reorder.sectionMenu', { name: msg('dashboard.quickLaunch.heading') })
+      })
+    ).toBeTruthy()
   })
 
   it('offers no menu while Quick reorder is off', () => {

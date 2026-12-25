@@ -501,7 +501,7 @@ describe('dashboard card size', () => {
     await setCompact(false)
     await page.locator('[data-section="hot"]').waitFor()
     const popularCard = page
-      .locator('[data-section="popular"] .dashboard-cards [data-explore-sheet-opener]')
+      .locator('[data-section="popular"] .dashboard-cards [data-sheet-opener]')
       .first()
     await popularCard.waitFor({ state: 'attached' })
     await popularCard.scrollIntoViewIfNeeded()
@@ -531,7 +531,7 @@ describe('dashboard card size', () => {
         const hot = section('hot')
         const popular = section('popular')
         const hotCard = hot?.querySelector('.dashboard-cards [data-hot-card-layout]')
-        const popularCard = popular?.querySelector('.dashboard-cards [data-explore-sheet-opener]')
+        const popularCard = popular?.querySelector('.dashboard-cards [data-sheet-opener]')
         const help = hot?.querySelector('button[aria-label="About Hot Instances"]')
         const seeAll = [...(hot?.querySelectorAll('button') ?? [])].find((button) =>
           (button.getAttribute('aria-label') ?? '').startsWith('See')
@@ -541,7 +541,7 @@ describe('dashboard card size', () => {
           popularSpan: popular?.getAttribute('data-span') ?? '',
           hotCards: hot?.querySelectorAll('.dashboard-cards [data-hot-card-layout]').length ?? 0,
           popularCards:
-            popular?.querySelectorAll('.dashboard-cards [data-explore-sheet-opener]').length ?? 0,
+            popular?.querySelectorAll('.dashboard-cards [data-sheet-opener]').length ?? 0,
           hotSectionWidth: hot?.querySelector('.dashboard-cards')?.clientWidth ?? 0,
           hotSection: box(hot),
           popularSection: box(popular),

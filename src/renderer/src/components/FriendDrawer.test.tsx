@@ -95,11 +95,21 @@ function rowOpener(name: string): HTMLElement {
 
 function openDrawerFor(name: string): HTMLElement {
   const row = rowOpener(name)
+  row.focus()
   fireEvent.click(row)
   return row
 }
 
 const dialog = (): HTMLElement => screen.getByRole('dialog')
+
+/** The list with the app's `main`, which has focus when what had it is gone.
+ *  Beside it here: in it the list would measure it, and jsdom has no sizes. */
+const page = (): React.JSX.Element => (
+  <>
+    <FriendsList />
+    <main tabIndex={-1} />
+  </>
+)
 
 let joinInstance: ReturnType<typeof vi.fn>
 
@@ -653,39 +663,37 @@ describe('FriendDrawer (VRX-69)', () => {
   })
 
   it('clears a stale selection when the friend leaves the roster (no surprise reopen)', () => {
-    const { rerender } = render(<FriendsList />)
+    const { rerender } = render(page())
     openDrawerFor('Alex')
     expect(screen.getByRole('dialog')).toBeTruthy()
 
     mockFriends([]) // friend removed from the settled roster
-    rerender(<FriendsList />)
+    rerender(page())
     expect(screen.queryByRole('dialog')).toBeNull()
-    // The opener row unmounted with the roster — the unified close path must
-    // fall back to the search input, never drop focus to <body>.
-    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Search friends' }))
+    // The row that opened it is gone too: focus is on the page, never lost.
+    expect(document.activeElement).toBe(screen.getByRole('main'))
 
     mockFriends([joinableFriend]) // friend returns — the drawer must NOT reopen
-    rerender(<FriendsList />)
+    rerender(page())
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(useProfileSelection.getState().target).toBeNull()
   })
 
   it('a transient roster gap (undefined) closes through the one close path — no reopen', () => {
-    const { rerender } = render(<FriendsList />)
+    const { rerender } = render(page())
     openDrawerFor('Alex')
     expect(screen.getByRole('dialog')).toBeTruthy()
 
     mockRosterUndefined() // refetch gap / account switch: friends === undefined
-    rerender(<FriendsList />)
-    // The FIFTH close path (Codex re-review): the selection is cleared, the
-    // dialog is gone, and focus lands on the fallback — not stranded on the
-    // now-inert hidden ✕ button.
+    rerender(page())
+    // The selection is cleared, the dialog is gone, and focus is not left on
+    // its hidden ✕.
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(useProfileSelection.getState().target).toBeNull()
-    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Search friends' }))
+    expect(document.activeElement).toBe(screen.getByRole('main'))
 
     mockFriends([joinableFriend]) // data returns — the drawer must NOT reopen
-    rerender(<FriendsList />)
+    rerender(page())
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
@@ -711,7 +719,7 @@ describe('FriendDrawer (VRX-69)', () => {
       })
     })
     const client = newClient()
-    const { rerender } = render(<FriendsList />, client)
+    const { rerender } = render(page(), client)
     openDrawerFor('Alex')
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Show full profile' }))
     fireEvent.click(await within(dialog()).findByRole('button', { name: 'Unfriend or block' }))
@@ -719,10 +727,10 @@ describe('FriendDrawer (VRX-69)', () => {
     expect(screen.getByRole('alertdialog')).toBeTruthy()
 
     mockFriends([]) // they unfriended you, or a refetch dropped them, meanwhile
-    rerender(<FriendsList />)
+    rerender(page())
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(screen.queryByRole('alertdialog')).toBeNull()
-    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Search friends' }))
+    expect(document.activeElement).toBe(screen.getByRole('main'))
   })
 
   it('offline with a retained Ask Me status shows Offline — never "Hidden"', () => {

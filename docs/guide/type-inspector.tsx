@@ -3,11 +3,11 @@ import { useEffect, useState } from 'react'
 const roles = [
   ['Page title', 'h1'],
   ['Section heading', 'h2'],
-  ['World-card title', '[data-explore-sheet-opener] h3'],
+  ['World-card title', 'button[data-sheet-opener] h3'],
   ['Statistic', '[aria-live="polite"]'],
   ['Statistic label', '[aria-live="polite"] + div'],
   ['Control', '[role="radio"]'],
-  ['Hot-instance title', '[data-hot-sheet-opener] .col-start-1.row-start-1']
+  ['Hot-instance title', '[data-hot-card-layout] .col-start-1.row-start-1']
 ] as const
 
 interface MeasuredRole {

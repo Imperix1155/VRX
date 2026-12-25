@@ -206,7 +206,7 @@ describe('HotInstanceSheet', () => {
       />
     )
 
-    const banner = screen.getByTestId('hot-sheet-banner')
+    const banner = screen.getByTestId('sheet-banner')
     const pill = banner.querySelector('[data-instance-pill]')
     expect(pill?.textContent).toBe('Unknown')
     expect((pill as HTMLElement).style.color).toBe('var(--text-dim)')
@@ -231,7 +231,7 @@ describe('HotInstanceSheet', () => {
       />
     )
 
-    const banner = screen.getByTestId('hot-sheet-banner')
+    const banner = screen.getByTestId('sheet-banner')
     const pill = banner.querySelector('[data-instance-pill]')
     expect(pill?.textContent).toBe('Unknown')
     const policyPill = screen
@@ -250,7 +250,7 @@ describe('HotInstanceSheet', () => {
       />
     )
 
-    const banner = screen.getByTestId('hot-sheet-banner')
+    const banner = screen.getByTestId('sheet-banner')
     const pill = banner.querySelector('[data-instance-pill]')
     expect(pill?.textContent).toBe('Invite')
     expect((pill as HTMLElement).style.color).toBe('var(--op-invite-text)')
@@ -260,7 +260,7 @@ describe('HotInstanceSheet', () => {
     stubIntersectionObserver()
     render(<HotInstanceSheet instance={makeHotInstance()} onClose={() => {}} />)
 
-    const banner = screen.getByTestId('hot-sheet-banner')
+    const banner = screen.getByTestId('sheet-banner')
     expect(banner.querySelector('[data-instance-pill]')?.textContent).toBe('Group+')
     const policyPill = screen.getByText('Private space')
     expect(policyPill.getAttribute('data-policy-space-pill')).toBe('')
@@ -297,48 +297,28 @@ describe('HotInstanceSheet', () => {
     }
   })
 
-  it('closes when the scrim is clicked', () => {
+  it('starts at the top for the same instance number in another world, not after a refresh', () => {
     stubIntersectionObserver()
-    const onClose = vi.fn()
-    render(<HotInstanceSheet instance={makeHotInstance()} onClose={onClose} />)
-
-    fireEvent.pointerDown(screen.getByTestId('hot-sheet-scrim'))
-    expect(onClose).toHaveBeenCalledOnce()
-  })
-
-  it('opens another instance, or the same one again, at the top of the sheet', () => {
-    stubIntersectionObserver()
-    const first = makeHotInstance()
-    const second = makeCvrHotInstance()
-    const { rerender } = render(<HotInstanceSheet instance={first} onClose={vi.fn()} />)
-    const scroller = (): HTMLElement =>
-      screen.getByRole('dialog').querySelector<HTMLElement>('.overflow-y-auto')!
-    scroller().scrollTop = 240
-    rerender(<HotInstanceSheet instance={second} onClose={vi.fn()} />)
-    expect(screen.getByRole('dialog').getAttribute('aria-label')).toBe(second.instance.worldName)
-    expect(scroller().scrollTop).toBe(0)
-    scroller().scrollTop = 120
-    // A roster refresh hands the sheet a new object for the same instance: no jump.
-    rerender(<HotInstanceSheet instance={{ ...second }} onClose={vi.fn()} />)
-    expect(scroller().scrollTop).toBe(120)
-    rerender(<HotInstanceSheet instance={null} onClose={vi.fn()} />)
-    rerender(<HotInstanceSheet instance={second} onClose={vi.fn()} />)
-    expect(scroller().scrollTop).toBe(0)
-  })
-
-  it('opens a VRChat instance in another world at the top, though the instance number matches', () => {
-    stubIntersectionObserver()
-    const first = makeHotInstance()
-    const second = makeHotInstance(
-      { worldId: 'wrld_other', worldName: 'Other World' },
-      { groupKey: 'vrchat other key' }
+    const sheet = (instance: HotInstance): React.JSX.Element => (
+      <HotInstanceSheet instance={instance} onClose={vi.fn()} />
     )
-    const { rerender } = render(<HotInstanceSheet instance={first} onClose={vi.fn()} />)
+    const first = makeHotInstance()
+    const { rerender } = render(sheet(first))
     const scroller = (): HTMLElement =>
       screen.getByRole('dialog').querySelector<HTMLElement>('.overflow-y-auto')!
     scroller().scrollTop = 240
-    rerender(<HotInstanceSheet instance={second} onClose={vi.fn()} />)
-    expect(screen.getByRole('dialog').getAttribute('aria-label')).toBe('Other World')
+    // Every read of the friends hands the sheet a new object.
+    rerender(sheet({ ...first }))
+    expect(scroller().scrollTop).toBe(240)
+    rerender(
+      sheet(
+        makeHotInstance(
+          { worldId: 'wrld_other', worldName: 'Other World' },
+          { groupKey: 'vrchat other key' }
+        )
+      )
+    )
+    expect(screen.getByRole('dialog', { name: 'Other World' })).toBeTruthy()
     expect(scroller().scrollTop).toBe(0)
   })
 

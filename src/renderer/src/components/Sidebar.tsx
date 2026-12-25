@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { mergeShownOrder, type SidebarPage } from '@shared/types'
 import { useUiStore, type ActiveTab } from '../stores/ui'
@@ -10,7 +10,9 @@ import { IconDownload, IconSpinner, IconRestart } from './UpdaterIcons'
 import { useInbox } from '../queries/inbox'
 import { countNewInboxItems, scopeInboxItems } from '../utils/inbox'
 import { useDragReorder } from '../hooks/useDragReorder'
-import { useReorderEscape, useReorderMenu, useReorderMode } from '../hooks/useReorderMode'
+import { useOverlay } from '../hooks/useOverlay'
+import { useReorderMode } from '../hooks/useReorderMode'
+import { menuPoint, type MenuPoint } from '../utils/menu'
 import { GripIcon, ReorderActions, ReorderMenu } from './ReorderControls'
 import { SidebarDoNotDisturb } from './DoNotDisturbCard'
 import { PageIcon } from './NavIcons'
@@ -134,10 +136,9 @@ export default function Sidebar(): React.JSX.Element {
   // Quick reorder (owner, 2026-11-15): a right-click offers "Reorder"; while
   // it is on, every page but Settings can be dragged or moved with the arrow
   // keys. Hidden pages keep their own places in the saved order.
-  const navRef = useRef<HTMLElement>(null)
   const reorder = useReorderMode()
-  const menu = useReorderMenu(navRef)
-  useReorderEscape()
+  useOverlay({ open: reorder.on, panel: null, onClose: reorder.stop })
+  const [menuAt, setMenuAt] = useState<MenuPoint | null>(null)
   const [announcement, setAnnouncement] = useState('')
   const { itemProps } = useDragReorder<SidebarPage>({
     items: movablePages,
@@ -177,11 +178,17 @@ export default function Sidebar(): React.JSX.Element {
           the foot stays. The side margins and padding keep the current page's
           spine, at the sidebar's edge, inside the scrolling box. */}
       <nav
-        ref={navRef}
         className="relative -mx-[16px] -my-[2px] flex min-h-0 flex-1 flex-col gap-[3px] overflow-y-auto px-[16px] py-[2px]"
         aria-label={t('shell.nav.aria')}
         data-reorder={reorder.on || undefined}
-        onContextMenu={menu.onContextMenu}
+        onContextMenu={
+          settings.quickReorder
+            ? (event) => {
+                event.preventDefault()
+                setMenuAt(menuPoint(event))
+              }
+            : undefined
+        }
       >
         {navItems.map((id) => {
           const isActive = activeTab === id
@@ -260,7 +267,7 @@ export default function Sidebar(): React.JSX.Element {
             </button>
           )
         })}
-        <ReorderMenu point={menu.point} onClose={menu.close} />
+        {menuAt ? <ReorderMenu point={menuAt} onClose={() => setMenuAt(null)} /> : null}
       </nav>
 
       <p aria-live="polite" className="sr-only">

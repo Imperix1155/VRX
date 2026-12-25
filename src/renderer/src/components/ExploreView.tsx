@@ -19,12 +19,10 @@ export interface ExploreViewProps {
   total: ExploreWorldTotal
   platformSnapshots: readonly ExplorePlatformSnapshot[]
   sheet: ExploreWorldSnapshot | null
-  sheetOpener: HTMLElement | null
-  focusFallback: HTMLElement | null
   /** map from opaque worldRef to a renderer-safe image source */
   images?: Readonly<Record<string, string | undefined>>
   onTotalChange: (total: ExploreWorldTotal) => void
-  onOpenWorld: (world: ExploreWorld, opener: HTMLElement) => void
+  onOpenWorld: (world: ExploreWorld) => void
   onCloseSheet: () => void
   onJoinRoom: (room: ExploreRoom) => void
   /** Production may wrap cards for viewport-owned image resolution. */
@@ -40,8 +38,6 @@ export default function ExploreView({
   total,
   platformSnapshots,
   sheet,
-  sheetOpener,
-  focusFallback,
   images,
   onTotalChange,
   onOpenWorld,
@@ -124,8 +120,6 @@ export default function ExploreView({
       <ExploreWorldSheet
         snapshot={sheet}
         image={sheetImage}
-        opener={sheetOpener}
-        focusFallback={focusFallback}
         onClose={onCloseSheet}
         onJoin={onJoinRoom}
         joining={isJoining}

@@ -9,6 +9,7 @@
  * The Settings → Dashboard "Hot Instances" switch only hides the Dashboard
  * section; this page is always available.
  */
+import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useHotGridFocus } from '../hooks/useFocusFollowsList'
 import { useFriendSummary } from '../hooks/useFriendSummary'
@@ -30,15 +31,15 @@ export default function HotInstancesView(): React.JSX.Element {
   const { friends, hasData, isLoading, retry, sourceFailures, isAuthStatusPending, notConnected } =
     useFriendSummary()
   const hotInstances = getHotInstances(friends, threshold)
-  const { selectedInstance, openSheet, closeSheet, focusFallbackRef } =
-    useHotInstanceSheet(hotInstances)
+  const sheet = useHotInstanceSheet(hotInstances)
+  const headerRef = useRef<HTMLElement>(null)
   // A card that leaves by itself (its friends moved on) hands keyboard focus
   // to the card in its place, not the page.
   const {
     attach: attachHotGrid,
     onFocus: onHotGridFocus,
     onBlur: onHotGridBlur
-  } = useHotGridFocus(hotInstances, focusFallbackRef)
+  } = useHotGridFocus(hotInstances, headerRef)
 
   if (isAuthStatusPending) {
     return <p className="text-sm text-[var(--text-dim)]">{t('common.loading')}</p>
@@ -62,7 +63,7 @@ export default function HotInstancesView(): React.JSX.Element {
           {t('shell.nav.hot')}
         </h2>
         <div className="mb-[12px]">
-          <HotInstancesHeader ref={focusFallbackRef} />
+          <HotInstancesHeader ref={headerRef} />
         </div>
         {hotInstances.length === 0 ? (
           <EmptyCard
@@ -78,13 +79,18 @@ export default function HotInstancesView(): React.JSX.Element {
               onBlur={onHotGridBlur}
             >
               {hotInstances.map((hot) => (
-                <HotInstanceCard key={hot.groupKey} hot={hot} layout="picture" onOpen={openSheet} />
+                <HotInstanceCard
+                  key={hot.groupKey}
+                  hot={hot}
+                  layout="picture"
+                  onOpen={sheet.open}
+                />
               ))}
             </div>
           </div>
         )}
       </section>
-      <HotInstanceSheet instance={selectedInstance} onClose={closeSheet} />
+      <HotInstanceSheet instance={sheet.instance} onClose={sheet.close} />
     </div>
   )
 }

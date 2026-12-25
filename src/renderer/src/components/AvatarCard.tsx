@@ -9,7 +9,7 @@ interface AvatarCardProps {
   avatar: AvatarItem
   /** The user wears this avatar now. */
   worn: boolean
-  onOpen: (avatar: AvatarItem, opener: HTMLElement) => void
+  onOpen: (avatar: AvatarItem) => void
   /**
    * `card` (default): picture on top, for the uploads grid. `bar`: picture on
    * the left, for the one "Wearing now" avatar above the grid.
@@ -40,9 +40,9 @@ function AvatarCard({ avatar, worn, onOpen, layout = 'card' }: AvatarCardProps):
   return (
     <button
       type="button"
-      data-avatar-sheet-opener
+      data-sheet-opener=""
       data-avatar-card-layout={layout}
-      onClick={(event) => onOpen(avatar, event.currentTarget)}
+      onClick={() => onOpen(avatar)}
       aria-label={t('avatars.openAria', { name: avatar.name, platform: platformLabel })}
       aria-describedby={wornLine ? wornId : undefined}
       className={`glass glass-layer ${isVrc ? 'tint-vrc' : 'tint-cvr'} glass-hover relative flex w-full min-w-0 flex-col p-0 text-left focus:outline-none focus:ring-2 focus:ring-[var(--text-dim)] ${bar ? '' : 'h-full'}`}

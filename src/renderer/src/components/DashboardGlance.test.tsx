@@ -29,7 +29,6 @@ import DashboardGlance from './DashboardGlance'
 import { newClient, setAuth, render } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
 
-vi.mock('../hooks/useAvatar', () => ({ useAvatar: () => null }))
 vi.mock('../queries/friends', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../queries/friends')>()),
   useFriends: () => ({ data: [] })

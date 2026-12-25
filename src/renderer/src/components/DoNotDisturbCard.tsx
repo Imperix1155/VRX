@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import {
@@ -10,7 +10,9 @@ import {
   type DoNotDisturbRemain
 } from '@shared/doNotDisturb'
 import { useSettingsStore } from '../stores/settings'
-import { stepMenuFocus } from '../utils/menuFocus'
+import { useOverlay } from '../hooks/useOverlay'
+import { onMenuKey } from '../utils/menu'
+import { MENU, MenuHeading, MenuItem } from './ContextMenu'
 import { IconBell } from './NavIcons'
 import SegmentedControl from './SegmentedControl'
 import { SettingRow, SwitchRow } from './SettingRow'
@@ -123,35 +125,12 @@ export function SidebarDoNotDisturb({ subtitle }: { subtitle: string }): React.J
   const detail = remainText(t, remain)
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
-  const menu = useRef<HTMLDivElement>(null)
-  const opener = useRef<HTMLButtonElement>(null)
-  const menuWasOpen = useRef(false)
-
-  useLayoutEffect(() => {
-    if (open) stepMenuFocus(menu.current, 1)
-    else if (menuWasOpen.current) opener.current?.focus()
-    menuWasOpen.current = open
-  }, [open])
-
-  useEffect(() => {
-    if (!open) return
-    const onPointer = (event: PointerEvent): void => {
-      const target = event.target
-      if (target instanceof Node && root.current?.contains(target)) return
-      setOpen(false)
-    }
-    const onBlur = (): void => setOpen(false)
-    document.addEventListener('pointerdown', onPointer)
-    window.addEventListener('blur', onBlur)
-    return () => {
-      document.removeEventListener('pointerdown', onPointer)
-      window.removeEventListener('blur', onBlur)
-    }
-  }, [open])
+  const close = (): void => setOpen(false)
+  useOverlay({ open, panel: root, onClose: close, closesOnWindowBlur: true })
 
   const choose = (value: DoNotDisturbChoice): void => {
     updateSettings(startDoNotDisturb(value, Date.now()))
-    setOpen(false)
+    close()
   }
 
   return (
@@ -169,22 +148,10 @@ export function SidebarDoNotDisturb({ subtitle }: { subtitle: string }): React.J
         ref={root}
         className="absolute right-0 top-[6px] tracking-normal"
         onKeyDown={(event) => {
-          if (!open) return
-          if (event.key === 'Escape') {
-            // The menu folds first; a sheet's own Esc waits for the next press.
-            event.preventDefault()
-            event.stopPropagation()
-            setOpen(false)
-          } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-            event.preventDefault()
-            stepMenuFocus(menu.current, event.key === 'ArrowDown' ? 1 : -1)
-          } else if (event.key === 'Tab') {
-            setOpen(false)
-          }
+          if (open) onMenuKey(event, close)
         }}
       >
         <button
-          ref={opener}
           type="button"
           title={t('settings.doNotDisturb.label')}
           aria-haspopup={active ? undefined : 'menu'}
@@ -220,24 +187,15 @@ export function SidebarDoNotDisturb({ subtitle }: { subtitle: string }): React.J
         </button>
         {open && !active ? (
           <div
-            ref={menu}
             role="menu"
             aria-label={t('settings.doNotDisturb.label')}
-            className="glass glass-information absolute right-0 top-[calc(100%+6px)] z-30 flex min-w-[160px] flex-col gap-[2px] p-[4px]"
+            className={`${MENU} right-0 top-[calc(100%+6px)]`}
           >
-            <p className="px-[11px] pt-[4px] text-[11px] font-semibold text-[var(--text-dim)]">
-              {t('settings.doNotDisturb.label')}
-            </p>
+            <MenuHeading>{t('settings.doNotDisturb.label')}</MenuHeading>
             {(['1h', '3h', 'until-off'] as const).map((value) => (
-              <button
-                key={value}
-                type="button"
-                role="menuitem"
-                onClick={() => choose(value)}
-                className="rounded-control px-[11px] py-[8px] text-left text-[13px] font-semibold text-[var(--text)] hover:bg-[var(--surface-hover)] focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--text-dim)] cursor-pointer"
-              >
+              <MenuItem key={value} onClick={() => choose(value)}>
                 {t(CHOICE_LABEL_KEYS[value])}
-              </button>
+              </MenuItem>
             ))}
           </div>
         ) : null}

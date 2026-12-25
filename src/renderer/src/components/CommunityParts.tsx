@@ -150,7 +150,7 @@ interface CommunityTileProps {
    */
   shape?: 'square' | 'wide' | 'icon'
   /** Opens a sheet; omitted for display-only tiles. */
-  onOpen?: (opener: HTMLElement) => void
+  onOpen?: () => void
   ariaLabel?: string
 }
 
@@ -369,9 +369,9 @@ export const CommunityTile = memo(function CommunityTile({
   return (
     <button
       type="button"
-      data-community-sheet-opener=""
+      data-sheet-opener=""
       data-community-tile=""
-      onClick={(event) => onOpen(event.currentTarget)}
+      onClick={onOpen}
       aria-label={ariaLabel}
       aria-describedby={detail ? detailId : undefined}
       className={`${className} glass-hover focus:outline-none focus:ring-2 focus:ring-[var(--text-dim)]`}

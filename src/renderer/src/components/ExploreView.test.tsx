@@ -84,8 +84,6 @@ function setup(
     total: 4,
     platformSnapshots: [source('vrchat', [worlds[0]!]), source('chilloutvr', [worlds[1]!])],
     sheet: null,
-    sheetOpener: null,
-    focusFallback: null,
     onTotalChange: vi.fn(),
     onOpenWorld: vi.fn(),
     onCloseSheet: vi.fn(),
@@ -148,7 +146,7 @@ describe('ExploreView', () => {
     const selected = world('vrchat', 'vrc', 'World')
     const props = setup({ worlds: [selected] })
     fireEvent.click(screen.getByRole('button', { name: /view rooms$/i }))
-    expect(props.onOpenWorld).toHaveBeenCalledWith(selected, expect.any(HTMLButtonElement))
+    expect(props.onOpenWorld).toHaveBeenCalledWith(selected)
     expect(screen.queryByRole('img')).toBeNull()
   })
 
@@ -282,8 +280,6 @@ describe('ExploreView', () => {
       total: 4,
       platformSnapshots: [source('vrchat', [selected])],
       sheet: snapshot,
-      sheetOpener: null,
-      focusFallback: null,
       onTotalChange: vi.fn(),
       onOpenWorld: vi.fn(),
       onCloseSheet: vi.fn(),
@@ -340,22 +336,6 @@ describe('ExploreView', () => {
     cleanup()
     setup({ worlds: [selected], sheet: { ...incomplete, roomsComplete: true } })
     expect(screen.getByText('No visible public rooms are available.')).toBeTruthy()
-  })
-
-  it('dismisses only for pointerdown outside the sheet and not for its card opener or panel', () => {
-    const selected = world('vrchat', 'vrc', 'World')
-    const snapshot: ExploreWorldSnapshot = {
-      ...source('vrchat', [selected]),
-      world: selected,
-      rooms: [],
-      roomsComplete: true
-    }
-    const props = setup({ worlds: [selected], sheet: snapshot })
-    fireEvent.pointerDown(screen.getByRole('dialog'))
-    fireEvent.pointerDown(screen.getByRole('button', { name: /view rooms$/i }))
-    expect(props.onCloseSheet).not.toHaveBeenCalled()
-    fireEvent.pointerDown(document.body)
-    expect(props.onCloseSheet).toHaveBeenCalledTimes(1)
   })
 
   it('locally expires a fresh sheet after sixty seconds without calling a refresh callback', async () => {
@@ -615,8 +595,6 @@ describe('ExploreView', () => {
           rooms: [joinRoom],
           roomsComplete: true
         }}
-        opener={null}
-        focusFallback={null}
         onClose={vi.fn()}
         onJoin={vi.fn()}
         joinFailureFor={() => reason}
@@ -637,8 +615,6 @@ describe('ExploreView', () => {
       <ExploreWorldSheet
         snapshot={snapshot}
         image="synthetic://broken-sheet"
-        opener={null}
-        focusFallback={null}
         onClose={vi.fn()}
         onJoin={vi.fn()}
       />
@@ -656,8 +632,6 @@ describe('ExploreView', () => {
         rooms: [],
         roomsComplete: true
       },
-      opener: null,
-      focusFallback: null,
       onClose: vi.fn(),
       onJoin: vi.fn()
     }
@@ -692,8 +666,6 @@ describe('ExploreView', () => {
             rooms: [regionRoom],
             roomsComplete: true
           }}
-          opener={null}
-          focusFallback={null}
           onClose={vi.fn()}
           onJoin={vi.fn()}
         />
@@ -750,8 +722,6 @@ describe('ExploreView', () => {
               capacity: 1200
             }
           }}
-          opener={null}
-          focusFallback={null}
           onClose={vi.fn()}
           onJoin={vi.fn()}
         />
@@ -793,8 +763,6 @@ describe('ExploreView', () => {
             roomsComplete: true,
             about: { creator: null, description: null, tags: [], capacity: null }
           }}
-          opener={null}
-          focusFallback={null}
           onClose={vi.fn()}
           onJoin={vi.fn()}
         />
@@ -824,8 +792,6 @@ describe('ExploreView', () => {
             rooms: [],
             roomsComplete: true
           }}
-          opener={null}
-          focusFallback={null}
           onClose={vi.fn()}
           onJoin={vi.fn()}
         />
@@ -861,15 +827,7 @@ describe('ExploreView', () => {
         ['ja', '日本、ヨーロッパ']
       ] as const) {
         await i18n.changeLanguage(lang)
-        render(
-          <ExploreWorldSheet
-            snapshot={snapshot}
-            opener={null}
-            focusFallback={null}
-            onClose={vi.fn()}
-            onJoin={vi.fn()}
-          />
-        )
+        render(<ExploreWorldSheet snapshot={snapshot} onClose={vi.fn()} onJoin={vi.fn()} />)
         fireEvent.click(screen.getByRole('button', { name: i18n.t('sheet.showMore') }))
         const more = screen.getByRole('region', { name: i18n.t('explore.more.heading') })
         expect(
@@ -880,208 +838,6 @@ describe('ExploreView', () => {
     } finally {
       await i18n.changeLanguage('en')
     }
-  })
-
-  it('returns focus to the opener after its parent dismisses the nonmodal sheet', () => {
-    const opener = document.createElement('button')
-    document.body.append(opener)
-    opener.focus()
-    const selected = world('vrchat', 'vrc', 'VRC World')
-    const snapshot: ExploreWorldSnapshot = {
-      ...source('vrchat', [selected]),
-      world: selected,
-      rooms: [],
-      roomsComplete: true
-    }
-    const { rerender } = render(
-      <ExploreWorldSheet
-        snapshot={snapshot}
-        opener={opener}
-        focusFallback={null}
-        onClose={vi.fn()}
-        onJoin={vi.fn()}
-      />
-    )
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close' }))
-    rerender(
-      <ExploreWorldSheet
-        snapshot={null}
-        opener={opener}
-        focusFallback={null}
-        onClose={vi.fn()}
-        onJoin={vi.fn()}
-      />
-    )
-    expect(document.activeElement).toBe(opener)
-    opener.remove()
-  })
-
-  it('uses the latest supplied opener and connected fallback when the opener disappears', () => {
-    const first = document.createElement('button')
-    const latest = document.createElement('button')
-    const fallback = document.createElement('main')
-    fallback.tabIndex = -1
-    document.body.append(first, latest, fallback)
-    const firstWorld = world('vrchat', 'first', 'First')
-    const secondWorld = world('chilloutvr', 'second', 'Second')
-    const firstSnapshot: ExploreWorldSnapshot = {
-      ...source('vrchat', [firstWorld]),
-      world: firstWorld,
-      rooms: [],
-      roomsComplete: true
-    }
-    const secondSnapshot: ExploreWorldSnapshot = {
-      ...source('chilloutvr', [secondWorld]),
-      world: secondWorld,
-      rooms: [],
-      roomsComplete: true
-    }
-    const { rerender } = render(
-      <ExploreWorldSheet
-        snapshot={firstSnapshot}
-        opener={first}
-        focusFallback={fallback}
-        onClose={vi.fn()}
-        onJoin={vi.fn()}
-      />
-    )
-    rerender(
-      <ExploreWorldSheet
-        snapshot={secondSnapshot}
-        opener={latest}
-        focusFallback={fallback}
-        onClose={vi.fn()}
-        onJoin={vi.fn()}
-      />
-    )
-    expect(screen.getByRole('dialog').getAttribute('aria-modal')).toBeNull()
-    latest.remove()
-    rerender(
-      <ExploreWorldSheet
-        snapshot={null}
-        opener={latest}
-        focusFallback={fallback}
-        onClose={vi.fn()}
-        onJoin={vi.fn()}
-      />
-    )
-    expect(document.activeElement).toBe(fallback)
-    first.remove()
-    fallback.remove()
-  })
-
-  it('returns to a connected latest opener after an in-place world switch', () => {
-    const first = document.createElement('button')
-    const latest = document.createElement('button')
-    document.body.append(first, latest)
-    const one = world('vrchat', 'one')
-    const two = world('chilloutvr', 'two')
-    const firstSnapshot: ExploreWorldSnapshot = {
-      ...source('vrchat', [one]),
-      world: one,
-      rooms: [],
-      roomsComplete: true
-    }
-    const secondSnapshot: ExploreWorldSnapshot = {
-      ...source('chilloutvr', [two]),
-      world: two,
-      rooms: [],
-      roomsComplete: true
-    }
-    const { rerender } = render(
-      <ExploreWorldSheet
-        snapshot={firstSnapshot}
-        opener={first}
-        focusFallback={null}
-        onClose={vi.fn()}
-        onJoin={vi.fn()}
-      />
-    )
-    rerender(
-      <ExploreWorldSheet
-        snapshot={secondSnapshot}
-        opener={latest}
-        focusFallback={null}
-        onClose={vi.fn()}
-        onJoin={vi.fn()}
-      />
-    )
-    rerender(
-      <ExploreWorldSheet
-        snapshot={null}
-        opener={latest}
-        focusFallback={null}
-        onClose={vi.fn()}
-        onJoin={vi.fn()}
-      />
-    )
-    expect(document.activeElement).toBe(latest)
-    first.remove()
-    latest.remove()
-  })
-
-  it('keeps sheet focus during a fallback change and still uses the latest opener on close', () => {
-    const first = document.createElement('button')
-    const latest = document.createElement('button')
-    const fallback = document.createElement('main')
-    fallback.tabIndex = -1
-    document.body.append(first, latest, fallback)
-    const one = world('vrchat', 'one')
-    const two = world('chilloutvr', 'two')
-    const firstSnapshot: ExploreWorldSnapshot = {
-      ...source('vrchat', [one]),
-      world: one,
-      rooms: [],
-      roomsComplete: true
-    }
-    const secondSnapshot: ExploreWorldSnapshot = {
-      ...source('chilloutvr', [two]),
-      world: two,
-      rooms: [],
-      roomsComplete: true
-    }
-    const { rerender } = render(
-      <ExploreWorldSheet
-        snapshot={firstSnapshot}
-        opener={first}
-        focusFallback={null}
-        onClose={vi.fn()}
-        onJoin={vi.fn()}
-      />
-    )
-    const close = screen.getByRole('button', { name: 'Close' })
-    rerender(
-      <ExploreWorldSheet
-        snapshot={firstSnapshot}
-        opener={first}
-        focusFallback={fallback}
-        onClose={vi.fn()}
-        onJoin={vi.fn()}
-      />
-    )
-    expect(document.activeElement).toBe(close)
-    rerender(
-      <ExploreWorldSheet
-        snapshot={secondSnapshot}
-        opener={latest}
-        focusFallback={fallback}
-        onClose={vi.fn()}
-        onJoin={vi.fn()}
-      />
-    )
-    rerender(
-      <ExploreWorldSheet
-        snapshot={null}
-        opener={latest}
-        focusFallback={fallback}
-        onClose={vi.fn()}
-        onJoin={vi.fn()}
-      />
-    )
-    expect(document.activeElement).toBe(latest)
-    first.remove()
-    latest.remove()
-    fallback.remove()
   })
 })
 

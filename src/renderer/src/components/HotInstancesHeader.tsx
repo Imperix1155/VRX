@@ -17,7 +17,8 @@ interface HotInstancesHeaderProps {
   extra?: React.ReactNode
 }
 
-/** The ref reaches the threshold stepper: the sheet's stable focus fallback. */
+/** The ref reaches the threshold stepper, which takes keyboard focus once no
+ *  card is left. */
 const HotInstancesHeader = forwardRef<HTMLElement, HotInstancesHeaderProps>(
   function HotInstancesHeader({ heading, extra }, stepperRef) {
     const { t } = useTranslation()

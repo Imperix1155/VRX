@@ -15,7 +15,6 @@ import AvatarsView, { UPLOADS_FIRST_STEP } from './AvatarsView'
 import { newClient, render } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
 
-vi.mock('../hooks/useAvatar', () => ({ useAvatar: () => null }))
 const authState: Record<Platform, AuthState> = {
   vrchat: 'authenticated',
   chilloutvr: 'authenticated'
@@ -359,7 +358,9 @@ describe('AvatarsView', () => {
     renderView()
     await screen.findAllByRole('button', { name: cardName(vrcWorn) })
     const worn = screen.getByRole('region', { name: msg('avatars.wearingNow') })
-    fireEvent.click(within(worn).getByRole('button', { name: cardName(vrcWorn) }))
+    const card = within(worn).getByRole('button', { name: cardName(vrcWorn) })
+    card.focus()
+    fireEvent.click(card)
     const sheet = screen.getByRole('dialog')
     expect(within(sheet).getByText(msg('avatars.sheet.wornNow'))).toBeTruthy()
     expect(within(sheet).queryByRole('button', { name: /wear/i })).toBeNull()
@@ -367,9 +368,7 @@ describe('AvatarsView', () => {
     const hint = msg('avatars.sheet.wearHint', { platform: 'VRChat' })
     expect(within(sheet).queryByText(hint)).toBeNull()
     fireEvent.keyDown(document, { key: 'Escape' })
-    await waitFor(() =>
-      expect(document.activeElement?.getAttribute('aria-label')).toBe(cardName(vrcWorn))
-    )
+    expect(document.activeElement).toBe(card)
   })
 
   it('draws a big library in steps: the first screenful at once, then the rest', async () => {

@@ -17,7 +17,7 @@ function onBackdrop(event: React.MouseEvent<HTMLDialogElement>): boolean {
  * What every true modal does. It is the browser's own dialog, so Tab stays
  * inside and the window behind it stands still. What it looks like is up to
  * `Dialog` and `ConfirmDialog`, which mark their safe control, ✕ or Cancel, as
- * `data-dialog-start`: it has focus first.
+ * `data-focus-first`: it has focus first.
  */
 export default function Modal({
   title,
@@ -53,7 +53,7 @@ export default function Modal({
   useEffect(() => {
     const giveFocusBack = rememberFocus()
     dialog.current?.showModal()
-    panel.current?.querySelector<HTMLElement>('[data-dialog-start]')?.focus()
+    panel.current?.querySelector<HTMLElement>('[data-focus-first]')?.focus()
     return giveFocusBack
   }, [])
 
@@ -61,7 +61,7 @@ export default function Modal({
   // drop focus to the page, whose keys must not work now: it goes to the
   // control used last, else to the safe one, else the panel keeps it.
   useEffect(() => {
-    const start = panel.current?.querySelector<HTMLElement>('[data-dialog-start]')
+    const start = panel.current?.querySelector<HTMLElement>('[data-focus-first]')
     const next = [lastFocused.current, start].find(
       (control) => control && panel.current?.contains(control) && !control.matches(':disabled')
     )

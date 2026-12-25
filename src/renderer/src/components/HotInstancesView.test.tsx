@@ -19,7 +19,6 @@ vi.mock('../queries/friends', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../queries/friends')>()),
   useFriends: useFriendsMock
 }))
-vi.mock('../hooks/useAvatar', () => ({ useAvatar: () => null }))
 
 function crowd(world: string, count: number): Friend[] {
   return Array.from({ length: count }, (_, i): VrcFriend => ({

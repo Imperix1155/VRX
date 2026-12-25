@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest'
-import { menuNudge } from './menuPlacement'
+import { menuNudge } from './menu'
 
 interface Box {
   left: number

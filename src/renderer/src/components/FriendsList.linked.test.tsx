@@ -484,7 +484,7 @@ describe('linked roster integration', () => {
     fireEvent.click(screen.getByRole('button', { name: /^CVR alias/ }))
     expect(useProfileSelection.getState().target).toBeNull()
   })
-  it('cancels an outgoing account gesture synchronously and focuses search on a boundary', () => {
+  it('cancels an outgoing account gesture synchronously and gives focus back on a boundary', () => {
     const listeners = new Set<(event: { platform: 'vrchat' }) => void>()
     window.vrx = stubBridge({
       onIdentityBoundary: (listener: (event: { platform: 'vrchat' }) => void) => {
@@ -494,12 +494,14 @@ describe('linked roster integration', () => {
     })
     render(<FriendsList />)
     const opener = screen.getByRole('button', { name: /^Combined/ })
+    opener.focus()
     fireEvent.click(opener)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close' }))
     fireEvent.pointerDown(opener)
     act(() => {
       for (const listener of listeners) listener({ platform: 'vrchat' })
     })
-    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Search friends' }))
+    expect(document.activeElement).toBe(opener)
     fireEvent.click(opener)
     expect(useProfileSelection.getState().target).toBeNull()
     fireEvent.pointerDown(opener)

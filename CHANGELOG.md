@@ -24,6 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   VRChat asks for a code in the meantime.
 - On Linux, only your own user account can read VRX's settings and sign-in
   files.
+- One sheet, friend details, panel or menu is open at a time, also when you open
+  them with the keyboard. Escape closes the newest one first.
+- A sheet also slides in the first time you open one.
 
 ### Fixed
 

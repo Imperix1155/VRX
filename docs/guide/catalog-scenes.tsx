@@ -99,8 +99,6 @@ function IconScene(): React.JSX.Element {
 }
 
 function ExploreScene({ variant }: { variant: string }): React.JSX.Element {
-  const [focusFallback, setFocusFallback] = useState<HTMLElement | null>(null)
-  const [opener, setOpener] = useState<HTMLElement | null>(null)
   const [total, setTotal] = useState<2 | 4 | 6>(4)
   const [sheet, setSheet] = useState<ExploreWorldSnapshot | null>(null)
   const [joinedRoom, setJoinedRoom] = useState<string | null>(null)
@@ -123,18 +121,15 @@ function ExploreScene({ variant }: { variant: string }): React.JSX.Element {
         Interactive fixture · source states are synthetic and equal-width cards preserve both
         platforms.
       </FixtureLabel>
-      <main ref={setFocusFallback} tabIndex={-1}>
+      <main tabIndex={-1}>
         <ExploreView
           worlds={shown}
           total={total}
           platformSnapshots={snapshots}
           sheet={sheet}
-          sheetOpener={opener}
-          focusFallback={focusFallback}
           images={worldImages}
           onTotalChange={setTotal}
-          onOpenWorld={(world, trigger) => {
-            setOpener(trigger)
+          onOpenWorld={(world) =>
             setSheet(
               getWorldSnapshot(
                 world,
@@ -147,7 +142,7 @@ function ExploreScene({ variant }: { variant: string }): React.JSX.Element {
                       : 'ready'
               )
             )
-          }}
+          }
           onCloseSheet={() => setSheet(null)}
           onJoinRoom={(room) => setJoinedRoom(room.roomId)}
           onRefreshSheet={() => {
@@ -164,8 +159,6 @@ function ExploreScene({ variant }: { variant: string }): React.JSX.Element {
 }
 
 function MaterialsScene(): React.JSX.Element {
-  const [focusFallback, setFocusFallback] = useState<HTMLElement | null>(null)
-  const [opener, setOpener] = useState<HTMLElement | null>(null)
   const [snapshot, setSnapshot] = useState<ExploreWorldSnapshot | null>(null)
   const world = worlds.vrchat[0]
   if (world === undefined)
@@ -180,7 +173,6 @@ function MaterialsScene(): React.JSX.Element {
         Interactive fixture · production card and contained room sheet over a busy local scene.
       </FixtureLabel>
       <main
-        ref={setFocusFallback}
         tabIndex={-1}
         className="relative min-h-[420px] overflow-hidden rounded-[var(--radius-panel)] p-[var(--space-4)]"
       >
@@ -193,17 +185,12 @@ function MaterialsScene(): React.JSX.Element {
           <ExploreWorldCard
             world={world}
             image={worldImages[world.worldRef]}
-            onOpen={(_world, trigger) => {
-              setOpener(trigger)
-              setSnapshot(getWorldSnapshot(world))
-            }}
+            onOpen={() => setSnapshot(getWorldSnapshot(world))}
           />
         </div>
         <ExploreWorldSheet
           snapshot={snapshot}
           image={worldImages[world.worldRef]}
-          opener={opener}
-          focusFallback={focusFallback}
           onClose={() => setSnapshot(null)}
           onRefresh={() => setSnapshot(getWorldSnapshot(world))}
           onJoin={() => undefined}
@@ -353,20 +340,16 @@ function ControlsScene(): React.JSX.Element {
         <span className="flex items-center gap-[var(--space-2)]">
           <FavoriteStarButton
             on={starred}
-            label={starred ? 'Starred' : 'Not starred'}
-            hint="Star"
-            expanded={false}
-            controls="fixture-favorite"
-            onToggle={() => setStarred((value) => !value)}
+            aria-label={starred ? 'Starred' : 'Not starred'}
+            title="Star"
+            onClick={() => setStarred((value) => !value)}
           />
           <FavoriteStarButton
             on={starred}
-            shape="round"
-            label={starred ? 'Starred' : 'Not starred'}
-            hint="Star"
-            expanded={false}
-            controls="fixture-favorite"
-            onToggle={() => setStarred((value) => !value)}
+            round
+            aria-label={starred ? 'Starred' : 'Not starred'}
+            title="Star"
+            onClick={() => setStarred((value) => !value)}
           />
         </span>
         <span className="fixture-control-name">Quiet button</span>

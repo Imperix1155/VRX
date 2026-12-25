@@ -4,7 +4,6 @@
  * main-issued `worldRef`, so pictures, the sheet and Join take the exact same
  * path as Popular now.
  */
-import { useState } from 'react'
 import type { ExploreWorld } from '@shared/explore'
 import { useExploreImage } from '../hooks/useExploreImage'
 import { useExploreWorldSelection, type RecoverWorlds } from '../hooks/useExploreWorldSelection'
@@ -20,7 +19,7 @@ export function ResolvedCard({
   layout = 'card'
 }: {
   world: ExploreWorld
-  onOpen: (world: ExploreWorld, opener: HTMLElement) => void
+  onOpen: (world: ExploreWorld) => void
   layout?: 'card' | 'bar'
 }): React.JSX.Element {
   const { ref, image } = useExploreImage(world.platform, world.worldRef)
@@ -44,14 +43,10 @@ export default function WorldResults({
   recover: RecoverWorlds
 }): React.JSX.Element {
   const platformFilter = useFriendsStore((state) => state.platformFilter)
-  const { selected, sheet, image, open, close, refresh } = useExploreWorldSelection(
-    platformFilter,
-    recover
-  )
+  const { sheet, image, open, close, refresh } = useExploreWorldSelection(platformFilter, recover)
   const { isJoining, joinExplore, joinExploreFailureFor } = useJoinInstance()
-  const [focusFallback, setFocusFallback] = useState<HTMLDivElement | null>(null)
   return (
-    <div ref={setFocusFallback} tabIndex={-1} className="focus:outline-none">
+    <div>
       <div className="picture-gridwrap">
         <div className="picture-grid">
           {worlds.map((world) => (
@@ -62,8 +57,6 @@ export default function WorldResults({
       <ExploreWorldSheet
         snapshot={sheet}
         image={image}
-        opener={selected?.opener ?? null}
-        focusFallback={focusFallback}
         onClose={close}
         onRefresh={refresh}
         onJoin={(room) => {

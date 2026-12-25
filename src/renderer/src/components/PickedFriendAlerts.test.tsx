@@ -241,7 +241,7 @@ const bell = (state: 'bellOn' | 'bellOff', name: string): HTMLElement =>
 
 function Bell({ accounts }: { accounts: Friend[] }): React.JSX.Element {
   const name = accounts[0]!.displayName
-  return <FriendAlertBell accounts={accounts} name={name} drawerOpen onLeave={vi.fn()} />
+  return <FriendAlertBell accounts={accounts} name={name} />
 }
 
 /** The bell's panel for these accounts, open and ready to change. */
@@ -439,6 +439,7 @@ describe('FriendDrawer alerts bell', () => {
     withScope('picked')
     render(<FriendDrawer friend={NOVA} onClose={onClose} />, client)
     const button = bell('bellOff', 'Nova')
+    button.focus()
     fireEvent.click(button)
     fireEvent.keyDown(screen.getByText(msg('drawer.alerts.kinds.hint')), { key: 'Escape' })
     expect(button.getAttribute('aria-expanded')).toBe('false')

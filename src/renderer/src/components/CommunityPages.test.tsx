@@ -397,6 +397,7 @@ describe('SearchView', () => {
     const tile = await screen.findByRole('button', {
       name: msg('search.openPersonAria', { name: 'Ember', platform: 'ChilloutVR' })
     })
+    tile.focus()
     fireEvent.click(tile)
     const sheet = screen.getByRole('dialog', {
       name: msg('profile.aria', { name: 'Ember', platform: 'ChilloutVR' })
@@ -422,30 +423,6 @@ describe('SearchView', () => {
     expect(bridge.getProfileWorlds).toHaveBeenCalledTimes(1)
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(tile).toBe(document.activeElement)
-  })
-
-  it('opens another person, or the same one again, at the top of the sheet', async () => {
-    renderWith(<SearchView />)
-    search('lumen')
-    const lumen = await screen.findByRole('button', {
-      name: msg('search.openPersonAria', { name: 'Lumen', platform: 'VRChat' })
-    })
-    const ember = screen.getByRole('button', {
-      name: msg('search.openPersonAria', { name: 'Ember', platform: 'ChilloutVR' })
-    })
-    const scroller = (): HTMLElement =>
-      screen.getByRole('dialog').querySelector<HTMLElement>('.overflow-y-auto')!
-    fireEvent.click(lumen)
-    scroller().scrollTop = 240
-    fireEvent.click(ember)
-    expect(screen.getByRole('dialog').getAttribute('aria-label')).toBe(
-      msg('profile.aria', { name: 'Ember', platform: 'ChilloutVR' })
-    )
-    expect(scroller().scrollTop).toBe(0)
-    scroller().scrollTop = 120
-    fireEvent.keyDown(document, { key: 'Escape' })
-    fireEvent.click(ember)
-    expect(scroller().scrollTop).toBe(0)
   })
 
   it('shows a person’s first letter instead of an empty box when there is no picture', async () => {

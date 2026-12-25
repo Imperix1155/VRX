@@ -11,7 +11,6 @@ import { onSessionEnd } from '../utils/onSessionEnd'
 
 interface Selection {
   world: ExploreWorld
-  opener: HTMLElement
   request: number
   reading: boolean
   dirty: boolean
@@ -88,10 +87,9 @@ export function useExploreWorldSelection(
   filter: ExploreFilter,
   recoverWorlds: RecoverWorlds = popularNowWorlds
 ): {
-  selected: Selection | null
   sheet: ExploreWorldSnapshot | null
   image: string | undefined
-  open: (world: ExploreWorld, opener: HTMLElement) => void
+  open: (world: ExploreWorld) => void
   close: () => void
   refresh: () => void
 } {
@@ -111,11 +109,10 @@ export function useExploreWorldSelection(
     setSheet(null)
     setImage(undefined)
   }, [])
-  const open = useCallback((world: ExploreWorld, opener: HTMLElement) => {
+  const open = useCallback((world: ExploreWorld) => {
     cancel(current.current)
     const next = {
       world,
-      opener,
       request: 0,
       reading: false,
       dirty: false,
@@ -269,5 +266,5 @@ export function useExploreWorldSelection(
   const refresh = useCallback(() => {
     if (current.current !== null) void read(current.current, 'manual')
   }, [read])
-  return { selected, sheet, image, open, close, refresh }
+  return { sheet, image, open, close, refresh }
 }

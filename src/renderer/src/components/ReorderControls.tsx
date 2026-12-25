@@ -1,12 +1,10 @@
-/**
- * Quick reorder controls (owner, 2026-11-15): the grip glyph on a movable
- * row, the small right-click menu that starts or ends reorder mode, and the
- * "Reset order" and "Done" buttons shown while it is on.
- */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+/** What quick reorder (owner, 2026-11-15) shows: the grip on a row that can be
+ *  moved, its right-click menu, and its buttons. */
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useReorderMode, type MenuPoint } from '../hooks/useReorderMode'
-import { menuNudge } from '../utils/menuPlacement'
+import { useReorderMode } from '../hooks/useReorderMode'
+import type { MenuPoint } from '../utils/menu'
+import { ContextMenu, MenuItem } from './ContextMenu'
 
 /** Six dots: the "you can drag this" mark. Decorative; the hint says it in words. */
 export function GripIcon({ className = '' }: { className?: string }): React.JSX.Element {
@@ -29,90 +27,35 @@ export function GripIcon({ className = '' }: { className?: string }): React.JSX.
   )
 }
 
-/**
- * The right-click menu: one item, "Reorder", or "Done" while reorder mode is
- * on. Opaque like every menu. Esc, a press outside or focus leaving folds it.
- * Render it as a direct child of the positioned container `useReorderMenu`
- * measures.
- */
+/** The right-click menu of the sidebar and the Dashboard: "Reorder", or "Done"
+ *  while reorder mode is on, under what the menu of one section adds. */
 export function ReorderMenu({
+  label,
   point,
-  onClose
+  onClose,
+  children
 }: {
-  point: MenuPoint | null
-  onClose: (restoreFocus?: boolean) => void
-}): React.JSX.Element | null {
+  label?: string
+  point: MenuPoint
+  onClose: () => void
+  children?: React.ReactNode
+}): React.JSX.Element {
   const { t } = useTranslation()
   const { on, start, stop } = useReorderMode()
-  const menuRef = useRef<HTMLDivElement>(null)
-  const itemRef = useRef<HTMLButtonElement>(null)
-  const [nudge, setNudge] = useState<{ x: number; y: number }>({ x: 0, y: 0 })
-
-  // Keep the whole menu inside its container (its parent), then put focus on
-  // its item.
-  useLayoutEffect(() => {
-    const menu = menuRef.current
-    const container = menu?.parentElement
-    if (point === null || !menu || !container) return
-    setNudge(menuNudge(menu, container, point))
-    itemRef.current?.focus()
-  }, [point])
-
-  useEffect(() => {
-    if (point === null) return
-    const onPointerDown = (event: PointerEvent): void => {
-      const target = event.target
-      if (target instanceof Node && menuRef.current?.contains(target)) return
-      onClose()
-    }
-    const onBlur = (): void => onClose()
-    document.addEventListener('pointerdown', onPointerDown)
-    window.addEventListener('blur', onBlur)
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown)
-      window.removeEventListener('blur', onBlur)
-    }
-  }, [point, onClose])
-
-  if (point === null) return null
   return (
-    <div
-      ref={menuRef}
-      role="menu"
-      aria-label={t('reorder.menuAria')}
-      data-reorder-menu=""
-      className="glass glass-information absolute z-30 min-w-[150px] rounded-control p-[4px]"
-      style={{ left: point.x + nudge.x, top: point.y + nudge.y }}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') {
-          // The menu folds first; reorder mode's own Esc waits for the next press.
-          event.preventDefault()
-          event.stopPropagation()
-          onClose(true)
-        } else if (event.key === 'Tab') {
-          onClose(true)
-        }
-      }}
-      onContextMenu={(event) => {
-        event.preventDefault()
-        event.stopPropagation()
-      }}
-    >
-      <button
-        ref={itemRef}
-        type="button"
-        role="menuitem"
-        className="flex w-full cursor-pointer items-center gap-[var(--space-2)] rounded-[8px] px-[10px] py-[7px] text-left text-[13px] font-medium whitespace-nowrap text-[var(--text)] hover:bg-[var(--surface-hover)] focus-visible:bg-[var(--surface-hover)]"
+    <ContextMenu label={label ?? t('reorder.menuAria')} point={point} onClose={onClose}>
+      {children}
+      <MenuItem
         onClick={() => {
           if (on) stop()
           else start()
-          onClose(true)
+          onClose()
         }}
       >
         <GripIcon className="text-[var(--text-dim)]" />
         {t(on ? 'common.done' : 'reorder.start')}
-      </button>
-    </div>
+      </MenuItem>
+    </ContextMenu>
   )
 }
 

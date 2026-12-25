@@ -219,22 +219,6 @@ describe('ExploreRoute world sheet', () => {
     expect(await screen.findByRole('button', { name: 'Join' })).toBeTruthy()
   })
 
-  it('opens the same world again at the top of the sheet', async () => {
-    query.vrc = { ...source, worlds: [world] }
-    worldReads.mockResolvedValue(ready)
-    render(<ExploreRoute />)
-    const card = screen.getByRole('button', { name: /^a world on .*view rooms$/i })
-    fireEvent.click(card)
-    expect(await screen.findByRole('button', { name: 'Join' })).toBeTruthy()
-    const scroller = (): Element => screen.getByRole('dialog').querySelector('.overflow-y-auto')!
-    scroller().scrollTop = 200
-    fireEvent.keyDown(document, { key: 'Escape' })
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    fireEvent.click(card)
-    expect(await screen.findByRole('button', { name: 'Join' })).toBeTruthy()
-    expect(scroller().scrollTop).toBe(0)
-  })
-
   it('closes on Escape pressed the moment the sheet shows', async () => {
     query.vrc = { ...source, worlds: [world] }
     let finish: (snapshot: ExploreWorldSnapshot) => void = () => undefined
@@ -641,45 +625,6 @@ describe('ExploreRoute world sheet', () => {
     expect(screen.queryByText('ChilloutVR discovery is unavailable.')).toBeNull()
     expect(query.requestExplore).not.toHaveBeenCalled()
   })
-
-  it.each(['Close', 'Escape'] as const)(
-    'restores focus on %s after an empty preview unmounts the outgoing handoff sheet',
-    async (dismiss) => {
-      const view = (dismissSignal: number): React.JSX.Element => (
-        <>
-          <button>Sibling sheet</button>
-          <ExploreDashboardPreviewRoute dismissSignal={dismissSignal} />
-        </>
-      )
-      const { rerender } = render(view(0))
-      fireEvent.click(screen.getByRole('button', { name: /^a world on .*view rooms$/i }))
-      await screen.findByRole('dialog', { name: /Visible public rooms/ })
-
-      query.vrc = { ...source, worlds: [] }
-      rerender(view(0))
-      expect(screen.queryByRole('dialog', { name: /Visible public rooms/ })).toBeNull()
-      const sibling = screen.getByRole('button', { name: 'Sibling sheet' })
-      sibling.focus()
-      rerender(view(1))
-      expect(document.activeElement).toBe(sibling)
-
-      query.vrc = source
-      rerender(view(1))
-      const opener = screen.getByRole('button', { name: /^a world on .*view rooms$/i })
-      opener.focus()
-      // The resolved roster publishes asynchronously. Flush its effects before
-      // Escape: dialog markup can appear before the document listener is attached.
-      await act(async () => {
-        fireEvent.click(opener)
-      })
-      await screen.findByRole('dialog', { name: /Visible public rooms/ })
-      if (dismiss === 'Close') fireEvent.click(screen.getByRole('button', { name: 'Close' }))
-      else fireEvent.keyDown(document, { key: 'Escape' })
-      expect(screen.queryByRole('dialog', { name: /Visible public rooms/ })).toBeNull()
-      expect(document.activeElement).toBe(opener)
-      expect(query.requestExplore).not.toHaveBeenCalled()
-    }
-  )
 
   it('gives the Dashboard preview the same changed-snapshot and explicit refresh behavior', async () => {
     worldReads.mockResolvedValue({ ...ready, isStale: true })
@@ -1117,7 +1062,7 @@ describe('ExploreDashboardPreviewRoute card cap', () => {
 
   function cards(): NodeListOf<Element> {
     return document.querySelectorAll(
-      '[data-section="popular"] .dashboard-cards [data-explore-sheet-opener]'
+      '[data-section="popular"] .dashboard-cards [data-sheet-opener]'
     )
   }
 

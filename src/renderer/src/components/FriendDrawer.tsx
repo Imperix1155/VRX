@@ -36,18 +36,10 @@
  *      limits alerts to picked friends. A linked person is one star and
  *      one pick.
  *
- * NON-MODAL since VRX-225 (owner live session 2026-07-23): the list behind the
- * card stays fully interactive — the soft scrim (`--scrim-soft`) is
- * pointer-events-none pure depth, there is NO focus trap and NO aria-modal,
- * and clicking another friend's avatar (or, in the default 'card' opener mode,
- * VRX-228, anywhere on another friend's row) SWITCHES the card in place. Close
- * paths: ✕, Esc, or any pointerdown outside the panel that isn't on a
- * `[data-drawer-opener]` — except a `[data-join-pill]`, which is never part of
- * the opener surface (join wins over open; the card closes, then the click
- * joins).
- * Initial focus lands on ✕ when a friend is first selected; focus returns to
- * the opening row on close (owner of that contract is FriendsList's
- * `closeDrawer`).
+ * Not modal (VRX-225, owner live session 2026-07-23): the list behind it stays
+ * usable, and `useOverlay` says how it closes. A press on another friend
+ * (`data-drawer-opener`: the avatar, or by default the whole row, VRX-228)
+ * shows that friend in it.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -64,10 +56,12 @@ import { useFriendNote } from '../hooks/useFriendNote'
 import { isOverNoteLimit } from '../hooks/useNoteEditor'
 import { usePersonNote } from '../hooks/usePersonNote'
 import { useAccountNote } from '../hooks/useAccountNote'
+import { useOverlay } from '../hooks/useOverlay'
 import AccountNoteStatus from './AccountNoteStatus'
 import { ringFor } from '../utils/statusRing'
 import { inPlatformOrder } from '../utils/platformOrder'
 import { Avatar } from './Avatar'
+import CloseButton from './CloseButton'
 import LinkedWorlds from './LinkedWorlds'
 import JoinButton from './JoinButton'
 import LinkedDestinationChooser from './LinkedDestinationChooser'
@@ -112,7 +106,6 @@ export default function FriendDrawer({
 }: {
   /** The selected friend, or null = closed. */
   friend: Friend | null
-  /** Close request (Esc / outside pointerdown / ✕). Focus restoration lives with the caller. */
   onClose: () => void
   selection?: ResolvedProfile | null
   onNavigate?: (target: ProfileTarget) => void
@@ -144,7 +137,6 @@ export default function FriendDrawer({
 
   const panelRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
-  const closeButtonRef = useRef<HTMLButtonElement>(null)
   // Moving between the combined and per-account views removes the button that
   // was pressed. This names where focus goes next, so it doesn't fall to the page.
   const navigationFocusRef = useRef<'back' | Platform | null>(null)
@@ -159,21 +151,21 @@ export default function FriendDrawer({
       : shownAccounts
   const joinFailure = joinFailureFor(...failureAccounts)
 
-  // Initial focus lands on the ✕ button, once per opening.
-  useEffect(() => {
-    if (!open) return
-    closeButtonRef.current?.focus()
-  }, [open])
-
   // A different friend, or the same one reopened, starts at the top. The panel
   // stays mounted between selections, so its scroll position would otherwise
   // carry over and open the next card partway down.
-  const scrollOwner = identityOwner ?? (shown ? `${shown.platform}:${shown.platformUserId}` : null)
+  const scrollOwner = identityOwner ?? (shown ? `${shown.platform}:${shown.platformUserId}` : '')
+  useOverlay({
+    open,
+    panel: panelRef,
+    onClose,
+    item: scrollOwner,
+    switches: '[data-drawer-opener]'
+  })
   // The History dialog belongs to the friend it was opened for: it closes
   // with the card and when the card moves to someone else.
   const [historyOwner, setHistoryOwner] = useState<string | null>(null)
-  const historyOwnerKey = scrollOwner ?? ''
-  if (historyOwner !== null && (!open || historyOwner !== historyOwnerKey)) setHistoryOwner(null)
+  if (historyOwner !== null && (!open || historyOwner !== scrollOwner)) setHistoryOwner(null)
   useLayoutEffect(() => {
     if (open && scrollRef.current) scrollRef.current.scrollTop = 0
   }, [open, scrollOwner])
@@ -184,47 +176,10 @@ export default function FriendDrawer({
     navigationFocusRef.current = null
     const selector =
       destination === 'back' ? '[data-drawer-back]' : `[data-drawer-account="${destination}"]`
-    const target = panelRef.current?.querySelector<HTMLElement>(selector)
-    ;(target ?? closeButtonRef.current)?.focus()
+    const panel = panelRef.current
+    const target = panel?.querySelector(selector) ?? panel?.querySelector('[data-focus-first]')
+    if (target instanceof HTMLElement) target.focus()
   }, [identityOwner])
-
-  // Esc closes while open. NO focus trap
-  // (VRX-225): the dialog is non-modal — Tab moves freely between the card and
-  // the still-interactive list behind it. Trapping focus while the background
-  // accepts pointer input would make keyboard and mouse users live in two
-  // different interaction models, which is worse than either alone.
-  useEffect(() => {
-    if (!open) return
-    function onKeyDown(event: KeyboardEvent): void {
-      if (event.key === 'Escape') onClose()
-    }
-    document.addEventListener('keydown', onKeyDown)
-    return () => document.removeEventListener('keydown', onKeyDown)
-  }, [open, onClose])
-
-  // Outside pointerdown closes (VRX-225) — except on a `[data-drawer-opener]`
-  // (an avatar button; the whole row in 'card' mode, VRX-228): those SWITCH
-  // the card to that friend, and letting this listener also fire would
-  // close-then-reopen, flickering the slide animation. A `[data-join-pill]`
-  // target is NEVER part of the opener surface — even inside a card-mode row
-  // (VRX-228: join wins over open) — so the pill keeps the VRX-225 sequence:
-  // the card closes on the pointerdown, then the click joins.
-  // pointerdown (not click) so a drag that starts outside doesn't count as a
-  // click-through on release, and so the close wins before a row's hover
-  // effects react.
-  useEffect(() => {
-    if (!open) return
-    function onPointerDown(event: PointerEvent): void {
-      const target = event.target
-      if (!(target instanceof Element)) return
-      if (panelRef.current?.contains(target)) return
-      if (target.closest('[data-join-pill]') === null && target.closest('[data-drawer-opener]'))
-        return
-      onClose()
-    }
-    document.addEventListener('pointerdown', onPointerDown)
-    return () => document.removeEventListener('pointerdown', onPointerDown)
-  }, [open, onClose])
 
   // ── Derived content (mirrors the row's logic — single source in utils) ────
   const ring = shown ? ringFor(shown) : null
@@ -251,6 +206,7 @@ export default function FriendDrawer({
   // The copy on the user's own account follows the account-private note only;
   // a linked person's shared note stays in VRX.
   const accountSync = useAccountNote(accountNote, open)
+  const hasNoteConflict = accountSync.view.kind === 'conflict'
   const note = combined ? sharedNote : accountNote
   const {
     value: noteValue,
@@ -295,12 +251,19 @@ export default function FriendDrawer({
     if (noteLoadFailed) retryNoteLoad()
     else retryNoteSave()
   }
+  const accountNoteStatus = shown && !combined && (
+    <AccountNoteStatus
+      platform={shown.platform}
+      account={accountSync}
+      hasNote={accountNote.saved !== ''}
+      isEditing={accountNote.isEditing}
+      focusOnPress={accountLineRef}
+    />
+  )
 
   return (
     <div inert={!open} aria-hidden={!open}>
-      {/* Soft scrim — pure depth, NEVER an input surface (pointer-events-none
-          in both states): the list behind stays hoverable and clickable
-          (VRX-225). Outside-close lives on a document listener instead. */}
+      {/* Only depth: the list under it takes every press. */}
       <div
         data-testid="friend-drawer-scrim"
         aria-hidden="true"
@@ -308,28 +271,18 @@ export default function FriendDrawer({
           open ? 'opacity-100' : 'opacity-0'
         }`}
       />
-      {/* Non-modal dialog (no aria-modal): the background is genuinely
-          interactive, and claiming modality to assistive tech while pointer
-          users can reach the list would be a lie (VRX-225). */}
       <div
         ref={panelRef}
-        data-friend-drawer
         role="dialog"
         aria-label={profileName || t('linking.unknownName')}
         className={`glass glass-sheet fixed top-[14px] right-[14px] bottom-[14px] z-50 flex w-[372px] flex-col motion-safe:transition-transform motion-safe:duration-[260ms] motion-safe:ease-[cubic-bezier(0.32,0.72,0.29,1)] ${
           open ? 'translate-x-0' : 'translate-x-[calc(100%+14px)]'
         }`}
       >
-        <button
-          ref={closeButtonRef}
-          data-drawer-close
-          type="button"
-          onClick={onClose}
-          aria-label={t('drawer.close')}
-          className="absolute top-[var(--space-3)] right-[var(--space-3)] z-10 grid h-[28px] w-[28px] place-items-center rounded-[9px] text-base leading-none text-[var(--text-dim)] hover:bg-[var(--surface-hover)] focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] motion-safe:transition-colors"
-        >
-          <span aria-hidden="true">✕</span>
-        </button>
+        <CloseButton
+          onClose={onClose}
+          className="absolute top-[var(--space-3)] right-[var(--space-3)] z-10"
+        />
 
         {shown && (
           <div
@@ -556,29 +509,13 @@ export default function FriendDrawer({
                     {t('drawer.notes.overLimit')}
                   </p>
                 )}
-                {!combined && shown && accountSync.view.kind === 'conflict' && (
-                  <AccountNoteStatus
-                    platform={shown.platform}
-                    account={accountSync}
-                    hasNote={accountNote.saved !== ''}
-                    isEditing={accountNote.isEditing}
-                    focusOnPress={accountLineRef}
-                  />
-                )}
+                {hasNoteConflict ? accountNoteStatus : null}
                 <div
                   ref={accountLineRef}
                   tabIndex={-1}
                   className="flex items-baseline gap-[var(--space-2)] rounded-control focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--text-dim)]"
                 >
-                  {!combined && shown && accountSync.view.kind !== 'conflict' && (
-                    <AccountNoteStatus
-                      platform={shown.platform}
-                      account={accountSync}
-                      hasNote={accountNote.saved !== ''}
-                      isEditing={accountNote.isEditing}
-                      focusOnPress={accountLineRef}
-                    />
-                  )}
+                  {hasNoteConflict ? null : accountNoteStatus}
                   {/* Described by the field, not live: a live counter would speak on
                       every keystroke. */}
                   <span
@@ -600,7 +537,7 @@ export default function FriendDrawer({
                 // Keyed by the person, like the star: a linked person's stays
                 // open while one of their accounts leaves (an Unfriend, say),
                 // and a different person starts collapsed again.
-                key={scrollOwner ?? ''}
+                key={scrollOwner}
                 accounts={shownAccounts}
                 roster={friends}
                 drawerOpen={open}
@@ -640,24 +577,20 @@ export default function FriendDrawer({
               className="rounded-control px-[var(--space-3)] py-[var(--space-2)] text-[12px] font-semibold text-[var(--text-dim)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)] focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--text-dim)] motion-safe:transition-colors"
               onClick={() => {
                 onNoteBlur()
-                setHistoryOwner(historyOwnerKey)
+                setHistoryOwner(scrollOwner)
               }}
             >
               {t('history.button')}
             </button>
-            <div className="ml-auto flex items-center gap-[var(--space-2)]">
+            {/* Someone else starts with folded panels and no earlier failure. */}
+            <div key={scrollOwner} className="ml-auto flex items-center gap-[var(--space-2)]">
               <FriendFavoriteStar
                 accounts={shownAccounts}
-                owner={scrollOwner ?? undefined}
                 name={profileName || t('linking.unknownName')}
-                drawerOpen={open}
-                onLeave={onNoteBlur}
               />
               <FriendAlertBell
                 accounts={shownAccounts}
                 name={profileName || t('linking.unknownName')}
-                drawerOpen={open}
-                onLeave={onNoteBlur}
               />
             </div>
           </div>

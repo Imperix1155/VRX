@@ -38,6 +38,7 @@ import CopyLinkButton from './CopyLinkButton'
 import GoToAccountsButton from './GoToAccountsButton'
 import RetryButton from './RetryButton'
 import ProfileActions from './ProfileActions'
+import { SheetHeading } from './SheetFacts'
 
 /** Quoted literals keep the locale parity scan aware of these keys. */
 const TRUST_RANK_KEY: Record<NonNullable<TrustRank>, string> = {
@@ -63,9 +64,6 @@ const NEVER_LOADED: ReadonlySet<ProfileFailure> = new Set([
   'rate-limited',
   'not-authenticated'
 ])
-
-const SMALL_HEADING =
-  'mb-[var(--space-2)] text-[10.5px] font-semibold uppercase tracking-[1.4px] text-[var(--text-dim)]'
 
 export default function ProfileDetails({
   platform,
@@ -291,13 +289,13 @@ function ProfileBody({
         ) : null}
       </dl>
       <div>
-        <h3 className={SMALL_HEADING}>{t('profile.bio')}</h3>
+        <SheetHeading>{t('profile.bio')}</SheetHeading>
         <p className="whitespace-pre-line break-words text-[13px] leading-relaxed text-[var(--text)]">
           {profile.bio ?? t('profile.noBio')}
         </p>
       </div>
       <div>
-        <h3 className={SMALL_HEADING}>{t('profile.badges')}</h3>
+        <SheetHeading>{t('profile.badges')}</SheetHeading>
         {profile.badges.length === 0 ? (
           <p className="text-[13px] text-[var(--text-dim)]">{t('profile.noBadges')}</p>
         ) : (
@@ -553,7 +551,7 @@ function ProfileLists({
       >
         {worldsOpen ? (
           <>
-            <h3 className={SMALL_HEADING}>{t('profile.worlds')}</h3>
+            <SheetHeading>{t('profile.worlds')}</SheetHeading>
             <ProfileWorldsList platform={platform} userId={userId} landing={worldsRef} />
           </>
         ) : null}
@@ -567,7 +565,7 @@ function ProfileLists({
       >
         {groupsOpen ? (
           <>
-            <h3 className={SMALL_HEADING}>{t('profile.groups')}</h3>
+            <SheetHeading>{t('profile.groups')}</SheetHeading>
             <ProfileGroupsList platform={platform} userId={userId} landing={groupsRef} />
           </>
         ) : null}

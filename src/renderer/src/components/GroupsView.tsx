@@ -12,10 +12,12 @@ import { PLATFORM_NAMES } from '@shared/types'
 import { useMyGroups, useRefreshMyGroups } from '../queries/community'
 import { useFriendsStore, shownPlatforms } from '../stores/friends'
 import { usePageSources } from '../hooks/usePageSources'
-import CommunitySheet from './CommunitySheet'
-import RefreshButton from './RefreshButton'
+import BottomSheet from './BottomSheet'
 import { CommunityHeading, CommunityNotices, CommunityTile, TileGrid } from './CommunityParts'
-import { useSheetSelection } from '../hooks/useSheetSelection'
+import PlatformPill from './PlatformPill'
+import RefreshButton from './RefreshButton'
+import SheetBanner from './SheetBanner'
+import { SheetAbout, SheetFacts } from './SheetFacts'
 
 const ROLE_KEYS: Record<NonNullable<CommunityGroup['role']>, string> = {
   owner: 'groups.role.owner',
@@ -54,10 +56,7 @@ export default function GroupsView(): React.JSX.Element {
     )
   }
 
-  const { selected, open, close, focusFallbackRef } = useSheetSelection<
-    CommunityGroup,
-    HTMLDivElement
-  >()
+  const [selected, setSelected] = useState<CommunityGroup | null>(null)
   const members = (group: CommunityGroup): string | null =>
     group.memberCount === null
       ? null
@@ -68,11 +67,7 @@ export default function GroupsView(): React.JSX.Element {
 
   return (
     <div>
-      <div
-        ref={focusFallbackRef}
-        tabIndex={-1}
-        className="mb-[var(--space-4)] flex items-center justify-between gap-[var(--space-3)] focus:outline-none"
-      >
+      <div className="mb-[var(--space-4)] flex items-center justify-between gap-[var(--space-3)]">
         <p className="text-sm text-[var(--text-dim)]">{t('groups.hint')}</p>
         <RefreshButton
           busy={refreshing || refreshable.some(({ query }) => query.isFetching)}
@@ -113,7 +108,7 @@ export default function GroupsView(): React.JSX.Element {
                   imageUrl={group.imageUrl}
                   bannerUrl={group.bannerUrl}
                   shape="icon"
-                  onOpen={(opener) => open(group, opener)}
+                  onOpen={() => setSelected(group)}
                   ariaLabel={t('groups.openAria', {
                     name: group.name,
                     platform: PLATFORM_NAMES[group.platform]
@@ -130,81 +125,75 @@ export default function GroupsView(): React.JSX.Element {
         </section>
       ) : null}
 
-      <CommunitySheet
-        item={selected}
-        itemKey={(group) => `${group.platform}:${group.groupId}`}
-        header={(group) => ({
-          platform: group.platform,
-          title: group.name,
-          imageUrl: group.bannerUrl ?? group.imageUrl,
-          // The banner is the same card-sized copy its Groups tile showed, so
-          // opening a group asks for nothing new.
-          rendition: group.bannerUrl === null ? 'original' : 'picture',
-          fallbackImageUrl: group.bannerUrl === null ? null : group.imageUrl,
-          fallbackRendition: 'original',
-          ariaLabel: t('groups.sheetAria', {
-            name: group.name,
-            platform: PLATFORM_NAMES[group.platform]
-          }),
-          tags: group.role === null ? [] : [t(ROLE_KEYS[group.role])],
-          more: [{ label: t('groups.groupId'), value: group.groupId, mono: true }]
-        })}
-        onClose={close}
-      >
-        {(group) => (
-          <GroupDetails
-            group={group}
-            members={
-              group.memberCount === null
-                ? null
-                : new Intl.NumberFormat(i18n.language).format(group.memberCount)
-            }
-          />
-        )}
-      </CommunitySheet>
+      <GroupSheet group={selected} onClose={() => setSelected(null)} />
     </div>
   )
 }
 
-function GroupDetails({
+function GroupSheet({
   group,
-  members
+  onClose
 }: {
-  group: CommunityGroup
-  members: string | null
+  group: CommunityGroup | null
+  onClose: () => void
 }): React.JSX.Element {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const notShown = t('common.notShown')
-  const facts: Array<[string, string]> = [
-    ['groups.code', group.code ?? notShown],
-    ['groups.memberCount', members ?? notShown],
-    ['groups.yourRole', group.role === null ? notShown : t(ROLE_KEYS[group.role])]
-  ]
   return (
-    <div className="flex flex-col gap-[var(--space-4)] sm:flex-row sm:justify-between">
-      <div className="min-w-0 flex-1">
-        <h3 className="mb-[var(--space-2)] text-[10.5px] font-semibold uppercase tracking-[1.4px] text-[var(--text-dim)]">
-          {t('groups.description')}
-        </h3>
-        <p className="whitespace-pre-line break-words text-[13px] leading-relaxed text-[var(--text)]">
-          {group.description ?? t('groups.noDescription')}
-        </p>
-      </div>
-      <div className="shrink-0 sm:w-[240px]">
-        <h3 className="mb-[var(--space-2)] text-[10.5px] font-semibold uppercase tracking-[1.4px] text-[var(--text-dim)]">
-          {t('groups.details')}
-        </h3>
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-[var(--space-3)] gap-y-[var(--space-1)] text-[13px]">
-          {facts.map(([labelKey, value]) => (
-            <div key={labelKey} className="contents">
-              <dt className="text-[var(--text-dim)]">{t(labelKey)}</dt>
-              <dd className="min-w-0 truncate text-[var(--text)]" title={value}>
-                {value}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </div>
-    </div>
+    <BottomSheet
+      item={group}
+      itemKey={({ platform, groupId }) => `${platform}:${groupId}`}
+      label={({ platform, name }) =>
+        t('groups.sheetAria', { name, platform: PLATFORM_NAMES[platform] })
+      }
+      collapsed={{ minHeight: '360px', maxHeight: '72vh' }}
+      onClose={onClose}
+    >
+      {(
+        { platform, groupId, name, code, description, imageUrl, bannerUrl, memberCount, role },
+        expanded
+      ) => {
+        const icon = { url: imageUrl, rendition: 'original' } as const
+        return (
+          <>
+            <SheetBanner
+              // The banner its tile already showed, so opening a group asks for nothing new.
+              picture={bannerUrl === null ? icon : { url: bannerUrl, rendition: 'picture' }}
+              fallback={bannerUrl === null ? undefined : icon}
+              hasFace
+              height={expanded ? 'h-[240px]' : 'h-[132px]'}
+              title={name}
+              pills={[
+                <PlatformPill key="platform" platform={platform} />,
+                ...(role === null ? [] : [t(ROLE_KEYS[role])])
+              ]}
+            />
+            <SheetAbout
+              description={description}
+              facts={[
+                { label: t('groups.code'), value: code ?? notShown },
+                {
+                  label: t('groups.memberCount'),
+                  value:
+                    memberCount === null
+                      ? notShown
+                      : new Intl.NumberFormat(i18n.language).format(memberCount)
+                },
+                {
+                  label: t('groups.yourRole'),
+                  value: role === null ? notShown : t(ROLE_KEYS[role])
+                }
+              ]}
+            />
+            {expanded ? (
+              <SheetFacts
+                heading={t('sheet.moreHeading')}
+                facts={[{ label: t('groups.groupId'), value: groupId, mono: true }]}
+              />
+            ) : null}
+          </>
+        )
+      }}
+    </BottomSheet>
   )
 }

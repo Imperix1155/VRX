@@ -141,9 +141,12 @@ or launch authority.
   and DND locations never reach labels, images, accessible names, or actions.
   Use the shared `isWorldHidden`, `isHotInstanceMember`, `hotInstanceKey`, and
   `isFriendJoinable`; no local copies.
-- Reuse overlay primitives. Sheets are non-modal and restore their opener;
-  every modal is a `Dialog` or a `ConfirmDialog`, on the browser's own
-  `<dialog>`; segmented controls keep radiogroup keyboard behavior. Every workflow stays reachable at 900x670.
+- Reuse overlay primitives. Every modal is a `Dialog` or a `ConfirmDialog`, on
+  the browser's own `<dialog>`. Everything else that opens over the page
+  (`BottomSheet`, `SmallPanel`, `ContextMenu`, friend details) is not modal and
+  gets Escape, the press outside and its focus from `useOverlay`: no key or
+  pointer listeners of its own. Segmented controls keep radiogroup keyboard
+  behavior. Every workflow stays reachable at 900x670.
   Virtualized friend rows keep stable section identity, recover focus when a
   focused row disappears, and keep TanStack Virtual's default `useFlushSync`.
   The scrollport is `clientHeight`; jsdom tests that render rows stub it.
@@ -165,9 +168,8 @@ or launch authority.
   In reorder mode that Compact control sits in the block header, left of the
   width label.
   A right-click on a block sets its width, whether a short row expands, and,
-  for those two, Compact, without opening reorder mode. The menu is absolute inside a
-  positioned parent, never fixed, and is offered only while `quickReorder`
-  is on. The Dashboard sections stay mounted while the grid shows.
+  for those two, Compact, without opening reorder mode. The menu is offered only while
+  `quickReorder` is on. The Dashboard sections stay mounted while the grid shows.
 - Settings change through `@shared/settings`. A collapsed parent card keeps
   its child values (Allow joining keeps Confirm join and launch mode).
   Stable, Beta, and Dev sit in the Automatic updates card on About, beside

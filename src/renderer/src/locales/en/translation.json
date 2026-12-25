@@ -1008,7 +1008,10 @@
     "showLess": "Show less",
     "expandHint": "Drag up or click for more",
     "collapseHint": "Drag down or click for less",
-    "moreHeading": "More details"
+    "moreHeading": "More details",
+    "description": "Description",
+    "noDescription": "No description.",
+    "details": "Details"
   },
   "dashboard": {
     "error": "Could not load your friends right now",
@@ -1170,7 +1173,6 @@
     "more": {
       "heading": "About this world",
       "creator": "Creator",
-      "description": "Description",
       "tags": "Tags",
       "capacity": "Room size",
       "people": "People now",
@@ -1250,15 +1252,12 @@
       "unknown-avatar": "Refresh the list, then try again."
     },
     "details": {
-      "heading": "Details",
       "creator": "Creator",
       "visibility": "Visibility",
       "public": "Public",
       "private": "Private",
       "uploaded": "Uploaded",
       "updated": "Updated",
-      "description": "Description",
-      "noDescription": "No description",
       "avatarId": "Avatar ID"
     }
   },
@@ -1532,9 +1531,6 @@
     "members_other": "{{formatted}} members",
     "openAria": "{{name}}, a {{platform}} group. Show details",
     "sheetAria": "{{name}}, a {{platform}} group",
-    "description": "Description",
-    "noDescription": "No description.",
-    "details": "Details",
     "code": "Code",
     "memberCount": "Members",
     "yourRole": "Your role",
