@@ -54,16 +54,16 @@ async function exposedBridge(): Promise<{
 }
 
 describe('preload inbox bridge', () => {
-  it('subscribes, forwards no payload, and unsubscribes the same listener', async () => {
+  it('subscribes, tells the callback, and unsubscribes the same listener', async () => {
     const bridge = await exposedBridge()
     const callback = vi.fn()
     const unsubscribe = bridge.onInboxChanged(callback)
     const listener = electron.on.mock.calls.find(
       ([channel]) => channel === 'inbox-changed'
-    )?.[1] as (event: unknown, payload: unknown) => void
+    )?.[1] as (event: unknown) => void
 
-    listener({}, { injected: true })
-    expect(callback).toHaveBeenCalledWith()
+    listener({})
+    expect(callback).toHaveBeenCalledOnce()
 
     unsubscribe()
     expect(electron.removeListener).toHaveBeenCalledWith('inbox-changed', listener)
@@ -127,16 +127,16 @@ describe('preload activity bridge', () => {
     })
   })
 
-  it('forwards change pushes without a payload and unsubscribes the same listener', async () => {
+  it('forwards change pushes and unsubscribes the same listener', async () => {
     const bridge = await exposedBridge()
     const callback = vi.fn()
     const unsubscribe = bridge.onActivityChanged(callback)
     const listener = electron.on.mock.calls.find(
       ([channel]) => channel === 'activity-changed'
-    )?.[1] as (event: unknown, payload?: unknown) => void
+    )?.[1] as (event: unknown) => void
 
-    listener({}, { injected: true })
-    expect(callback).toHaveBeenCalledWith()
+    listener({})
+    expect(callback).toHaveBeenCalledOnce()
 
     unsubscribe()
     expect(electron.removeListener).toHaveBeenCalledWith('activity-changed', listener)

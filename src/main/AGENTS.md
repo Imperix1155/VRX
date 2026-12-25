@@ -19,7 +19,7 @@ them there, not here.
   tray, updater, alerts and quit cleanup. Policy lives elsewhere.
 - `ipc/` owns renderer-facing handlers and the bridge rules (child contract).
   [`../preload`](../preload/index.ts) belongs to this contract: `index.ts`
-  exposes `window.vrx`, `index.d.ts` types it.
+  exposes `window.vrx` from the method table in `@shared/bridge`.
 - `services/` owns main-only state, persistence, policy and coordination.
   `services/adapters/` owns platform HTTP and WebSocket transport, shared
   request admission and reconnect (VRChat and ChilloutVR child contracts).
