@@ -215,10 +215,7 @@ describe('wireAdapterEvents', () => {
         statusDescription: null,
         trustRank: null,
         presence: { state: 'active' },
-        instance: null,
-        isFavorite: false,
-        favoriteGroupIds: [],
-        linkedPersonId: null
+        instance: null
       }
     }
     const friendAlertsConsume = vi.fn()
@@ -491,10 +488,7 @@ describe('wireAdapterEvents roster catch-up', () => {
       statusDescription: null,
       trustRank: null,
       presence: { state },
-      instance: null,
-      isFavorite: false,
-      favoriteGroupIds: [],
-      linkedPersonId: null
+      instance: null
     }
   }
 

@@ -35,10 +35,7 @@ function friend(platform: Friend['platform'], id: string, world = instance): Fri
         status: 'online',
         statusDescription: null,
         trustRank: null,
-        instance: world,
-        isFavorite: false,
-        favoriteGroupIds: [],
-        linkedPersonId: null
+        instance: world
       }
     : {
         platform,
@@ -49,10 +46,7 @@ function friend(platform: Friend['platform'], id: string, world = instance): Fri
         status: null,
         statusDescription: null,
         trustRank: null,
-        instance: world,
-        isFavorite: false,
-        favoriteGroupIds: [],
-        linkedPersonId: null
+        instance: world
       }
 }
 beforeEach(() => {

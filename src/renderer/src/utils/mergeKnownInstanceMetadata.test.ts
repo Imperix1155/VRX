@@ -32,10 +32,7 @@ function vrcFriend(overrides: Partial<VrcFriend> = {}): Friend {
       groupId: null,
       groupImageUrl: null,
       userCount: null
-    },
-    isFavorite: true,
-    favoriteGroupIds: ['grp_fav'],
-    linkedPersonId: 'person_1'
+    }
   }
   return { ...base, ...overrides }
 }
@@ -63,10 +60,7 @@ function cvrFriend(overrides: Partial<CvrFriend> = {}): Friend {
       groupId: null,
       groupImageUrl: null,
       userCount: null
-    },
-    isFavorite: false,
-    favoriteGroupIds: [],
-    linkedPersonId: null
+    }
   }
   return { ...base, ...overrides }
 }

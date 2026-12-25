@@ -39,9 +39,6 @@ function vrcFriend(
     avatarUrl: null,
     presence: { state },
     instance: currentInstance,
-    isFavorite: false,
-    favoriteGroupIds: [],
-    linkedPersonId: null,
     status,
     statusDescription: null,
     trustRank: null
@@ -56,9 +53,6 @@ function cvrFriend(platformUserId: string, displayName: string): CvrFriend {
     avatarUrl: null,
     presence: { state: 'offline' },
     instance: null,
-    isFavorite: false,
-    favoriteGroupIds: [],
-    linkedPersonId: null,
     status: null,
     statusDescription: null,
     trustRank: null

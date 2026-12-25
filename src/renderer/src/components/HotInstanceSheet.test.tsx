@@ -61,10 +61,7 @@ function makeFriend(platform: Platform, displayName: string, instance: InstanceI
     displayName,
     avatarUrl: null,
     presence: { state: 'in-game' } as const,
-    instance,
-    isFavorite: false,
-    favoriteGroupIds: [],
-    linkedPersonId: null
+    instance
   }
   if (platform === 'chilloutvr') {
     return { ...base, platform, status: null, statusDescription: null, trustRank: null }

@@ -85,10 +85,7 @@ const joinableFriend: Friend = {
   status: 'online',
   statusDescription: null,
   instance: publicInstance,
-  trustRank: null,
-  isFavorite: false,
-  favoriteGroupIds: [],
-  linkedPersonId: null
+  trustRank: null
 }
 
 const cvrInstance: InstanceInfo = {
@@ -112,10 +109,7 @@ const cvrFriend: Friend = {
   status: null,
   statusDescription: null,
   instance: cvrInstance,
-  trustRank: null,
-  isFavorite: false,
-  favoriteGroupIds: [],
-  linkedPersonId: null
+  trustRank: null
 }
 
 let cacheGeneration = 0

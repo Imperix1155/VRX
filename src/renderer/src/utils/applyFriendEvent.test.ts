@@ -30,10 +30,7 @@ function friend(overrides: Partial<VrcFriend> = {}): Friend {
       groupId: null,
       groupImageUrl: null,
       userCount: null
-    },
-    isFavorite: true,
-    favoriteGroupIds: ['grp_fav'],
-    linkedPersonId: 'person_1'
+    }
   }
   return { ...base, ...overrides }
 }
@@ -314,10 +311,7 @@ describe('applyFriendEvent', () => {
       status: 'ask-me',
       // The wire built this with offline/null — must not leak into the cache:
       presence: { state: 'offline' },
-      instance: null,
-      isFavorite: false,
-      favoriteGroupIds: [],
-      linkedPersonId: null
+      instance: null
     })
     const next = applyFriendEvent([friend()], {
       type: 'friend-updated',
@@ -327,9 +321,7 @@ describe('applyFriendEvent', () => {
     expect(next[0]).toMatchObject({
       displayName: 'Alice Renamed', // profile merged
       status: 'ask-me',
-      presence: { state: 'in-game' }, // preserved
-      isFavorite: true, // local state preserved
-      linkedPersonId: 'person_1'
+      presence: { state: 'in-game' } // preserved
     })
     expect(next[0]!.instance).not.toBeNull() // preserved
   })
@@ -344,35 +336,6 @@ describe('applyFriendEvent', () => {
     expect(next[0]!.platformUserId).toBe('usr_2')
   })
 
-  it("friends-snapshot scope 'all' replaces the list wholesale (new array; local state preserved)", () => {
-    const replacement = [friend({ platformUserId: 'usr_9' })]
-    const next = applyFriendEvent([friend()], {
-      type: 'friends-snapshot',
-      platform: 'vrchat',
-      scope: 'all',
-      friends: replacement
-    })
-    // A full snapshot now maps to preserve cached local-ish state, so it is a
-    // new array even when contents match (audit OP-B3).
-    expect(next).not.toBe(replacement)
-    expect(next).toEqual(replacement)
-  })
-
-  it("friends-snapshot scope 'online' flips absent friends offline and upserts members", () => {
-    const stays = friend({ platformUserId: 'usr_on' })
-    const goesOffline = friend({ platformUserId: 'usr_off' })
-    const next = applyFriendEvent([stays, goesOffline], {
-      type: 'friends-snapshot',
-      platform: 'vrchat',
-      scope: 'online',
-      friends: [friend({ platformUserId: 'usr_on', presence: { state: 'active' }, instance: null })]
-    })
-    const off = next.find((f) => f.platformUserId === 'usr_off')
-    const on = next.find((f) => f.platformUserId === 'usr_on')
-    expect(off).toMatchObject({ presence: { state: 'offline' }, instance: null })
-    expect(on).toMatchObject({ presence: { state: 'active' } })
-  })
-
   it('presence-snapshot patches listed ids and flips absent same-platform friends offline (VRX-147)', () => {
     const cvr = (id: string, state: 'in-game' | 'offline' = 'in-game'): Friend => ({
       platform: 'chilloutvr',
@@ -383,10 +346,7 @@ describe('applyFriendEvent', () => {
       status: null,
       statusDescription: null,
       trustRank: null,
-      instance: null,
-      isFavorite: false,
-      favoriteGroupIds: [],
-      linkedPersonId: null
+      instance: null
     })
     const vrcFriend = friend() // different platform — must be untouched
 
@@ -456,10 +416,7 @@ describe('applyFriendEvent', () => {
       status: null,
       statusDescription: null,
       trustRank: null,
-      instance: inst,
-      isFavorite: false,
-      favoriteGroupIds: [],
-      linkedPersonId: null
+      instance: inst
     } as Friend
     const next = applyFriendEvent([friend], {
       type: 'presence-snapshot',
@@ -500,10 +457,7 @@ describe('applyFriendEvent', () => {
       status: null,
       statusDescription: null,
       trustRank: null,
-      instance: inst,
-      isFavorite: false,
-      favoriteGroupIds: [],
-      linkedPersonId: null
+      instance: inst
     } as Friend
     // The wire re-pushes the same state with a FRESHLY ALLOCATED instance.
     const next = applyFriendEvent([cvrInGame], {
@@ -580,10 +534,7 @@ describe('applyFriendEvent', () => {
       status: null,
       statusDescription: null,
       trustRank: null,
-      instance: inst,
-      isFavorite: false,
-      favoriteGroupIds: [],
-      linkedPersonId: null
+      instance: inst
     } as Friend
     const next = applyFriendEvent([cached], {
       type: 'presence-snapshot',
@@ -610,10 +561,7 @@ describe('applyFriendEvent', () => {
       status: null,
       statusDescription: null,
       trustRank: null,
-      instance: null,
-      isFavorite: false,
-      favoriteGroupIds: [],
-      linkedPersonId: null
+      instance: null
     } as Friend
     const next = applyFriendEvent([cvrOffline], {
       type: 'presence-snapshot',
@@ -658,69 +606,6 @@ describe('applyFriendEvent', () => {
     expect(next).toHaveLength(1)
   })
 
-  it("friends-snapshot scope 'all' preserves cached isFavorite/favoriteGroupIds/linkedPersonId", () => {
-    const replacement = friend({
-      displayName: 'Alice New Avatar',
-      // Wire defaults — must be overwritten from cache.
-      isFavorite: false,
-      favoriteGroupIds: [],
-      linkedPersonId: null
-    })
-    const next = applyFriendEvent([friend()], {
-      type: 'friends-snapshot',
-      platform: 'vrchat',
-      scope: 'all',
-      friends: [replacement]
-    })
-    expect(next[0]).toMatchObject({
-      displayName: 'Alice New Avatar',
-      isFavorite: true,
-      favoriteGroupIds: ['grp_fav'],
-      linkedPersonId: 'person_1'
-    })
-  })
-
-  it('preserves isFavorite/favoriteGroupIds/linkedPersonId on friend-presence (audit OP-A1)', () => {
-    const incoming = friend({
-      presence: { state: 'active' },
-      instance: null,
-      // Wire hardcodes these to defaults — must not stomp user-authored state.
-      isFavorite: false,
-      favoriteGroupIds: [],
-      linkedPersonId: null
-    })
-    const next = applyFriendEvent([friend()], {
-      type: 'friend-presence',
-      platform: 'vrchat',
-      friend: incoming
-    })
-    expect(next[0]).toMatchObject({
-      isFavorite: true,
-      favoriteGroupIds: ['grp_fav'],
-      linkedPersonId: 'person_1'
-    })
-  })
-
-  it('preserves isFavorite/favoriteGroupIds/linkedPersonId on friend-added re-add (audit OP-A1)', () => {
-    const reAdd = friend({
-      displayName: 'Alice Re-added',
-      isFavorite: false,
-      favoriteGroupIds: [],
-      linkedPersonId: null
-    })
-    const next = applyFriendEvent([friend()], {
-      type: 'friend-added',
-      platform: 'vrchat',
-      friend: reAdd
-    })
-    expect(next[0]).toMatchObject({
-      displayName: 'Alice Re-added',
-      isFavorite: true,
-      favoriteGroupIds: ['grp_fav'],
-      linkedPersonId: 'person_1'
-    })
-  })
-
   it('returns the SAME array reference for a no-change presence-snapshot', () => {
     const list = [friend()]
     const next = applyFriendEvent(list, {
@@ -761,10 +646,7 @@ describe('applyFriendEvent', () => {
       status: null,
       statusDescription: null,
       trustRank: null,
-      instance: inst,
-      isFavorite: false,
-      favoriteGroupIds: [],
-      linkedPersonId: null
+      instance: inst
     } as Friend
     const next = applyFriendEvent([f], {
       type: 'presence-snapshot',
@@ -805,10 +687,7 @@ describe('applyFriendEvent', () => {
       status: null,
       statusDescription: null,
       trustRank: null,
-      instance: inst,
-      isFavorite: false,
-      favoriteGroupIds: [],
-      linkedPersonId: null
+      instance: inst
     } as Friend
     const next = applyFriendEvent([f], {
       type: 'presence-snapshot',

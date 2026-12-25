@@ -45,10 +45,7 @@ function friend(
         status: 'online',
         statusDescription: null,
         trustRank: null,
-        instance: current,
-        isFavorite: false,
-        favoriteGroupIds: [],
-        linkedPersonId: null
+        instance: current
       }
     : {
         platform,
@@ -59,10 +56,7 @@ function friend(
         status: null,
         statusDescription: null,
         trustRank: null,
-        instance: current,
-        isFavorite: false,
-        favoriteGroupIds: [],
-        linkedPersonId: null
+        instance: current
       }
 }
 

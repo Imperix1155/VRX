@@ -57,10 +57,7 @@ function seededFriend(platform: 'vrchat' | 'chilloutvr', name: string): Friend {
     status: null,
     statusDescription: null,
     instance: null,
-    trustRank: null,
-    isFavorite: false,
-    favoriteGroupIds: [],
-    linkedPersonId: null
+    trustRank: null
   } as unknown as Friend
 }
 

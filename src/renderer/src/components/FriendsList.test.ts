@@ -63,10 +63,7 @@ const friend: Friend = {
   status: 'join-me',
   statusDescription: 'Come hang out!',
   instance: null,
-  trustRank: null,
-  isFavorite: false,
-  favoriteGroupIds: [],
-  linkedPersonId: null
+  trustRank: null
 }
 
 const publicInstance: InstanceInfo = {

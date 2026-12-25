@@ -49,10 +49,7 @@ const joinableFriend: Friend = {
   status: 'online',
   statusDescription: null,
   instance: publicInstance,
-  trustRank: null,
-  isFavorite: false,
-  favoriteGroupIds: [],
-  linkedPersonId: null
+  trustRank: null
 }
 
 function mockFriends(friends: Friend[]): void {

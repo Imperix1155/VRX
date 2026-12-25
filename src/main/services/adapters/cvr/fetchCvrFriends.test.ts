@@ -54,10 +54,7 @@ describe('fetchCvrFriends (VRX-57)', () => {
       status: null,
       statusDescription: null,
       trustRank: null,
-      instance: null,
-      isFavorite: false,
-      favoriteGroupIds: [],
-      linkedPersonId: null
+      instance: null
     })
   })
 

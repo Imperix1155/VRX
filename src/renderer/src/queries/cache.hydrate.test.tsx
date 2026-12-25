@@ -50,10 +50,7 @@ function seededFriend(name: string): Friend {
     status: null,
     statusDescription: null,
     instance: null,
-    trustRank: null,
-    isFavorite: false,
-    favoriteGroupIds: [],
-    linkedPersonId: null
+    trustRank: null
   } as unknown as Friend
 }
 
@@ -231,9 +228,6 @@ describe('PersistQueryClientProvider hydrate', () => {
       status: null,
       statusDescription: null,
       trustRank: null,
-      isFavorite: false,
-      favoriteGroupIds: [],
-      linkedPersonId: null,
       instance: {
         worldId: 'world-guid-1',
         instanceId: 'i+grp1',

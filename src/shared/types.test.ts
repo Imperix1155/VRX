@@ -32,10 +32,7 @@ const vrchatFriend = {
     region: null,
     userCount: null
   },
-  trustRank: 'trusted',
-  isFavorite: true,
-  favoriteGroupIds: ['group_fixture'],
-  linkedPersonId: 'person_fixture'
+  trustRank: 'trusted'
 } satisfies Friend
 
 const chilloutvrFriend = {
@@ -47,10 +44,7 @@ const chilloutvrFriend = {
   status: null,
   statusDescription: null,
   instance: null,
-  trustRank: null,
-  isFavorite: false,
-  favoriteGroupIds: [],
-  linkedPersonId: null
+  trustRank: null
 } satisfies Friend
 
 describe('Friend contract', () => {

@@ -20,10 +20,7 @@ function friend(platform: Platform, id: string, name: string, state: PresenceSta
     status: platform === 'vrchat' ? 'online' : null,
     statusDescription: null,
     trustRank: null,
-    instance: null,
-    isFavorite: false,
-    favoriteGroupIds: [],
-    linkedPersonId: null
+    instance: null
   }
   // The projection ranks all three normalized states defensively. CVR currently
   // cannot emit `active`, but this fixture exercises that total ordering.

@@ -135,10 +135,7 @@ function makeFriend(index: number, state: Friend['presence']['state'] = 'in-game
     status: 'online',
     statusDescription: null,
     trustRank: null,
-    instance: null,
-    isFavorite: false,
-    favoriteGroupIds: [],
-    linkedPersonId: null
+    instance: null
   }
 }
 

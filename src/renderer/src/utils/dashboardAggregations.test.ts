@@ -42,10 +42,7 @@ const vrcFriend = (
   status,
   statusDescription: null,
   trustRank: null,
-  instance: inst,
-  isFavorite: false,
-  favoriteGroupIds: [],
-  linkedPersonId: null
+  instance: inst
 })
 
 const cvrFriend = (
@@ -61,10 +58,7 @@ const cvrFriend = (
   status: null,
   statusDescription: null,
   trustRank: null,
-  instance: inst,
-  isFavorite: false,
-  favoriteGroupIds: [],
-  linkedPersonId: null
+  instance: inst
 })
 
 // ─── getDashboardStats ────────────────────────────────────────────────────────

@@ -78,8 +78,7 @@ export function recordFriendEventForReplay(client: QueryClient, event: FriendEve
     event.type === 'connection' ||
     event.type === 'auth-invalidated' ||
     event.type === 'roster-changed' ||
-    event.type === 'presence-snapshot' ||
-    event.type === 'friends-snapshot'
+    event.type === 'presence-snapshot'
   )
     return
   for (const transport of journals.get(client) ?? []) {

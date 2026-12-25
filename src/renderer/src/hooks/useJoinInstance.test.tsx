@@ -47,10 +47,7 @@ const friend: Friend = {
   status: 'online',
   statusDescription: null,
   instance: publicInstance,
-  trustRank: null,
-  isFavorite: false,
-  favoriteGroupIds: [],
-  linkedPersonId: null
+  trustRank: null
 }
 
 let joinInstance: ReturnType<typeof vi.fn>

@@ -119,10 +119,7 @@ const friendBaseShape = {
   platformUserId: z.string(),
   displayName: z.string(),
   avatarUrl: z.string().nullable(),
-  instance: instanceSchema.nullable(),
-  isFavorite: z.boolean(),
-  favoriteGroupIds: z.array(z.string()),
-  linkedPersonId: z.string().nullable()
+  instance: instanceSchema.nullable()
 }
 const friendSchema = z.discriminatedUnion('platform', [
   z

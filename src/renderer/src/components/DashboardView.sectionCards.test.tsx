@@ -72,10 +72,7 @@ function makeFriend(overrides: Partial<VrcFriend> = {}): Friend {
     status: 'online',
     statusDescription: null,
     trustRank: 'known',
-    instance: null,
-    isFavorite: false,
-    favoriteGroupIds: [],
-    linkedPersonId: null
+    instance: null
   }
   return { ...base, ...overrides }
 }

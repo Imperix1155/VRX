@@ -48,9 +48,6 @@ const rosterFriend = {
   avatarUrl: null,
   presence: { state: 'in-game' },
   instance: null,
-  isFavorite: false,
-  favoriteGroupIds: [],
-  linkedPersonId: null,
   status: 'online',
   statusDescription: null,
   trustRank: null

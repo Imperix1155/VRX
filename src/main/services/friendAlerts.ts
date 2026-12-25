@@ -167,9 +167,6 @@ export class FriendAlerts {
         })
         this.platformNames(event.platform).delete(event.platformUserId)
         return
-      case 'friends-snapshot':
-        for (const friend of event.friends) this.rememberName(friend)
-        return
       case 'presence-snapshot':
         this.consumePresenceSnapshot(event)
         return
@@ -225,7 +222,7 @@ export class FriendAlerts {
     event: Extract<AdapterEvent, { type: 'presence-snapshot' }>
   ): void {
     // INVARIANT: presence-snapshot is CVR-ONLY by construction (VRChat's
-    // pipeline emits friend-presence / friends-snapshot, never this event).
+    // pipeline emits friend-presence, never this event).
     // That is what makes the `status: null` membership fallback in
     // `fromPresence` safe: CVR has no hidden-status axis, so the privacy
     // gate cannot trip on this path. If VRChat ever gains a snapshot event,

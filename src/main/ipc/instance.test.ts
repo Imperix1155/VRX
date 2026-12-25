@@ -54,9 +54,6 @@ function friend(overrides: Partial<Friend> = {}): Friend {
       region: null,
       userCount: null
     },
-    isFavorite: false,
-    favoriteGroupIds: [],
-    linkedPersonId: null,
     status: 'online',
     statusDescription: null,
     trustRank: null,

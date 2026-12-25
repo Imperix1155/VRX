@@ -551,10 +551,7 @@ describe('legacy cache tolerance — VRX-260 group fields', () => {
                     groupName: null,
                     region: 'us',
                     userCount: null
-                  },
-                  isFavorite: false,
-                  favoriteGroupIds: [],
-                  linkedPersonId: null
+                  }
                 }
               ],
               dataUpdateCount: 1,
@@ -616,10 +613,7 @@ describe('legacy cache tolerance — VRX-260 group fields', () => {
                     groupImageUrl: null,
                     region: 'us',
                     userCount: null
-                  },
-                  isFavorite: false,
-                  favoriteGroupIds: [],
-                  linkedPersonId: null
+                  }
                 }
               ],
               dataUpdateCount: 1,

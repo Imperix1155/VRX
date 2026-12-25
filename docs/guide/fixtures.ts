@@ -126,8 +126,7 @@ function vrcFriend(
   displayName: string,
   state: VrcFriend['presence']['state'],
   status: VrcFriend['status'],
-  instance: InstanceInfo | null,
-  linkedPersonId: string | null = null
+  instance: InstanceInfo | null
 ): VrcFriend {
   return {
     platform: 'vrchat',
@@ -138,10 +137,7 @@ function vrcFriend(
     status,
     statusDescription: status === 'dnd' ? 'Editing a tiny moon' : null,
     trustRank: status === 'join-me' ? 'trusted' : 'known',
-    instance,
-    isFavorite: status === 'join-me',
-    favoriteGroupIds: status === 'join-me' ? ['fav-guide'] : [],
-    linkedPersonId
+    instance
   }
 }
 
@@ -149,8 +145,7 @@ function cvrFriend(
   platformUserId: string,
   displayName: string,
   state: CvrFriend['presence']['state'],
-  instance: InstanceInfo | null,
-  linkedPersonId: string | null = null
+  instance: InstanceInfo | null
 ): CvrFriend {
   return {
     platform: 'chilloutvr',
@@ -161,10 +156,7 @@ function cvrFriend(
     status: null,
     statusDescription: null,
     trustRank: null,
-    instance,
-    isFavorite: false,
-    favoriteGroupIds: [],
-    linkedPersonId
+    instance
   }
 }
 
@@ -187,14 +179,7 @@ const hallCvr = cvrInstance(
 /** Populated, deliberately varied roster for guide-only dashboard and friend examples. */
 export const friends: Record<Platform, Friend[]> = {
   vrchat: [
-    vrcFriend(
-      'usr-guide-nyx',
-      'Nyx “Long Name” Hyperion-Santos',
-      'in-game',
-      'join-me',
-      auroraVrc,
-      'person-guide-nyx'
-    ),
+    vrcFriend('usr-guide-nyx', 'Nyx “Long Name” Hyperion-Santos', 'in-game', 'join-me', auroraVrc),
     vrcFriend('usr-guide-iris', 'Iris Circuitbreaker', 'in-game', 'online', auroraVrc),
     vrcFriend('usr-guide-vale', 'Vale After the Last Train', 'in-game', 'ask-me', gardenVrc),
     vrcFriend('usr-guide-ember', 'Ember (building a cloud)', 'in-game', 'dnd', null),
@@ -210,7 +195,7 @@ export const friends: Record<Platform, Friend[]> = {
     vrcFriend('usr-guide-mica', 'Mica', 'in-game', 'join-me', auroraVrc)
   ],
   chilloutvr: [
-    cvrFriend('cvr-guide-nyx', 'Nyx Hyperion', 'in-game', auroraCvr, 'person-guide-nyx'),
+    cvrFriend('cvr-guide-nyx', 'Nyx Hyperion', 'in-game', auroraCvr),
     cvrFriend('cvr-guide-marlow', 'Marlow, Archive Keeper', 'in-game', auroraCvr),
     cvrFriend('cvr-guide-pixel', 'Pixel Orchard', 'in-game', hallCvr),
     cvrFriend('cvr-guide-fern', 'Fern', 'in-game', auroraCvr),

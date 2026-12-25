@@ -13,9 +13,6 @@ function friend(platformUserId: string, displayName = platformUserId): VrcFriend
     avatarUrl: null,
     presence: { state: 'offline' },
     instance: null,
-    isFavorite: false,
-    favoriteGroupIds: [],
-    linkedPersonId: null,
     status: 'online',
     statusDescription: null,
     trustRank: null

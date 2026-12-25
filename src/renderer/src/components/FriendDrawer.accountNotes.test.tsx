@@ -53,10 +53,7 @@ const friend: Friend = {
     region: 'us',
     userCount: 14
   },
-  trustRank: null,
-  isFavorite: false,
-  favoriteGroupIds: [],
-  linkedPersonId: null
+  trustRank: null
 }
 
 const revision = { platformAccountId: 'self', epoch: 1 }

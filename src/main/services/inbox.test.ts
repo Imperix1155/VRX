@@ -66,10 +66,7 @@ const friend = (platform: Platform, platformUserId: string): Friend => ({
   statusDescription: null,
   trustRank: null,
   presence: { state: 'offline' },
-  instance: null,
-  isFavorite: false,
-  favoriteGroupIds: [],
-  linkedPersonId: null
+  instance: null
 })
 
 describe('InboxService', () => {

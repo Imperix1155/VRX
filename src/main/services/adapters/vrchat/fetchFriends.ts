@@ -151,10 +151,7 @@ export function normalize(raw: RawFriend, buckets: VrcCurrentUserBucketSets): Vr
     status,
     statusDescription,
     trustRank: parseTrustRank(raw.tags),
-    instance: parseLocation(raw.location ?? ''),
-    isFavorite: false,
-    favoriteGroupIds: [],
-    linkedPersonId: null
+    instance: parseLocation(raw.location ?? '')
   }
 }
 

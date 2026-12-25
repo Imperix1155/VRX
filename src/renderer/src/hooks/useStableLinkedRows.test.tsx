@@ -22,10 +22,7 @@ function friend(
       status: null,
       statusDescription: null,
       trustRank: null,
-      instance: null,
-      isFavorite: false,
-      favoriteGroupIds: [],
-      linkedPersonId: null
+      instance: null
     }
   }
   return {
@@ -37,10 +34,7 @@ function friend(
     status: 'online',
     statusDescription: null,
     trustRank: null,
-    instance: null,
-    isFavorite: false,
-    favoriteGroupIds: [],
-    linkedPersonId: null
+    instance: null
   }
 }
 

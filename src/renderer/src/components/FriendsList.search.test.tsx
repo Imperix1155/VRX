@@ -36,10 +36,7 @@ function friend(name: string, state: Friend['presence']['state'] = 'active'): Fr
     status: 'online',
     statusDescription: null,
     trustRank: null,
-    instance: null,
-    isFavorite: false,
-    favoriteGroupIds: [],
-    linkedPersonId: null
+    instance: null
   }
 }
 

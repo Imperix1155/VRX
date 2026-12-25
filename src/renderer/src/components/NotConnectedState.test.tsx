@@ -138,10 +138,7 @@ function friend(platform: Platform): Friend {
     status: platform === 'vrchat' ? 'online' : null,
     statusDescription: null,
     trustRank: null,
-    instance: null,
-    isFavorite: false,
-    favoriteGroupIds: [],
-    linkedPersonId: null
+    instance: null
   } as Friend
 }
 

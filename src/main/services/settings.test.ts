@@ -300,9 +300,6 @@ describe('loadSettings (W7 M1)', () => {
       displayName: 'Friend Name',
       avatarUrl: null,
       instance: null,
-      isFavorite: false,
-      favoriteGroupIds: [],
-      linkedPersonId: null,
       status: 'online' as const,
       statusDescription: null,
       trustRank: null

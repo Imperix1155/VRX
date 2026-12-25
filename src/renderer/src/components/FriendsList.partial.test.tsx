@@ -35,10 +35,7 @@ function mk(name: string, state: Friend['presence']['state']): Friend {
     status: 'online',
     statusDescription: null,
     trustRank: null,
-    instance: null,
-    isFavorite: false,
-    favoriteGroupIds: [],
-    linkedPersonId: null
+    instance: null
   }
 }
 

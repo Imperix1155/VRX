@@ -14,9 +14,6 @@
  *   are preserved (the wire event says nothing about either).
  * - world-metadata: patch names/images only on CURRENT same-platform locations.
  * - friend-added:    upsert. friend-removed: filter out.
- * - friends-snapshot scope 'all': full replacement; scope 'online': absentees
- *   flip offline, members upsert (currently producer-less — CVR moved to
- *   presence-snapshot when the wire turned out to carry no profiles).
  * - presence-snapshot (the CVR contract, VRX-147): patch presence+instance by
  *   id — no profiles on the wire; absent same-platform friends flip offline.
  * - connection: no list change (handled by the hook — reconcile trigger).
@@ -68,10 +65,6 @@ function upsert(
   // re-narrow the discriminated union across the spread.
   next[index] = {
     ...incoming,
-    // Local-ish state the WS never carries — preserve across every replacing path.
-    isFavorite: cached.isFavorite,
-    favoriteGroupIds: cached.favoriteGroupIds,
-    linkedPersonId: cached.linkedPersonId,
     ...(preserve?.presence ? { presence: cached.presence } : {}),
     ...(preserve?.instance ? { instance: cached.instance } : {})
   } as Friend
@@ -100,7 +93,7 @@ export function applyFriendEvent(friends: Friend[], event: BroadcastAdapterEvent
 
     case 'friend-updated':
       // Profile-only change: the wire says nothing about presence/location, so
-      // preserve those along with the local-ish state now handled inside upsert().
+      // preserve those.
       // Unknown friends no-op (old behavior) — insertMissing:false keeps them out.
       return upsert(
         friends,
@@ -165,39 +158,6 @@ export function applyFriendEvent(friends: Friend[], event: BroadcastAdapterEvent
       return friends.filter(
         (f) => !(f.platform === event.platform && f.platformUserId === event.platformUserId)
       )
-
-    case 'friends-snapshot': {
-      if (event.scope === 'all') {
-        // Full-roster replacement still preserves local-ish state for cached ids
-        // so the "every replacing path" contract holds (audit OP-B3).
-        const byKey = new Map(friends.map((f) => [`${f.platform}:${f.platformUserId}`, f]))
-        return event.friends.map((incoming) => {
-          const cached = byKey.get(`${incoming.platform}:${incoming.platformUserId}`)
-          if (!cached) return incoming
-          return {
-            ...incoming,
-            isFavorite: cached.isFavorite,
-            favoriteGroupIds: cached.favoriteGroupIds,
-            linkedPersonId: cached.linkedPersonId
-          }
-        })
-      }
-      // scope 'online': snapshot members upsert; absent members are offline.
-      const present = new Set(event.friends.map((f) => f.platformUserId))
-      let next = friends.map((f): Friend =>
-        f.platform === event.platform && !present.has(f.platformUserId)
-          ? {
-              ...f,
-              presence: { state: 'offline' },
-              status: null,
-              statusDescription: null,
-              instance: null
-            }
-          : f
-      )
-      for (const friend of event.friends) next = upsert(next, friend)
-      return next
-    }
 
     case 'presence-snapshot': {
       // CVR ONLINE_FRIENDS (VRX-147): the wire carries ids + instances, no

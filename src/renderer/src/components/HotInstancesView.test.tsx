@@ -49,10 +49,7 @@ function crowd(world: string, count: number): Friend[] {
       groupImageUrl: null,
       region: 'us',
       userCount: count
-    },
-    isFavorite: false,
-    favoriteGroupIds: [],
-    linkedPersonId: null
+    }
   }))
 }
 

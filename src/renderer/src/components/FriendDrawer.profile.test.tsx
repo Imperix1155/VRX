@@ -76,10 +76,7 @@ const vrcFriend: Friend = {
   status: 'online',
   statusDescription: null,
   instance,
-  trustRank: 'known',
-  isFavorite: false,
-  favoriteGroupIds: [],
-  linkedPersonId: null
+  trustRank: 'known'
 }
 
 const cvrFriend: Friend = {
@@ -91,10 +88,7 @@ const cvrFriend: Friend = {
   status: null,
   statusDescription: null,
   instance: { ...instance, type: 'friends-of-friends' },
-  trustRank: null,
-  isFavorite: false,
-  favoriteGroupIds: [],
-  linkedPersonId: null
+  trustRank: null
 }
 
 beforeEach(() => {

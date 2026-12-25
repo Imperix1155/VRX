@@ -268,9 +268,6 @@ describe('fetchFriends', () => {
       expect(f!.statusDescription).toBe('Having fun!')
       expect(f!.trustRank).toBe('new')
       expect(f!.instance).toBeNull()
-      expect(f!.isFavorite).toBe(false)
-      expect(f!.favoriteGroupIds).toEqual([])
-      expect(f!.linkedPersonId).toBeNull()
     })
 
     it('prefers userIcon, then profilePicOverrideThumbnail, over the avatar thumbnail (VRX-62)', async () => {

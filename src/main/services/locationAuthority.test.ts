@@ -25,10 +25,7 @@ function friend(platform: Platform, id: string, instanceId = 'instance-old'): Fr
 
       region: null,
       userCount: null
-    },
-    isFavorite: false,
-    favoriteGroupIds: [],
-    linkedPersonId: null
+    }
   }
   return platform === 'vrchat'
     ? { ...common, platform, status: 'online', statusDescription: null, trustRank: null }
@@ -108,9 +105,6 @@ describe('LocationAuthority', () => {
       const authority = new LocationAuthority()
       authority.consume({ type: 'connection', platform: 'vrchat', health: 'live' })
       const cached = friend('vrchat', 'usr_1', 'instance-live')
-      cached.isFavorite = true
-      cached.favoriteGroupIds = ['group_1']
-      cached.linkedPersonId = 'person_1'
       const revision = authority.captureSeedRevision('vrchat')
       authority.seed('vrchat', [cached], revision)
 
@@ -131,10 +125,7 @@ describe('LocationAuthority', () => {
         ok: true,
         friend: {
           displayName: 'Updated Friend',
-          status,
-          isFavorite: true,
-          favoriteGroupIds: ['group_1'],
-          linkedPersonId: 'person_1'
+          status
         }
       })
       expect(resolved.ok && resolved.friend.presence).toBe(cached.presence)
@@ -228,9 +219,6 @@ describe('LocationAuthority', () => {
       }
     })
     const baseline = friend('vrchat', 'usr_1', 'instance-baseline')
-    baseline.isFavorite = true
-    baseline.favoriteGroupIds = ['group_1']
-    baseline.linkedPersonId = 'person_1'
     authority.seed('vrchat', [baseline], seedRevision)
 
     const resolved = authority.resolve('vrchat', 'usr_1')
@@ -240,10 +228,7 @@ describe('LocationAuthority', () => {
         displayName: 'Live Profile',
         status: 'ask-me',
         presence: baseline.presence,
-        instance: baseline.instance,
-        isFavorite: true,
-        favoriteGroupIds: ['group_1'],
-        linkedPersonId: 'person_1'
+        instance: baseline.instance
       }
     })
   })
@@ -284,10 +269,7 @@ describe('LocationAuthority', () => {
 
       const baseline = {
         ...friend('vrchat', 'usr_1', 'instance-rest'),
-        displayName: 'REST Profile',
-        isFavorite: true,
-        favoriteGroupIds: ['group_1'],
-        linkedPersonId: 'person_1'
+        displayName: 'REST Profile'
       }
       authority.seed('vrchat', [baseline], seedRevision)
 
@@ -297,10 +279,7 @@ describe('LocationAuthority', () => {
           displayName: 'Updated Profile',
           status: 'ask-me',
           presence: { state: 'in-game' },
-          instance: { instanceId: 'instance-live' },
-          isFavorite: true,
-          favoriteGroupIds: ['group_1'],
-          linkedPersonId: 'person_1'
+          instance: { instanceId: 'instance-live' }
         }
       })
     }

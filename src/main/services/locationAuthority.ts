@@ -124,10 +124,7 @@ export class LocationAuthority {
             ...friend,
             ...profile,
             presence: liveLocation !== undefined ? liveLocation.presence : friend.presence,
-            instance: liveLocation !== undefined ? liveLocation.instance : friend.instance,
-            isFavorite: friend.isFavorite,
-            favoriteGroupIds: friend.favoriteGroupIds,
-            linkedPersonId: friend.linkedPersonId
+            instance: liveLocation !== undefined ? liveLocation.instance : friend.instance
           } as Friend,
           pending: undefined,
           pendingProfile: undefined,
@@ -239,10 +236,7 @@ export class LocationAuthority {
               friend: {
                 ...event.friend,
                 presence: entry.friend.presence,
-                instance: entry.friend.instance,
-                isFavorite: entry.friend.isFavorite,
-                favoriteGroupIds: entry.friend.favoriteGroupIds,
-                linkedPersonId: entry.friend.linkedPersonId
+                instance: entry.friend.instance
               } as Friend,
               pendingProfile: undefined,
               revision,
@@ -266,24 +260,13 @@ export class LocationAuthority {
           ...entry,
           friend: {
             ...event.friend,
-            // The wire event says nothing about presence/location or local fields.
+            // The wire event says nothing about presence/location.
             presence: current.presence,
-            instance: current.instance,
-            isFavorite: current.isFavorite,
-            favoriteGroupIds: current.favoriteGroupIds,
-            linkedPersonId: current.linkedPersonId
+            instance: current.instance
           } as Friend,
           revision,
           updatedAt
         })
-        break
-      }
-      case 'friends-snapshot': {
-        const ids = new Set(event.friends.map((friend) => friend.platformUserId))
-        for (const friend of event.friends) store(friend.platformUserId, friend)
-        if (event.scope === 'all') {
-          for (const id of state.friends.keys()) if (!ids.has(id)) store(id, null)
-        }
         break
       }
       case 'presence-snapshot': {

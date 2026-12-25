@@ -21,10 +21,7 @@ const friend: Friend = {
   status: 'online',
   statusDescription: null,
   instance: null,
-  trustRank: null,
-  isFavorite: false,
-  favoriteGroupIds: [],
-  linkedPersonId: null
+  trustRank: null
 }
 
 const mergedFriend: Friend = {

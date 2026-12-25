@@ -12,10 +12,7 @@ export function fullFriend(name: string, platform: Friend['platform']): Friend {
     platformUserId: `usr_${name.toLowerCase().replace(/\s+/g, '_')}`,
     displayName: name,
     avatarUrl: null,
-    instance: null,
-    isFavorite: false,
-    favoriteGroupIds: [],
-    linkedPersonId: null
+    instance: null
   }
   if (platform === 'chilloutvr') {
     return {

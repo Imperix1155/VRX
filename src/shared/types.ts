@@ -126,13 +126,6 @@ interface FriendBase {
 
   /** Current instance, or null when hidden (Ask Me/DND), active, or offline. */
   instance: InstanceInfo | null
-
-  // ── User-authored, per-account (VRX-24 / VRX-70) ──
-  isFavorite: boolean
-  favoriteGroupIds: string[]
-
-  /** Link to a cross-platform logical person, if the user has linked this friend (VRX-143). */
-  linkedPersonId: string | null
 }
 
 export interface VrcFriend extends FriendBase {
@@ -480,9 +473,6 @@ export type UpdateChannel = (typeof UPDATE_CHANNELS)[number]
  * `presence-snapshot` — ids + instances only, NO profiles; a roster member absent
  * from the snapshot is offline (CVR `ONLINE_FRIENDS` semantics, VRX-147) — and
  * `roster-changed` when the friend list itself changes (trigger-only refetch).
- * `friends-snapshot` remains for full-Friend list replacements; it currently has
- * no producer (the CVR plan moved to `presence-snapshot` when the wire turned out
- * to carry no profiles) — removal is a follow-up decision, not this contract's.
  */
 export type AdapterEvent =
   | { type: 'friend-presence'; platform: Platform; friend: Friend }
@@ -515,7 +505,6 @@ export type AdapterEvent =
     }
   | { type: 'friend-added'; platform: Platform; friend: Friend }
   | { type: 'friend-removed'; platform: Platform; platformUserId: string }
-  | { type: 'friends-snapshot'; platform: Platform; scope: 'online' | 'all'; friends: Friend[] }
   /**
    * Presence-only snapshot (VRX-147): CVR's ONLINE_FRIENDS pushes the FULL
    * current online set as `{id, instance}` entries — no names/profiles — so a

@@ -31,10 +31,7 @@ const vrcFriend: Friend = {
   status: null,
   statusDescription: null,
   trustRank: 'known',
-  instance: null,
-  isFavorite: false,
-  favoriteGroupIds: [],
-  linkedPersonId: null
+  instance: null
 }
 
 const cvrFriend: Friend = {
@@ -46,10 +43,7 @@ const cvrFriend: Friend = {
   status: null,
   statusDescription: null,
   trustRank: null,
-  instance: null,
-  isFavorite: false,
-  favoriteGroupIds: [],
-  linkedPersonId: null
+  instance: null
 }
 
 describe('useCombineFriendQueries', () => {

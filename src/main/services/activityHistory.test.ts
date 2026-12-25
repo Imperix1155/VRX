@@ -24,9 +24,6 @@ function friend(
     avatarUrl: null,
     presence: { state },
     instance: null,
-    isFavorite: false,
-    favoriteGroupIds: [],
-    linkedPersonId: null,
     status: 'online',
     statusDescription: null,
     trustRank: null

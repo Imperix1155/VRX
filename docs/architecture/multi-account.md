@@ -253,9 +253,7 @@ another account does not change settings.
 - Per-account settings. `socialPrefs.followedFriendIds` (alert picks),
   `perFriendOptOuts` and `doNotDisturbBypass` are the per-friend alert choices.
   The notification flags in `socialPrefs` are still unused.
-- Tags and history. `Friend.isFavorite`, `favoriteGroupIds` and
-  `linkedPersonId` are placeholders that adapters always set to defaults;
-  favorites come from the `favorites` IPC instead.
+- Tags and history.
 - Account removal, data wipe, and a recovery path for an unreadable store.
 - A UI for the account registry. The bridge offers `get-accounts`, but no
   renderer code calls it; account state would belong in a query.
@@ -276,7 +274,6 @@ another account does not change settings.
   memory only after the write succeeds.
 - Sign-out and session loss keep social data, linked profiles, and registry
   entries. Only an explicit, future wipe may delete them.
-- Keep user-authored data in its own store and IPC. Do not build on the
-  placeholder `Friend` fields.
+- Keep user-authored data in its own store and IPC, never on `Friend`.
 - If offline credential ownership is ever needed, store the owner inside the
   same credential record in one write. Do not add a separate owner file.
