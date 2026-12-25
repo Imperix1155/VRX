@@ -1,19 +1,9 @@
 import type { Platform } from '@shared/types'
 
-export interface ResolvedAccountSession {
-  readonly accountKey: string
-  readonly epoch: number
-  readonly ready: true
-}
-
-export type AccountSessionResolution =
-  ResolvedAccountSession | Readonly<{ status: 'no-active' | 'resolving' }>
-
-interface PlatformSession {
-  identity: string | null
+/** Which account a read or write belongs to. The epoch moves on every identity change. */
+export interface AccountRevision {
+  platformAccountId: string
   epoch: number
-  ready: boolean
-  hasResolvedIdentity: boolean
 }
 
 const PLATFORM_ACCOUNT_ID_PATTERN = /^[A-Za-z0-9_-]+$/
@@ -24,13 +14,9 @@ const PLATFORM_ACCOUNT_ID_MAX_LENGTH = 128
  * During `onSessionBoundary`, AccountSession never answers the outgoing account.
  */
 export class AccountSession {
-  private readonly sessions: Record<Platform, PlatformSession> = {
-    vrchat: { identity: null, epoch: 0, ready: false, hasResolvedIdentity: false },
-    chilloutvr: { identity: null, epoch: 0, ready: false, hasResolvedIdentity: false }
-  }
-
-  getAccountId(platform: Platform): string | null {
-    return this.sessions[platform].identity
+  private readonly sessions: Record<Platform, { identity: string | null; epoch: number }> = {
+    vrchat: { identity: null, epoch: 0 },
+    chilloutvr: { identity: null, epoch: 0 }
   }
 
   setIdentity(platform: Platform, platformAccountId: string | null): void {
@@ -40,24 +26,20 @@ export class AccountSession {
 
     session.identity = platformAccountId
     session.epoch += 1
-    session.ready = platformAccountId !== null
-    if (platformAccountId !== null) session.hasResolvedIdentity = true
   }
 
-  resolve(platform: Platform): AccountSessionResolution {
-    const session = this.sessions[platform]
-    if (!session.ready || session.identity === null) {
-      return Object.freeze({
-        status: session.hasResolvedIdentity ? ('resolving' as const) : ('no-active' as const)
-      })
-    }
-
-    return Object.freeze({
-      accountKey: accountKey(platform, session.identity),
-      epoch: session.epoch,
-      ready: true as const
-    })
+  /** The signed-in account, or null while there is none. */
+  resolve(platform: Platform): AccountRevision | null {
+    const { identity, epoch } = this.sessions[platform]
+    return identity === null ? null : { platformAccountId: identity, epoch }
   }
+}
+
+export function sameRevision(
+  a: AccountRevision | null | undefined,
+  b: AccountRevision | null | undefined
+): boolean {
+  return a?.platformAccountId === b?.platformAccountId && a?.epoch === b?.epoch
 }
 
 /** Stable namespace for account-scoped data; the account id is identity, not a credential key. */

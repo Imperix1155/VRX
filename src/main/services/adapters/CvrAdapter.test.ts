@@ -201,7 +201,7 @@ describe('CvrAdapter', () => {
       return {
         onIdentity: (accountId) => accountSession.setIdentity('chilloutvr', accountId),
         onSessionBoundary: () => {
-          expect(accountSession.getAccountId('chilloutvr')).toBeNull()
+          expect(accountSession.resolve('chilloutvr')).toBeNull()
           boundary()
         }
       }
@@ -215,7 +215,7 @@ describe('CvrAdapter', () => {
       new CvrAdapter(fakeStore({ username: 'restored', accessKey: 'key-a' }), instantAdmission(), {
         onIdentity: (accountId) => accountSession.setIdentity('chilloutvr', accountId),
         onSessionBoundary: () => {
-          expect(accountSession.getAccountId('chilloutvr')).toBeNull()
+          expect(accountSession.resolve('chilloutvr')).toBeNull()
           boundary()
         }
       })
@@ -249,7 +249,9 @@ describe('CvrAdapter', () => {
 
       await adapter.login(creds)
       await expect(adapter.login(creds)).resolves.toEqual({ ok: true })
-      expect(accountSession.getAccountId('chilloutvr')).toBe('a1b2c3d4-0000-0000-0000-000000000002')
+      expect(accountSession.resolve('chilloutvr')?.platformAccountId).toBe(
+        'a1b2c3d4-0000-0000-0000-000000000002'
+      )
       expect(boundary).toHaveBeenCalledTimes(2)
     })
 
@@ -305,7 +307,7 @@ describe('CvrAdapter', () => {
 
       await adapter.login(creds)
       await expect(adapter.getFriends()).rejects.toBeInstanceOf(Error)
-      expect(accountSession.getAccountId('chilloutvr')).toBeNull()
+      expect(accountSession.resolve('chilloutvr')).toBeNull()
       expect(boundary).toHaveBeenCalledTimes(2)
     })
   })

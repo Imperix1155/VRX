@@ -1,7 +1,7 @@
 import { ipcMain } from 'electron'
 import type { IpcInvoke } from '@shared/ipc'
 import type { Platform } from '@shared/types'
-import type { AccountSession } from '../services/accountSession'
+import { sameRevision, type AccountSession } from '../services/accountSession'
 import type { NotesData, SocialStore } from '../services/socialStore'
 import type { AccountNoteService } from '../services/accountNotes'
 import { isTrustedIpcSender } from './security'
@@ -28,17 +28,6 @@ function isValidFriendId(friendId: unknown): friendId is string {
   return FRIEND_ID_PATTERN.test(friendId)
 }
 
-function revisionFor(
-  platform: Platform,
-  accountSession: AccountSession
-): { platformAccountId: string; epoch: number } | undefined {
-  const resolution = accountSession.resolve(platform)
-  if ('status' in resolution) return undefined
-  const platformAccountId = accountSession.getAccountId(platform)
-  if (platformAccountId === null) return undefined
-  return { platformAccountId, epoch: resolution.epoch }
-}
-
 export function registerNotesHandlers(options: NotesHandlerOptions): void {
   ipcMain.handle('get-friend-note', (event, req: IpcInvoke['get-friend-note']['req']) => {
     if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
@@ -50,8 +39,8 @@ export function registerNotesHandlers(options: NotesHandlerOptions): void {
       return { note: null }
     }
 
-    const revision = revisionFor(req.platform, options.accountSession)
-    if (revision === undefined) {
+    const revision = options.accountSession.resolve(req.platform)
+    if (revision === null) {
       return { note: null }
     }
 
@@ -67,11 +56,8 @@ export function registerNotesHandlers(options: NotesHandlerOptions): void {
       throw new Error('Invalid set-friend-note request')
     }
 
-    const resolution = options.accountSession.resolve(req.platform)
-    if ('status' in resolution) return { ok: false, reason: 'not-authenticated' as const }
-
-    const platformAccountId = options.accountSession.getAccountId(req.platform)
-    if (platformAccountId === null) return { ok: false, reason: 'not-authenticated' as const }
+    const current = options.accountSession.resolve(req.platform)
+    if (current === null) return { ok: false, reason: 'not-authenticated' as const }
 
     if (
       !isValidFriendId(req.friendId) ||
@@ -81,15 +67,9 @@ export function registerNotesHandlers(options: NotesHandlerOptions): void {
       return { ok: false, reason: 'invalid' as const }
     }
 
-    if (
-      !req.revision ||
-      req.revision.platformAccountId !== platformAccountId ||
-      req.revision.epoch !== resolution.epoch
-    ) {
-      return { ok: false, reason: 'stale' as const }
-    }
+    if (!sameRevision(req.revision, current)) return { ok: false, reason: 'stale' as const }
 
-    const envelope = options.socialStore.read(req.platform, platformAccountId, 'notes')
+    const envelope = options.socialStore.read(req.platform, current.platformAccountId, 'notes')
     const notes = Object.assign(Object.create(null), envelope?.data ?? {}) as NotesData
     const trimmed = req.note.trimEnd()
     if (trimmed.length === 0) {
@@ -99,15 +79,7 @@ export function registerNotesHandlers(options: NotesHandlerOptions): void {
     }
 
     try {
-      options.socialStore.write(
-        {
-          platform: req.platform,
-          platformAccountId,
-          epoch: resolution.epoch
-        },
-        'notes',
-        notes
-      )
+      options.socialStore.write({ platform: req.platform, ...current }, 'notes', notes)
       return { ok: true as const }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)

@@ -6,7 +6,7 @@ import {
   type FavoriteWriteResult,
   type FavoritesRevision
 } from '@shared/favorites'
-import type { AccountSession } from './accountSession'
+import { sameRevision, type AccountSession } from './accountSession'
 import type { FavoriteWorldRecord, FavoriteWorldsData, SocialStore } from './socialStore'
 
 const ID_PATTERN = /^[A-Za-z0-9_-]+$/
@@ -27,8 +27,8 @@ export interface FavoriteWorldEvidence {
   thumbnailUrl: string | null
 }
 
+/** The epoch moves on every account change, so it alone says whose data this is. */
 interface Cached<T> {
-  accountKey: string
   epoch: number
   value: T
 }
@@ -40,15 +40,6 @@ export function isValidFavoriteId(id: unknown): id is string {
     id.length <= MAX_ID_LENGTH &&
     !FORBIDDEN_KEYS.has(id) &&
     ID_PATTERN.test(id)
-  )
-}
-
-function sameRevision(
-  revision: FavoritesRevision | undefined,
-  current: FavoritesRevision
-): boolean {
-  return (
-    revision?.platformAccountId === current.platformAccountId && revision.epoch === current.epoch
   )
 }
 
@@ -76,8 +67,8 @@ export class Favorites {
 
   /** The current account's favorite friends, or none with no revision while signed out. */
   listFriends(platform: Platform): { friendIds: string[]; revision?: FavoritesRevision } {
-    const revision = this.revisionFor(platform)
-    if (revision === undefined) return { friendIds: [] }
+    const revision = this.accountSession.resolve(platform)
+    if (revision === null) return { friendIds: [] }
     return { friendIds: [...this.friendIdsFor(platform, revision)], revision }
   }
 
@@ -88,8 +79,8 @@ export class Favorites {
     favorite: unknown,
     revision: FavoritesRevision | undefined
   ): FavoriteWriteResult {
-    const current = this.revisionFor(platform)
-    if (current === undefined) return { ok: false, reason: 'not-authenticated' }
+    const current = this.accountSession.resolve(platform)
+    if (current === null) return { ok: false, reason: 'not-authenticated' }
     if (
       !Array.isArray(friendIds) ||
       friendIds.length === 0 ||
@@ -113,17 +104,17 @@ export class Favorites {
     const data: Record<string, true> = {}
     for (const id of ids) data[id] = true
     const failure = this.write(() =>
-      this.socialStore.write(this.context(platform, current), 'favorites', data)
+      this.socialStore.write({ platform, ...current }, 'favorites', data)
     )
     if (failure !== null) return { ok: false, reason: failure }
-    this.friendCache.set(platform, this.cached(platform, current, ids))
+    this.friendCache.set(platform, { epoch: current.epoch, value: ids })
     return { ok: true }
   }
 
   /** The current account's favorite worlds, newest first. */
   listWorlds(platform: Platform): { worlds: FavoriteWorld[]; revision?: FavoritesRevision } {
-    const revision = this.revisionFor(platform)
-    if (revision === undefined) return { worlds: [] }
+    const revision = this.accountSession.resolve(platform)
+    if (revision === null) return { worlds: [] }
     const worlds = Object.entries(this.worldsFor(platform, revision))
       .map(([worldId, record]) => ({ worldId, ...record }))
       .sort((a, b) => b.addedAt - a.addedAt || a.worldId.localeCompare(b.worldId))
@@ -136,8 +127,8 @@ export class Favorites {
     evidence: FavoriteWorldEvidence,
     revision: FavoritesRevision | undefined
   ): FavoriteWriteResult {
-    const current = this.revisionFor(platform)
-    if (current === undefined) return { ok: false, reason: 'not-authenticated' }
+    const current = this.accountSession.resolve(platform)
+    if (current === null) return { ok: false, reason: 'not-authenticated' }
     if (!isValidFavoriteId(evidence.worldId)) return { ok: false, reason: 'invalid' }
     if (!sameRevision(revision, current)) return { ok: false, reason: 'stale' }
 
@@ -165,8 +156,8 @@ export class Favorites {
     worldId: unknown,
     revision: FavoritesRevision | undefined
   ): FavoriteWriteResult {
-    const current = this.revisionFor(platform)
-    if (current === undefined) return { ok: false, reason: 'not-authenticated' }
+    const current = this.accountSession.resolve(platform)
+    if (current === null) return { ok: false, reason: 'not-authenticated' }
     if (!isValidFavoriteId(worldId)) return { ok: false, reason: 'invalid' }
     if (!sameRevision(revision, current)) return { ok: false, reason: 'stale' }
 
@@ -183,10 +174,10 @@ export class Favorites {
     next: FavoriteWorldsData
   ): FavoriteWriteResult {
     const failure = this.write(() =>
-      this.socialStore.write(this.context(platform, current), 'favoriteWorlds', next)
+      this.socialStore.write({ platform, ...current }, 'favoriteWorlds', next)
     )
     if (failure !== null) return { ok: false, reason: failure }
-    this.worldCache.set(platform, this.cached(platform, current, next))
+    this.worldCache.set(platform, { epoch: current.epoch, value: next })
     return { ok: true }
   }
 
@@ -199,47 +190,24 @@ export class Favorites {
     }
   }
 
-  private context(
-    platform: Platform,
-    current: FavoritesRevision
-  ): { platform: Platform; platformAccountId: string; epoch: number } {
-    return { platform, platformAccountId: current.platformAccountId, epoch: current.epoch }
-  }
-
-  private cached<T>(platform: Platform, revision: FavoritesRevision, value: T): Cached<T> {
-    return { accountKey: `${platform}:${revision.platformAccountId}`, epoch: revision.epoch, value }
-  }
-
-  private revisionFor(platform: Platform): FavoritesRevision | undefined {
-    const resolution = this.accountSession.resolve(platform)
-    if ('status' in resolution) return undefined
-    const platformAccountId = this.accountSession.getAccountId(platform)
-    if (platformAccountId === null) return undefined
-    return { platformAccountId, epoch: resolution.epoch }
-  }
-
   private friendIdsFor(platform: Platform, revision: FavoritesRevision): ReadonlySet<string> {
     const hit = this.friendCache.get(platform)
-    if (hit && hit.accountKey === `${platform}:${revision.platformAccountId}`) {
-      if (hit.epoch === revision.epoch) return hit.value
-    }
+    if (hit?.epoch === revision.epoch) return hit.value
     const stored = this.socialStore.read(platform, revision.platformAccountId, 'favorites')
     const ids = new Set(Object.keys(stored?.data ?? {}).filter(isValidFavoriteId))
-    this.friendCache.set(platform, this.cached(platform, revision, ids))
+    this.friendCache.set(platform, { epoch: revision.epoch, value: ids })
     return ids
   }
 
   private worldsFor(platform: Platform, revision: FavoritesRevision): FavoriteWorldsData {
     const hit = this.worldCache.get(platform)
-    if (hit && hit.accountKey === `${platform}:${revision.platformAccountId}`) {
-      if (hit.epoch === revision.epoch) return hit.value
-    }
+    if (hit?.epoch === revision.epoch) return hit.value
     const stored = this.socialStore.read(platform, revision.platformAccountId, 'favoriteWorlds')
     const worlds: FavoriteWorldsData = {}
     for (const [worldId, record] of Object.entries(stored?.data ?? {})) {
       if (isValidFavoriteId(worldId)) worlds[worldId] = record
     }
-    this.worldCache.set(platform, this.cached(platform, revision, worlds))
+    this.worldCache.set(platform, { epoch: revision.epoch, value: worlds })
     return worlds
   }
 }

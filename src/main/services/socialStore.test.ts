@@ -43,7 +43,7 @@ describe('SocialStore', () => {
 
   const currentEpoch = (): number => {
     const resolution = session.resolve('vrchat')
-    if ('status' in resolution) throw new Error('test identity did not resolve')
+    if (resolution === null) throw new Error('test identity did not resolve')
     return resolution.epoch
   }
 

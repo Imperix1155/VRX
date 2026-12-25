@@ -31,7 +31,7 @@ import type {
 } from './adapters/ExploreAdapter'
 import { ExploreDataError } from './adapters/ExploreAdapter'
 import { assertRequestLease, type RequestLease } from './adapters/RequestLease'
-import type { AccountSession, ResolvedAccountSession } from './accountSession'
+import { sameRevision, type AccountRevision, type AccountSession } from './accountSession'
 import type { JoinCoordinator } from './joinCoordinator'
 import type { HandoffResult } from './gameHandoff'
 import { isAllowedLaunchUrl } from '../ipc/url-allowlist'
@@ -98,7 +98,7 @@ interface SharedRead<T> {
   promise: Promise<T>
 }
 interface State {
-  session: ResolvedAccountSession | null
+  session: AccountRevision | null
   worlds: Map<string, WorldRecord>
   /** Worlds named by a search or a New / Recently updated list. They live
    *  beside the candidates so a candidate refresh never drops their references. */
@@ -123,7 +123,7 @@ interface State {
 interface Job {
   platform: Platform
   state: State
-  session: ResolvedAccountSession
+  session: AccountRevision
   lease: RequestLease
   controller: AbortController
   signal: AbortSignal
@@ -498,15 +498,9 @@ export class ExploreService {
   }
 
   private state(platform: Platform): State {
-    const resolved = this.options.accountSession.resolve(platform)
-    const session = 'ready' in resolved ? resolved : null
+    const session = this.options.accountSession.resolve(platform)
     const previous = this.states.get(platform)
-    if (
-      previous &&
-      previous.session?.accountKey === session?.accountKey &&
-      previous.session?.epoch === session?.epoch
-    )
-      return previous
+    if (previous && sameRevision(previous.session, session)) return previous
     if (previous) {
       this.cancelJob(previous.candidateJob)
       this.cancelJob(previous.worldJob)
@@ -537,12 +531,7 @@ export class ExploreService {
 
   private current(platform: Platform, state: State): boolean {
     if (this.disposed || this.states.get(platform) !== state || !state.session) return false
-    const session = this.options.accountSession.resolve(platform)
-    return (
-      'ready' in session &&
-      session.accountKey === state.session.accountKey &&
-      session.epoch === state.session.epoch
-    )
+    return sameRevision(this.options.accountSession.resolve(platform), state.session)
   }
 
   private startCandidates(

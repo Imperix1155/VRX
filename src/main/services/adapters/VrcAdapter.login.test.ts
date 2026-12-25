@@ -64,7 +64,7 @@ describe('VrcAdapter', () => {
         error: 'unexpected_response'
       })
       expect(store.saved).toEqual([])
-      expect(accountSession.getAccountId('vrchat')).toBeNull()
+      expect(accountSession.resolve('vrchat')).toBeNull()
     })
 
     it('rebinds an A-to-B replacement to B after the new credential is persisted', async () => {

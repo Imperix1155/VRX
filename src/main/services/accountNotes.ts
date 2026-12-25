@@ -16,7 +16,7 @@ import type { AccountNoteAdapter } from './adapters/AccountNoteAdapter'
 import { CommunityDataError } from './adapters/CommunityAdapter'
 import { commonFailure, RequestCancelledError } from './adapters/errors'
 import { assertRequestLease, type RequestLease } from './adapters/RequestLease'
-import type { AccountSession } from './accountSession'
+import { sameRevision, type AccountSession } from './accountSession'
 import type { NoteSyncData, NotesData, SocialStore } from './socialStore'
 
 type AccountNoteLog = (
@@ -34,7 +34,7 @@ export interface AccountNoteRequest {
 export interface AccountNoteServiceOptions {
   adapters: ReadonlyMap<Platform, AccountNoteAdapter>
   socialStore: Pick<SocialStore, 'read' | 'write'>
-  accountSession: Pick<AccountSession, 'resolve' | 'getAccountId'>
+  accountSession: Pick<AccountSession, 'resolve'>
   /** Whether the person is on the signed-in user's friends list now. */
   isFriend: (platform: Platform, userId: string) => boolean
   /** Settings → Save notes to my accounts. */
@@ -100,9 +100,10 @@ export class AccountNoteService {
 
   private async run(request: AccountNoteRequest, key: string): Promise<AccountNoteSyncResult> {
     const { platform, friendId, mode } = request
-    const epoch = this.currentEpoch(request)
-    if (epoch === null) return { ok: false, reason: 'stale' }
-    const platformAccountId = request.revision.platformAccountId
+    if (!sameRevision(this.options.accountSession.resolve(platform), request.revision)) {
+      return { ok: false, reason: 'stale' }
+    }
+    const { platformAccountId, epoch } = request.revision
     const local = this.localNote(platform, platformAccountId, friendId)
     if (!this.options.isEnabled()) return { ok: true, state: 'off', note: local }
     if (!this.options.isFriend(platform, friendId)) return { ok: false, reason: 'not-friend' }
@@ -186,18 +187,6 @@ export class AccountNoteService {
         return this.storeAgreed(context, friendId, localForm, local)
       }
     }
-  }
-
-  private currentEpoch(request: AccountNoteRequest): number | null {
-    const resolution = this.options.accountSession.resolve(request.platform)
-    if ('status' in resolution) return null
-    if (
-      this.options.accountSession.getAccountId(request.platform) !==
-      request.revision.platformAccountId
-    )
-      return null
-    if (resolution.epoch !== request.revision.epoch) return null
-    return resolution.epoch
   }
 
   private localNote(platform: Platform, platformAccountId: string, friendId: string): string {

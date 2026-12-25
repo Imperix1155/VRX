@@ -1,5 +1,5 @@
 import type { Platform } from '@shared/types'
-import type { AccountSession } from './accountSession'
+import { sameRevision, type AccountRevision, type AccountSession } from './accountSession'
 import {
   FAVORITES_MAX,
   PER_FRIEND_OPT_OUTS_MAX,
@@ -23,16 +23,13 @@ const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 /** Most friends one account can pick for alerts (the SocialStore cap). */
 export const ALERT_PICKS_MAX = FAVORITES_MAX
 
-export interface AlertPicksRevision {
-  platformAccountId: string
-  epoch: number
-}
+export type AlertPicksRevision = AccountRevision
 
 export type AlertPickWriteResult =
   { ok: true } | { ok: false; reason: 'not-authenticated' | 'invalid' | 'stale' | 'full' }
 
 interface CachedPicks {
-  accountKey: string
+  /** Moves on every account change, so it alone says whose picks these are. */
   epoch: number
   ids: Set<string>
   bypassIds: Set<string>
@@ -75,15 +72,6 @@ export function isFriendAlertChange(value: unknown): value is FriendAlertChange 
   return change.kind === 'type' && isFriendAlertKind(change.type)
 }
 
-function sameRevision(
-  revision: AlertPicksRevision | undefined,
-  current: AlertPicksRevision
-): boolean {
-  return (
-    revision?.platformAccountId === current.platformAccountId && revision.epoch === current.epoch
-  )
-}
-
 function applyPicks(
   before: ReadonlySet<string>,
   friendIds: readonly string[],
@@ -124,8 +112,8 @@ export class FriendAlertPicks {
     optOuts: PerFriendOptOutsData
     revision?: AlertPicksRevision
   } {
-    const revision = this.revisionFor(platform)
-    if (revision === undefined) return { friendIds: [], bypassFriendIds: [], optOuts: {} }
+    const revision = this.accountSession.resolve(platform)
+    if (revision === null) return { friendIds: [], bypassFriendIds: [], optOuts: {} }
     const cached = this.cached(platform, revision)
     const optOuts: PerFriendOptOutsData = {}
     for (const [friendId, types] of cached.optOuts) {
@@ -142,8 +130,8 @@ export class FriendAlertPicks {
 
   /** Whether the current account picked this friend. Signed out is never picked. */
   isPicked(platform: Platform, friendId: string): boolean {
-    const revision = this.revisionFor(platform)
-    if (revision === undefined) return false
+    const revision = this.accountSession.resolve(platform)
+    if (revision === null) return false
     return this.cached(platform, revision).ids.has(friendId)
   }
 
@@ -153,15 +141,15 @@ export class FriendAlertPicks {
    * invents a mute, and alerts are not sent without an account anyway.
    */
   isTypeEnabled(platform: Platform, friendId: string, type: FriendAlertKind): boolean {
-    const revision = this.revisionFor(platform)
-    if (revision === undefined) return true
+    const revision = this.accountSession.resolve(platform)
+    if (revision === null) return true
     return !this.cached(platform, revision).optOuts.get(friendId)?.has(type)
   }
 
   /** Whether this friend's alerts still go out during Do not disturb. Default off. */
   bypassesDoNotDisturb(platform: Platform, friendId: string): boolean {
-    const revision = this.revisionFor(platform)
-    if (revision === undefined) return false
+    const revision = this.accountSession.resolve(platform)
+    if (revision === null) return false
     return this.cached(platform, revision).bypassIds.has(friendId)
   }
 
@@ -172,8 +160,8 @@ export class FriendAlertPicks {
     picked: unknown,
     revision: AlertPicksRevision | undefined
   ): AlertPickWriteResult {
-    const current = this.revisionFor(platform)
-    if (current === undefined) return { ok: false, reason: 'not-authenticated' }
+    const current = this.accountSession.resolve(platform)
+    if (current === null) return { ok: false, reason: 'not-authenticated' }
     if (!isValidRequest(friendIds, picked)) return { ok: false, reason: 'invalid' }
     if (!sameRevision(revision, current)) return { ok: false, reason: 'stale' }
 
@@ -197,8 +185,8 @@ export class FriendAlertPicks {
     change: unknown,
     revision: AlertPicksRevision | undefined
   ): AlertPickWriteResult {
-    const current = this.revisionFor(platform)
-    if (current === undefined) return { ok: false, reason: 'not-authenticated' }
+    const current = this.accountSession.resolve(platform)
+    if (current === null) return { ok: false, reason: 'not-authenticated' }
     if (!isFriendIdList(friendIds) || !isFriendAlertChange(change)) {
       return { ok: false, reason: 'invalid' }
     }
@@ -208,14 +196,6 @@ export class FriendAlertPicks {
     if (change.kind === 'bypass')
       return this.writeBypass(platform, current, cached, friendIds, change.enabled)
     return this.writeType(platform, current, cached, friendIds, change.type, change.enabled)
-  }
-
-  private revisionFor(platform: Platform): AlertPicksRevision | undefined {
-    const resolution = this.accountSession.resolve(platform)
-    if ('status' in resolution) return undefined
-    const platformAccountId = this.accountSession.getAccountId(platform)
-    if (platformAccountId === null) return undefined
-    return { platformAccountId, epoch: resolution.epoch }
   }
 
   private writeBypass(
@@ -276,11 +256,7 @@ export class FriendAlertPicks {
     data: SocialPrefsData | PerFriendOptOutsData | DoNotDisturbBypassData
   ): 'stale' | 'invalid' | null {
     try {
-      this.socialStore.write(
-        { platform, platformAccountId: current.platformAccountId, epoch: current.epoch },
-        namespace,
-        data
-      )
+      this.socialStore.write({ platform, ...current }, namespace, data)
       return null
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
@@ -289,11 +265,8 @@ export class FriendAlertPicks {
   }
 
   private cached(platform: Platform, revision: AlertPicksRevision): CachedPicks {
-    const accountKey = `${platform}:${revision.platformAccountId}`
     const cached = this.cache.get(platform)
-    if (cached && cached.accountKey === accountKey && cached.epoch === revision.epoch) {
-      return cached
-    }
+    if (cached?.epoch === revision.epoch) return cached
     const account = revision.platformAccountId
     const prefs = this.socialStore.read(platform, account, 'socialPrefs')
     const bypass = this.socialStore.read(platform, account, 'doNotDisturbBypass')
@@ -304,7 +277,6 @@ export class FriendAlertPicks {
       optOuts.set(friendId, new Set(types))
     }
     const next: CachedPicks = {
-      accountKey,
       epoch: revision.epoch,
       ids: new Set((prefs?.data?.followedFriendIds ?? []).filter(isValidAlertFriendId)),
       bypassIds: new Set(Object.keys(bypass?.data ?? {}).filter(isValidAlertFriendId)),

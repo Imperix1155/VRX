@@ -4,7 +4,7 @@ import type { JoinMode, Platform } from '@shared/types'
 import { isFriendJoinable } from '@shared/joinability'
 import { hotInstanceKey } from '@shared/hotInstanceKey'
 import type { InstanceInfo } from '@shared/types'
-import type { AccountSession } from '../services/accountSession'
+import { sameRevision, type AccountSession } from '../services/accountSession'
 import type { IPlatformAdapter } from '../services/adapters/IPlatformAdapter'
 import { GameHandoff } from '../services/gameHandoff'
 import type { InboxService } from '../services/inbox'
@@ -89,11 +89,7 @@ export function registerInstanceHandlers(
     const session = options.accountSession
     if (!session) return () => true
     const start = session.resolve(platform)
-    if (!('ready' in start)) return () => false
-    return () => {
-      const now = session.resolve(platform)
-      return 'ready' in now && now.accountKey === start.accountKey && now.epoch === start.epoch
-    }
+    return () => start !== null && sameRevision(session.resolve(platform), start)
   }
   /** Opens a place main itself knows. Neither the place nor the link comes from the page. */
   const join = async (

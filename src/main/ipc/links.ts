@@ -91,9 +91,8 @@ export function registerLinksHandlers(options: LinksHandlerOptions): void {
   const scopedSnapshot = (current: LinkProfileSnapshot): LinkSnapshot => {
     const accountIds: LinkSnapshot['accountIds'] = {}
     for (const platform of ['vrchat', 'chilloutvr'] as const) {
-      const state = accountSession.resolve(platform)
-      const accountId = accountSession.getAccountId(platform)
-      if (!('status' in state) && accountId) accountIds[platform] = accountId
+      const account = accountSession.resolve(platform)
+      if (account) accountIds[platform] = account.platformAccountId
     }
     // Capture scope and lease synchronously, after storage hooks have completed.
     const lease = currentLease()
@@ -111,10 +110,7 @@ export function registerLinksHandlers(options: LinksHandlerOptions): void {
       let current = linkGraph.snapshot()
       const updates = current.profiles.flatMap((person) => {
         const member = person.members.find((entry) => entry.platform === person.preferredPlatform)!
-        if (
-          'status' in accountSession.resolve(member.platform) ||
-          accountSession.getAccountId(member.platform) !== member.platformAccountId
-        )
+        if (accountSession.resolve(member.platform)?.platformAccountId !== member.platformAccountId)
           return []
         const resolved = options.locationAuthority?.resolve(member.platform, member.friendId)
         if (
@@ -167,10 +163,9 @@ export function registerLinksHandlers(options: LinksHandlerOptions): void {
         return { ok: false, reason: 'invalid' }
       const scopes = new Map<Platform, string>()
       for (const member of change.members) {
-        const resolution = accountSession.resolve(member.platform)
-        const accountId = accountSession.getAccountId(member.platform)
-        if ('status' in resolution || !accountId) return { ok: false, reason: 'unavailable' }
-        scopes.set(member.platform, accountId)
+        const account = accountSession.resolve(member.platform)
+        if (!account) return { ok: false, reason: 'unavailable' }
+        scopes.set(member.platform, account.platformAccountId)
       }
       qualified = {
         ...change,

@@ -697,7 +697,7 @@ describe('VrcAdapter', () => {
       expect(fetchMock.mock.calls.filter(([url]) => url.endsWith('/auth'))).toHaveLength(1)
       expect(events).toContainEqual({ type: 'connection', platform: 'vrchat', health: 'down' })
       expect(events).toContainEqual({ type: 'auth-invalidated', platform: 'vrchat' })
-      expect(accountSession.getAccountId('vrchat')).toBe('ACCOUNT001')
+      expect(accountSession.resolve('vrchat')?.platformAccountId).toBe('ACCOUNT001')
 
       boundaries.length = 0
       adapter.clearSession()

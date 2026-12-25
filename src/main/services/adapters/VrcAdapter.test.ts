@@ -451,7 +451,7 @@ describe('VrcAdapter', () => {
       return {
         onIdentity: (accountId) => accountSession.setIdentity('vrchat', accountId),
         onSessionBoundary: () => {
-          expect(accountSession.getAccountId('vrchat')).toBeNull()
+          expect(accountSession.resolve('vrchat')).toBeNull()
           boundary()
         }
       }
@@ -481,7 +481,7 @@ describe('VrcAdapter', () => {
 
       expect(await adapter.getAuthStatus()).toMatchObject({ accountId: 'ACCOUNT001' })
       await expect(adapter.login(creds)).resolves.toEqual({ ok: true })
-      expect(accountSession.getAccountId('vrchat')).toBe('ACCOUNT002')
+      expect(accountSession.resolve('vrchat')?.platformAccountId).toBe('ACCOUNT002')
       expect(boundary).toHaveBeenCalledTimes(2)
     })
 
@@ -507,7 +507,7 @@ describe('VrcAdapter', () => {
 
       await adapter.login(creds)
       expect(() => adapter.clearSession()).not.toThrow()
-      expect(accountSession.getAccountId('vrchat')).toBeNull()
+      expect(accountSession.resolve('vrchat')).toBeNull()
       expect(boundary).toHaveBeenCalledTimes(2)
     })
 
@@ -527,7 +527,7 @@ describe('VrcAdapter', () => {
 
       await adapter.getAuthStatus()
       await expect(adapter.getAuthStatus()).resolves.toMatchObject({ state: 'unauthenticated' })
-      expect(accountSession.getAccountId('vrchat')).toBeNull()
+      expect(accountSession.resolve('vrchat')).toBeNull()
       expect(boundary).toHaveBeenCalledTimes(2)
     })
 
@@ -553,9 +553,9 @@ describe('VrcAdapter', () => {
       // #367: an expired second factor revokes the published identity at once,
       // not only when verifyTwoFactor starts.
       await expect(adapter.getAuthStatus()).resolves.toMatchObject({ state: 'needs-2fa' })
-      expect(accountSession.getAccountId('vrchat')).toBeNull()
+      expect(accountSession.resolve('vrchat')).toBeNull()
       await expect(adapter.verify2fa('123456')).resolves.toEqual({ ok: true })
-      expect(accountSession.getAccountId('vrchat')).toBe('ACCOUNT001')
+      expect(accountSession.resolve('vrchat')?.platformAccountId).toBe('ACCOUNT001')
       expect(boundary).toHaveBeenCalledTimes(3)
     })
 
@@ -580,7 +580,7 @@ describe('VrcAdapter', () => {
         twoFactorMethod: 'totp'
       })
       // Account-scoped authority is gone…
-      expect(accountSession.getAccountId('vrchat')).toBeNull()
+      expect(accountSession.resolve('vrchat')).toBeNull()
       expect(adapter.getAuthCookieHeader()).toBeNull()
       expect(adapter.getAvatarRequestLease()).toBeNull()
       expect(boundary).toHaveBeenCalledTimes(2)
@@ -608,7 +608,7 @@ describe('VrcAdapter', () => {
       await expect(adapter.getAuthStatus()).resolves.toMatchObject({ state: 'needs-2fa' })
       // Nothing was ever published, so there is nothing to revoke.
       expect(boundary).toHaveBeenCalledTimes(boundariesAtBoot)
-      expect(accountSession.getAccountId('vrchat')).toBeNull()
+      expect(accountSession.resolve('vrchat')).toBeNull()
       expect(store.deleted).toBe(deletedBefore)
     })
 
@@ -665,7 +665,7 @@ describe('VrcAdapter', () => {
       await adapter.getAuthStatus()
       expect(adapter.getAuthCookieHeader()).toBeNull()
       await expect(adapter.verify2fa('123456')).resolves.toEqual({ ok: true })
-      expect(accountSession.getAccountId('vrchat')).toBe('ACCOUNT001')
+      expect(accountSession.resolve('vrchat')?.platformAccountId).toBe('ACCOUNT001')
       expect(adapter.getAuthCookieHeader()).toBe('auth=account-a; twoFactorAuth=fresh')
       expect(adapter.getAvatarRequestLease()).not.toBeNull()
     })

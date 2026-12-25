@@ -28,13 +28,9 @@ model behind them. Request cancellation and platform etiquette are in
 **epoch**. Every real identity change, including a change to "none", increases
 the epoch. Setting the same identity again changes nothing.
 
-`resolve(platform)` returns one of:
-
-| Result                                      | Meaning                                                    |
-| ------------------------------------------- | ---------------------------------------------------------- |
-| Frozen `{ accountKey, epoch, ready: true }` | An account is signed in, validated, and saved              |
-| `{ status: 'no-active' }`                   | No account has been resolved on this platform since launch |
-| `{ status: 'resolving' }`                   | An account existed this run, but identity is now cleared   |
+`resolve(platform)` returns `{ platformAccountId, epoch }` while an account is
+signed in, validated and saved, and `null` otherwise. `sameRevision` compares
+two of them.
 
 The adapters feed `AccountSession` through their `onIdentity` callback:
 

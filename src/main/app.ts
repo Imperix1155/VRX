@@ -104,7 +104,7 @@ import { FriendActionsService } from './services/friendActions'
 import type { FriendActionsAdapter } from './services/adapters/FriendActionsAdapter'
 import { PendingNavigation } from './pendingNavigation'
 import { LocationAuthority } from './services/locationAuthority'
-import { AccountSession } from './services/accountSession'
+import { AccountSession, accountKey } from './services/accountSession'
 import { SocialStore } from './services/socialStore'
 import { FriendAlertPicks } from './services/friendAlertPicks'
 import { Favorites } from './services/favorites'
@@ -759,7 +759,7 @@ app
     })
     const historyAccountKeyFor = (platform: Platform): string | null => {
       const resolved = accountSession.resolve(platform)
-      return 'ready' in resolved ? resolved.accountKey : null
+      return resolved && accountKey(platform, resolved.platformAccountId)
     }
     const keepFor = (): ActivityKeepFor => activityKeptFor(getSettingsSnapshot())
     const activityHistory = new ActivityHistory({
@@ -1210,10 +1210,7 @@ app
       // Settings → Accounts → Export: built from what VRX already holds.
       dataExport: {
         sources: {
-          accountId: (platform) =>
-            'status' in accountSession.resolve(platform)
-              ? null
-              : accountSession.getAccountId(platform),
+          accountId: (platform) => accountSession.resolve(platform)?.platformAccountId ?? null,
           roster: (platform) => locationAuthority.roster(platform),
           favoriteFriendIds: (platform) => favorites.listFriends(platform).friendIds,
           favoriteWorlds: (platform) => favorites.listWorlds(platform).worlds,
@@ -1229,10 +1226,7 @@ app
         },
         sessions: () =>
           (['vrchat', 'chilloutvr'] as const)
-            .map((platform) => {
-              const session = accountSession.resolve(platform)
-              return 'status' in session ? '-' : String(session.epoch)
-            })
+            .map((platform) => accountSession.resolve(platform)?.epoch ?? '-')
             .join('/'),
         // The same once-per-sign-in read the Friends page starts; an answer
         // already in memory returns at once, and nothing is ever refreshed.

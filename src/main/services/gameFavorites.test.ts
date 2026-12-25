@@ -89,7 +89,7 @@ describe('GameFavoritesService', () => {
 
   function revision(): { platformAccountId: string; epoch: number } {
     const resolution = session.resolve('vrchat')
-    if ('status' in resolution) throw new Error('signed out')
+    if (resolution === null) throw new Error('signed out')
     return { platformAccountId: ME, epoch: resolution.epoch }
   }
   function write(groupKey: string, on: boolean, id = FRIEND): ReturnType<typeof service.set> {

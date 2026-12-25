@@ -68,7 +68,7 @@ describe('AccountNoteService', () => {
 
   function request(mode: AccountNoteRequest['mode']): AccountNoteRequest {
     const resolution = session.resolve('vrchat')
-    if ('status' in resolution) throw new Error('signed out')
+    if (resolution === null) throw new Error('signed out')
     return {
       platform: 'vrchat',
       friendId: FRIEND,

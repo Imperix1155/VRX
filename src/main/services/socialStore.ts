@@ -5,7 +5,13 @@ import Store from 'electron-store'
 import { z } from 'zod'
 import type { AccountScoped, Platform } from '@shared/types'
 import { FAVORITE_WORLD_NAME_MAX, FAVORITE_WORLDS_MAX } from '@shared/favorites'
-import { AccountSession, accountKey, isPlatformAccountId } from './accountSession'
+import {
+  AccountSession,
+  accountKey,
+  isPlatformAccountId,
+  sameRevision,
+  type AccountRevision
+} from './accountSession'
 
 export const SOCIAL_STORE_FORMAT_VERSION = 1
 export const SOCIAL_NAMESPACE_SCHEMA_VERSION = 1
@@ -84,10 +90,8 @@ export interface SocialNamespaceDataMap {
 
 export type SocialNamespace = keyof SocialNamespaceDataMap
 
-export interface AccountWriteContext {
+export interface AccountWriteContext extends AccountRevision {
   platform: Platform
-  platformAccountId: string
-  epoch: number
 }
 
 export interface SocialStoreFile {
@@ -324,12 +328,7 @@ export class SocialStore {
   ): AccountScoped<SocialNamespaceDataMap[N]> {
     requirePlatformAccountId(context.platformAccountId)
     const key = accountKey(context.platform, context.platformAccountId)
-    const resolution = this.accountSession.resolve(context.platform)
-    if (
-      'status' in resolution ||
-      resolution.accountKey !== key ||
-      resolution.epoch !== context.epoch
-    ) {
+    if (!sameRevision(this.accountSession.resolve(context.platform), context)) {
       throw new Error('social store: stale account epoch')
     }
     if (this.file.storeFormatVersion > SOCIAL_STORE_FORMAT_VERSION) {

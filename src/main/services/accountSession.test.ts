@@ -5,20 +5,20 @@ describe('AccountSession', () => {
   it('sets, reads, idempotently re-sets, and clears identity per platform', () => {
     const session = new AccountSession()
 
-    expect(session.getAccountId('vrchat')).toBeNull()
-    expect(session.getAccountId('chilloutvr')).toBeNull()
+    expect(session.resolve('vrchat')).toBeNull()
+    expect(session.resolve('chilloutvr')).toBeNull()
 
     session.setIdentity('vrchat', 'usr_123')
     session.setIdentity('vrchat', 'usr_123')
     session.setIdentity('chilloutvr', 'cvr_456')
 
-    expect(session.getAccountId('vrchat')).toBe('usr_123')
-    expect(session.getAccountId('chilloutvr')).toBe('cvr_456')
+    expect(session.resolve('vrchat')?.platformAccountId).toBe('usr_123')
+    expect(session.resolve('chilloutvr')?.platformAccountId).toBe('cvr_456')
 
     session.setIdentity('vrchat', null)
 
-    expect(session.getAccountId('vrchat')).toBeNull()
-    expect(session.getAccountId('chilloutvr')).toBe('cvr_456')
+    expect(session.resolve('vrchat')).toBeNull()
+    expect(session.resolve('chilloutvr')?.platformAccountId).toBe('cvr_456')
   })
 
   it('advances a platform epoch only when its identity changes', () => {
@@ -37,27 +37,25 @@ describe('AccountSession', () => {
     expect(switched).toMatchObject({ epoch: 3 })
   })
 
-  it('resolves typed no-active, resolving, and ready states', () => {
+  it('answers null until an account signs in and again once it is gone', () => {
     const session = new AccountSession()
 
-    expect(session.resolve('vrchat')).toEqual({ status: 'no-active' })
+    expect(session.resolve('vrchat')).toBeNull()
 
     session.setIdentity('vrchat', 'usr_a')
-    const ready = session.resolve('vrchat')
-    expect(ready).toEqual({ accountKey: 'vrchat:usr_a', epoch: 1, ready: true })
-    expect(Object.isFrozen(ready)).toBe(true)
+    expect(session.resolve('vrchat')).toEqual({ platformAccountId: 'usr_a', epoch: 1 })
 
     session.setIdentity('vrchat', null)
-    expect(session.resolve('vrchat')).toEqual({ status: 'resolving' })
+    expect(session.resolve('vrchat')).toBeNull()
   })
 
-  it('tracks epochs and readiness independently per platform', () => {
+  it('tracks epochs independently per platform', () => {
     const session = new AccountSession()
 
     session.setIdentity('vrchat', 'usr_a')
 
-    expect(session.resolve('vrchat')).toMatchObject({ epoch: 1, ready: true })
-    expect(session.resolve('chilloutvr')).toEqual({ status: 'no-active' })
+    expect(session.resolve('vrchat')).toMatchObject({ epoch: 1 })
+    expect(session.resolve('chilloutvr')).toBeNull()
   })
 })
 
@@ -78,6 +76,6 @@ describe('accountKey', () => {
     const session = new AccountSession()
 
     expect(() => session.setIdentity('vrchat', 'account:id')).toThrow('invalid platformAccountId')
-    expect(session.resolve('vrchat')).toEqual({ status: 'no-active' })
+    expect(session.resolve('vrchat')).toBeNull()
   })
 })

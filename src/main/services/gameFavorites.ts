@@ -32,7 +32,7 @@ type GameFavoritesLog = (
 
 export interface GameFavoritesServiceOptions {
   adapters: ReadonlyMap<Platform, GameFavoritesAdapter>
-  accountSession: Pick<AccountSession, 'resolve' | 'getAccountId'>
+  accountSession: Pick<AccountSession, 'resolve'>
   /** Whether the person is on the signed-in user's friends list now. */
   isFriend: (platform: Platform, userId: string) => boolean
   /** Settings → Use my game favorites. */
@@ -113,7 +113,7 @@ export class GameFavoritesService {
 
   async get(platform: Platform, refresh = false): Promise<GameFavoritesGet> {
     if (!this.options.isEnabled()) return { state: 'off' }
-    const revision = this.revision(platform)
+    const revision = this.options.accountSession.resolve(platform)
     const adapter = this.options.adapters.get(platform)
     const lease = adapter?.captureLease()
     if (revision === null || !adapter || !lease) return { state: 'not-authenticated' }
@@ -160,7 +160,7 @@ export class GameFavoritesService {
    */
   peek(platform: Platform): GameFavoritesView | null {
     if (!this.options.isEnabled()) return null
-    const revision = this.revision(platform)
+    const revision = this.options.accountSession.resolve(platform)
     const adapter = this.options.adapters.get(platform)
     const loaded = this.loaded.get(platform)
     if (revision === null || !adapter || !loaded) return null
@@ -172,7 +172,7 @@ export class GameFavoritesService {
   async set(request: GameFavoriteWriteRequest): Promise<GameFavoriteWriteResult> {
     const { platform, kind, id, groupKey, on } = request
     if (!this.options.isEnabled()) return { ok: false, reason: 'off' }
-    const revision = this.revision(platform)
+    const revision = this.options.accountSession.resolve(platform)
     if (
       revision === null ||
       revision.platformAccountId !== request.revision.platformAccountId ||
@@ -408,14 +408,6 @@ export class GameFavoritesService {
       this.log('game favorites request failed', { platform, kind: 'write', reason })
       return { ok: false, reason }
     }
-  }
-
-  private revision(platform: Platform): FavoritesRevision | null {
-    const resolution = this.options.accountSession.resolve(platform)
-    if ('status' in resolution) return null
-    const platformAccountId = this.options.accountSession.getAccountId(platform)
-    if (platformAccountId === null) return null
-    return { platformAccountId, epoch: resolution.epoch }
   }
 
   private readReason(error: unknown): Exclude<GameFavoritesUnavailable, 'off'> {
