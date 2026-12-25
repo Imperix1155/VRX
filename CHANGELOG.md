@@ -42,7 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     used to pile up there, uncounted.
   - A whole drive such as `D:\` can be the backup folder.
   - Switching it off, or choosing to keep more copies, counts at once, also
-    while a copy is being made.
+    while a copy is being made or old ones are being cleared away.
   - After you choose a folder, the card always shows that one, never the one
     from before. The earlier problem is gone too, also when you choose the same
     folder again, and a backup that is due is made at once.
@@ -100,7 +100,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Do not disturb menu works with the arrow keys, and Escape closes only the
   menu.
 - "End when a game starts" no longer ends Do not disturb for a game that was
-  already open when you turned it on.
+  already open when you turned it on, also when you turn it off and straight
+  back on.
 - Settings: Dashboard, Behavior and About fit the default window again without
   scrolling. Some of their notes are shorter.
 - Bringing in VRCX history says so when it could not save, instead of reporting

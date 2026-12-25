@@ -393,10 +393,9 @@ function legacySectionIndexes(prev: Record<string, unknown>): { hot: number; pop
 /**
  * version N → function producing the version N+1 shape.
  *
- * v1 → v2 through v10 → v11, v12 → v13, v14 → v29, and v31 → v32 are
- * deliberately identity-only: the shape remains schema-compatible, while the
- * version boundary protects newer fields from older-build key stripping during
- * rollback.
+ * Most are deliberately identity-only: the shape remains schema-compatible,
+ * while the version boundary protects newer fields from older-build key
+ * stripping during rollback.
  */
 const SETTINGS_MIGRATIONS: Readonly<Record<number, SettingsMigration>> = {
   1: (prev) => ({ ...prev }),
