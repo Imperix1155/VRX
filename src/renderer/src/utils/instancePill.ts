@@ -50,6 +50,13 @@ export const PILL_BASE =
   'glass-chip inline-flex h-[28px] shrink-0 items-center justify-center ' +
   'rounded-[10px] border px-[12px] text-[12px] font-semibold whitespace-nowrap'
 
+/** The green of every Join button: the Public tier, a little stronger. */
+export const JOIN_STYLE = {
+  borderColor: 'color-mix(in srgb, var(--op-public) var(--pill-edge-strong), transparent)',
+  background: 'color-mix(in srgb, var(--op-public) var(--pill-tint-strong), transparent)',
+  color: 'var(--op-public-text)'
+}
+
 /**
  * THE one resolver for an instance-type pill's label key + tier (VRX-244).
  *

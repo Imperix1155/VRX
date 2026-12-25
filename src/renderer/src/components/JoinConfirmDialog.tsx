@@ -1,62 +1,47 @@
 /**
- * JoinConfirmDialog (VRX-210 + VRX-239/241) — the ONE join confirmation control
- * surface. Mounted once in AppShell; fed by the shared useJoinInstance store, so
- * every join path (row pill, drawer Join, hot-instance card) funnels here when
- * `settings.confirmJoin` is on.
+ * The one dialog that asks before a Join, mounted once in AppShell and opened
+ * through `useJoinInstance` by every Join button in the window.
  *
- * A TRUE modal (aria-modal). Per the owner's ruling it wears the VRX-225
- * drawer's SOFT scrim, not the heavier `--scrim` DESIGN.md names for modals,
- * and a press or tap on it closes the dialog (useScrimDismiss).
+ * A friend is shown as the list has them now. Small changes (the count, the
+ * world's name) just update. Once they are somewhere else, Join waits until the
+ * user has seen where; once they can't be joined, only Cancel is left.
  *
- * Visual-weight order (owner-ruled): type-named headline → policy space (the
- * moderation context) → who's-there → mode → actions. The "More info" expander
- * and the never-show-again control stay quiet footnotes, never peers of the
- * Confirm/Cancel buttons. Focus lands on Cancel (the safe default); Confirm
- * is visually primary but never auto-focused.
- *
- * VRX-239/241 liveness: the dialog renders from the LIVE friend in the TanStack
- * cache, keyed by platform+platformUserId. Cosmetic updates (userCount,
- * worldName, status) update quietly. If the live friend moves to a different
- * instance, the dialog enters DRIFT state: a notice, Confirm disabled, and a
- * Review action that accepts the new target. If the live friend disappears or
- * becomes non-joinable, the dialog enters UNAVAILABLE state (Cancel only). The
- * modal is inert while a launch IPC is in flight.
- *
- * CVR privacy values that defensive parsing cannot recognize keep their safe
- * invite-shaped degradation but carry `opennessUnknown`; this dialog treats
- * that flag like missing instance data and makes no false privacy claim.
+ * What matters comes first: the kind of instance, the rules that apply there,
+ * who is there, how the game starts, then the buttons. "More info" and "Don't
+ * ask again" stay quiet. Focus starts on Cancel, the safe answer.
  */
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { ExploreRoom } from '@shared/explore'
 import type { JoinHandoff, JoinMode, JoinModePreference, Platform } from '@shared/types'
 import { isFriendJoinable } from '@shared/joinability'
-import { hotInstanceKey } from '@shared/hotInstanceKey'
 import { useFriends } from '../queries/friends'
 import { useInbox } from '../queries/inbox'
 import {
+  byName,
+  cancelPending,
   friendForPending,
-  resolveWireMode,
+  invalidatePending,
+  isWith,
+  reviewMove,
   useJoinInstance,
-  type ExplorePendingConfirm,
-  type FriendPendingConfirm,
-  type InvitePendingConfirm
+  wireMode,
+  type PendingConfirm
 } from '../hooks/useJoinInstance'
 import { useJoinHandoff } from '../hooks/useJoinHandoff'
 import { useScrimDismiss } from '../hooks/useScrimDismiss'
 import { keepTabInModal } from '../utils/modalTab'
 import { onSessionEnd } from '../utils/onSessionEnd'
 import { useSettingsStore } from '../stores/settings'
-import { LABEL_KEYS_BY_SCHEME } from '../utils/instanceTypeLabels'
 import { policySpaceFor, type PolicySpace } from '../utils/instancePolicySpace'
 import { instancePillFor } from '../utils/instancePill'
 import { Avatar } from './Avatar'
 import InstancePill from './InstancePill'
+import JoinButton from './JoinButton'
 import PlatformPill from './PlatformPill'
 import PolicySpacePill from './PolicySpacePill'
 import SegmentedControl from './SegmentedControl'
 
-/** Same ≤4-then-overflow discipline as the hot-instance card's who's-here. */
+/** As on a hot instance's card: a few, then "+N". */
 const WHO_THERE_MAX_AVATARS = 4
 
 const MODE_VALUES: readonly JoinMode[] = ['vr', 'desktop']
@@ -100,53 +85,30 @@ function openGameKey(platform: Platform, handoff: JoinHandoff | 'pending' | null
     : (OPEN_GAME_KEYS[platform][handoff] ?? null)
 }
 
-/**
- * The launch line (mode picker or launch note) while main checks whether the
- * game is already open: it keeps its place but stays hidden and inert, so the
- * dialog never shows a picker that then turns into the open-game note.
- */
-function LaunchLine({
-  checking,
-  children
-}: {
-  checking: boolean
-  children: React.ReactNode
-}): React.JSX.Element {
-  return (
-    <div
-      className={checking ? 'invisible' : undefined}
-      inert={checking}
-      aria-hidden={checking || undefined}
-    >
-      {children}
-    </div>
-  )
-}
+type Pending<Source extends PendingConfirm['source']> = Extract<PendingConfirm, { source: Source }>
 
 export default function JoinConfirmDialog(): React.JSX.Element | null {
-  const { pendingConfirm, invalidatePending } = useJoinInstance()
+  const { pendingConfirm } = useJoinInstance()
 
-  // Scope all join state to its live platform session. Direct joins and failure
-  // lines need the same cleanup as an open dialog, so this never unmounts. The
-  // shared store ignores a platform nothing is pending, running or failed on.
+  // A Join and what it said belong to one signed-in account, also with the
+  // dialog closed, so this stays mounted.
   useEffect(() => {
     const unsubscribe = onSessionEnd(invalidatePending)
     return () => {
       unsubscribe()
-      // Not cancelPending: a launch may still be settling, and that would leave
-      // the latch alive.
       invalidatePending()
     }
-  }, [invalidatePending])
+  }, [])
 
-  // Keyed by open, never by friend: a new dialog starts fresh, while a move
-  // (same open) keeps the picked mode and the focus.
   if (pendingConfirm === null) return null
-  return pendingConfirm.source === 'friend' ? (
-    <FriendJoinDialog key={pendingConfirm.requestId} pending={pendingConfirm} />
-  ) : (
-    <DirectJoinDialog key={pendingConfirm.requestId} pending={pendingConfirm} />
-  )
+  // Keyed by opening: another Join starts afresh, while a friend who moves
+  // keeps the picked mode and the focus.
+  const { requestId } = pendingConfirm
+  if (pendingConfirm.source === 'friend')
+    return <FriendJoinDialog key={requestId} pending={pendingConfirm} />
+  if (pendingConfirm.source === 'explore')
+    return <RoomJoinDialog key={requestId} pending={pendingConfirm} />
+  return <InviteJoinDialog key={requestId} pending={pendingConfirm} />
 }
 
 /**
@@ -154,26 +116,26 @@ export default function JoinConfirmDialog(): React.JSX.Element | null {
  * and keys. Mounted for exactly one open. `children` is what the join is for.
  */
 function JoinDialogFrame({
-  platform,
-  requestId,
+  join,
   title,
-  pill,
-  blocked,
+  pill = null,
+  blocked = false,
   onReview,
   children
 }: {
-  platform: Platform
-  requestId: number
+  /** What Join sends. */
+  join: PendingConfirm
   title: string
-  pill: ReturnType<typeof instancePillFor> | null
+  pill?: ReturnType<typeof instancePillFor> | null
   /** The join can't go ahead now; Cancel still can. */
-  blocked: boolean
+  blocked?: boolean
   /** Set while the friend has moved: replaces the never-ask-again footnote. */
   onReview?: () => void
   children: React.ReactNode
 }): React.JSX.Element {
   const { t } = useTranslation()
-  const { isJoining, confirmPending, cancelPending } = useJoinInstance()
+  const { platform, requestId } = join
+  const { isJoining, confirmPending } = useJoinInstance()
   const { onPointerDown: onScrimPointerDown, onClick: onScrimClick } = useScrimDismiss(
     !isJoining,
     cancelPending
@@ -211,7 +173,7 @@ function JoinDialogFrame({
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [isJoining, cancelPending])
+  }, [isJoining])
 
   // While a launch is in flight every control is disabled. Keep focus on a
   // valid anchor (the panel itself) so Tab can never walk the background.
@@ -225,31 +187,19 @@ function JoinDialogFrame({
       (focusables[0] ?? panel).focus({ preventScroll: true })
   }, [isJoining])
 
-  // Mode: the CVR picker only appears for joinMode 'ask' (research-settled —
-  // CVR's deep link genuinely honors startInVR). VRChat can never select a
-  // mode over its launch URI, so it gets the honest one-line note instead of
-  // a fake control.
-  // A game that is already open ignores VR/desktop, so it gets a note instead.
-  // While VRX checks, the launch line keeps its place hidden (LaunchLine), and
-  // that hidden picker offers no choice yet.
+  // A game that is already open ignores VR or desktop, so it gets a note
+  // instead. ChilloutVR takes the choice; VRChat has its own setting for it.
   const openGame = openGameKey(platform, handoff)
   const checkingGame = handoff === 'pending'
-  const asksMode = platform === 'chilloutvr' && joinMode === 'ask'
-  const showModePicker = openGame === null && !checkingGame && asksMode
+  const asksMode = platform === 'chilloutvr' && joinMode === 'ask' && openGame === null
   // Join waits for the check rather than guess a mode while the answer is out.
   const awaitingChoice = checkingGame && asksMode
-  const resolvedMode = showModePicker ? mode : resolveWireMode({ platform }, joinMode)
+  const launchMode = asksMode ? mode : wireMode(platform, joinMode)
 
   async function joinAndNeverAskAgain(): Promise<void> {
-    // Persist the setting ONLY after a successful join — an aborted or
-    // drifted confirm must not alter user preferences (VRX-239/241).
-    const result = await confirmPending(resolvedMode)
-    if (result === 'joined') {
-      updateSettings({
-        confirmJoin: false,
-        ...(showModePicker ? { joinMode: mode } : {})
-      })
-    }
+    // Only after a Join that went through, never after one that was called off.
+    if (await confirmPending(join, launchMode))
+      updateSettings({ confirmJoin: false, ...(asksMode ? { joinMode: mode } : {}) })
   }
 
   return (
@@ -290,7 +240,9 @@ function JoinDialogFrame({
         {openGame !== null ? (
           <p className="text-xs text-[var(--text-dim)]">{t(openGame)}</p>
         ) : (
-          <LaunchLine checking={checkingGame}>
+          // While VRX checks, the line keeps its place, so the picker never shows
+          // up only to turn into the note.
+          <div style={{ visibility: checkingGame ? 'hidden' : undefined }}>
             {platform === 'vrchat' ? (
               <p className="text-xs text-[var(--text-dim)]">{t('joinConfirm.vrchatModeNote')}</p>
             ) : joinMode === 'ask' ? (
@@ -299,7 +251,7 @@ function JoinDialogFrame({
                 active={mode}
                 labelKeys={MODE_LABEL_KEYS}
                 ariaLabel={t('joinConfirm.mode.aria')}
-                disabled={isJoining || blocked || checkingGame}
+                disabled={isJoining || blocked}
                 onChange={setMode}
               />
             ) : (
@@ -307,7 +259,7 @@ function JoinDialogFrame({
               // still says what confirming will do.
               <p className="text-xs text-[var(--text-dim)]">{t(WILL_LAUNCH_KEYS[joinMode])}</p>
             )}
-          </LaunchLine>
+          </div>
         )}
 
         <div className="mt-[var(--space-1)] flex items-center justify-end gap-[var(--space-2)]">
@@ -320,22 +272,12 @@ function JoinDialogFrame({
           >
             {t('common.cancel')}
           </button>
-          {/* Visually primary (the drawer Join recipe) but never auto-focused. */}
-          <button
-            type="button"
-            onClick={() => void confirmPending(resolvedMode)}
+          <JoinButton
+            onClick={() => void confirmPending(join, launchMode)}
             disabled={isJoining || blocked || awaitingChoice}
-            className="rounded-control border px-[var(--space-4)] py-[var(--space-2)] text-sm font-semibold hover:brightness-110 active:brightness-95 focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] motion-safe:transition-[filter] disabled:pointer-events-none disabled:opacity-50"
-            style={{
-              borderColor:
-                'color-mix(in srgb, var(--op-public) var(--pill-edge-strong), transparent)',
-              background:
-                'color-mix(in srgb, var(--op-public) var(--pill-tint-strong), transparent)',
-              color: 'var(--op-public-text)'
-            }}
           >
             {isJoining ? t('explore.joinDenied.busy') : t('joinConfirm.confirm')}
-          </button>
+          </JoinButton>
         </div>
 
         {/* The never-show-again FOOTNOTE is deliberately not a peer of the buttons. */}
@@ -431,208 +373,127 @@ function focusMain(): void {
   document.querySelector<HTMLElement>('main')?.focus({ preventScroll: true })
 }
 
-/**
- * A Join that is not through a friend: an Explore room, or an invite row. Each
- * is a distinct, typed source; neither is ever dressed up as a Friend. An
- * invite shows who sent it and the world it named: its access and who is there
- * are not known, so no pill or count stands in.
- */
-function DirectJoinDialog({
-  pending
-}: {
-  pending: ExplorePendingConfirm | InvitePendingConfirm
-}): React.JSX.Element {
+/** A public room of an Explore world. */
+function RoomJoinDialog({ pending }: { pending: Pending<'explore'> }): React.JSX.Element {
   const { t } = useTranslation()
   const labelScheme = useSettingsStore((s) => s.settings.labelScheme)
-  // An invite row can leave while its dialog is open (hidden elsewhere, or a
-  // newer invite took its place). Main would refuse it; say so before a press.
-  const inbox = useInbox()
-  if (pending.source === 'explore') {
-    const { world, room } = pending
-    return (
-      <JoinDialogFrame
-        platform={pending.platform}
-        requestId={pending.requestId}
-        title={world.name}
-        // The same access pill as the friend dialog and the world sheet.
-        pill={instancePillFor({ type: room.access, opennessUnknown: false }, labelScheme)}
-        blocked={room.action.state !== 'available'}
-      >
-        <div>
-          <PolicySpacePill space="public" />
-        </div>
-        <p className="text-sm text-[var(--text-dim)]">
-          {room.occupancy.state === 'complete'
-            ? t('joinConfirm.peopleCount', { count: room.occupancy.value })
-            : t('explore.countUnknown')}
-        </p>
-        <InstanceWords room={room} />
-        <MoreInfo text={t('policySpace.more.public')} />
-      </JoinDialogFrame>
-    )
-  }
-  const { item, senderName, worldName } = pending
-  const gone =
-    inbox.data !== undefined &&
-    !inbox.data.items.some(
-      (row) => row.platform === item.platform && row.id === item.id && row.canJoin === true
-    )
+  const { world, room } = pending
+  const words = [room.instanceCategory, ...room.instanceVibes].filter((word) => word !== null)
   return (
     <JoinDialogFrame
-      platform={pending.platform}
-      requestId={pending.requestId}
+      join={pending}
+      title={world.name}
+      pill={instancePillFor({ type: room.access, opennessUnknown: false }, labelScheme)}
+    >
+      <div>
+        <PolicySpacePill space="public" />
+      </div>
+      <p className="text-sm text-[var(--text-dim)]">
+        {room.occupancy.state === 'complete'
+          ? t('joinConfirm.peopleCount', { count: room.occupancy.value })
+          : t('explore.countUnknown')}
+      </p>
+      {words.length > 0 && <p className="text-xs text-[var(--text-dim)]">{words.join(' · ')}</p>}
+      <MoreInfo text={t('policySpace.more.public')} />
+    </JoinDialogFrame>
+  )
+}
+
+/** An invite row: who sent it and the world it named. Nothing more is known here. */
+function InviteJoinDialog({ pending }: { pending: Pending<'invite'> }): React.JSX.Element {
+  const { t } = useTranslation()
+  const { platform, id, senderName, worldName } = pending
+  // The row can leave while its dialog is open (hidden elsewhere, or a newer
+  // invite took its place). Main would refuse it; say so before a press.
+  const rows = useInbox().data?.items
+  const gone =
+    rows !== undefined &&
+    !rows.some((row) => row.platform === platform && row.id === id && row.canJoin === true)
+  return (
+    <JoinDialogFrame
+      join={pending}
       title={worldName ?? t('inbox.join.titleNoWorld', { name: senderName })}
-      pill={null}
       blocked={gone}
     >
       <p className="text-sm text-[var(--text-dim)] break-words">
         {t('inbox.join.context', { name: senderName })}
       </p>
-      {/* Stays mounted so a row leaving while the dialog is open is announced. */}
-      <div role="status" className="contents">
-        {gone && <p className="text-sm text-[var(--text-dim)]">{t('inbox.join.gone')}</p>}
-      </div>
+      <Notice text={gone ? t('inbox.join.gone') : null} />
     </JoinDialogFrame>
   )
 }
 
-/** Category and vibe words for a VRChat room. Absent when the room has neither. */
-function InstanceWords({ room }: { room: ExploreRoom }): React.JSX.Element | null {
-  const words = [room.instanceCategory, ...room.instanceVibes].filter(
-    (part): part is string => part !== null
-  )
-  if (words.length === 0) return null
-  return <p className="text-xs text-[var(--text-dim)]">{words.join(' · ')}</p>
-}
-
-function FriendJoinDialog({ pending }: { pending: FriendPendingConfirm }): React.JSX.Element {
+function FriendJoinDialog({ pending }: { pending: Pending<'friend'> }): React.JSX.Element {
   const { t } = useTranslation()
-  const { acknowledgePendingTarget } = useJoinInstance()
   const labelScheme = useSettingsStore((s) => s.settings.labelScheme)
   const { platform } = pending
+  const friends = useFriends(platform)
+  const live = friendForPending(friends.data, pending)
+  // Where someone is who can't be joined (Ask Me, Do Not Disturb) is theirs to
+  // keep: nothing below may show it.
+  const shown = live !== undefined && isFriendJoinable(live) ? live : null
+  const instance = shown?.instance ?? null
+  const gone = friends.isError || shown === null
+  const moved = shown !== null && !isWith(shown, pending.friend)
+  const { displayName } = live ?? pending.friend
 
-  // The dialog renders from the LIVE friend in the TanStack cache. The waiting
-  // guard intentionally reads result.dataUpdatedAt (a render-subscribed field)
-  // rather than getQueryState().dataUpdateCount, so an identical-data refetch
-  // still re-renders the dialog and lifts the guard.
-  const liveQuery = useFriends(platform)
-
-  // The same pick as Confirm: for a Join from a hot instance, a friend still
-  // in it stands in once the one Join went through has left.
-  const liveFriend = friendForPending(liveQuery.data, pending)
-  const liveInstance = liveFriend?.instance ?? null
-  const liveKey = liveInstance !== null ? hotInstanceKey(platform, liveInstance) : null
-  const isWaiting =
-    pending.awaitingCacheAfter !== null &&
-    (liveQuery.dataUpdatedAt ?? 0) <= pending.awaitingCacheAfter
-  const isJoinableLive = liveFriend ? isFriendJoinable(liveFriend) : false
-  const isDrift =
-    !isWaiting &&
-    !liveQuery.isError &&
-    isJoinableLive &&
-    liveKey !== null &&
-    liveKey !== pending.reviewedTarget.key
-  const isUnavailable = !isWaiting && (liveQuery.isError || !isJoinableLive)
-
-  // Fallback to the reviewed identity's display name when the live friend is gone.
-  const { displayName } = liveFriend ?? pending
-  // R6: once the live friend is no longer joinable (Ask Me/DND, active, offline),
-  // their current instance is hidden information and must not reach the copy.
-  const instance = isJoinableLive ? liveInstance : null
-
-  const typeLabel =
-    instance !== null
-      ? t(LABEL_KEYS_BY_SCHEME[labelScheme][instance.type] ?? 'friends.instance.unknownWorld')
-      : null
-  const policySpace = instance !== null ? policySpaceFor(platform, instance) : 'unknown'
-  // The pill is resolved independently of the headline (VRX-244): an unknown-
-  // openness instance still gets an honest "Unknown" pill rather than being
-  // hidden — hiding it would be the same "quietly withhold the truth" failure
-  // the truthful-signals law exists to prevent. `instance === null`
-  // (no live instance data at all) has nothing to resolve, so no pill.
-  const pill = instance !== null ? instancePillFor(instance, labelScheme) : null
-  // A degraded CVR privacy flag or missing instance data must not headline a
-  // guessed type. Policy Unknown can also mean an impossible platform/type
-  // pairing, so policy space does not drive the access-type title.
-  const title =
-    typeLabel !== null && instance?.opennessUnknown !== true
-      ? t('joinConfirm.title', { type: typeLabel })
-      : t('joinConfirm.titleUnknown')
-
-  // Who's-there: the SHARED hot-instance derivation (VRX-237) — same platform
-  // AND same hotInstanceKey (platform-aware), joinable members only
-  // (isFriendJoinable — the owner privacy law hides Ask Me/DND). One
-  // derivation with the hot card: the dialog never contradicts the card.
-  const present = (liveQuery.data ?? []).filter(
-    (f) =>
-      instance !== null &&
-      f.instance !== null &&
-      isFriendJoinable(f) &&
-      hotInstanceKey(platform, f.instance) === liveKey
-  )
-  // Alphabetical, like the hot card and sheet, so the faces come in the same
-  // order everywhere this instance shows them.
-  present.sort((a, b) => a.displayName.localeCompare(b.displayName))
-  const shown = present.slice(0, WHO_THERE_MAX_AVATARS)
-  const overflow = present.length - shown.length
+  const pill = instance && instancePillFor(instance, labelScheme)
+  const policySpace = instance ? policySpaceFor(platform, instance) : 'unknown'
+  // The same faces, in the same order, as on the hot instance's card.
+  const present = shown
+    ? (friends.data ?? []).filter((friend) => isWith(friend, shown)).sort(byName)
+    : []
+  const faces = present.slice(0, WHO_THERE_MAX_AVATARS)
+  const overflow = present.length - faces.length
 
   return (
     <JoinDialogFrame
-      platform={platform}
-      requestId={pending.requestId}
-      title={title}
+      join={shown ? { ...pending, friend: shown } : pending}
+      // A kind of instance VRX could not read is not named as a fact.
+      title={
+        pill && instance?.opennessUnknown !== true
+          ? t('joinConfirm.title', { type: t(pill.labelKey) })
+          : t('joinConfirm.titleUnknown')
+      }
       pill={pill}
-      blocked={isWaiting || isDrift || isUnavailable}
-      onReview={isDrift ? () => acknowledgePendingTarget(liveKey) : undefined}
+      blocked={pending.waiting || gone || moved}
+      onReview={!pending.waiting && !gone && moved && shown ? () => reviewMove(shown) : undefined}
     >
-      {/* World/friend context followed by the independent moderation context. */}
       <p className="text-sm text-[var(--text-dim)] break-words">
         {t('joinConfirm.context', {
           name: displayName,
           world: instance?.worldName ?? t('friends.instance.unknownWorld')
         })}
       </p>
-      {instance !== null && (
+      {instance && (
         <div>
           <PolicySpacePill space={policySpace} />
         </div>
       )}
-
-      {/* Drift / unavailable / waiting notices — quiet-styled per VRX-245.
-          One status region that stays mounted, so a notice appearing while
-          the dialog is open is announced. `contents` keeps the column gap. */}
-      <div role="status" className="contents">
-        {isDrift && (
-          <p className="text-sm text-[var(--text-dim)]">
-            {t('joinConfirm.driftNotice', { name: displayName })}
-          </p>
-        )}
-        {isWaiting && <p className="text-sm text-[var(--text-dim)]">{t('joinConfirm.waiting')}</p>}
-        {isUnavailable && (
-          <p className="text-sm text-[var(--text-dim)]">
-            {t('joinConfirm.unavailable', { name: pending.displayName })}
-          </p>
-        )}
-      </div>
-
+      <Notice
+        text={
+          pending.waiting
+            ? t('joinConfirm.waiting')
+            : gone
+              ? t('joinConfirm.unavailable', { name: pending.friend.displayName })
+              : moved
+                ? t('joinConfirm.driftNotice', { name: displayName })
+                : null
+        }
+      />
       <MoreInfo text={t(moreInfoKey(policySpace, platform))} />
-
-      {/* Who's-there — the substance. A real LIST: the group aria-label
-          carries the full names while each avatar's accessible name is the
-          friend's display name (never a bare repeated status). ≤4 avatars +
-          "+N" (hot-card pattern). */}
       {present.length > 0 && (
         <div
           role="list"
           aria-label={t('dashboard.friendsHereAria', {
             count: present.length,
-            names: present.map((f) => f.displayName).join(t('listSeparator'))
+            names: present.map((friend) => friend.displayName).join(t('listSeparator'))
           })}
           className="flex items-center gap-[var(--space-2)]"
         >
-          {shown.map((f) => (
-            <span role="listitem" key={`${f.platform}:${f.platformUserId}`} title={f.displayName}>
-              <Avatar friend={f} ariaLabel={f.displayName} />
+          {faces.map((friend) => (
+            <span role="listitem" key={friend.platformUserId} title={friend.displayName}>
+              <Avatar friend={friend} ariaLabel={friend.displayName} />
             </span>
           ))}
           {overflow > 0 && (
@@ -643,5 +504,14 @@ function FriendJoinDialog({ pending }: { pending: FriendPendingConfirm }): React
         </div>
       )}
     </JoinDialogFrame>
+  )
+}
+
+/** Stays mounted, so a line that appears while the dialog is open is announced. */
+function Notice({ text }: { text: string | null }): React.JSX.Element {
+  return (
+    <div role="status" className="contents">
+      {text !== null && <p className="text-sm text-[var(--text-dim)]">{text}</p>}
+    </div>
   )
 }

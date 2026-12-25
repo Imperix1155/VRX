@@ -1,22 +1,19 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Friend, InstanceInfo } from '@shared/types'
+import { act, cleanup, fireEvent, screen } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { JoinableFriend } from '@shared/joinability'
 import { DEFAULT_SETTINGS } from '@shared/settings'
+import type { Friend, InstanceInfo } from '@shared/types'
 import '../i18n'
+import { invalidatePending } from '../hooks/useJoinInstance'
 import { useSettingsStore } from '../stores/settings'
+import { render } from '../test-utils/render'
+import { stubBridge } from '../test-utils/stubBridge'
 import LinkedDestinationChooser from './LinkedDestinationChooser'
-
-const join = vi.hoisted(() => vi.fn())
-const useJoinInstance = vi.hoisted(() => vi.fn())
-vi.mock('../hooks/useJoinInstance', () => ({ useJoinInstance }))
-vi.mock('./LinkedDialog', () => ({
-  default: ({ children }: { children: React.ReactNode }) => <div>{children}</div>
-}))
 
 const instance: InstanceInfo = {
   worldId: 'world',
-  instanceId: 'world:one',
+  instanceId: 'one',
   worldName: 'World One',
   thumbnailUrl: null,
   type: 'public',
@@ -28,233 +25,114 @@ const instance: InstanceInfo = {
   region: null,
   userCount: null
 }
-
-function friend(
-  platform: Friend['platform'],
-  id: string,
-  name: string,
-  current = instance
-): Friend {
-  return platform === 'vrchat'
-    ? {
-        platform,
-        platformUserId: id,
-        displayName: name,
-        avatarUrl: null,
-        presence: { state: 'in-game' },
-        status: 'online',
-        statusDescription: null,
-        trustRank: null,
-        instance: current
-      }
-    : {
-        platform,
-        platformUserId: id,
-        displayName: name,
-        avatarUrl: null,
-        presence: { state: 'in-game' },
-        status: null,
-        statusDescription: null,
-        trustRank: null,
-        instance: current
-      }
+const vrc: JoinableFriend = {
+  platform: 'vrchat',
+  platformUserId: 'usr_amy',
+  displayName: 'Amy',
+  avatarUrl: null,
+  presence: { state: 'in-game' },
+  status: 'online',
+  statusDescription: null,
+  trustRank: null,
+  instance
+}
+const cvr: JoinableFriend = {
+  ...vrc,
+  platform: 'chilloutvr',
+  platformUserId: 'cvr_amy',
+  presence: { state: 'in-game' },
+  status: null,
+  statusDescription: null,
+  trustRank: null,
+  instance: { ...instance, instanceId: 'two', worldName: 'World Two' }
 }
 
+const joinInstance = vi.fn(() => new Promise<never>(() => undefined))
+const joins = (): HTMLButtonElement[] => screen.queryAllByRole('button', { name: /^Join on/ })
+const chooser = (accounts: Friend[], onClose = vi.fn()): React.JSX.Element => (
+  <LinkedDestinationChooser accounts={accounts} onClose={onClose} />
+)
+
 beforeEach(() => {
-  useJoinInstance.mockReturnValue({ join, isJoining: false, pendingConfirm: null })
-  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, unsaved: null })
+  HTMLDialogElement.prototype.showModal = function (): void {
+    this.setAttribute('open', '')
+  }
+  HTMLDialogElement.prototype.close = function (): void {
+    this.removeAttribute('open')
+  }
+  joinInstance.mockClear()
+  window.vrx = stubBridge({ joinInstance })
+  useSettingsStore.setState({
+    settings: { ...DEFAULT_SETTINGS, confirmJoin: false },
+    unsaved: null
+  })
 })
 afterEach(() => {
   cleanup()
-  join.mockReset()
+  invalidatePending()
 })
 
-describe('LinkedDestinationChooser', () => {
-  it('says why Join is unavailable when joining is turned off in Settings', () => {
-    useSettingsStore.setState({
-      settings: { ...DEFAULT_SETTINGS, allowJoinInstances: false },
-      unsaved: null
+it('offers each place that can be joined, and closes before it joins the chosen one', () => {
+  const onClose = vi.fn(() => expect(joinInstance).not.toHaveBeenCalled())
+  render(chooser([cvr, vrc], onClose))
+  expect(joins().map((button) => button.textContent)).toEqual([
+    'Join on VRChat',
+    'Join on ChilloutVR'
+  ])
+  expect(screen.getByText('World One')).toBeTruthy()
+  fireEvent.click(joins()[1]!)
+  expect(onClose).toHaveBeenCalledOnce()
+  expect(joinInstance).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      platform: 'chilloutvr',
+      friendId: 'cvr_amy',
+      expectedTarget: { worldId: 'world', instanceId: 'two' }
     })
-    render(
-      <LinkedDestinationChooser accounts={[friend('vrchat', 'usr_a', 'Amy')]} onClose={() => {}} />
-    )
-    expect(screen.getByText('Joining is disabled in Settings')).toBeTruthy()
-  })
+  )
+  // A Join is running: no other can start.
+  expect(joins().every((button) => button.disabled)).toBe(true)
+})
 
-  it('renders zero or one reviewed choice without inventing an offline destination', () => {
-    const unavailable: Friend = {
-      ...friend('vrchat', 'offline', 'Offline'),
-      presence: { state: 'offline' },
-      instance: null
+it('says so when there is nowhere to go', () => {
+  render(chooser([{ ...vrc, presence: { state: 'offline' }, instance: null }]))
+  expect(joins()).toEqual([])
+  expect(screen.getByRole('dialog').textContent).toContain('No joinable locations')
+})
+
+it('says why the buttons are off when joining is turned off in Settings', () => {
+  useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, allowJoinInstances: false } })
+  render(chooser([vrc]))
+  expect(screen.getByText('Joining is disabled in Settings')).toBeTruthy()
+  expect(joins()[0]!.disabled).toBe(true)
+})
+
+it.each([
+  ['hides', { ...vrc, status: 'dnd' }],
+  ['moves', { ...vrc, instance: { ...instance, instanceId: 'three' } }],
+  ['is no friend any more', null]
+] as [string, Friend | null][])(
+  'a place whose friend %s stays in view, turned off; the other still works',
+  (_, now) => {
+    const view = render(chooser([vrc, cvr]))
+    view.rerender(chooser(now === null ? [cvr] : [now, cvr]))
+    expect(joins().map((button) => button.disabled)).toEqual([true, false])
+    expect(screen.getAllByText('Activity changed. Review the current location.')).toHaveLength(1)
+    expect(screen.getByText('World One')).toBeTruthy()
+  }
+)
+
+it('closes once the person has no accounts left, or an account changes', () => {
+  let accountChanges!: () => void
+  window.vrx = stubBridge({
+    onIdentityBoundary: (run: () => void) => {
+      accountChanges = run
+      return () => undefined
     }
-    const view = render(<LinkedDestinationChooser accounts={[unavailable]} onClose={vi.fn()} />)
-    expect(screen.queryByRole('button', { name: /Join on/i })).toBeNull()
-
-    view.rerender(
-      <LinkedDestinationChooser accounts={[friend('vrchat', 'vrc', 'VRC')]} onClose={vi.fn()} />
-    )
-    // Destinations are captured on open; parent remounts the chooser for a new open.
-    view.unmount()
-    render(
-      <LinkedDestinationChooser accounts={[friend('vrchat', 'vrc', 'VRC')]} onClose={vi.fn()} />
-    )
-    expect(screen.getAllByRole('button', { name: /Join on/i })).toHaveLength(1)
   })
-
-  it('shows only joinable reviewed destinations and joins the selected original friend', () => {
-    const vrc = friend('vrchat', 'vrc', 'VRC')
-    const cvr = friend('chilloutvr', 'cvr', 'CVR', {
-      ...instance,
-      worldId: 'cvr-world',
-      instanceId: 'cvr:one',
-      worldName: 'CVR World'
-    })
-    const onClose = vi.fn()
-    join.mockImplementation(() => expect(onClose).toHaveBeenCalledOnce())
-    render(<LinkedDestinationChooser accounts={[vrc, cvr]} onClose={onClose} />)
-    expect(screen.getAllByRole('button', { name: /Join on/i })).toHaveLength(2)
-    fireEvent.click(screen.getAllByRole('button', { name: /Join on/i })[1]!)
-    expect(onClose).toHaveBeenCalledOnce()
-    expect(join).toHaveBeenCalledWith(cvr)
-  })
-
-  it('joins a cloned reviewed friend even when the input object mutates after opening', () => {
-    const vrc = friend('vrchat', 'vrc', 'Original')
-    render(<LinkedDestinationChooser accounts={[vrc]} onClose={vi.fn()} />)
-    vrc.displayName = 'Mutated outside React'
-    fireEvent.click(screen.getByRole('button', { name: /Join on/i }))
-    expect(join).toHaveBeenCalledWith(expect.objectContaining({ displayName: 'Original' }))
-  })
-
-  it('invalidates synchronously on an identity boundary before a stale click can join', () => {
-    let boundary: (() => void) | undefined
-    Object.assign(window, {
-      vrx: {
-        onIdentityBoundary: (callback: () => void) => {
-          boundary = callback
-          return () => {}
-        }
-      }
-    } as unknown as Window)
-    const onClose = vi.fn()
-    render(
-      <LinkedDestinationChooser accounts={[friend('vrchat', 'vrc', 'VRC')]} onClose={onClose} />
-    )
-    boundary?.()
-    fireEvent.click(screen.getByRole('button', { name: /Join on/i }))
-    expect(onClose).toHaveBeenCalledOnce()
-    expect(join).not.toHaveBeenCalled()
-  })
-
-  it('disables changed offline or hidden destinations', () => {
-    const vrc = friend('vrchat', 'vrc', 'VRC')
-    const cvr = friend('chilloutvr', 'cvr', 'CVR')
-    const view = render(<LinkedDestinationChooser accounts={[vrc, cvr]} onClose={vi.fn()} />)
-    view.rerender(
-      <LinkedDestinationChooser
-        accounts={[
-          { ...vrc, status: 'dnd' } as Extract<Friend, { platform: 'vrchat' }>,
-          {
-            ...cvr,
-            presence: { state: 'offline' },
-            instance: null
-          }
-        ]}
-        onClose={vi.fn()}
-      />
-    )
-    expect(
-      screen
-        .getAllByRole<HTMLButtonElement>('button', { name: /Join on/i })
-        .every((button) => button.disabled)
-    ).toBe(true)
-  })
-
-  it('keeps the healthy reviewed destination available when the other account disappears', () => {
-    const vrc = friend('vrchat', 'vrc', 'VRC')
-    const cvr = friend('chilloutvr', 'cvr', 'CVR')
-    const onClose = vi.fn()
-    const view = render(<LinkedDestinationChooser accounts={[vrc, cvr]} onClose={onClose} />)
-    view.rerender(<LinkedDestinationChooser accounts={[cvr]} onClose={onClose} />)
-    const choices = screen.getAllByRole<HTMLButtonElement>('button', { name: /Join on/i })
-    expect(choices[0]!.disabled).toBe(true)
-    expect(choices[1]!.disabled).toBe(false)
-    fireEvent.click(choices[1]!)
-    expect(join).toHaveBeenCalledWith(cvr)
-  })
-
-  it('disables reviewed choices when joining is turned off in settings', () => {
-    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, allowJoinInstances: false } })
-    render(
-      <LinkedDestinationChooser accounts={[friend('vrchat', 'vrc', 'VRC')]} onClose={vi.fn()} />
-    )
-    const choice = screen.getByRole<HTMLButtonElement>('button', { name: /Join on/i })
-    expect(choice.disabled).toBe(true)
-    fireEvent.click(choice)
-    expect(join).not.toHaveBeenCalled()
-  })
-
-  it('does not launch a destination that moved after the chooser opened', () => {
-    const vrc = friend('vrchat', 'vrc', 'VRC')
-    const view = render(<LinkedDestinationChooser accounts={[vrc]} onClose={vi.fn()} />)
-    view.rerender(
-      <LinkedDestinationChooser
-        accounts={[{ ...vrc, instance: { ...instance, instanceId: 'world:moved' } }]}
-        onClose={vi.fn()}
-      />
-    )
-    fireEvent.click(screen.getByRole('button', { name: /Join on/i }))
-    expect(join).not.toHaveBeenCalled()
-  })
-
-  it('does not revive a reviewed choice after moving away and returning', () => {
-    const vrc = friend('vrchat', 'vrc', 'VRC')
-    const view = render(<LinkedDestinationChooser accounts={[vrc]} onClose={vi.fn()} />)
-    view.rerender(
-      <LinkedDestinationChooser
-        accounts={[{ ...vrc, instance: { ...instance, instanceId: 'world:moved' } }]}
-        onClose={vi.fn()}
-      />
-    )
-    view.rerender(<LinkedDestinationChooser accounts={[vrc]} onClose={vi.fn()} />)
-    const choice = screen.getByRole<HTMLButtonElement>('button', { name: /Join on/i })
-    expect(choice.disabled).toBe(true)
-    fireEvent.click(choice)
-    expect(join).not.toHaveBeenCalled()
-  })
-
-  it('disables all choices when joining is unavailable', () => {
-    useJoinInstance.mockReturnValue({ join, isJoining: true, pendingConfirm: null })
-    render(
-      <LinkedDestinationChooser accounts={[friend('vrchat', 'vrc', 'VRC')]} onClose={vi.fn()} />
-    )
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: /Join on/i }).disabled).toBe(true)
-  })
-
-  it('disables choices while an existing confirmation is pending', () => {
-    useJoinInstance.mockReturnValue({ join, isJoining: false, pendingConfirm: {} })
-    render(
-      <LinkedDestinationChooser accounts={[friend('vrchat', 'vrc', 'VRC')]} onClose={vi.fn()} />
-    )
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: /Join on/i }).disabled).toBe(true)
-  })
-
-  it("dresses each Join like friend details' Join, and Cancel like the linking dialogs' buttons", () => {
-    const onClose = vi.fn()
-    render(
-      <LinkedDestinationChooser accounts={[friend('vrchat', 'vrc', 'VRC')]} onClose={onClose} />
-    )
-    const choice = screen.getByRole('button', { name: 'Join on VRChat' })
-    expect(choice.getAttribute('style')).toContain('var(--op-public)')
-    expect(choice.style.color).toBe('var(--op-public-text)')
-    expect(choice.className).toContain('font-semibold')
-    expect(choice.className).toContain('focus:ring-1 focus:ring-[var(--text-dim)]')
-
-    const cancel = screen.getByRole('button', { name: 'Cancel' })
-    expect(cancel.className).toContain('hover:bg-[var(--surface-hover)]')
-    expect(cancel.className).toContain('focus:ring-1 focus:ring-[var(--text-dim)]')
-    fireEvent.click(cancel)
-    expect(onClose).toHaveBeenCalledOnce()
-    expect(join).not.toHaveBeenCalled()
-  })
+  const onClose = vi.fn()
+  const view = render(chooser([vrc], onClose))
+  act(() => accountChanges())
+  expect(onClose).toHaveBeenCalledOnce()
+  view.rerender(chooser([], onClose))
+  expect(onClose).toHaveBeenCalledTimes(2)
 })

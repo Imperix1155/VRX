@@ -24,11 +24,12 @@ import { useTranslation } from 'react-i18next'
 import { isFriendJoinable } from '@shared/joinability'
 import type { HotInstance } from '../utils/dashboardAggregations'
 import { useSettingsStore } from '../stores/settings'
-import { joinFailureMessageKey, useJoinInstance } from '../hooks/useJoinInstance'
-import { instancePillFor } from '../utils/instancePill'
+import { useJoinInstance, JOIN_TEXT } from '../hooks/useJoinInstance'
+import { instancePillFor, JOIN_STYLE } from '../utils/instancePill'
 import { Avatar } from './Avatar'
 import { PictureBackedPill } from './CardPictureBackdrop'
 import InstancePill from './InstancePill'
+import JoinButton from './JoinButton'
 import PlatformPill from './PlatformPill'
 import PolicySpacePill from './PolicySpacePill'
 import SheetGrabBar from './SheetGrabBar'
@@ -66,11 +67,8 @@ export default function HotInstanceSheet({
 
   const { isJoining, joinFailureFor, join, pendingConfirm } = useJoinInstance()
   const joinTarget = shown?.members.find(isFriendJoinable) ?? null
-  // What the last Join through any member said (see HotInstanceCard).
-  const joinFailure =
-    joinTarget !== null && shown !== null
-      ? (shown.members.map(joinFailureFor).find((reason) => reason !== null) ?? null)
-      : null
+  // Through any member (see HotInstanceCard).
+  const joinFailure = joinFailureFor(...(shown?.members ?? []))
   const bannerDataUrl = useAvatar(shown?.instance.thumbnailUrl ?? null, bannerRef, 'picture')
   const [failedBannerKey, setFailedBannerKey] = useState<string | null>(null)
   const bannerImageKey = bannerDataUrl
@@ -304,28 +302,25 @@ export default function HotInstanceSheet({
 
                 {joinTarget !== null && (
                   <span className="flex max-w-[14rem] shrink-0 flex-col items-end" data-join-pill>
-                    <button
-                      type="button"
+                    <JoinButton
                       onClick={joinSheetTarget}
                       aria-disabled={isJoining || undefined}
                       aria-label={t('friends.joinAria', {
                         name: joinTarget.displayName,
                         world: worldName
                       })}
-                      className="rounded-control border px-[var(--space-4)] py-[var(--space-2)] text-sm font-semibold hover:brightness-110 active:brightness-95 focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:brightness-100 motion-safe:transition-[filter]"
-                      style={{
-                        borderColor:
-                          'color-mix(in srgb, var(--op-public) var(--pill-edge-strong), transparent)',
-                        // Over the picture the tint sits on the same card-color
-                        // backing as the pills beside it, so Join stays readable.
-                        background: showBannerImage
-                          ? 'linear-gradient(color-mix(in srgb, var(--op-public) var(--pill-tint-strong), transparent), color-mix(in srgb, var(--op-public) var(--pill-tint-strong), transparent)) color-mix(in srgb, var(--glass-information) 78%, transparent)'
-                          : 'color-mix(in srgb, var(--op-public) var(--pill-tint-strong), transparent)',
-                        color: 'var(--op-public-text)'
-                      }}
+                      // Over the picture the tint sits on the same card-color
+                      // backing as the pills beside it, so Join stays readable.
+                      style={
+                        showBannerImage
+                          ? {
+                              background: `linear-gradient(${JOIN_STYLE.background}, ${JOIN_STYLE.background}) color-mix(in srgb, var(--glass-information) 78%, transparent)`
+                            }
+                          : undefined
+                      }
                     >
                       {t('drawer.join')}
-                    </button>
+                    </JoinButton>
                     {/* Its own line under Join, not an overlay on it: failures
                         stay for several seconds (as on friend rows). */}
                     <span
@@ -333,7 +328,7 @@ export default function HotInstanceSheet({
                       className="text-right text-[12px] leading-snug break-words text-[var(--text-dim)] [&:not(:empty)]:mt-[var(--space-1)]"
                       style={{ textShadow: 'var(--hot-sheet-banner-subtitle-shadow)' }}
                     >
-                      {joinFailure ? t(joinFailureMessageKey(joinFailure)) : ''}
+                      {joinFailure ? t(JOIN_TEXT[joinFailure]) : ''}
                     </span>
                   </span>
                 )}

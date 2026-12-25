@@ -24,7 +24,7 @@
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isFriendJoinable } from '@shared/joinability'
-import { joinFailureMessageKey, useJoinInstance } from '../hooks/useJoinInstance'
+import { useJoinInstance, JOIN_TEXT } from '../hooks/useJoinInstance'
 import { useAvatar } from '../hooks/useAvatar'
 import { useSettingsStore } from '../stores/settings'
 import { instancePillFor } from '../utils/instancePill'
@@ -59,12 +59,8 @@ export default function HotInstanceCard({
   // target. The confirmation dialog (VRX-210) intercepts via the same flow.
   const { isJoining, joinFailureFor, join } = useJoinInstance()
   const joinTarget = members.find(isFriendJoinable) ?? null
-  // What the last Join through any member said: the dialog may join through
-  // another friend still there (friendForPending), not this first one.
-  const joinFailure =
-    joinTarget !== null
-      ? (members.map(joinFailureFor).find((reason) => reason !== null) ?? null)
-      : null
+  // Through any member: the dialog goes on with another friend once this one left.
+  const joinFailure = joinFailureFor(...members)
   const isVrc = platform === 'vrchat'
   const cardRef = useRef<HTMLDivElement>(null)
   const openerRef = useRef<HTMLButtonElement>(null)
@@ -205,7 +201,7 @@ export default function HotInstanceCard({
         role="status"
         className={`${placement} mt-[var(--space-1)] block text-[12px] leading-snug break-words text-[var(--text-dim)]`}
       >
-        {t(joinFailureMessageKey(joinFailure))}
+        {t(JOIN_TEXT[joinFailure])}
       </span>
     )
   }

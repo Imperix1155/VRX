@@ -3,24 +3,16 @@
  * HotInstanceSheet (VRX-250 / VRX-260) — bottom-sheet rendering for a hot
  * instance, including the group card in the meta stack.
  */
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  renderHook,
-  screen,
-  waitFor,
-  within
-} from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Friend, InstanceInfo, Platform } from '@shared/types'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import '../i18n'
 import { useSettingsStore } from '../stores/settings'
-import { useJoinInstance } from '../hooks/useJoinInstance'
+import { invalidatePending } from '../hooks/useJoinInstance'
 import HotInstanceSheet from './HotInstanceSheet'
 import { getHotInstances, type HotInstance } from '../utils/dashboardAggregations'
+import { render } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
 
 /** VRChat's website pages, spelled so the path guard does not read a folder. */
@@ -495,7 +487,7 @@ describe('HotInstanceSheet', () => {
       expect(join.getAttribute('aria-disabled')).toBeNull()
       expect(document.activeElement).toBe(join)
     } finally {
-      renderHook(() => useJoinInstance()).result.current.invalidatePending()
+      invalidatePending()
     }
   })
 })

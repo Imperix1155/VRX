@@ -1,13 +1,18 @@
-import type { Friend } from './types'
+import { isHotInstanceMember } from './hotInstanceKey'
+import type { Friend, InstanceInfo } from './types'
 
 const HIDDEN_WORLD_IDS = new Set(['', 'private', 'offline', 'traveling'])
 
+/** A friend in an instance that can be joined. */
+export type JoinableFriend = Friend & { instance: InstanceInfo }
+
 /** Shared, platform-neutral gate used before any friend-instance action. */
-export function isFriendJoinable(friend: Friend): boolean {
-  if (friend.presence.state !== 'in-game' || friend.instance === null) return false
-  if (friend.platform === 'vrchat' && (friend.status === 'ask-me' || friend.status === 'dnd')) {
-    return false
-  }
-  if (HIDDEN_WORLD_IDS.has(friend.instance.worldId)) return false
-  return friend.platform !== 'chilloutvr' || friend.instance.type !== 'offline'
+export function isFriendJoinable(friend: Friend): friend is JoinableFriend {
+  const { platform, instance } = friend
+  return (
+    instance !== null &&
+    isHotInstanceMember(friend) &&
+    !HIDDEN_WORLD_IDS.has(instance.worldId) &&
+    (platform !== 'chilloutvr' || instance.type !== 'offline')
+  )
 }

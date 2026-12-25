@@ -14,7 +14,7 @@ import { instancePillFor, type PillTier } from '../utils/instancePill'
 import { isWorldHidden } from '../utils/statusRing'
 import { splitByMatch } from '../utils/splitByMatch'
 import { inPlatformOrder } from '../utils/platformOrder'
-import { joinFailureMessageKey, useJoinInstance } from '../hooks/useJoinInstance'
+import { useJoinInstance, JOIN_TEXT } from '../hooks/useJoinInstance'
 
 /**
  * One row of the Friends list: the platform tab, avatar with its status ring,
@@ -223,12 +223,11 @@ export const FriendRow = memo(function FriendRow({
   const joinable = combined ? destinations.length > 0 : isFriendJoinable(friend)
   const joinFailure =
     combined && linkedProfile
-      ? linkedProfile.members
-          .filter((member) => accountIds[member.platform] === member.platformAccountId)
-          .map((member) =>
-            joinFailureFor({ platform: member.platform, platformUserId: member.friendId })
-          )
-          .find((reason) => reason !== null)
+      ? joinFailureFor(
+          ...linkedProfile.members
+            .filter((member) => accountIds[member.platform] === member.platformAccountId)
+            .map(({ platform, friendId }) => ({ platform, platformUserId: friendId }))
+        )
       : joinFailureFor(friend)
   // Its own line under the name and world, starting where they start, with a
   // little air above and below so it never sits on the card's edge. Empty, it
@@ -238,7 +237,7 @@ export const FriendRow = memo(function FriendRow({
       role="status"
       className="col-[3/-1] text-[12px] leading-snug break-words text-[var(--text-dim)] [&:not(:empty)]:mt-[var(--space-1)] [&:not(:empty)]:mb-[2px]"
     >
-      {joinFailure ? t(joinFailureMessageKey(joinFailure)) : ''}
+      {joinFailure ? t(JOIN_TEXT[joinFailure]) : ''}
     </span>
   )
 
@@ -249,7 +248,7 @@ export const FriendRow = memo(function FriendRow({
     // `closest('[data-join-pill]')` guard below: join wins over open, always.
     event.stopPropagation()
     if (combined) onChoose(projection.target)
-    else void join(friend)
+    else if (isFriendJoinable(friend)) void join(friend)
   }
 
   // Whole-card POINTER opener (VRX-228, owner ruling 2026-07-27 — knowingly
@@ -470,13 +469,13 @@ export const FriendRow = memo(function FriendRow({
             title={inPlatformOrder(destinations)
               .map(
                 (account) =>
-                  `${PLATFORM_NAMES[account.platform]}: ${t(instancePillFor(account.instance!, labelScheme).labelKey)}`
+                  `${PLATFORM_NAMES[account.platform]}: ${t(instancePillFor(account.instance, labelScheme).labelKey)}`
               )
               .join(' · ')}
             style={Object.fromEntries(
               destinations.map((account) => [
                 `--linked-${account.platform === 'vrchat' ? 'vrc' : 'cvr'}-tier`,
-                `var(${instancePillFor(account.instance!, labelScheme).tier ? `--op-${instancePillFor(account.instance!, labelScheme).tier}` : '--text'})`
+                `var(${instancePillFor(account.instance, labelScheme).tier ? `--op-${instancePillFor(account.instance, labelScheme).tier}` : '--text'})`
               ])
             )}
           >

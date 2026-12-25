@@ -187,6 +187,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   no longer says changes are unsaved when that file is read-only.
 - VRX no longer warns about a newer settings file just because a game start
   turned Do not disturb off.
+- Joining a friend who just moved no longer waits for their new instance forever
+  when the friends list can't be read. The confirmation says that you can't join
+  them there any more.
+- Choosing where to join a linked friend: a place they left and came back to can
+  be chosen again without opening the list anew.
 
 ## [1.6.0-dev.17] - 2026-12-24
 

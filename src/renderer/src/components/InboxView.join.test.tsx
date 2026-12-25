@@ -6,15 +6,7 @@
  * the one bridge call. The renderer names the row and never a place.
  */
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
-import {
-  act,
-  renderHook,
-  screen,
-  cleanup,
-  fireEvent,
-  waitFor,
-  within
-} from '@testing-library/react'
+import { act, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
 import type { QueryClient } from '@tanstack/react-query'
 import type { InboxItem, InboxSnapshot } from '@shared/inbox'
 import { DEFAULT_SETTINGS } from '@shared/settings'
@@ -23,7 +15,6 @@ import { useFriendsStore } from '../stores/friends'
 import { useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
 import { inboxKey } from '../queries/inbox'
-import { useJoinInstance } from '../hooks/useJoinInstance'
 import InboxView from './InboxView'
 import JoinConfirmDialog from './JoinConfirmDialog'
 import { newClient, render } from '../test-utils/render'
@@ -94,9 +85,6 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  // The join store is module-level: close any parked confirmation.
-  const { result } = renderHook(() => useJoinInstance())
-  act(() => result.current.invalidatePending())
   cleanup()
   vi.useRealTimers()
   vi.unstubAllGlobals()

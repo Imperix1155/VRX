@@ -17,9 +17,9 @@ import { shareLink } from '@shared/shareLinks'
 import { SheetFacts, type SheetFact } from './SheetFacts'
 import { useScrollTopOnShow } from '../hooks/useScrollTopOnShow'
 import { useSheetExpansion } from '../hooks/useSheetExpansion'
-import { joinFailureMessageKey, type JoinFeedback } from '../hooks/useJoinInstance'
+import { ROOM_JOIN_TEXT, type JoinFeedback } from '../hooks/useJoinInstance'
 import { formatCount, regionLabelKey } from '../utils/exploreFormat'
-import { instancePillFor } from '../utils/instancePill'
+import { instancePillFor, JOIN_STYLE } from '../utils/instancePill'
 import { reveal } from '../utils/reveal'
 import { useSettingsStore } from '../stores/settings'
 import { PLATFORM_NAMES } from '@shared/types'
@@ -28,17 +28,6 @@ import { PLATFORM_NAMES } from '@shared/types'
  *  Explore's `stale` means an expired selection, so refreshing is the right advice.
  *  `launch-failed` means the game link didn't open, so the advice is to check the game.
  *  `invite-failed` means VRChat was open and its self-invite didn't go through. */
-const RETRYABLE_EXPLORE_FAILURES: ReadonlySet<JoinFeedback> = new Set([
-  'cooldown',
-  'rate-limited',
-  'joining-disabled',
-  'launch-failed',
-  'invite-failed'
-])
-
-/** Hand-off notes after a Join that reached a game which was already open. */
-const JOIN_NOTICES: ReadonlySet<JoinFeedback> = new Set(['in-game', 'invite-sent'])
-
 export interface ExploreWorldSheetProps {
   snapshot: ExploreWorldSnapshot | null
   image?: string
@@ -166,17 +155,7 @@ function RoomRow({
           // An open Join wears the same green as the friend card's and the hot
           // sheet's; a room that can't be joined stays neutral.
           className={`rounded-[10px] border border-transparent bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-2)] text-sm font-semibold text-[var(--text)] ${enabled ? 'hover:brightness-110' : ''} focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] disabled:cursor-default disabled:text-[var(--text-faint)] aria-disabled:cursor-default aria-disabled:text-[var(--text-faint)] motion-safe:transition-[filter]`}
-          style={
-            enabled
-              ? {
-                  borderColor:
-                    'color-mix(in srgb, var(--op-public) var(--pill-edge-strong), transparent)',
-                  background:
-                    'color-mix(in srgb, var(--op-public) var(--pill-tint-strong), transparent)',
-                  color: 'var(--op-public-text)'
-                }
-              : undefined
-          }
+          style={enabled ? JOIN_STYLE : undefined}
         >
           {enabled ? t('drawer.join') : disabledLabel}
         </button>
@@ -514,25 +493,13 @@ export default function ExploreWorldSheet({
                 ))}
               </ul>
             ) : null}
-            {joinFailure != null && JOIN_NOTICES.has(joinFailure) ? (
+            {joinFailure !== null ? (
               <p
                 ref={failureRef}
                 role="status"
-                className="mt-[var(--space-2)] text-xs text-[var(--text-dim)]"
+                className={`mt-[var(--space-2)] text-xs ${joinFailure === 'in-game' || joinFailure === 'invite' ? 'text-[var(--text-dim)]' : 'text-[var(--error)]'}`}
               >
-                {t(joinFailureMessageKey(joinFailure))}
-              </p>
-            ) : joinFailure != null ? (
-              <p
-                ref={failureRef}
-                role="status"
-                className="mt-[var(--space-2)] text-xs text-[var(--error)]"
-              >
-                {t(
-                  RETRYABLE_EXPLORE_FAILURES.has(joinFailure)
-                    ? joinFailureMessageKey(joinFailure)
-                    : 'explore.joinFailed'
-                )}
+                {t(ROOM_JOIN_TEXT[joinFailure])}
               </p>
             ) : null}
             {!shown.roomsComplete && shown.rooms.length > 0 ? (

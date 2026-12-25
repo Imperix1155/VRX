@@ -75,7 +75,7 @@ function JoinScene(): React.JSX.Element {
         <button
           type="button"
           onClick={() => {
-            const friend = friends.vrchat[0]
+            const friend = friends.vrchat.find(isFriendJoinable)
             if (friend) void join(friend)
           }}
         >

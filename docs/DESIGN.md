@@ -2131,9 +2131,9 @@ counts once in "15 people" and in the top bar count.
 **Choose a destination.** A dialog titled "Choose a destination" with one
 bordered card per joinable account: the platform name, the world name, the
 instance pill, and a "Join on {platform}" button; then "Cancel". If the
-person moves while it is open it says "Activity changed. Review the current
-location." With nowhere to go it says "No joinable locations are currently
-available."
+person moves while it is open, that account's button is off and it says
+"Activity changed. Review the current location." With nowhere to go it says
+"No joinable locations are currently available."
 
 **Friend details for a linked person.** The same panel as §9.2, with these
 differences:
@@ -2800,15 +2800,9 @@ neutral.
 // Neutral confirm (Accept, Add friend): FRIEND_ACTION_BUTTON in utils/friendActions.ts
 "shrink-0 rounded-control border border-[var(--control-active-border)] bg-[var(--control-fill-hover)] px-[var(--space-3)] py-[var(--space-1)] text-xs font-semibold text-[var(--text)] hover:brightness-110 active:brightness-95 …"
 
-// Join (friend details, sheets, the join confirmation)
-<button
-  className="rounded-control border px-[var(--space-4)] py-[var(--space-2)] text-sm font-semibold hover:brightness-110 active:brightness-95 focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] …"
-  style={{
-    borderColor: 'color-mix(in srgb, var(--op-public) var(--pill-edge-strong), transparent)',
-    background: 'color-mix(in srgb, var(--op-public) var(--pill-tint-strong), transparent)',
-    color: 'var(--op-public-text)'
-  }}
->
+// Join (friend details, sheets, the join confirmation): JoinButton.tsx.
+// Its colors are JOIN_STYLE in utils/instancePill.ts
+<JoinButton aria-disabled={isJoining} onClick={…}>{t('friends.join')}</JoinButton>
 
 // A platform's own action (Connect, Save): actionClass in utils/accountCard.ts
 "rounded-control border px-[var(--space-4)] py-[var(--space-2)] text-sm font-semibold hover:opacity-90 disabled:opacity-50 border-[var(--vrc)] bg-[color-mix(in_srgb,var(--vrc)_16%,transparent)] text-[var(--plat-vrc-word)]"

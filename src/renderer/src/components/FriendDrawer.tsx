@@ -59,7 +59,7 @@ import {
   type TrustRank
 } from '@shared/types'
 import { isFriendJoinable } from '@shared/joinability'
-import { joinFailureMessageKey, useJoinInstance } from '../hooks/useJoinInstance'
+import { useJoinInstance, JOIN_TEXT } from '../hooks/useJoinInstance'
 import { useFriendNote } from '../hooks/useFriendNote'
 import { isOverNoteLimit } from '../hooks/useNoteEditor'
 import { usePersonNote } from '../hooks/usePersonNote'
@@ -69,6 +69,7 @@ import { ringFor } from '../utils/statusRing'
 import { inPlatformOrder } from '../utils/platformOrder'
 import { Avatar } from './Avatar'
 import LinkedWorlds from './LinkedWorlds'
+import JoinButton from './JoinButton'
 import LinkedDestinationChooser from './LinkedDestinationChooser'
 import type { ProfileTarget, ResolvedProfile } from '../utils/projectLinkedFriends'
 import IdentitiesDialog from './IdentitiesDialog'
@@ -154,12 +155,9 @@ export default function FriendDrawer({
     combined && selection.profile
       ? selection.profile.members
           .filter((member) => accountIds?.[member.platform] === member.platformAccountId)
-          .map((member) => ({
-            platform: member.platform,
-            platformUserId: member.friendId
-          }))
+          .map(({ platform, friendId }) => ({ platform, platformUserId: friendId }))
       : shownAccounts
-  const joinFailure = failureAccounts.map(joinFailureFor).find((reason) => reason !== null)
+  const joinFailure = joinFailureFor(...failureAccounts)
 
   // Initial focus lands on the ✕ button — keyed on `open` ONLY. Never fold
   // this into the listener effect below: `pendingConfirm` changes (the join
@@ -486,34 +484,23 @@ export default function FriendDrawer({
             {(joinable || joinFailure) && (
               <div className="flex flex-col gap-[var(--space-1)]">
                 {joinable && (
-                  <button
-                    type="button"
+                  <JoinButton
                     onClick={() => {
                       if (isJoining) return
                       if (combined) setChooserOwner(identityOwner)
-                      else if (shown) void join(shown)
+                      else if (shown && isFriendJoinable(shown)) void join(shown)
                     }}
-                    // Not `disabled` while a Join runs: a disabled button
-                    // drops keyboard focus to the page, as the Join pills
-                    // already avoid.
                     aria-disabled={isJoining}
-                    className="w-full rounded-control border px-[var(--space-4)] py-[var(--space-2)] text-sm font-semibold hover:brightness-110 active:brightness-95 focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:brightness-100 aria-disabled:active:brightness-100 motion-safe:transition-[filter]"
-                    style={{
-                      borderColor:
-                        'color-mix(in srgb, var(--op-public) var(--pill-edge-strong), transparent)',
-                      background:
-                        'color-mix(in srgb, var(--op-public) var(--pill-tint-strong), transparent)',
-                      color: 'var(--op-public-text)'
-                    }}
+                    className="w-full"
                   >
                     {t('drawer.join')}
-                  </button>
+                  </JoinButton>
                 )}
                 <span
                   role="status"
                   className="block min-h-[16px] text-center text-[12px] text-[var(--text-dim)]"
                 >
-                  {joinFailure ? t(joinFailureMessageKey(joinFailure)) : ''}
+                  {joinFailure ? t(JOIN_TEXT[joinFailure]) : ''}
                 </span>
               </div>
             )}

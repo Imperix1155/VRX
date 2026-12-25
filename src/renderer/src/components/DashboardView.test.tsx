@@ -20,7 +20,7 @@ import {
   waitFor,
   within
 } from '@testing-library/react'
-import { newClient, render } from '../test-utils/render'
+import { clientWrapper, newClient, render } from '../test-utils/render'
 import type { Friend, VrcFriend } from '@shared/types'
 import type { ExplorePlatformSnapshot, ExploreWorld, ExploreWorldSnapshot } from '@shared/explore'
 import { DEFAULT_SETTINGS } from '@shared/settings'
@@ -29,13 +29,14 @@ import { translate as msg } from '../i18n/translate'
 import { useSettingsStore } from '../stores/settings'
 import { useFriendsStore } from '../stores/friends'
 import { useUiStore } from '../stores/ui'
-import { useJoinInstance } from '../hooks/useJoinInstance'
+import { useJoinInstance, cancelPending, invalidatePending } from '../hooks/useJoinInstance'
 import { queryClient } from '../queries/queryClient'
 import { exploreQueryKey } from '../queries/explore'
 import { instancePillFor } from '../utils/instancePill'
 import DashboardView from './DashboardView'
 import { stubBridge } from '../test-utils/stubBridge'
 import { layoutOf } from '../test-utils/layoutOf'
+import type { JoinableFriend } from '@shared/joinability'
 
 const useFriendsMock = vi.hoisted(() => vi.fn())
 const avatarData = vi.hoisted(() => ({ current: null as string | null }))
@@ -140,11 +141,16 @@ const groupWorld = (id: string, name: string): Friend =>
     }
   })
 
+/** Whom the join confirmation is open for. Every Join here is for a hot instance. */
 function PendingProbe(): React.JSX.Element {
-  const { pendingConfirm, cancelPending } = useJoinInstance()
+  const { pendingConfirm } = useJoinInstance()
   return (
     <div>
-      <span data-testid="pending">{pendingConfirm?.displayName ?? 'none'}</span>
+      <span data-testid="pending">
+        {pendingConfirm?.source === 'friend' && pendingConfirm.fromHotInstance
+          ? pendingConfirm.friend.displayName
+          : 'none'}
+      </span>
       <button type="button" data-testid="cancel" onClick={cancelPending} />
     </div>
   )
@@ -592,17 +598,6 @@ describe('HotInstanceCard Join (VRX-237)', () => {
       }
     })
 
-  /** Reads the ONE shared join store so the test sees the parked dialog friend. */
-  function PendingProbe(): React.JSX.Element {
-    const { pendingConfirm, cancelPending } = useJoinInstance()
-    return (
-      <div>
-        <span data-testid="pending">{pendingConfirm?.displayName ?? 'none'}</span>
-        <button type="button" data-testid="cancel" onClick={cancelPending} />
-      </div>
-    )
-  }
-
   it('card Join fires the confirmation dialog (confirmJoin on) exactly once, for the first alphabetical member', () => {
     stubQueries(
       { data: [pyramid('usr_z', 'Zed'), pyramid('usr_a', 'Amy')], isPending: false },
@@ -626,10 +621,6 @@ describe('HotInstanceCard Join (VRX-237)', () => {
     // (with the gate off the probe would read 'none' and the bridge/blip path
     // would have run instead).
     expect(screen.getByTestId('pending').textContent).toBe('Amy')
-    // Parked for the instance, so another member can stand in if Amy leaves.
-    expect(renderHook(() => useJoinInstance()).result.current.pendingConfirm).toMatchObject({
-      fromHotInstance: true
-    })
 
     // A second click while the dialog is parked is ignored — exactly one join
     // is pending, for the same friend (the modal latch in the shared flow).
@@ -790,8 +781,7 @@ describe('HotInstanceCard Join (VRX-237)', () => {
         expect(status.parentElement?.contains(within(card).getByText('Fish Pyramid'))).toBe(true)
         if (layout === 'bar') expect(status.className).toContain('col-span-full')
       } finally {
-        const { result } = renderHook(() => useJoinInstance())
-        act(() => result.current.invalidatePending())
+        act(() => invalidatePending())
       }
     }
   )
@@ -1094,10 +1084,6 @@ describe('HotInstanceSheet (VRX-250)', () => {
     })
     fireEvent.click(sheetJoin)
     expect(screen.getByTestId('pending').textContent).toBe('Amy')
-    // Parked for the instance, so another member can stand in if Amy leaves.
-    expect(renderHook(() => useJoinInstance()).result.current.pendingConfirm).toMatchObject({
-      fromHotInstance: true
-    })
 
     act(() => {
       screen.getByTestId('cancel').click()
@@ -1510,12 +1496,14 @@ describe('HotInstanceSheet live truth + presentation (VRX-250 review)', () => {
         { data: [], isPending: false }
       )
       render(<DashboardView />)
-      const store = renderHook(() => useJoinInstance())
+      const store = renderHook(() => useJoinInstance(), { wrapper: clientWrapper(newClient()) })
 
       // A Join through Bo, not the card's first member Amy (the dialog's stand-in
       // can be anyone still there).
       await act(async () => {
-        await store.result.current.join(publicWorld('usr_b', 'Bo'), { fromHotInstance: true })
+        await store.result.current.join(publicWorld('usr_b', 'Bo') as JoinableFriend, {
+          fromHotInstance: true
+        })
       })
 
       const card = screen

@@ -22,7 +22,7 @@ import { useAnswerFriendRequest } from '../queries/friendActions'
 import { FRIEND_ACTION_ERROR_KEYS, FRIEND_ACTION_BUTTON } from '../utils/friendActions'
 import { useFriends } from '../queries/friends'
 import { useNotConnectedGate } from '../hooks/useNotConnectedGate'
-import { inviteJoinMessageKey, useJoinInstance } from '../hooks/useJoinInstance'
+import { useJoinInstance, INVITE_JOIN_TEXT } from '../hooks/useJoinInstance'
 import { useAvatar } from '../hooks/useAvatar'
 import { useFriendsStore } from '../stores/friends'
 import { useUiStore } from '../stores/ui'
@@ -266,7 +266,7 @@ export default function InboxView(): React.JSX.Element {
                       data-inbox-join-feedback=""
                       className="mt-[var(--space-0-5)] text-xs text-[var(--text-dim)] empty:hidden"
                     >
-                      {joinFeedback !== null ? t(inviteJoinMessageKey(joinFeedback)) : null}
+                      {joinFeedback !== null ? t(INVITE_JOIN_TEXT[joinFeedback]) : null}
                     </p>
                   ) : null}
                 </div>
