@@ -4,7 +4,10 @@ import type { AdapterEventSource } from './adapterWiring'
 
 import log from './logger'
 import { wireAdapterEvents } from './adapterWiring'
-import { stubPlatformAdapter } from './services/adapters/__testutils__/adapterTestKit'
+import {
+  stubPlatformAdapter,
+  stubPlatformAdapters
+} from './services/adapters/__testutils__/adapterTestKit'
 import { savedHistory } from './services/__testutils__/savedHistory'
 import { ActivityFeed } from './services/activityFeed'
 import { cvrFriend, vrcFriend } from '@shared/__testutils__/friends'
@@ -234,7 +237,7 @@ describe('wireAdapterEvents roster catch-up', () => {
     const adapter = stubPlatformAdapter({
       getFriends: vi.fn().mockResolvedValue({ friends: [vrcFriend()], completeness: 'complete' })
     })
-    const friendLists = new FriendLists(new Map([['vrchat', adapter]]), () => undefined)
+    const friendLists = new FriendLists(stubPlatformAdapters({ vrchat: adapter }), () => undefined)
     wireAdapterEvents({
       sources: [source.adapter],
       inbox: { consume: vi.fn() },

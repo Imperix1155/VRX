@@ -25,8 +25,8 @@ import type {
 } from './adapters/CommunityAdapter'
 import type { ExploreWorldEvidence } from './adapters/ExploreAdapter'
 import { commonFailure } from './adapters/errors'
-import { assertRequestLease } from './adapters/RequestLease'
-import { SessionStates, type SessionState } from './sessionStates'
+import { assertRequestLease, isLiveLease } from './adapters/RequestLease'
+import { Sessions, type Session } from './sessions'
 
 /** A Refresh press re-reads only an answer at least this old. */
 export const COMMUNITY_REFRESH_MIN_MS = 30_000
@@ -51,7 +51,7 @@ type ReadKind =
   | 'my-groups'
 
 export interface CommunityServiceOptions {
-  adapters: ReadonlyMap<Platform, CommunityAdapter>
+  adapters: Record<Platform, CommunityAdapter>
   /** Explore issues the world references (`ExploreService.adoptWorlds`). */
   adoptWorlds: (platform: Platform, evidence: readonly ExploreWorldEvidence[]) => ExploreWorld[]
   /** Whether the person is on the signed-in user's friends list now. */
@@ -66,7 +66,7 @@ interface Cached<T> {
   at: number
 }
 
-interface PlatformState extends SessionState {
+interface Memory {
   profiles: Map<string, Cached<PersonProfile | null>>
   profileWorlds: Map<string, Cached<CommunityList<CommunityWorld>>>
   profileGroups: Map<string, Cached<CommunityList<CommunityGroup>>>
@@ -81,6 +81,8 @@ interface PlatformState extends SessionState {
   lastSearchAt: number | null
 }
 
+type CommunitySession = Session<CommunityAdapter, Memory>
+
 /**
  * Main-owned, read-only community lookups. Nothing here runs on a timer:
  * every read follows a page opening, a press, or a typed search, and answers
@@ -91,25 +93,23 @@ interface PlatformState extends SessionState {
  * Searches are spaced COMMUNITY_SEARCH_COOLDOWN_MS apart per platform.
  */
 export class CommunityService {
-  private readonly sessions: SessionStates<CommunityAdapter, PlatformState>
+  private readonly sessions = new Sessions<CommunityAdapter, Memory>(() => ({
+    profiles: new Map(),
+    profileWorlds: new Map(),
+    profileGroups: new Map(),
+    searches: new Map(),
+    lists: new Map(),
+    myGroups: new Map(),
+    playersOnline: new Map(),
+    pending: new Map(),
+    known: new Set(),
+    lastSearchAt: null
+  }))
   private readonly clock: () => number
   private readonly wallClock: () => number
   private readonly log: CommunityLog
 
   constructor(private readonly options: CommunityServiceOptions) {
-    this.sessions = new SessionStates(options.adapters, (lease) => ({
-      lease,
-      profiles: new Map(),
-      profileWorlds: new Map(),
-      profileGroups: new Map(),
-      searches: new Map(),
-      lists: new Map(),
-      myGroups: new Map(),
-      playersOnline: new Map(),
-      pending: new Map(),
-      known: new Set(),
-      lastSearchAt: null
-    }))
     this.clock = options.clock ?? (() => performance.now())
     this.wallClock = options.wallClock ?? Date.now
     this.log = options.log ?? (() => undefined)
@@ -118,16 +118,17 @@ export class CommunityService {
   async getProfile(platform: Platform, userId: string): Promise<ProfileResult> {
     const target = this.person(platform, userId)
     if (!target.ok) return target
-    const { adapter, state } = target
+    const { session } = target
+    const { adapter, lease } = session
     try {
       const profile = await this.read(
-        state,
-        state.profiles,
+        session,
+        session.profiles,
         `profile:${userId}`,
         userId,
         MAX_PROFILES,
         false,
-        () => adapter.getProfile(userId, state.lease)
+        () => adapter.getProfile(userId, lease)
       )
       return profile ? { ok: true, profile } : { ok: false, reason: 'not-found' }
     } catch (error) {
@@ -138,16 +139,17 @@ export class CommunityService {
   async getProfileWorlds(platform: Platform, userId: string): Promise<ProfileWorldsResult> {
     const target = this.person(platform, userId)
     if (!target.ok) return target
-    const { adapter, state } = target
+    const { session } = target
+    const { adapter, lease } = session
     try {
       const list = await this.read(
-        state,
-        state.profileWorlds,
+        session,
+        session.profileWorlds,
         `profile-worlds:${userId}`,
         userId,
         MAX_PROFILES,
         false,
-        () => adapter.getProfileWorlds(userId, state.lease)
+        () => adapter.getProfileWorlds(userId, lease)
       )
       return { ok: true, worlds: list.items, complete: list.complete }
     } catch (error) {
@@ -158,16 +160,17 @@ export class CommunityService {
   async getProfileGroups(platform: Platform, userId: string): Promise<ProfileGroupsResult> {
     const target = this.person(platform, userId)
     if (!target.ok) return target
-    const { adapter, state } = target
+    const { session } = target
+    const { adapter, lease } = session
     try {
       const list = await this.read(
-        state,
-        state.profileGroups,
+        session,
+        session.profileGroups,
         `profile-groups:${userId}`,
         userId,
         MAX_PROFILES,
         false,
-        () => adapter.getProfileGroups(userId, state.lease)
+        () => adapter.getProfileGroups(userId, lease)
       )
       return { ok: true, groups: list.items, complete: list.complete }
     } catch (error) {
@@ -184,10 +187,11 @@ export class CommunityService {
   async getBlocked(platform: Platform, userId: string): Promise<BlockedResult> {
     const target = this.person(platform, userId)
     if (!target.ok) return target
-    const { adapter, state } = target
+    const { session } = target
+    const { adapter, lease } = session
     try {
-      const blocked = await adapter.getBlocked(userId, state.lease)
-      assertRequestLease(state.lease)
+      const blocked = await adapter.getBlocked(userId, lease)
+      assertRequestLease(lease)
       return { ok: true, blocked }
     } catch (error) {
       const reason = this.failure(platform, 'blocked', error)
@@ -198,30 +202,31 @@ export class CommunityService {
   async search(platform: Platform, text: string): Promise<CommunitySearchResult> {
     const query = normalizeCommunityQuery(text)
     if (query === null) return { ok: false, reason: 'invalid-query' }
-    const session = this.sessions.open(platform)
+    const session = this.sessions.open(this.options.adapters[platform])
     if (!session) return { ok: false, reason: 'not-authenticated' }
-    const { adapter, state } = session
+    const { adapter, lease } = session
     const key = query.toLowerCase()
     const pendingKey = `search:${key}`
-    if (!this.fresh(state.searches.get(key)) && !state.pending.has(pendingKey)) {
+    if (!this.fresh(session.searches.get(key)) && !session.pending.has(pendingKey)) {
       const now = this.clock()
-      if (state.lastSearchAt !== null && now - state.lastSearchAt < COMMUNITY_SEARCH_COOLDOWN_MS) {
+      const { lastSearchAt } = session
+      if (lastSearchAt !== null && now - lastSearchAt < COMMUNITY_SEARCH_COOLDOWN_MS) {
         return { ok: false, reason: 'cooldown' }
       }
-      state.lastSearchAt = now
+      session.lastSearchAt = now
     }
     try {
       const page = await this.read(
-        state,
-        state.searches,
+        session,
+        session.searches,
         pendingKey,
         key,
         MAX_SEARCHES,
         false,
-        () => adapter.search(query, state.lease)
+        () => adapter.search(query, lease)
       )
-      if (!this.sessions.holds(platform, state)) return { ok: false, reason: 'not-authenticated' }
-      for (const person of page.people) this.remember(state, person.userId)
+      if (!isLiveLease(lease)) return { ok: false, reason: 'not-authenticated' }
+      for (const person of page.people) this.remember(session, person.userId)
       return {
         ok: true,
         platform,
@@ -239,20 +244,20 @@ export class CommunityService {
     list: WorldList,
     refresh = false
   ): Promise<WorldListResult> {
-    const session = this.sessions.open(platform)
+    const session = this.sessions.open(this.options.adapters[platform])
     if (!session) return { ok: false, reason: 'not-authenticated' }
-    const { adapter, state } = session
+    const { adapter, lease } = session
     try {
       const evidence = await this.read(
-        state,
-        state.lists,
+        session,
+        session.lists,
         `world-list:${list}`,
         list,
         2,
         refresh,
-        () => adapter.getWorldList(list, state.lease)
+        () => adapter.getWorldList(list, lease)
       )
-      if (!this.sessions.holds(platform, state)) return { ok: false, reason: 'not-authenticated' }
+      if (!isLiveLease(lease)) return { ok: false, reason: 'not-authenticated' }
       return { ok: true, platform, list, worlds: this.options.adoptWorlds(platform, evidence) }
     } catch (error) {
       return { ok: false, reason: this.failure(platform, 'world-list', error) }
@@ -260,19 +265,19 @@ export class CommunityService {
   }
 
   async getPlayersOnline(platform: Platform): Promise<PlayersOnlineResult> {
-    const session = this.sessions.open(platform)
+    const session = this.sessions.open(this.options.adapters[platform])
     if (!session) return { ok: false, reason: 'not-authenticated' }
-    const { adapter, state } = session
+    const { adapter, lease } = session
     try {
       const value = await this.read(
-        state,
-        state.playersOnline,
+        session,
+        session.playersOnline,
         'players-online',
         'count',
         1,
         false,
         async () => {
-          const count = await adapter.getPlayersOnline(state.lease)
+          const count = await adapter.getPlayersOnline(lease)
           // A reply without a count is not cached as zero.
           if (count === null) throw new Error('No player count')
           return { count, checkedAt: this.wallClock() }
@@ -285,12 +290,12 @@ export class CommunityService {
   }
 
   async getMyGroups(platform: Platform, refresh = false): Promise<MyGroupsResult> {
-    const session = this.sessions.open(platform)
+    const session = this.sessions.open(this.options.adapters[platform])
     if (!session) return { ok: false, reason: 'not-authenticated' }
-    const { adapter, state } = session
+    const { adapter, lease } = session
     try {
-      const list = await this.read(state, state.myGroups, 'my-groups', 'mine', 1, refresh, () =>
-        adapter.getMyGroups(state.lease)
+      const list = await this.read(session, session.myGroups, 'my-groups', 'mine', 1, refresh, () =>
+        adapter.getMyGroups(lease)
       )
       return { ok: true, platform, groups: list.items, complete: list.complete }
     } catch (error) {
@@ -312,27 +317,25 @@ export class CommunityService {
     platform: Platform,
     userId: string
   ):
-    | { ok: true; adapter: CommunityAdapter; state: PlatformState }
+    | { ok: true; session: CommunitySession }
     | { ok: false; reason: 'not-authenticated' | 'unknown-person' } {
-    const session = this.sessions.open(platform)
+    const session = this.sessions.open(this.options.adapters[platform])
     if (!session) return { ok: false, reason: 'not-authenticated' }
-    const isKnown = session.state.known.has(userId) || this.options.isFriend(platform, userId)
+    const isKnown = session.known.has(userId) || this.options.isFriend(platform, userId)
     if (!isKnown) return { ok: false, reason: 'unknown-person' }
     // Someone unfriended from their profile stays reachable there.
-    this.remember(session.state, userId)
-    return { ok: true, ...session }
+    this.remember(session, userId)
+    return { ok: true, session }
   }
 
-  private remember(state: PlatformState, userId: string): void {
-    state.known.delete(userId)
-    state.known.add(userId)
-    while (state.known.size > MAX_KNOWN_PEOPLE) {
-      state.known.delete(state.known.values().next().value!)
-    }
+  private remember({ known }: CommunitySession, userId: string): void {
+    known.delete(userId)
+    known.add(userId)
+    while (known.size > MAX_KNOWN_PEOPLE) known.delete(known.values().next().value!)
   }
 
   private async read<K, T>(
-    state: PlatformState,
+    { pending, lease }: CommunitySession,
     cache: Map<K, Cached<T>>,
     pendingKey: string,
     key: K,
@@ -348,19 +351,19 @@ export class CommunityService {
     ) {
       return cached.value
     }
-    const running = state.pending.get(pendingKey) as Promise<T> | undefined
+    const running = pending.get(pendingKey) as Promise<T> | undefined
     if (running) return running
     const started = (async () => {
       const value = await load()
-      assertRequestLease(state.lease)
+      assertRequestLease(lease)
       cache.delete(key)
       cache.set(key, { value, at: this.clock() })
       while (cache.size > max) cache.delete(cache.keys().next().value!)
       return value
     })().finally(() => {
-      if (state.pending.get(pendingKey) === started) state.pending.delete(pendingKey)
+      if (pending.get(pendingKey) === started) pending.delete(pendingKey)
     })
-    state.pending.set(pendingKey, started)
+    pending.set(pendingKey, started)
     return started
   }
 

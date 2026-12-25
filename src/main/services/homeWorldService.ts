@@ -7,9 +7,9 @@ import type { Platform } from '@shared/types'
 import type { HomeWorldAdapter } from './adapters/HomeWorldAdapter'
 import { commonFailure } from './adapters/errors'
 import { assertRequestLease } from './adapters/RequestLease'
-import { SessionStates, type SessionState } from './sessionStates'
 import { WriteGate } from './writePacing'
 import { isWorldId } from '@shared/platformIds'
+import { Sessions } from './sessions'
 
 type HomeWorldLog = (
   message: 'home world change denied',
@@ -17,15 +17,11 @@ type HomeWorldLog = (
 ) => void
 
 export interface HomeWorldServiceOptions {
-  adapters: ReadonlyMap<Platform, HomeWorldAdapter>
+  adapters: Record<Platform, HomeWorldAdapter>
   /** The world ID behind an Explore reference main issued (`ExploreService.worldIdFor`). */
   resolveWorld: (platform: Platform, worldRef: string) => string | null
   clock?: () => number
   log?: HomeWorldLog
-}
-
-interface PlatformState extends SessionState {
-  readonly gate: WriteGate
 }
 
 /**
@@ -36,31 +32,27 @@ interface PlatformState extends SessionState {
  * belongs to one session lease, so a write never crosses an account boundary.
  */
 export class HomeWorldService {
-  private readonly sessions: SessionStates<HomeWorldAdapter, PlatformState>
-  private readonly clock: () => number
+  private readonly sessions: Sessions<HomeWorldAdapter, { readonly gate: WriteGate }>
   private readonly log: HomeWorldLog
 
   constructor(private readonly options: HomeWorldServiceOptions) {
-    this.sessions = new SessionStates(options.adapters, (lease) => ({
-      lease,
-      gate: new WriteGate(HOME_WORLD_COOLDOWN_MS, this.clock)
-    }))
-    this.clock = options.clock ?? (() => performance.now())
+    const clock = options.clock ?? (() => performance.now())
+    this.sessions = new Sessions(() => ({ gate: new WriteGate(HOME_WORLD_COOLDOWN_MS, clock) }))
     this.log = options.log ?? (() => undefined)
   }
 
   async setHomeWorld(platform: Platform, worldRef: string): Promise<SetHomeWorldResult> {
-    const session = this.sessions.open(platform)
+    const session = this.sessions.open(this.options.adapters[platform])
     if (!session) return this.denied(platform, 'not-authenticated')
-    const { adapter, state } = session
+    const { adapter, lease, gate } = session
     const worldId = this.options.resolveWorld(platform, worldRef)
     if (worldId === null || !isWorldId(platform, worldId)) {
       return this.denied(platform, 'unknown-world')
     }
-    if (state.gate.isClosed) return this.denied(platform, 'cooldown')
+    if (gate.isClosed) return this.denied(platform, 'cooldown')
     try {
-      await state.gate.run(() => adapter.setHomeWorld(worldId, state.lease))
-      assertRequestLease(state.lease)
+      await gate.run(() => adapter.setHomeWorld(worldId, lease))
+      assertRequestLease(lease)
       return { ok: true, platform, worldId }
     } catch (error) {
       return this.denied(platform, commonFailure(error) ?? 'failed')

@@ -1,9 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { IpcMainInvokeEvent } from 'electron'
 import type { Friend, Platform } from '@shared/types'
 import type { IpcInvoke } from '@shared/ipc'
 import type { IPlatformAdapter } from '../services/adapters/IPlatformAdapter'
-import { stubPlatformAdapter } from '../services/adapters/__testutils__/adapterTestKit'
+import { stubPlatformAdapters } from '../services/adapters/__testutils__/adapterTestKit'
 import { FriendLists } from '../services/friendLists'
 import { JoinCoordinator } from '../services/joinCoordinator'
 import { GameHandoff, type GameHandoffSettings } from '../services/gameHandoff'
@@ -14,15 +14,14 @@ import { buildJoinUrl as buildVrcJoinUrl } from '../services/adapters/vrchat/bui
 import { buildCvrJoinUrl } from '../services/adapters/cvr/buildCvrJoinUrl'
 
 const handlers = new Map<string, (event: unknown, req: unknown) => unknown>()
-const openExternal = vi.hoisted(() => vi.fn())
+const openExternal = vi.fn()
 
 vi.mock('electron', () => ({
   ipcMain: {
     handle: vi.fn((channel: string, fn: (event: unknown, req: unknown) => unknown) => {
       handlers.set(channel, fn)
     })
-  },
-  shell: { openExternal }
+  }
 }))
 
 const trusted = vi.hoisted(() => ({ value: true }))
@@ -61,12 +60,22 @@ function friend(overrides: Partial<Friend> = {}): Friend {
   } as Friend
 }
 
+type SendToVrchat = (url: string, stillCurrent: () => boolean) => Promise<boolean>
+
 let adapter: IPlatformAdapter
+let cvrAdapter: IPlatformAdapter
 let friendLists: FriendLists
+let inbox: InboxService
+let accountSession: AccountSession
+let joinCoordinator: JoinCoordinator
 let now: number
 let allowJoinInstances: boolean
-const log =
-  vi.fn<(level: 'warn', message: string, meta: { platform: Platform; reason: string }) => void>()
+/** The games that are open. */
+let running: Set<Platform>
+let handoffSettings: GameHandoffSettings
+let hostPlatform: NodeJS.Platform
+let sendToVrchat: Mock<SendToVrchat>
+const log = vi.fn()
 
 const call = (channel: string, req: unknown): unknown => handlers.get(channel)!(event, req)
 
@@ -74,17 +83,43 @@ beforeEach(() => {
   handlers.clear()
   trusted.value = true
   openExternal.mockReset().mockResolvedValue(undefined)
-  adapter = stubPlatformAdapter()
-  vi.mocked(adapter.buildJoinUrl).mockReturnValue(launchUrl)
+  log.mockReset()
   now = 10_000
   allowJoinInstances = true
-  log.mockReset()
-  const adapters = new Map<Platform, IPlatformAdapter>([['vrchat', adapter]])
+  running = new Set()
+  handoffSettings = { joinOpenGame: true, vrchatOpenGameJoin: 'go' }
+  hostPlatform = 'win32'
+  sendToVrchat = vi.fn<SendToVrchat>().mockResolvedValue(true)
+  const adapters = stubPlatformAdapters()
+  adapter = adapters.vrchat
+  cvrAdapter = adapters.chilloutvr
+  vi.mocked(adapter.buildJoinUrl).mockReturnValue(launchUrl)
   friendLists = new FriendLists(adapters, () => undefined)
-  registerInstanceHandlers(adapters, friendLists, {
+  accountSession = new AccountSession()
+  accountSession.setAccount('vrchat', 'usr_me')
+  accountSession.setAccount('chilloutvr', 'cvr_me')
+  inbox = new InboxService({
+    now: () => 1,
     clock: () => now,
+    onChanged: () => undefined,
+    notify: () => false
+  })
+  joinCoordinator = new JoinCoordinator(() => now)
+  registerInstanceHandlers(adapters, friendLists, {
     log,
-    isJoinAllowed: () => allowJoinInstances
+    isJoinAllowed: () => allowJoinInstances,
+    accountSession,
+    inbox,
+    joinCoordinator,
+    gameHandoff: new GameHandoff({
+      get hostPlatform() {
+        return hostPlatform
+      },
+      isRunning: async (platform) => running.has(platform),
+      settings: () => handoffSettings,
+      openExternal,
+      sendToVrchat
+    })
   })
 })
 
@@ -117,17 +152,11 @@ function joinReq(
 }
 
 describe('join-instance handler', () => {
-  it('shares the injected Explore launch lock and exact destination cooldown', async () => {
-    const coordinator = new JoinCoordinator(() => now)
-    registerInstanceHandlers(new Map([['vrchat', adapter]]), friendLists, {
-      clock: () => now,
-      isJoinAllowed: () => true,
-      joinCoordinator: coordinator
-    })
+  it("shares Explore's launch lock and exact destination cooldown", async () => {
     const target = friend()
     hear(target)
     const key = hotInstanceKey('vrchat', target.instance!)
-    const explore = coordinator.acquire('vrchat', key)!
+    const explore = joinCoordinator.acquire('vrchat', key)!
     await expect(call('join-instance', joinReq(target))).resolves.toEqual({
       ok: false,
       reason: 'cooldown'
@@ -145,7 +174,7 @@ describe('join-instance handler', () => {
       handoff: 'launch'
     })
     expect(openExternal).toHaveBeenCalledTimes(1)
-    expect(coordinator.acquire('vrchat', key)).toBeNull()
+    expect(joinCoordinator.acquire('vrchat', key)).toBeNull()
   })
 
   it('guards the sender before validating', async () => {
@@ -380,7 +409,7 @@ describe('join-instance handler', () => {
       ok: true,
       handoff: 'launch'
     })
-    expect(log).toHaveBeenCalledWith('warn', 'instance action denied', {
+    expect(log).toHaveBeenCalledWith('instance action denied', {
       platform: 'vrchat',
       reason: 'launch-failed'
     })
@@ -389,7 +418,7 @@ describe('join-instance handler', () => {
 
   it('logs only platform and denial reason', async () => {
     await call('join-instance', joinReq(friend()))
-    expect(log).toHaveBeenCalledWith('warn', 'instance action denied', {
+    expect(log).toHaveBeenCalledWith('instance action denied', {
       platform: 'vrchat',
       reason: 'stale'
     })
@@ -425,14 +454,6 @@ describe('join-instance handler', () => {
 })
 
 describe('join in a game that is already open', () => {
-  let running: Set<Platform>
-  let handoffSettings: GameHandoffSettings
-  let hostPlatform: NodeJS.Platform
-  let sendToVrchat: ReturnType<
-    typeof vi.fn<(url: string, stillCurrent: () => boolean) => Promise<boolean>>
-  >
-  let cvrAdapter: IPlatformAdapter
-  let accountSession: AccountSession
   const cvrInstance = 'i+0123456789abcdef-012345-6789ab-01234567'
   const cvrUrl = `chilloutvr://instance/join?instanceId=${encodeURIComponent(cvrInstance)}&startInVR=true`
 
@@ -445,40 +466,7 @@ describe('join in a game that is already open', () => {
   }
 
   beforeEach(() => {
-    handlers.clear()
-    running = new Set()
-    handoffSettings = { joinOpenGame: true, vrchatOpenGameJoin: 'go' }
-    hostPlatform = 'win32'
-    sendToVrchat = vi
-      .fn<(url: string, stillCurrent: () => boolean) => Promise<boolean>>()
-      .mockResolvedValue(true)
-    cvrAdapter = stubPlatformAdapter({ platform: 'chilloutvr' })
     vi.mocked(cvrAdapter.buildJoinUrl).mockReturnValue(cvrUrl)
-    accountSession = new AccountSession()
-    accountSession.setAccount('vrchat', 'usr_me')
-    accountSession.setAccount('chilloutvr', 'cvr_me')
-    registerInstanceHandlers(
-      new Map<Platform, IPlatformAdapter>([
-        ['vrchat', adapter],
-        ['chilloutvr', cvrAdapter]
-      ]),
-      friendLists,
-      {
-        clock: () => now,
-        log,
-        isJoinAllowed: () => true,
-        accountSession,
-        gameHandoff: new GameHandoff({
-          get hostPlatform() {
-            return hostPlatform
-          },
-          isRunning: async (platform) => running.has(platform),
-          settings: () => handoffSettings,
-          openExternal,
-          sendToVrchat
-        })
-      }
-    )
   })
 
   function hearCvr(): void {
@@ -649,14 +637,6 @@ describe('join in a game that is already open', () => {
 })
 
 describe('join-invite handler', () => {
-  let inbox: InboxService
-  let cvrAdapter: IPlatformAdapter
-  let accountSession: AccountSession
-  let running: Set<Platform>
-  let sendToVrchat: ReturnType<
-    typeof vi.fn<(url: string, stillCurrent: () => boolean) => Promise<boolean>>
-  >
-  let allowed: boolean
   const vrcLocation = {
     worldId: 'wrld_example',
     instanceId: '12345~private(usr_0f8fad5b-d9cb-469f-a165-70867728950e)~region(eu)'
@@ -691,50 +671,13 @@ describe('join-invite handler', () => {
     ...overrides
   })
 
+  // The real link builders: the test follows the invite's own location.
   beforeEach(() => {
-    handlers.clear()
-    allowed = true
-    running = new Set()
-    sendToVrchat = vi
-      .fn<(url: string, stillCurrent: () => boolean) => Promise<boolean>>()
-      .mockResolvedValue(true)
-    inbox = new InboxService({
-      now: () => 1,
-      clock: () => now,
-      onChanged: () => undefined,
-      notify: () => false
-    })
-    // The real link builders: the test follows the invite's own location.
     vi.mocked(adapter.buildJoinUrl).mockImplementation((instance) =>
       buildVrcJoinUrl(instance.worldId, instance.instanceId, instance.region ?? undefined)
     )
-    cvrAdapter = stubPlatformAdapter({ platform: 'chilloutvr' })
     vi.mocked(cvrAdapter.buildJoinUrl).mockImplementation((instance, mode) =>
       buildCvrJoinUrl(instance.instanceId, mode)
-    )
-    accountSession = new AccountSession()
-    accountSession.setAccount('vrchat', 'usr_me')
-    accountSession.setAccount('chilloutvr', 'cvr_me')
-    registerInstanceHandlers(
-      new Map<Platform, IPlatformAdapter>([
-        ['vrchat', adapter],
-        ['chilloutvr', cvrAdapter]
-      ]),
-      friendLists,
-      {
-        clock: () => now,
-        log,
-        isJoinAllowed: () => allowed,
-        accountSession,
-        inbox,
-        gameHandoff: new GameHandoff({
-          hostPlatform: 'win32',
-          isRunning: async (platform) => running.has(platform),
-          settings: () => ({ joinOpenGame: true, vrchatOpenGameJoin: 'go' }),
-          openExternal,
-          sendToVrchat
-        })
-      }
     )
   })
 
@@ -790,7 +733,7 @@ describe('join-invite handler', () => {
 
   it('is off with the join setting, before the row is even looked up', async () => {
     invite('vrchat', vrcLocation)
-    allowed = false
+    allowJoinInstances = false
     const lookup = vi.spyOn(inbox, 'inviteTarget')
     await expect(call('join-invite', req())).resolves.toEqual({
       ok: false,
@@ -881,7 +824,7 @@ describe('join-invite handler', () => {
     await call('join-invite', req())
     expect(inbox.snapshot().items).toHaveLength(1)
     await call('join-invite', req())
-    expect(log).toHaveBeenCalledWith('warn', 'instance action denied', {
+    expect(log).toHaveBeenCalledWith('instance action denied', {
       platform: 'vrchat',
       reason: 'cooldown'
     })

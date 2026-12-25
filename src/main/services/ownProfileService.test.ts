@@ -10,6 +10,7 @@ import type { OwnProfileAdapter } from './adapters/OwnProfileAdapter'
 import { AuthError, NetworkError, RateLimitError } from './adapters/errors'
 import type { RequestLease } from './adapters/RequestLease'
 import { OwnProfileService } from './ownProfileService'
+import { FakeSession } from './adapters/__testutils__/fakeSession'
 
 function profile(platform: Platform, extra: Partial<OwnProfile> = {}): OwnProfile {
   return platform === 'vrchat'
@@ -24,9 +25,7 @@ function profile(platform: Platform, extra: Partial<OwnProfile> = {}): OwnProfil
     : { platform, bio: 'Old bio', pronouns: '', status: null, statusText: null, ...extra }
 }
 
-class FakeAdapter implements OwnProfileAdapter {
-  generation = 1
-  signedIn = true
+class FakeAdapter extends FakeSession implements OwnProfileAdapter {
   current: OwnProfile
   readError: Error | null = null
   saveError: Error | null = null
@@ -46,19 +45,10 @@ class FakeAdapter implements OwnProfileAdapter {
     return this.answers ? { ...this.current } : null
   })
 
-  constructor(readonly platform: Platform) {
+  constructor(platform: Platform) {
+    super(platform)
     this.current = profile(platform)
     this.answers = platform === 'vrchat'
-  }
-
-  captureLease(): RequestLease | null {
-    if (!this.signedIn) return null
-    const generation = this.generation
-    return {
-      generation,
-      signal: new AbortController().signal,
-      isCurrent: () => this.signedIn && generation === this.generation
-    }
   }
 }
 
@@ -74,10 +64,7 @@ function setup(): {
   let now = 1_000
   const log = vi.fn()
   const service = new OwnProfileService({
-    adapters: new Map<Platform, OwnProfileAdapter>([
-      ['vrchat', vrc],
-      ['chilloutvr', cvr]
-    ]),
+    adapters: { vrchat: vrc, chilloutvr: cvr },
     clock: () => now,
     log
   })

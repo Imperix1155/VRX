@@ -21,6 +21,7 @@ import {
   PersonActionsService,
   type PersonActionsOptions
 } from './personActions'
+import { FakeSession } from './adapters/__testutils__/fakeSession'
 
 const FRIEND = 'usr_5a3c1e2d-0000-4000-8000-000000000001'
 const SEARCHED = 'usr_5a3c1e2d-0000-4000-8000-000000000002'
@@ -28,9 +29,7 @@ const STRANGER = 'usr_5a3c1e2d-0000-4000-8000-000000000003'
 const ASKING = 'usr_5a3c1e2d-0000-4000-8000-000000000004'
 const REQUEST = 'not_5a3c1e2d-0000-4000-8000-000000000001'
 
-class FakeAdapter implements PersonActionsAdapter {
-  generation = 1
-  signedIn = true
+class FakeAdapter extends FakeSession implements PersonActionsAdapter {
   connected = true
   error: Error | null = null
   gate: Promise<void> | null = null
@@ -39,8 +38,6 @@ class FakeAdapter implements PersonActionsAdapter {
     if (this.gate) await this.gate
     if (this.error) throw this.error
   })
-
-  constructor(readonly platform: Platform) {}
 
   canAct(): boolean {
     return this.connected
@@ -56,16 +53,6 @@ class FakeAdapter implements PersonActionsAdapter {
     let answer = (): void => undefined
     this.gate = new Promise((resolve) => (answer = resolve))
     return answer
-  }
-
-  captureLease(): RequestLease | null {
-    if (!this.signedIn) return null
-    const { generation } = this
-    return {
-      generation,
-      signal: new AbortController().signal,
-      isCurrent: () => this.signedIn && generation === this.generation
-    }
   }
 }
 
@@ -94,10 +81,7 @@ function setup(): Setup {
   const log = vi.fn()
   const answered = vi.fn((_platform: Platform, userId: string) => void requests.delete(userId))
   const service = new PersonActionsService({
-    adapters: new Map<Platform, PersonActionsAdapter>([
-      ['vrchat', vrc],
-      ['chilloutvr', cvr]
-    ]),
+    adapters: { vrchat: vrc, chilloutvr: cvr },
     inbox: { friendRequest: (_platform, userId) => requests.get(userId) ?? null, answered },
     isFriend: (_platform, userId) => friends.has(userId),
     isKnownPerson: (_platform, userId) => [FRIEND, SEARCHED].includes(userId),
@@ -335,7 +319,7 @@ describe('PersonActionsService with the real inbox', () => {
         notify
       })
       const service = new PersonActionsService({
-        adapters: new Map([['chilloutvr', new FakeAdapter('chilloutvr')]]),
+        adapters: { vrchat: new FakeAdapter('vrchat'), chilloutvr: new FakeAdapter('chilloutvr') },
         inbox,
         isFriend: () => false,
         isKnownPerson: () => false,

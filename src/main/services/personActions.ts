@@ -22,7 +22,7 @@ export const PERSON_ACTION_SPACING_MS = 2_000
 export const PERSON_ACTION_MAX_WAITING = 5
 
 export interface PersonActionsOptions {
-  adapters: ReadonlyMap<Platform, PersonActionsAdapter>
+  adapters: Record<Platform, PersonActionsAdapter>
   inbox: {
     /** The platform's record of the friend request this person sent, if one waits. */
     friendRequest(platform: Platform, userId: string): string | null
@@ -57,9 +57,9 @@ export class PersonActionsService {
       this.options.log('person action failed', { platform, action, reason })
       return { ok: false, reason }
     }
-    const adapter = this.options.adapters.get(platform)
-    const lease = adapter?.captureLease()
-    if (!adapter || !lease) return no('not-authenticated')
+    const adapter = this.options.adapters[platform]
+    const lease = adapter.captureLease()
+    if (!lease) return no('not-authenticated')
     const running = this.running[platform]
     const key = `${lease.generation} ${action} ${userId}`
     const joined = running.get(key)

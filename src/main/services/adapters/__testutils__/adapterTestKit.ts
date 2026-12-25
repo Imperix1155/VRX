@@ -9,6 +9,7 @@ import type { CredentialStore } from '../BaseAdapter'
 import type { IPlatformAdapter } from '../IPlatformAdapter'
 import type { VrcAdapter } from '../VrcAdapter'
 import { ApiAdmissionController } from '../ApiAdmissionController'
+import type { Platform } from '@shared/types'
 
 /** Instant sleep — skips the rate-limiter's real timers in unit tests. */
 export const noopSleep = (): Promise<void> => Promise.resolve()
@@ -125,5 +126,16 @@ export function stubPlatformAdapter(overrides: Partial<IPlatformAdapter> = {}): 
     selfInvite: vi.fn().mockResolvedValue(undefined),
     subscribe: vi.fn().mockReturnValue(() => {}),
     ...overrides
+  }
+}
+
+/** Both platforms' stand-ins, or the test's own for one of them. */
+export function stubPlatformAdapters(
+  own: Partial<Record<Platform, IPlatformAdapter>> = {}
+): Record<Platform, IPlatformAdapter> {
+  return {
+    vrchat: stubPlatformAdapter(),
+    chilloutvr: stubPlatformAdapter({ platform: 'chilloutvr' }),
+    ...own
   }
 }

@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { Platform } from '@shared/types'
 import {
   GAME_FAVORITE_FAILURE_BACKOFF_MS,
   GAME_FAVORITE_REFRESH_COOLDOWN_MS,
@@ -15,6 +14,7 @@ import type {
 import type { ExploreWorldEvidence } from './adapters/ExploreAdapter'
 import type { RequestLease } from './adapters/RequestLease'
 import { RateLimitError } from './adapters/errors'
+import { FakeSession } from './adapters/__testutils__/fakeSession'
 
 const FRIEND = 'usr_aaaaaaaa-1234-1234-1234-123456789abc'
 const OTHER = 'usr_bbbbbbbb-1234-1234-1234-123456789abc'
@@ -34,24 +34,13 @@ function evidence(worldId: string): ExploreWorldEvidence {
   }
 }
 
-class FakeAdapter implements GameFavoritesAdapter {
-  readonly platform: Platform = 'vrchat'
+class FakeAdapter extends FakeSession implements GameFavoritesAdapter {
   reads = 0
   writes: GameFavoriteChange[] = []
   readError: Error | null = null
   writeError: Error | null = null
-  generation = 1
-  signedIn = true
   priorities: Array<string | undefined> = []
 
-  captureLease(): RequestLease | null {
-    if (!this.signedIn) return null
-    return {
-      generation: this.generation,
-      signal: new AbortController().signal,
-      isCurrent: () => true
-    }
-  }
   async readGameFavorites(_lease: RequestLease, priority?: string): Promise<GameFavoritesRead> {
     this.reads += 1
     this.priorities.push(priority)
@@ -98,7 +87,7 @@ describe('GameFavoritesService', () => {
     slept = []
     onSleep = () => undefined
     service = new GameFavoritesService({
-      adapters: new Map([['vrchat', adapter]]),
+      adapters: { vrchat: adapter, chilloutvr: new FakeAdapter('chilloutvr') },
       isFriend: (_platform, id) => friends.has(id),
       isEnabled: () => enabled,
       clock: () => now,

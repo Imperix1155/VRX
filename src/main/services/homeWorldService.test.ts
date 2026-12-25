@@ -1,17 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
 import { HOME_WORLD_COOLDOWN_MS } from '@shared/homeWorld'
-import type { Platform } from '@shared/types'
 import type { HomeWorldAdapter } from './adapters/HomeWorldAdapter'
 import { AuthError, NetworkError, RateLimitError, RequestQueueFullError } from './adapters/errors'
 import type { RequestLease } from './adapters/RequestLease'
 import { HomeWorldService } from './homeWorldService'
+import { FakeSession } from './adapters/__testutils__/fakeSession'
 
 const VRC_WORLD = 'wrld_4cf554b4-430c-4f8f-b53e-1f294eed230b'
 const CVR_WORLD = 'c4a1d0f2-6b8e-4c1d-9a7e-2f3b4c5d6e7f'
 
-class FakeAdapter implements HomeWorldAdapter {
-  generation = 1
-  signedIn = true
+class FakeAdapter extends FakeSession implements HomeWorldAdapter {
   error: Error | null = null
   hold: Promise<void> | null = null
   readonly setHomeWorld = vi.fn(async (worldId: string, lease: RequestLease) => {
@@ -20,18 +18,6 @@ class FakeAdapter implements HomeWorldAdapter {
     if (this.hold) await this.hold
     if (this.error) throw this.error
   })
-
-  constructor(readonly platform: Platform) {}
-
-  captureLease(): RequestLease | null {
-    if (!this.signedIn) return null
-    const generation = this.generation
-    return {
-      generation,
-      signal: new AbortController().signal,
-      isCurrent: () => this.signedIn && generation === this.generation
-    }
-  }
 }
 
 function setup(): {
@@ -52,10 +38,7 @@ function setup(): {
   ])
   const log = vi.fn()
   const service = new HomeWorldService({
-    adapters: new Map<Platform, HomeWorldAdapter>([
-      ['vrchat', vrc],
-      ['chilloutvr', cvr]
-    ]),
+    adapters: { vrchat: vrc, chilloutvr: cvr },
     resolveWorld: (platform, worldRef) => refs.get(`${platform}:${worldRef}`) ?? null,
     clock: () => now.value,
     log

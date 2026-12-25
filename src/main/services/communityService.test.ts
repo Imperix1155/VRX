@@ -11,8 +11,8 @@ import type { Platform } from '@shared/types'
 import type { CommunityAdapter } from './adapters/CommunityAdapter'
 import type { ExploreWorldEvidence } from './adapters/ExploreAdapter'
 import { AuthError, NetworkError, RateLimitError } from './adapters/errors'
-import type { RequestLease } from './adapters/RequestLease'
 import { COMMUNITY_REFRESH_MIN_MS, CommunityService } from './communityService'
+import { FakeSession } from './adapters/__testutils__/fakeSession'
 
 const FRIEND = 'usr_5a3c1e2d-0000-4000-8000-000000000001'
 const STRANGER = 'usr_5a3c1e2d-0000-4000-8000-000000000002'
@@ -53,9 +53,7 @@ const group: CommunityGroup = {
   role: 'owner'
 }
 
-class FakeAdapter implements CommunityAdapter {
-  generation = 1
-  signedIn = true
+class FakeAdapter extends FakeSession implements CommunityAdapter {
   error: Error | null = null
   players: number | null = 1234
   people: PersonSummary[] = []
@@ -79,18 +77,6 @@ class FakeAdapter implements CommunityAdapter {
     return this.players
   })
   readonly getMyGroups = vi.fn(async () => ({ items: [group], complete: true }))
-
-  constructor(readonly platform: Platform) {}
-
-  captureLease(): RequestLease | null {
-    if (!this.signedIn) return null
-    const generation = this.generation
-    return {
-      generation,
-      signal: new AbortController().signal,
-      isCurrent: () => this.signedIn && generation === this.generation
-    }
-  }
 }
 
 function setup(): {
@@ -111,10 +97,7 @@ function setup(): {
   )
   const log = vi.fn()
   const service = new CommunityService({
-    adapters: new Map<Platform, CommunityAdapter>([
-      ['vrchat', vrc],
-      ['chilloutvr', cvr]
-    ]),
+    adapters: { vrchat: vrc, chilloutvr: cvr },
     adoptWorlds: adopt,
     isFriend: (_platform, userId) => friends.has(userId),
     clock: () => now.value,

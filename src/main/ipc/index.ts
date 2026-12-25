@@ -25,13 +25,12 @@ import { registerInstanceHandlers } from './instance'
 import { registerExploreHandlers, registerHomeWorldHandler } from './explore'
 import { registerWorldRatingHandlers } from './world-rating'
 import type { WorldRatingService } from '../services/worldRatingService'
-import { registerAvatarLibraryHandlers, registerCurrentAvatarHandler } from './avatar-library'
+import { registerAvatarLibraryHandlers } from './avatar-library'
 import { registerCommunityHandlers } from './community'
 import { registerOwnProfileHandlers } from './own-profile'
 import type { OwnProfileService } from '../services/ownProfileService'
 import type { CommunityService } from '../services/communityService'
 import type { AvatarLibraryService } from '../services/avatarLibraryService'
-import type { CurrentAvatarService } from '../services/currentAvatarService'
 import type { ExploreService } from '../services/exploreService'
 import type { HomeWorldService } from '../services/homeWorldService'
 import { registerLaunchHandlers } from './launch'
@@ -107,7 +106,6 @@ export interface IpcHandlerOptions extends AuthHandlerOptions {
   homeWorld: HomeWorldService
   worldRating: WorldRatingService
   avatarLibrary: AvatarLibraryService
-  currentAvatar: CurrentAvatarService
   community: CommunityService
   ownProfile: OwnProfileService
   appBackground: AppBackgroundHandlerOptions
@@ -122,7 +120,7 @@ export interface IpcHandlerOptions extends AuthHandlerOptions {
 }
 
 export function registerIpcHandlers(
-  adapters: Map<Platform, IPlatformAdapter>,
+  adapters: Record<Platform, IPlatformAdapter>,
   options: IpcHandlerOptions
 ): void {
   const clock = options.rateLimit?.clock ?? (() => performance.now())
@@ -184,7 +182,6 @@ export function registerIpcHandlers(
     registerHomeWorldHandler(options.homeWorld)
     registerWorldRatingHandlers(options.worldRating)
     registerAvatarLibraryHandlers(options.avatarLibrary)
-    registerCurrentAvatarHandler(options.currentAvatar)
     registerCommunityHandlers(options.community)
     registerOwnProfileHandlers(options.ownProfile)
     registerAppStatusHandlers(options.appStatus)

@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { IpcMainInvokeEvent } from 'electron'
 import type { AvatarLibraryService } from '../services/avatarLibraryService'
-import type { CurrentAvatarService } from '../services/currentAvatarService'
 
 const { handlers, trusted } = vi.hoisted(() => ({
   handlers: new Map<string, (event: IpcMainInvokeEvent, request: unknown) => unknown>(),
@@ -14,15 +13,13 @@ vi.mock('electron', () => ({
   }
 }))
 vi.mock('./security', () => ({ isTrustedIpcSender: () => trusted.value }))
-import { registerAvatarLibraryHandlers, registerCurrentAvatarHandler } from './avatar-library'
+import { registerAvatarLibraryHandlers } from './avatar-library'
 
 const event = { senderFrame: {} } as IpcMainInvokeEvent
 const service = {
   getLibrary: vi.fn(() => Promise.resolve({ ok: false, reason: 'unavailable' })),
   getDetails: vi.fn(() => Promise.resolve({ ok: false, reason: 'unknown-avatar' })),
-  switchAvatar: vi.fn(() => Promise.resolve({ ok: true }))
-}
-const currentService = {
+  switchAvatar: vi.fn(() => Promise.resolve({ ok: true })),
   getCurrent: vi.fn(() => Promise.resolve({ ok: true, platform: 'vrchat', current: null }))
 }
 const call = (channel: string, req: unknown): unknown => handlers.get(channel)!(event, req)
@@ -33,7 +30,6 @@ beforeEach(() => {
   trusted.value = true
   vi.clearAllMocks()
   registerAvatarLibraryHandlers(service as unknown as AvatarLibraryService)
-  registerCurrentAvatarHandler(currentService as unknown as CurrentAvatarService)
 })
 
 describe('Avatar library IPC boundary', () => {
@@ -84,9 +80,9 @@ describe('Avatar library IPC boundary', () => {
     for (const req of [null, {}, { platform: 'steam' }, { platform: 'vrchat', avatarId: AVATAR }]) {
       expect(() => call('get-current-avatar', req)).toThrow()
     }
-    expect(currentService.getCurrent).not.toHaveBeenCalled()
+    expect(service.getCurrent).not.toHaveBeenCalled()
     await call('get-current-avatar', { platform: 'chilloutvr' })
-    expect(currentService.getCurrent).toHaveBeenCalledWith('chilloutvr')
+    expect(service.getCurrent).toHaveBeenCalledWith('chilloutvr')
     expect(service.getLibrary).not.toHaveBeenCalled()
   })
 })

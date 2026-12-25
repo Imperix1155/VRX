@@ -134,9 +134,9 @@ interface Job {
   maxAttempts: number
 }
 export interface ExploreServiceOptions {
-  adapters: ReadonlyMap<Platform, MainAdapter>
+  adapters: Record<Platform, MainAdapter>
   accountSession: Pick<AccountSession, 'accountId'>
-  admissions: ReadonlyMap<Platform, ApiAdmissionController>
+  admissions: Record<Platform, ApiAdmissionController>
   joinCoordinator: JoinCoordinator
   isJoinAllowed: () => boolean
   getImage: (url: string) => Promise<string | null>
@@ -444,9 +444,7 @@ export class ExploreService {
       ) {
         return { ok: false, reason: 'target-changed' }
       }
-      const url = this.options.adapters
-        .get(platform)
-        ?.buildJoinUrl(this.instance(world, evidence), mode)
+      const url = this.options.adapters[platform].buildJoinUrl(this.instance(world, evidence), mode)
       if (!url || !isAllowedLaunchUrl(url)) return { ok: false, reason: 'invalid-url' }
       const result = await this.deliver(
         platform,
@@ -857,12 +855,12 @@ export class ExploreService {
   }
 
   private newJob(platform: Platform, state: State, maxAttempts: number, worldRef?: string): Job {
-    const adapter = this.options.adapters.get(platform)
-    const admission = this.options.admissions.get(platform)
-    if (!adapter || !admission || state.accountId === null || !this.current(platform, state))
+    const admission = this.options.admissions[platform]
+    if (state.accountId === null || !this.current(platform, state)) {
       throw new RequestCancelledError()
+    }
     if (admission.cooldownRemainingMs > 0) throw new RateLimitError(admission.cooldownRemainingMs)
-    const lease = adapter.captureLease()
+    const lease = this.options.adapters[platform].captureLease()
     if (!lease) throw new AuthError()
     assertRequestLease(lease)
     const controller = new AbortController()
@@ -894,7 +892,7 @@ export class ExploreService {
     budget: Job = job
   ): Promise<T> {
     return this.awaitJob(job, () =>
-      operation(this.options.adapters.get(job.platform)!, {
+      operation(this.options.adapters[job.platform], {
         lease: job.lease,
         signal: job.signal,
         priority,
@@ -935,7 +933,7 @@ export class ExploreService {
       this.clock() >= job.deadline
     )
       throw new RequestCancelledError()
-    const admission = this.options.admissions.get(job.platform)!
+    const admission = this.options.admissions[job.platform]
     if (admission.rateLimitRevision !== job.revision || admission.cooldownRemainingMs > 0)
       throw new RateLimitError(admission.cooldownRemainingMs)
   }

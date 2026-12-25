@@ -117,8 +117,8 @@ class FakeExploreAdapter implements ExploreAdapter {
 interface Harness {
   now: { value: number }
   account: AccountSession
-  adapters: Map<Platform, FakeExploreAdapter>
-  admissions: Map<Platform, ApiAdmissionController>
+  adapter: FakeExploreAdapter
+  admission: ApiAdmissionController
   changed: ReturnType<typeof vi.fn>
   images: ReturnType<typeof vi.fn>
   launched: ReturnType<typeof vi.fn>
@@ -133,21 +133,19 @@ function harness(
   const account = new AccountSession()
   account.setAccount(platform, 'account')
   const adapter = new FakeExploreAdapter(platform)
-  const adapters = new Map<Platform, FakeExploreAdapter>([[platform, adapter]])
-  const admissions = new Map<Platform, ApiAdmissionController>([
-    [
-      platform,
-      new ApiAdmissionController({ now: () => now.value, minimumIntervalMs: 0, random: () => 0 })
-    ]
-  ])
+  const admission = new ApiAdmissionController({
+    now: () => now.value,
+    minimumIntervalMs: 0,
+    random: () => 0
+  })
   const changed = vi.fn()
   const images = vi.fn(async () => null)
   const launched = vi.fn(async () => undefined)
   const joins = { allowed: true }
   const service = new ExploreService({
-    adapters,
+    adapters: { vrchat: adapter, chilloutvr: adapter },
     accountSession: account,
-    admissions,
+    admissions: { vrchat: admission, chilloutvr: admission },
     joinCoordinator: new JoinCoordinator(() => now.value),
     isJoinAllowed: () => joins.allowed,
     getImage: images,
@@ -158,7 +156,7 @@ function harness(
     wallClock: () => now.value
   })
   service.setActive([platform])
-  return { now, account, adapters, admissions, changed, images, launched, joins, service }
+  return { now, account, adapter, admission, changed, images, launched, joins, service }
 }
 async function settled(): Promise<void> {
   await vi.waitFor(() => undefined)
@@ -178,37 +176,37 @@ afterEach(() => {
 describe('ExploreService integration bounds', () => {
   it('does no I/O for snapshot reads and coalesces 1,000 duplicate manual triggers', async () => {
     const h = harness()
-    h.adapters.get('vrchat')!.candidates = [vrcWorld(1)]
+    h.adapter.candidates = [vrcWorld(1)]
     await h.service.getSnapshot('vrchat', 'snapshot')
-    expect(h.adapters.get('vrchat')!.physical.candidates).toBe(0)
+    expect(h.adapter.physical.candidates).toBe(0)
     await Promise.all(Array.from({ length: 1000 }, () => h.service.getSnapshot('vrchat', 'manual')))
-    await vi.waitFor(() => expect(h.adapters.get('vrchat')!.physical.candidates).toBe(1))
+    await vi.waitFor(() => expect(h.adapter.physical.candidates).toBe(1))
     expect((await h.service.getSnapshot('vrchat', 'snapshot')).worlds).toHaveLength(1)
   })
 
   it('enforces explicit 60-second and automatic 5-minute candidate eligibility without timers', async () => {
     const h = harness()
-    h.adapters.get('vrchat')!.candidates = [vrcWorld(1)]
+    h.adapter.candidates = [vrcWorld(1)]
     await load(h, 'vrchat')
     h.now.value = 59_999
     await h.service.getSnapshot('vrchat', 'manual')
     await settled()
-    expect(h.adapters.get('vrchat')!.physical.candidates).toBe(1)
+    expect(h.adapter.physical.candidates).toBe(1)
     h.now.value = 60_000
     await load(h, 'vrchat')
-    expect(h.adapters.get('vrchat')!.physical.candidates).toBe(2)
+    expect(h.adapter.physical.candidates).toBe(2)
     h.now.value = 299_999
     await h.service.getSnapshot('vrchat', 'automatic')
     await settled()
-    expect(h.adapters.get('vrchat')!.physical.candidates).toBe(2)
+    expect(h.adapter.physical.candidates).toBe(2)
     h.now.value = 360_000
     await h.service.getSnapshot('vrchat', 'automatic')
-    await vi.waitFor(() => expect(h.adapters.get('vrchat')!.physical.candidates).toBe(3))
+    await vi.waitFor(() => expect(h.adapter.physical.candidates).toBe(3))
   })
 
   it('uses the original adapter lease for every bounded CVR cold-batch request and caps cold dispatch at 13', async () => {
     const h = harness('chilloutvr')
-    const adapter = h.adapters.get('chilloutvr')!
+    const { adapter } = h
     adapter.candidates = Array.from({ length: 12 }, (_, index) => cvrWorld(index))
     for (let index = 0; index < 6; index++) {
       const world = cvrWorld(index)
@@ -251,7 +249,7 @@ describe('ExploreService integration bounds', () => {
 
   it('publishes only CVR worlds with actual qualifying room evidence and does not fabricate complete counts', async () => {
     const h = harness('chilloutvr')
-    const adapter = h.adapters.get('chilloutvr')!
+    const { adapter } = h
     const world = cvrWorld(1)
     const roomId = cvrRoomId(1)
     adapter.candidates = [world]
@@ -292,7 +290,7 @@ describe('ExploreService integration bounds', () => {
 
   it('does not publish an old-account result that resolves after a session boundary', async () => {
     const h = harness()
-    const adapter = h.adapters.get('vrchat')!
+    const { adapter } = h
     const held = deferred<Omit<ExploreWorld, 'worldRef'>[]>()
     adapter.nextCandidate = held.promise
     await h.service.getSnapshot('vrchat', 'manual')
@@ -306,7 +304,7 @@ describe('ExploreService integration bounds', () => {
   it('aborts a candidate operation still pending at its 45-second deadline and ignores late output', async () => {
     vi.useFakeTimers()
     const h = harness()
-    const adapter = h.adapters.get('vrchat')!
+    const { adapter } = h
     const held = deferred<Omit<ExploreWorld, 'worldRef'>[]>()
     adapter.nextCandidate = held.promise
     await h.service.getSnapshot('vrchat', 'manual')
@@ -321,7 +319,7 @@ describe('ExploreService integration bounds', () => {
 
   it('treats a zero-delay shared 429 as a batch stop and starts no detail tail', async () => {
     const h = harness('chilloutvr')
-    const adapter = h.adapters.get('chilloutvr')!
+    const { adapter } = h
     adapter.candidates = [cvrWorld(1)]
     adapter.nextCandidate = Promise.reject(new RateLimitError(0))
     await h.service.getSnapshot('chilloutvr', 'manual')
@@ -336,7 +334,7 @@ describe('ExploreService integration bounds', () => {
 
   it('carries the world details from the one world read into the sheet, with no extra request', async () => {
     const h = harness()
-    const adapter = h.adapters.get('vrchat')!
+    const { adapter } = h
     const world = vrcWorld(0)
     const about = {
       creator: 'Sample Maker',
@@ -360,7 +358,7 @@ describe('ExploreService integration bounds', () => {
 
   it('leaves the world details empty when the platform gives none', async () => {
     const h = harness('chilloutvr')
-    const adapter = h.adapters.get('chilloutvr')!
+    const { adapter } = h
     const world = cvrWorld(0)
     adapter.candidates = [world]
     adapter.details.set(world.worldId, { world, roomIds: [], roomsComplete: true })
@@ -377,7 +375,7 @@ describe('ExploreService integration bounds', () => {
 
   it('joins a fresh VRC selection without an extra revalidation fetch', async () => {
     const h = harness()
-    const adapter = h.adapters.get('vrchat')!
+    const { adapter } = h
     const world = vrcWorld(0)
     const roomId = '1~public'
     adapter.candidates = [world]
@@ -423,7 +421,7 @@ describe('ExploreService integration bounds', () => {
       return { ok: false, reason: 'stale' }
     })
     account = h.account
-    const adapter = h.adapters.get('vrchat')!
+    const { adapter } = h
     const world = vrcWorld(0)
     const roomId = '1~public'
     adapter.candidates = [world]
@@ -460,7 +458,7 @@ describe('ExploreService integration bounds', () => {
 
   it('rejects forged and prior-account opaque world references without I/O', async () => {
     const h = harness()
-    const adapter = h.adapters.get('vrchat')!
+    const { adapter } = h
     adapter.candidates = [vrcWorld(1)]
     await load(h, 'vrchat')
     const ref = (await h.service.getSnapshot('vrchat', 'snapshot')).worlds[0]!.worldRef
@@ -473,7 +471,7 @@ describe('ExploreService integration bounds', () => {
 
   it('retains a renewed world reference when an older staged candidate refresh commits', async () => {
     const h = harness('chilloutvr')
-    const adapter = h.adapters.get('chilloutvr')!
+    const { adapter } = h
     const world = cvrWorld(1)
     const roomId = cvrRoomId(1)
     const detail = { world, roomIds: [roomId], roomsComplete: true }
@@ -519,7 +517,7 @@ describe('ExploreService integration bounds', () => {
 
   it('cancels work attached to an expired sheet reference before publishing its replacement', async () => {
     const h = harness()
-    const adapter = h.adapters.get('vrchat')!
+    const { adapter } = h
     const world = vrcWorld(1)
     adapter.candidates = [world]
     await load(h, 'vrchat')
@@ -543,7 +541,7 @@ describe('ExploreService integration bounds', () => {
 
   it('lets a first load cut short by hiding start again at once, automatically or by Refresh', async () => {
     const h = harness()
-    const adapter = h.adapters.get('vrchat')!
+    const { adapter } = h
     const first = deferred<Omit<ExploreWorld, 'worldRef'>[]>()
     adapter.nextCandidate = first.promise
     await h.service.getSnapshot('vrchat', 'automatic')
@@ -563,7 +561,7 @@ describe('ExploreService integration bounds', () => {
 
   it('resumes the open world sheet when Explore becomes active again', async () => {
     const h = harness()
-    const adapter = h.adapters.get('vrchat')!
+    const { adapter } = h
     const world = vrcWorld(1)
     adapter.candidates = [world]
     await load(h, 'vrchat')
@@ -589,7 +587,7 @@ describe('ExploreService integration bounds', () => {
 
   it('does not resume a sheet that was closed while Explore was hidden', async () => {
     const h = harness()
-    const adapter = h.adapters.get('vrchat')!
+    const { adapter } = h
     const world = vrcWorld(1)
     adapter.candidates = [world]
     await load(h, 'vrchat')
@@ -606,7 +604,7 @@ describe('ExploreService integration bounds', () => {
 
   it('does not request inactive/offscreen images and limits visible image work to two outstanding operations', async () => {
     const h = harness()
-    const adapter = h.adapters.get('vrchat')!
+    const { adapter } = h
     const imageA = deferred<string | null>()
     const imageB = deferred<string | null>()
     adapter.candidates = [

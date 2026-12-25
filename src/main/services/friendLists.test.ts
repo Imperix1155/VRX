@@ -95,10 +95,7 @@ function setup(onRead = vi.fn()): {
     }
   })
   const lists = new FriendLists(
-    new Map([
-      ['vrchat', adapter('vrchat')],
-      ['chilloutvr', adapter('chilloutvr')]
-    ]),
+    { vrchat: adapter('vrchat'), chilloutvr: adapter('chilloutvr') },
     onRead
   )
   return {

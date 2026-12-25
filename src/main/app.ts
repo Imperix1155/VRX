@@ -2,7 +2,6 @@ import { createRendererRecovery, type RendererRecovery } from './services/render
 import { ApiAdmissionController } from './services/adapters/ApiAdmissionController'
 import { ExploreService } from './services/exploreService'
 import { AvatarLibraryService } from './services/avatarLibraryService'
-import { CurrentAvatarService } from './services/currentAvatarService'
 import { CommunityService } from './services/communityService'
 import { OwnProfileService } from './services/ownProfileService'
 import { AccountNoteService } from './services/accountNotes'
@@ -525,10 +524,7 @@ app
       onIdentity: (accountId) => accountBoundary.identity('chilloutvr', accountId)
     })
 
-    const adapters = new Map<Platform, VrcAdapter | CvrAdapter>([
-      ['vrchat', vrcAdapter],
-      ['chilloutvr', cvrAdapter]
-    ])
+    const adapters = { vrchat: vrcAdapter, chilloutvr: cvrAdapter }
     const friendLists = new FriendLists(adapters, (platform, friends, completeness) => {
       // Settle requests first: it cannot throw, and another's failure must not skip it.
       inbox.settleRoster(platform, friends)
@@ -722,10 +718,7 @@ app
     const explore = new ExploreService({
       adapters,
       accountSession,
-      admissions: new Map([
-        ['vrchat', vrcAdmission],
-        ['chilloutvr', cvrAdmission]
-      ]),
+      admissions: { vrchat: vrcAdmission, chilloutvr: cvrAdmission },
       joinCoordinator,
       isJoinAllowed: () => settingsStore.current().allowJoinInstances,
       getImage: (url) => avatarCache.getPicture(url),
@@ -735,23 +728,15 @@ app
         gameHandoff.deliver(
           platform,
           url,
-          () => (platform === 'vrchat' ? vrcAdapter : cvrAdapter).selfInvite(location),
+          () => adapters[platform].selfInvite(location),
           stillCurrent
         ),
       onChanged: (platform) => sendToWindows('explore-changed', { platform })
     })
     exploreWindowService = explore
     // The Avatars page: own avatars, the worn one, and a user-clicked switch.
-    const avatarLibrary = new AvatarLibraryService({
-      adapters,
-      log: warn
-    })
-    // The Dashboard's "Wearing now": only the worn avatar, one request a read.
-    const currentAvatar = new CurrentAvatarService({
-      adapters,
-      log: warn
-    })
-
+    // The Dashboard's "Wearing now" reads only the worn one.
+    const avatarLibrary = new AvatarLibraryService({ adapters, log: warn })
     // Profiles, search, Explore's other lists, players online, and groups.
     // Read-only; world results borrow Explore's references and sheet.
     const community = new CommunityService({
@@ -792,7 +777,7 @@ app
     })
     // The signed-in user's own VRChat world rating, by the same Explore reference.
     const worldRating = new WorldRatingService({
-      adapters: new Map([['vrchat', vrcAdapter]]),
+      adapter: vrcAdapter,
       resolveWorld: (platform, worldRef) => explore.worldIdFor(platform, worldRef),
       log: warn
     })
@@ -843,7 +828,6 @@ app
       personActions,
       vrOverlayAlerts,
       avatarLibrary,
-      currentAvatar,
       community,
       ownProfile,
       // Settings → Appearance background picture (appBackground.ts).
@@ -982,8 +966,7 @@ app
         gameHandoff,
         inbox,
         isJoinAllowed: () => settingsStore.current().allowJoinInstances,
-        clock: () => performance.now(),
-        log: (_level, message, meta) => warn(message, meta)
+        log: warn
       }
     })
 

@@ -1,7 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron'
-import type { Platform } from '@shared/types'
-import type { IPlatformAdapter } from '../services/adapters/IPlatformAdapter'
 import type { IpcHandlerOptions } from './index'
 
 type InvokeHandler = (event: IpcMainInvokeEvent, request?: unknown) => unknown
@@ -179,6 +177,7 @@ vi.mock('../updater', () => ({
 
 import { registerIpcHandlers } from './index'
 import { IPC_RATE_LIMIT_BUDGETS } from './rate-limit'
+import { stubPlatformAdapters } from '../services/adapters/__testutils__/adapterTestKit'
 
 // The deliberate list of renderer-callable channels. Adding a channel means
 // adding it here too; the last test below fails, naming the channel, when this
@@ -312,7 +311,6 @@ function options(): IpcHandlerOptions {
       getDetails: vi.fn(),
       switchAvatar: vi.fn()
     },
-    currentAvatar: { getCurrent: vi.fn() },
     community: {
       getProfile: vi.fn(),
       getProfileWorlds: vi.fn(),
@@ -349,7 +347,7 @@ beforeEach(() => {
 
 describe('registerIpcHandlers rate limiting', () => {
   it('wraps updater:check with the real rate limiter and denies past budget', async () => {
-    registerIpcHandlers(new Map<Platform, IPlatformAdapter>(), options())
+    registerIpcHandlers(stubPlatformAdapters(), options())
     const check = electron.invokeHandlers.get('updater:check')!
 
     const accepted: unknown[] = []
@@ -367,7 +365,7 @@ describe('registerIpcHandlers rate limiting', () => {
   it('wraps all invoke channels and restores ipcMain.handle after registration', () => {
     const originalHandle = electron.ipcMain.handle
 
-    registerIpcHandlers(new Map<Platform, IPlatformAdapter>(), options())
+    registerIpcHandlers(stubPlatformAdapters(), options())
 
     expect(electron.invokeHandlers.size).toBe(EXPECTED_INVOKE_CHANNELS.length)
     expect(electron.ipcMain.handle).toBe(originalHandle)
@@ -375,7 +373,7 @@ describe('registerIpcHandlers rate limiting', () => {
   })
 
   it('registers only the enumerated VRX channels after main IPC wiring', () => {
-    registerIpcHandlers(new Map<Platform, IPlatformAdapter>(), options())
+    registerIpcHandlers(stubPlatformAdapters(), options())
 
     expect([...electron.invokeHandlers.keys()].sort()).toEqual(EXPECTED_INVOKE_CHANNELS)
     expect([...electron.notificationHandlers.keys()]).toEqual(['renderer-hydrated'])
@@ -393,7 +391,7 @@ describe('registerIpcHandlers rate limiting', () => {
   })
 
   it('returns a structured denial for an action channel', () => {
-    registerIpcHandlers(new Map<Platform, IPlatformAdapter>(), options())
+    registerIpcHandlers(stubPlatformAdapters(), options())
     const join = electron.invokeHandlers.get('join-instance')!
 
     for (let request = 0; request < 20; request += 1) {
@@ -403,7 +401,7 @@ describe('registerIpcHandlers rate limiting', () => {
   })
 
   it('counts sign-ins per platform, so one platform’s mistakes never block the other', () => {
-    registerIpcHandlers(new Map<Platform, IPlatformAdapter>(), options())
+    registerIpcHandlers(stubPlatformAdapters(), options())
     const login = electron.invokeHandlers.get('login')!
     const denied = { ok: false, needs2fa: false, error: 'rate_limited' }
 
@@ -418,7 +416,7 @@ describe('registerIpcHandlers rate limiting', () => {
   })
 
   it('throws rate_limited for a query channel', () => {
-    registerIpcHandlers(new Map<Platform, IPlatformAdapter>(), options())
+    registerIpcHandlers(stubPlatformAdapters(), options())
     const getFriends = electron.invokeHandlers.get('get-friends')!
 
     for (let request = 0; request < 12; request += 1) getFriends(invokeEvent)
@@ -426,7 +424,7 @@ describe('registerIpcHandlers rate limiting', () => {
   })
 
   it('counts world-rating reads and writes on their own budgets', () => {
-    registerIpcHandlers(new Map<Platform, IPlatformAdapter>(), options())
+    registerIpcHandlers(stubPlatformAdapters(), options())
     const read = electron.invokeHandlers.get('get-world-rating')!
     const write = electron.invokeHandlers.get('set-world-rating')!
     const req = { platform: 'vrchat' as const, worldRef: 'ref' }
@@ -446,7 +444,7 @@ describe('registerIpcHandlers rate limiting', () => {
   })
 
   it('counts friends-list reads per platform, so one failing platform never blocks the other', () => {
-    registerIpcHandlers(new Map<Platform, IPlatformAdapter>(), options())
+    registerIpcHandlers(stubPlatformAdapters(), options())
     const getFriends = electron.invokeHandlers.get('get-friends')!
 
     for (let request = 0; request < 12; request += 1)
@@ -458,7 +456,7 @@ describe('registerIpcHandlers rate limiting', () => {
   })
 
   it('rejects untrusted invokes before they can consume the trusted sender budget', () => {
-    registerIpcHandlers(new Map<Platform, IPlatformAdapter>(), options())
+    registerIpcHandlers(stubPlatformAdapters(), options())
     const getFriends = electron.invokeHandlers.get('get-friends')!
 
     for (let request = 0; request < 12; request += 1) {
@@ -470,7 +468,7 @@ describe('registerIpcHandlers rate limiting', () => {
   })
 
   it('silently drops excess renderer-hydrated notifications and warns once', () => {
-    registerIpcHandlers(new Map<Platform, IPlatformAdapter>(), options())
+    registerIpcHandlers(stubPlatformAdapters(), options())
     const notifyHydrated = electron.notificationHandlers.get('renderer-hydrated')!
 
     notifyHydrated(notificationEvent)
@@ -487,7 +485,7 @@ describe('registerIpcHandlers rate limiting', () => {
   })
 
   it('drops untrusted renderer-hydrated notifications before they consume the trusted budget', () => {
-    registerIpcHandlers(new Map<Platform, IPlatformAdapter>(), options())
+    registerIpcHandlers(stubPlatformAdapters(), options())
     const notifyHydrated = electron.notificationHandlers.get('renderer-hydrated')!
 
     notifyHydrated(untrustedNotificationEvent)

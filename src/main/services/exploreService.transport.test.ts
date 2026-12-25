@@ -7,6 +7,7 @@ import { AvatarCache } from './avatarCache'
 import { ExploreService } from './exploreService'
 import { JoinCoordinator } from './joinCoordinator'
 import type { CredentialStore } from './adapters/BaseAdapter'
+import { CvrAdapter } from './adapters/CvrAdapter'
 
 const worldId = (index: number): string =>
   `wrld_00000000-0000-0000-0000-${String(index).padStart(12, '0')}`
@@ -77,9 +78,9 @@ describe('ExploreService real transport accounting', () => {
       vrcSessionProvider: () => adapter.getAvatarRequestLease()
     })
     const service = new ExploreService({
-      adapters: new Map([['vrchat', adapter]]),
+      adapters: { vrchat: adapter, chilloutvr: new CvrAdapter(store, admission) },
       accountSession: account,
-      admissions: new Map([['vrchat', admission]]),
+      admissions: { vrchat: admission, chilloutvr: admission },
       joinCoordinator: new JoinCoordinator(Date.now),
       isJoinAllowed: () => true,
       getImage: (url) => cache.get(url),
@@ -163,9 +164,9 @@ describe('ExploreService real transport accounting', () => {
       vrcSessionProvider: () => adapter.getAvatarRequestLease()
     })
     const service = new ExploreService({
-      adapters: new Map([['vrchat', adapter]]),
+      adapters: { vrchat: adapter, chilloutvr: new CvrAdapter(store, admission) },
       accountSession: account,
-      admissions: new Map([['vrchat', admission]]),
+      admissions: { vrchat: admission, chilloutvr: admission },
       joinCoordinator: new JoinCoordinator(Date.now),
       isJoinAllowed: () => true,
       getImage: (url) => cache.get(url),

@@ -33,7 +33,7 @@ export interface AccountNoteRequest extends NoteTarget {
 }
 
 export interface AccountNoteServiceOptions {
-  adapters: ReadonlyMap<Platform, AccountNoteAdapter>
+  adapters: Record<Platform, AccountNoteAdapter>
   socialStore: Pick<SocialStore, 'read' | 'update'>
   accountSession: Pick<AccountSession, 'has'>
   /** Whether the person is on the signed-in user's friends list now. */
@@ -103,9 +103,9 @@ export class AccountNoteService {
     const refused = this.refusal(request)
     if (refused !== null) return refused
     const local = this.text('notes', request)
-    const adapter = this.options.adapters.get(platform)
-    const lease = adapter?.captureLease()
-    if (!adapter || !lease) return { ok: false, reason: 'not-authenticated' }
+    const adapter = this.options.adapters[platform]
+    const lease = adapter.captureLease()
+    if (!lease) return { ok: false, reason: 'not-authenticated' }
 
     const seen = this.seen.get(key)
     const seenNow = seen !== undefined && seen.generation === lease.generation ? seen : undefined

@@ -4,16 +4,17 @@ import {
   type AvatarItem,
   type AvatarLibraryFailure,
   type AvatarLibraryResult,
-  type AvatarSwitchResult
+  type AvatarSwitchResult,
+  type CurrentAvatarResult
 } from '@shared/avatarLibrary'
 import type { Platform } from '@shared/types'
 import type { AvatarLibraryAdapter } from './adapters/AvatarLibraryAdapter'
 import { byNewestChange } from './adapters/avatarItemFields'
 import { commonFailure } from './adapters/errors'
 import { assertRequestLease } from './adapters/RequestLease'
-import { SessionStates, type SessionState } from './sessionStates'
 import { WriteGate } from './writePacing'
 import { isAvatarId } from '@shared/platformIds'
+import { Sessions, type Session } from './sessions'
 
 type AvatarLog = (
   message: 'avatar library request failed' | 'avatar switch denied',
@@ -21,12 +22,12 @@ type AvatarLog = (
 ) => void
 
 export interface AvatarLibraryServiceOptions {
-  adapters: ReadonlyMap<Platform, AvatarLibraryAdapter>
+  adapters: Record<Platform, AvatarLibraryAdapter>
   clock?: () => number
   log?: AvatarLog
 }
 
-interface PlatformState extends SessionState {
+interface Memory {
   /** Avatars main listed for this session: the only ones a switch may name. */
   known: Map<string, AvatarItem>
   /** Fuller records read on demand (ChilloutVR lists carry no dates). */
@@ -36,8 +37,12 @@ interface PlatformState extends SessionState {
   listed: boolean
   /** `whenListed` already started its one read for this session. */
   implicitRead: boolean
+  /** A read of only the worn avatar on its way. */
+  wearing: Promise<CurrentAvatarResult> | null
   readonly gate: WriteGate
 }
+
+type AvatarSession = Session<AvatarLibraryAdapter, Memory>
 
 /**
  * Main-owned avatar library. Reads run only when the renderer asks (the
@@ -49,18 +54,18 @@ interface PlatformState extends SessionState {
  * `AVATAR_SWITCH_COOLDOWN_MS`.
  */
 export class AvatarLibraryService {
-  private readonly sessions: SessionStates<AvatarLibraryAdapter, PlatformState>
+  private readonly sessions: Sessions<AvatarLibraryAdapter, Memory>
   private readonly clock: () => number
   private readonly log: AvatarLog
 
-  constructor(options: AvatarLibraryServiceOptions) {
-    this.sessions = new SessionStates(options.adapters, (lease) => ({
-      lease,
+  constructor(private readonly options: AvatarLibraryServiceOptions) {
+    this.sessions = new Sessions(() => ({
       known: new Map(),
       details: new Map(),
       listing: null,
       listed: false,
       implicitRead: false,
+      wearing: null,
       gate: new WriteGate(AVATAR_SWITCH_COOLDOWN_MS, this.clock)
     }))
     this.clock = options.clock ?? (() => performance.now())
@@ -68,27 +73,39 @@ export class AvatarLibraryService {
   }
 
   getLibrary(platform: Platform): Promise<AvatarLibraryResult> {
-    const session = this.sessions.open(platform)
+    const session = this.sessions.open(this.options.adapters[platform])
     if (!session) return Promise.resolve({ ok: false, reason: 'not-authenticated' })
-    const { adapter, state } = session
-    return this.list(adapter, state)
+    return this.list(session)
+  }
+
+  /**
+   * Only the avatar the user wears, one request a read: the Dashboard's "Wearing
+   * now". It is read anew each time, and adds nothing a switch may name.
+   */
+  getCurrent(platform: Platform): Promise<CurrentAvatarResult> {
+    const session = this.sessions.open(this.options.adapters[platform])
+    if (!session) return Promise.resolve({ ok: false, reason: 'not-authenticated' })
+    session.wearing ??= this.readCurrent(session).finally(() => {
+      session.wearing = null
+    })
+    return session.wearing
   }
 
   async getDetails(platform: Platform, avatarId: string): Promise<AvatarDetailsResult> {
-    const session = this.sessions.open(platform)
+    const session = this.sessions.open(this.options.adapters[platform])
     if (!session) return { ok: false, reason: 'not-authenticated' }
-    const { adapter, state } = session
+    const { adapter, lease, details } = session
     const id = normalizeId(platform, avatarId)
-    if (id !== null) await this.whenListed(adapter, state, id)
-    const known = id === null ? undefined : state.known.get(id)
+    if (id !== null) await this.whenListed(session, id)
+    const known = id === null ? undefined : session.known.get(id)
     if (id === null || !known) return { ok: false, reason: 'unknown-avatar' }
-    const cached = state.details.get(id)
+    const cached = details.get(id)
     if (cached) return { ok: true, avatar: cached }
     // VRChat lists already carry every field the details panel shows.
     if (hasDetails(known)) return { ok: true, avatar: known }
     try {
-      const fetched = await adapter.getAvatarDetails(id, state.lease)
-      assertRequestLease(state.lease)
+      const fetched = await adapter.getAvatarDetails(id, lease)
+      assertRequestLease(lease)
       if (!fetched) return { ok: false, reason: 'unavailable' }
       const avatar: AvatarItem = {
         ...fetched,
@@ -96,7 +113,7 @@ export class AvatarLibraryService {
         authorName: fetched.authorName ?? known.authorName,
         description: fetched.description ?? known.description
       }
-      state.details.set(id, avatar)
+      details.set(id, avatar)
       return { ok: true, avatar }
     } catch (error) {
       return { ok: false, reason: this.failure(platform, error) }
@@ -104,16 +121,16 @@ export class AvatarLibraryService {
   }
 
   async switchAvatar(platform: Platform, avatarId: string): Promise<AvatarSwitchResult> {
-    const session = this.sessions.open(platform)
+    const session = this.sessions.open(this.options.adapters[platform])
     if (!session) return this.denied(platform, 'not-authenticated')
-    const { adapter, state } = session
+    const { adapter, lease, gate } = session
     const id = normalizeId(platform, avatarId)
-    if (id !== null) await this.whenListed(adapter, state, id)
-    if (id === null || !state.known.has(id)) return this.denied(platform, 'unknown-avatar')
-    if (state.gate.isClosed) return this.denied(platform, 'cooldown')
+    if (id !== null) await this.whenListed(session, id)
+    if (id === null || !session.known.has(id)) return this.denied(platform, 'unknown-avatar')
+    if (gate.isClosed) return this.denied(platform, 'cooldown')
     try {
-      await state.gate.run(() => adapter.switchAvatar(id, state.lease))
-      assertRequestLease(state.lease)
+      await gate.run(() => adapter.switchAvatar(id, lease))
+      assertRequestLease(lease)
       return { ok: true }
     } catch (error) {
       const reason = this.failure(platform, error)
@@ -131,11 +148,11 @@ export class AvatarLibraryService {
     this.sessions.clear(platform)
   }
 
-  private list(adapter: AvatarLibraryAdapter, state: PlatformState): Promise<AvatarLibraryResult> {
-    state.listing ??= this.readLibrary(adapter, state).finally(() => {
-      state.listing = null
+  private list(session: AvatarSession): Promise<AvatarLibraryResult> {
+    session.listing ??= this.readLibrary(session).finally(() => {
+      session.listing = null
     })
-    return state.listing
+    return session.listing
   }
 
   /**
@@ -148,35 +165,29 @@ export class AvatarLibraryService {
    * unlisted ID is refused at once, so a bad ID can never trigger repeated
    * reads.
    */
-  private async whenListed(
-    adapter: AvatarLibraryAdapter,
-    state: PlatformState,
-    id: string
-  ): Promise<void> {
-    if (state.known.has(id)) return
-    if (state.listing !== null) {
-      await state.listing
+  private async whenListed(session: AvatarSession, id: string): Promise<void> {
+    if (session.known.has(id)) return
+    if (session.listing !== null) {
+      await session.listing
       return
     }
-    if (state.listed || state.implicitRead) return
-    state.implicitRead = true
-    await this.list(adapter, state)
+    if (session.listed || session.implicitRead) return
+    session.implicitRead = true
+    await this.list(session)
   }
 
-  private async readLibrary(
-    adapter: AvatarLibraryAdapter,
-    state: PlatformState
-  ): Promise<AvatarLibraryResult> {
-    const platform = adapter.platform
+  private async readLibrary(session: AvatarSession): Promise<AvatarLibraryResult> {
+    const { adapter, lease } = session
+    const { platform } = adapter
     try {
       // The worn-avatar read queues beside the list instead of after its last
       // page. Both share the platform's one-request-per-second line, so this
       // only saves the wait for a reply, never sends anything sooner.
-      const currentRead = adapter.getCurrentAvatar(state.lease).then(
+      const currentRead = adapter.getCurrentAvatar(lease).then(
         (avatar) => ({ ok: true as const, avatar }),
         (error: unknown) => ({ ok: false as const, error })
       )
-      const own = await adapter.getOwnAvatars(state.lease)
+      const own = await adapter.getOwnAvatars(lease)
       const currentResult = await currentRead
       let current: AvatarItem | null = null
       if (currentResult.ok) {
@@ -187,17 +198,28 @@ export class AvatarLibraryService {
         if (commonFailure(currentResult.error) !== null) throw currentResult.error
         this.log('avatar library request failed', { platform, reason: 'current-avatar' })
       }
-      assertRequestLease(state.lease)
+      assertRequestLease(lease)
       const avatars = byNewestChange(own.avatars)
       const owned = new Map(avatars.map((avatar) => [avatar.avatarId, avatar]))
       // The worn avatar may be someone else's public one; it is still a valid
       // switch target, so it joins the known set. An owned record wins: it
       // carries more fields than the current-avatar reply.
       const worn = current ? (owned.get(current.avatarId) ?? current) : null
-      state.known = new Map(owned)
-      if (worn) state.known.set(worn.avatarId, worn)
-      state.listed = true
+      session.known = new Map(owned)
+      if (worn) session.known.set(worn.avatarId, worn)
+      session.listed = true
       return { ok: true, platform, avatars, complete: own.complete, current: worn }
+    } catch (error) {
+      return { ok: false, reason: this.failure(platform, error) }
+    }
+  }
+
+  private async readCurrent({ adapter, lease }: AvatarSession): Promise<CurrentAvatarResult> {
+    const { platform } = adapter
+    try {
+      const current = await adapter.getCurrentAvatar(lease)
+      assertRequestLease(lease)
+      return { ok: true, platform, current }
     } catch (error) {
       return { ok: false, reason: this.failure(platform, error) }
     }

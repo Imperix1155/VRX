@@ -22,21 +22,19 @@ export interface AuthHandlerOptions {
    * (VRChat) or ChilloutVR/CVRX (ChilloutVR) read-only and hands the material
    * to the adapter, which validates its owner before anything is persisted.
    */
-  importSession?: (platform: Platform) => Promise<LoginResult>
+  importSession: (platform: Platform) => Promise<LoginResult>
   /** After an explicit sign-out succeeded; a throwing callback is logged, not surfaced. */
-  onLogout?: (platform: Platform) => void
+  onLogout: (platform: Platform) => void
 }
 
 export function registerAuthHandlers(
-  adapters: Map<Platform, IPlatformAdapter>,
-  options: AuthHandlerOptions = {}
+  adapters: Record<Platform, IPlatformAdapter>,
+  options: AuthHandlerOptions
 ): void {
   ipcMain.handle('get-auth-status', (event, req: IpcInvoke['get-auth-status']['req']) => {
     if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
     if (!req || !VALID_PLATFORMS.has(req.platform)) throw new Error('Invalid platform')
-    const adapter = adapters.get(req.platform)
-    if (!adapter) throw new Error(`No adapter registered for platform: ${req.platform}`)
-    return adapter.getAuthStatus()
+    return adapters[req.platform].getAuthStatus()
   })
 
   ipcMain.handle('login', (event, req: IpcInvoke['login']['req']) => {
@@ -51,9 +49,7 @@ export function registerAuthHandlers(
     ) {
       throw new Error('Invalid login request')
     }
-    const adapter = adapters.get(req.platform)
-    if (!adapter) throw new Error(`No adapter registered for platform: ${req.platform}`)
-    return adapter.login(req.credentials)
+    return adapters[req.platform].login(req.credentials)
   })
 
   ipcMain.handle('verify-2fa', (event, req: IpcInvoke['verify-2fa']['req']) => {
@@ -65,28 +61,22 @@ export function registerAuthHandlers(
     ) {
       throw new Error('Invalid verify-2fa request')
     }
-    const adapter = adapters.get(req.platform)
-    if (!adapter) throw new Error(`No adapter registered for platform: ${req.platform}`)
-    return adapter.verify2fa(req.code)
+    return adapters[req.platform].verify2fa(req.code)
   })
 
   ipcMain.handle('import-session', (event, req: IpcInvoke['import-session']['req']) => {
     if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
     if (!req || !VALID_PLATFORMS.has(req.platform))
       throw new Error('Invalid import-session request')
-    const importSession = options.importSession
-    if (!importSession) throw new Error('Session import unavailable')
-    return importSession(req.platform)
+    return options.importSession(req.platform)
   })
 
   ipcMain.handle('logout', (event, req: IpcInvoke['logout']['req']) => {
     if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
     if (!req || !VALID_PLATFORMS.has(req.platform)) throw new Error('Invalid logout request')
-    const adapter = adapters.get(req.platform)
-    if (!adapter) throw new Error(`No adapter registered for platform: ${req.platform}`)
-    adapter.clearSession()
+    adapters[req.platform].clearSession()
     try {
-      options.onLogout?.(req.platform)
+      options.onLogout(req.platform)
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
       log.warn(`onLogout callback failed for ${req.platform}: ${message}`)

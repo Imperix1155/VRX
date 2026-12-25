@@ -4,7 +4,6 @@ import {
   WORLD_RATING_WRITE_SPACING_MS,
   type WorldRating
 } from '@shared/worldRating'
-import type { Platform } from '@shared/types'
 import type { WorldRatingAdapter } from './adapters/WorldRatingAdapter'
 import {
   AuthError,
@@ -13,18 +12,15 @@ import {
   RequestCancelledError,
   RequestQueueFullError
 } from './adapters/errors'
-import type { RequestLease } from './adapters/RequestLease'
 import { WorldRatingService } from './worldRatingService'
+import { FakeSession } from './adapters/__testutils__/fakeSession'
 
 const WORLD = 'wrld_4cf554b4-430c-4f8f-b53e-1f294eed230b'
 
-class FakeAdapter implements WorldRatingAdapter {
-  generation = 1
-  signedIn = true
+class FakeAdapter extends FakeSession implements WorldRatingAdapter {
   getError: Error | null = null
   writeError: Error | null = null
   hold: Promise<void> | null = null
-  readonly platform = 'vrchat' as const
   readonly getWorldRating = vi.fn(async (): Promise<WorldRating> => {
     if (this.hold) await this.hold
     if (this.getError) throw this.getError
@@ -38,16 +34,6 @@ class FakeAdapter implements WorldRatingAdapter {
     if (this.writeError) throw this.writeError
     return null
   })
-
-  captureLease(): RequestLease | null {
-    if (!this.signedIn) return null
-    const generation = this.generation
-    return {
-      generation,
-      signal: new AbortController().signal,
-      isCurrent: () => this.signedIn && generation === this.generation
-    }
-  }
 }
 
 function setup(): {
@@ -65,7 +51,7 @@ function setup(): {
   ])
   const log = vi.fn()
   const service = new WorldRatingService({
-    adapters: new Map<Platform, WorldRatingAdapter>([['vrchat', adapter]]),
+    adapter,
     resolveWorld: (platform, worldRef) => refs.get(`${platform}:${worldRef}`) ?? null,
     clock: () => now.value,
     log

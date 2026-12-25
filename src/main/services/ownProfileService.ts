@@ -16,8 +16,8 @@ import type { Platform } from '@shared/types'
 import type { OwnProfileAdapter } from './adapters/OwnProfileAdapter'
 import { commonFailure } from './adapters/errors'
 import { assertRequestLease } from './adapters/RequestLease'
-import { SessionStates, type SessionState } from './sessionStates'
 import { WriteGate } from './writePacing'
+import { Sessions, type Session } from './sessions'
 
 type OwnProfileLog = (
   message: 'own profile request failed' | 'own profile save denied',
@@ -25,12 +25,12 @@ type OwnProfileLog = (
 ) => void
 
 export interface OwnProfileServiceOptions {
-  adapters: ReadonlyMap<Platform, OwnProfileAdapter>
+  adapters: Record<Platform, OwnProfileAdapter>
   clock?: () => number
   log?: OwnProfileLog
 }
 
-interface PlatformState extends SessionState {
+interface Memory {
   profile: OwnProfile | null
   readAt: number | null
   /** One read at a time; a second ask joins the first. */
@@ -47,13 +47,12 @@ interface PlatformState extends SessionState {
  * nothing crosses an account boundary. Nothing here runs on a timer.
  */
 export class OwnProfileService {
-  private readonly sessions: SessionStates<OwnProfileAdapter, PlatformState>
+  private readonly sessions: Sessions<OwnProfileAdapter, Memory>
   private readonly clock: () => number
   private readonly log: OwnProfileLog
 
-  constructor(options: OwnProfileServiceOptions) {
-    this.sessions = new SessionStates(options.adapters, (lease) => ({
-      lease,
+  constructor(private readonly options: OwnProfileServiceOptions) {
+    this.sessions = new Sessions(() => ({
       profile: null,
       readAt: null,
       reading: null,
@@ -64,48 +63,44 @@ export class OwnProfileService {
   }
 
   getOwnProfile(platform: Platform): Promise<OwnProfileResult> {
-    const session = this.sessions.open(platform)
+    const session = this.sessions.open(this.options.adapters[platform])
     if (!session) return Promise.resolve({ ok: false, reason: 'not-authenticated' })
-    const { adapter, state } = session
-    if (
-      state.profile !== null &&
-      state.readAt !== null &&
-      this.clock() - state.readAt < OWN_PROFILE_REREAD_MS
-    ) {
-      return Promise.resolve({ ok: true, profile: state.profile })
+    const { profile, readAt } = session
+    if (profile !== null && readAt !== null && this.clock() - readAt < OWN_PROFILE_REREAD_MS) {
+      return Promise.resolve({ ok: true, profile })
     }
-    return this.sharedRead(adapter, state)
+    return this.sharedRead(session)
   }
 
   async saveOwnProfile(platform: Platform, raw: unknown): Promise<SaveOwnProfileResult> {
-    const session = this.sessions.open(platform)
+    const session = this.sessions.open(this.options.adapters[platform])
     if (!session) return this.denied(platform, 'not-authenticated')
-    const { adapter, state } = session
+    const { adapter, lease, gate } = session
     const checked = checkChanges(platform, raw)
     if (checked === null) return this.denied(platform, 'invalid')
-    if (state.reading !== null || state.gate.isClosed) return this.denied(platform, 'cooldown')
+    if (session.reading !== null || gate.isClosed) return this.denied(platform, 'cooldown')
     // Changes are compared with what the platform holds now. A session
     // renewed since the editor opened has no answer yet: read it first.
-    const current: OwnProfileResult = state.profile
-      ? { ok: true, profile: state.profile }
-      : await this.sharedRead(adapter, state)
+    const current: OwnProfileResult = session.profile
+      ? { ok: true, profile: session.profile }
+      : await this.sharedRead(session)
     if (!current.ok) return current
     const changes = onlyChanged(checked, current.profile)
     if (Object.keys(changes).length === 0) return current
     try {
-      const answered = await state.gate.run(() => adapter.saveOwnProfile(changes, state.lease))
-      assertRequestLease(state.lease)
+      const answered = await gate.run(() => adapter.saveOwnProfile(changes, lease))
+      assertRequestLease(lease)
       const profile = answered ?? { ...current.profile, ...changes }
-      state.profile = profile
-      state.readAt = this.clock()
+      session.profile = profile
+      session.readAt = this.clock()
       return { ok: true, profile }
     } catch (error) {
       // Part of a Save may have gone through (ChilloutVR sends a field per
       // request, VRChat its bio apart from the rest), so the last read no
       // longer says what the platform holds: the next open, and the next
       // Save, read it again before comparing.
-      state.profile = null
-      state.readAt = null
+      session.profile = null
+      session.readAt = null
       return { ok: false, reason: this.failure(platform, error) }
     }
   }
@@ -116,19 +111,20 @@ export class OwnProfileService {
   }
 
   /** One read at a time per platform: an open and a Save share it. */
-  private sharedRead(adapter: OwnProfileAdapter, state: PlatformState): Promise<OwnProfileResult> {
-    state.reading ??= this.read(adapter, state).finally(() => {
-      state.reading = null
+  private sharedRead(session: Session<OwnProfileAdapter, Memory>): Promise<OwnProfileResult> {
+    session.reading ??= this.read(session).finally(() => {
+      session.reading = null
     })
-    return state.reading
+    return session.reading
   }
 
-  private async read(adapter: OwnProfileAdapter, state: PlatformState): Promise<OwnProfileResult> {
+  private async read(session: Session<OwnProfileAdapter, Memory>): Promise<OwnProfileResult> {
+    const { adapter, lease } = session
     try {
-      const profile = await adapter.getOwnProfile(state.lease)
-      assertRequestLease(state.lease)
-      state.profile = profile
-      state.readAt = this.clock()
+      const profile = await adapter.getOwnProfile(lease)
+      assertRequestLease(lease)
+      session.profile = profile
+      session.readAt = this.clock()
       return { ok: true, profile }
     } catch (error) {
       return { ok: false, reason: this.failure(adapter.platform, error) }

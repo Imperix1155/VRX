@@ -22,8 +22,9 @@ import {
 } from './adapters/GameFavoritesAdapter'
 import { CommunityDataError } from './adapters/CommunityAdapter'
 import { commonFailure, RequestCancelledError } from './adapters/errors'
-import { SessionStates, type SessionState } from './sessionStates'
 import { WriteLine, type PlannedWrite } from './writePacing'
+import { Sessions, type Session } from './sessions'
+import { isLiveLease } from './adapters/RequestLease'
 
 type GameFavoritesLog = (
   message: 'game favorites request failed',
@@ -31,7 +32,7 @@ type GameFavoritesLog = (
 ) => void
 
 export interface GameFavoritesServiceOptions {
-  adapters: ReadonlyMap<Platform, GameFavoritesAdapter>
+  adapters: Record<Platform, GameFavoritesAdapter>
   /** Whether the person is on the signed-in user's friends list now. */
   isFriend: (platform: Platform, userId: string) => boolean
   /** Settings → Use my game favorites. */
@@ -65,7 +66,7 @@ export interface GameFavoriteWriteRequest {
 
 type ReadFailure = Exclude<GameFavoritesUnavailable, 'off'>
 
-interface PlatformState extends SessionState {
+interface Memory {
   /** What the last read found, kept in step with VRX's own writes. */
   read: GameFavoritesRead | null
   /** The last read, and what it failed with, or null when it landed. */
@@ -73,10 +74,7 @@ interface PlatformState extends SessionState {
   loading: Promise<GameFavoritesGet> | null
 }
 
-interface Session {
-  adapter: GameFavoritesAdapter
-  state: PlatformState
-}
+type FavoritesSession = Session<GameFavoritesAdapter, Memory>
 
 /**
  * The favorites in the user's own VRChat and ChilloutVR accounts. Nothing runs
@@ -89,40 +87,37 @@ interface Session {
 export class GameFavoritesService {
   private readonly clock: () => number
   private readonly log: GameFavoritesLog
-  private readonly sessions: SessionStates<GameFavoritesAdapter, PlatformState>
+  private readonly sessions = new Sessions<GameFavoritesAdapter, Memory>(() => ({
+    read: null,
+    lastTry: null,
+    loading: null
+  }))
   private readonly line: WriteLine
 
   constructor(private readonly options: GameFavoritesServiceOptions) {
     this.clock = options.clock ?? (() => performance.now())
     this.log = options.log ?? (() => undefined)
-    this.sessions = new SessionStates(options.adapters, (lease) => ({
-      lease,
-      read: null,
-      lastTry: null,
-      loading: null
-    }))
     this.line = new WriteLine(GAME_FAVORITE_WRITE_SPACING_MS, options.clock, options.sleep)
   }
 
   async get(platform: Platform, refresh = false): Promise<GameFavoritesGet> {
     if (!this.options.isEnabled()) return { state: 'off' }
-    const session = this.sessions.open(platform)
+    const session = this.sessions.open(this.options.adapters[platform])
     if (!session) return { state: 'not-authenticated' }
-    const { state } = session
-    if (state.lastTry !== null) {
+    if (session.lastTry !== null) {
       // Counted from the last read, a failed one too, so repeated presses
       // never start a new one each time.
       const readAgainAfter = refresh
         ? GAME_FAVORITE_REFRESH_COOLDOWN_MS
-        : state.read === null
+        : session.read === null
           ? GAME_FAVORITE_FAILURE_BACKOFF_MS
           : Infinity
-      if (this.clock() - state.lastTry.at < readAgainAfter) return this.answer(session)
+      if (this.clock() - session.lastTry.at < readAgainAfter) return this.answer(session)
     }
-    state.loading ??= this.line
+    session.loading ??= this.line
       .next(platform, () => this.load(session, refresh))
-      .finally(() => (state.loading = null))
-    return state.loading
+      .finally(() => (session.loading = null))
+    return session.loading
   }
 
   /**
@@ -131,17 +126,17 @@ export class GameFavoritesService {
    */
   peek(platform: Platform): GameFavoritesView | null {
     if (!this.options.isEnabled()) return null
-    const session = this.sessions.open(platform)
-    return session?.state.read ? this.view(session.adapter, session.state.read) : null
+    const session = this.sessions.open(this.options.adapters[platform])
+    return session?.read ? this.view(session.adapter, session.read) : null
   }
 
   async set(request: GameFavoriteWriteRequest): Promise<GameFavoriteWriteResult> {
     const { platform, kind, id, groupKey, on } = request
     // ChilloutVR friend ids are kept lower-case, as in the roster.
     const itemId = platform === 'chilloutvr' && kind === 'friend' ? id.toLowerCase() : id
-    const session = this.sessions.open(platform)
+    const session = this.sessions.open(this.options.adapters[platform])
     if (!session) return { ok: false, reason: 'not-authenticated' }
-    const { adapter, state } = session
+    const { adapter, lease } = session
     // Asked again when this press's turn comes: an earlier press for the same
     // item may have changed its groups by then, and a write planned from the
     // older view would repeat or undo it.
@@ -152,7 +147,7 @@ export class GameFavoritesService {
       if (!this.options.isEnabled()) return no('off')
       if (!isGameFavoriteId(platform, kind, id)) return no('invalid')
       if (kind === 'friend' && !this.options.isFriend(platform, itemId)) return no('not-friend')
-      const { read } = state
+      const { read } = session
       if (read === null) return no('stale')
       const view = this.view(adapter, read)
       const group = view.groups[kind].find((g) => g.key === groupKey)
@@ -167,15 +162,15 @@ export class GameFavoritesService {
       const change = { kind, id: itemId, group, on, current, groups: read.groups[kind] }
       return {
         send: async () => {
-          const written = await adapter.writeGameFavorite(change, state.lease)
-          if (!this.sessions.holds(platform, state)) return { ok: false, reason: 'stale' }
+          const written = await adapter.writeGameFavorite(change, lease)
+          if (!isLiveLease(lease)) return { ok: false, reason: 'stale' }
           store(read, change, written, request.world)
           return { ok: true, groups: written.map((m) => m.key) }
         }
       }
     }
     try {
-      return await this.line.write(platform, state.lease, plan)
+      return await this.line.write(platform, lease, plan)
     } catch (error) {
       const reason = writeFailure(error)
       this.log('game favorites request failed', { platform, kind: 'write', reason })
@@ -188,13 +183,13 @@ export class GameFavoritesService {
     this.sessions.clear(platform)
   }
 
-  private async load(session: Session, pressed: boolean): Promise<GameFavoritesGet> {
-    const { adapter, state } = session
+  private async load(session: FavoritesSession, pressed: boolean): Promise<GameFavoritesGet> {
+    const { adapter, lease } = session
     try {
       // The first read runs ahead of background name lookups: a star's panel
       // cannot offer the account's groups until it lands.
-      state.read = await adapter.readGameFavorites(state.lease, pressed ? 'interactive' : 'default')
-      state.lastTry = { at: this.clock(), failure: null }
+      session.read = await adapter.readGameFavorites(lease, pressed ? 'interactive' : 'default')
+      session.lastTry = { at: this.clock(), failure: null }
     } catch (error) {
       const failure = readFailure(error)
       this.log('game favorites request failed', {
@@ -204,16 +199,16 @@ export class GameFavoritesService {
       })
       if (failure === 'not-authenticated') return { state: failure }
       // A failed Refresh keeps the favorites VRX already has.
-      state.lastTry = { at: this.clock(), failure }
+      session.lastTry = { at: this.clock(), failure }
     }
     return this.answer(session)
   }
 
   /** What VRX holds now, or why it holds nothing. */
-  private answer({ adapter, state }: Session): GameFavoritesGet {
-    if (!this.sessions.holds(adapter.platform, state)) return { state: 'not-authenticated' }
-    if (state.read === null) return { state: state.lastTry?.failure ?? 'unavailable' }
-    return { state: 'ready', view: this.view(adapter, state.read) }
+  private answer({ adapter, lease, read, lastTry }: FavoritesSession): GameFavoritesGet {
+    if (!isLiveLease(lease)) return { state: 'not-authenticated' }
+    if (read === null) return { state: lastTry?.failure ?? 'unavailable' }
+    return { state: 'ready', view: this.view(adapter, read) }
   }
 
   private view(adapter: GameFavoritesAdapter, read: GameFavoritesRead): GameFavoritesView {

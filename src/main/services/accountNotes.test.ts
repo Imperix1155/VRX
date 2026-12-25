@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Platform } from '@shared/types'
 import { ACCOUNT_NOTE_WRITE_SPACING_MS } from '@shared/accountNotes'
 
 import { AccountSession } from './accountSession'
@@ -7,32 +6,19 @@ import { SocialStore } from './socialStore'
 import { MemoryJson } from './__testutils__/memoryJson'
 import { AccountNoteService, type AccountNoteRequest } from './accountNotes'
 import type { AccountNoteAdapter } from './adapters/AccountNoteAdapter'
-import type { RequestLease } from './adapters/RequestLease'
 import { AuthError, RateLimitError } from './adapters/errors'
+import { FakeSession } from './adapters/__testutils__/fakeSession'
 
 const FRIEND = 'usr_friend'
 const TARGET = { platform: 'vrchat', accountId: 'usr_me', friendId: FRIEND } as const
 
-class FakeAdapter implements AccountNoteAdapter {
-  readonly platform: Platform = 'vrchat'
+class FakeAdapter extends FakeSession implements AccountNoteAdapter {
   account: string | null = ''
   reads = 0
   writes: string[] = []
   readError: Error | null = null
   writeError: Error | null = null
-  generation = 1
-  current = true
-  signedIn = true
 
-  captureLease(): RequestLease | null {
-    if (!this.signedIn) return null
-    const controller = new AbortController()
-    return {
-      generation: this.generation,
-      signal: controller.signal,
-      isCurrent: () => this.current
-    }
-  }
   async readAccountNote(): Promise<string | null> {
     this.reads += 1
     if (this.readError) throw this.readError
@@ -80,7 +66,7 @@ describe('AccountNoteService', () => {
     now = 0
     slept = []
     service = new AccountNoteService({
-      adapters: new Map([['vrchat', adapter]]),
+      adapters: { vrchat: adapter, chilloutvr: new FakeAdapter('chilloutvr') },
       socialStore: store,
       accountSession: session,
       isFriend: (_platform, id) => friends.has(id),
@@ -309,7 +295,7 @@ describe('AccountNoteService', () => {
     let releaseSleep: () => void = () => undefined
     const asleep = new Promise<void>((resolve) => (releaseSleep = resolve))
     service = new AccountNoteService({
-      adapters: new Map([['vrchat', adapter]]),
+      adapters: { vrchat: adapter, chilloutvr: new FakeAdapter('chilloutvr') },
       socialStore: store,
       accountSession: session,
       isFriend: () => true,
@@ -364,7 +350,11 @@ describe('AccountNoteService', () => {
 
   it('does not write once the session has changed', async () => {
     setLocal('mine')
-    adapter.current = false
+    const read = adapter.readAccountNote.bind(adapter)
+    adapter.readAccountNote = () => {
+      adapter.generation += 1
+      return read()
+    }
     await expect(service.sync(request('save'))).resolves.toEqual({ ok: false, reason: 'stale' })
     expect(adapter.writes).toEqual([])
   })

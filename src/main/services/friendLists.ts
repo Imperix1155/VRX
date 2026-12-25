@@ -72,7 +72,7 @@ export class FriendLists {
 
   /** `onRead` hears of each list that was read, with the live events on it. */
   constructor(
-    private readonly adapters: ReadonlyMap<Platform, Pick<IPlatformAdapter, 'getFriends'>>,
+    private readonly adapters: Record<Platform, Pick<IPlatformAdapter, 'getFriends'>>,
     private readonly onRead: (
       platform: Platform,
       friends: Friend[],
@@ -190,9 +190,7 @@ export class FriendLists {
   }
 
   private async readInto(platform: Platform, list: FriendList, reading: Reading): Promise<void> {
-    const adapter = this.adapters.get(platform)
-    if (adapter === undefined) throw new Error(`No adapter registered for platform: ${platform}`)
-    const { friends, completeness } = await adapter.getFriends(() => {
+    const { friends, completeness } = await this.adapters[platform].getFriends(() => {
       if (reading.state !== 'waiting') return
       reading.state = 'begun'
       list.since = []

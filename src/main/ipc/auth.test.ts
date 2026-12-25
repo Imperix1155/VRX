@@ -10,7 +10,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { IpcMainInvokeEvent } from 'electron'
 import { SESSION_IMPORT_NOT_FOUND, type LoginResult, type Platform } from '@shared/types'
 import type { IPlatformAdapter } from '../services/adapters/IPlatformAdapter'
-import { stubPlatformAdapter } from '../services/adapters/__testutils__/adapterTestKit'
+import {
+  stubPlatformAdapter,
+  stubPlatformAdapters
+} from '../services/adapters/__testutils__/adapterTestKit'
 
 const handlers = new Map<string, (event: unknown, req: unknown) => unknown>()
 
@@ -30,18 +33,27 @@ vi.mock('./security', () => ({
 const log = vi.hoisted(() => ({ warn: vi.fn() }))
 vi.mock('../logger', () => ({ default: log }))
 
-import { registerAuthHandlers } from './auth'
+import { registerAuthHandlers, type AuthHandlerOptions } from './auth'
 
 const event = { senderFrame: {} } as unknown as IpcMainInvokeEvent
 
 let adapter: IPlatformAdapter
 
 beforeEach(() => {
-  handlers.clear()
   trusted.value = true
   adapter = stubPlatformAdapter()
-  registerAuthHandlers(new Map<Platform, IPlatformAdapter>([['vrchat', adapter]]), {})
+  register()
 })
+
+/** The handlers again, with the test's own `importSession` or `onLogout`. */
+function register(own: Partial<AuthHandlerOptions> = {}): void {
+  handlers.clear()
+  registerAuthHandlers(stubPlatformAdapters({ vrchat: adapter }), {
+    importSession: vi.fn().mockResolvedValue({ ok: true }),
+    onLogout: vi.fn(),
+    ...own
+  })
+}
 
 const call = (channel: string, req: unknown): unknown => handlers.get(channel)!(event, req)
 
@@ -109,12 +121,6 @@ describe('login handler boundary', () => {
       credentials: { ...validReq.credentials, twoFactorCode: '123456' }
     })
     expect(adapter.login).toHaveBeenCalledTimes(2)
-  })
-
-  it('rejects a platform with no registered adapter', () => {
-    expect(() => call('login', { ...validReq, platform: 'chilloutvr' })).toThrow(
-      'No adapter registered'
-    )
   })
 })
 
@@ -195,30 +201,19 @@ describe('logout handler boundary', () => {
     expect(adapter.clearSession).not.toHaveBeenCalled()
   })
 
-  it('rejects a platform with no registered adapter', () => {
-    expect(() => call('logout', { platform: 'chilloutvr' })).toThrow('No adapter registered')
-  })
-
   it('delegates only to the requested platform adapter', () => {
-    const vrcAdapter = stubPlatformAdapter({ platform: 'vrchat' })
-    const cvrAdapter = stubPlatformAdapter({ platform: 'chilloutvr' })
+    const adapters = stubPlatformAdapters()
     handlers.clear()
-    registerAuthHandlers(
-      new Map<Platform, IPlatformAdapter>([
-        ['vrchat', vrcAdapter],
-        ['chilloutvr', cvrAdapter]
-      ])
-    )
+    registerAuthHandlers(adapters, { importSession: vi.fn(), onLogout: vi.fn() })
 
     expect(call('logout', { platform: 'chilloutvr' })).toBeUndefined()
-    expect(cvrAdapter.clearSession).toHaveBeenCalledTimes(1)
-    expect(vrcAdapter.clearSession).not.toHaveBeenCalled()
+    expect(adapters.chilloutvr.clearSession).toHaveBeenCalledTimes(1)
+    expect(adapters.vrchat.clearSession).not.toHaveBeenCalled()
   })
 
   it('reports a completed sign-out to onLogout, and never a failed one', () => {
     const onLogout = vi.fn()
-    handlers.clear()
-    registerAuthHandlers(new Map<Platform, IPlatformAdapter>([['vrchat', adapter]]), { onLogout })
+    register({ onLogout })
 
     expect(call('logout', { platform: 'vrchat' })).toBeUndefined()
     expect(onLogout).toHaveBeenCalledWith('vrchat')
@@ -232,8 +227,7 @@ describe('logout handler boundary', () => {
   })
 
   it('keeps a sign-out successful when onLogout throws', () => {
-    handlers.clear()
-    registerAuthHandlers(new Map<Platform, IPlatformAdapter>([['vrchat', adapter]]), {
+    register({
       onLogout: () => {
         throw new Error('disk busy')
       }
@@ -256,13 +250,10 @@ describe('import-session handler boundary', () => {
   let importSession = vi.fn<(platform: Platform) => Promise<LoginResult>>()
 
   beforeEach(() => {
-    handlers.clear()
     importSession = vi.fn<(platform: Platform) => Promise<LoginResult>>(() =>
       Promise.resolve({ ok: true })
     )
-    registerAuthHandlers(new Map<Platform, IPlatformAdapter>([['vrchat', adapter]]), {
-      importSession
-    })
+    register({ importSession })
   })
 
   it('rejects an untrusted sender before any discovery', () => {
@@ -298,13 +289,5 @@ describe('import-session handler boundary', () => {
       needs2fa: false,
       error: SESSION_IMPORT_NOT_FOUND
     })
-  })
-
-  it('refuses when main wired no importer', () => {
-    handlers.clear()
-    registerAuthHandlers(new Map<Platform, IPlatformAdapter>([['vrchat', adapter]]))
-    expect(() => call('import-session', { platform: 'vrchat' })).toThrow(
-      'Session import unavailable'
-    )
   })
 })

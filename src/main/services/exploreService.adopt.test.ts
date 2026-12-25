@@ -125,9 +125,9 @@ function make(platform: Platform = 'vrchat'): Harness {
   const launched = vi.fn(async () => undefined)
   const allowed = { value: true }
   const service = new ExploreService({
-    adapters: new Map([[platform, adapter]]),
+    adapters: { vrchat: adapter, chilloutvr: adapter },
     accountSession: account,
-    admissions: new Map([[platform, admission]]),
+    admissions: { vrchat: admission, chilloutvr: admission },
     joinCoordinator: new JoinCoordinator(() => now.value),
     isJoinAllowed: () => allowed.value,
     getImage: images,

@@ -1,4 +1,4 @@
-import { ipcMain, shell } from 'electron'
+import { ipcMain } from 'electron'
 import type { InstanceActionResult, IpcInvoke } from '@shared/ipc'
 import { PLATFORMS, type JoinMode, type Platform } from '@shared/types'
 import { isFriendJoinable } from '@shared/joinability'
@@ -6,12 +6,12 @@ import { hotInstanceKey } from '@shared/hotInstanceKey'
 import type { InstanceInfo } from '@shared/types'
 import type { AccountSession } from '../services/accountSession'
 import type { IPlatformAdapter } from '../services/adapters/IPlatformAdapter'
-import { GameHandoff } from '../services/gameHandoff'
+import type { GameHandoff } from '../services/gameHandoff'
 import type { InboxService } from '../services/inbox'
 import type { FriendLists } from '../services/friendLists'
 import { isTrustedIpcSender } from './security'
 import { isAllowedLaunchUrl } from './url-allowlist'
-import { JoinCoordinator } from '../services/joinCoordinator'
+import type { JoinCoordinator } from '../services/joinCoordinator'
 
 const VALID_PLATFORMS: ReadonlySet<unknown> = new Set(PLATFORMS)
 const VALID_JOIN_MODES = new Set<JoinMode>(['desktop', 'vr'])
@@ -21,23 +21,16 @@ const MAX_FRIEND_ID_LENGTH = 128
 const MAX_INVITE_ROW_ID_LENGTH = 160
 const INVITE_ROW_ID_PATTERN = /^invite:[A-Za-z0-9_:.-]+$/
 
-type InstanceLog = (
-  level: 'warn',
-  message: string,
-  meta: { platform: Platform; reason: string }
-) => void
-
 export interface InstanceHandlerOptions {
   isJoinAllowed: () => boolean
-  clock?: () => number
-  log?: InstanceLog
-  joinCoordinator?: JoinCoordinator
-  /** Launch, or reach the game that is already open. Defaults to launch only. */
-  gameHandoff?: GameHandoff
-  /** Fences a Join to the account that started it. Without it, no fence. */
-  accountSession?: Pick<AccountSession, 'accountId'>
-  /** Where invite rows lead. Without it, `join-invite` finds no row. */
-  inbox?: Pick<InboxService, 'inviteTarget'>
+  log: (message: 'instance action denied', meta: { platform: Platform; reason: string }) => void
+  joinCoordinator: JoinCoordinator
+  /** Launch, or reach the game that is already open. */
+  gameHandoff: GameHandoff
+  /** Fences a Join to the account that started it. */
+  accountSession: Pick<AccountSession, 'accountId'>
+  /** Where invite rows lead. */
+  inbox: Pick<InboxService, 'inviteTarget'>
 }
 
 /** An invite names a place and nothing else; the launch link needs no more. */
@@ -59,37 +52,23 @@ function inviteInstance(location: { worldId: string; instanceId: string }): Inst
   }
 }
 
-/** The pre-2026-10-27 behavior: every Join starts the game through its URL. */
-function launchOnlyHandoff(): GameHandoff {
-  return new GameHandoff({
-    hostPlatform: process.platform,
-    isRunning: () => Promise.resolve(false),
-    settings: () => ({ joinOpenGame: false, vrchatOpenGameJoin: 'go' }),
-    openExternal: (url) => shell.openExternal(url)
-  })
-}
-
 export function registerInstanceHandlers(
-  adapters: Map<Platform, IPlatformAdapter>,
+  adapters: Record<Platform, IPlatformAdapter>,
   friendLists: Pick<FriendLists, 'locate'>,
   options: InstanceHandlerOptions
 ): void {
-  const log = options.log ?? (() => undefined)
-  const joins = options.joinCoordinator ?? new JoinCoordinator(options.clock)
-  const handoff = options.gameHandoff ?? launchOnlyHandoff()
+  const { accountSession, gameHandoff, inbox, isJoinAllowed, joinCoordinator, log } = options
   const denied = (
     platform: Platform,
     reason: Exclude<InstanceActionResult, { ok: true }>['reason']
   ): InstanceActionResult => {
-    log('warn', 'instance action denied', { platform, reason })
+    log('instance action denied', { platform, reason })
     return { ok: false, reason }
   }
   /** Capture the signed-in account now; the check fails once it changes. */
   const accountFence = (platform: Platform): (() => boolean) => {
-    const session = options.accountSession
-    if (!session) return () => true
-    const start = session.accountId(platform)
-    return () => start !== null && session.accountId(platform) === start
+    const start = accountSession.accountId(platform)
+    return () => start !== null && accountSession.accountId(platform) === start
   }
   /** Opens a place main itself knows. Neither the place nor the link comes from the page. */
   const join = async (
@@ -103,10 +82,10 @@ export function registerInstanceHandlers(
     if (url === null || !isAllowedLaunchUrl(url)) return denied(platform, 'invalid-url')
     const stillCurrent = accountFence(platform)
     if (!stillCurrent()) return denied(platform, 'stale')
-    const permit = joins.acquire(platform, hotInstanceKey(platform, instance), personId)
+    const permit = joinCoordinator.acquire(platform, hotInstanceKey(platform, instance), personId)
     if (!permit) return denied(platform, 'cooldown')
     try {
-      const result = await handoff.deliver(
+      const result = await gameHandoff.deliver(
         platform,
         url,
         () => adapter.selfInvite(`${instance.worldId}:${instance.instanceId}`),
@@ -144,9 +123,7 @@ export function registerInstanceHandlers(
     ) {
       throw new Error('Invalid join-instance request')
     }
-    if (!options.isJoinAllowed()) return denied(req.platform, 'joining-disabled')
-    const adapter = adapters.get(req.platform)
-    if (!adapter) throw new Error(`No adapter registered for platform: ${req.platform}`)
+    if (!isJoinAllowed()) return denied(req.platform, 'joining-disabled')
     const located = friendLists.locate(req.platform, req.friendId)
     if (!located.ok) return denied(req.platform, located.reason)
     if (!isFriendJoinable(located.friend)) return denied(req.platform, 'not-joinable')
@@ -157,7 +134,7 @@ export function registerInstanceHandlers(
     if (hotInstanceKey(req.platform, instance) !== hotInstanceKey(req.platform, expectedTarget)) {
       return denied(req.platform, 'target-changed')
     }
-    return join(adapter, instance, req.mode, req.friendId)
+    return join(adapters[req.platform], instance, req.mode, req.friendId)
   })
 
   // Join the instance an invite row leads to. The row's location was read and
@@ -175,19 +152,17 @@ export function registerInstanceHandlers(
     ) {
       throw new Error('Invalid join-invite request')
     }
-    if (!options.isJoinAllowed()) return denied(req.platform, 'joining-disabled')
-    const adapter = adapters.get(req.platform)
-    if (!adapter) throw new Error(`No adapter registered for platform: ${req.platform}`)
+    if (!isJoinAllowed()) return denied(req.platform, 'joining-disabled')
     // Gone (hidden, replaced, or another account's), or it named no instance.
-    const target = options.inbox?.inviteTarget(req.platform, req.id) ?? null
+    const target = inbox.inviteTarget(req.platform, req.id)
     if (target === null) return denied(req.platform, 'stale')
-    return join(adapter, inviteInstance(target.location), req.mode, target.senderId)
+    return join(adapters[req.platform], inviteInstance(target.location), req.mode, target.senderId)
   })
 
   ipcMain.handle('get-join-handoff', async (event, req: IpcInvoke['get-join-handoff']['req']) => {
     if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
     if (!req || !VALID_PLATFORMS.has(req.platform))
       throw new Error('Invalid get-join-handoff request')
-    return handoff.preview(req.platform)
+    return gameHandoff.preview(req.platform)
   })
 }

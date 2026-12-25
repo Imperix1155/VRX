@@ -6,6 +6,7 @@ import type { AvatarLibraryAdapter } from './adapters/AvatarLibraryAdapter'
 import { AuthError, NetworkError, RateLimitError } from './adapters/errors'
 import type { RequestLease } from './adapters/RequestLease'
 import { AvatarLibraryService } from './avatarLibraryService'
+import { FakeSession } from './adapters/__testutils__/fakeSession'
 
 const VRC_A = 'avtr_5a3c1e2d-0000-4000-8000-000000000001'
 const VRC_B = 'avtr_5a3c1e2d-0000-4000-8000-000000000002'
@@ -27,9 +28,7 @@ function item(platform: Platform, avatarId: string, extra: Partial<AvatarItem> =
   }
 }
 
-class FakeAdapter implements AvatarLibraryAdapter {
-  generation = 1
-  signedIn = true
+class FakeAdapter extends FakeSession implements AvatarLibraryAdapter {
   own: AvatarItem[] = []
   current: AvatarItem | null = null
   currentError: Error | null = null
@@ -50,18 +49,6 @@ class FakeAdapter implements AvatarLibraryAdapter {
   readonly switchAvatar = vi.fn(async () => {
     if (this.switchError) throw this.switchError
   })
-
-  constructor(readonly platform: Platform) {}
-
-  captureLease(): RequestLease | null {
-    if (!this.signedIn) return null
-    const generation = this.generation
-    return {
-      generation,
-      signal: new AbortController().signal,
-      isCurrent: () => this.signedIn && generation === this.generation
-    }
-  }
 }
 
 function setup(): {
@@ -74,10 +61,7 @@ function setup(): {
   const cvr = new FakeAdapter('chilloutvr')
   const now = { value: 0 }
   const service = new AvatarLibraryService({
-    adapters: new Map<Platform, AvatarLibraryAdapter>([
-      ['vrchat', vrc],
-      ['chilloutvr', cvr]
-    ]),
+    adapters: { vrchat: vrc, chilloutvr: cvr },
     clock: () => now.value
   })
   return { vrc, cvr, service, now }
@@ -301,5 +285,63 @@ describe('AvatarLibraryService', () => {
       ok: false,
       reason: 'unknown-avatar'
     })
+  })
+})
+
+describe('AvatarLibraryService.getCurrent', () => {
+  it('reads only the worn avatar, never the uploads list', async () => {
+    const { vrc, service } = setup()
+    vrc.current = item('vrchat', VRC_A)
+    await expect(service.getCurrent('vrchat')).resolves.toEqual({
+      ok: true,
+      platform: 'vrchat',
+      current: vrc.current
+    })
+    expect(vrc.getCurrentAvatar).toHaveBeenCalledTimes(1)
+    expect(vrc.getOwnAvatars).not.toHaveBeenCalled()
+    // What it found is nothing a switch may name.
+    vrc.listError = new NetworkError('offline')
+    await expect(service.switchAvatar('vrchat', VRC_A)).resolves.toMatchObject({ ok: false })
+    expect(vrc.switchAvatar).not.toHaveBeenCalled()
+  })
+
+  it('shares a read on its way and reads again once it finished', async () => {
+    const { vrc, service } = setup()
+    const first = service.getCurrent('vrchat')
+    expect(service.getCurrent('vrchat')).toBe(first)
+    await first
+    await service.getCurrent('vrchat')
+    expect(vrc.getCurrentAvatar).toHaveBeenCalledTimes(2)
+  })
+
+  it('never hands an old session reply to a new account', async () => {
+    const { vrc, service } = setup()
+    vrc.current = item('vrchat', VRC_A)
+    const old = service.getCurrent('vrchat')
+    vrc.generation = 2
+    const fresh = service.getCurrent('vrchat')
+    expect(fresh).not.toBe(old)
+    await expect(old).resolves.toEqual({ ok: false, reason: 'unavailable' })
+    await expect(fresh).resolves.toMatchObject({ ok: true })
+  })
+
+  it('asks nothing when nobody is signed in', async () => {
+    const { vrc, service } = setup()
+    vrc.signedIn = false
+    await expect(service.getCurrent('vrchat')).resolves.toEqual({
+      ok: false,
+      reason: 'not-authenticated'
+    })
+    expect(vrc.getCurrentAvatar).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [new AuthError(), 'not-authenticated'],
+    [new RateLimitError(60_000), 'rate-limited'],
+    [new NetworkError('offline'), 'unavailable']
+  ] as const)('types a failure: %s', async (error, reason) => {
+    const { vrc, service } = setup()
+    vrc.currentError = error
+    await expect(service.getCurrent('vrchat')).resolves.toEqual({ ok: false, reason })
   })
 })

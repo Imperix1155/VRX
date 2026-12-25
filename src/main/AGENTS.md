@@ -174,7 +174,7 @@ the `/users/ws` socket are never queued while it is closed.
   groups and categories): read once per sign-in; never create or rename a
   group; check caps and VRChat's one-group rule before sending; re-read a
   ChilloutVR item's categories before writing so none is dropped.
-- `AvatarLibraryService` and `currentAvatarService.ts`: Wear switches avatars
+- `AvatarLibraryService`: Wear switches avatars
   only on a press.
 - `WorldRatingService`: the user's own VRChat rating. The sheet reads it when
   it opens; Like, Dislike and clearing it are the only writes.
