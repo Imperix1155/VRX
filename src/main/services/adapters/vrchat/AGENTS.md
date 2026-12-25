@@ -56,8 +56,8 @@ transport, and published adapter events.
   settles it; other exchange failures use the raw cookie. Reconnect waits
   honor the shared 429 cooldown, recheck it after token preparation and before
   dialing, and cancel on stop or session replacement.
-- Metadata caches are TTL-bound and cleared at account boundaries; late writes
-  from an older generation are fenced. `GroupResolver` is also size-capped.
+- Metadata caches (`MetadataResolver`) are TTL-bound, size-capped and cleared at
+  account boundaries; late writes from an older generation are fenced.
   The launch-to-launch copy (`metadataStore`) is per account: seed only where a
   durable account is published, never extend an entry's expiry, and write only
   for the account and generation that owns the resolvers.

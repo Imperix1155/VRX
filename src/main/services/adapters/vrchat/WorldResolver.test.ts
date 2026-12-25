@@ -1,19 +1,17 @@
 import { describe, expect, it, vi } from 'vitest'
 import { WORLD_CACHE_TTL_MS } from '@shared/constants'
-import { WorldResolver, WORLD_NEGATIVE_CACHE_TTL_MS } from './WorldResolver'
+import { METADATA_NEGATIVE_TTL_MS } from '../MetadataResolver'
+import { createWorldResolver } from './WorldResolver'
 import { AuthError, RateLimitError } from '../errors'
 
 const VALID_WORLD_RAW = {
   name: 'The Great Pug',
-  thumbnailImageUrl: 'https://example.com/pug.jpg',
-  capacity: 20
+  thumbnailImageUrl: 'https://example.com/pug.jpg'
 }
 
 const VALID_WORLD_META = {
   name: 'The Great Pug',
-  thumbnailUrl: 'https://example.com/pug.jpg',
-  capacity: 20,
-  shortName: null
+  thumbnailUrl: 'https://example.com/pug.jpg'
 }
 
 describe('WorldResolver', () => {
@@ -22,25 +20,16 @@ describe('WorldResolver', () => {
       .fn()
       .mockRejectedValueOnce(new RateLimitError(60_000))
       .mockResolvedValue(VALID_WORLD_RAW)
-    const resolver = new WorldResolver(fetcher)
+    const resolver = createWorldResolver({ fetcher })
     await expect(resolver.resolve('wrld_limited')).rejects.toBeInstanceOf(RateLimitError)
     expect(resolver.peek('wrld_limited')).toBeUndefined()
     await expect(resolver.resolve('wrld_limited')).resolves.toEqual(VALID_WORLD_META)
   })
-  // ── Null / missing worldId ───────────────────────────────────────────────────
-
-  it('returns null immediately when worldId is null (no fetch)', async () => {
-    const fetcher = vi.fn()
-    const resolver = new WorldResolver(fetcher)
-    expect(await resolver.resolve(null)).toBeNull()
-    expect(fetcher).not.toHaveBeenCalled()
-  })
-
   // ── Valid response ───────────────────────────────────────────────────────────
 
   it('returns typed WorldMeta for a valid API response', async () => {
     const fetcher = vi.fn().mockResolvedValue(VALID_WORLD_RAW)
-    const resolver = new WorldResolver(fetcher)
+    const resolver = createWorldResolver({ fetcher })
     expect(await resolver.resolve('wrld_abc')).toEqual(VALID_WORLD_META)
   })
 
@@ -49,14 +38,14 @@ describe('WorldResolver', () => {
       ...VALID_WORLD_RAW,
       thumbnailImageUrl: 'https://cdn.example.com/img.png'
     })
-    const resolver = new WorldResolver(fetcher)
+    const resolver = createWorldResolver({ fetcher })
     const result = await resolver.resolve('wrld_abc')
     expect(result?.thumbnailUrl).toBe('https://cdn.example.com/img.png')
   })
 
   it('returns null thumbnailUrl when thumbnailImageUrl is absent from response', async () => {
     const fetcher = vi.fn().mockResolvedValue({ name: 'Empty World', capacity: 5 })
-    const resolver = new WorldResolver(fetcher)
+    const resolver = createWorldResolver({ fetcher })
     const result = await resolver.resolve('wrld_abc')
     expect(result?.thumbnailUrl).toBeNull()
   })
@@ -66,7 +55,7 @@ describe('WorldResolver', () => {
   it('calls fetcher only once when the same worldId is resolved twice within TTL', async () => {
     const fetcher = vi.fn().mockResolvedValue(VALID_WORLD_RAW)
     const clock = vi.fn().mockReturnValue(1_000_000)
-    const resolver = new WorldResolver(fetcher, clock)
+    const resolver = createWorldResolver({ fetcher, clock })
 
     const first = await resolver.resolve('wrld_abc')
     const second = await resolver.resolve('wrld_abc')
@@ -78,18 +67,15 @@ describe('WorldResolver', () => {
   it('peek returns only fresh cached metadata without fetching', async () => {
     let now = 1_000
     const fetcher = vi.fn().mockResolvedValue(VALID_WORLD_RAW)
-    const resolver = new WorldResolver(fetcher, () => now)
-    const peekable = resolver as unknown as {
-      peek(worldId: string | null): typeof VALID_WORLD_META | null | undefined
-    }
+    const resolver = createWorldResolver({ fetcher, clock: () => now })
 
-    expect(peekable.peek('wrld_abc')).toBeUndefined()
+    expect(resolver.peek('wrld_abc')).toBeUndefined()
     await resolver.resolve('wrld_abc')
-    expect(peekable.peek('wrld_abc')).toEqual(VALID_WORLD_META)
+    expect(resolver.peek('wrld_abc')).toEqual(VALID_WORLD_META)
     expect(fetcher).toHaveBeenCalledOnce()
 
     now += WORLD_CACHE_TTL_MS
-    expect(peekable.peek('wrld_abc')).toBeUndefined()
+    expect(resolver.peek('wrld_abc')).toBeUndefined()
     expect(fetcher).toHaveBeenCalledOnce()
   })
 
@@ -98,7 +84,7 @@ describe('WorldResolver', () => {
       .fn()
       .mockResolvedValueOnce({ totally: 'wrong' })
       .mockResolvedValueOnce(VALID_WORLD_RAW)
-    const resolver = new WorldResolver(fetcher)
+    const resolver = createWorldResolver({ fetcher })
 
     expect(await resolver.resolve('wrld_abc')).toBeNull()
     resolver.clear()
@@ -117,7 +103,7 @@ describe('WorldResolver', () => {
       name: 'Replacement Account World'
     }
     const fetcher = vi.fn().mockReturnValueOnce(oldResponse).mockResolvedValueOnce(replacementRaw)
-    const resolver = new WorldResolver(fetcher)
+    const resolver = createWorldResolver({ fetcher })
 
     const oldResolve = resolver.resolve('wrld_abc')
     await vi.waitFor(() => expect(fetcher).toHaveBeenCalledOnce())
@@ -131,33 +117,13 @@ describe('WorldResolver', () => {
     expect(resolver.peek('wrld_abc')).toMatchObject({ name: 'Replacement Account World' })
   })
 
-  it('keeps the newest same-generation response in cache when an older request settles last', async () => {
-    let releaseOlder!: (value: unknown) => void
-    const olderResponse = new Promise<unknown>((resolve) => {
-      releaseOlder = resolve
-    })
-    const fetcher = vi
-      .fn()
-      .mockReturnValueOnce(olderResponse)
-      .mockResolvedValueOnce({ ...VALID_WORLD_RAW, name: 'Newer World' })
-    const resolver = new WorldResolver(fetcher)
-
-    const olderResolve = resolver.resolve('wrld_abc')
-    await vi.waitFor(() => expect(fetcher).toHaveBeenCalledOnce())
-    await expect(resolver.resolve('wrld_abc')).resolves.toMatchObject({ name: 'Newer World' })
-
-    releaseOlder({ ...VALID_WORLD_RAW, name: 'Older World' })
-    await expect(olderResolve).resolves.toMatchObject({ name: 'Older World' })
-    expect(resolver.peek('wrld_abc')).toMatchObject({ name: 'Newer World' })
-  })
-
   // ── Cache expiry (clock advancing past TTL) ──────────────────────────────────
 
   async function resolveWithAdvancedClock(advance: number): Promise<number> {
     let now = 0
     const clock = (): number => now
     const fetcher = vi.fn().mockResolvedValue(VALID_WORLD_RAW)
-    const resolver = new WorldResolver(fetcher, clock)
+    const resolver = createWorldResolver({ fetcher, clock })
 
     await resolver.resolve('wrld_abc')
     now += advance
@@ -178,7 +144,7 @@ describe('WorldResolver', () => {
 
   it('fetches independently for different worldIds', async () => {
     const fetcher = vi.fn().mockResolvedValue(VALID_WORLD_RAW)
-    const resolver = new WorldResolver(fetcher)
+    const resolver = createWorldResolver({ fetcher })
 
     await resolver.resolve('wrld_abc')
     await resolver.resolve('wrld_xyz')
@@ -192,19 +158,19 @@ describe('WorldResolver', () => {
 
   it('returns null for a completely garbage response shape', async () => {
     const fetcher = vi.fn().mockResolvedValue({ totally: 'wrong' })
-    const resolver = new WorldResolver(fetcher)
+    const resolver = createWorldResolver({ fetcher })
     expect(await resolver.resolve('wrld_abc')).toBeNull()
   })
 
   it('returns null when the fetcher resolves with null (deleted/unknown world)', async () => {
     const fetcher = vi.fn().mockResolvedValue(null)
-    const resolver = new WorldResolver(fetcher)
+    const resolver = createWorldResolver({ fetcher })
     expect(await resolver.resolve('wrld_abc')).toBeNull()
   })
 
   it('returns null when the fetcher resolves with a non-object primitive', async () => {
     const fetcher = vi.fn().mockResolvedValue(42)
-    const resolver = new WorldResolver(fetcher)
+    const resolver = createWorldResolver({ fetcher })
     expect(await resolver.resolve('wrld_abc')).toBeNull()
   })
 
@@ -212,7 +178,7 @@ describe('WorldResolver', () => {
 
   it('returns null (does not throw) when the fetcher rejects', async () => {
     const fetcher = vi.fn().mockRejectedValue(new Error('404 not found'))
-    const resolver = new WorldResolver(fetcher)
+    const resolver = createWorldResolver({ fetcher })
     expect(await resolver.resolve('wrld_abc')).toBeNull()
   })
 
@@ -220,7 +186,7 @@ describe('WorldResolver', () => {
     // A dead cookie mid-enrichment must propagate so VrcAdapter.getFriends can
     // emit auth-invalidated — unlike every other failure, which degrades to null.
     const fetcher = vi.fn().mockRejectedValue(new AuthError('session expired'))
-    const resolver = new WorldResolver(fetcher)
+    const resolver = createWorldResolver({ fetcher })
     await expect(resolver.resolve('wrld_abc')).rejects.toBeInstanceOf(AuthError)
   })
 
@@ -230,16 +196,16 @@ describe('WorldResolver', () => {
       .fn()
       .mockResolvedValueOnce({ totally: 'wrong' })
       .mockResolvedValueOnce(VALID_WORLD_RAW)
-    const resolver = new WorldResolver(fetcher, () => now)
+    const resolver = createWorldResolver({ fetcher, clock: () => now })
 
     expect(await resolver.resolve('wrld_abc')).toBeNull()
     expect(fetcher).toHaveBeenCalledTimes(1)
 
-    now = WORLD_NEGATIVE_CACHE_TTL_MS - 1
+    now = METADATA_NEGATIVE_TTL_MS - 1
     expect(await resolver.resolve('wrld_abc')).toBeNull()
     expect(fetcher).toHaveBeenCalledTimes(1)
 
-    now = WORLD_NEGATIVE_CACHE_TTL_MS
+    now = METADATA_NEGATIVE_TTL_MS
     expect(await resolver.resolve('wrld_abc')).toEqual(VALID_WORLD_META)
     expect(fetcher).toHaveBeenCalledTimes(2)
   })
@@ -247,16 +213,13 @@ describe('WorldResolver', () => {
   it('peek returns null for a negative-cached failure within the TTL', async () => {
     let now = 0
     const fetcher = vi.fn().mockResolvedValue({ totally: 'wrong' })
-    const resolver = new WorldResolver(fetcher, () => now)
-    const peekable = resolver as unknown as {
-      peek(worldId: string | null): typeof VALID_WORLD_META | null | undefined
-    }
+    const resolver = createWorldResolver({ fetcher, clock: () => now })
 
     await resolver.resolve('wrld_abc')
-    expect(peekable.peek('wrld_abc')).toBeNull()
+    expect(resolver.peek('wrld_abc')).toBeNull()
 
-    now = WORLD_NEGATIVE_CACHE_TTL_MS
-    expect(peekable.peek('wrld_abc')).toBeUndefined()
+    now = METADATA_NEGATIVE_TTL_MS
+    expect(resolver.peek('wrld_abc')).toBeUndefined()
   })
 
   it('caches a null result for the negative TTL, then retries', async () => {
@@ -266,89 +229,36 @@ describe('WorldResolver', () => {
       .mockRejectedValueOnce(new Error('404 not found')) // first: failure → null
       .mockResolvedValueOnce(VALID_WORLD_RAW) // second: valid, after TTL
 
-    const resolver = new WorldResolver(fetcher, () => now)
+    const resolver = createWorldResolver({ fetcher, clock: () => now })
 
     const first = await resolver.resolve('wrld_abc')
     expect(first).toBeNull()
     expect(fetcher).toHaveBeenCalledTimes(1)
 
     // Within the negative window the cached null is returned without a fetch.
-    now = WORLD_NEGATIVE_CACHE_TTL_MS - 1
+    now = METADATA_NEGATIVE_TTL_MS - 1
     const second = await resolver.resolve('wrld_abc')
     expect(second).toBeNull()
     expect(fetcher).toHaveBeenCalledTimes(1)
 
     // After the window expires the next call retries.
-    now = WORLD_NEGATIVE_CACHE_TTL_MS
+    now = METADATA_NEGATIVE_TTL_MS
     const third = await resolver.resolve('wrld_abc')
     expect(third).toEqual(VALID_WORLD_META)
     expect(fetcher).toHaveBeenCalledTimes(2)
   })
 
-  // ── shortName support ────────────────────────────────────────────────────────
-
-  it('includes shortName in WorldMeta when present in response', async () => {
-    const fetcher = vi.fn().mockResolvedValue({
-      ...VALID_WORLD_RAW,
-      shortName: 'example-world'
-    })
-    const resolver = new WorldResolver(fetcher)
-    const result = await resolver.resolve('wrld_abc')
-    expect(result?.shortName).toBe('example-world')
-  })
-
-  it('sets shortName to null when absent from response', async () => {
-    const fetcher = vi.fn().mockResolvedValue({ name: 'Test', capacity: 10 })
-    const resolver = new WorldResolver(fetcher)
-    const result = await resolver.resolve('wrld_abc')
-    expect(result?.shortName).toBeNull()
-  })
-
-  // ── 2026-07 audit W4: enrichment fields must not kill the world ─────────────
-  // api-volatility.md promises "missing capacity → unknown"; before this fix a
-  // missing/garbage capacity failed the WHOLE parse and nulled name+thumbnail.
-
-  it('resolves name+thumbnail when capacity is absent (capacity → null)', async () => {
-    const fetcher = vi.fn().mockResolvedValue({
-      name: 'The Great Pug',
-      thumbnailImageUrl: 'https://example.com/pug.jpg'
-    })
-    const resolver = new WorldResolver(fetcher)
-    expect(await resolver.resolve('wrld_abc')).toEqual({
-      name: 'The Great Pug',
-      thumbnailUrl: 'https://example.com/pug.jpg',
-      capacity: null,
-      shortName: null
-    })
-  })
-
-  it('degrades a garbage capacity (wrong type) to null instead of nulling the world', async () => {
-    const fetcher = vi.fn().mockResolvedValue({ ...VALID_WORLD_RAW, capacity: 'lots' })
-    const resolver = new WorldResolver(fetcher)
-    const result = await resolver.resolve('wrld_abc')
-    expect(result?.name).toBe('The Great Pug')
-    expect(result?.capacity).toBeNull()
-  })
-
   it('degrades a garbage thumbnailImageUrl (wrong type) to null, keeping the name', async () => {
     const fetcher = vi.fn().mockResolvedValue({ ...VALID_WORLD_RAW, thumbnailImageUrl: 42 })
-    const resolver = new WorldResolver(fetcher)
+    const resolver = createWorldResolver({ fetcher })
     const result = await resolver.resolve('wrld_abc')
     expect(result?.name).toBe('The Great Pug')
     expect(result?.thumbnailUrl).toBeNull()
   })
 
-  it('degrades a garbage shortName (wrong type) to null, keeping the name', async () => {
-    const fetcher = vi.fn().mockResolvedValue({ ...VALID_WORLD_RAW, shortName: 123 })
-    const resolver = new WorldResolver(fetcher)
-    const result = await resolver.resolve('wrld_abc')
-    expect(result?.name).toBe('The Great Pug')
-    expect(result?.shortName).toBeNull()
-  })
-
   it('still returns null when name is missing (the one critical field)', async () => {
-    const fetcher = vi.fn().mockResolvedValue({ thumbnailImageUrl: 'x.jpg', capacity: 10 })
-    const resolver = new WorldResolver(fetcher)
+    const fetcher = vi.fn().mockResolvedValue({ thumbnailImageUrl: 'x.jpg' })
+    const resolver = createWorldResolver({ fetcher })
     expect(await resolver.resolve('wrld_abc')).toBeNull()
   })
 })
@@ -356,7 +266,7 @@ describe('WorldResolver', () => {
 describe('WorldResolver cache bound', () => {
   it('evicts the oldest entry once the cache is full', async () => {
     const fetcher = vi.fn().mockResolvedValue(VALID_WORLD_RAW)
-    const resolver = new WorldResolver(fetcher, Date.now, WORLD_NEGATIVE_CACHE_TTL_MS, 2)
+    const resolver = createWorldResolver({ fetcher, maxEntries: 2 })
     await resolver.resolve('wrld_a')
     await resolver.resolve('wrld_b')
     await resolver.resolve('wrld_c')
@@ -367,13 +277,13 @@ describe('WorldResolver cache bound', () => {
 })
 
 describe('WorldResolver stored entries', () => {
-  const meta = { name: 'The Grid', thumbnailUrl: null, capacity: 32, shortName: null }
+  const meta = { name: 'The Grid', thumbnailUrl: null }
 
   it('seeds unexpired entries without fetching or notifying, and never overwrites', async () => {
     let now = 1000
     const fetcher = vi.fn().mockResolvedValue({ name: 'Fetched' })
     const onChange = vi.fn()
-    const resolver = new WorldResolver(fetcher, () => now, undefined, undefined, onChange)
+    const resolver = createWorldResolver({ fetcher, clock: () => now, onChange })
     await resolver.resolve('wrld_live')
     onChange.mockClear()
     resolver.seed([
@@ -397,14 +307,14 @@ describe('WorldResolver stored entries', () => {
       .mockResolvedValueOnce({ name: 'Good' })
       .mockRejectedValueOnce(new Error('gone'))
     const onChange = vi.fn()
-    const resolver = new WorldResolver(fetcher, () => 0, undefined, undefined, onChange)
+    const resolver = createWorldResolver({ fetcher, clock: () => 0, onChange })
     await resolver.resolve('wrld_good')
     await resolver.resolve('wrld_gone')
     expect(onChange).toHaveBeenCalledTimes(1)
     expect(resolver.snapshot()).toEqual([
       {
         id: 'wrld_good',
-        meta: { name: 'Good', thumbnailUrl: null, capacity: null, shortName: null },
+        meta: { name: 'Good', thumbnailUrl: null },
         expiresAt: WORLD_CACHE_TTL_MS
       }
     ])

@@ -3,21 +3,20 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { WORLD_CACHE_TTL_MS } from '@shared/constants'
-import type { GroupSnapshotEntry } from './adapters/vrchat/GroupResolver'
-import type { WorldSnapshotEntry } from './adapters/vrchat/WorldResolver'
+import type { MetadataSnapshotEntry } from './adapters/MetadataResolver'
+import type { GroupMeta } from './adapters/vrchat/GroupResolver'
+import type { WorldMeta } from './adapters/vrchat/WorldResolver'
 import { VRC_METADATA_MAX_WORLDS, VrcMetadataStore } from './vrcMetadataStore'
 
-const world = (id: string, expiresAt: number): WorldSnapshotEntry => ({
+const world = (id: string, expiresAt: number): MetadataSnapshotEntry<WorldMeta> => ({
   id,
   meta: {
     name: `World ${id}`,
-    thumbnailUrl: 'https://api.vrchat.cloud/api/1/image/file_x/1/256',
-    capacity: 16,
-    shortName: null
+    thumbnailUrl: 'https://api.vrchat.cloud/api/1/image/file_x/1/256'
   },
   expiresAt
 })
-const group = (id: string, expiresAt: number): GroupSnapshotEntry => ({
+const group = (id: string, expiresAt: number): MetadataSnapshotEntry<GroupMeta> => ({
   id,
   meta: { name: `Group ${id}`, iconUrl: null },
   expiresAt

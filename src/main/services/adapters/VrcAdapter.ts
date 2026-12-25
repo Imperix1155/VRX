@@ -2,7 +2,7 @@ import { RosterRefresh, type RosterReadHooks } from './RosterRefresh'
 import { UserReadShare } from './UserReadShare'
 import { ApiAdmissionController } from './ApiAdmissionController'
 import { z } from 'zod'
-import { VRC_API_BASE } from '@shared/constants'
+import { CONCURRENCY_LIMIT, VRC_API_BASE } from '@shared/constants'
 import {
   AUTH_IDENTITY_UNAVAILABLE,
   CREDENTIAL_PERSISTENCE_FAILED,
@@ -36,15 +36,9 @@ import { VRC_USER_AGENT, VrcApiClient } from './VrcApiClient'
 import { VrcPipeline, type PipelineSocket } from './vrchat/VrcPipeline'
 import { fetchFriends } from './vrchat/fetchFriends'
 import { toBucketSets, type VrcCurrentUserBucketSets } from './vrchat/parsePresence'
-import { fetchWorldMetadata } from './vrchat/fetchWorldMetadata'
-import { fetchGroupMetadata } from './vrchat/fetchGroupMetadata'
-import { WorldResolver, type WorldMeta, type WorldSnapshotEntry } from './vrchat/WorldResolver'
-import {
-  createGroupResolver,
-  type GroupMeta,
-  type GroupResolver,
-  type GroupSnapshotEntry
-} from './vrchat/GroupResolver'
+import { MetadataResolver, resolveAll, type MetadataSnapshotEntry } from './MetadataResolver'
+import { createWorldResolver, type WorldMeta } from './vrchat/WorldResolver'
+import { createGroupResolver, upgradeStoredGroups, type GroupMeta } from './vrchat/GroupResolver'
 import { buildJoinUrl as buildVrcJoinUrl } from './vrchat/buildJoinUrl'
 import { hasUnsafeCredentialCharacters, isValidVrcSessionCookie } from './credentialValidation'
 import type {
@@ -184,12 +178,14 @@ export interface VrcLiveWiring {
   metadataStore?: VrcMetadataPersistence
 }
 
+export interface VrcMetadata {
+  worlds: MetadataSnapshotEntry<WorldMeta>[]
+  groups: MetadataSnapshotEntry<GroupMeta>[]
+}
+
 export interface VrcMetadataPersistence {
-  load(accountId: string): { worlds: WorldSnapshotEntry[]; groups: GroupSnapshotEntry[] } | null
-  save(
-    accountId: string,
-    snapshot: { worlds: WorldSnapshotEntry[]; groups: GroupSnapshotEntry[] }
-  ): Promise<void> | void
+  load(accountId: string): VrcMetadata | null
+  save(accountId: string, snapshot: VrcMetadata): Promise<void> | void
 }
 
 /** Coalesces a burst of world/group lookups into one metadata write. */
@@ -381,19 +377,16 @@ export class VrcAdapter
    * 401/403 answers feed the shared circuit breaker: a few deleted worlds must
    * not make the whole account look disconnected for a minute.
    */
-  private readonly worldResolver = new WorldResolver(
-    (worldId) =>
+  private readonly worldResolver = createWorldResolver({
+    fetcher: (worldId) =>
       this.get(`/worlds/${encodeURIComponent(worldId)}`, z.unknown(), {
         retry: 'none',
         recordCircuitFailure: 'auth',
         // Names and pictures only: sign-in, socket and roster reads go first.
         priority: 'background'
       }),
-    undefined,
-    undefined,
-    undefined,
-    () => this.scheduleMetadataSave()
-  )
+    onChange: () => this.scheduleMetadataSave()
+  })
   /**
    * WorldIds with an enrichment fetch in flight (the CvrAdapter
    * `pendingResolutions` pattern): `peek()` stays undefined until a resolve
@@ -409,7 +402,7 @@ export class VrcAdapter
   /** Worlds waiting for a free live lookup, newest last, at most MAX_LIVE_WORLD_LOOKUPS. */
   private deferredLiveWorlds: string[] = []
   /** VRChat group metadata resolver (VRX-260). TTL-cached, bounded; circuit as worlds. */
-  private readonly groupResolver: GroupResolver = createGroupResolver({
+  private readonly groupResolver = createGroupResolver({
     fetcher: (groupId) =>
       this.get(`/groups/${encodeURIComponent(groupId)}`, z.unknown(), {
         retry: 'none',
@@ -1961,8 +1954,7 @@ export class VrcAdapter
         return patched
       })
       if (!result.rateLimit && rateLimitRevision === this.admission.rateLimitRevision) {
-        this.kickWorldMetadata(roster, generation)
-        this.kickGroupMetadata(roster, generation)
+        this.kickRosterMetadata(roster, generation)
       }
       return {
         friends: roster,
@@ -1996,115 +1988,95 @@ export class VrcAdapter
   }
 
   /**
-   * Resolve optional group metadata without delaying the roster. Each answer
-   * emits one narrow `group-metadata` event. Consumers apply it only to friends
-   * whose current location still names that group, so a late answer cannot replay
-   * roster-time presence, location, or profile.
+   * Look up the names and pictures a roster lacks without delaying it. Each
+   * answer goes out as one narrow metadata event, and consumers apply it only
+   * to friends whose location still names that world or group, so a late answer
+   * cannot replay roster-time presence, location or profile.
+   *
+   * Residual auth window (documented in api-volatility.md): getFriends returns
+   * before these requests settle, so a background 401 invalidates the session
+   * asynchronously after the caller may already have seeded LocationAuthority.
    */
-  private kickGroupMetadata(friends: Friend[], generation: number): void {
+  private kickRosterMetadata(friends: Friend[], generation: number): void {
     if (this.admission.cooldownRemainingMs > 0) return
-    const rateLimitRevision = this.admission.rateLimitRevision
-    const groupIds = friends.map((friend) => {
-      const groupId = friend.instance?.groupId ?? null
-      if (groupId === null) return null
-      if (this.groupResolver.peek(groupId) !== undefined) return null
-      // In-flight dedup: a group already being resolved by an overlapping kick
-      // must not be fetched twice through the shared slot.
-      if (this.pendingGroupResolutions.has(groupId)) return null
-      return groupId
-    })
-    const kicked = groupIds.filter((id): id is string => id !== null)
-    for (const id of kicked) this.pendingGroupResolutions.add(id)
-    void fetchGroupMetadata(
-      groupIds,
-      this.groupResolver,
-      undefined,
-      (groupId, meta) => {
-        if (generation !== this.sessionGeneration) return
-        this.emit({
-          type: 'group-metadata',
-          platform: 'vrchat',
-          groupId,
-          groupName: meta.name,
-          groupImageUrl: meta.iconUrl
-        })
-      },
-      () =>
-        generation === this.sessionGeneration &&
-        rateLimitRevision === this.admission.rateLimitRevision &&
-        this.admission.cooldownRemainingMs === 0,
-      (error) => this.handleMetadataFailure(error, generation)
+    void this.lookUpWorlds(
+      friends.map((friend) => friend.instance?.worldId ?? null),
+      generation
     )
-      .catch((error: unknown) => {
-        if (this.handleMetadataFailure(error, generation)) return
-        this.live?.log?.('warn', 'vrc adapter: group enrichment failed', {
-          message: error instanceof Error ? error.message : String(error)
-        })
-      })
-      .finally(() => {
-        if (generation !== this.sessionGeneration) return
-        // Sweep this current-generation batch so failed/private groups become
-        // retryable after the negative-cache window or at reconcile (VRX-258).
-        for (const id of kicked) this.pendingGroupResolutions.delete(id)
-      })
+    void this.lookUpGroups(
+      friends.map((friend) => friend.instance?.groupId ?? null),
+      generation
+    )
   }
 
-  /**
-   * Resolve optional world metadata without delaying the roster. Each answer
-   * emits one narrow metadata event. Consumers apply it only to friends whose
-   * current location still names that world, so a late answer cannot replay the
-   * roster-time presence, location, or profile.
-   */
-  private kickWorldMetadata(friends: Friend[], generation: number): void {
-    if (this.admission.cooldownRemainingMs > 0) return
-    const rateLimitRevision = this.admission.rateLimitRevision
-    const worldIds = friends.map((friend) => {
-      const worldId = friend.instance?.worldId ?? null
-      if (worldId === null) return null
-      if (this.worldResolver.peek(worldId) !== undefined) return null
-      // In-flight dedup (CodeRabbit, VRX-214): a world already being resolved
-      // by an overlapping kick must not be fetched twice through the shared slot.
-      if (this.pendingWorldResolutions.has(worldId)) return null
-      return worldId
-    })
-    const kicked = worldIds.filter((id): id is string => id !== null)
-    for (const id of kicked) this.pendingWorldResolutions.add(id)
-    // Residual auth window (documented in api-volatility.md): getFriends returns
-    // before these requests settle, so a background 401 invalidates the session
-    // asynchronously after the caller may already have seeded LocationAuthority.
-    void fetchWorldMetadata(
+  private lookUpWorlds(worldIds: Array<string | null>, generation: number): Promise<void> {
+    return this.lookUpMetadata(
       worldIds,
       this.worldResolver,
-      undefined,
-      (worldId, meta) => {
-        if (generation !== this.sessionGeneration) return
-        this.emit({
-          type: 'world-metadata',
-          platform: 'vrchat',
-          worldId,
-          worldName: meta.name,
-          thumbnailUrl: meta.thumbnailUrl
-        })
-      },
-      () =>
-        generation === this.sessionGeneration &&
-        rateLimitRevision === this.admission.rateLimitRevision &&
-        this.admission.cooldownRemainingMs === 0,
-      (error) => this.handleMetadataFailure(error, generation)
+      this.pendingWorldResolutions,
+      generation,
+      (worldId, meta) => ({
+        type: 'world-metadata',
+        platform: 'vrchat',
+        worldId,
+        worldName: meta.name,
+        thumbnailUrl: meta.thumbnailUrl
+      })
     )
-      .catch((error: unknown) => {
-        if (this.handleMetadataFailure(error, generation)) return
-        this.live?.log?.('warn', 'vrc adapter: world enrichment failed', {
+  }
+
+  private lookUpGroups(groupIds: Array<string | null>, generation: number): Promise<void> {
+    return this.lookUpMetadata(
+      groupIds,
+      this.groupResolver,
+      this.pendingGroupResolutions,
+      generation,
+      (groupId, meta) => ({
+        type: 'group-metadata',
+        platform: 'vrchat',
+        groupId,
+        groupName: meta.name,
+        groupImageUrl: meta.iconUrl
+      })
+    )
+  }
+
+  /** Never rejects. Skips ids already answered or already being looked up. */
+  private async lookUpMetadata<T>(
+    ids: Array<string | null>,
+    resolver: MetadataResolver<T>,
+    pending: Set<string>,
+    generation: number,
+    toEvent: (id: string, meta: T) => AdapterEvent
+  ): Promise<void> {
+    const rateLimitRevision = this.admission.rateLimitRevision
+    const kicked = ids.filter(
+      (id): id is string => id !== null && resolver.peek(id) === undefined && !pending.has(id)
+    )
+    for (const id of kicked) pending.add(id)
+    try {
+      await resolveAll(kicked, resolver, {
+        concurrency: CONCURRENCY_LIMIT,
+        onResolved: (id, meta) => {
+          if (generation === this.sessionGeneration) this.emit(toEvent(id, meta))
+        },
+        canContinue: () =>
+          generation === this.sessionGeneration &&
+          rateLimitRevision === this.admission.rateLimitRevision &&
+          this.admission.cooldownRemainingMs === 0,
+        onFailure: (error) => void this.handleMetadataFailure(error, generation)
+      })
+    } catch (error) {
+      if (!this.handleMetadataFailure(error, generation)) {
+        this.live?.log?.('warn', 'vrc adapter: metadata lookup failed', {
           message: error instanceof Error ? error.message : String(error)
         })
-      })
-      .finally(() => {
-        if (generation !== this.sessionGeneration) return
-        // Sweep this current-generation batch — resolved worlds are now cached
-        // (peek excludes them) and failed/private ones become retryable after the
-        // 60 s negative-cache window or at reconcile.
-        for (const id of kicked) this.pendingWorldResolutions.delete(id)
-      })
+      }
+    }
+    // Sweep this batch: answered ids are cached now (peek skips them), and
+    // failed ones may be asked again after the 60 s negative cache. A session
+    // boundary already emptied the set for the new session.
+    if (generation === this.sessionGeneration) for (const id of kicked) pending.delete(id)
   }
 
   private handleMetadataFailure(error: unknown, generation: number): boolean {
@@ -2285,40 +2257,7 @@ export class VrcAdapter
       if (groupCached != null) {
         friend = this.withGroupMetadata(friend, groupCached)
       } else if (groupCached === undefined && this.admission.cooldownRemainingMs === 0) {
-        // Miss: start at most one resolution for this id.
-        if (!this.pendingGroupResolutions.has(groupId)) {
-          this.pendingGroupResolutions.add(groupId)
-          void fetchGroupMetadata(
-            [groupId],
-            this.groupResolver,
-            undefined,
-            (resolvedGroupId, meta) => {
-              if (generation !== this.sessionGeneration) return
-              this.emit({
-                type: 'group-metadata',
-                platform: 'vrchat',
-                groupId: resolvedGroupId,
-                groupName: meta.name,
-                groupImageUrl: meta.iconUrl
-              })
-            }
-          )
-            .catch((error: unknown) => {
-              if (generation !== this.sessionGeneration) return
-              if (error instanceof AuthError && error.status === 401) {
-                this.invalidateDataPathSession()
-                return
-              }
-              this.live?.log?.('warn', 'vrc adapter: live group enrichment failed', {
-                message: error instanceof Error ? error.message : String(error)
-              })
-            })
-            .finally(() => {
-              if (generation === this.sessionGeneration) {
-                this.pendingGroupResolutions.delete(groupId)
-              }
-            })
-        }
+        void this.lookUpGroups([groupId], generation)
       }
     }
 
@@ -2549,7 +2488,7 @@ export class VrcAdapter
     }
     if (stored === null) return
     this.worldResolver.seed(stored.worlds)
-    this.groupResolver.seed(stored.groups)
+    this.groupResolver.seed(upgradeStoredGroups(stored.groups))
   }
 
   private scheduleMetadataSave(): void {
@@ -2625,45 +2564,23 @@ export class VrcAdapter
       this.deferredLiveWorlds = waiting.slice(-MAX_LIVE_WORLD_LOOKUPS)
       return
     }
-    this.pendingWorldResolutions.add(worldId)
     this.liveWorldLookups += 1
-    void fetchWorldMetadata([worldId], this.worldResolver, undefined, (resolvedWorldId, meta) => {
+    void this.lookUpWorlds([worldId], generation).then(() => {
+      // A session boundary already reset the counters for the new session.
       if (generation !== this.sessionGeneration) return
-      this.emit({
-        type: 'world-metadata',
-        platform: 'vrchat',
-        worldId: resolvedWorldId,
-        worldName: meta.name,
-        thumbnailUrl: meta.thumbnailUrl
-      })
-    })
-      .catch((error: unknown) => {
-        if (generation !== this.sessionGeneration) return
-        if (error instanceof AuthError && error.status === 401) {
-          this.invalidateDataPathSession()
+      this.liveWorldLookups -= 1
+      while (this.liveWorldLookups < MAX_LIVE_WORLD_LOOKUPS) {
+        const next = this.deferredLiveWorlds.pop()
+        if (next === undefined) return
+        if (this.admission.cooldownRemainingMs > 0) {
+          this.deferredLiveWorlds = []
           return
         }
-        this.live?.log?.('warn', 'vrc adapter: live world enrichment failed', {
-          message: error instanceof Error ? error.message : String(error)
-        })
-      })
-      .finally(() => {
-        // A session boundary already reset the counters for the new session.
-        if (generation !== this.sessionGeneration) return
-        this.pendingWorldResolutions.delete(worldId)
-        this.liveWorldLookups -= 1
-        while (this.liveWorldLookups < MAX_LIVE_WORLD_LOOKUPS) {
-          const next = this.deferredLiveWorlds.pop()
-          if (next === undefined) return
-          if (this.admission.cooldownRemainingMs > 0) {
-            this.deferredLiveWorlds = []
-            return
-          }
-          if (this.worldResolver.peek(next) === undefined) {
-            this.kickLiveWorldResolution(next, generation)
-          }
+        if (this.worldResolver.peek(next) === undefined) {
+          this.kickLiveWorldResolution(next, generation)
         }
-      })
+      }
+    })
   }
 
   /**

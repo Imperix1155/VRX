@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import { VrcAdapter } from './services/adapters/VrcAdapter'
-import { WorldResolver } from './services/adapters/vrchat/WorldResolver'
+import type { MetadataResolver } from './services/adapters/MetadataResolver'
+import type { WorldMeta } from './services/adapters/vrchat/WorldResolver'
 import { FriendAlerts, type FriendAlert } from './services/friendAlerts'
 import {
   instantAdmission,
@@ -63,7 +64,8 @@ describe('live pipeline notification privacy', () => {
       try {
         await vi.waitFor(() => expect(socket.listeners.has('message')).toBe(true))
         socket.fire('open')
-        const resolver = (adapter as unknown as { worldResolver: WorldResolver }).worldResolver
+        const resolver = (adapter as unknown as { worldResolver: MetadataResolver<WorldMeta> })
+          .worldResolver
         await resolver.resolve('wrld_synthetic')
         const user = { id: 'usr_synthetic', displayName: 'Synthetic Friend', status, tags: [] }
         const send = (type: string, content: unknown): void =>

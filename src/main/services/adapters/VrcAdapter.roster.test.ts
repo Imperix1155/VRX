@@ -11,7 +11,8 @@ import {
 import { OwnAlertStatus } from '../../ownAlertStatus'
 import { AccountSession } from '../accountSession'
 import { applyFriendEvent } from '../../../renderer/src/utils/applyFriendEvent'
-import { WorldResolver } from './vrchat/WorldResolver'
+import type { MetadataResolver } from './MetadataResolver'
+import type { WorldMeta } from './vrchat/WorldResolver'
 import {
   fakeStore,
   creds,
@@ -1393,7 +1394,8 @@ describe('VrcAdapter', () => {
       vi.stubGlobal('fetch', fetchMock)
       const adapter = new VrcAdapter(fakeStore('auth=account-a'), instantAdmission())
       markSessionEstablished(adapter)
-      const resolver = (adapter as unknown as { worldResolver: WorldResolver }).worldResolver
+      const resolver = (adapter as unknown as { worldResolver: MetadataResolver<WorldMeta> })
+        .worldResolver
 
       await expect(resolver.resolve(worldId)).resolves.toMatchObject({ name: 'Account A World' })
       await expect(adapter.login({ username: 'account-b', password: 'pw-b' })).resolves.toEqual({
@@ -1432,16 +1434,15 @@ describe('VrcAdapter', () => {
       const internal = adapter as unknown as {
         sessionGeneration: number
         pendingWorldResolutions: Set<string>
-        kickWorldMetadata(friends: Friend[], generation: number): void
+        lookUpWorlds(ids: string[], generation: number): Promise<void>
       }
-      const friend = { instance: { worldId } } as Friend
 
-      internal.kickWorldMetadata([friend], internal.sessionGeneration)
+      void internal.lookUpWorlds([worldId], internal.sessionGeneration)
       await vi.waitFor(() => expect(worldRequestCookies).toEqual(['auth=account-a']))
       await expect(adapter.login({ username: 'account-b', password: 'pw-b' })).resolves.toEqual({
         ok: true
       })
-      internal.kickWorldMetadata([friend], internal.sessionGeneration)
+      void internal.lookUpWorlds([worldId], internal.sessionGeneration)
       await vi.waitFor(() =>
         expect(worldRequestCookies).toEqual(['auth=account-a', 'auth=account-b'])
       )
@@ -1507,7 +1508,8 @@ describe('VrcAdapter', () => {
       markSessionEstablished(adapter)
 
       // Inject a clock so we can advance the negative TTL deterministically.
-      const resolver = (adapter as unknown as { worldResolver: WorldResolver }).worldResolver
+      const resolver = (adapter as unknown as { worldResolver: MetadataResolver<WorldMeta> })
+        .worldResolver
       const originalClock = (resolver as unknown as { clock: () => number }).clock
       vi.spyOn(resolver as unknown as { clock: () => number }, 'clock').mockImplementation(() => {
         void originalClock

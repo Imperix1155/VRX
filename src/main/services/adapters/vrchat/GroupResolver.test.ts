@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { AuthError, RateLimitError } from '../errors'
-import { createGroupResolver, GROUP_NEGATIVE_TTL_MS } from './GroupResolver'
+import { METADATA_NEGATIVE_TTL_MS } from '../MetadataResolver'
+import { createGroupResolver, upgradeStoredGroups } from './GroupResolver'
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000
 
@@ -41,18 +42,16 @@ describe('GroupResolver', () => {
 
   it('upgrades a full-size icon link stored by an older build', () => {
     const file = 'file_0a1b2c3d-0000-4000-8000-00000000000c'
-    const resolver = createGroupResolver({ fetcher: vi.fn(), clock: () => 1000 })
-    resolver.seed([
+    const iconUrl = `https://api.vrchat.cloud/api/1/file/${file}/4/file`
+    expect(
+      upgradeStoredGroups([{ id: 'grp_old', meta: { name: 'Old', iconUrl }, expiresAt: 2000 }])
+    ).toEqual([
       {
         id: 'grp_old',
-        meta: { name: 'Old', iconUrl: `https://api.vrchat.cloud/api/1/file/${file}/4/file` },
+        meta: { name: 'Old', iconUrl: `https://api.vrchat.cloud/api/1/image/${file}/4/512` },
         expiresAt: 2000
       }
     ])
-    expect(resolver.peek('grp_old')).toEqual({
-      name: 'Old',
-      iconUrl: `https://api.vrchat.cloud/api/1/image/${file}/4/512`
-    })
   })
 
   it('returns cached value for the TTL window', async () => {
@@ -77,7 +76,7 @@ describe('GroupResolver', () => {
     expect(first).toBeNull()
     expect(fetcher).toHaveBeenCalledOnce()
 
-    now += GROUP_NEGATIVE_TTL_MS - 1
+    now += METADATA_NEGATIVE_TTL_MS - 1
     const second = await resolver.resolve('grp_3')
     expect(second).toBeNull()
     expect(fetcher).toHaveBeenCalledOnce()
@@ -108,7 +107,7 @@ describe('GroupResolver', () => {
     expect(resolver.peek('grp_5')).toBeUndefined()
   })
 
-  it('bounds the cache to GROUP_CACHE_MAX entries and evicts oldest entries on overflow', async () => {
+  it('bounds the cache to its entry limit and evicts oldest entries on overflow', async () => {
     let id = 0
     const fetcher = vi.fn().mockImplementation(() => {
       id++

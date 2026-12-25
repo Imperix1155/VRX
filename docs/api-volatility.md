@@ -344,8 +344,7 @@ group id.
 - **Used:** in the background after a roster read and for an unseen world in a
   live event. At most 10 lookups run at once through normal admission, with no
   retry.
-- **Schema:** `name` is required. `thumbnailImageUrl`, `capacity` (integer) and
-  `shortName` each degrade to null on their own.
+- **Schema:** `name` is required. An odd `thumbnailImageUrl` reads as none.
 - **Cache:** 24 h for success, 60 s for failure, cleared at account boundaries.
   Each answer emits a `world-metadata` event that applies only to friends still in
   that world. On a cold start the renderer keeps cached names and thumbnails for

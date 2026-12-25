@@ -20,7 +20,7 @@
 
 import { z } from 'zod'
 import { INSTANCE_CACHE_TTL_MS } from '@shared/constants'
-import { AuthError, RateLimitError, RequestCancelledError, RequestQueueFullError } from '../errors'
+import { MetadataResolver, type MetadataResolverOptions } from '../MetadataResolver'
 import { extractCvrPlatformUserId } from './cvrPlatformUserId'
 import type { CvrFetcher } from './fetchCvrFriends'
 
@@ -98,172 +98,40 @@ export interface ResolvedCvrInstance {
   members: Array<{ platformUserId: string; displayName: string }> | null
 }
 
-export interface CvrInstanceResolver {
-  /**
-   * Resolve instance details, cached. Returns `null` when the instance can't be
-   * resolved (private/hidden/gone or a transient API failure). Authentication
-   * errors propagate so the adapter can invalidate the dead session.
-   */
-  resolve(instanceId: string): Promise<ResolvedCvrInstance | null>
-  /**
-   * Cache-only lookup for synchronous enrichment paths: the resolved value,
-   * `null` for a cached failure, or `undefined` when this id was never resolved
-   * (or its entry expired) — callers treat `undefined` as "kick `resolve`".
-   */
-  peek(instanceId: string): ResolvedCvrInstance | null | undefined
-  /**
-   * Drop every account-scoped cache entry and detach in-flight work. Results
-   * from requests started before the clear are discarded when they settle.
-   */
-  clear(): void
-}
-
-// ─── Cache tuning ─────────────────────────────────────────────────────────────
-
-/**
- * Failure TTL — long enough that a dead/private instance isn't hammered on
- * every snapshot delta, short enough that a transient API blip self-heals well
- * before the success TTL would.
- */
-export const CVR_INSTANCE_NEGATIVE_TTL_MS = 60_000
-
-interface CacheEntry {
-  expiresAt: number
-  value: ResolvedCvrInstance | null
-}
-
-/**
- * Cache-size ceiling. Expired entries are only overwritten on re-resolve, so a
- * long-lived adapter seeing ever-new instance ids would otherwise grow the map
- * for the process lifetime (Sol review, Med). At the ceiling: sweep expired
- * entries; if still over, evict oldest-inserted (Map preserves insertion order).
- */
-export const CVR_INSTANCE_CACHE_MAX = 512
-
-// ─── Factory ──────────────────────────────────────────────────────────────────
-
-export function createCvrInstanceResolver(options: {
-  fetcher: CvrFetcher
-  /** Injected clock for TTL tests; defaults to Date.now. */
-  clock?: () => number
-  ttlMs?: number
-  negativeTtlMs?: number
-}): CvrInstanceResolver {
-  const { fetcher } = options
-  const clock = options.clock ?? Date.now
-  const ttlMs = options.ttlMs ?? INSTANCE_CACHE_TTL_MS
-  const negativeTtlMs = options.negativeTtlMs ?? CVR_INSTANCE_NEGATIVE_TTL_MS
-
-  const cache = new Map<string, CacheEntry>()
-  const inFlight = new Map<string, Promise<ResolvedCvrInstance | null>>()
-  let generation = 0
-
-  function fresh(entry: CacheEntry | undefined): entry is CacheEntry {
-    return entry !== undefined && entry.expiresAt > clock()
+/** `members` and `playerCount` go stale fast, so this cache is short. */
+export function createCvrInstanceResolver(
+  options: Omit<MetadataResolverOptions<ResolvedCvrInstance>, 'fetch' | 'ttlMs'> & {
+    fetcher: CvrFetcher
+    ttlMs?: number
   }
-
-  /** Bounded-growth guard — see CVR_INSTANCE_CACHE_MAX. */
-  function store(instanceId: string, entry: CacheEntry): void {
-    if (cache.size >= CVR_INSTANCE_CACHE_MAX && !cache.has(instanceId)) {
-      const now = clock()
-      for (const [key, existing] of cache) {
-        if (existing.expiresAt <= now) cache.delete(key)
-      }
-      // Still full after the sweep → evict oldest-inserted until under the cap.
-      while (cache.size >= CVR_INSTANCE_CACHE_MAX) {
-        const oldest = cache.keys().next().value
-        if (oldest === undefined) break
-        cache.delete(oldest)
-      }
-    }
-    cache.set(instanceId, entry)
-  }
-
-  async function fetchAndCache(
-    instanceId: string,
-    requestGeneration: number
-  ): Promise<ResolvedCvrInstance | null> {
-    try {
+): MetadataResolver<ResolvedCvrInstance> {
+  const { fetcher, ...cache } = options
+  return new MetadataResolver<ResolvedCvrInstance>({
+    ttlMs: INSTANCE_CACHE_TTL_MS,
+    ...cache,
+    // A 403 is usually a denial of this one instance (private or friends-only),
+    // but CvrAdapter still confirms the session once when it sees one.
+    rethrowForbidden: true,
+    fetch: async (instanceId) => {
       // Encode: the id arrives from the WS wire — it must never be able to
       // rewrite the authenticated request path (VRX-51 path-injection class).
       const raw = await fetcher(
         `/instances/${encodeURIComponent(instanceId)}`,
         rawCvrInstanceDetailSchema
       )
-      const rawGroup = raw.group
-      const groupNameRaw = typeof rawGroup?.name === 'string' ? rawGroup.name.trim() : null
-      const hasGroup = rawGroup != null && groupNameRaw != null && groupNameRaw.length > 0
-      const value: ResolvedCvrInstance = {
+      const groupName = raw.group?.name.trim() ?? ''
+      const group = groupName === '' ? null : raw.group
+      return {
         instanceId,
         worldId: raw.world?.id ?? null,
         worldName: raw.world?.name ?? null,
         worldImageUrl: raw.world?.imageUrl ?? null,
-        groupId: hasGroup ? rawGroup.id : null,
-        groupName: hasGroup ? groupNameRaw : null,
-        groupImageUrl: hasGroup ? (rawGroup.image ?? null) : null,
+        groupId: group?.id ?? null,
+        groupName: group ? groupName : null,
+        groupImageUrl: group?.image ?? null,
         playerCount: raw.currentPlayerCount ?? null,
         members: parseMembers(raw.members)
       }
-      if (requestGeneration === generation) {
-        store(instanceId, { expiresAt: clock() + ttlMs, value })
-      }
-      return value
-    } catch (error) {
-      // A 403 is usually a permission denial on this one instance (private or
-      // friends-only). It still propagates so CvrAdapter can confirm the session
-      // once, but it is negative-cached so each presence snapshot does not
-      // re-request it. A dead session clears this cache when it is invalidated.
-      if (error instanceof AuthError && error.status === 403) {
-        if (requestGeneration === generation) {
-          store(instanceId, { expiresAt: clock() + negativeTtlMs, value: null })
-        }
-        throw error
-      }
-      // A dead session must reach CvrAdapter's auth-invalidated boundary. It is
-      // neither an unavailable instance nor safe to negative-cache.
-      if (
-        error instanceof AuthError ||
-        error instanceof RateLimitError ||
-        error instanceof RequestCancelledError ||
-        error instanceof RequestQueueFullError
-      )
-        throw error
-
-      // Private/hidden/deleted instances and non-auth transient failures land
-      // here — null-not-throw and negative-cached so repeated snapshots don't
-      // hammer the API.
-      if (requestGeneration === generation) {
-        store(instanceId, { expiresAt: clock() + negativeTtlMs, value: null })
-      }
-      return null
     }
-  }
-
-  return {
-    resolve(instanceId: string): Promise<ResolvedCvrInstance | null> {
-      const cached = cache.get(instanceId)
-      if (fresh(cached)) return Promise.resolve(cached.value)
-
-      const pending = inFlight.get(instanceId)
-      if (pending) return pending
-
-      const requestGeneration = generation
-      const request = fetchAndCache(instanceId, requestGeneration).finally(() => {
-        if (inFlight.get(instanceId) === request) inFlight.delete(instanceId)
-      })
-      inFlight.set(instanceId, request)
-      return request
-    },
-
-    peek(instanceId: string): ResolvedCvrInstance | null | undefined {
-      const cached = cache.get(instanceId)
-      return fresh(cached) ? cached.value : undefined
-    },
-
-    clear(): void {
-      generation += 1
-      cache.clear()
-      inFlight.clear()
-    }
-  }
+  })
 }

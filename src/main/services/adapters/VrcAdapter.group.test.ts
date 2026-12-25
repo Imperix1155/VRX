@@ -7,7 +7,8 @@ import {
   markVrcSessionEstablished as markSessionEstablished,
   instantAdmission
 } from './__testutils__/adapterTestKit'
-import { createGroupResolver, type GroupResolver } from './vrchat/GroupResolver'
+import type { MetadataResolver } from './MetadataResolver'
+import { createGroupResolver, type GroupMeta } from './vrchat/GroupResolver'
 import { RequestCancelledError } from './errors'
 
 function fakeStore(initial?: string): VrcCredentialStore & { saved: string[]; deleted: number } {
@@ -156,7 +157,7 @@ describe('VrcAdapter group enrichment (VRX-260)', () => {
 
   it('overlapping getFriends calls do not double-fetch an in-flight group (roster-kick dedupe)', async () => {
     // peek() stays undefined until a resolve COMPLETES, so without the
-    // pendingGroupResolutions guard in kickGroupMetadata a second getFriends
+    // pendingGroupResolutions guard in lookUpMetadata a second getFriends
     // during the held window would re-fetch the same group through the shared
     // slot (the VRX-214 world lesson, ported per the VRX-260 review).
     const groupId = 'grp_dedup'
@@ -236,7 +237,7 @@ describe('VrcAdapter group enrichment (VRX-260)', () => {
   })
 
   it('a failed roster-kick group fetch sweeps pendingGroupResolutions (unconditional finally)', async () => {
-    // Without the unconditional sweep in kickGroupMetadata, a failed id stays
+    // Without the unconditional sweep in lookUpMetadata, a failed id stays
     // in the pending set forever and every later kick skips it — the VRX-258
     // stranded-worldId trap, ported to the group path.
     const groupId = 'grp_sweep'
@@ -398,16 +399,15 @@ describe('VrcAdapter group enrichment (VRX-260)', () => {
     const internal = adapter as unknown as {
       sessionGeneration: number
       pendingGroupResolutions: Set<string>
-      kickGroupMetadata(friends: Array<{ instance: { groupId: string } }>, generation: number): void
+      lookUpGroups(ids: string[], generation: number): Promise<void>
     }
-    const friend = { instance: { groupId } }
 
-    internal.kickGroupMetadata([friend], internal.sessionGeneration)
+    void internal.lookUpGroups([groupId], internal.sessionGeneration)
     await vi.waitFor(() => expect(groupRequestCookies).toEqual(['auth=account-a']))
     await expect(adapter.login({ username: 'account-b', password: 'pw-b' })).resolves.toEqual({
       ok: true
     })
-    internal.kickGroupMetadata([friend], internal.sessionGeneration)
+    void internal.lookUpGroups([groupId], internal.sessionGeneration)
     await vi.waitFor(() =>
       expect(groupRequestCookies).toEqual(['auth=account-a', 'auth=account-b'])
     )
@@ -451,7 +451,8 @@ describe('VrcAdapter group enrichment (VRX-260)', () => {
 
     const adapter = new VrcAdapter(fakeStore('auth=x'), instantAdmission())
     markSessionEstablished(adapter)
-    const resolver = (adapter as unknown as { groupResolver: GroupResolver }).groupResolver
+    const resolver = (adapter as unknown as { groupResolver: MetadataResolver<GroupMeta> })
+      .groupResolver
 
     const inFlight = resolver.resolve(groupId)
     const pendingGroups = (adapter as unknown as { pendingGroupResolutions: Set<string> })
@@ -502,7 +503,8 @@ describe('live pipeline group enrichment (VRX-260)', () => {
     await vi.waitFor(() => expect(sockets).toHaveLength(1))
     sockets[0]!.fire('open')
 
-    const resolver = (adapter as unknown as { groupResolver: GroupResolver }).groupResolver
+    const resolver = (adapter as unknown as { groupResolver: MetadataResolver<GroupMeta> })
+      .groupResolver
     await resolver.resolve(groupId)
     events.length = 0
 
@@ -617,7 +619,8 @@ describe('live pipeline group enrichment (VRX-260)', () => {
       clock: () => now,
       negativeTtlMs: 100
     })
-    ;(adapter as unknown as { groupResolver: GroupResolver }).groupResolver = customResolver
+    ;(adapter as unknown as { groupResolver: MetadataResolver<GroupMeta> }).groupResolver =
+      customResolver
 
     const unsubscribe = adapter.subscribe((event) => events.push(event))
     await vi.waitFor(() => expect(sockets).toHaveLength(1))
@@ -851,7 +854,8 @@ describe('live pipeline group enrichment (VRX-260)', () => {
     await vi.waitFor(() => expect(sockets).toHaveLength(1))
     sockets[0]!.fire('open')
 
-    const resolver = (adapter as unknown as { groupResolver: GroupResolver }).groupResolver
+    const resolver = (adapter as unknown as { groupResolver: MetadataResolver<GroupMeta> })
+      .groupResolver
     await resolver.resolve(groupId)
     fetchMock.mockClear()
     events.length = 0
@@ -906,7 +910,8 @@ describe('live pipeline group enrichment (VRX-260)', () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
     await new Promise((resolve) => setTimeout(resolve, 0))
 
-    const resolver = (adapter as unknown as { groupResolver: GroupResolver }).groupResolver
+    const resolver = (adapter as unknown as { groupResolver: MetadataResolver<GroupMeta> })
+      .groupResolver
     expect(resolver.peek(groupId)).toBeNull()
 
     sockets[0]!.fire('message', onlineFrame(worldId, 'b', groupId))

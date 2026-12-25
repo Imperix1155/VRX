@@ -8,7 +8,8 @@ import {
 } from './__testutils__/adapterTestKit'
 import { FriendAlerts, type FriendAlert } from '../friendAlerts'
 import { AppStatusService } from '../appStatus'
-import { WorldResolver } from './vrchat/WorldResolver'
+import type { MetadataResolver } from './MetadataResolver'
+import type { WorldMeta } from './vrchat/WorldResolver'
 import {
   fakeStore,
   creds,
@@ -495,7 +496,8 @@ describe('live pipeline world enrichment (VRX-254)', () => {
     sockets[0]!.fire('open')
 
     // Pre-seed the resolver cache by resolving directly.
-    const resolver = (adapter as unknown as { worldResolver: WorldResolver }).worldResolver
+    const resolver = (adapter as unknown as { worldResolver: MetadataResolver<WorldMeta> })
+      .worldResolver
     await resolver.resolve(worldId)
     events.length = 0
 
@@ -664,7 +666,8 @@ describe('live pipeline world enrichment (VRX-254)', () => {
     })
     markSessionEstablished(adapter)
     // Inject a clock so we can advance the negative TTL deterministically.
-    const resolver = (adapter as unknown as { worldResolver: WorldResolver }).worldResolver
+    const resolver = (adapter as unknown as { worldResolver: MetadataResolver<WorldMeta> })
+      .worldResolver
     const originalClock = (resolver as unknown as { clock: () => number }).clock
     vi.spyOn(resolver as unknown as { clock: () => number }, 'clock').mockImplementation(() => {
       void originalClock
@@ -914,7 +917,8 @@ describe('live pipeline world enrichment (VRX-254)', () => {
     await vi.waitFor(() => expect(sockets).toHaveLength(1))
     sockets[0]!.fire('open')
 
-    const resolver = (adapter as unknown as { worldResolver: WorldResolver }).worldResolver
+    const resolver = (adapter as unknown as { worldResolver: MetadataResolver<WorldMeta> })
+      .worldResolver
     await resolver.resolve(worldId)
     fetchMock.mockClear()
     events.length = 0
@@ -969,7 +973,8 @@ describe('live pipeline world enrichment (VRX-254)', () => {
 
     // A 403 denies this one world on a live session, so it is negative-cached
     // like a deleted world and the next event does not re-request it.
-    const resolver = (adapter as unknown as { worldResolver: WorldResolver }).worldResolver
+    const resolver = (adapter as unknown as { worldResolver: MetadataResolver<WorldMeta> })
+      .worldResolver
     expect(resolver.peek(worldId)).toBeNull()
 
     sockets[0]!.fire('message', onlineFrame(worldId, 'b'))
@@ -1061,7 +1066,8 @@ describe('live pipeline world enrichment (VRX-254)', () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
 
     // Each answer is cached as "no metadata" for that world only.
-    const resolver = (adapter as unknown as { worldResolver: WorldResolver }).worldResolver
+    const resolver = (adapter as unknown as { worldResolver: MetadataResolver<WorldMeta> })
+      .worldResolver
     for (const worldId of Object.keys(answers)) expect(resolver.peek(worldId)).toBeNull()
     await expect(
       adapter.selfInvite('wrld_circuit:12345~private(usr_self)')

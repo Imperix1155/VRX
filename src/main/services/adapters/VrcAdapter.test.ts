@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CONCURRENCY_LIMIT } from '@shared/constants'
-import { type AdapterEvent, Friend, InstanceInfo } from '@shared/types'
+import type { AdapterEvent, InstanceInfo } from '@shared/types'
 import { VrcAdapter } from './VrcAdapter'
 import { ApiAdmissionController } from './ApiAdmissionController'
 import { AuthError, RateLimitError } from './errors'
@@ -29,8 +29,8 @@ describe('VRChat dispatch cancellation', () => {
         worldResolver: { resolve(id: string): Promise<unknown> }
         groupResolver: { resolve(id: string): Promise<unknown> }
         emit(event: AdapterEvent): void
-        kickWorldMetadata(friends: Friend[], generation: number): void
-        kickGroupMetadata(friends: Friend[], generation: number): void
+        lookUpWorlds(ids: string[], generation: number): Promise<void>
+        lookUpGroups(ids: string[], generation: number): Promise<void>
       }
       let release!: () => void
       const slow = new Promise<null>((resolve) => {
@@ -45,11 +45,11 @@ describe('VRChat dispatch cancellation', () => {
       const events: AdapterEvent[] = []
       vi.spyOn(internal, 'emit').mockImplementation((event) => events.push(event))
       const generation = internal.sessionGeneration
-      const friends = Array.from({ length: CONCURRENCY_LIMIT + 1 }, (_, i) => ({
-        instance: { worldId: `wrld_${i}`, groupId: `grp_${i}` }
-      })) as Friend[]
-      if (kind === 'world') internal.kickWorldMetadata(friends, generation)
-      else internal.kickGroupMetadata(friends, generation)
+      const ids = Array.from({ length: CONCURRENCY_LIMIT + 1 }, (_, i) =>
+        kind === 'world' ? `wrld_${i}` : `grp_${i}`
+      )
+      if (kind === 'world') void internal.lookUpWorlds(ids, generation)
+      else void internal.lookUpGroups(ids, generation)
       await vi.waitFor(() =>
         expect(events).toContainEqual({ type: 'auth-invalidated', platform: 'vrchat' })
       )
@@ -104,11 +104,11 @@ describe('VRChat dispatch cancellation', () => {
       const adapter = new VrcAdapter(fakeStore('auth=synthetic'), admission)
       markSessionEstablished(adapter)
       const internal = adapter as unknown as {
-        kickWorldMetadata(friends: Friend[], generation: number): void
-        kickGroupMetadata(friends: Friend[], generation: number): void
+        lookUpWorlds(ids: string[], generation: number): Promise<void>
+        lookUpGroups(ids: string[], generation: number): Promise<void>
       }
-      const world = vi.spyOn(internal, 'kickWorldMetadata').mockImplementation(() => {})
-      const group = vi.spyOn(internal, 'kickGroupMetadata').mockImplementation(() => {})
+      const world = vi.spyOn(internal, 'lookUpWorlds').mockResolvedValue()
+      const group = vi.spyOn(internal, 'lookUpGroups').mockResolvedValue()
       const request = adapter.getFriends()
       const expectedCalls = stage === 'online' ? 2 : 3
       await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(expectedCalls))
@@ -150,8 +150,8 @@ describe('VRChat dispatch cancellation', () => {
         groupResolver: { resolve(id: string): Promise<unknown> }
         pendingWorldResolutions: Set<string>
         pendingGroupResolutions: Set<string>
-        kickWorldMetadata(friends: Friend[], generation: number): void
-        kickGroupMetadata(friends: Friend[], generation: number): void
+        lookUpWorlds(ids: string[], generation: number): Promise<void>
+        lookUpGroups(ids: string[], generation: number): Promise<void>
       }
       let release!: () => void
       const slow = new Promise<null>((resolve) => {
@@ -164,12 +164,12 @@ describe('VRChat dispatch cancellation', () => {
         .spyOn(resolver, 'resolve')
         .mockReturnValueOnce(slow)
         .mockResolvedValue(null)
-      const friends = Array.from({ length: CONCURRENCY_LIMIT + 1 }, (_, i) => ({
-        instance: { worldId: `wrld_${i}`, groupId: `grp_${i}` }
-      })) as Friend[]
+      const ids = Array.from({ length: CONCURRENCY_LIMIT + 1 }, (_, i) =>
+        kind === 'world' ? `wrld_${i}` : `grp_${i}`
+      )
       const kick = (): void => {
-        if (kind === 'world') internal.kickWorldMetadata(friends, internal.sessionGeneration)
-        else internal.kickGroupMetadata(friends, internal.sessionGeneration)
+        if (kind === 'world') void internal.lookUpWorlds(ids, internal.sessionGeneration)
+        else void internal.lookUpGroups(ids, internal.sessionGeneration)
       }
       kick()
       admission.rateLimited('0')
@@ -195,8 +195,8 @@ describe('VRChat dispatch cancellation', () => {
         groupResolver: { resolve(id: string): Promise<unknown> }
         pendingWorldResolutions: Set<string>
         pendingGroupResolutions: Set<string>
-        kickWorldMetadata(friends: Friend[], generation: number): void
-        kickGroupMetadata(friends: Friend[], generation: number): void
+        lookUpWorlds(ids: string[], generation: number): Promise<void>
+        lookUpGroups(ids: string[], generation: number): Promise<void>
       }
       let release!: () => void
       const slow = new Promise<null>((resolve) => {
@@ -210,12 +210,12 @@ describe('VRChat dispatch cancellation', () => {
         .mockReturnValueOnce(slow)
         .mockRejectedValueOnce(new RateLimitError(1))
         .mockResolvedValue(null)
-      const friends = Array.from({ length: CONCURRENCY_LIMIT + 1 }, (_, i) => ({
-        instance: { worldId: `wrld_${i}`, groupId: `grp_${i}` }
-      })) as Friend[]
+      const ids = Array.from({ length: CONCURRENCY_LIMIT + 1 }, (_, i) =>
+        kind === 'world' ? `wrld_${i}` : `grp_${i}`
+      )
       const kick = (): void => {
-        if (kind === 'world') internal.kickWorldMetadata(friends, internal.sessionGeneration)
-        else internal.kickGroupMetadata(friends, internal.sessionGeneration)
+        if (kind === 'world') void internal.lookUpWorlds(ids, internal.sessionGeneration)
+        else void internal.lookUpGroups(ids, internal.sessionGeneration)
       }
       kick()
       await new Promise((resolve) => setTimeout(resolve, 0))

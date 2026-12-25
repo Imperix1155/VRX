@@ -7,9 +7,7 @@ import { instantAdmission, jsonResponse } from './__testutils__/adapterTestKit'
 const WORLD_ID = 'wrld_00000000-0000-0000-0000-000000000001'
 const THE_GRID = {
   name: 'The Grid',
-  thumbnailUrl: 'https://api.vrchat.cloud/api/1/image/file_grid/1/256',
-  capacity: 32,
-  shortName: null
+  thumbnailUrl: 'https://api.vrchat.cloud/api/1/image/file_grid/1/256'
 }
 
 function credentialStore(): VrcCredentialStore {

@@ -4,14 +4,14 @@ import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { WORLD_CACHE_TTL_MS } from '@shared/constants'
-import type { GroupSnapshotEntry } from './adapters/vrchat/GroupResolver'
-import { GROUP_CACHE_MAX, GROUP_CACHE_TTL_MS } from './adapters/vrchat/GroupResolver'
-import { WORLD_CACHE_MAX, type WorldSnapshotEntry } from './adapters/vrchat/WorldResolver'
+import { METADATA_CACHE_MAX, type MetadataSnapshotEntry } from './adapters/MetadataResolver'
+import { GROUP_CACHE_TTL_MS, type GroupMeta } from './adapters/vrchat/GroupResolver'
+import type { WorldMeta } from './adapters/vrchat/WorldResolver'
 import { errorCode } from './errorCode'
 
 /**
- * Launch-to-launch copy of VRChat world and group names (WorldResolver and
- * GroupResolver caches) for one signed-in account.
+ * Launch-to-launch copy of VRChat world and group names (the resolver
+ * caches) for one signed-in account.
  *
  * Every VRChat lookup waits in the one-request-per-second line, so after a
  * launch friends' world and group names used to fill in one by one. Entries
@@ -30,8 +30,8 @@ import { errorCode } from './errorCode'
  */
 
 export const VRC_METADATA_DIRECTORY = 'vrchat-metadata'
-export const VRC_METADATA_MAX_WORLDS = WORLD_CACHE_MAX
-export const VRC_METADATA_MAX_GROUPS = GROUP_CACHE_MAX
+export const VRC_METADATA_MAX_WORLDS = METADATA_CACHE_MAX
+export const VRC_METADATA_MAX_GROUPS = METADATA_CACHE_MAX
 /** Generous upper bound: a full file is well under 1 MiB. */
 export const VRC_METADATA_MAX_FILE_BYTES = 2 * 1024 * 1024
 
@@ -49,9 +49,7 @@ const worldRecordSchema = z.object({
   id: idSchema,
   meta: z.object({
     name: textSchema,
-    thumbnailUrl: urlSchema.nullable(),
-    capacity: z.number().int().min(0).max(100_000).nullable(),
-    shortName: z.string().max(MAX_TEXT).nullable()
+    thumbnailUrl: urlSchema.nullable()
   }),
   expiresAt: expiresAtSchema
 })
@@ -68,8 +66,8 @@ const fileSchema = z.object({
 })
 
 export interface VrcMetadataSnapshot {
-  worlds: WorldSnapshotEntry[]
-  groups: GroupSnapshotEntry[]
+  worlds: MetadataSnapshotEntry<WorldMeta>[]
+  groups: MetadataSnapshotEntry<GroupMeta>[]
 }
 
 export interface VrcMetadataStoreOptions {
@@ -126,12 +124,12 @@ export class VrcMetadataStore {
     const now = this.now()
     const live = (expiresAt: number, ttl: number): boolean =>
       expiresAt > now && expiresAt <= now + ttl
-    const worlds: WorldSnapshotEntry[] = []
+    const worlds: MetadataSnapshotEntry<WorldMeta>[] = []
     for (const record of parsed.worlds) {
       const world = worldRecordSchema.safeParse(record)
       if (world.success && live(world.data.expiresAt, WORLD_CACHE_TTL_MS)) worlds.push(world.data)
     }
-    const groups: GroupSnapshotEntry[] = []
+    const groups: MetadataSnapshotEntry<GroupMeta>[] = []
     for (const record of parsed.groups) {
       const group = groupRecordSchema.safeParse(record)
       if (group.success && live(group.data.expiresAt, GROUP_CACHE_TTL_MS)) groups.push(group.data)

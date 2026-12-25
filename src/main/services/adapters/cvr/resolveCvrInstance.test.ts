@@ -2,11 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import type { z } from 'zod'
 import { CVRAuthError } from '../errors'
 import type { CvrFetcher } from './fetchCvrFriends'
-import {
-  CVR_INSTANCE_CACHE_MAX,
-  CVR_INSTANCE_NEGATIVE_TTL_MS,
-  createCvrInstanceResolver
-} from './resolveCvrInstance'
+import { METADATA_CACHE_MAX, METADATA_NEGATIVE_TTL_MS } from '../MetadataResolver'
+import { createCvrInstanceResolver } from './resolveCvrInstance'
 import { INSTANCE_CACHE_TTL_MS } from '@shared/constants'
 
 // ─── Fixtures ─────────────────────────────────────────────────────────────────
@@ -167,7 +164,7 @@ describe('createCvrInstanceResolver', () => {
     const resolver = createCvrInstanceResolver({ fetcher, clock: () => now })
 
     await expect(resolver.resolve('i+priv')).resolves.toBeNull()
-    now += CVR_INSTANCE_NEGATIVE_TTL_MS - 1
+    now += METADATA_NEGATIVE_TTL_MS - 1
     await expect(resolver.resolve('i+priv')).resolves.toBeNull()
     expect(calls).toHaveLength(1) // failure cached — no hammering within the window
 
@@ -234,11 +231,11 @@ describe('createCvrInstanceResolver', () => {
     const resolver = createCvrInstanceResolver({ fetcher })
 
     // Fill to the cap, then one more — evicts the oldest-inserted ('id-0').
-    for (let i = 0; i <= CVR_INSTANCE_CACHE_MAX; i++) {
+    for (let i = 0; i <= METADATA_CACHE_MAX; i++) {
       await resolver.resolve(`id-${i}`)
     }
     expect(resolver.peek('id-0')).toBeUndefined() // evicted
-    expect(resolver.peek(`id-${CVR_INSTANCE_CACHE_MAX}`)).not.toBeUndefined() // newest kept
+    expect(resolver.peek(`id-${METADATA_CACHE_MAX}`)).not.toBeUndefined() // newest kept
     expect(resolver.peek('id-2')).not.toBeUndefined() // only ONE eviction was needed
 
     const callsBefore = calls.length
