@@ -15,13 +15,11 @@ import { JoinCoordinator } from '../services/joinCoordinator'
 
 const VALID_PLATFORMS = new Set<Platform>(['vrchat', 'chilloutvr'])
 const VALID_JOIN_MODES = new Set<JoinMode>(['desktop', 'vr'])
-const JOIN_COOLDOWN_MS = 3_000
 const MAX_TARGET_FIELD_LENGTH = 2_048
 const MAX_FRIEND_ID_LENGTH = 128
 /** `invite:<platform record ID>`, as `InboxService` issues it. */
 const MAX_INVITE_ROW_ID_LENGTH = 160
 const INVITE_ROW_ID_PATTERN = /^invite:[A-Za-z0-9_:.-]+$/
-type InstanceAction = 'join' | 'self-invite'
 
 type InstanceLog = (
   level: 'warn',
@@ -76,12 +74,9 @@ export function registerInstanceHandlers(
   authority: LocationAuthority,
   options: InstanceHandlerOptions
 ): void {
-  const clock = options.clock ?? (() => performance.now())
   const log = options.log ?? (() => undefined)
-  const joins = options.joinCoordinator ?? new JoinCoordinator(clock)
+  const joins = options.joinCoordinator ?? new JoinCoordinator(options.clock)
   const handoff = options.gameHandoff ?? launchOnlyHandoff()
-  const inFlight = new Set<string>()
-  const lastActionAt = new Map<string, number>()
   const denied = (
     platform: Platform,
     reason: Exclude<InstanceActionResult, { ok: true }>['reason']
@@ -224,47 +219,5 @@ export function registerInstanceHandlers(
     if (!req || !VALID_PLATFORMS.has(req.platform))
       throw new Error('Invalid get-join-handoff request')
     return handoff.preview(req.platform)
-  })
-
-  ipcMain.handle('self-invite', async (event, req: IpcInvoke['self-invite']['req']) => {
-    if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
-    if (
-      !req ||
-      req.platform !== 'vrchat' ||
-      typeof req.friendId !== 'string' ||
-      !req.friendId ||
-      req.friendId.length > MAX_FRIEND_ID_LENGTH
-    ) {
-      throw new Error('Invalid self-invite request')
-    }
-    const adapter = adapters.get(req.platform)
-    if (!adapter) throw new Error(`No adapter registered for platform: ${req.platform}`)
-    const resolved = authority.resolve(req.platform, req.friendId)
-    if (!resolved.ok) return denied(req.platform, resolved.reason)
-    if (!isFriendJoinable(resolved.friend)) return denied(req.platform, 'not-joinable')
-    const instance = resolved.friend.instance!
-    const location = `${instance.worldId}:${instance.instanceId}`
-    // A public instance needs no invite outside an open game: use Join.
-    if (instance.type === 'public') return denied(req.platform, 'invite-failed')
-    const actionKey = `${req.platform}:self-invite` satisfies `${Platform}:${InstanceAction}`
-    const previous = lastActionAt.get(actionKey)
-    if (
-      inFlight.has(actionKey) ||
-      (previous !== undefined && clock() - previous < JOIN_COOLDOWN_MS)
-    ) {
-      return denied(req.platform, 'cooldown')
-    }
-
-    inFlight.add(actionKey)
-    try {
-      await adapter.selfInvite(location)
-      return { ok: true }
-    } catch {
-      return denied(req.platform, 'invite-failed')
-    } finally {
-      // A failed invite waits out the same spacing as one that went through.
-      lastActionAt.set(actionKey, clock())
-      inFlight.delete(actionKey)
-    }
   })
 }

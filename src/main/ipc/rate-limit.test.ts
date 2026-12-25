@@ -32,14 +32,14 @@ describe('withRateLimit', () => {
       clock: () => 0,
       deny: () => 'denied'
     })
-    const getAccounts = withRateLimit('get-accounts', budget(1, 100), () => 'accounts', {
+    const getAppStatus = withRateLimit('get-app-status', budget(1, 100), () => 'status', {
       clock: () => 0,
       deny: () => 'denied'
     })
 
     expect(getSettings()).toBe('settings')
     expect(getSettings()).toBe('denied')
-    expect(getAccounts()).toBe('accounts')
+    expect(getAppStatus()).toBe('status')
   })
 
   it('warns once while a denied window is active and warns again after it slides', () => {

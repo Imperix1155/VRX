@@ -9,7 +9,6 @@
  * ⚠️ Pure types — bundled into the sandboxed renderer. No electron/node imports.
  */
 import type {
-  Account,
   AdapterEvent,
   AppStatus,
   AuthStatus,
@@ -287,7 +286,6 @@ export interface IpcInvoke {
     req: { platform: Platform; userId: string; action: SocialAction }
     res: SocialActionResult
   }
-  'get-accounts': { req: void; res: Account[] }
   'get-auth-status': { req: { platform: Platform }; res: AuthStatus }
   login: { req: { platform: Platform; credentials: Credentials }; res: LoginResult }
   'verify-2fa': { req: { platform: Platform; code: string }; res: LoginResult }
@@ -306,10 +304,6 @@ export interface IpcInvoke {
        *  launch input. */
       expectedTarget: { worldId: string; instanceId: string }
     }
-    res: InstanceActionResult
-  }
-  'self-invite': {
-    req: { platform: 'vrchat'; friendId: string }
     res: InstanceActionResult
   }
   /** What a Join on this platform would do right now, for the dialog's copy.

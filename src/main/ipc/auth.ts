@@ -5,7 +5,7 @@ import {
   MAX_USERNAME_LENGTH
 } from '@shared/constants'
 import type { IpcInvoke } from '@shared/ipc'
-import type { AuthStatus, LoginResult, Platform } from '@shared/types'
+import type { LoginResult, Platform } from '@shared/types'
 import type { IPlatformAdapter } from '../services/adapters/IPlatformAdapter'
 import log from '../logger'
 import { isTrustedIpcSender } from './security'
@@ -17,7 +17,6 @@ function isBoundedString(value: unknown, maxLength: number): value is string {
 }
 
 export interface AuthHandlerOptions {
-  onAuthStatus?: (status: AuthStatus) => void
   /**
    * "Use my sign-in from this PC". The click is the consent: main reads VRCX
    * (VRChat) or ChilloutVR/CVRX (ChilloutVR) read-only and hands the material
@@ -37,15 +36,7 @@ export function registerAuthHandlers(
     if (!req || !VALID_PLATFORMS.has(req.platform)) throw new Error('Invalid platform')
     const adapter = adapters.get(req.platform)
     if (!adapter) throw new Error(`No adapter registered for platform: ${req.platform}`)
-    return adapter.getAuthStatus().then((status) => {
-      try {
-        options.onAuthStatus?.(status)
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err)
-        log.warn(`onAuthStatus callback failed for ${req.platform}: ${message}`)
-      }
-      return status
-    })
+    return adapter.getAuthStatus()
   })
 
   ipcMain.handle('login', (event, req: IpcInvoke['login']['req']) => {

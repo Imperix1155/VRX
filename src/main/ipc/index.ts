@@ -4,7 +4,6 @@ import type { IpcInvokeChannel } from '@shared/ipc'
 import type { Settings } from '@shared/settings'
 import type { Friend, Platform } from '@shared/types'
 import type { IPlatformAdapter, RosterCompleteness } from '../services/adapters/IPlatformAdapter'
-import { registerAccountsHandlers } from './accounts'
 import { registerActivityHandlers } from './activity'
 import { registerAppStatusHandlers } from './app-status'
 import { registerPerformanceHandlers } from './performance'
@@ -57,7 +56,6 @@ import { isTrustedIpcSender } from './security'
 import type { AuthHandlerOptions } from './auth'
 import type { LocationAuthority } from '../services/locationAuthority'
 import type { InstanceHandlerOptions } from './instance'
-import type { AccountRegistry } from '../services/accountRegistry'
 import type { AccountSession } from '../services/accountSession'
 import type { SocialStore } from '../services/socialStore'
 import type { AccountNoteService } from '../services/accountNotes'
@@ -98,7 +96,6 @@ interface IpcRateLimitOptions {
 }
 
 export interface IpcHandlerOptions extends AuthHandlerOptions {
-  accountRegistry: AccountRegistry
   accountSession: AccountSession
   locationAuthority: LocationAuthority
   socialStore: SocialStore
@@ -198,7 +195,6 @@ export function registerIpcHandlers(
     )
     registerAvatarHandlers()
     registerAuthHandlers(adapters, options)
-    registerAccountsHandlers(options.accountRegistry, options.accountSession)
     registerNotesHandlers({
       accountSession: options.accountSession,
       socialStore: options.socialStore,

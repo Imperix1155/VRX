@@ -89,7 +89,6 @@ type VrxBridge = {
   socialAction: (
     req: IpcInvoke['social-action']['req']
   ) => Promise<IpcInvoke['social-action']['res']>
-  getAccounts: () => Promise<IpcInvoke['get-accounts']['res']>
   getAuthStatus: (
     req: IpcInvoke['get-auth-status']['req']
   ) => Promise<IpcInvoke['get-auth-status']['res']>
@@ -103,7 +102,6 @@ type VrxBridge = {
   joinInstance: (
     req: IpcInvoke['join-instance']['req']
   ) => Promise<IpcInvoke['join-instance']['res']>
-  selfInvite: (req: IpcInvoke['self-invite']['req']) => Promise<IpcInvoke['self-invite']['res']>
   /** What Join would do now: start the game, or use the copy that is already open. */
   getJoinHandoff: (
     req: IpcInvoke['get-join-handoff']['req']

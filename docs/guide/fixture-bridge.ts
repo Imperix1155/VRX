@@ -348,15 +348,6 @@ export function createFixtureBridge(variant: string): FixtureBridge {
       }
       return Promise.resolve({ ok: true, relationship: { platform, userId, ...state } })
     },
-    getAccounts: () =>
-      Promise.resolve(
-        (['vrchat', 'chilloutvr'] as const).map((platform) => ({
-          platform,
-          platformAccountId: fixtureAuth(platform).accountId ?? '',
-          displayName: 'Guide visitor',
-          isActive: true
-        }))
-      ),
     getAuthStatus: ({ platform }) => Promise.resolve(fixtureAuth(platform)),
     login: () =>
       Promise.resolve({
@@ -377,7 +368,6 @@ export function createFixtureBridge(variant: string): FixtureBridge {
       Promise.resolve({ ok: false, needs2fa: false, error: 'session_import_not_found' }),
     logout: () => Promise.resolve(),
     joinInstance: () => Promise.resolve(denied),
-    selfInvite: () => Promise.resolve(denied),
     getJoinHandoff: ({ platform }) => Promise.resolve(joinHandoffFor(variant, platform)),
     // The guide starts nothing: VRChat answers "starting", ChilloutVR "already
     // open"; the `launch-failed` Dashboard variant answers a failed start.

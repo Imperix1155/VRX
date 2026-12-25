@@ -178,16 +178,6 @@ describe('main friend-action wiring', () => {
   })
 })
 
-describe('main account-registry adoption', () => {
-  it('passes the authenticated status identity and captured session epoch', () => {
-    expect(source).toContain('const resolution = accountSession.resolve(status.platform)')
-    expect(source).toContain('status.accountId !== null')
-    expect(source).toMatch(
-      /accountRegistry\.recordAuthenticated\(\s*status\.platform,\s*status\.accountId,\s*resolution\.epoch,\s*status\.displayName\s*\)/
-    )
-  })
-})
-
 describe('main identity-boundary fan-out', () => {
   it.each(['vrchat', 'chilloutvr'] as const)(
     'broadcasts the %s boundary only to non-destroyed windows',
@@ -279,7 +269,7 @@ describe('main credential wiring', () => {
     // The importer reaches the adapters only through the guarded IPC option,
     // and the adapters (not app.ts) validate the owner and persist.
     const wiringStart = executableSource.indexOf('importSession: createSessionImporter({')
-    const wiringEnd = executableSource.indexOf('onAuthStatus:', wiringStart)
+    const wiringEnd = executableSource.indexOf('onLogout:', wiringStart)
     const wiring = executableSource.slice(wiringStart, wiringEnd)
     expect(wiringStart).toBeGreaterThan(adapterStart)
     expect(wiring).toContain('discoverVrchat: importVrcxSession')

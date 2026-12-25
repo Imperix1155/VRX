@@ -166,15 +166,6 @@ export interface LinkedPerson {
 }
 
 // ─── Multi-account (VRX-24) ───────────────────────────────────────────────────
-export interface Account {
-  /** Canonical platform user id; the same identity AuthStatus and AccountSession carry. */
-  platformAccountId: string
-  platform: Platform
-  displayName: string
-  /** Whether this is the active account for its platform. */
-  isActive: boolean
-}
-
 /** Versioned envelope for data owned by one canonical platform account. */
 export interface AccountScoped<T> {
   schemaVersion: number

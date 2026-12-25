@@ -121,8 +121,8 @@ them there, not here.
   saves are refused while it stays unreadable. Only a truly empty store loads
   `freshInstallSettings` (which queues the welcome setup). Read fire-time
   policy from `getSettingsSnapshot()`.
-- The account registry, `SocialStore` (notes, alert picks, favorites,
-  `noteSync`), and link graph validate bounded data and check account, epoch
+- `SocialStore` (notes, alert picks, favorites, `noteSync`) and the link graph
+  validate bounded data and check account, epoch
   or revision before a change. They write a cloned snapshot, publish memory
   only after the write succeeds, and refuse newer-format or unloadable files.
 

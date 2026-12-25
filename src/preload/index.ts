@@ -75,7 +75,6 @@ const vrx = {
   saveOwnProfile: (req: IpcInvoke['save-own-profile']['req']) => invoke('save-own-profile', req),
   getRelationship: (req: IpcInvoke['get-relationship']['req']) => invoke('get-relationship', req),
   socialAction: (req: IpcInvoke['social-action']['req']) => invoke('social-action', req),
-  getAccounts: () => invoke('get-accounts', undefined),
   getLinkedProfiles: () => invoke('get-linked-profiles', undefined),
   changeLinkedProfile: (req: IpcInvoke['change-linked-profile']['req']) =>
     invoke('change-linked-profile', req),
@@ -91,7 +90,6 @@ const vrx = {
   logout: (req: IpcInvoke['logout']['req']) => invoke('logout', req),
   // Friend IDs only: the main-process LocationAuthority owns every instance identifier.
   joinInstance: (req: IpcInvoke['join-instance']['req']) => invoke('join-instance', req),
-  selfInvite: (req: IpcInvoke['self-invite']['req']) => invoke('self-invite', req),
   getJoinHandoff: (req: IpcInvoke['get-join-handoff']['req']) => invoke('get-join-handoff', req),
   // A platform only: main owns the link that starts the game.
   launchGame: (req: IpcInvoke['launch-game']['req']) => invoke('launch-game', req),

@@ -105,7 +105,6 @@ import type { FriendActionsAdapter } from './services/adapters/FriendActionsAdap
 import { PendingNavigation } from './pendingNavigation'
 import { LocationAuthority } from './services/locationAuthority'
 import { AccountSession } from './services/accountSession'
-import { AccountRegistry } from './services/accountRegistry'
 import { SocialStore } from './services/socialStore'
 import { FriendAlertPicks } from './services/friendAlertPicks'
 import { Favorites } from './services/favorites'
@@ -540,9 +539,6 @@ app
     const worldRatingBoundary: { current?: WorldRatingService } = {}
     const friendActionsBoundary: { current?: FriendActionsService } = {}
     const accountSession = new AccountSession()
-    const accountRegistry = new AccountRegistry(accountSession, undefined, (message, detail) =>
-      log.warn(message, detail)
-    )
     const socialStore = new SocialStore(accountSession, undefined, (message, detail) =>
       log.warn(message, detail)
     )
@@ -1360,7 +1356,6 @@ app
           }
         }
       },
-      accountRegistry,
       accountSession,
       socialStore,
       accountNotes,
@@ -1396,22 +1391,6 @@ app
         if (platform !== 'vrchat') return
         vrcMetadataStore.clearAll()
         void avatarCache.clearStoredImages()
-      },
-      onAuthStatus: (status) => {
-        if (
-          status.state === 'authenticated' &&
-          status.accountId !== null &&
-          status.displayName !== null
-        ) {
-          const resolution = accountSession.resolve(status.platform)
-          if ('status' in resolution) return
-          accountRegistry.recordAuthenticated(
-            status.platform,
-            status.accountId,
-            resolution.epoch,
-            status.displayName
-          )
-        }
       },
       locationAuthority,
       onRendererHydrated,

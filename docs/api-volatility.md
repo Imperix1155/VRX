@@ -634,11 +634,9 @@ or write has been captured yet.
 
 - **Assumes (Source-derived):** body `{}`. The response is ignored.
 - **Parses:** the location must match `^wrld_[A-Za-z0-9_-]+:[^/?#\\\s]+$` before
-  it enters the path. The standalone `self-invite` handler refuses a public
-  instance locally; a Join into an open VRChat may invite to one.
+  it enters the path.
 - **Reachability:** Join calls it when VRChat is open and the URL pipe is not
-  used or refuses (see below). The standalone handler and bridge method still
-  have no renderer control.
+  used or refuses (see below).
 - **When it breaks:** a 401 emits `auth-invalidated`. Any failure returns
   `invite-failed`.
 

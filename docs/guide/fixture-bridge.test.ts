@@ -48,9 +48,6 @@ describe('design guide account isolation', () => {
       expect(
         await bridge.joinInvite({ platform: 'vrchat', id: 'invite:synthetic', mode: 'desktop' })
       ).toMatchObject({ ok: false })
-      expect(await bridge.selfInvite({ platform: 'vrchat', friendId: 'synthetic' })).toMatchObject({
-        ok: false
-      })
       await bridge.openUrl({ url: 'https://example.invalid' })
       await bridge.checkForUpdates()
       await bridge.downloadUpdate()

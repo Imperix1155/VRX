@@ -91,7 +91,6 @@ checks ownership at the point of the write:
 | Alert picks IPC     | `get-alert-picks` returns the same revision; `set-alert-pick` must echo it, or the result is `stale`                         |
 | Favorites IPC       | `get-favorite-*` and `get-game-favorites` return the same revision; every `set-*favorite*` must echo it, or it is `stale`    |
 | Note sync IPC       | `sync-friend-note` carries the revision; a changed account or epoch answers `stale` and nothing is sent                      |
-| `AccountRegistry`   | `recordAuthenticated` requires the reported account and epoch to match `AccountSession`                                      |
 | Linked profiles IPC | A lease that rotates whenever either platform's resolution changes, plus a per-profile revision on every change              |
 | `ExploreService`    | Per-platform state tied to `accountKey` and epoch; work from an older state is cancelled and discarded                       |
 
@@ -101,7 +100,6 @@ All files live under `app.getPath('userData')`.
 
 | File               | Owner                                                                | Scope                                               |
 | ------------------ | -------------------------------------------------------------------- | --------------------------------------------------- |
-| `accounts.json`    | [`AccountRegistry`](../../src/main/services/accountRegistry.ts)      | Keyed by `accountKey`                               |
 | `social.json`      | [`SocialStore`](../../src/main/services/socialStore.ts)              | Keyed by `accountKey`                               |
 | `link-graph.json`  | [`LinkGraphStore`](../../src/main/services/linkGraphStore.ts)        | Installation-wide, account-qualified members        |
 | `credentials.json` | [`credentials.ts`](../../src/main/services/credentials.ts)           | One slot per platform, not per account              |
@@ -117,28 +115,6 @@ that owns the file.
 The renderer's friends cache is in `localStorage` (`vrx-query-cache`), keyed by
 platform only. It is kept correct by the identity-boundary clear above and
 expires after 24 hours.
-
-### Account registry
-
-`accounts.json` (format version 1) records every account that has signed in.
-Each entry holds `platform`, `platformAccountId`, `displayName`, and a state of
-`active`, `known`, or `removed`.
-
-- A successful `get-auth-status` for an authenticated account marks it
-  `active` and demotes the previous active account on that platform to `known`.
-  An unchanged result writes nothing.
-- Memory changes only after the write succeeds, so a retry after a failed write
-  still tries to persist.
-- A damaged file is renamed to `accounts.corrupt-<time>.json`, never deleted,
-  and the registry starts empty; the next sign-in records the account again.
-  A file from a newer VRX, or one that cannot be moved, is kept as it is and
-  nothing is written over it.
-
-- Sign-out, session loss, and two-factor prompts never change the registry.
-- No code creates `removed` entries. The state is still parsed and hidden for
-  files written by older builds.
-- `get-accounts` returns non-removed entries only for platforms that currently
-  have a resolved account. Signed-out callers cannot list account history.
 
 ### Social store
 
@@ -255,8 +231,6 @@ another account does not change settings.
   The notification flags in `socialPrefs` are still unused.
 - Tags and history.
 - Account removal, data wipe, and a recovery path for an unreadable store.
-- A UI for the account registry. The bridge offers `get-accounts`, but no
-  renderer code calls it; account state would belong in a query.
 
 ## Rules for contributors
 
@@ -272,8 +246,8 @@ another account does not change settings.
 - A new persisted store needs a bounded schema and a format version. It must
   refuse to overwrite a newer format or a file it failed to load, and update
   memory only after the write succeeds.
-- Sign-out and session loss keep social data, linked profiles, and registry
-  entries. Only an explicit, future wipe may delete them.
+- Sign-out and session loss keep social data and linked profiles. Only an
+  explicit, future wipe may delete them.
 - Keep user-authored data in its own store and IPC, never on `Friend`.
 - If offline credential ownership is ever needed, store the owner inside the
   same credential record in one write. Do not add a separate owner file.

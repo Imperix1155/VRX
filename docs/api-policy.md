@@ -585,7 +585,6 @@ Main also rate-limits the renderer's requests before any network work starts.
 | Sign-in from this PC     | 6 per minute                                                                                                                             |
 | Roster request           | 12 per 30 seconds                                                                                                                        |
 | Join a friend's instance | 20 per minute; one launch per platform at a time; 3 s cooldown per friend and destination; this also covers the hand-off to an open game |
-| VRChat self-invite       | 20 per minute; one at a time; 3 s cooldown                                                                                               |
 | Quick launch             | 20 per minute; shares the one-launch-per-platform lock with Join; one start per platform per 20 s; no platform request                   |
 | Avatar list              | 30 per minute; concurrent reads share one run                                                                                            |
 | Avatar details           | 60 per minute                                                                                                                            |

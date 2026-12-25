@@ -224,9 +224,6 @@ describe('join-instance handler', () => {
         expectedTarget: { worldId: 'w', instanceId: 'i' }
       })
     ).rejects.toThrow('Invalid join-instance request')
-    await expect(
-      call('self-invite', { platform: 'vrchat', friendId: 'u'.repeat(129) })
-    ).rejects.toThrow('Invalid self-invite request')
   })
 
   it('accepts expectedTarget fields of exactly 2,048 characters', async () => {
@@ -269,6 +266,29 @@ describe('join-instance handler', () => {
     await expect(call('join-instance', joinReq(friend()))).resolves.toEqual({
       ok: false,
       reason: 'invalid-url'
+    })
+  })
+
+  it('follows the status a friend changes to', async () => {
+    seed()
+    const update = (status: 'ask-me' | 'online'): void =>
+      authority.consume({
+        type: 'friend-updated',
+        platform: 'vrchat',
+        friend: friend({ status, presence: { state: 'offline' }, instance: null })
+      })
+
+    update('ask-me')
+    await expect(call('join-instance', joinReq(friend()))).resolves.toEqual({
+      ok: false,
+      reason: 'not-joinable'
+    })
+    expect(openExternal).not.toHaveBeenCalled()
+
+    update('online')
+    await expect(call('join-instance', joinReq(friend()))).resolves.toEqual({
+      ok: true,
+      handoff: 'launch'
     })
   })
 
@@ -399,120 +419,6 @@ describe('join-instance handler', () => {
     })
     expect(adapter.buildJoinUrl).toHaveBeenCalledWith(atB.instance, 'desktop')
     expect(openExternal).toHaveBeenCalledWith(launchUrl)
-  })
-})
-
-describe('self-invite handler', () => {
-  it('remains available when direct joining is disabled', async () => {
-    allowJoinInstances = false
-    seed()
-
-    await expect(
-      call('self-invite', { platform: 'vrchat', friendId: 'usr_friend' })
-    ).resolves.toEqual({ ok: true })
-    expect(adapter.selfInvite).toHaveBeenCalledWith('wrld_example:instance-1')
-  })
-
-  it('is VRChat-only and resolves the instance through the authority', async () => {
-    seed()
-    await expect(
-      call('self-invite', { platform: 'vrchat', friendId: 'usr_friend' })
-    ).resolves.toEqual({ ok: true })
-    expect(adapter.selfInvite).toHaveBeenCalledWith('wrld_example:instance-1')
-    await expect(
-      call('self-invite', { platform: 'chilloutvr', friendId: 'usr_friend' })
-    ).rejects.toThrow('Invalid self-invite request')
-  })
-
-  it('serializes concurrent calls with an action-specific cooldown', async () => {
-    seed()
-    let release!: () => void
-    vi.mocked(adapter.selfInvite).mockImplementationOnce(
-      () =>
-        new Promise<void>((resolve) => {
-          release = resolve
-        })
-    )
-
-    const first = call('self-invite', { platform: 'vrchat', friendId: 'usr_friend' })
-    await expect(
-      call('self-invite', { platform: 'vrchat', friendId: 'usr_friend' })
-    ).resolves.toEqual({ ok: false, reason: 'cooldown' })
-    expect(adapter.selfInvite).toHaveBeenCalledTimes(1)
-    release()
-    await expect(first).resolves.toEqual({ ok: true })
-  })
-
-  it('does not share its cooldown with join', async () => {
-    seed()
-    await expect(call('join-instance', joinReq(friend()))).resolves.toEqual({
-      ok: true,
-      handoff: 'launch'
-    })
-    await expect(
-      call('self-invite', { platform: 'vrchat', friendId: 'usr_friend' })
-    ).resolves.toEqual({ ok: true })
-  })
-
-  it('tracks friend-updated status changes for both instance actions', async () => {
-    seed()
-    authority.consume({
-      type: 'friend-updated',
-      platform: 'vrchat',
-      friend: friend({ status: 'ask-me', presence: { state: 'offline' }, instance: null })
-    })
-
-    await expect(
-      call(
-        'join-instance',
-        joinReq(friend(), { expectedTarget: { worldId: 'wrld_example', instanceId: 'instance-1' } })
-      )
-    ).resolves.toEqual({ ok: false, reason: 'not-joinable' })
-    await expect(
-      call('self-invite', { platform: 'vrchat', friendId: 'usr_friend' })
-    ).resolves.toEqual({ ok: false, reason: 'not-joinable' })
-    expect(openExternal).not.toHaveBeenCalled()
-    expect(adapter.selfInvite).not.toHaveBeenCalled()
-
-    authority.consume({
-      type: 'friend-updated',
-      platform: 'vrchat',
-      friend: friend({ status: 'online', presence: { state: 'offline' }, instance: null })
-    })
-    await expect(
-      call(
-        'join-instance',
-        joinReq(friend(), { expectedTarget: { worldId: 'wrld_example', instanceId: 'instance-1' } })
-      )
-    ).resolves.toEqual({ ok: true, handoff: 'launch' })
-    await expect(
-      call('self-invite', { platform: 'vrchat', friendId: 'usr_friend' })
-    ).resolves.toEqual({ ok: true })
-  })
-
-  it('returns invite-failed without leaking the rejection and waits out the cooldown', async () => {
-    seed()
-    vi.mocked(adapter.selfInvite).mockRejectedValueOnce(
-      new Error('invite failed for wrld_example:instance-1')
-    )
-
-    await expect(
-      call('self-invite', { platform: 'vrchat', friendId: 'usr_friend' })
-    ).resolves.toEqual({ ok: false, reason: 'invite-failed' })
-    // A failed write is spaced like one that went through.
-    await expect(
-      call('self-invite', { platform: 'vrchat', friendId: 'usr_friend' })
-    ).resolves.toEqual({ ok: false, reason: 'cooldown' })
-    expect(adapter.selfInvite).toHaveBeenCalledTimes(1)
-    now += 3_000
-    await expect(
-      call('self-invite', { platform: 'vrchat', friendId: 'usr_friend' })
-    ).resolves.toEqual({ ok: true })
-    expect(log).toHaveBeenCalledWith('warn', 'instance action denied', {
-      platform: 'vrchat',
-      reason: 'invite-failed'
-    })
-    expect(JSON.stringify(log.mock.calls)).not.toContain('wrld_example:instance-1')
   })
 })
 
@@ -733,16 +639,6 @@ describe('join in a game that is already open', () => {
     await expect(call('get-join-handoff', { platform: 'vrchat' })).rejects.toThrow(
       'Untrusted IPC sender'
     )
-  })
-})
-
-describe('self-invite outside a Join', () => {
-  it('still refuses a public instance without an API call', async () => {
-    seed(friend({ instance: { ...friend().instance!, instanceId: '22222', type: 'public' } }))
-    await expect(
-      call('self-invite', { platform: 'vrchat', friendId: 'usr_friend' })
-    ).resolves.toEqual({ ok: false, reason: 'invite-failed' })
-    expect(adapter.selfInvite).not.toHaveBeenCalled()
   })
 })
 

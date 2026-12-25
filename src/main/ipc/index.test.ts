@@ -42,9 +42,6 @@ vi.mock('./avatar', () => ({
   registerAvatarHandlers: () =>
     electron.ipcMain.handle('get-avatar', () => ({ ok: true, dataUrl: 'data:image/png;base64,x' }))
 }))
-vi.mock('./accounts', () => ({
-  registerAccountsHandlers: () => electron.ipcMain.handle('get-accounts', () => [])
-}))
 vi.mock('./auth', () => ({
   registerAuthHandlers: () => {
     electron.ipcMain.handle('get-auth-status', () => ({ state: 'unauthenticated' }))
@@ -77,7 +74,6 @@ vi.mock('./instance', () => ({
   registerInstanceHandlers: () => {
     electron.ipcMain.handle('join-instance', () => ({ ok: true }))
     electron.ipcMain.handle('join-invite', () => ({ ok: true }))
-    electron.ipcMain.handle('self-invite', () => ({ ok: true }))
     electron.ipcMain.handle('get-join-handoff', () => 'launch')
   }
 }))
@@ -204,7 +200,6 @@ const EXPECTED_INVOKE_CHANNELS = [
   'clear-instance-log',
   'dismiss-inbox-item',
   'export-data',
-  'get-accounts',
   'get-activity',
   'get-activity-page',
   'get-alert-picks',
@@ -259,7 +254,6 @@ const EXPECTED_INVOKE_CHANNELS = [
   'save-own-profile',
   'save-settings',
   'search-community',
-  'self-invite',
   'send-friend-request',
   'set-alert-pick',
   'set-explore-active',
@@ -291,7 +285,6 @@ let hydrated: ReturnType<typeof vi.fn>
 
 function options(): IpcHandlerOptions {
   return {
-    accountRegistry: {},
     accountSession: {},
     locationAuthority: {},
     socialStore: {},

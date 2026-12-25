@@ -55,8 +55,7 @@ services.
   (never launch input), adapter URL build, `isAllowedLaunchUrl`, then
   `GameHandoff.deliver` under `JoinCoordinator`. The Join captures the
   signed-in account first and `deliver` rechecks it after each wait; a changed
-  account gets `stale` and nothing launches. `self-invite` is VRChat-only, has
-  its own lock and 3 s cooldown, and refuses a public instance. `join-invite`
+  account gets `stale` and nothing launches. `join-invite`
   takes an inbox row key and nothing else: main reads where the invite leads
   from `InboxService.inviteTarget`, then follows the same URL build,
   allowlist, account fence, coordinator and hand-off. A place or link in the

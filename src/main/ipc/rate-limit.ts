@@ -64,8 +64,6 @@ export const IPC_RATE_LIMIT_BUDGETS = {
   'get-relationship': { max: 30, windowMs: 60_000 },
   // Confirmed presses; main allows one per platform at a time, then a 3 s pause.
   'social-action': { max: 20, windowMs: 60_000 },
-  // Account settings normally loads once; repeated tab mounts stay harmless.
-  'get-accounts': { max: 12, windowMs: 30_000 },
   // Two platforms can mount, invalidate, and retry without approaching this cap.
   'get-auth-status': { max: 12, windowMs: 30_000 },
   // Credential submission is human-paced, with room for several corrections.
@@ -80,8 +78,6 @@ export const IPC_RATE_LIMIT_BUDGETS = {
   'join-instance': { max: 20, windowMs: 60_000 },
   // Shares the join coordinator's 3 s cooldown with `join-instance`.
   'join-invite': { max: 20, windowMs: 60_000 },
-  // Existing 3s action cooldown permits at most 20 successful invites/minute.
-  'self-invite': { max: 20, windowMs: 60_000 },
   // Read once per join dialog open; the answer is a cached local process check.
   'get-join-handoff': { max: 60, windowMs: 60_000 },
   // A human press on Quick launch; main opens at most one start per 20 s.
@@ -186,7 +182,6 @@ export function ipcRateLimitDenial(channel: IpcInvokeChannel): unknown {
     case 'join-instance':
     case 'join-explore-room':
     case 'join-invite':
-    case 'self-invite':
     case 'launch-game':
     case 'switch-avatar':
     case 'answer-friend-request':

@@ -21,7 +21,6 @@ Reuse the existing renderer owner before adding a direct bridge call:
 | `getFriends`, `onFriendEvent`, `onIdentityBoundary` | [`queries/friends.ts`](../../src/renderer/src/queries/friends.ts) and [`hooks/useLiveFriendEvents.ts`](../../src/renderer/src/hooks/useLiveFriendEvents.ts) (mounted once in `App`). Dialogs and hooks also subscribe to fence their own state. |
 | `getAvatar`, `getKeptAvatar` | [`hooks/useAvatar.ts`](../../src/renderer/src/hooks/useAvatar.ts) |
 | `getAuthStatus`, `login`, `verify2fa`, `importSession`, `logout` | [`queries/auth.ts`](../../src/renderer/src/queries/auth.ts), [`hooks/useAuthFlow.ts`](../../src/renderer/src/hooks/useAuthFlow.ts), and `logout` in [`AccountCard.tsx`](../../src/renderer/src/components/AccountCard.tsx) |
-| `getAccounts` | No renderer caller. |
 | `getFriendNote`, `setFriendNote` | [`hooks/useFriendNote.ts`](../../src/renderer/src/hooks/useFriendNote.ts) |
 | `getAlertPicks`, `setAlertPick` | [`queries/alertPicks.ts`](../../src/renderer/src/queries/alertPicks.ts) |
 | `getLinkedProfiles`, `changeLinkedProfile`, `onLinkedProfilesChanged` | [`queries/linkedProfiles.ts`](../../src/renderer/src/queries/linkedProfiles.ts) |
@@ -30,7 +29,6 @@ Reuse the existing renderer owner before adding a direct bridge call:
 | `importVrcxHistory`, `backupHistory`, `restoreHistory` | [`components/HistoryTransfer.tsx`](../../src/renderer/src/components/HistoryTransfer.tsx) (Activity → Kept) |
 | `getAutoBackup`, `chooseAutoBackupFolder`, `resetAutoBackupFolder`, `restoreAutoBackup`, `onAutoBackupChanged` | [`components/AutoBackupCard.tsx`](../../src/renderer/src/components/AutoBackupCard.tsx) (Settings → Accounts) |
 | `joinInstance`, `joinExploreRoom`, `joinInvite` | [`hooks/useJoinInstance.ts`](../../src/renderer/src/hooks/useJoinInstance.ts) |
-| `selfInvite` | No renderer caller. Main's [join handoff](2-ipc-channels.md#join-handoff) calls it when VRChat is already open. |
 | `getJoinHandoff` | [`hooks/useJoinHandoff.ts`](../../src/renderer/src/hooks/useJoinHandoff.ts), once per join dialog open |
 | `launchGame` | [`components/DashboardQuickLaunch.tsx`](../../src/renderer/src/components/DashboardQuickLaunch.tsx), once per press on a Quick launch button |
 | `setExploreActive`, `getExplore`, `getExploreImage`, `getExploreWorld`, `cancelExploreWorld`, `onExploreChanged` | [`hooks/useExploreCoordinator.ts`](../../src/renderer/src/hooks/useExploreCoordinator.ts), [`queries/explore.ts`](../../src/renderer/src/queries/explore.ts), [`hooks/useExploreWorldSelection.ts`](../../src/renderer/src/hooks/useExploreWorldSelection.ts) |
