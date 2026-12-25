@@ -1,20 +1,17 @@
 #!/usr/bin/env node
 /**
  * Release CI gate: refuse to tag or publish a commit unless it is on the
- * channel branch (`main`, `beta`, or `dev`) and CI's `ci-success` check passed
- * on that exact commit.
+ * channel branch (`main`, `beta`, or `dev`) and CI passed on the push that put
+ * it there. A pull request's CI on the same commit does not count: it tests
+ * the merge into another branch, and a newer push cancels it.
  *
  * Usage (in release.yml, GH_TOKEN and GITHUB_REPOSITORY set):
  *   node scripts/require-green-ci.mjs <sha> <main|beta|dev>
- * Waits while the check is queued or running (CI and Release start together on
+ * Waits while CI is queued or running (CI and Release start together on
  * a merge), then exits 0 on success and 1 on failure, absence or timeout.
- * Only check runs created by GitHub Actions count, so another app cannot post a
- * passing `ci-success`.
  */
 import { pathToFileURL } from 'node:url'
 
-export const CHECK_NAME = 'ci-success'
-const ACTIONS_APP = 'github-actions'
 const RELEASE_BRANCHES = new Set(['main', 'beta', 'dev'])
 
 export function assertReleaseBranch(branch) {
@@ -24,19 +21,16 @@ export function assertReleaseBranch(branch) {
 }
 
 /**
- * Decide from the commit's check runs. `pending` keeps waiting; anything else
- * is final. The newest Actions-owned run wins, so a successful re-run clears an
- * earlier failure and a failed re-run is not hidden by an older pass. Newest
- * is the highest id: a queued re-run may have no start time yet.
+ * Decide from CI's runs for that push. `pending` keeps waiting; anything else
+ * is final. A re-run is the same run with a new outcome, so an earlier attempt
+ * neither hides a failed one nor holds back a good one.
  */
-export function ciVerdict(checkRuns) {
-  const [latest] = checkRuns
-    .filter((run) => run.name === CHECK_NAME && run.app?.slug === ACTIONS_APP)
-    .sort((a, b) => b.id - a.id)
-  if (latest === undefined) return { state: 'pending', detail: 'no ci-success run yet' }
+export function ciVerdict(runs) {
+  const [latest] = runs.toSorted((a, b) => b.id - a.id)
+  if (latest === undefined) return { state: 'pending', detail: 'CI has not started' }
   if (latest.status !== 'completed') return { state: 'pending', detail: latest.status }
   if (latest.conclusion === 'success') return { state: 'success', detail: latest.html_url }
-  return { state: 'failure', detail: `${latest.conclusion} ${latest.html_url ?? ''}`.trim() }
+  return { state: 'failure', detail: `${latest.conclusion} ${latest.html_url}` }
 }
 
 /** Compare `<branch>...sha`: the commit is on that branch when the branch already contains it. */
@@ -77,8 +71,8 @@ async function main() {
   const pollMs = Number(process.env.CI_GATE_POLL_MS ?? 30 * 1000)
   const deadline = Date.now() + timeoutMs
   for (;;) {
-    const { check_runs: runs } = await api(
-      `repos/${repo}/commits/${sha}/check-runs?check_name=${CHECK_NAME}&filter=all&per_page=100`
+    const { workflow_runs: runs } = await api(
+      `repos/${repo}/actions/workflows/ci.yml/runs?event=push&branch=${branch}&head_sha=${sha}`
     )
     const verdict = ciVerdict(runs)
     if (verdict.state === 'success') {
@@ -90,10 +84,10 @@ async function main() {
       process.exit(1)
     }
     if (Date.now() >= deadline) {
-      console.error(`::error::Timed out waiting for ${CHECK_NAME} on ${sha} (${verdict.detail}).`)
+      console.error(`::error::Timed out waiting for CI on ${sha} (${verdict.detail}).`)
       process.exit(1)
     }
-    console.log(`Waiting for ${CHECK_NAME} on ${sha} (${verdict.detail})…`)
+    console.log(`Waiting for CI on ${sha} (${verdict.detail})…`)
     await new Promise((resolve) => setTimeout(resolve, pollMs))
   }
 }

@@ -11,8 +11,8 @@ permissions:
   contents: read
 
 # Cancel superseded PR and feature-branch runs. Pushes to main, beta, and dev
-# are keyed by commit and never cancelled: the release CI gate needs ci-success
-# on the exact commit that publishes that channel.
+# are keyed by commit and never cancelled: the release CI gate needs a finished
+# run on the exact commit that publishes that channel.
 concurrency:
   group: ${{ (github.event_name == 'pull_request' || (github.ref != 'refs/heads/main' && github.ref != 'refs/heads/beta' && github.ref != 'refs/heads/dev')) && format('ci-{0}', github.ref) || format('ci-{0}', github.sha) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.ref != 'refs/heads/main' && github.ref != 'refs/heads/beta' && github.ref != 'refs/heads/dev') }}

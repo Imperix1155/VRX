@@ -81,15 +81,15 @@ Create and protect `beta` and `dev` (require `ci-success`) before the first
 release from those branches. This repository does not create them.
 
 **CI gate.** Before it creates or uses a tag, the workflow requires the commit
-to be on that channel's branch with a passing `ci-success` check on that exact
-commit ([scripts/require-green-ci.mjs](../scripts/require-green-ci.mjs)). After
-a merge, CI and Release start together, so `prepare tag` waits up to 60
-minutes for CI. A failed, cancelled, or missing `ci-success` stops the run
-before anything is tagged or built. Fix the cause on that branch with a new
-version, or, if CI passes on a re-run of the same commit, re-run the Release
-run's failed jobs. CI runs for `main`, `beta`, and `dev` are never cancelled
-by a newer push, so every publishable commit gets a result. CI also runs on
-every other branch.
+to be on that channel's branch with a passing CI run for the push that put it
+there ([scripts/require-green-ci.mjs](../scripts/require-green-ci.mjs)); a pull
+request's run on the same commit does not count. After a merge, CI and Release
+start together, so `prepare tag` waits up to 60 minutes for CI. A failed,
+cancelled, or missing run stops the release before anything is tagged or
+built. Fix the cause on that branch with a new version, or, if CI passes on a
+re-run of the same commit, re-run the Release run's failed jobs. CI runs for
+`main`, `beta`, and `dev` are never cancelled by a newer push, so every
+publishable commit gets a result. CI also runs on every other branch.
 
 After merging, find the Release run for the merge commit and confirm that
 `prepare tag` created the tag at the intended commit. If a build job fails,
