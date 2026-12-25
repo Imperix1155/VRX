@@ -4,11 +4,11 @@ import { assertReleaseBranch, ciVerdict, isOnBranch } from './require-green-ci.m
 
 function run(overrides) {
   return {
+    id: 1,
     name: 'ci-success',
     app: { slug: 'github-actions' },
     status: 'completed',
     conclusion: 'success',
-    started_at: '2026-10-19T10:00:00Z',
     html_url: 'https://example.invalid/run',
     ...overrides
   }
@@ -34,12 +34,14 @@ describe('release CI gate', () => {
   )
 
   it('lets the newest run decide between a failure and a re-run', () => {
-    const failed = run({ conclusion: 'failure', started_at: '2026-10-19T10:00:00Z' })
-    const passed = run({ started_at: '2026-10-19T11:00:00Z' })
+    const failed = run({ id: 1, conclusion: 'failure' })
+    const passed = run({ id: 2 })
     expect(ciVerdict([failed, passed]).state).toBe('success')
-    expect(
-      ciVerdict([passed, run({ conclusion: 'failure', started_at: '2026-10-19T12:00:00Z' })]).state
-    ).toBe('failure')
+    expect(ciVerdict([passed, run({ id: 3, conclusion: 'failure' })]).state).toBe('failure')
+    // A re-run that has not started yet decides too, whatever came before it.
+    const queued = run({ id: 4, status: 'queued', conclusion: null, started_at: null })
+    expect(ciVerdict([failed, queued]).state).toBe('pending')
+    expect(ciVerdict([passed, queued]).state).toBe('pending')
   })
 
   it('accepts only commits the channel branch already contains', () => {

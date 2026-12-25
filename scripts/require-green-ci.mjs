@@ -26,13 +26,13 @@ export function assertReleaseBranch(branch) {
 /**
  * Decide from the commit's check runs. `pending` keeps waiting; anything else
  * is final. The newest Actions-owned run wins, so a successful re-run clears an
- * earlier failure and a failed re-run is not hidden by an older pass.
+ * earlier failure and a failed re-run is not hidden by an older pass. Newest
+ * is the highest id: a queued re-run may have no start time yet.
  */
 export function ciVerdict(checkRuns) {
-  const runs = checkRuns
+  const [latest] = checkRuns
     .filter((run) => run.name === CHECK_NAME && run.app?.slug === ACTIONS_APP)
-    .sort((a, b) => Date.parse(b.started_at ?? 0) - Date.parse(a.started_at ?? 0))
-  const latest = runs[0]
+    .sort((a, b) => b.id - a.id)
   if (latest === undefined) return { state: 'pending', detail: 'no ci-success run yet' }
   if (latest.status !== 'completed') return { state: 'pending', detail: latest.status }
   if (latest.conclusion === 'success') return { state: 'success', detail: latest.html_url }
