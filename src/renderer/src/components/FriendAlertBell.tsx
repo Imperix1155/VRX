@@ -335,9 +335,12 @@ function BellView({
                   aria-describedby={hintId}
                   aria-label={t('drawer.alerts.kinds.aria', { kind: t(kind.key), name })}
                   data-kind-on={kindOn}
-                  disabled={!writable || saving}
-                  onClick={() => onType(kind.type, !kindOn)}
-                  className="alert-bell-kind glass-chip inline-flex h-[24px] cursor-pointer items-center gap-[5px] rounded-[9px] border bg-transparent px-[var(--space-2)] text-[11px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)] disabled:cursor-default"
+                  // Not `disabled`, which would drop the keyboard's place while saving.
+                  aria-disabled={!writable || saving}
+                  onClick={() => {
+                    if (writable && !saving) onType(kind.type, !kindOn)
+                  }}
+                  className="alert-bell-kind glass-chip inline-flex h-[24px] cursor-pointer items-center gap-[5px] rounded-[9px] border bg-transparent px-[var(--space-2)] text-[11px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)] aria-disabled:cursor-default"
                 >
                   <span aria-hidden="true">{kindOn ? '✓' : '–'}</span>
                   {t(kind.key)}
