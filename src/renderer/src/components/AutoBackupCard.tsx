@@ -10,11 +10,13 @@ import {
   AUTO_BACKUP_INTERVALS,
   AUTO_BACKUP_KEEP_MAX,
   AUTO_BACKUP_KEEP_MIN,
+  type AutoBackupCopy,
   type AutoBackupInterval,
   type AutoBackupProblem,
   type AutoBackupRestoreResult,
   type AutoBackupStatus
 } from '@shared/autoBackup'
+import { useQuestionFocus } from '../hooks/useQuestionFocus'
 import { historyReplaced } from '../queries/activity'
 import { useSettingsStore } from '../stores/settings'
 import LinkedDialog from './LinkedDialog'
@@ -68,6 +70,75 @@ function formatBytes(bytes: number): string {
   }
   const shown = unit === 0 || value >= 10 ? String(Math.round(value)) : value.toFixed(1)
   return `${shown} ${units[unit]}`
+}
+
+/** One copy in the list, or the question in its place. */
+function CopyRow({
+  copy,
+  asking,
+  question,
+  busy,
+  onAsk,
+  onCancel,
+  onConfirm
+}: {
+  copy: AutoBackupCopy
+  asking: boolean
+  question: string
+  busy: boolean
+  onAsk: () => void
+  onCancel: () => void
+  onConfirm: () => void
+}): React.JSX.Element {
+  const { t, i18n } = useTranslation()
+  const { askRef, cancelRef } = useQuestionFocus(asking)
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-[var(--space-2)]">
+      {asking ? (
+        <div role="group" aria-label={question}>
+          <p className="text-xs text-[var(--text)]">{question}</p>
+          <div className="mt-[var(--space-2)] flex flex-wrap gap-[var(--space-2)]">
+            <button ref={cancelRef} type="button" className={buttonClass} onClick={onCancel}>
+              {t('settings.autoBackup.list.cancel')}
+            </button>
+            <button type="button" className={`${buttonClass} font-semibold`} onClick={onConfirm}>
+              {t('settings.autoBackup.list.confirm')}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <span className="text-xs text-[var(--text)]">
+            {formatWhen(copy.createdAt, i18n.language)}
+            {' · '}
+            {formatBytes(copy.bytes)}
+            {copy.beforeRestore ? (
+              <span className="mt-[var(--space-0-5)] block text-[var(--text-dim)]">
+                {t('settings.autoBackup.list.beforeRestore')}
+              </span>
+            ) : null}
+          </span>
+          {copy.hasHistory ? (
+            <button
+              // While a restore runs the dialog keeps focus: this copy may
+              // be gone from the list when it ends.
+              ref={busy ? undefined : askRef}
+              type="button"
+              className={buttonClass}
+              aria-disabled={busy}
+              onClick={onAsk}
+            >
+              {t('settings.autoBackup.list.restore')}
+            </button>
+          ) : (
+            <span className="text-xs text-[var(--text-dim)]">
+              {t('settings.autoBackup.list.noHistory')}
+            </span>
+          )}
+        </>
+      )}
+    </li>
+  )
 }
 
 export default function AutoBackupCard(): React.JSX.Element {
@@ -308,69 +379,24 @@ export default function AutoBackupCard(): React.JSX.Element {
           ) : (
             <ul className="flex flex-col gap-[var(--space-2)]">
               {status.copies.map((copy) => (
-                <li
+                <CopyRow
                   key={copy.id}
-                  className="flex flex-wrap items-center justify-between gap-[var(--space-2)]"
-                >
-                  {askingId === copy.id ? (
-                    <div>
-                      <p className="text-xs text-[var(--text)]">
-                        {t(
-                          status.copies.some((other) => other.beforeRestore)
-                            ? 'settings.autoBackup.list.askAgain'
-                            : 'settings.autoBackup.list.ask'
-                        )}
-                      </p>
-                      <div className="mt-[var(--space-2)] flex flex-wrap gap-[var(--space-2)]">
-                        <button
-                          type="button"
-                          className={buttonClass}
-                          onClick={() => setAskingId(null)}
-                        >
-                          {t('settings.autoBackup.list.cancel')}
-                        </button>
-                        <button
-                          type="button"
-                          className={`${buttonClass} font-semibold`}
-                          onClick={() => confirmRestore(copy.id)}
-                        >
-                          {t('settings.autoBackup.list.confirm')}
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <>
-                      <span className="text-xs text-[var(--text)]">
-                        {formatWhen(copy.createdAt, i18n.language)}
-                        {' · '}
-                        {formatBytes(copy.bytes)}
-                        {copy.beforeRestore ? (
-                          <span className="mt-[var(--space-0-5)] block text-[var(--text-dim)]">
-                            {t('settings.autoBackup.list.beforeRestore')}
-                          </span>
-                        ) : null}
-                      </span>
-                      {copy.hasHistory ? (
-                        <button
-                          type="button"
-                          className={buttonClass}
-                          aria-disabled={busy}
-                          onClick={() => {
-                            if (busy) return
-                            setRestoreMessage('')
-                            setAskingId(copy.id)
-                          }}
-                        >
-                          {t('settings.autoBackup.list.restore')}
-                        </button>
-                      ) : (
-                        <span className="text-xs text-[var(--text-dim)]">
-                          {t('settings.autoBackup.list.noHistory')}
-                        </span>
-                      )}
-                    </>
+                  copy={copy}
+                  asking={askingId === copy.id}
+                  question={t(
+                    status.copies.some((other) => other.beforeRestore)
+                      ? 'settings.autoBackup.list.askAgain'
+                      : 'settings.autoBackup.list.ask'
                   )}
-                </li>
+                  busy={busy}
+                  onAsk={() => {
+                    if (busy) return
+                    setRestoreMessage('')
+                    setAskingId(copy.id)
+                  }}
+                  onCancel={() => setAskingId(null)}
+                  onConfirm={() => confirmRestore(copy.id)}
+                />
               ))}
             </ul>
           )}

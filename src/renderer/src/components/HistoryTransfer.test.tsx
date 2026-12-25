@@ -146,6 +146,22 @@ describe('Move your history', () => {
     expect(restoreHistory).not.toHaveBeenCalled()
   })
 
+  it('keeps keyboard focus on the question and hands it back', async () => {
+    render(<HistoryTransfer saving />)
+    for (const [answer, focused] of [
+      ['activity.transfer.cancel', 'activity.transfer.restore'],
+      ['activity.transfer.restoreConfirm', 'activity.transfer.restore']
+    ] as const) {
+      button('activity.transfer.restore').focus()
+      fireEvent.click(button('activity.transfer.restore'))
+      expect(document.activeElement).toBe(button('activity.transfer.cancel'))
+      button(answer).focus()
+      fireEvent.click(button(answer))
+      expect(document.activeElement).toBe(button(focused))
+    }
+    await waitFor(() => expect(result().textContent).toBe(msg('activity.transfer.restored')))
+  })
+
   it('restores after the question is answered, and tells every view', async () => {
     const moves = renderHook(() => useHistoryMoves()).result
     const before = moves.current

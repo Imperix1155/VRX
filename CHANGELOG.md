@@ -36,6 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - The safety copy is in the Restore… list, as "What you had before the last
     restore", so you can undo a restore. It is cleared away in time, like the
     other copies. It used to stay in the folder unseen.
+  - Restore… keeps keyboard focus: it goes to Cancel when VRX asks, and back to
+    the button when you cancel. The Restore… on the Activity page does the same.
   - A backup dated by a wrong clock no longer stops new backups.
   - A folder that belongs to a game, VRCX or CVRX is refused, and so is one VRX
     can write to but not list, which used to get a new backup every 15 minutes.

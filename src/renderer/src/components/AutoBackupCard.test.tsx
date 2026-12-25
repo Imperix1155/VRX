@@ -240,6 +240,43 @@ describe('Back up automatically', () => {
     await waitFor(() => expect(restoreAutoBackup).toHaveBeenCalledWith({ id }))
   })
 
+  it('keeps keyboard focus in the dialog while a restore is asked and answered', async () => {
+    const other = copyOf({ id: 'vrx-backup-20261126T053301123Z' })
+    getAutoBackup.mockResolvedValue({ ...idle(), copies: [other, copyOf()] })
+    render(<AutoBackupCard />)
+    fireEvent.click(screen.getByRole('button', { name: msg('settings.autoBackup.restoreButton') }))
+    await screen.findAllByRole('listitem')
+    const inRow = (index: number, key: string): HTMLElement =>
+      within(screen.getAllByRole('listitem')[index]!).getByRole('button', { name: msg(key) })
+    const press = (index: number, key: string): void => {
+      inRow(index, key).focus()
+      fireEvent.click(inRow(index, key))
+    }
+
+    press(0, 'settings.autoBackup.list.restore')
+    expect(document.activeElement).toBe(inRow(0, 'settings.autoBackup.list.cancel'))
+    press(0, 'settings.autoBackup.list.cancel')
+    expect(document.activeElement).toBe(inRow(0, 'settings.autoBackup.list.restore'))
+
+    // Asking about another copy closes the first question, whichever is higher.
+    for (const [first, second] of [
+      [0, 1],
+      [1, 0]
+    ] as const) {
+      press(first, 'settings.autoBackup.list.restore')
+      press(second, 'settings.autoBackup.list.restore')
+      expect(document.activeElement).toBe(inRow(second, 'settings.autoBackup.list.cancel'))
+      press(second, 'settings.autoBackup.list.cancel')
+    }
+
+    // The copy that was restored may be gone afterwards: the dialog takes over.
+    getAutoBackup.mockResolvedValue({ ...idle(), copies: [other] })
+    press(1, 'settings.autoBackup.list.restore')
+    press(1, 'settings.autoBackup.list.confirm')
+    await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1))
+    expect(document.querySelector('dialog')?.contains(document.activeElement)).toBe(true)
+  })
+
   it('lists a copy without history but offers no restore for it', async () => {
     getAutoBackup.mockResolvedValue({
       ...idle(),

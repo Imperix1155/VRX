@@ -11,6 +11,7 @@ import type {
   HistoryRestoreResult,
   VrcxHistoryImportResult
 } from '@shared/historyTransfer'
+import { useQuestionFocus } from '../hooks/useQuestionFocus'
 import { historyReplaced } from '../queries/activity'
 
 type Action = 'import' | 'backup' | 'restore'
@@ -63,6 +64,7 @@ export default function HistoryTransfer({
   const { t } = useTranslation()
   const [busy, setBusy] = useState<Action | null>(null)
   const [asking, setAsking] = useState(false)
+  const { askRef, cancelRef } = useQuestionFocus(asking)
   const [message, setMessage] = useState('')
   const [outcome, setOutcome] = useState('')
   const mounted = useRef(true)
@@ -169,10 +171,19 @@ export default function HistoryTransfer({
         {t('activity.transfer.hint')}
       </p>
       {asking ? (
-        <div className="mt-[var(--space-2)]" data-history-restore-ask="">
+        <div
+          role="group"
+          aria-label={t('activity.transfer.restoreAsk')}
+          className="mt-[var(--space-2)]"
+        >
           <p className="text-[12px] text-[var(--text)]">{t('activity.transfer.restoreAsk')}</p>
           <div className="mt-[var(--space-2)] flex flex-wrap gap-[var(--space-2)]">
-            <button type="button" className={buttonClass} onClick={() => setAsking(false)}>
+            <button
+              ref={cancelRef}
+              type="button"
+              className={buttonClass}
+              onClick={() => setAsking(false)}
+            >
               {t('activity.transfer.cancel')}
             </button>
             <button type="button" className={`${buttonClass} font-semibold`} onClick={restore}>
@@ -194,6 +205,7 @@ export default function HistoryTransfer({
             {t('activity.transfer.backup')}
           </button>
           <button
+            ref={askRef}
             type="button"
             className={buttonClass}
             aria-disabled={disabled}
