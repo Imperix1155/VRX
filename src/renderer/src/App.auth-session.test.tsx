@@ -13,6 +13,7 @@ import App from './App'
 import i18n from './i18n'
 import { authStatusQueryKey } from './queries/auth'
 import { useSettingsStore } from './stores/settings'
+import { stubBridge } from './test-utils/stubBridge'
 
 vi.mock('./components/AppShell', () => ({
   default: () => <div data-testid="app-shell" />
@@ -66,15 +67,11 @@ function renderAppWithResult(
     vrchat: initialVrcStatus,
     chilloutvr: cvrUnauthenticated
   }
-  Object.assign(window, {
-    vrx: {
-      getSettings: vi.fn().mockResolvedValue({ ...DEFAULT_SETTINGS }),
-      getAuthStatus: vi.fn(({ platform }: { platform: Platform }) =>
-        Promise.resolve(statuses[platform])
-      ),
-      login,
-      verify2fa
-    }
+  window.vrx = stubBridge({
+    getSettings: () => Promise.resolve({ ...DEFAULT_SETTINGS }),
+    getAuthStatus: ({ platform }) => Promise.resolve(statuses[platform]),
+    login,
+    verify2fa
   })
   render(
     <QueryClientProvider client={queryClient}>
@@ -99,7 +96,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
-  Object.assign(window, { vrx: undefined })
+  Reflect.deleteProperty(window, 'vrx')
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS, dirty: false, hydrated: false })
 })
 

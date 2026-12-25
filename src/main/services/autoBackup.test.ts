@@ -107,7 +107,9 @@ function namesIn(file: string): string[] {
 }
 
 function liveNames(): string[] {
-  return database.recentActivity(ACCOUNT, 10).map((entry) => entry.displayName)
+  return database
+    .newestActivity({ accounts: [{ accountKey: ACCOUNT, friends: null }], kinds: null, limit: 10 })
+    .map((entry) => entry.displayName)
 }
 
 /** Schema 2 is the account-and-time index. A snapshot has to carry it. */

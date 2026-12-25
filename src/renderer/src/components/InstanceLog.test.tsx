@@ -6,15 +6,22 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { act, render, screen, cleanup, fireEvent, within, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { ActivityEntry, FriendHistoryFacts } from '@shared/activity'
-import type { InstanceVisit, InstanceVisitPageRequest } from '@shared/instanceLog'
+import type {
+  ActivityEntry,
+  ActivityListRequest,
+  FriendHistoryFacts,
+  HistoryListRequest
+} from '@shared/activity'
+import { HISTORY_LIST_STEP } from '@shared/constants'
+import type { InstanceVisit } from '@shared/instanceLog'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import { translate as msg } from '../i18n/translate'
 import '../i18n'
-import { activityKey, historyReplaced, subscribeActivity } from '../queries/activity'
+import { subscribeHistory } from '../queries/history'
 import { useSettingsStore } from '../stores/settings'
 import { useFriendsStore } from '../stores/friends'
 import { fullFriend } from '../test-utils/friendFixture'
+import { activityListOf, visitListOf } from '../test-utils/historyFixture'
 import ActivityView from './ActivityView'
 import FriendHistoryDialog from './FriendHistoryDialog'
 
@@ -73,13 +80,15 @@ const visits: InstanceVisit[] = [
   }
 ]
 
-const getInstanceVisits = vi.fn((request: InstanceVisitPageRequest) =>
-  Promise.resolve({
-    visits: visits.filter((visit) =>
-      request.scope.some((cursor) => cursor.platform === visit.platform && cursor.before === null)
-    ),
-    hasMore: false
-  })
+/** Main: what it has saved, and its notice that this changed. */
+let savedVisits: InstanceVisit[]
+let savedActivity: ActivityEntry[]
+let notify: () => void
+const getInstanceVisits = vi.fn((request: HistoryListRequest) =>
+  Promise.resolve(visitListOf(savedVisits, request))
+)
+const getActivity = vi.fn((request: ActivityListRequest) =>
+  Promise.resolve(activityListOf(savedActivity, request))
 )
 const getInstanceVisitPeople = vi.fn(() =>
   Promise.resolve([
@@ -89,13 +98,11 @@ const getInstanceVisitPeople = vi.fn(() =>
 )
 const clearInstanceLog = vi.fn(() => Promise.resolve())
 const getFriendHistory = vi.fn((): Promise<FriendHistoryFacts[]> => Promise.resolve([]))
-let boundary: ((event: { platform: 'vrchat' | 'chilloutvr' }) => void) | null = null
-let client: QueryClient
 
 function renderWith(node: React.JSX.Element): void {
-  client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  client.setQueryData(activityKey, [])
+  const client = new QueryClient()
   render(<QueryClientProvider client={client}>{node}</QueryClientProvider>)
+  subscribeHistory(client)
 }
 
 async function openInstances(): Promise<void> {
@@ -111,26 +118,28 @@ beforeEach(() => {
   HTMLDialogElement.prototype.close = function (): void {
     this.removeAttribute('open')
   }
-  boundary = null
+  savedVisits = visits
+  savedActivity = []
   Object.defineProperty(window, 'vrx', {
     configurable: true,
     value: {
-      getActivity: () => Promise.resolve([]),
-      getActivityPage: () => Promise.resolve({ entries: [], hasMore: false }),
+      getActivity,
       getInstanceVisits,
       getInstanceVisitPeople,
       clearInstanceLog,
       getFriendHistory,
-      onIdentityBoundary: (callback: typeof boundary) => {
-        boundary = callback
+      onHistoryChanged: (callback: () => void) => {
+        notify = callback
         return () => undefined
-      }
+      },
+      onIdentityBoundary: () => () => undefined
     }
   })
 })
 
 afterEach(() => {
   cleanup()
+  getActivity.mockClear()
   getInstanceVisits.mockClear()
   getInstanceVisitPeople.mockClear()
   clearInstanceLog.mockClear()
@@ -167,7 +176,9 @@ describe('the Instances tab', () => {
     fireEvent.click(screen.getByRole('radio', { name: msg('activity.kinds.instances') }))
     await screen.findByText('Sunset Bay')
     expect(getInstanceVisits).toHaveBeenCalledExactlyOnceWith({
-      scope: [{ platform: 'chilloutvr', before: null }]
+      platforms: ['chilloutvr'],
+      query: { text: '' },
+      count: HISTORY_LIST_STEP
     })
     expect(screen.queryByText('Night Market')).toBeNull()
   })
@@ -200,50 +211,24 @@ describe('the Instances tab', () => {
     )
   })
 
-  it('starts over after rooms of any age were brought in from VRCX', async () => {
-    // Two pages, both open. The import adds a room below what was read.
-    const [newest, oldest] = [visits[0]!, visits[2]!]
-    const between = { ...oldest, id: 9, enteredAt: oldest.enteredAt + HOUR, worldName: 'Old Pub' }
-    let saved = [newest, oldest]
-    getInstanceVisits.mockImplementation((request: InstanceVisitPageRequest) => {
-      const before = request.scope[0]!.before?.enteredAt ?? Infinity
-      const left = saved.filter((visit) => visit.enteredAt < before)
-      return Promise.resolve({ visits: left.slice(0, 1), hasMore: left.length > 1 })
-    })
-    Object.assign(window.vrx!, {
-      importVrcxHistory: () => {
-        saved = [newest, between, oldest]
-        return Promise.resolve({ ok: true, friendsSince: 0, names: 0, visits: 1 })
-      }
-    })
-    renderWith(<ActivityView />)
-    fireEvent.click(screen.getByRole('radio', { name: msg('activity.kinds.instances') }))
-    const older = (): Promise<HTMLElement> =>
-      screen.findByRole('button', { name: msg('activity.showOlder') })
-    fireEvent.click(await older())
-    await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(2))
-
-    fireEvent.click(
-      screen.getByRole('button', {
-        name: msg('activity.keep.buttonAria', { choice: msg('activity.keep.options.90d') })
-      })
-    )
-    fireEvent.click(screen.getByRole('button', { name: msg('activity.transfer.importVrcx') }))
-    fireEvent.click(await older())
-    expect(await screen.findByText('Old Pub')).toBeTruthy()
-  })
-
-  it('reads again on a change notice and at an account boundary', async () => {
+  it('lists rooms brought in from VRCX where they belong, whatever their age', async () => {
     await openInstances()
-    const unsubscribe = subscribeActivity(client)
-    const before = getInstanceVisits.mock.calls.length
-    boundary?.({ platform: 'vrchat' })
-    await waitFor(() => expect(getInstanceVisits.mock.calls.length).toBeGreaterThan(before))
-    unsubscribe()
+    const rows = screen.getAllByRole('listitem')
+    const [newest, second, oldest] = savedVisits as [InstanceVisit, InstanceVisit, InstanceVisit]
+    savedVisits = [
+      newest,
+      second,
+      { ...oldest, id: 9, enteredAt: oldest.enteredAt + HOUR, worldName: 'Old Pub' },
+      oldest
+    ]
+    act(() => notify())
+    const added = (await screen.findByText('Old Pub')).closest('li')!
+    // The rows that were there stay the same elements, so an open one stays open.
+    expect(screen.getAllByRole('listitem')).toEqual([rows[0], rows[1], added, rows[2]])
   })
 
   it('says why nothing is listed while nothing is saved', async () => {
-    getInstanceVisits.mockImplementationOnce(() => Promise.resolve({ visits: [], hasMore: false }))
+    savedVisits = []
     useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, activityKeepFor: 'session' } })
     renderWith(<ActivityView />)
     fireEvent.click(screen.getByRole('radio', { name: msg('activity.kinds.instances') }))
@@ -312,28 +297,42 @@ describe('a friend’s History', () => {
     expect(cvr.textContent).not.toContain(msg('history.timesLabel'))
   })
 
-  it('reads the saved rows again when a restore ends while it is open', async () => {
-    const saved = (worldName: string): ActivityEntry => ({
-      id: 5,
+  it('lists what is saved about this friend only, and follows main when it changes', async () => {
+    const row = (id: number, friend: typeof alice, worldName: string): ActivityEntry => ({
+      id,
       kind: 'world',
-      platform: 'vrchat',
-      platformUserId: alice.platformUserId,
-      displayName: 'Alice',
+      platform: friend.platform,
+      platformUserId: friend.platformUserId,
+      displayName: friend.displayName,
       worldName,
-      at: now - HOUR
+      at: now - HOUR - id
     })
-    let worldName = 'Old Lounge'
-    Object.assign(window.vrx!, {
-      getActivityPage: () => Promise.resolve({ entries: [saved(worldName)], hasMore: false })
-    })
+    savedActivity = [row(5, alice, 'Old Lounge'), row(6, kai, 'Sunset Bay')]
     renderWith(<FriendHistoryDialog accounts={[alice]} name="Alice" onClose={() => undefined} />)
     expect(await screen.findByText(msg('activity.joined', { world: 'Old Lounge' }))).toBeTruthy()
-    worldName = 'Restored Lounge'
-    act(() => historyReplaced())
+    expect(getActivity).toHaveBeenCalledExactlyOnceWith({
+      platforms: ['vrchat'],
+      filter: 'all',
+      friends: [{ platform: 'vrchat', friendId: alice.platformUserId }],
+      count: HISTORY_LIST_STEP
+    })
+    expect(screen.queryByText(msg('activity.joined', { world: 'Sunset Bay' }))).toBeNull()
+
+    // A restore, say.
+    savedActivity = [row(5, alice, 'Restored Lounge')]
+    act(() => notify())
     expect(
       await screen.findByText(msg('activity.joined', { world: 'Restored Lounge' }))
     ).toBeTruthy()
     expect(screen.queryByText(msg('activity.joined', { world: 'Old Lounge' }))).toBeNull()
+  })
+
+  it('offers Retry when it cannot be read', async () => {
+    getActivity.mockRejectedValueOnce(new Error('no answer'))
+    renderWith(<FriendHistoryDialog accounts={[alice]} name="Alice" onClose={() => undefined} />)
+    expect(await screen.findByText(msg('history.error'))).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: msg('dashboard.retry') }))
+    expect(await screen.findByText(msg('history.emptyHeading'))).toBeTruthy()
   })
 
   it('shows no facts block when nothing is saved about the friend', async () => {

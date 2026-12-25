@@ -16,7 +16,8 @@ import type {
   ExploreWorldSnapshot
 } from '@shared/explore'
 import type { LinkSnapshot } from '@shared/linkedProfiles'
-import type { ActivityEntry } from '@shared/activity'
+import type { ActivityEntry, ActivityFriendRef } from '@shared/activity'
+import type { InstanceVisit } from '@shared/instanceLog'
 import type { AvatarItem } from '@shared/avatarLibrary'
 
 export type PlatformMode =
@@ -319,6 +320,79 @@ export function activityEntries(now: number): ActivityEntry[] {
     ...row,
     id: rows.length - index,
     at: now - ago * minute
+  }))
+}
+
+/** A few older entries for a friend's History, so the dialog shows more than
+ *  one day. Older than every sample entry, so ids and times agree. */
+export function earlierActivity(
+  friends: readonly ActivityFriendRef[],
+  now: number
+): ActivityEntry[] {
+  const day = 86_400_000
+  const rows: Array<Pick<ActivityEntry, 'kind' | 'worldName' | 'previousName'> & { ago: number }> =
+    [
+      { kind: 'offline', worldName: null, ago: 3 },
+      { kind: 'world', worldName: 'Glass Garden Arcade', ago: 3.1 },
+      { kind: 'online', worldName: 'Aurora Transit Lounge', ago: 27 },
+      { kind: 'renamed', worldName: null, previousName: 'Mossy', ago: 40 },
+      { kind: 'offline', worldName: null, ago: 1_200 }
+    ]
+  return friends.flatMap(({ platform, friendId }, index) =>
+    rows.map(({ ago, ...row }, position) => ({
+      ...row,
+      id: -(index * 10 + position + 1),
+      platform,
+      platformUserId: friendId,
+      displayName: '',
+      at: now - ago * day - index * 60_000
+    }))
+  )
+}
+
+/** Who shows as having been in an instance on each platform. */
+export const visitors: Record<Platform, string[]> = {
+  vrchat: ['Iris Circuitbreaker', 'Vale After the Last Train', 'Kai', 'Someone Passing Through'],
+  chilloutvr: ['Pixel Orchard', 'Fern', 'Marlow, Archive Keeper']
+}
+
+/** The instance log: a room the visitor is in now and a few earlier ones, the
+ *  same on both platforms. `stay` and `ago` are in hours. */
+export function instanceVisits(now: number): InstanceVisit[] {
+  const hour = 3_600_000
+  const rows: Array<
+    Pick<InstanceVisit, 'platform' | 'worldName' | 'people'> & { ago: number; stay: number | null }
+  > = [
+    {
+      platform: 'vrchat',
+      worldName: 'Aurora Transit Lounge',
+      ago: 0.6,
+      stay: null,
+      people: 14
+    },
+    {
+      platform: 'chilloutvr',
+      worldName: 'Midnight Museum of Small Wonders',
+      ago: 5,
+      stay: 1.4,
+      people: 6
+    },
+    { platform: 'vrchat', worldName: 'Glass Garden Arcade', ago: 26, stay: 2.1, people: 31 },
+    { platform: 'chilloutvr', worldName: null, ago: 29, stay: 0.2, people: 0 },
+    {
+      platform: 'vrchat',
+      worldName: 'A World With a Very Long Name That Has to Truncate Somewhere',
+      ago: 75,
+      stay: 0.01,
+      people: 1
+    }
+  ]
+  return rows.map(({ ago, stay, ...row }, index) => ({
+    ...row,
+    id: rows.length - index,
+    enteredAt: now - ago * hour,
+    leftAt: stay === null ? null : now - (ago - stay) * hour,
+    current: stay === null
   }))
 }
 

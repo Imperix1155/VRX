@@ -37,7 +37,6 @@ describe('useDoNotDisturbSync', () => {
     const state = useSettingsStore.getState()
     expect(state.settings.doNotDisturb).toBe('off')
     expect(state.dirty).toBe(false)
-    expect(state.acknowledgedSettings).toBe(state.settings)
   })
 
   it('keeps an edit that is still being saved', () => {
@@ -47,6 +46,5 @@ describe('useDoNotDisturbSync', () => {
     const state = useSettingsStore.getState()
     expect(state.settings).toMatchObject({ density: 'compact', doNotDisturb: 'off' })
     expect(state.dirty).toBe(true)
-    expect(state.acknowledgedSettings).toBe(muted)
   })
 })

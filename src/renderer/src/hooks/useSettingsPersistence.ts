@@ -158,13 +158,12 @@ export function useSettingsPersistence(): void {
           useSettingsStore.getState().setSettings(saved)
           useSettingsStore.setState({ loadFallback: false })
         } else {
-          useSettingsStore.getState().answerSave(snapshot, 'saved')
+          useSettingsStore.getState().markSaved()
         }
       })
       .catch(() => {
-        // Main applied this snapshot before the write failed. A newer edit is
-        // a different object, so this answer does not cover it.
-        if (!cancelled) useSettingsStore.getState().answerSave(snapshot, 'failed')
+        if (cancelled || useSettingsStore.getState().settings !== snapshot) return
+        useSettingsStore.setState({ saveError: true, saving: false })
       })
     return () => {
       cancelled = true

@@ -243,6 +243,7 @@ describe('wireAdapterEvents roster catch-up', () => {
     source.emit({ type: 'friend-presence', platform: 'vrchat', friend: alice('active') })
 
     expect(alerts.map((alert) => alert.type)).toEqual(['online'])
-    expect(activityFeed.list().map((entry) => entry.kind)).toEqual(['online'])
+    const { rows } = activityFeed.list({ platforms: ['vrchat'], filter: 'all', count: 10 })
+    expect(rows.map((entry) => entry.kind)).toEqual(['online'])
   })
 })

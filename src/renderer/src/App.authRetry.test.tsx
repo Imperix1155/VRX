@@ -9,10 +9,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { DEFAULT_SETTINGS } from '@shared/settings'
-import type { AuthStatus, Platform } from '@shared/types'
+import type { AuthStatus } from '@shared/types'
 import App from './App'
 import i18n from './i18n'
 import { useSettingsStore } from './stores/settings'
+import { stubBridge } from './test-utils/stubBridge'
 
 vi.mock('./components/AppShell', async () => {
   const { default: RecoveryNotices } = await import('./components/RecoveryNotices')
@@ -40,7 +41,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
-  Object.assign(window, { vrx: undefined })
+  Reflect.deleteProperty(window, 'vrx')
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS, dirty: false, hydrated: false })
 })
 
@@ -53,16 +54,14 @@ it('keeps the shell, the account notice and focus on Retry while a failed check 
     accountId: null,
     displayName: null
   }
-  Object.assign(window, {
-    vrx: {
-      getSettings: vi.fn().mockResolvedValue({ ...DEFAULT_SETTINGS, setupPending: false }),
-      getAuthStatus: vi.fn(({ platform }: { platform: Platform }) => {
-        if (platform === 'chilloutvr') return Promise.resolve(signedOut)
-        vrchatChecks++
-        if (vrchatChecks === 1) return Promise.reject(new Error('check failed'))
-        return new Promise<AuthStatus>((_, reject) => {
-          failAgain = () => reject(new Error('check failed again'))
-        })
+  window.vrx = stubBridge({
+    getSettings: () => Promise.resolve({ ...DEFAULT_SETTINGS, setupPending: false }),
+    getAuthStatus: ({ platform }) => {
+      if (platform === 'chilloutvr') return Promise.resolve(signedOut)
+      vrchatChecks++
+      if (vrchatChecks === 1) return Promise.reject(new Error('check failed'))
+      return new Promise<AuthStatus>((_, reject) => {
+        failAgain = () => reject(new Error('check failed again'))
       })
     }
   })

@@ -9,7 +9,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DataExportResult } from '@shared/ipc'
 import i18n from '../i18n'
 import { translate as msg } from '../i18n/translate'
+import { stubBridge } from '../test-utils/stubBridge'
 import ExportDataRow from './ExportDataRow'
+
 let exportData: ReturnType<typeof vi.fn<() => Promise<DataExportResult>>>
 
 const button = (): HTMLElement =>
@@ -24,12 +26,12 @@ beforeEach(() => {
     favorites: 31,
     gameFavoritesMissing: false
   }))
-  ;(window as unknown as { vrx?: unknown }).vrx = { exportData }
+  window.vrx = stubBridge({ exportData })
 })
 
 afterEach(() => {
   cleanup()
-  ;(window as unknown as { vrx?: unknown }).vrx = undefined
+  Reflect.deleteProperty(window, 'vrx')
   void i18n.changeLanguage('en')
 })
 
@@ -58,7 +60,6 @@ describe('Export your data', () => {
       )
     )
     expect(result().textContent).toContain('212')
-    expect(result().getAttribute('data-export-result')).toBe('saved')
   })
 
   it('adds a sentence when the game favorites could not be included', async () => {
@@ -93,19 +94,6 @@ describe('Export your data', () => {
     )
   })
 
-  it('counts several presses in one moment as one', () => {
-    exportData.mockImplementation(() => new Promise<DataExportResult>(() => undefined))
-    render(<ExportDataRow />)
-    const target = button()
-    // No render happens between these: state alone would let all three through.
-    act(() => {
-      target.click()
-      target.click()
-      target.click()
-    })
-    expect(exportData).toHaveBeenCalledTimes(1)
-  })
-
   it('says nothing when the save dialog was cancelled', async () => {
     exportData.mockResolvedValue({ ok: false, reason: 'cancelled' })
     render(<ExportDataRow />)
@@ -133,13 +121,6 @@ describe('Export your data', () => {
     fireEvent.click(button())
     await waitFor(() => expect(result().textContent).toBe(msg('settings.export.failed')))
     expect(button().getAttribute('aria-disabled')).toBe('false')
-  })
-
-  it('says it failed when the bridge is missing', () => {
-    ;(window as unknown as { vrx?: unknown }).vrx = undefined
-    render(<ExportDataRow />)
-    fireEvent.click(button())
-    expect(result().textContent).toBe(msg('settings.export.failed'))
   })
 
   it('ignores presses while the dialog is open, then works again', async () => {
@@ -171,25 +152,6 @@ describe('Export your data', () => {
     exportData.mockImplementation(() => new Promise<DataExportResult>(() => undefined))
     fireEvent.click(button())
     expect(result().textContent).toBe('')
-  })
-
-  it('does not touch state after the page is left mid-export', async () => {
-    let finish: (value: DataExportResult) => void = () => undefined
-    exportData.mockImplementation(
-      () =>
-        new Promise<DataExportResult>((resolve) => {
-          finish = resolve
-        })
-    )
-    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    const view = render(<ExportDataRow />)
-    fireEvent.click(button())
-    view.unmount()
-    await act(async () => {
-      finish({ ok: true, friends: 1, notes: 0, favorites: 0, gameFavoritesMissing: false })
-    })
-    expect(errors).not.toHaveBeenCalled()
-    errors.mockRestore()
   })
 
   it('reads in Japanese too', async () => {

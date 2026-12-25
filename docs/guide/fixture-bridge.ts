@@ -1,4 +1,4 @@
-import { matchesActivityFilter, matchesActivityListQuery } from '@shared/activity'
+import { activityListOf, visitListOf } from '@renderer/test-utils/historyFixture'
 import type { UpdaterSnapshot } from '@shared/ipc'
 import type { AuthStatus, Platform } from '@shared/types'
 import type { AvatarItem } from '@shared/avatarLibrary'
@@ -17,8 +17,11 @@ import {
   worldImages,
   getPlatformSnapshot,
   getWorldSnapshot,
+  earlierActivity,
   inboxSample,
-  linkedSnapshot
+  instanceVisits,
+  linkedSnapshot,
+  visitors
 } from './fixtures'
 import { friendsFailureFor, joinHandoffFor } from './scenarios'
 
@@ -403,79 +406,16 @@ export function createFixtureBridge(variant: string): FixtureBridge {
         cpuIntervalMs: 2000,
         sockets: { vrchat: 'live', chilloutvr: 'down' }
       }),
-    getActivity: () => Promise.resolve(variant === 'empty' ? [] : activityEntries(Date.now())),
-    // A friend's History: that friend's sample entries, and a few older ones
-    // so the dialog shows more than one day. The Activity page gets no older
-    // page: the sample list is shorter than what main keeps in memory.
-    getActivityPage: ({ scope, friends, query, filter, downTo = 0 }) => {
-      if (variant === 'empty') return Promise.resolve({ entries: [], hasMore: false })
-      if (friends === undefined) {
-        if (query === undefined) return Promise.resolve({ entries: [], hasMore: false })
-        const now = Date.now()
-        const sample = activityEntries(now)
-        const names = new Map<string, string[]>()
-        for (const entry of sample) {
-          const key = `${entry.platform}:${entry.platformUserId}`
-          const stored = names.get(key) ?? []
-          stored.push(entry.displayName)
-          if (entry.previousName !== undefined) stored.push(entry.previousName)
-          names.set(key, stored)
-        }
-        return Promise.resolve({
-          entries: sample.filter(
-            (entry) =>
-              scope.some(
-                (cursor) =>
-                  cursor.platform === entry.platform &&
-                  (cursor.beforeId === null || entry.id < cursor.beforeId)
-              ) &&
-              entry.id >= downTo &&
-              matchesActivityFilter(entry.kind, filter) &&
-              matchesActivityListQuery(
-                entry,
-                query,
-                names.get(`${entry.platform}:${entry.platformUserId}`) ?? []
-              )
-          ),
-          hasMore: false
-        })
-      }
+    getActivity: (request) => {
       const now = Date.now()
-      const wanted = new Set(friends.map((friend) => `${friend.platform}:${friend.friendId}`))
-      const sample = activityEntries(now).filter((entry) =>
-        wanted.has(`${entry.platform}:${entry.platformUserId}`)
-      )
-      // Older than every sample row, so ids and times agree.
-      const day = 3 * 86_400_000
-      const older = friends
-        .filter((friend) => scope.some((cursor) => cursor.platform === friend.platform))
-        .flatMap((friend, index) =>
-          [
-            { kind: 'offline' as const, worldName: null, ago: day + index * 60_000 },
-            { kind: 'world' as const, worldName: 'Glass Garden Arcade', ago: day + 3_600_000 },
-            { kind: 'online' as const, worldName: 'Aurora Transit Lounge', ago: 9 * day },
-            {
-              kind: 'renamed' as const,
-              worldName: null,
-              ago: (40 / 3) * day,
-              previousName: 'Mossy'
-            },
-            { kind: 'offline' as const, worldName: null, ago: 400 * day }
-          ].map((row, position) => ({
-            id: -(index * 10 + position + 1),
-            kind: row.kind,
-            platform: friend.platform,
-            platformUserId: friend.friendId,
-            displayName: '',
-            worldName: row.worldName,
-            ...('previousName' in row ? { previousName: row.previousName } : {}),
-            at: now - row.ago
-          }))
+      return Promise.resolve(
+        activityListOf(
+          variant === 'empty'
+            ? []
+            : [...activityEntries(now), ...earlierActivity(request.friends ?? [], now)],
+          request
         )
-      return Promise.resolve({
-        entries: [...sample, ...older].sort((a, b) => b.at - a.at),
-        hasMore: false
-      })
+      )
     },
     // Friends since and earlier names: the first account is a friendship
     // VRX saw begin, a second one was already there when history started.
@@ -508,80 +448,16 @@ export function createFixtureBridge(variant: string): FixtureBridge {
     },
     // The instance log: a room the visitor is in now and a few earlier ones,
     // the same on both platforms.
-    getInstanceVisits: ({ scope, query }) => {
-      if (variant === 'empty') return Promise.resolve({ visits: [], hasMore: false })
-      const now = Date.now()
-      const hour = 3_600_000
-      const rows = [
-        {
-          platform: 'vrchat' as const,
-          worldName: 'Aurora Transit Lounge',
-          ago: 0.6,
-          stay: null,
-          people: 14
-        },
-        {
-          platform: 'chilloutvr' as const,
-          worldName: 'Midnight Museum of Small Wonders',
-          ago: 5,
-          stay: 1.4,
-          people: 6
-        },
-        {
-          platform: 'vrchat' as const,
-          worldName: 'Glass Garden Arcade',
-          ago: 26,
-          stay: 2.1,
-          people: 31
-        },
-        { platform: 'chilloutvr' as const, worldName: null, ago: 29, stay: 0.2, people: 0 },
-        {
-          platform: 'vrchat' as const,
-          worldName: 'A World With a Very Long Name That Has to Truncate Somewhere',
-          ago: 75,
-          stay: 0.01,
-          people: 1
-        }
-      ]
-      return Promise.resolve({
-        visits: rows
-          .map((row, index) => ({
-            id: rows.length - index,
-            platform: row.platform,
-            worldName: row.worldName,
-            enteredAt: now - row.ago * hour,
-            leftAt: row.stay === null ? null : now - row.ago * hour + row.stay * hour,
-            current: row.stay === null,
-            people: row.people
-          }))
-          .filter(
-            (visit) =>
-              scope.some(
-                (cursor) => cursor.platform === visit.platform && cursor.before === null
-              ) &&
-              matchesActivityListQuery(
-                {
-                  displayName: '',
-                  worldName: visit.worldName,
-                  platform: visit.platform,
-                  at: visit.enteredAt
-                },
-                query,
-                visit.platform === 'vrchat'
-                  ? ['Iris Circuitbreaker', 'Vale After the Last Train', 'Kai']
-                  : ['Pixel Orchard', 'Fern', 'Marlow, Archive Keeper']
-              )
-          ),
-        hasMore: false
-      })
-    },
+    getInstanceVisits: (request) =>
+      Promise.resolve(
+        visitListOf(variant === 'empty' ? [] : instanceVisits(Date.now()), request, (visit) =>
+          visitors[visit.platform].slice(0, 3)
+        )
+      ),
     getInstanceVisitPeople: ({ platform }) => {
       const now = Date.now()
       return Promise.resolve(
-        (platform === 'vrchat'
-          ? ['Iris Circuitbreaker', 'Vale After the Last Train', 'Kai', 'Someone Passing Through']
-          : ['Pixel Orchard', 'Fern', 'Marlow, Archive Keeper']
-        ).map((displayName, index) => ({
+        visitors[platform].map((displayName, index) => ({
           platformUserId: `guide-visit-${platform}-${index}`,
           displayName,
           joinedAt: now - (36 - index * 7) * 60_000,
@@ -591,7 +467,7 @@ export function createFixtureBridge(variant: string): FixtureBridge {
     },
     clearInstanceLog: () => Promise.resolve(),
     clearActivity: () => Promise.resolve(),
-    onActivityChanged: unsubscribe,
+    onHistoryChanged: unsubscribe,
     openUrl: () => Promise.resolve(),
     openLogsFolder: () => Promise.resolve(),
     openBugReport: () => Promise.resolve(),

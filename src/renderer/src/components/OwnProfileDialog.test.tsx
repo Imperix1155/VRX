@@ -63,7 +63,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
-  window.vrx = undefined
+  Reflect.deleteProperty(window, 'vrx')
 })
 
 describe.each(['vrchat', 'chilloutvr'] as const)('Edit profile — %s', (platform) => {

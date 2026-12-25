@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type {
   BackgroundPictureFade,
@@ -277,34 +277,21 @@ function VrAlertsCard(): React.JSX.Element {
   const duration = useSettingsStore((s) => s.settings.vrOverlayAlertDuration)
   const updateSettings = useSettingsStore((s) => s.updateSettings)
   const [test, setTest] = useState<VrAlertTest>('idle')
-  const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const mounted = useRef(true)
-  useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-      if (resetTimer.current !== null) clearTimeout(resetTimer.current)
-    }
-  }, [])
-  const sendTest = (): void => {
+  const sendTest = async (): Promise<void> => {
     if (test === 'sending') return
-    if (resetTimer.current !== null) clearTimeout(resetTimer.current)
     setTest('sending')
-    const settle = (result: VrAlertTest): void => {
-      if (!mounted.current) return
-      setTest(result)
-      resetTimer.current = setTimeout(() => setTest('idle'), 6_000)
-    }
-    const sending = window.vrx?.testVrAlert?.()
-    if (!sending) {
-      settle('failed')
-      return
-    }
-    sending.then(
-      (result) => settle(result.ok ? 'sent' : 'failed'),
-      () => settle('failed')
+    const isSent = await window.vrx.testVrAlert().then(
+      (result) => result.ok,
+      () => false
     )
+    setTest(isSent ? 'sent' : 'failed')
   }
+  // The result stays for a few seconds.
+  useEffect(() => {
+    if (test !== 'sent' && test !== 'failed') return
+    const timer = setTimeout(() => setTest('idle'), 6_000)
+    return () => clearTimeout(timer)
+  }, [test])
   return (
     <SettingCard
       expanded={on}
@@ -331,7 +318,7 @@ function VrAlertsCard(): React.JSX.Element {
             </span>{' '}
             <button
               type="button"
-              onClick={sendTest}
+              onClick={() => void sendTest()}
               aria-disabled={test === 'sending'}
               className={NOTE_BUTTON}
             >

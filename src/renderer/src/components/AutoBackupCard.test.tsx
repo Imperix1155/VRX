@@ -3,16 +3,7 @@
  * Settings → Accounts → Back up automatically. The switch starts off, a
  * restore asks before it calls main, and the call carries the copy's name.
  */
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  renderHook,
-  screen,
-  waitFor,
-  within
-} from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   AutoBackupCopy,
@@ -23,8 +14,9 @@ import type {
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import i18n from '../i18n'
 import { translate as msg } from '../i18n/translate'
-import { useHistoryMoves } from '../queries/activity'
 import { useSettingsStore } from '../stores/settings'
+import { render } from '../test-utils/render'
+import { stubBridge } from '../test-utils/stubBridge'
 import AutoBackupCard from './AutoBackupCard'
 
 const realUpdate = useSettingsStore.getState().updateSettings
@@ -34,6 +26,8 @@ let restoreAutoBackup: ReturnType<
   typeof vi.fn<(req: { id: string }) => Promise<AutoBackupRestoreResult>>
 >
 let chooseAutoBackupFolder: ReturnType<typeof vi.fn<() => Promise<AutoBackupFolderResult>>>
+/** Main: the folder or its copies changed. */
+let changed: () => void
 
 const idle = (): AutoBackupStatus => ({
   usingDefaultFolder: true,
@@ -70,20 +64,21 @@ beforeEach(() => {
     reason: 'cancelled'
   }))
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS, updateSettings: realUpdate })
-  ;(window as unknown as { vrx?: unknown }).vrx = {
+  window.vrx = stubBridge({
     getAutoBackup,
     restoreAutoBackup,
     chooseAutoBackupFolder,
-    resetAutoBackupFolder: async () => ({ usingDefaultFolder: true, folderName: 'backups' }),
-    onAutoBackupChanged: () => () => undefined,
-    onIdentityBoundary: () => () => undefined
-  }
+    onAutoBackupChanged: (callback) => {
+      changed = callback
+      return () => undefined
+    }
+  })
 })
 
 afterEach(() => {
   cleanup()
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS, updateSettings: realUpdate })
-  ;(window as unknown as { vrx?: unknown }).vrx = undefined
+  Reflect.deleteProperty(window, 'vrx')
   void i18n.changeLanguage('en')
 })
 
@@ -100,9 +95,7 @@ describe('Back up automatically', () => {
 
   it('says the folder cannot be used when going back to the default fails', async () => {
     getAutoBackup.mockResolvedValue({ ...idle(), usingDefaultFolder: false, folderName: 'Copies' })
-    Object.assign(window.vrx ?? {}, {
-      resetAutoBackupFolder: () => Promise.reject(new Error('no answer'))
-    })
+    window.vrx.resetAutoBackupFolder = () => Promise.reject(new Error('no answer'))
     useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, autoBackup: true } })
     render(<AutoBackupCard />)
     fireEvent.click(
@@ -150,12 +143,11 @@ describe('Back up automatically', () => {
       copies: [copyOf({ id })]
     })
     render(<AutoBackupCard />)
-    await waitFor(() => expect(getAutoBackup).toHaveBeenCalled())
     fireEvent.click(screen.getByRole('button', { name: msg('settings.autoBackup.restoreButton') }))
-    fireEvent.click(screen.getByRole('button', { name: msg('settings.autoBackup.list.restore') }))
-    expect(screen.getByText(msg('settings.autoBackup.list.ask')).textContent).toBe(
-      msg('settings.autoBackup.list.ask')
+    fireEvent.click(
+      await screen.findByRole('button', { name: msg('settings.autoBackup.list.restore') })
     )
+    expect(screen.getByText(msg('settings.autoBackup.list.ask'))).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: msg('settings.autoBackup.list.cancel') }))
     expect(restoreAutoBackup).not.toHaveBeenCalled()
 
@@ -166,45 +158,7 @@ describe('Back up automatically', () => {
     expect(restoreAutoBackup.mock.calls[0]?.[0]).toEqual({ id })
   })
 
-  it('tells every view that saved history was replaced, also after the page was left', async () => {
-    const moves = renderHook(() => useHistoryMoves()).result
-    const before = moves.current
-    let answer: (result: AutoBackupRestoreResult) => void = () => undefined
-    restoreAutoBackup.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          answer = resolve
-        })
-    )
-    getAutoBackup.mockResolvedValue({
-      ...idle(),
-      copies: [copyOf()]
-    })
-    for (const [result, told] of [
-      [{ ok: false, reason: 'failed' }, before],
-      [{ ok: true }, before + 1]
-    ] as const) {
-      const card = render(<AutoBackupCard />)
-      const press = async (key: string): Promise<void> => {
-        fireEvent.click(await screen.findByRole('button', { name: msg(key) }))
-      }
-      await press('settings.autoBackup.restoreButton')
-      await press('settings.autoBackup.list.restore')
-      await press('settings.autoBackup.list.confirm')
-      card.unmount()
-      await act(async () => answer(result))
-      expect(moves.current).toBe(told)
-    }
-  })
-
   it('keeps the newest answer when an earlier read of the folder comes back last', async () => {
-    let changed = (): void => undefined
-    ;(window as unknown as { vrx: Record<string, unknown> }).vrx.onAutoBackupChanged = (
-      callback: () => void
-    ) => {
-      changed = callback
-      return () => undefined
-    }
     let answerFirst: (status: AutoBackupStatus) => void = () => undefined
     const inFolder = (folderName: string): AutoBackupStatus => ({
       ...idle(),
@@ -216,8 +170,8 @@ describe('Back up automatically', () => {
       .mockImplementation(async () => inFolder('NewFolder'))
     useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, autoBackup: true } })
     render(<AutoBackupCard />)
-    await act(async () => changed())
-    expect(screen.getByText(/NewFolder/)).toBeTruthy()
+    act(() => changed())
+    expect(await screen.findByText(/NewFolder/)).toBeTruthy()
     await act(async () => answerFirst(inFolder('OldFolder')))
     expect(screen.queryByText(/OldFolder/)).toBeNull()
     expect(screen.getByText(/NewFolder/)).toBeTruthy()
@@ -273,6 +227,7 @@ describe('Back up automatically', () => {
     getAutoBackup.mockResolvedValue({ ...idle(), copies: [other] })
     press(1, 'settings.autoBackup.list.restore')
     press(1, 'settings.autoBackup.list.confirm')
+    act(() => changed())
     await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1))
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByRole('button', { name: msg('drawer.close') }))

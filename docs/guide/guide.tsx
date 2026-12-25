@@ -456,7 +456,7 @@ export default function Guide(): React.JSX.Element {
             name="activity"
             title="Activity"
             note="Friends coming online, joining worlds and going offline, newest first. One row layout for both platforms, the platform named in a fixed-width pill. Ask Me and Do Not Disturb rows never name a world."
-            source="ActivityView.tsx · queries/activity.ts"
+            source="ActivityView.tsx · queries/history.ts"
             height="tall"
             variant="ready"
             variants={[

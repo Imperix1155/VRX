@@ -212,7 +212,7 @@ describe('main account boundary wiring', () => {
     // Waiting for the friends list to be read first left the Activity page
     // saying "No activity yet" for many seconds after every launch.
     const options = optionsOf('new AccountBoundary')
-    expect(options).toContain('onSignedIn: (platform) => history.signedIn(platform)')
+    expect(options).toContain('onSignedIn: () => history.signedIn()')
     expect(options).toContain(
       "onGone: (platform) => sendToWindows('identity-boundary', { platform })"
     )

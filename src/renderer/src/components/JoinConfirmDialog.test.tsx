@@ -2161,7 +2161,7 @@ describe('VRX-239/241 liveness contract', () => {
     'T3 $label: fail-closed in place, no Join, no persist, Cancel works, zero IPC',
     async ({ mutate }) => {
       const saveSettings = vi.fn().mockResolvedValue(DEFAULT_SETTINGS)
-      window.vrx = { ...window.vrx, saveSettings } as unknown as typeof window.vrx
+      window.vrx = { ...window.vrx, saveSettings }
       const { rerender } = render(
         <>
           <WithPersistence />
@@ -2510,7 +2510,7 @@ describe('VRX-239/241 liveness contract', () => {
       dirty: false
     })
     const saveSettings = vi.fn().mockResolvedValue(DEFAULT_SETTINGS)
-    window.vrx = { ...window.vrx, saveSettings } as unknown as typeof window.vrx
+    window.vrx = { ...window.vrx, saveSettings }
     const { rerender } = render(
       <>
         <WithPersistence />
@@ -2575,7 +2575,7 @@ describe('VRX-239/241 liveness contract', () => {
 
   it("T7b Don't ask again does not persist when the cache has drifted since the last render", async () => {
     const saveSettings = vi.fn().mockResolvedValue(DEFAULT_SETTINGS)
-    window.vrx = { ...window.vrx, saveSettings } as unknown as typeof window.vrx
+    window.vrx = { ...window.vrx, saveSettings }
     render(
       <>
         <WithPersistence />
@@ -2990,7 +2990,7 @@ describe('Explore confirmation source', () => {
 
   it('uses the same no-picker VRC and explicit-CVR mode semantics, including never ask again', async () => {
     const joinExploreRoom = vi.fn().mockResolvedValue({ ok: true })
-    window.vrx = { ...window.vrx, joinExploreRoom } as unknown as Window['vrx']
+    window.vrx = { ...window.vrx, joinExploreRoom }
     const firstSurface = render(<ExploreTestSurface />)
     fireEvent.click(screen.getByRole('button', { name: 'open explore join' }))
     const vrcDialog = screen.getByRole('dialog', { name: 'Explore World' })
@@ -3040,7 +3040,7 @@ describe('Explore confirmation source', () => {
           resolveJoin = resolve
         })
     )
-    window.vrx = { ...window.vrx, joinExploreRoom } as unknown as Window['vrx']
+    window.vrx = { ...window.vrx, joinExploreRoom }
     render(<ExploreTestSurface />)
     fireEvent.click(screen.getByRole('button', { name: 'open explore join' }))
     const dialog = screen.getByRole('dialog', { name: 'Explore World' })
@@ -3072,7 +3072,7 @@ describe('Explore confirmation source', () => {
           resolveJoin = resolve
         })
     )
-    window.vrx = { ...window.vrx, joinExploreRoom } as unknown as Window['vrx']
+    window.vrx = { ...window.vrx, joinExploreRoom }
     render(
       <main tabIndex={-1}>
         <ExploreTestSurface />
@@ -3099,7 +3099,7 @@ describe('Explore confirmation source', () => {
 
   it('keeps focus in the world sheet that opened it after a failed Join', async () => {
     const joinExploreRoom = vi.fn().mockResolvedValue({ ok: false, reason: 'launch-failed' })
-    window.vrx = { ...window.vrx, joinExploreRoom } as unknown as Window['vrx']
+    window.vrx = { ...window.vrx, joinExploreRoom }
     render(
       <main tabIndex={-1}>
         <div role="dialog" aria-label="World sheet">

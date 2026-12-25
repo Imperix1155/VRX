@@ -18,20 +18,13 @@ import { authStatusQueryKey } from '@renderer/queries/auth'
 import { friendsQueryKey } from '@renderer/queries/friends'
 import { exploreQueryKey } from '@renderer/queries/explore'
 import { linkedProfilesKey } from '@renderer/queries/linkedProfiles'
-import { activityKey } from '@renderer/queries/activity'
 import { useSettingsStore } from '@renderer/stores/settings'
 import { useUiStore } from '@renderer/stores/ui'
 import { useApplyTheme } from '@renderer/hooks/useApplyTheme'
 import { useApplyGlow } from '@renderer/hooks/useApplyGlow'
 import { useJoinInstance } from '@renderer/hooks/useJoinInstance'
 import { fixtureAuth } from './fixture-bridge'
-import {
-  activityEntries,
-  backgroundPicture,
-  friends,
-  getPlatformSnapshot,
-  linkedSnapshot
-} from './fixtures'
+import { backgroundPicture, friends, getPlatformSnapshot, linkedSnapshot } from './fixtures'
 import CatalogScene from './catalog-scenes'
 import { alertScopeFor, friendsFailureFor, guideDashboardSections } from './scenarios'
 
@@ -232,11 +225,6 @@ export function mountScene(root: HTMLElement, params: URLSearchParams): void {
       })
   }
   queryClient.setQueryData(linkedProfilesKey, structuredClone(linkedSnapshot))
-  // `empty`: the Activity page before anything has happened.
-  queryClient.setQueryData(
-    activityKey,
-    name === 'activity' && variant === 'empty' ? [] : activityEntries(Date.now())
-  )
   queryClient.setQueryData(
     appBackgroundKey,
     params.get('picture') === '1' ? { dataUrl: backgroundPicture } : null

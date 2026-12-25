@@ -208,7 +208,7 @@ describe('favorite friends', () => {
     const besties = await waitFor(() => choice(/Besties/))
     expect(besties.textContent).toContain('3/150')
     await act(async () => fireEvent.click(besties))
-    expect(window.vrx!.setGameFavorite).toHaveBeenCalledWith({
+    expect(window.vrx.setGameFavorite).toHaveBeenCalledWith({
       platform: 'vrchat',
       kind: 'friend',
       friendId: 'usr_alex',
@@ -256,7 +256,7 @@ describe('favorite friends', () => {
     render(<FriendFavoriteStar accounts={[friend('vrchat', 'usr_alex')]} name="Alex" />)
     await openMenu('Alex')
     expect(screen.getByText('Showing your game favorites is off.')).toBeTruthy()
-    expect(window.vrx!.getGameFavorites).not.toHaveBeenCalled()
+    expect(window.vrx.getGameFavorites).not.toHaveBeenCalled()
   })
 
   // Friend details stay open while the user picks the next friend in the list.
@@ -353,7 +353,7 @@ describe('favorites menu while a save runs', () => {
       expect(besties.disabled).toBe(false)
       expect(document.activeElement).toBe(besties)
       await act(async () => fireEvent.click(besties))
-      expect(window.vrx!.setGameFavorite).toHaveBeenCalledOnce()
+      expect(window.vrx.setGameFavorite).toHaveBeenCalledOnce()
     } finally {
       await act(async () => finish({ ok: true, groups: ['friend:group_0'] }))
     }

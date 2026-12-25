@@ -877,14 +877,11 @@
     "clearFiltered": "Clear is off while a search or dates are narrowing the list",
     "loading": "Loading activity…",
     "error": "Couldn’t load activity.",
-    "retry": "Retry",
     "notConnected": {
       "vrchat": "Connect VRChat to see your friends’ activity here",
-      "chilloutvr": "Connect ChilloutVR to see your friends’ activity here",
-      "openAccounts": "Go to Accounts"
+      "chilloutvr": "Connect ChilloutVR to see your friends’ activity here"
     },
     "showOlder": "Show older",
-    "olderFailed": "Couldn’t load older activity.",
     "keep": {
       "button": "Kept: {{choice}}",
       "buttonAria": "Activity is kept: {{choice}}. Change how long",

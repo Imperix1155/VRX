@@ -7,13 +7,7 @@ import type {
   Platform,
   VrcFriend
 } from '@shared/types'
-import type {
-  ActivityEntry,
-  ActivityFilter,
-  ActivityKind,
-  ActivityPageCursor
-} from '@shared/activity'
-import { ACTIVITY_MAX_ENTRIES_PER_PLATFORM, ACTIVITY_PAGE_SIZE } from '@shared/constants'
+import type { ActivityEntry, ActivityKind, ActivityListRequest } from '@shared/activity'
 import { savedHistory, type SavedHistory } from './__testutils__/savedHistory'
 import { ActivityFeed } from './activityFeed'
 
@@ -89,7 +83,7 @@ function cvrSnapshot(
 function setup(enabled = true): {
   feed: ActivityFeed
   saved: SavedHistory
-  /** A feed over the same saved copy, as a restart would build. */
+  /** A feed over the same file, as a restart would build. */
   restart: () => ActivityFeed
   onChanged: ReturnType<typeof vi.fn>
   advance: (ms: number) => void
@@ -135,11 +129,27 @@ function goOffline(feed: ActivityFeed, platformUserId: string): void {
   feed.consume({ type: 'friend-offline', platform: 'vrchat', platformUserId })
 }
 
-const people = (entries: readonly ActivityEntry[]): string[] =>
-  entries.map((entry) => entry.platformUserId)
+/** What a page shows: both platforms, every kind, the newest 300. */
+function listed(feed: ActivityFeed, request: Partial<ActivityListRequest> = {}): ActivityEntry[] {
+  return feed.list({
+    platforms: ['vrchat', 'chilloutvr'],
+    filter: 'all',
+    count: 300,
+    ...request
+  }).rows
+}
 
-const savedKinds = (saved: SavedHistory): ActivityKind[] =>
-  saved.database.recentActivity('vrchat:usr_me', 10).map((row) => row.kind)
+const people = (feed: ActivityFeed): string[] => listed(feed).map((entry) => entry.platformUserId)
+
+/** The kinds in the file, newest first. */
+const savedKinds = ({ database }: SavedHistory): ActivityKind[] =>
+  database
+    .newestActivity({
+      accounts: [{ accountKey: 'vrchat:usr_me', friends: null }],
+      kinds: null,
+      limit: 10
+    })
+    .map((row) => row.kind)
 
 describe('ActivityFeed', () => {
   it('records online into a world as one entry, then moves and going offline', () => {
@@ -153,13 +163,13 @@ describe('ActivityFeed', () => {
     feed.consume({ type: 'friend-offline', platform: 'vrchat', platformUserId: 'usr_a' })
 
     expect(
-      feed.list().map(({ kind, worldName, displayName }) => [kind, worldName, displayName])
+      listed(feed).map(({ kind, worldName, displayName }) => [kind, worldName, displayName])
     ).toEqual([
       ['offline', null, 'Alice'],
       ['world', 'Night Market', 'Alice'],
       ['online', 'Pug Lounge', 'Alice']
     ])
-    const [offline, world, online] = feed.list() as [ActivityEntry, ActivityEntry, ActivityEntry]
+    const [offline, world, online] = listed(feed) as [ActivityEntry, ActivityEntry, ActivityEntry]
     expect(online.at).toBe(1_000_000)
     expect(world.at).toBe(1_001_000)
     expect(offline.at).toBe(1_002_000)
@@ -184,7 +194,7 @@ describe('ActivityFeed', () => {
       thumbnailUrl: null
     })
 
-    expect(feed.list().map(({ kind, worldName }) => [kind, worldName])).toEqual([['online', null]])
+    expect(listed(feed).map(({ kind, worldName }) => [kind, worldName])).toEqual([['online', null]])
   })
 
   it('fills a VRChat world name that resolves shortly after, but not much later', () => {
@@ -203,7 +213,7 @@ describe('ActivityFeed', () => {
       worldName: 'Pug Lounge',
       thumbnailUrl: null
     })
-    expect(feed.list()[0]?.worldName).toBe('Pug Lounge')
+    expect(listed(feed)[0]?.worldName).toBe('Pug Lounge')
     expect(onChanged).toHaveBeenCalledTimes(1)
 
     feed.consume(
@@ -217,7 +227,7 @@ describe('ActivityFeed', () => {
       worldName: 'Too Late',
       thumbnailUrl: null
     })
-    expect(feed.list()[0]).toMatchObject({ displayName: 'Bob', worldName: null })
+    expect(listed(feed)[0]).toMatchObject({ displayName: 'Bob', worldName: null })
   })
 
   it('records ChilloutVR the same way and fills its world once resolved', () => {
@@ -231,17 +241,17 @@ describe('ActivityFeed', () => {
     feed.consume(
       cvrSnapshot([{ platformUserId: 'cvr-1', instance: instance('i-1', 'i-1', 'Room (#42)') }])
     )
-    expect(feed.list()).toMatchObject([
+    expect(listed(feed)).toMatchObject([
       { kind: 'online', platform: 'chilloutvr', displayName: 'Kai', worldName: null }
     ])
 
     feed.consume(
       cvrSnapshot([{ platformUserId: 'cvr-1', instance: instance('w-1', 'i-1', 'Sunset Bay') }])
     )
-    expect(feed.list()).toMatchObject([{ kind: 'online', worldName: 'Sunset Bay' }])
+    expect(listed(feed)).toMatchObject([{ kind: 'online', worldName: 'Sunset Bay' }])
 
     feed.consume(cvrSnapshot([]))
-    expect(feed.list().map((entry) => entry.kind)).toEqual(['offline', 'online'])
+    expect(listed(feed).map((entry) => entry.kind)).toEqual(['offline', 'online'])
   })
 
   it('keeps every transition in a burst, unlike the rate-limited toasts', () => {
@@ -252,37 +262,19 @@ describe('ActivityFeed', () => {
       ids.map((id) => vrcFriend('offline', null, id))
     )
     for (const id of ids) feed.consume(presence(vrcFriend('active', null, id)))
-    expect(feed.list()).toHaveLength(10)
+    expect(listed(feed)).toHaveLength(10)
   })
 
   it('records nothing while turned off, and picks up cleanly when turned back on', () => {
     const { feed, onChanged, setEnabled } = setup(false)
     feed.seedRoster('vrchat', [vrcFriend('offline')])
     feed.consume(presence(vrcFriend('active')))
-    expect(feed.list()).toEqual([])
+    expect(listed(feed)).toEqual([])
     expect(onChanged).not.toHaveBeenCalled()
 
     setEnabled(true)
     feed.consume({ type: 'friend-offline', platform: 'vrchat', platformUserId: 'usr_a' })
-    expect(feed.list().map((entry) => entry.kind)).toEqual(['offline'])
-  })
-
-  it('forgets a platform at an account boundary but keeps it for the same account', () => {
-    const { feed } = setup()
-    feed.seedRoster('vrchat', [vrcFriend('offline')])
-    feed.seedRoster('chilloutvr', [cvrFriend('cvr-1', 'Kai')])
-    feed.consume(presence(vrcFriend('active')))
-    feed.consume(cvrSnapshot([]))
-    feed.consume(cvrSnapshot([{ platformUserId: 'cvr-1', instance: null }]))
-    expect(feed.list()).toHaveLength(2)
-
-    feed.consume({ type: 'auth-invalidated', platform: 'vrchat' })
-    expect(feed.list()).toHaveLength(2)
-
-    feed.clearPlatform('vrchat')
-    expect(feed.list().map((entry) => entry.platform)).toEqual(['chilloutvr'])
-    feed.forget()
-    expect(feed.list()).toEqual([])
+    expect(listed(feed).map((entry) => entry.kind)).toEqual(['offline'])
   })
 
   it('clears only the platforms and the kind the page shows', () => {
@@ -293,7 +285,7 @@ describe('ActivityFeed', () => {
     feed.consume({ type: 'friend-offline', platform: 'vrchat', platformUserId: 'usr_a' })
     feed.consume(cvrSnapshot([]))
     feed.consume(cvrSnapshot([{ platformUserId: 'cvr-1', instance: null }]))
-    const kinds = (): string[] => feed.list().map((entry) => `${entry.platform}:${entry.kind}`)
+    const kinds = (): string[] => listed(feed).map((entry) => `${entry.platform}:${entry.kind}`)
     expect(kinds()).toEqual(['chilloutvr:online', 'vrchat:offline', 'vrchat:online'])
 
     // VRChat in view, Show set to Online: ChilloutVR and VRChat's offline stay.
@@ -306,24 +298,7 @@ describe('ActivityFeed', () => {
     feed.clear(['vrchat'], 'all')
     expect(kinds()).toEqual(['chilloutvr:online'])
     feed.clear(['vrchat', 'chilloutvr'], 'all')
-    expect(feed.list()).toEqual([])
-  })
-
-  it('caps each platform separately so one never pushes the other out', () => {
-    const { feed } = setup()
-    feed.seedRoster('chilloutvr', [cvrFriend('cvr-1', 'Kai')])
-    feed.consume(cvrSnapshot([]))
-    feed.consume(cvrSnapshot([{ platformUserId: 'cvr-1', instance: null }]))
-    feed.seedRoster('vrchat', [vrcFriend('offline')])
-    for (let i = 0; i < ACTIVITY_MAX_ENTRIES_PER_PLATFORM + 20; i++) {
-      feed.consume(presence(vrcFriend('active')))
-      feed.consume({ type: 'friend-offline', platform: 'vrchat', platformUserId: 'usr_a' })
-    }
-    const entries = feed.list()
-    expect(entries.filter((entry) => entry.platform === 'vrchat')).toHaveLength(
-      ACTIVITY_MAX_ENTRIES_PER_PLATFORM
-    )
-    expect(entries.filter((entry) => entry.platform === 'chilloutvr')).toHaveLength(1)
+    expect(listed(feed)).toEqual([])
   })
 
   it('does not announce changes for events that record nothing', () => {
@@ -336,37 +311,27 @@ describe('ActivityFeed', () => {
   })
 })
 
-describe('ActivityFeed and its saved copy', () => {
-  const vrchat: ActivityPageCursor[] = [{ platform: 'vrchat', beforeId: null }]
-  const both: ActivityPageCursor[] = [...vrchat, { platform: 'chilloutvr', beforeId: null }]
-
-  it("brings an account's list back after a restart, with ids that keep increasing", () => {
+describe('ActivityFeed and the file', () => {
+  it("shows an account's entries again after a restart, with ids that keep increasing", () => {
     const { feed, restart } = setup()
     bringOnline(feed, 'usr_a', 'usr_b')
-    const before = feed.list()
+    const before = listed(feed)
     expect(before).toHaveLength(2)
 
     const second = restart()
-    expect(second.list()).toEqual([])
-    second.hydrate('vrchat')
-    expect(second.list()).toEqual(before)
-    // Hydrating again adds nothing twice.
-    second.hydrate('vrchat')
-    expect(second.list()).toEqual(before)
-
+    expect(listed(second)).toEqual(before)
     bringOnline(second, 'usr_c')
-    const newest = second.list()[0]
-    expect(newest?.platformUserId).toBe('usr_c')
-    expect(newest?.id).toBeGreaterThan(Math.max(...before.map((entry) => entry.id)))
+    expect(people(second)).toEqual(['usr_c', 'usr_b', 'usr_a'])
+    expect(listed(second)[0]!.id).toBeGreaterThan(before[0]!.id)
   })
 
-  it('starts over from the saved copy after it was replaced, never reusing an id', () => {
+  it('shows what a restore brought, never giving an id again', () => {
     const { feed, saved } = setup()
+    saved.isSaving = false
     bringOnline(feed, 'usr_a')
-    const before = feed.list()[0]!.id
+    const before = listed(feed)[0]!.id
 
     // A restored backup: other rows, one with a higher id than any given out.
-    saved.database.deleteEverything(0)
     saved.database.insertActivity({
       id: before + 40,
       accountKey: 'vrchat:usr_me',
@@ -377,115 +342,79 @@ describe('ActivityFeed and its saved copy', () => {
       previousName: null,
       at: 5
     })
-    feed.reload()
-    expect(people(feed.list())).toEqual(['usr_r'])
+    feed.restored()
+    expect(people(feed)).toEqual(['usr_r'])
 
     bringOnline(feed, 'usr_c')
-    expect(feed.list()[0]?.id).toBe(before + 41)
+    expect(listed(feed)[0]?.id).toBe(before + 41)
   })
 
-  it('shows each account only what it saved, and nothing while signed out', () => {
-    const { feed, saved } = setup()
+  it.each([
+    ['saved', true],
+    ['not saved', false]
+  ])('shows each account only its own entries, %s, and nothing while signed out', (_, isSaving) => {
+    const { feed, saved, onChanged } = setup()
+    saved.isSaving = isSaving
     bringOnline(feed, 'usr_a')
 
     feed.clearPlatform('vrchat')
-    expect(feed.list()).toEqual([])
     saved.accounts.vrchat = 'vrchat:usr_other'
-    feed.hydrate('vrchat')
-    expect(feed.list()).toEqual([])
+    expect(people(feed)).toEqual([])
     bringOnline(feed, 'usr_z')
-    expect(people(feed.list())).toEqual(['usr_z'])
+    expect(people(feed)).toEqual(['usr_z'])
 
     feed.clearPlatform('vrchat')
     delete saved.accounts.vrchat
-    feed.hydrate('vrchat')
-    expect(feed.page({ scope: vrchat, filter: 'all' }).entries).toEqual([])
+    onChanged.mockClear()
+    bringOnline(feed, 'usr_nobody')
+    expect(people(feed)).toEqual([])
+    expect(onChanged).not.toHaveBeenCalled()
 
     saved.accounts.vrchat = 'vrchat:usr_me'
-    feed.hydrate('vrchat')
-    expect(people(feed.list())).toEqual(['usr_a'])
+    expect(people(feed)).toEqual(['usr_a'])
   })
 
-  it("pages older entries than memory holds, and one friend's entries", () => {
-    const { feed } = setup()
-    const total = ACTIVITY_MAX_ENTRIES_PER_PLATFORM + ACTIVITY_PAGE_SIZE + 5
-    bringOnline(feed, ...Array.from({ length: total }, (_, index) => `usr_${index}`))
-    const live = feed.list()
-    expect(live).toHaveLength(ACTIVITY_MAX_ENTRIES_PER_PLATFORM)
-    const oldestLive = Math.min(...live.map((entry) => entry.id))
-
-    const older = feed.page({
-      scope: [{ platform: 'vrchat', beforeId: oldestLive }],
-      filter: 'all'
-    })
-    expect(older.entries).toHaveLength(ACTIVITY_PAGE_SIZE)
-    expect(older.hasMore).toBe(true)
-    expect(older.entries[0]!.id).toBeLessThan(oldestLive)
-
-    const last = feed.page({
-      scope: [{ platform: 'vrchat', beforeId: older.entries.at(-1)!.id }],
-      filter: 'all'
-    })
-    expect(last.entries).toHaveLength(5)
-    expect(last.hasMore).toBe(false)
-
-    const one = feed.page({
-      scope: both,
-      filter: 'all',
-      friends: [{ platform: 'vrchat', friendId: 'usr_0' }]
-    })
-    expect(people(one.entries)).toEqual(['usr_0'])
-    expect(one.hasMore).toBe(false)
+  it.each([
+    ['saved', true],
+    ['not saved', false]
+  ])('gives the newest entries, %s, as far back as asked', (_, isSaving) => {
+    const { feed, saved } = setup()
+    saved.isSaving = isSaving
+    bringOnline(feed, 'usr_a', 'usr_b', 'usr_c')
+    const read = (count: number): [string[], boolean] => {
+      const { rows, hasMore } = feed.list({ platforms: ['vrchat'], filter: 'all', count })
+      return [rows.map((entry) => entry.platformUserId), hasMore]
+    }
+    expect(read(2)).toEqual([['usr_c', 'usr_b'], true])
+    expect(read(3)).toEqual([['usr_c', 'usr_b', 'usr_a'], false])
   })
 
-  it("reads a friend only under the account of the friend's own platform", () => {
-    const { feed, restart } = setup()
+  it.each([
+    ['saved', true],
+    ['not saved', false]
+  ])("reads a friend, %s, only under their own platform's account", (_, isSaving) => {
+    const { feed, saved } = setup()
+    saved.isSaving = isSaving
     bringOnline(feed, 'same-id', 'usr_b')
     feed.seedRoster('chilloutvr', [cvrFriend('same-id', 'Kai')])
     feed.consume(cvrSnapshot([]))
     feed.consume(cvrSnapshot([{ platformUserId: 'same-id', instance: null }]))
-    // From memory, and from the file alone.
-    for (const reader of [feed, restart()]) {
-      const platforms = (scope: ActivityPageCursor[], on: Platform[]): Platform[] =>
-        reader
-          .page({
-            scope,
-            filter: 'all',
-            friends: on.map((platform) => ({ platform, friendId: 'same-id' }))
-          })
-          .entries.map((entry) => entry.platform)
-      expect(platforms(both, ['vrchat'])).toEqual(['vrchat'])
-      expect(platforms(both, ['vrchat', 'chilloutvr'])).toEqual(['chilloutvr', 'vrchat'])
-      // A friend on a platform that is out of scope is not read.
-      expect(platforms(vrchat, ['chilloutvr'])).toEqual([])
-    }
+    const platforms = (on: Platform[], request: Partial<ActivityListRequest> = {}): Platform[] =>
+      listed(feed, {
+        friends: on.map((platform) => ({ platform, friendId: 'same-id' })),
+        ...request
+      }).map((entry) => entry.platform)
+    expect(platforms(['vrchat'])).toEqual(['vrchat'])
+    expect(platforms(['vrchat', 'chilloutvr'])).toEqual(['chilloutvr', 'vrchat'])
+    // A friend on a platform that is not asked for is not read.
+    expect(platforms(['chilloutvr'], { platforms: ['vrchat'] })).toEqual([])
   })
 
   it.each([
-    ['the saved copy', true],
-    ['memory', false]
-  ])('reads a stretch longer than a page in one go, from %s', (_source, isSaving) => {
-    const { feed, saved } = setup()
-    saved.isSaving = isSaving
-    bringOnline(
-      feed,
-      ...Array.from({ length: ACTIVITY_PAGE_SIZE + 20 }, (_, index) => `usr_${index}`)
-    )
-    const listed = feed.list().map((entry) => entry.id)
-    const read = feed.page({
-      scope: vrchat,
-      filter: 'all',
-      downTo: listed[ACTIVITY_PAGE_SIZE + 10]!
-    })
-    expect(read.entries.map((entry) => entry.id)).toEqual(listed.slice(0, ACTIVITY_PAGE_SIZE + 11))
-    expect(read.hasMore).toBe(false)
-  })
-
-  it.each([
-    ['the saved copy', true],
-    ['memory', false]
-  ])('finds entries by name, kind and inclusive dates in %s', (_source, isSaving) => {
-    const { feed, saved, restart, advance } = setup()
+    ['saved', true],
+    ['not saved', false]
+  ])('finds entries, %s, by name, kind and inclusive dates', (_, isSaving) => {
+    const { feed, saved, advance } = setup()
     saved.isSaving = isSaving
     feed.seedRoster('vrchat', [
       vrcFriend('offline', null, 'usr_a'),
@@ -497,58 +426,63 @@ describe('ActivityFeed and its saved copy', () => {
     advance(1_000)
     goOffline(feed, 'usr_a')
 
-    const reader = isSaving ? restart() : feed
     const found = (
-      query: { text?: string; from?: number; to?: number },
-      filter: ActivityFilter = 'all'
+      query: ActivityListRequest['query'],
+      filter: ActivityListRequest['filter'] = 'all'
     ): string[] =>
-      reader
-        .page({ scope: vrchat, filter, query })
-        .entries.map((entry) => `${entry.displayName}:${entry.kind}`)
+      listed(feed, { filter, query }).map((entry) => `${entry.displayName}:${entry.kind}`)
     expect(found({ text: 'ali' })).toEqual(['Alice:offline', 'Alice:online'])
     expect(found({ text: 'ali' }, 'offline')).toEqual(['Alice:offline'])
     expect(found({ from: 1_000_000, to: 1_000_000 })).toEqual(['Alice:online'])
     expect(found({ from: 1_002_000, to: 1_002_000 })).toEqual(['Alice:offline'])
     expect(found({ from: 1_000_001, to: 1_000_999 })).toEqual([])
-    expect(saved.database.maxActivityId() > 0).toBe(isSaving)
+    expect(savedKinds(saved)).toHaveLength(isSaving ? 3 : 0)
   })
 
-  it('pages from memory when nothing is saved, and saves it all once saving is on', () => {
+  it('saves what it held once saving is on, and a name that arrives after that', () => {
     const { feed, saved } = setup()
     saved.isSaving = false
-    bringOnline(feed, 'usr_a', 'usr_b')
-    goOffline(feed, 'usr_a')
-
-    const page = feed.page({
-      scope: vrchat,
-      filter: 'all',
-      friends: [{ platform: 'vrchat', friendId: 'usr_a' }]
-    })
-    expect(page.entries.map((entry) => entry.kind)).toEqual(['offline', 'online'])
-    expect(page.hasMore).toBe(false)
-    expect(feed.page({ scope: vrchat, filter: 'offline' }).entries).toHaveLength(1)
-    expect(
-      feed.page({ scope: [{ platform: 'chilloutvr', beforeId: null }], filter: 'all' }).entries
-    ).toEqual([])
+    bringOnline(feed, 'usr_a')
+    feed.consume(presence(vrcFriend('in-game', instance('wrld_1', '100', null))))
+    const before = listed(feed)
+    expect(before.map((entry) => entry.kind)).toEqual(['world', 'online'])
     expect(savedKinds(saved)).toEqual([])
 
     saved.isSaving = true
-    feed.saveAll()
-    feed.saveAll()
-    expect(savedKinds(saved)).toEqual(['offline', 'online', 'online'])
+    feed.save()
+    feed.save()
+    expect(savedKinds(saved)).toEqual(['world', 'online'])
+    expect(listed(feed)).toEqual(before)
+
+    feed.consume({
+      type: 'world-metadata',
+      platform: 'vrchat',
+      worldId: 'wrld_1',
+      worldName: 'Pug Lounge',
+      thumbnailUrl: null
+    })
+    expect(listed(feed)[0]?.worldName).toBe('Pug Lounge')
   })
 
-  it('clears the saved entries of the shown kind, also those memory does not hold', () => {
-    const { feed, saved, restart } = setup()
-    bringOnline(feed, 'usr_a')
-    goOffline(feed, 'usr_a')
-    expect(savedKinds(saved)).toEqual(['offline', 'online'])
+  it('holds an entry the file could not take, and saves it with the next tidy-up', () => {
+    const { feed, saved } = setup()
+    vi.spyOn(saved.database, 'insertActivity').mockReturnValueOnce(false)
+    bringOnline(feed, 'usr_a', 'usr_b')
+    expect(people(feed)).toEqual(['usr_b', 'usr_a'])
+    expect(savedKinds(saved)).toHaveLength(1)
 
-    const restarted = restart()
-    restarted.clear(['vrchat'], 'offline')
-    expect(savedKinds(saved)).toEqual(['online'])
-    // What stays saved moves up into the list.
-    expect(restarted.list().map((entry) => entry.kind)).toEqual(['online'])
+    feed.save()
+    expect(people(feed)).toEqual(['usr_b', 'usr_a'])
+    expect(savedKinds(saved)).toHaveLength(2)
+  })
+
+  it('forgets what it holds, and nothing in the file', () => {
+    const { feed, saved } = setup()
+    bringOnline(feed, 'usr_a')
+    saved.isSaving = false
+    bringOnline(feed, 'usr_b')
+    feed.forget()
+    expect(people(feed)).toEqual(['usr_a'])
   })
 
   it("never saves a hidden friend's world", () => {
@@ -557,8 +491,7 @@ describe('ActivityFeed and its saved copy', () => {
     feed.consume(
       presence(vrcFriend('in-game', instance('wrld_1', '100', 'Private Room'), 'usr_a', 'ask-me'))
     )
-    expect(saved.database.recentActivity('vrchat:usr_me', 10)).toMatchObject([
-      { kind: 'online', worldName: null }
-    ])
+    expect(savedKinds(saved)).toEqual(['online'])
+    expect(listed(feed)[0]?.worldName).toBeNull()
   })
 })

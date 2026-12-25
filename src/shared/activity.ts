@@ -33,12 +33,6 @@ export function activityKindsOf(filter: ActivityFilter): readonly ActivityKind[]
   return [filter]
 }
 
-/** Whether an entry is listed under a Show filter. */
-export function matchesActivityFilter(kind: ActivityKind, filter: ActivityFilter): boolean {
-  const kinds = activityKindsOf(filter)
-  return kinds === null || kinds.includes(kind)
-}
-
 /** How long saved activity stays on this computer. `session` saves nothing:
  *  the list lasts until VRX closes, as it did before saving existed. */
 export const ACTIVITY_KEEP_FOR = ['session', '30d', '90d', '1y', 'forever'] as const
@@ -69,18 +63,11 @@ export interface ActivityFriendRef {
   friendId: string
 }
 
-/** Where one platform's page starts. */
-export interface ActivityPageCursor {
-  platform: Platform
-  /** Entries older than this one; null starts at the newest. */
-  beforeId: number | null
-}
-
 /** How long a search string may be. Longer text is refused at the bridge. */
 export const ACTIVITY_SEARCH_MAX_LENGTH = 100
 
 /**
- * A search and a date window on one page of activity or instances. Every
+ * A search and a date window on the activity list or the instance log. Every
  * field is optional; a blank search and no dates match everything. `from`
  * and `to` are inclusive, in ms since the epoch.
  */
@@ -90,79 +77,29 @@ export interface ActivityListQuery {
   to?: number
 }
 
-/** The trimmed search, or null when there is nothing to match. */
-export function activitySearchText(text: string | undefined): string | null {
-  if (text === undefined) return null
-  const trimmed = text.trim()
-  if (trimmed === '') return null
-  return trimmed.slice(0, ACTIVITY_SEARCH_MAX_LENGTH)
+/** What a list of saved history (the activity list, the instance log) is asked. */
+export interface HistoryListRequest {
+  /** One or both platforms. Only the accounts signed in right now are read. */
+  platforms: Platform[]
+  /** Search and dates. Absent matches everything. */
+  query?: ActivityListQuery
+  /** How many rows, counted from the newest. A list is always one answer: to
+   *  show older rows, or after a change, all of it is read again. */
+  count: number
 }
 
-/** A `LIKE ? ESCAPE '\'` pattern that treats `%`, `_` and `\` as ordinary text. */
-export function activityLikePattern(text: string): string {
-  return `%${text.replace(/[\\%_]/g, (character) => `\\${character}`)}%`
-}
-
-/** Text as a search compares it: in lower case, with the small sigma a Greek
- *  word ends in read as the ordinary one, so ΚΟΣ finds ΚΟΣΜΟΣ. */
-export function activitySearchFold(text: string): string {
-  return text.toLowerCase().replaceAll('ς', 'σ')
-}
-
-/** The words a platform search matches: the name on the pill, and its short form. */
-export function activityPlatformText(platform: Platform): string {
-  return platform === 'chilloutvr' ? 'chilloutvr cvr' : 'vrchat vrc'
-}
-
-/**
- * Whether one entry is inside the search and the dates. `storedNames` are
- * other names already saved for the same friend (their current name, or an
- * earlier one). A blank search matches every name.
- */
-export function matchesActivityListQuery(
-  entry: {
-    displayName: string
-    previousName?: string
-    worldName: string | null
-    platform: Platform
-    at: number
-  },
-  query: ActivityListQuery | undefined,
-  storedNames: readonly string[] = []
-): boolean {
-  if (query === undefined) return true
-  if (query.from !== undefined && entry.at < query.from) return false
-  if (query.to !== undefined && entry.at > query.to) return false
-  const text = activitySearchText(query.text)
-  if (text === null) return true
-  const needle = activitySearchFold(text)
-  const parts = [
-    entry.displayName,
-    entry.previousName,
-    entry.worldName,
-    activityPlatformText(entry.platform),
-    ...storedNames
-  ]
-  return parts.some(
-    (part) => part !== undefined && part !== null && activitySearchFold(part).includes(needle)
-  )
-}
-
-/** Older saved activity, one page at a time. */
-export interface ActivityPageRequest {
-  /** One or both platforms, each from its own place, so two platforms with
-   *  different amounts loaded continue without a gap or a repeat. Only the
-   *  signed-in accounts are ever read. */
-  scope: ActivityPageCursor[]
+export interface ActivityListRequest extends HistoryListRequest {
   filter: ActivityFilter
   /** Only these friends (one, or a linked person's two accounts). */
   friends?: ActivityFriendRef[]
-  /** Search and dates. Absent matches everything this scope and filter list. */
-  query?: ActivityListQuery
-  /** Read down to this entry id, itself included, instead of one page: a list
-   *  that is already open, read again in one go. `hasMore` then says whether it
-   *  was cut short (`ACTIVITY_STRETCH_MAX`). */
-  downTo?: number
+}
+
+/** The newest rows that match. */
+export interface HistoryList<Row> {
+  /** Newest first. */
+  rows: Row[]
+  /** Whether older rows match too. */
+  hasMore: boolean
 }
 
 /**
@@ -179,13 +116,6 @@ export interface FriendListFacts {
   sinceKnown: boolean
   /** Names they used before, newest change first. */
   previousNames: Array<{ name: string; until: number }>
-}
-
-export interface ActivityPage {
-  /** Newest first. */
-  entries: ActivityEntry[]
-  /** Whether older entries than these exist in the same scope. */
-  hasMore: boolean
 }
 
 export interface ActivityEntry {

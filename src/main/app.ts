@@ -687,7 +687,7 @@ app
       cvrRoomMembers: (instanceId) => cvrAdapter.instanceMembers(instanceId),
       vrchatLogDirectories: vrchatLogDirectories(process.platform, app.getPath('home')),
       isVrchatRunning: () => runningGames.isRunning('vrchat'),
-      onChanged: () => sendToWindows('activity-changed')
+      onChanged: () => sendToWindows('history-changed')
     })
     history.start()
     // A backup file for a new computer (historyTransfer.ts).
@@ -928,7 +928,7 @@ app
         }
       ],
       accountParts: [friendAlerts, inbox, history],
-      onSignedIn: (platform) => history.signedIn(platform),
+      onSignedIn: () => history.signedIn(),
       onGone: (platform) => sendToWindows('identity-boundary', { platform })
     })
 

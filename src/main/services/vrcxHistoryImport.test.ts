@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { HistoryDatabase } from './historyDatabase'
+import { HistoryDatabase, type SavedVisit } from './historyDatabase'
 import {
   importVrcxHistory,
   vrcxTablePrefix,
@@ -96,8 +96,8 @@ function friend(userId: string, displayName: string, since: number, sinceKnown =
   database.saveFriends(KEY, [{ platformUserId: userId, displayName, since, sinceKnown, misses: 0 }])
 }
 
-function visits(): ReturnType<HistoryDatabase['pageVisits']> {
-  return database.pageVisits({ accounts: [{ accountKey: KEY, before: null }], limit: 100 })
+function visits(accountKey = KEY): SavedVisit[] {
+  return database.newestVisits({ accountKeys: [accountKey], limit: 100 })
 }
 
 beforeEach(() => {
@@ -437,9 +437,7 @@ describe('importVrcxHistory', () => {
     function expectNothingSaved(key = KEY): void {
       expect(database.savedFriend(KEY, 'usr_a')).toMatchObject({ sinceKnown: false })
       expect(database.nameChanges(KEY, 'usr_a', 10)).toEqual([])
-      expect(
-        database.pageVisits({ accounts: [{ accountKey: key, before: null }], limit: 10 })
-      ).toEqual([])
+      expect(visits(key)).toEqual([])
     }
 
     it('saves nothing once history is no longer kept', async () => {
@@ -526,9 +524,7 @@ describe('importVrcxHistory', () => {
       accountId = OTHER
       await importVrcxHistory(options())
       const savedFor = (key: string): Array<string | null> =>
-        database
-          .pageVisits({ accounts: [{ accountKey: key, before: null }], limit: 10 })
-          .map((visit) => visit.worldName)
+        visits(key).map((visit) => visit.worldName)
       expect(savedFor(KEY)).toEqual(['Mine'])
       expect(savedFor(otherKey)).toEqual(['Theirs'])
     })

@@ -21,6 +21,7 @@ import App from './App'
 import { useSettingsStore } from './stores/settings'
 import { useFriendsStore } from './stores/friends'
 import { useUiStore } from './stores/ui'
+import { stubBridge } from './test-utils/stubBridge'
 
 const useAuthStatusMock = vi.hoisted(() => vi.fn())
 vi.mock('./queries/auth', () => ({
@@ -84,30 +85,14 @@ function deferred<T>(): { promise: Promise<T>; resolve: (v: T) => void } {
   return { promise, resolve }
 }
 
-function stubSettingsLoad(promise: Promise<Settings>, notifyRendererHydrated?: () => void): void {
-  Object.assign(window, {
-    vrx: {
-      getSettings: () => promise,
-      notifyRendererHydrated
-    }
-  })
+function stubSettingsLoad(
+  promise: Promise<Settings>,
+  notifyRendererHydrated: () => void = () => undefined
+): void {
+  window.vrx = stubBridge({ getSettings: () => promise, notifyRendererHydrated })
 }
 
 let navigateToDashboard: ((event: { platform: 'vrchat' | 'chilloutvr' }) => void) | undefined
-
-function stubDashboardNavigation(): void {
-  Object.assign(window, {
-    vrx: {
-      getSettings: () => Promise.resolve({ ...DEFAULT_SETTINGS }),
-      onNavigateToDashboard: (callback: (event: { platform: 'vrchat' | 'chilloutvr' }) => void) => {
-        navigateToDashboard = callback
-        return () => {
-          navigateToDashboard = undefined
-        }
-      }
-    }
-  })
-}
 
 beforeEach(() => {
   // useApplyTheme reads matchMedia; jsdom does not provide it.
@@ -123,18 +108,27 @@ beforeEach(() => {
   })
   document.documentElement.removeAttribute('data-theme')
   document.documentElement.removeAttribute('data-glow')
+  window.vrx = stubBridge({
+    onNavigateToDashboard: (callback) => {
+      navigateToDashboard = callback
+      return () => {
+        navigateToDashboard = undefined
+      }
+    }
+  })
 })
 
 afterEach(() => {
   cleanup()
   useAuthStatusMock.mockReset()
-  navigateToDashboard = undefined
-  Object.assign(window, { vrx: undefined })
+  Reflect.deleteProperty(window, 'vrx')
   useUiStore.setState({ activeTab: 'dashboard', hotOpenedFromAlert: false })
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS, dirty: false, hydrated: false })
 })
 
 describe('App auth gate (VRX-173, platform parity)', () => {
+  beforeEach(() => useSettingsStore.setState({ hydrated: true }))
+
   it('routes VRChat needs-2fa to LoginScreen when CVR is disconnected', () => {
     mockAuthStatuses(
       {
@@ -265,7 +259,6 @@ describe('App auth gate (VRX-173, platform parity)', () => {
   })
 
   it('routes a native hot-instance toast click to the Hot Instances page', () => {
-    stubDashboardNavigation()
     useUiStore.setState({ activeTab: 'settings' })
     mockAuthStatuses(
       { platform: 'vrchat', state: 'authenticated', accountId: 'usr_neo', displayName: 'Neo' },
@@ -280,13 +273,12 @@ describe('App auth gate (VRX-173, platform parity)', () => {
   })
 
   it('widens the platform filter when the clicked alert is for the hidden platform', () => {
-    stubDashboardNavigation()
-    useFriendsStore.setState({ platformFilter: 'vrchat' })
     mockAuthStatuses(
       { platform: 'vrchat', state: 'authenticated', accountId: 'usr_neo', displayName: 'Neo' },
       cvrUnauthenticated
     )
     renderApp()
+    act(() => useFriendsStore.setState({ platformFilter: 'vrchat' }))
 
     act(() => navigateToDashboard?.({ platform: 'vrchat' }))
     expect(useFriendsStore.getState().platformFilter).toBe('vrchat')
@@ -298,17 +290,6 @@ describe('App auth gate (VRX-173, platform parity)', () => {
 })
 
 describe('App settings hydration gate (VRX-212)', () => {
-  it('hydrates and renders without attempting a notification when the bridge is absent', async () => {
-    mockAuthStatuses(
-      { platform: 'vrchat', state: 'authenticated', accountId: 'usr_neo', displayName: 'Neo' },
-      cvrUnauthenticated
-    )
-    renderApp()
-
-    await waitFor(() => expect(useSettingsStore.getState().hydrated).toBe(true))
-    expect(screen.getByTestId('app-shell')).toBeTruthy()
-  })
-
   it('renders the boot splash while settings load, even when auth would show the shell', async () => {
     const load = deferred<Settings>()
     stubSettingsLoad(load.promise)

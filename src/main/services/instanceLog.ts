@@ -13,15 +13,13 @@
  * What was cleared, or removed for its age, is remembered: a replay never
  * brings it back.
  */
-import type {
-  InstanceVisit,
-  InstanceVisitPage,
-  InstanceVisitCursor,
-  InstanceVisitPageRequest,
-  InstanceVisitPerson,
-  MetFacts
+import type { HistoryList, HistoryListRequest } from '@shared/activity'
+import {
+  INSTANCE_VISIT_PEOPLE_MAX,
+  type InstanceVisit,
+  type InstanceVisitPerson,
+  type MetFacts
 } from '@shared/instanceLog'
-import { INSTANCE_VISIT_PAGE_SIZE, INSTANCE_VISIT_PEOPLE_MAX } from '@shared/instanceLog'
 import type { Platform } from '@shared/types'
 import { platformOfAccountKey, type HistoryAccess } from './historyDatabase'
 
@@ -129,40 +127,19 @@ export class InstanceLog {
     this.options.saved.database.closeStaleVisits(visit.accountKey, null)
   }
 
-  /** One page of visits for the accounts signed in right now, newest first. */
-  page(request: InstanceVisitPageRequest): InstanceVisitPage {
+  /** The newest rooms that match, for the accounts signed in right now. */
+  list({ platforms, query, count }: HistoryListRequest): HistoryList<InstanceVisit> {
     const { database, readKey } = this.options.saved
-    const accounts: Array<{ accountKey: string; before: InstanceVisitCursor['before'] }> = []
-    const seen = new Set<Platform>()
-    for (const cursor of request.scope) {
-      if (seen.has(cursor.platform)) continue
-      seen.add(cursor.platform)
-      const accountKey = readKey(cursor.platform)
-      if (accountKey !== null) accounts.push({ accountKey, before: cursor.before })
+    const accountKeys = platforms.map(readKey).filter((key) => key !== null)
+    // One more than asked, to know whether there are older ones.
+    const visits = database.newestVisits({ accountKeys, query, limit: count + 1 })
+    return {
+      rows: visits.slice(0, count).map(({ accountKey, ...visit }) => {
+        const platform = platformOfAccountKey(accountKey)
+        return { ...visit, platform, current: this.current.get(platform)?.visitId === visit.id }
+      }),
+      hasMore: visits.length > count
     }
-    // One more than a page, to know whether more are saved.
-    const rows = database.pageVisits({
-      accounts,
-      limit: INSTANCE_VISIT_PAGE_SIZE + 1,
-      text: request.query?.text ?? null,
-      from: request.query?.from ?? null,
-      to: request.query?.to ?? null
-    })
-    const visits: InstanceVisit[] = []
-    for (const row of rows.slice(0, INSTANCE_VISIT_PAGE_SIZE)) {
-      const platform = platformOfAccountKey(row.accountKey)
-      if (platform === null) continue
-      visits.push({
-        id: row.id,
-        platform,
-        worldName: row.worldName,
-        enteredAt: row.enteredAt,
-        leftAt: row.leftAt,
-        current: this.current.get(platform)?.visitId === row.id,
-        people: row.people
-      })
-    }
-    return { visits, hasMore: rows.length > INSTANCE_VISIT_PAGE_SIZE }
   }
 
   /** Who was there during one visit of the account signed in on `platform`. */
@@ -183,7 +160,7 @@ export class InstanceLog {
   /** The page's Clear: forget these platforms' instance log. */
   clear(platforms: readonly Platform[]): void {
     const { database, readKey } = this.options.saved
-    for (const platform of new Set(platforms)) {
+    for (const platform of platforms) {
       const accountKey = readKey(platform)
       if (accountKey === null) continue
       this.current.delete(platform)

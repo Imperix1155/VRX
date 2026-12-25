@@ -61,15 +61,12 @@ import type {
   ActivityEntry,
   ActivityFilter,
   ActivityFriendRef,
-  ActivityPage,
-  ActivityPageRequest,
-  FriendHistoryFacts
+  ActivityListRequest,
+  FriendHistoryFacts,
+  HistoryList,
+  HistoryListRequest
 } from './activity'
-import type {
-  InstanceVisitPage,
-  InstanceVisitPageRequest,
-  InstanceVisitPerson
-} from './instanceLog'
+import type { InstanceVisit, InstanceVisitPerson } from './instanceLog'
 import type { GameFavoritesResult, GameFavoriteWriteResult } from './gameFavorites'
 import type { PerformanceSnapshot } from './performance'
 import type {
@@ -317,19 +314,15 @@ export interface IpcInvoke {
   /** What the operating system's startup list says now, for Settings to show
    *  when the Start with your computer choice could not be applied. */
   'get-login-item': { req: void; res: LoginItemStatus }
-  /** The newest activity per platform, newest first. Main records it from the
-   *  live sockets; reading it makes no platform request. */
-  'get-activity': { req: void; res: ActivityEntry[] }
-  /** Older saved activity, or one friend's: one page, newest first, for the
-   *  signed-in accounts only. Reads this computer's history file, never a
-   *  platform. */
-  'get-activity-page': { req: ActivityPageRequest; res: ActivityPage }
+  /** The activity list, or one friend's: the newest entries that match, for the
+   *  accounts signed in right now. Local only. */
+  'get-activity': { req: ActivityListRequest; res: HistoryList<ActivityEntry> }
   /** What VRX has saved about a friendship: friends since, earlier names.
    *  One friend, or a linked person's two accounts. Local only. */
   'get-friend-history': { req: { friends: ActivityFriendRef[] }; res: FriendHistoryFacts[] }
-  /** The instance log: one page of the rooms the signed-in user was in,
-   *  newest first, for the accounts signed in right now. Local only. */
-  'get-instance-visits': { req: InstanceVisitPageRequest; res: InstanceVisitPage }
+  /** The instance log: the newest rooms the user was in that match, for the
+   *  accounts signed in right now. Local only. */
+  'get-instance-visits': { req: HistoryListRequest; res: HistoryList<InstanceVisit> }
   /** Who was there during one visit. Local only. */
   'get-instance-visit-people': {
     req: { platform: Platform; visitId: number }
@@ -540,8 +533,8 @@ export interface IpcInvoke {
 export interface IpcEvents {
   'explore-changed': { platform: Platform }
   'linked-profiles-changed': void
-  /** The activity list or the instance log changed; coalesced, carries nothing. */
-  'activity-changed': void
+  /** Saved history is different now: a list on screen reads itself again. */
+  'history-changed': void
   /** A scheduled backup, its folder, or a restore changed. Read `get-auto-backup` again. */
   'auto-backup-changed': void
   /** The inbox changed; read it again with `get-inbox`. */

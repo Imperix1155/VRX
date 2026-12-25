@@ -13,8 +13,8 @@ import {
   type FriendSort,
   type Platform
 } from '@shared/types'
-import { SEARCH_DEBOUNCE_MS } from '@shared/constants'
 import { useFriends, useCombineFriendQueries } from '../queries/friends'
+import { useAppliedSearch } from '../hooks/useAppliedSearch'
 import { useNotConnectedGate } from '../hooks/useNotConnectedGate'
 import { useFriendsStore } from '../stores/friends'
 import { useSettingsStore } from '../stores/settings'
@@ -36,7 +36,8 @@ import { NOT_CONNECTED_KEY } from '../utils/notConnectedKeys'
 import { readPixelDesignToken, RENDERER_PIXEL_TOKENS } from '../utils/designTokens'
 import { splitFavoritesByGroup } from '../utils/favoriteGroups'
 import { latestActivityByFriend, sortFriendRows } from '../utils/friendSort'
-import { useActivityForFriendsOrder } from '../queries/activity'
+import { useActivityForFriendsOrder } from '../queries/history'
+import SearchBox from './SearchBox'
 import SegmentedControl from './SegmentedControl'
 import { COMPACT_FRIEND_ROW_ESTIMATE, FriendRow } from './FriendRow'
 import FriendsSectionHeader from './FriendsSectionHeader'
@@ -201,7 +202,7 @@ export default function FriendsList(): React.JSX.Element {
     useNotConnectedGate(platformFilter)
   const notConnectedKey =
     selectedPlatform === null ? null : NOT_CONNECTED_KEY.friends[selectedPlatform]
-  const [appliedSearch, setAppliedSearch] = useState(search)
+  const searchQuery = useAppliedSearch(search)
   const vrcFriends = useFriends('vrchat')
   const cvrFriends = useFriends('chilloutvr')
   const links = useLinkedProfiles()
@@ -216,14 +217,6 @@ export default function FriendsList(): React.JSX.Element {
   // Presence-section grouping (VRX-67): In-Game → Online → Offline, alphabetical
   // within each section — SUPERSEDES the old flat online-first ordering. Counts
   // reflect `friends` (already scoped to the global platform filter above).
-  useEffect(() => {
-    // Clearing is applied synchronously in updateSearch; no timer is needed.
-    if (search.length === 0) return
-
-    const timeout = window.setTimeout(() => setAppliedSearch(search), SEARCH_DEBOUNCE_MS)
-    return () => window.clearTimeout(timeout)
-  }, [search])
-
   useEffect(() => {
     function focusSearch(event: KeyboardEvent): void {
       if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return
@@ -267,13 +260,9 @@ export default function FriendsList(): React.JSX.Element {
   const friendSort: FriendSort = sortChoices.includes(storedSort) ? storedSort : 'name'
   const activity = useActivityForFriendsOrder(friendSort === 'recent')
   const latestActivity = useMemo(
-    () =>
-      friendSort === 'recent' ? latestActivityByFriend(activity.data) : new Map<string, number>(),
-    [friendSort, activity.data]
+    () => (friendSort === 'recent' ? latestActivityByFriend(activity) : new Map<string, number>()),
+    [friendSort, activity]
   )
-  // One trimmed query drives filtering, highlighting and the section lock, so
-  // "alex " still highlights and a spaces-only query doesn't lock sections open.
-  const searchQuery = appliedSearch.trim()
   const { filteredFriends, searchActive, personCount } = useMemo(() => {
     const searchActive = searchQuery.length > 0
     const projected = projectLinkedFriends({
@@ -672,11 +661,6 @@ export default function FriendsList(): React.JSX.Element {
     updateSettings({ collapsedFriendSections: next })
   }
 
-  function updateSearch(value: string): void {
-    setSearch(value)
-    if (value.length === 0) setAppliedSearch('')
-  }
-
   const virtualItems = rowVirtualizer.getVirtualItems()
   const activeStickyIndex =
     findActiveStickyIndex(stickyIndexes, rowVirtualizer.range?.startIndex ?? 0) ?? 0
@@ -858,31 +842,16 @@ export default function FriendsList(): React.JSX.Element {
       {!isAuthStatusPending && !isNotConnected ? (
         <FriendsSourceNotice failures={sourceFailures} />
       ) : null}
-      <div className="relative mb-[var(--space-3)]">
-        <input
-          ref={searchInputRef}
+      <div className="mb-[var(--space-3)]">
+        <SearchBox
           id="friends-search"
-          type="text"
+          inputRef={searchInputRef}
           value={search}
-          onChange={(event) => updateSearch(event.target.value)}
-          aria-label={t('friends.searchPlaceholder')}
+          onChange={setSearch}
+          label={t('friends.searchPlaceholder')}
           placeholder={t('friends.searchPlaceholder')}
-          className="glass-layer w-full rounded-control border border-[var(--border)] py-[var(--space-2)] pr-[var(--space-10)] pl-[var(--space-3)] text-sm text-[var(--text)] placeholder:text-[var(--text-faint)] hover:bg-[color-mix(in_srgb,var(--glass-layer),var(--text)_8%)] focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] motion-safe:transition-colors"
+          clearLabel={t('friends.clearSearch')}
         />
-        {search.length > 0 && (
-          <button
-            type="button"
-            onClick={() => {
-              updateSearch('')
-              // The button goes away with the search; keep focus in the field.
-              searchInputRef.current?.focus()
-            }}
-            aria-label={t('friends.clearSearch')}
-            className="absolute top-1/2 right-[var(--space-2)] grid h-[24px] w-[24px] -translate-y-1/2 place-items-center rounded-control text-base leading-none text-[var(--text-dim)] hover:bg-[var(--surface-hover)] motion-safe:transition-colors"
-          >
-            <span aria-hidden="true">×</span>
-          </button>
-        )}
       </div>
       {isAuthStatusPending ? (
         <p className="text-sm text-[var(--text-dim)]">{t('friends.loading')}</p>

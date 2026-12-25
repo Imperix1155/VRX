@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - VRX takes about 8 MB less space: libraries it carried twice are in the app
   once now.
+- Activity, Instances and a friend's History open with the newest 300 entries,
+  and Show older adds 300 more.
+- Choosing "Until VRX closes" for Keep activity for empties the lists at once.
+  Activity used to go on showing what it had just deleted.
 
 ### Fixed
 
@@ -69,6 +73,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     from before. The earlier problem is gone too, also when you choose the same
     folder again, and a backup that is due is made at once.
 - Activity:
+  - What you see is what is saved. Entries that Clear, a shorter Keep activity
+    for, a restore, or turning the page off deleted leave every list at once and
+    don't come back. A world or a name VRX learns later shows everywhere. Some
+    of it used to stay behind in a search, under Show older, or in a friend's
+    History.
+  - Show older reaches every entry and a search every match, also after you
+    restore a backup or bring in VRCX history. Under Instances it no longer
+    skips a room entered in the same second as another. What you opened stays
+    on screen when something new happens, and a search no longer flashes
+    "Loading" with each new entry.
+  - A friend's History has a Retry button when it can't be loaded.
   - Turning the Activity page off, pressing Clear, or choosing a shorter Keep
     activity for while another program holds the history file open deletes the
     saved history as soon as the file is free, or when VRX closes. It used to
@@ -77,24 +92,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     saved, as Settings → Appearance does.
   - Clear is off from the first letter of a search. Pressing it at once used to
     delete entries the search was about to hide.
-  - Clear also empties the page when something new arrives just as you press it.
-  - The older entries you opened stay on screen when something new happens, also
-    after an account signs in or out, and a search no longer flashes "Loading"
-    with each new entry.
-  - What a shorter Keep activity for deletes also leaves the list you are
-    looking at, and is never saved again, also when you choose it while VRCX
-    history is being brought in. The same goes for entries that get too old
-    while VRX is open.
   - A shorter Keep activity for also removes a room you were still in when VRX
-    closed. Rooms it removed no longer come back from VRChat's own log file
-    when you choose a longer one later.
-  - The list no longer shows deleted entries again when you come back to it
-    after a restore, also one that is still running, or after turning the
-    Activity page off and on.
-  - Show older reaches every entry after you restore a history backup, and a
-    search every match, also one that starts to match while you are looking.
-    Under Instances it no longer skips a room entered in the same second as
-    another, and lists the rooms you bring in from VRCX right away.
+    closed, and what it removed is never saved again: not from VRChat's own log
+    file when you choose a longer one later, and not while VRCX history is
+    being brought in. Entries that get too old while VRX is open go too.
   - A search finds a name or a world in small or capital letters in any
     alphabet, so "élodie" finds Élodie. It used to do so only for A to Z.
   - VRChat's instances are kept when another program holds the history file

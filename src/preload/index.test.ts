@@ -38,7 +38,7 @@ async function exposedBridge(): Promise<{
   onIdentityBoundary: (callback: (payload: { platform: 'vrchat' }) => void) => () => void
   getActivity: () => Promise<unknown>
   clearActivity: (request: { platforms: 'vrchat'[]; filter: 'online' }) => Promise<unknown>
-  onActivityChanged: (callback: () => void) => () => void
+  onHistoryChanged: (callback: () => void) => () => void
   onInboxChanged: (callback: () => void) => () => void
   testVrAlert: () => Promise<unknown>
   getRelationship: (request: { platform: 'vrchat'; userId: string }) => Promise<unknown>
@@ -114,7 +114,7 @@ describe('preload social action bridge', () => {
   })
 })
 
-describe('preload activity bridge', () => {
+describe('preload history bridge', () => {
   it('reads with no payload and clears the scope on screen through the typed channels', async () => {
     electron.invoke.mockResolvedValue([])
     const bridge = await exposedBridge()
@@ -130,16 +130,16 @@ describe('preload activity bridge', () => {
   it('forwards change pushes and unsubscribes the same listener', async () => {
     const bridge = await exposedBridge()
     const callback = vi.fn()
-    const unsubscribe = bridge.onActivityChanged(callback)
+    const unsubscribe = bridge.onHistoryChanged(callback)
     const listener = electron.on.mock.calls.find(
-      ([channel]) => channel === 'activity-changed'
+      ([channel]) => channel === 'history-changed'
     )?.[1] as (event: unknown) => void
 
     listener({})
     expect(callback).toHaveBeenCalledOnce()
 
     unsubscribe()
-    expect(electron.removeListener).toHaveBeenCalledWith('activity-changed', listener)
+    expect(electron.removeListener).toHaveBeenCalledWith('history-changed', listener)
   })
 })
 

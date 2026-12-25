@@ -8,7 +8,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { InstanceVisit } from '@shared/instanceLog'
 import { asTranslate } from '../i18n/translate'
-import { useVisitPeople } from '../queries/instanceLog'
+import { useVisitPeople } from '../queries/history'
 import { formatActivityTime, formatStay, type ActivityTimeFormats } from '../utils/activityText'
 import { stripInstanceSuffix } from '../utils/worldName'
 import PlatformPill from './PlatformPill'
@@ -23,7 +23,7 @@ function VisitPeople({
   formats: ActivityTimeFormats
 }): React.JSX.Element {
   const { t } = useTranslation()
-  const { people, failed } = useVisitPeople(visit.platform, visit.id, true)
+  const { people, failed } = useVisitPeople(visit.platform, visit.id)
   if (people === undefined) {
     return (
       <p className="px-[var(--space-3)] pb-[var(--space-2)] text-xs text-[var(--text-dim)]">

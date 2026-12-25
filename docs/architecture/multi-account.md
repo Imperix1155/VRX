@@ -58,11 +58,11 @@ its platform has confirmed it.
 | List           | Holds                                                                                                                             | Forgotten                                        |
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
 | `sessionParts` | What was read or is being done through a session: friend locations, Explore, avatars, profiles, favorites, notes, pending actions | On `auth-invalidated`, and when the account goes |
-| `accountParts` | What stays for as long as the account is signed in: alerts, the inbox, the Activity list, friend and room history in memory       | Only when the account goes                       |
+| `accountParts` | What stays for as long as the account is signed in: alerts, the inbox, and what history works from (who was online, the room)     | Only when the account goes                       |
 
 When the account goes, `AccountSession` answers `null` first, then both lists are
 cleared with `clearPlatform`, then every window gets `identity-boundary`. When an
-account is signed in, its saved activity comes back into the list.
+account is signed in, the windows are told that its saved history can be read.
 
 A VRChat data-path 401 ends only the session. The same account may just need its
 second factor again, so the identity and its epoch stay, and `auth-invalidated`
@@ -198,9 +198,8 @@ friends list history and the instance log.
   signed-in account at the moment of each read or write, so an account only
   ever sees its own rows and a second account on the same platform starts
   with an empty history.
-- A session boundary drops the outgoing account's history from memory and
-  ends the room it was in; the saved rows stay and come back when that
-  account signs in again.
+- An account going ends the room it was in, and nothing it saved is shown any
+  more. The rows stay and show again when that account signs in again.
 - A damaged file is renamed to `history.corrupt-<time>.sqlite3`, never
   deleted, and a new file starts. A file written by a newer build is left
   untouched and the session keeps history in memory only.

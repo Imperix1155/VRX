@@ -389,7 +389,7 @@ describe('ExploreRoute world sheet', () => {
       })
     )
     expect(screen.getByRole('dialog', { name: /Visible public rooms/ })).toBeTruthy()
-    expect(window.vrx!.cancelExploreWorld).not.toHaveBeenCalled()
+    expect(window.vrx.cancelExploreWorld).not.toHaveBeenCalled()
   })
 
   it('closes the sheet if the renewed-ref open rejects', async () => {
@@ -402,7 +402,7 @@ describe('ExploreRoute world sheet', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /^a world on .*view rooms$/i }))
     await waitFor(() =>
-      expect(window.vrx!.cancelExploreWorld).toHaveBeenCalledWith({
+      expect(window.vrx.cancelExploreWorld).toHaveBeenCalledWith({
         platform: 'vrchat',
         worldRef: 'renewed-ref'
       })
@@ -607,7 +607,7 @@ describe('ExploreRoute world sheet', () => {
       updatedAt: Date.now() - 31_000
     })
     const getAuthStatus = vi.fn(async () => auth.cvr)
-    window.vrx = { ...(window.vrx ?? {}), getAuthStatus } as unknown as Window['vrx']
+    window.vrx = { ...(window.vrx ?? {}), getAuthStatus }
     useFriendsStore.setState({ platformFilter: 'chilloutvr' })
     const route = (
       <QueryClientProvider client={queryClient}>
@@ -1079,7 +1079,7 @@ for (const [label, Route] of [
             finish(ready)
           })
           expect(screen.queryByRole('dialog', { name: /Visible public rooms/ })).toBeNull()
-          expect(window.vrx!.cancelExploreWorld).toHaveBeenCalledWith({
+          expect(window.vrx.cancelExploreWorld).toHaveBeenCalledWith({
             platform: 'vrchat',
             worldRef: 'world-ref'
           })

@@ -874,14 +874,11 @@
     "clearFiltered": "検索や期間で絞っている間はクリアできません",
     "loading": "アクティビティを読み込み中…",
     "error": "アクティビティを読み込めませんでした。",
-    "retry": "再試行",
     "notConnected": {
       "vrchat": "ここでフレンドのアクティビティを確認するにはVRChatに接続してください",
-      "chilloutvr": "ここでフレンドのアクティビティを確認するにはChilloutVRに接続してください",
-      "openAccounts": "アカウントを開く"
+      "chilloutvr": "ここでフレンドのアクティビティを確認するにはChilloutVRに接続してください"
     },
     "showOlder": "さらに前を表示",
-    "olderFailed": "以前のアクティビティを読み込めませんでした。",
     "keep": {
       "button": "保存期間：{{choice}}",
       "buttonAria": "アクティビティの保存期間：{{choice}}。保存期間を変更",

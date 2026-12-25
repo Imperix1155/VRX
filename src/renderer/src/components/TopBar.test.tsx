@@ -272,7 +272,7 @@ describe('TopBar connection health (VRX-223)', () => {
     act(() => setConnectionHealth(client, 'chilloutvr', 'live'))
     const indicator = await findIndicator('VRChat: Live; ChilloutVR: Live')
     expect(indicator.getAttribute('style')).toContain('var(--ingame)')
-    expect(window.vrx!.getAppStatus).toHaveBeenCalledTimes(1)
+    expect(window.vrx.getAppStatus).toHaveBeenCalledTimes(1)
     client.clear()
   })
 

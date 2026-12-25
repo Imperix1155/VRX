@@ -87,14 +87,10 @@ export const IPC_RATE_LIMIT_BUDGETS = {
   'get-performance': { max: 40, windowMs: 60_000 },
   // Read when Settings opens Behavior and after its startup choice is saved.
   'get-login-item': { max: 60, windowMs: 60_000 },
-  // Read on page open and after each coalesced change push (at most two a
-  // second), with headroom for remounts.
-  'get-activity': { max: 240, windowMs: 60_000 },
-  // An open search reads twice after each push that changed the list, and once
-  // more for every 2,000 rows open: this covers 6,000 rows open at two pushes
-  // a second, with room for presses.
-  'get-activity-page': { max: 720, windowMs: 60_000 },
-  // Read again after each of those pushes while open, and once per press.
+  // Saved history is read again after each change notice, at most two a second.
+  // The Friends list reads both platforms for its Recent order, and a friend's
+  // History can be open over it.
+  'get-activity': { max: 720, windowMs: 60_000 },
   'get-friend-history': { max: 240, windowMs: 60_000 },
   'get-instance-visits': { max: 240, windowMs: 60_000 },
   // One for each room open in the list: room for five.

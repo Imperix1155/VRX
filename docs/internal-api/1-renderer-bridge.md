@@ -24,10 +24,11 @@ Reuse the existing renderer owner before adding a direct bridge call:
 | `getFriendNote`, `setFriendNote` | [`hooks/useFriendNote.ts`](../../src/renderer/src/hooks/useFriendNote.ts) |
 | `getAlertPicks`, `setAlertPick` | [`queries/alertPicks.ts`](../../src/renderer/src/queries/alertPicks.ts) |
 | `getLinkedProfiles`, `changeLinkedProfile`, `onLinkedProfilesChanged` | [`queries/linkedProfiles.ts`](../../src/renderer/src/queries/linkedProfiles.ts) |
-| `getActivity`, `getActivityPage`, `getFriendHistory`, `clearActivity`, `onActivityChanged` | [`queries/activity.ts`](../../src/renderer/src/queries/activity.ts) |
-| `getInstanceVisits`, `getInstanceVisitPeople`, `clearInstanceLog` | [`queries/instanceLog.ts`](../../src/renderer/src/queries/instanceLog.ts) |
+| `getActivity`, `getFriendHistory`, `getInstanceVisits`, `getInstanceVisitPeople`, `onHistoryChanged` | [`queries/history.ts`](../../src/renderer/src/queries/history.ts) |
+| `clearActivity`, `clearInstanceLog` | [`components/ActivityView.tsx`](../../src/renderer/src/components/ActivityView.tsx) |
 | `importVrcxHistory`, `backupHistory`, `restoreHistory` | [`components/HistoryTransfer.tsx`](../../src/renderer/src/components/HistoryTransfer.tsx) (Activity → Kept) |
-| `getAutoBackup`, `chooseAutoBackupFolder`, `resetAutoBackupFolder`, `restoreAutoBackup`, `onAutoBackupChanged` | [`components/AutoBackupCard.tsx`](../../src/renderer/src/components/AutoBackupCard.tsx) (Settings → Accounts) |
+| `getAutoBackup`, `onAutoBackupChanged` | [`queries/autoBackup.ts`](../../src/renderer/src/queries/autoBackup.ts) |
+| `chooseAutoBackupFolder`, `resetAutoBackupFolder`, `restoreAutoBackup` | [`components/AutoBackupCard.tsx`](../../src/renderer/src/components/AutoBackupCard.tsx) (Settings → Accounts) |
 | `joinInstance`, `joinExploreRoom`, `joinInvite` | [`hooks/useJoinInstance.ts`](../../src/renderer/src/hooks/useJoinInstance.ts) |
 | `getJoinHandoff` | [`hooks/useJoinHandoff.ts`](../../src/renderer/src/hooks/useJoinHandoff.ts), once per join dialog open |
 | `launchGame` | [`components/DashboardQuickLaunch.tsx`](../../src/renderer/src/components/DashboardQuickLaunch.tsx), once per press on a Quick launch button |

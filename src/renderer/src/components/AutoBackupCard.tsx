@@ -4,20 +4,20 @@
  * starts a choice or a restore and says what happened. A cancelled folder
  * dialog says nothing.
  */
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   AUTO_BACKUP_INTERVALS,
   AUTO_BACKUP_KEEP_MAX,
   AUTO_BACKUP_KEEP_MIN,
   type AutoBackupCopy,
+  type AutoBackupFolderResult,
   type AutoBackupInterval,
   type AutoBackupProblem,
-  type AutoBackupRestoreResult,
-  type AutoBackupStatus
+  type AutoBackupRestoreResult
 } from '@shared/autoBackup'
 import { useQuestionFocus } from '../hooks/useQuestionFocus'
-import { historyReplaced } from '../queries/activity'
+import { useAutoBackupStatus } from '../queries/autoBackup'
 import { useSettingsStore } from '../stores/settings'
 import LinkedDialog from './LinkedDialog'
 import NumberStepper from './NumberStepper'
@@ -36,6 +36,11 @@ const ERROR_KEYS = {
   folder: 'settings.autoBackup.error.folder',
   integrity: 'settings.autoBackup.error.integrity'
 } as const satisfies Record<AutoBackupProblem, string>
+
+const FOLDER_FAILURE_KEYS = {
+  failed: 'settings.autoBackup.error.folder',
+  'rate-limited': 'settings.autoBackup.tooMany'
+} as const
 
 const RESTORE_FAILURE_KEYS = {
   off: 'settings.autoBackup.restoreOff',
@@ -142,109 +147,34 @@ export default function AutoBackupCard(): React.JSX.Element {
   const interval = useSettingsStore((s) => s.settings.autoBackupInterval)
   const keep = useSettingsStore((s) => s.settings.autoBackupKeep)
   const updateSettings = useSettingsStore((s) => s.updateSettings)
-  const [status, setStatus] = useState<AutoBackupStatus | null>(null)
+  const status = useAutoBackupStatus()
   const [open, setOpen] = useState(false)
   const [askingId, setAskingId] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
   const [restoreMessage, setRestoreMessage] = useState('')
   const [busy, setBusy] = useState(false)
-  const mounted = useRef(true)
-  const running = useRef(false)
-  const loads = useRef(0)
 
-  const load = (): void => {
-    const reading = window.vrx?.getAutoBackup?.()
-    if (!reading) return
-    const mine = ++loads.current
-    void reading.then(
-      (next) => {
-        // An earlier read can answer last, with the folder from before.
-        if (mounted.current && mine === loads.current) setStatus(next)
-      },
-      () => undefined
-    )
-  }
-
-  useEffect(() => {
-    mounted.current = true
-    load()
-    const unsubscribe = window.vrx?.onAutoBackupChanged?.(() => load())
-    return () => {
-      mounted.current = false
-      unsubscribe?.()
-    }
-  }, [])
-
-  const finish = (apply: () => void): void => {
-    running.current = false
-    if (!mounted.current) return
+  const changeFolder = async (choose: () => Promise<AutoBackupFolderResult>): Promise<void> => {
+    if (busy) return
+    setBusy(true)
+    const result = await choose().catch(() => ({ ok: false, reason: 'failed' }) as const)
+    if (result.ok) setNotice('')
+    else if (result.reason !== 'cancelled') setNotice(t(FOLDER_FAILURE_KEYS[result.reason]))
     setBusy(false)
-    apply()
-    load()
   }
 
-  const changeFolder = (): void => {
-    if (running.current) return
-    const choosing = window.vrx?.chooseAutoBackupFolder?.()
-    if (!choosing) {
-      setNotice(t('settings.autoBackup.error.folder'))
-      return
-    }
-    running.current = true
-    setBusy(true)
-    void choosing.then(
-      (result) =>
-        finish(() => {
-          if (!result.ok && result.reason === 'cancelled') return
-          if (!result.ok && result.reason === 'failed')
-            setNotice(t('settings.autoBackup.error.folder'))
-          if (!result.ok && result.reason === 'rate-limited')
-            setNotice(t('settings.autoBackup.tooMany'))
-          if (result.ok) setNotice('')
-        }),
-      () => finish(() => setNotice(t('settings.autoBackup.error.folder')))
-    )
-  }
-
-  const resetFolder = (): void => {
-    if (running.current) return
-    const resetting = window.vrx?.resetAutoBackupFolder?.()
-    if (!resetting) return
-    running.current = true
-    setBusy(true)
-    void resetting.then(
-      (result) =>
-        finish(() => {
-          if (result.ok) setNotice('')
-          else if (result.reason === 'rate-limited') setNotice(t('settings.autoBackup.tooMany'))
-          else setNotice(t('settings.autoBackup.error.folder'))
-        }),
-      () => finish(() => setNotice(t('settings.autoBackup.error.folder')))
-    )
-  }
-
-  const confirmRestore = (id: string): void => {
-    if (running.current) return
-    const restoring = window.vrx?.restoreAutoBackup?.({ id })
-    if (!restoring) {
-      setRestoreMessage(t('settings.autoBackup.restoreFailed'))
-      return
-    }
-    running.current = true
+  const restore = async (id: string): Promise<void> => {
+    if (busy) return
     setBusy(true)
     setAskingId(null)
     setRestoreMessage('')
-    void restoring.then(
-      (result) => {
-        if (result.ok) historyReplaced()
-        finish(() => {
-          setRestoreMessage(
-            result.ok ? t('settings.autoBackup.restored') : t(RESTORE_FAILURE_KEYS[result.reason])
-          )
-        })
-      },
-      () => finish(() => setRestoreMessage(t('settings.autoBackup.restoreFailed')))
+    const result = await window.vrx
+      .restoreAutoBackup({ id })
+      .catch(() => ({ ok: false, reason: 'failed' }) as const)
+    setRestoreMessage(
+      t(result.ok ? 'settings.autoBackup.restored' : RESTORE_FAILURE_KEYS[result.reason])
     )
+    setBusy(false)
   }
 
   const question = t(
@@ -333,16 +263,16 @@ export default function AutoBackupCard(): React.JSX.Element {
               type="button"
               className={SETTINGS_BUTTON}
               aria-disabled={busy}
-              onClick={changeFolder}
+              onClick={() => void changeFolder(() => window.vrx.chooseAutoBackupFolder())}
             >
               {t('settings.autoBackup.folder.change')}
             </button>
-            {status !== null && !status.usingDefaultFolder ? (
+            {status?.usingDefaultFolder === false ? (
               <button
                 type="button"
                 className={SETTINGS_BUTTON}
                 aria-disabled={busy}
-                onClick={resetFolder}
+                onClick={() => void changeFolder(() => window.vrx.resetAutoBackupFolder())}
               >
                 {t('settings.autoBackup.folder.useDefault')}
               </button>
@@ -360,7 +290,7 @@ export default function AutoBackupCard(): React.JSX.Element {
             setAskingId(null)
           }}
         >
-          {status === null || status.copies.length === 0 ? (
+          {status === undefined || status.copies.length === 0 ? (
             <p className="text-xs text-[var(--text-dim)]">{t('settings.autoBackup.list.empty')}</p>
           ) : (
             <ul className="flex flex-col gap-[var(--space-2)]">
@@ -377,7 +307,7 @@ export default function AutoBackupCard(): React.JSX.Element {
                     setAskingId(copy.id)
                   }}
                   onCancel={() => setAskingId(null)}
-                  onConfirm={() => confirmRestore(copy.id)}
+                  onConfirm={() => void restore(copy.id)}
                 />
               ))}
             </ul>

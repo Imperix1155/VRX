@@ -98,11 +98,11 @@ describe('Explore → Favorites recovery', () => {
     const renewed = await lastRecover.current!('vrchat')
     expect(renewed.map((w) => w.worldRef)).toEqual(['ref-star', 'ref-new'])
     // An ordinary read: main answers from memory, never a Refresh.
-    expect(window.vrx!.getGameFavorites).toHaveBeenLastCalledWith({ platform: 'vrchat' })
+    expect(window.vrx.getGameFavorites).toHaveBeenLastCalledWith({ platform: 'vrchat' })
   })
 
   it('says the starred worlds could not load instead of calling the list empty', async () => {
-    window.vrx!.getFavoriteWorlds = vi.fn(async () => {
+    window.vrx.getFavoriteWorlds = vi.fn(async () => {
       throw new Error('rate_limited')
     })
     render(<ExploreFavorites />)

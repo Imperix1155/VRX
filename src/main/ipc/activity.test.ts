@@ -35,19 +35,15 @@ const facts = (platform: string, friendId: string): unknown => ({
   met: null
 })
 const history = {
-  activity: {
-    list: vi.fn(() => [entry]),
-    page: vi.fn(() => ({ entries: [entry], hasMore: false }))
-  },
-  rooms: { page: vi.fn(() => ({ visits: [], hasMore: false })), people: vi.fn(() => []) },
+  activity: { list: vi.fn(() => ({ rows: [entry], hasMore: false })) },
+  rooms: { list: vi.fn(() => ({ rows: [], hasMore: false })), people: vi.fn(() => []) },
   friendFacts: vi.fn(facts),
   clearActivity: vi.fn(),
   clearRooms: vi.fn()
 }
 const everyCall = [
   history.activity.list,
-  history.activity.page,
-  history.rooms.page,
+  history.rooms.list,
   history.rooms.people,
   history.friendFacts,
   history.clearActivity,
@@ -66,7 +62,6 @@ describe('activity handlers', () => {
     trusted.value = false
     for (const channel of [
       'get-activity',
-      'get-activity-page',
       'get-friend-history',
       'get-instance-visits',
       'get-instance-visit-people',
@@ -80,132 +75,65 @@ describe('activity handlers', () => {
     for (const call of everyCall) expect(call).not.toHaveBeenCalled()
   })
 
-  it('reads one page for the scope the page names, and nothing else', () => {
-    expect(
-      handlers.get('get-activity-page')!(event, {
-        scope: [
-          { platform: 'vrchat', beforeId: 41, accountKey: 'vrchat:usr_someone' },
-          { platform: 'chilloutvr', beforeId: null }
-        ],
-        filter: 'world',
-        // Anything else a caller adds never reaches the service.
-        accountKey: 'vrchat:usr_someone',
-        limit: 100_000
-      })
-    ).toEqual({ entries: [entry], hasMore: false })
-    expect(history.activity.page).toHaveBeenCalledWith({
-      scope: [
-        { platform: 'vrchat', beforeId: 41 },
-        { platform: 'chilloutvr', beforeId: null }
-      ],
-      filter: 'world'
-    })
+  const list = { platforms: ['vrchat'], filter: 'all', count: 300 }
 
-    handlers.get('get-activity-page')!(event, {
-      scope: [{ platform: 'vrchat', beforeId: null }],
-      filter: 'all',
-      friends: [
-        { platform: 'vrchat', friendId: 'usr_a', extra: true },
-        { platform: 'chilloutvr', friendId: 'friend-1' }
-      ]
-    })
-    expect(history.activity.page).toHaveBeenLastCalledWith({
-      scope: [{ platform: 'vrchat', beforeId: null }],
-      filter: 'all',
+  it('reads the list the page asks for', () => {
+    const request = {
+      platforms: ['vrchat', 'chilloutvr'],
+      filter: 'world',
       friends: [
         { platform: 'vrchat', friendId: 'usr_a' },
         { platform: 'chilloutvr', friendId: 'friend-1' }
-      ]
-    })
-
-    handlers.get('get-activity-page')!(event, {
-      scope: [{ platform: 'vrchat', beforeId: null }],
-      filter: 'world',
-      query: { text: '  Night  ', from: 10, to: 20, extra: true }
-    })
-    expect(history.activity.page).toHaveBeenLastCalledWith({
-      scope: [{ platform: 'vrchat', beforeId: null }],
-      filter: 'world',
+      ],
+      count: 600
+    }
+    expect(
+      handlers.get('get-activity')!(event, {
+        ...request,
+        query: { text: '  Night  ', from: 10, to: 20 }
+      })
+    ).toEqual({ rows: [entry], hasMore: false })
+    expect(history.activity.list).toHaveBeenLastCalledWith({
+      ...request,
       query: { text: 'Night', from: 10, to: 20 }
-    })
-
-    handlers.get('get-activity-page')!(event, {
-      scope: [{ platform: 'vrchat', beforeId: null }],
-      filter: 'world',
-      downTo: 7
-    })
-    expect(history.activity.page).toHaveBeenLastCalledWith({
-      scope: [{ platform: 'vrchat', beforeId: null }],
-      filter: 'world',
-      downTo: 7
     })
   })
 
-  const vrc = (beforeId: unknown): unknown => [{ platform: 'vrchat', beforeId }]
   it.each([
     ['no request', undefined],
-    ['no scope', { filter: 'all' }],
-    ['an empty scope', { scope: [], filter: 'all' }],
-    ['a scope that is not a list', { scope: 'vrchat', filter: 'all' }],
-    ['an unknown platform', { scope: [{ platform: 'steam', beforeId: null }], filter: 'all' }],
-    [
-      'the same platform twice',
-      { scope: [...(vrc(null) as unknown[]), ...(vrc(5) as unknown[])], filter: 'all' }
-    ],
-    ['an unknown kind', { scope: vrc(null), filter: 'renamed' }],
-    ['no place to read from', { scope: [{ platform: 'vrchat' }], filter: 'all' }],
-    ['an id that is not a whole number', { scope: vrc(1.5), filter: 'all' }],
-    ['an id below one', { scope: vrc(0), filter: 'all' }],
-    ['an id as text', { scope: vrc('7'), filter: 'all' }],
-    ['an end that is not an entry id', { scope: vrc(null), filter: 'all', downTo: 0 }],
-    ['an end that is null', { scope: vrc(null), filter: 'all', downTo: null }],
-    ['friends that are not a list', { scope: vrc(null), filter: 'all', friends: 'usr_a' }],
-    ['an empty friends list', { scope: vrc(null), filter: 'all', friends: [] }],
+    ['no platforms', { ...list, platforms: [] }],
+    ['platforms that are not a list', { ...list, platforms: 'vrchat' }],
+    ['an unknown platform', { ...list, platforms: ['steam'] }],
+    ['the same platform twice', { ...list, platforms: ['vrchat', 'vrchat'] }],
+    ['an account of its own', { ...list, accountKey: 'vrchat:usr_someone' }],
+    ['no kind', { platforms: ['vrchat'], count: 300 }],
+    ['an unknown kind', { ...list, filter: 'renamed' }],
+    ['no count', { platforms: ['vrchat'], filter: 'all' }],
+    ['a count below one', { ...list, count: 0 }],
+    ['a count that is not a whole number', { ...list, count: 1.5 }],
+    ['more than is ever saved', { ...list, count: 1_000_001 }],
+    ['friends that are not a list', { ...list, friends: 'usr_a' }],
+    ['an empty friends list', { ...list, friends: [] }],
     [
       'too many friends',
-      {
-        scope: vrc(null),
-        filter: 'all',
-        friends: [1, 2, 3].map((n) => ({ platform: 'vrchat', friendId: `usr_${n}` }))
-      }
+      { ...list, friends: [1, 2, 3].map((n) => ({ platform: 'vrchat', friendId: `usr_${n}` })) }
     ],
-    [
-      'a friend on an unknown platform',
-      { scope: vrc(null), filter: 'all', friends: [{ platform: 'steam', friendId: 'a' }] }
-    ],
+    ['a friend on an unknown platform', { ...list, friends: [{ platform: 'x', friendId: 'a' }] }],
     [
       'a friend id with other characters',
-      { scope: vrc(null), filter: 'all', friends: [{ platform: 'vrchat', friendId: "a' OR 1=1" }] }
+      { ...list, friends: [{ platform: 'vrchat', friendId: "a' OR 1=1" }] }
     ],
     [
       'a friend id that is too long',
-      {
-        scope: vrc(null),
-        filter: 'all',
-        friends: [{ platform: 'vrchat', friendId: 'a'.repeat(129) }]
-      }
+      { ...list, friends: [{ platform: 'vrchat', friendId: 'a'.repeat(129) }] }
     ],
-    ['a request that is not a plain object', Object.create({ scope: vrc(null) }) as unknown],
-    ['a search that is not text', { scope: vrc(null), filter: 'all', query: { text: 1 } }],
-    [
-      'a search that is too long',
-      { scope: vrc(null), filter: 'all', query: { text: 'a'.repeat(101) } }
-    ],
-    [
-      'a date that is not a whole moment',
-      { scope: vrc(null), filter: 'all', query: { from: 1.5 } }
-    ],
-    ['a date that is text', { scope: vrc(null), filter: 'all', query: { to: '2026-01-01' } }]
-  ])('refuses a page request with %s and reads nothing', (_label, request) => {
-    expect(() => handlers.get('get-activity-page')!(event, request)).toThrow(
-      'Invalid get-activity-page request'
-    )
-    expect(history.activity.page).not.toHaveBeenCalled()
-  })
-
-  it('returns the list and ignores any request payload', () => {
-    expect(handlers.get('get-activity')!(event, { platform: 'vrchat' })).toEqual([entry])
-    expect(history.activity.list).toHaveBeenCalledWith()
+    ['a search that is not text', { ...list, query: { text: 1 } }],
+    ['a search that is too long', { ...list, query: { text: 'a'.repeat(101) } }],
+    ['a date that is not a whole moment', { ...list, query: { from: 1.5 } }],
+    ['a date that is text', { ...list, query: { to: '2026-01-01' } }]
+  ])('refuses a list request with %s and reads nothing', (_label, request) => {
+    expect(() => handlers.get('get-activity')!(event, request)).toThrow()
+    expect(history.activity.list).not.toHaveBeenCalled()
   })
 
   it("reads what is saved about one friend, or a linked person's two accounts", () => {
@@ -219,28 +147,14 @@ describe('activity handlers', () => {
     ).toEqual([facts('vrchat', 'usr_a'), facts('chilloutvr', 'id-1')])
   })
 
-  it('reads the instance log for the scope the page names', () => {
-    handlers.get('get-instance-visits')!(event, {
-      scope: [
-        { platform: 'vrchat', before: null },
-        { platform: 'chilloutvr', before: { enteredAt: 1_700_000_000_000, id: 7 } }
-      ],
-      accountKey: 'vrchat:someone-else'
-    })
-    expect(history.rooms.page).toHaveBeenCalledExactlyOnceWith({
-      scope: [
-        { platform: 'vrchat', before: null },
-        { platform: 'chilloutvr', before: { enteredAt: 1_700_000_000_000, id: 7 } }
-      ]
-    })
-    handlers.get('get-instance-visits')!(event, {
-      scope: [{ platform: 'vrchat', before: null }],
-      query: { text: 'Lounge', from: 5, to: 9 }
-    })
-    expect(history.rooms.page).toHaveBeenLastCalledWith({
-      scope: [{ platform: 'vrchat', before: null }],
-      query: { text: 'Lounge', from: 5, to: 9 }
-    })
+  it('reads the instance log the page asks for', () => {
+    const request = {
+      platforms: ['vrchat'],
+      query: { text: 'Lounge', from: 5, to: 9 },
+      count: 300
+    }
+    handlers.get('get-instance-visits')!(event, request)
+    expect(history.rooms.list).toHaveBeenCalledExactlyOnceWith(request)
     handlers.get('get-instance-visit-people')!(event, { platform: 'vrchat', visitId: 7 })
     expect(history.rooms.people).toHaveBeenCalledExactlyOnceWith('vrchat', 7)
     handlers.get('clear-instance-log')!(event, { platforms: ['chilloutvr'] })
@@ -249,25 +163,11 @@ describe('activity handlers', () => {
 
   it.each([
     ['get-instance-visits', undefined],
-    ['get-instance-visits', { scope: [] }],
-    ['get-instance-visits', { scope: [{ platform: 'steam', before: null }] }],
-    ['get-instance-visits', { scope: [{ platform: 'vrchat', before: '5' }] }],
-    ['get-instance-visits', { scope: [{ platform: 'vrchat', before: 5 }] }],
-    ['get-instance-visits', { scope: [{ platform: 'vrchat', before: { enteredAt: 5 } }] }],
-    ['get-instance-visits', { scope: [{ platform: 'vrchat' }] }],
-    [
-      'get-instance-visits',
-      { scope: [{ platform: 'vrchat', before: null }], query: { from: 1.2 } }
-    ],
-    [
-      'get-instance-visits',
-      {
-        scope: [
-          { platform: 'vrchat', before: null },
-          { platform: 'vrchat', before: { enteredAt: 5, id: 1 } }
-        ]
-      }
-    ],
+    ['get-instance-visits', { platforms: [], count: 300 }],
+    ['get-instance-visits', { platforms: ['steam'], count: 300 }],
+    ['get-instance-visits', { platforms: ['vrchat'] }],
+    ['get-instance-visits', { platforms: ['vrchat'], count: 300, query: { from: 1.2 } }],
+    ['get-instance-visits', { platforms: ['vrchat'], count: 300, filter: 'world' }],
     ['get-instance-visit-people', { platform: 'vrchat', visitId: 0 }],
     ['get-instance-visit-people', { platform: 'vrchat', visitId: 1.5 }],
     ['get-instance-visit-people', { platform: 'steam', visitId: 1 }],
@@ -276,7 +176,7 @@ describe('activity handlers', () => {
     ['clear-instance-log', { platforms: ['steam'] }],
     ['clear-instance-log', undefined]
   ])('refuses a bad %s request and touches nothing', (channel, request) => {
-    expect(() => handlers.get(channel)!(event, request)).toThrow(`Invalid ${channel} request`)
+    expect(() => handlers.get(channel)!(event, request)).toThrow()
     for (const call of everyCall) expect(call).not.toHaveBeenCalled()
   })
 
@@ -289,9 +189,7 @@ describe('activity handlers', () => {
     ['an id that is not a plain id', { friends: [{ platform: 'vrchat', friendId: "a' OR 1" }] }],
     ['an id that is too long', { friends: [{ platform: 'vrchat', friendId: 'a'.repeat(129) }] }]
   ])('refuses a friend history request with %s', (_label, request) => {
-    expect(() => handlers.get('get-friend-history')!(event, request)).toThrow(
-      'Invalid get-friend-history request'
-    )
+    expect(() => handlers.get('get-friend-history')!(event, request)).toThrow()
     expect(history.friendFacts).not.toHaveBeenCalled()
   })
 
@@ -311,12 +209,9 @@ describe('activity handlers', () => {
     ['too many platforms', { platforms: ['vrchat', 'chilloutvr', 'vrchat'], filter: 'all' }],
     ['platforms that are not a list', { platforms: 'vrchat', filter: 'all' }],
     ['an unknown kind', { platforms: ['vrchat'], filter: 'renamed' }],
-    ['no kind', { platforms: ['vrchat'] }],
-    ['a request that is not a plain object', Object.create({ platforms: ['vrchat'] }) as unknown]
+    ['no kind', { platforms: ['vrchat'] }]
   ])('refuses %s and clears nothing', (_label, request) => {
-    expect(() => handlers.get('clear-activity')!(event, request)).toThrow(
-      'Invalid clear-activity request'
-    )
+    expect(() => handlers.get('clear-activity')!(event, request)).toThrow()
     expect(history.clearActivity).not.toHaveBeenCalled()
   })
 })

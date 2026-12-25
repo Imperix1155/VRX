@@ -14,13 +14,10 @@ import { chmodSync, existsSync, renameSync } from 'node:fs'
 import { DatabaseSync, type StatementSync } from 'node:sqlite'
 import {
   ACTIVITY_KINDS,
-  activityLikePattern,
-  activitySearchFold,
-  activitySearchText,
   type ActivityEntry,
-  type ActivityKind
+  type ActivityKind,
+  type ActivityListQuery
 } from '@shared/activity'
-import type { InstanceVisitCursor } from '@shared/instanceLog'
 import type { Platform } from '@shared/types'
 
 /** The schema this build writes. Bump with a migration step below. */
@@ -93,22 +90,21 @@ export interface SavedMetFacts {
   lastWorldName: string | null
 }
 
-export interface ActivityPageQuery {
-  /** Each account to read, from its own place (null starts at the newest). */
-  accounts: ReadonlyArray<{ accountKey: string; beforeId: number | null }>
-  /** Only these kinds; null reads every kind. */
-  kinds: readonly ActivityKind[] | null
-  /** Only these people, each under their own account. */
-  friends: ReadonlyArray<{ accountKey: string; platformUserId: string }> | null
+interface ListQuery {
+  /** Search and dates. */
+  query?: ActivityListQuery
   limit: number
-  /** The oldest entry id to read. Null or omitted means no lower bound. */
-  downTo?: number | null
-  /** Substring matched without regard to case. Null or omitted matches every row. */
-  text?: string | null
-  /** Inclusive lower bound on `at`. Null or omitted means no lower bound. */
-  from?: number | null
-  /** Inclusive upper bound on `at`. Null or omitted means no upper bound. */
-  to?: number | null
+}
+
+export interface ActivityQuery extends ListQuery {
+  /** Whose entries, and about which people (null for everyone). */
+  accounts: ReadonlyArray<{ accountKey: string; friends: readonly string[] | null }>
+  /** Null reads every kind. */
+  kinds: readonly ActivityKind[] | null
+}
+
+export interface VisitQuery extends ListQuery {
+  accountKeys: readonly string[]
 }
 
 const KNOWN_KINDS: ReadonlySet<unknown> = new Set<ActivityKind>(ACTIVITY_KINDS)
@@ -163,24 +159,68 @@ const RESTORE_SQL = `
     FROM backup.encounters;
 `
 
+/** Gives a statement a value, and answers its place there: a value given once
+ *  can be named many times. */
+type Bind = (value: string | number) => string
+/** A column holds the searched text. */
+type Matches = (column: string) => string
+
+/** What a search for the platform itself matches: the name on its pill, and
+ *  the short form. */
+const PLATFORM_WORDS: Record<Platform, string> = {
+  vrchat: 'vrchat vrc',
+  chilloutvr: 'chilloutvr cvr'
+}
+
+/** Text as a search compares it: in lower case, with the small sigma a Greek
+ *  word ends in read as the ordinary one, so ΚΟΣ finds ΚΟΣΜΟΣ. */
+function searchFold(text: string): string {
+  return text.toLowerCase().replaceAll('ς', 'σ')
+}
+
 /**
- * How a search reads a column. SQLite's own LIKE ignores the case of A to Z
- * alone, so any other text is folded first, which is slower.
+ * How a search reads one account's rows, or null when all of them match: there
+ * is no search, or it names their platform. SQLite's own LIKE ignores the case
+ * of A to Z alone, so any other text is folded first, which is slower.
  */
-function textMatch(needle: string): { pattern: string; matches: (column: string) => string } {
+function searchOf(
+  query: ActivityListQuery | undefined,
+  accountKey: string,
+  bind: Bind
+): Matches | null {
+  const text = query?.text?.trim() ?? ''
+  const folded = searchFold(text)
+  if (PLATFORM_WORDS[platformOfAccountKey(accountKey)].includes(folded)) return null
   // eslint-disable-next-line no-control-regex -- the ASCII range itself
-  const plain = /^[\x00-\x7F]*$/.test(needle)
-  return {
-    pattern: activityLikePattern(plain ? needle : activitySearchFold(needle)),
-    matches: (column) => `${plain ? column : `fold_text(${column})`} LIKE ? ESCAPE '\\'`
-  }
+  const plain = /^[\x00-\x7F]*$/.test(text)
+  const escaped = (plain ? text : folded).replace(/[\\%_]/g, (character) => `\\${character}`)
+  const pattern = bind(`%${escaped}%`)
+  return (column) => `${plain ? column : `fold_text(${column})`} LIKE ${pattern} ESCAPE '\\'`
+}
+
+/** The friends of one account whose name, or an earlier one, matches. */
+function friendsNamed(account: string, matches: Matches): string {
+  return `SELECT user_id FROM friend_roster
+            WHERE account_key = ${account} AND ${matches('display_name')}
+          UNION
+          SELECT user_id FROM friend_names
+            WHERE account_key = ${account} AND ${matches('previous_name')}`
+}
+
+/** The dates a list is narrowed to, first and last moment included. */
+function betweenDates(column: string, query: ActivityListQuery | undefined, bind: Bind): string[] {
+  const { from, to } = query ?? {}
+  return [
+    ...(from === undefined ? [] : [`${column} >= ${bind(from)}`]),
+    ...(to === undefined ? [] : [`${column} <= ${bind(to)}`])
+  ]
 }
 
 /** Every connection a search can run on. */
 function openDatabase(path: string): DatabaseSync {
   const db = new DatabaseSync(path)
   db.function('fold_text', { deterministic: true }, (text) =>
-    typeof text === 'string' ? activitySearchFold(text) : text
+    typeof text === 'string' ? searchFold(text) : text
   )
   return db
 }
@@ -279,9 +319,6 @@ interface OwedDeletion {
   run: (saved: HistoryDatabase) => void
   /** Until it ran, every step answers nothing. */
   hides: boolean
-  /** Activity from before this moment is on its way out: until it ran, only
-   *  those rows are left out of what is read. Null takes none out by age. */
-  activityBefore: number | null
 }
 
 export class HistoryDatabase {
@@ -361,116 +398,70 @@ export class HistoryDatabase {
     })
   }
 
-  /** One account's newest entries, newest first. */
-  recentActivity(accountKey: string, limit: number): SavedActivityRow[] {
-    return this.pageActivity({
-      accounts: [{ accountKey, beforeId: null }],
-      kinds: null,
-      friends: null,
-      limit
+  /** The newest entries that match, newest first. */
+  newestActivity({ accounts, kinds, query, limit }: ActivityQuery): SavedActivityRow[] {
+    return this.newest('id DESC', limit, accounts, parseActivityRow, (from, bind) => {
+      const account = bind(from.accountKey)
+      const where = [`account_key = ${account}`, ...betweenDates('at', query, bind)]
+      if (kinds !== null) where.push(`kind IN (${kinds.map((kind) => bind(kind)).join(', ')})`)
+      if (from.friends !== null) {
+        where.push(`user_id IN (${from.friends.map((id) => bind(id)).join(', ')})`)
+      }
+      const matches = searchOf(query, from.accountKey, bind)
+      // A match on any name saved for a friend finds all of their entries.
+      if (matches !== null) {
+        where.push(`(${matches('world_name')} OR user_id IN (
+          SELECT user_id FROM activity WHERE account_key = ${account}
+            AND (${matches('display_name')} OR ${matches('previous_name')})
+          UNION
+          ${friendsNamed(account, matches)}
+        ))`)
+      }
+      return `SELECT id, account_key, kind, user_id, display_name, world_name, previous_name, at
+              FROM activity WHERE ${where.join(' AND ')}`
     })
   }
 
-  /** Entries in a scope, newest first, at most `limit`. */
-  pageActivity(query: ActivityPageQuery): SavedActivityRow[] {
-    if (query.accounts.length === 0 || query.limit <= 0) return []
-    if (query.friends !== null && query.friends.length === 0) return []
-    if (query.kinds !== null && query.kinds.length === 0) return []
+  /**
+   * The newest rows of some accounts together. Each account's are read in the
+   * order of its own index, so the reading ends at `limit` instead of sorting
+   * everything saved.
+   */
+  private newest<From, Row>(
+    order: string,
+    limit: number,
+    accounts: readonly From[],
+    parse: (row: object) => Row | null,
+    select: (account: From, bind: Bind) => string
+  ): Row[] {
+    if (accounts.length === 0) return []
     return (
       this.attempt(() => {
-        const where: string[] = []
-        const params: Array<string | number> = []
-        const accounts: string[] = []
-        for (const account of query.accounts) {
-          if (account.beforeId === null) {
-            accounts.push('account_key = ?')
-            params.push(account.accountKey)
-          } else {
-            accounts.push('(account_key = ? AND id < ?)')
-            params.push(account.accountKey, account.beforeId)
-          }
-        }
-        where.push(`(${accounts.join(' OR ')})`)
-        if (typeof query.downTo === 'number') {
-          where.push('id >= ?')
-          params.push(query.downTo)
-        }
-        if (query.kinds !== null) {
-          where.push(`kind IN (${query.kinds.map(() => '?').join(', ')})`)
-          params.push(...query.kinds)
-        }
-        if (query.friends !== null) {
-          where.push(
-            `(${query.friends.map(() => '(account_key = ? AND user_id = ?)').join(' OR ')})`
-          )
-          for (const friend of query.friends) params.push(friend.accountKey, friend.platformUserId)
-        }
-        const needle = activitySearchText(query.text ?? undefined)
-        if (needle !== null) {
-          const { pattern, matches } = textMatch(needle)
-          const accountKeys = [...new Set(query.accounts.map((account) => account.accountKey))]
-          const accountList = accountKeys.map(() => '?').join(', ')
-          // Names are gathered once. A match on any saved name then includes
-          // every row for that friend, without scanning those rows per candidate.
-          where.push(`(
-            ${matches("IFNULL(world_name, '')")}
-            OR (CASE WHEN account_key LIKE 'chilloutvr:%' THEN 'chilloutvr cvr' ELSE 'vrchat vrc' END)
-              LIKE ? ESCAPE '\\'
-            OR (account_key, user_id) IN (
-              SELECT named.account_key, named.user_id FROM activity AS named
-              WHERE named.account_key IN (${accountList})
-                AND (
-                  ${matches('named.display_name')}
-                  OR ${matches("IFNULL(named.previous_name, '')")}
-                )
-              UNION
-              SELECT roster.account_key, roster.user_id FROM friend_roster AS roster
-              WHERE roster.account_key IN (${accountList})
-                AND ${matches('roster.display_name')}
-              UNION
-              SELECT earlier.account_key, earlier.user_id FROM friend_names AS earlier
-              WHERE earlier.account_key IN (${accountList})
-                AND ${matches('earlier.previous_name')}
-            )
-          )`)
-          params.push(
-            pattern,
-            pattern,
-            ...accountKeys,
-            pattern,
-            pattern,
-            ...accountKeys,
-            pattern,
-            ...accountKeys,
-            pattern
-          )
-        }
-        // Rows a shorter Keep for choice still has to delete are not read back:
-        // the list in memory would save them again once a longer one follows.
-        const from = Math.max(
-          query.from ?? -Infinity,
-          ...this.owed.map(({ activityBefore }) => activityBefore ?? -Infinity)
-        )
-        if (from > -Infinity) {
-          where.push('at >= ?')
-          params.push(from)
-        }
-        if (typeof query.to === 'number') {
-          where.push('at <= ?')
-          params.push(query.to)
-        }
-        const rows = this.statement(
-          `SELECT id, account_key, kind, user_id, display_name, world_name, previous_name, at
-           FROM activity WHERE ${where.join(' AND ')} ORDER BY id DESC LIMIT ?`
-        ).all(...params, query.limit) as RawActivityRow[]
-        const parsed: SavedActivityRow[] = []
-        for (const row of rows) {
-          const entry = parseActivityRow(row)
-          if (entry !== null) parsed.push(entry)
-        }
-        return parsed
+        const values: Array<string | number> = []
+        const bind: Bind = (value) => `?${values.push(value)}`
+        const rows = accounts.map((account) => select(account, bind)).join(' UNION ALL ')
+        return this.statement(`${rows} ORDER BY ${order} LIMIT ${bind(limit)}`)
+          .all(...values)
+          .map(parse)
+          .filter((row) => row !== null)
       }) ?? []
     )
+  }
+
+  /**
+   * Hand every entry to another file: what could not be saved when it
+   * happened, or was not to be until now. All of them stay here while that
+   * file cannot be written.
+   */
+  moveActivityTo(file: HistoryDatabase): void {
+    this.attempt(() => {
+      const rows = this.statement('SELECT * FROM activity').all().map(parseActivityRow)
+      if (rows.length === 0) return
+      const moved = file.batch(() => {
+        for (const row of rows) if (row !== null) file.insertActivity(row)
+      })
+      if (moved) this.statement('DELETE FROM activity').run()
+    })
   }
 
   /** Forget one account's entries, of some kinds or of every kind. */
@@ -502,7 +493,7 @@ export class HistoryDatabase {
          )`
         )
         .run(maxRows)
-    }, olderThan)
+    })
   }
 
   // ── Friends list history ──────────────────────────────────────────────────
@@ -731,87 +722,23 @@ export class HistoryDatabase {
     })
   }
 
-  /** One page of visits across accounts, newest first, each account from its
-   *  own place. */
-  pageVisits(query: {
-    accounts: ReadonlyArray<{ accountKey: string; before: InstanceVisitCursor['before'] }>
-    limit: number
-    /** Substring matched without regard to case. Null or omitted matches every visit. */
-    text?: string | null
-    /** Inclusive lower bound on the moment the visit started. */
-    from?: number | null
-    /** Inclusive upper bound on the moment the visit started. */
-    to?: number | null
-  }): SavedVisit[] {
-    if (query.accounts.length === 0 || query.limit <= 0) return []
-    return (
-      this.attempt(() => {
-        const clauses: string[] = []
-        const parameters: Array<string | number> = []
-        for (const account of query.accounts) {
-          if (account.before === null) {
-            clauses.push('v.account_key = ?')
-            parameters.push(account.accountKey)
-          } else {
-            clauses.push('(v.account_key = ? AND (v.entered_at, v.id) < (?, ?))')
-            parameters.push(account.accountKey, account.before.enteredAt, account.before.id)
-          }
-        }
-        const where = [`(${clauses.join(' OR ')})`]
-        const needle = activitySearchText(query.text ?? undefined)
-        if (needle !== null) {
-          const { pattern, matches } = textMatch(needle)
-          where.push(`(
-            ${matches("IFNULL(v.world_name, '')")}
-            OR (CASE WHEN v.account_key LIKE 'chilloutvr:%' THEN 'chilloutvr cvr' ELSE 'vrchat vrc' END)
-              LIKE ? ESCAPE '\\'
-            OR EXISTS (
-              SELECT 1 FROM encounters AS person
-              WHERE person.visit_id = v.id
-                AND (
-                  ${matches('person.display_name')}
-                  OR EXISTS (
-                    SELECT 1 FROM friend_roster AS roster
-                    WHERE roster.account_key = person.account_key
-                      AND roster.user_id = person.user_id
-                      AND ${matches('roster.display_name')}
-                  )
-                  OR EXISTS (
-                    SELECT 1 FROM friend_names AS earlier
-                    WHERE earlier.account_key = person.account_key
-                      AND earlier.user_id = person.user_id
-                      AND ${matches('earlier.previous_name')}
-                  )
-                )
-            )
-          )`)
-          parameters.push(pattern, pattern, pattern, pattern, pattern)
-        }
-        if (typeof query.from === 'number') {
-          where.push('v.entered_at >= ?')
-          parameters.push(query.from)
-        }
-        if (typeof query.to === 'number') {
-          where.push('v.entered_at <= ?')
-          parameters.push(query.to)
-        }
-        parameters.push(query.limit)
-        const rows = this.statement(
-          `SELECT v.id, v.account_key, v.world_name, v.entered_at, v.left_at,
-                  (SELECT COUNT(DISTINCT e.user_id) FROM encounters e WHERE e.visit_id = v.id)
-                    AS people
-           FROM visits v
-           WHERE ${where.join(' AND ')}
-           ORDER BY v.entered_at DESC, v.id DESC LIMIT ?`
-        ).all(...parameters) as RawVisitRow[]
-        const visits: SavedVisit[] = []
-        for (const row of rows) {
-          const visit = parseVisitRow(row)
-          if (visit !== null) visits.push(visit)
-        }
-        return visits
-      }) ?? []
-    )
+  /** The newest visits that match, newest first. */
+  newestVisits({ accountKeys, query, limit }: VisitQuery): SavedVisit[] {
+    const order = 'entered_at DESC, id DESC'
+    return this.newest(order, limit, accountKeys, parseVisitRow, (accountKey, bind) => {
+      const account = bind(accountKey)
+      const where = [`account_key = ${account}`, ...betweenDates('entered_at', query, bind)]
+      const matches = searchOf(query, accountKey, bind)
+      if (matches !== null) {
+        where.push(`(${matches('world_name')} OR EXISTS (
+          SELECT 1 FROM encounters WHERE visit_id = visits.id
+            AND (${matches('display_name')} OR user_id IN (${friendsNamed(account, matches)}))
+        ))`)
+      }
+      return `SELECT id, account_key, world_name, entered_at, left_at,
+                (SELECT COUNT(DISTINCT user_id) FROM encounters WHERE visit_id = visits.id) AS people
+              FROM visits WHERE ${where.join(' AND ')}`
+    })
   }
 
   /** Who was there during one visit of this account: each person once, with
@@ -1348,7 +1275,7 @@ export class HistoryDatabase {
    * answers nothing until it could, so the rows are neither shown nor added to.
    */
   private forget(run: OwedDeletion['run']): void {
-    this.owe({ run, hides: true, activityBefore: null })
+    this.owe({ run, hides: true })
   }
 
   /**
@@ -1357,8 +1284,8 @@ export class HistoryDatabase {
    * written. What stays is fine to show and to add to, so nothing waits for it
    * but a backup and a restore.
    */
-  private prune(run: OwedDeletion['run'], activityBefore: number | null = null): void {
-    this.owe({ run, hides: false, activityBefore })
+  private prune(run: OwedDeletion['run']): void {
+    this.owe({ run, hides: false })
   }
 
   private owe(deletion: OwedDeletion): void {
@@ -1591,21 +1518,17 @@ function parseVisitRow(row: RawVisitRow): SavedVisit | null {
   }
 }
 
-/** The platform an account key belongs to, or null for a key VRX never wrote. */
-export function platformOfAccountKey(accountKey: string): Platform | null {
-  if (accountKey.startsWith('vrchat:')) return 'vrchat'
-  if (accountKey.startsWith('chilloutvr:')) return 'chilloutvr'
-  return null
+/** The platform an account key (`accountKey`) belongs to. */
+export function platformOfAccountKey(accountKey: string): Platform {
+  return accountKey.startsWith('vrchat:') ? 'vrchat' : 'chilloutvr'
 }
 
 /** The renderer's shape of a saved row. */
-export function toActivityEntry(row: SavedActivityRow): ActivityEntry | null {
-  const platform = platformOfAccountKey(row.accountKey)
-  if (platform === null) return null
+export function toActivityEntry(row: SavedActivityRow): ActivityEntry {
   return {
     id: row.id,
     kind: row.kind,
-    platform,
+    platform: platformOfAccountKey(row.accountKey),
     platformUserId: row.platformUserId,
     displayName: row.displayName,
     worldName: row.worldName,

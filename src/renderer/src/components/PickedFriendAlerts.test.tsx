@@ -233,7 +233,7 @@ describe('Picked friends: a Remove that fails', () => {
     const vrc = list.querySelector<HTMLElement>('[data-picked-platform="vrchat"]')!
     // Main keeps the pick, and its answer to the reread takes a moment.
     setAlertPick.mockResolvedValueOnce({ ok: false, reason: 'stale' })
-    const read = vi.mocked(window.vrx!.getAlertPicks)
+    const read = vi.mocked(window.vrx.getAlertPicks)
     const kept = read.getMockImplementation()!
     read.mockImplementation(async (request) => {
       await new Promise((resolve) => setTimeout(resolve, 20))

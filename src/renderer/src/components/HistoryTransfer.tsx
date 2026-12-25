@@ -4,7 +4,7 @@
  * work and owns the file dialogs; these buttons only start it and say what
  * happened. A cancelled dialog says nothing.
  */
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type {
   HistoryBackupResult,
@@ -12,7 +12,6 @@ import type {
   VrcxHistoryImportResult
 } from '@shared/historyTransfer'
 import { useQuestionFocus } from '../hooks/useQuestionFocus'
-import { historyReplaced } from '../queries/activity'
 
 type Action = 'import' | 'backup' | 'restore'
 
@@ -66,88 +65,59 @@ export default function HistoryTransfer({
   const [asking, setAsking] = useState(false)
   const { askRef, cancelRef } = useQuestionFocus(asking)
   const [message, setMessage] = useState('')
-  const mounted = useRef(true)
-  useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-    }
-  }, [])
-  // A ref, not the state: several presses can land before the next render.
-  const running = useRef(false)
+  const disabled = !saving || busy !== null
 
-  const run = <T,>(
+  /** One at a time. `work` answers with what to say. */
+  const run = async (
     action: Action,
-    start: (() => Promise<T>) | undefined,
-    describe: (result: T) => string,
+    work: () => Promise<string>,
     failed: string
-  ): void => {
-    if (running.current || !saving) return
+  ): Promise<void> => {
+    if (disabled) return
     setAsking(false)
-    const started = start?.()
-    if (!started) {
-      setMessage(failed)
-      return
-    }
-    running.current = true
     setBusy(action)
-    setMessage('')
-    void started
-      .then(describe, () => failed)
-      .then((next) => {
-        running.current = false
-        if (!mounted.current) return
-        setBusy(null)
-        setMessage(next)
-      })
+    setMessage(await work().catch(() => failed))
+    setBusy(null)
   }
-
-  const importVrcx = (): void =>
+  const importVrcx = (): Promise<void> =>
     run(
       'import',
-      window.vrx?.importVrcxHistory,
-      (result) => {
+      async () => {
+        const result = await window.vrx.importVrcxHistory()
         if (!result.ok) return t(IMPORT_FAILURE_KEYS[result.reason])
-        historyReplaced()
         const { friendsSince, names, visits } = result
-        const found =
+        const lines = [
           friendsSince + names + visits === 0
             ? t('activity.transfer.importedNothing')
             : t('activity.transfer.imported', { visits, friends: friendsSince, names })
-        const lines = [found]
+        ]
         if (result.olderSkipped) lines.push(t('activity.transfer.importedOlder'))
         if (result.otherAccountSkipped) lines.push(t('activity.transfer.importedOtherAccount'))
         return lines.join('\n')
       },
       t('activity.transfer.importFailed')
     )
-  const backUp = (): void =>
+  const backUp = (): Promise<void> =>
     run(
       'backup',
-      window.vrx?.backupHistory,
-      (result) =>
-        result.ok
-          ? t('activity.transfer.backedUp')
-          : result.reason === 'cancelled'
-            ? ''
-            : t(BACKUP_FAILURE_KEYS[result.reason]),
+      async () => {
+        const result = await window.vrx.backupHistory()
+        if (result.ok) return t('activity.transfer.backedUp')
+        return result.reason === 'cancelled' ? '' : t(BACKUP_FAILURE_KEYS[result.reason])
+      },
       t('activity.transfer.backupFailed')
     )
-  const restore = (): void =>
+  const restore = (): Promise<void> =>
     run(
       'restore',
-      window.vrx?.restoreHistory,
-      (result) => {
-        if (result.ok) {
-          historyReplaced()
-          return t('activity.transfer.restored')
-        }
+      async () => {
+        const result = await window.vrx.restoreHistory()
+        if (result.ok) return t('activity.transfer.restored')
         return result.reason === 'cancelled' ? '' : t(RESTORE_FAILURE_KEYS[result.reason])
       },
       t('activity.transfer.restoreFailed')
     )
 
-  const disabled = !saving || busy !== null
   const status =
     busy !== null ? t(WORKING_KEYS[busy]) : !saving ? t('activity.transfer.off') : message
 
@@ -178,7 +148,11 @@ export default function HistoryTransfer({
             >
               {t('activity.transfer.cancel')}
             </button>
-            <button type="button" className={`${buttonClass} font-semibold`} onClick={restore}>
+            <button
+              type="button"
+              className={`${buttonClass} font-semibold`}
+              onClick={() => void restore()}
+            >
               {t('activity.transfer.restoreConfirm')}
             </button>
           </div>
@@ -189,11 +163,16 @@ export default function HistoryTransfer({
             type="button"
             className={buttonClass}
             aria-disabled={disabled}
-            onClick={importVrcx}
+            onClick={() => void importVrcx()}
           >
             {t('activity.transfer.importVrcx')}
           </button>
-          <button type="button" className={buttonClass} aria-disabled={disabled} onClick={backUp}>
+          <button
+            type="button"
+            className={buttonClass}
+            aria-disabled={disabled}
+            onClick={() => void backUp()}
+          >
             {t('activity.transfer.backup')}
           </button>
           <button

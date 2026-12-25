@@ -46,13 +46,11 @@ export const BRIDGE_CALLS = {
   getAppStatus: 'get-app-status',
   getPerformance: 'get-performance',
   getLoginItem: 'get-login-item',
-  /** The newest activity per platform; reading it makes no platform request. */
+  /** The activity list, or one friend's. Local only. */
   getActivity: 'get-activity',
-  /** One page of older saved activity, or of one friend's. Local only. */
-  getActivityPage: 'get-activity-page',
   /** What VRX has saved about a friendship: friends since, earlier names. */
   getFriendHistory: 'get-friend-history',
-  /** One page of the instance log: the rooms the user was in. Local only. */
+  /** The instance log: the rooms the user was in. Local only. */
   getInstanceVisits: 'get-instance-visits',
   /** Who was there during one visit. Local only. */
   getInstanceVisitPeople: 'get-instance-visit-people',
@@ -116,8 +114,8 @@ export const BRIDGE_CALLS = {
 export const BRIDGE_EVENTS = {
   onExploreChanged: 'explore-changed',
   onLinkedProfilesChanged: 'linked-profiles-changed',
-  /** The activity list or the instance log changed (coalesced). */
-  onActivityChanged: 'activity-changed',
+  /** Saved history is different now. */
+  onHistoryChanged: 'history-changed',
   /** A scheduled backup, its folder, or a restore changed. */
   onAutoBackupChanged: 'auto-backup-changed',
   /** The inbox changed; read it again. */

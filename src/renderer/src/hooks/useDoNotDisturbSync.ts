@@ -10,18 +10,14 @@ export function useDoNotDisturbSync(): void {
     const subscribe = typeof window === 'undefined' ? undefined : window.vrx?.onDoNotDisturbChanged
     if (!subscribe) return
     return subscribe((event) => {
-      useSettingsStore.setState((state) => {
-        if (
-          state.settings.doNotDisturb === event.doNotDisturb &&
-          state.settings.doNotDisturbUntil === event.doNotDisturbUntil
-        ) {
-          return state
-        }
-        const settings = { ...state.settings, ...event }
-        // Main has applied this already, so it is no edit to save. An edit
-        // that is still on its way to main has to carry it.
-        return state.dirty ? { settings } : { settings, acknowledgedSettings: settings }
-      })
+      // Main has applied this already, so it is no edit to save. An edit that is
+      // still on its way to main carries it.
+      useSettingsStore.setState((state) =>
+        state.settings.doNotDisturb === event.doNotDisturb &&
+        state.settings.doNotDisturbUntil === event.doNotDisturbUntil
+          ? state
+          : { settings: { ...state.settings, ...event } }
+      )
     })
   }, [])
 }

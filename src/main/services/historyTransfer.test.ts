@@ -3,7 +3,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { HISTORY_FILE_NAME, HISTORY_SCHEMA_VERSION, HistoryDatabase } from './historyDatabase'
+import {
+  HISTORY_FILE_NAME,
+  HISTORY_SCHEMA_VERSION,
+  HistoryDatabase,
+  type SavedActivityRow
+} from './historyDatabase'
 import {
   backUpHistory,
   historyBackupFileName,
@@ -23,6 +28,14 @@ function database(name: string): HistoryDatabase {
   const created = new HistoryDatabase({ path: join(dir, name, HISTORY_FILE_NAME) })
   open.push(created)
   return created
+}
+
+function entries(target: HistoryDatabase): SavedActivityRow[] {
+  return target.newestActivity({
+    accounts: [{ accountKey: VRC, friends: null }],
+    kinds: null,
+    limit: 10
+  })
 }
 
 function transfer(
@@ -103,9 +116,7 @@ describe('history backup and restore', () => {
     await expect(restoreHistory(options, backup)).resolves.toEqual({ ok: true })
     expect(options.afterRestore).toHaveBeenCalledTimes(1)
 
-    expect(newPc.recentActivity(VRC, 10).map((row) => [row.id, row.displayName])).toEqual([
-      [7, 'Alice']
-    ])
+    expect(entries(newPc).map((row) => [row.id, row.displayName])).toEqual([[7, 'Alice']])
     expect(newPc.savedFriend(CVR, 'c-1')).toEqual({
       platformUserId: 'c-1',
       displayName: 'Cy',
@@ -181,7 +192,7 @@ describe('history backup and restore', () => {
     }
     await expect(restoreHistory(options, backup)).resolves.toEqual({ ok: false, reason: 'off' })
     expect(options.afterRestore).not.toHaveBeenCalled()
-    expect(target.recentActivity(VRC, 10)).toEqual([])
+    expect(entries(target)).toEqual([])
   })
 
   it('refuses a file that is not a backup and keeps what is saved', async () => {
@@ -210,7 +221,7 @@ describe('history backup and restore', () => {
       reason: 'failed'
     })
     expect(options.afterRestore).not.toHaveBeenCalled()
-    expect(target.recentActivity(VRC, 10)).toHaveLength(1)
+    expect(entries(target)).toHaveLength(1)
     expect(target.metFacts(VRC, 'usr_a')).not.toBeNull()
   })
 
@@ -252,7 +263,7 @@ describe('history backup and restore', () => {
       'Cyrus'
     ])
     // And the database still works afterwards.
-    expect(target.recentActivity(VRC, 10)).toHaveLength(1)
+    expect(entries(target)).toHaveLength(1)
   })
 
   it('brings back when each instance log was last cleared, never a later moment', async () => {

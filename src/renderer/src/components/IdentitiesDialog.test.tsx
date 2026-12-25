@@ -146,7 +146,7 @@ describe('identity management', () => {
     'offers explicit retry after a linked-profile %s failure',
     async (stage) => {
       if (stage === 'initial') client.removeQueries({ queryKey: linkedProfilesKey })
-      const read = vi.mocked(window.vrx!.getLinkedProfiles)
+      const read = vi.mocked(window.vrx.getLinkedProfiles)
       read.mockResolvedValueOnce({ ok: false, reason: 'storage' })
       render(dialog())
       if (stage === 'reload')
@@ -244,7 +244,7 @@ describe('identity management', () => {
   it('waits for the first lease without closing and still closes on a later lease change', async () => {
     client.removeQueries({ queryKey: linkedProfilesKey })
     let finish!: (result: { ok: true; value: LinkSnapshot }) => void
-    vi.mocked(window.vrx!.getLinkedProfiles).mockReturnValue(
+    vi.mocked(window.vrx.getLinkedProfiles).mockReturnValue(
       new Promise((resolve) => {
         finish = resolve
       })

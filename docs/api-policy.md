@@ -604,7 +604,7 @@ Main also rate-limits the renderer's requests before any network work starts.
 | World lists              | 60 per minute                                                                                                                            |
 | Players online, groups   | 30 per minute each                                                                                                                       |
 | Join from Explore        | 20 per minute; one launch per platform at a time; 3 s cooldown per destination                                                           |
-| Saved history reads      | Older activity, who was there 720 per minute each; a friend's history, instances 240 each; local file only, no platform request          |
+| Saved history reads      | Activity, who was there 720 per minute each; a friend's history, instances 240 each; local file only, no platform request                |
 | Bring in from VRCX       | 6 per minute; one history move at a time                                                                                                 |
 | History backup, restore  | 10 and 6 per minute; one history move at a time                                                                                          |
 

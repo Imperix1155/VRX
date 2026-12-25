@@ -698,7 +698,7 @@ describe('FriendDrawer (VRX-69)', () => {
   })
 
   it('an open Unfriend question closes with the card when the friend leaves the list', async () => {
-    Object.assign(window.vrx!, {
+    Object.assign(window.vrx, {
       getProfile: vi.fn().mockResolvedValue({
         ok: true,
         profile: {
@@ -959,7 +959,7 @@ describe('FriendDrawer (VRX-69)', () => {
       const getAvatar = vi
         .fn()
         .mockResolvedValue({ ok: true, dataUrl: 'data:image/png;base64,thumb' })
-      window.vrx = { ...window.vrx, getAvatar } as unknown as Window['vrx']
+      window.vrx = { ...window.vrx, getAvatar }
       const { trigger } = stubIntersectionObserver()
 
       mockFriends([
@@ -1112,7 +1112,7 @@ describe('FriendDrawer (VRX-69)', () => {
         if (url !== thumbnailUrl) return Promise.resolve({ ok: true, dataUrl: null })
         return Promise.resolve({ ok: true, dataUrl: 'data:image/png;base64,thumb' })
       })
-      window.vrx = { ...window.vrx, getAvatar } as unknown as Window['vrx']
+      window.vrx = { ...window.vrx, getAvatar }
       const { trigger } = stubIntersectionObserver()
 
       const bea: Friend = {

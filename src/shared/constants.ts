@@ -67,14 +67,9 @@ export const HOT_INSTANCE_THRESHOLD = 2
 /** Bounds for the user-configurable hot threshold (VRX-78) — schema + both steppers share these. */
 export const HOT_INSTANCE_THRESHOLD_MIN = 1
 export const HOT_INSTANCE_THRESHOLD_MAX = 10
-/** Activity entries kept in memory per platform. Each platform has its own
- *  allowance so a busy friend list on one never pushes the other's out. */
-export const ACTIVITY_MAX_ENTRIES_PER_PLATFORM = 300
-/** Saved activity entries one older page holds (Show older, a friend's History). */
-export const ACTIVITY_PAGE_SIZE = 100
-/** Saved activity entries one read of a stretch already open holds at most
- *  (a search that reads again what it shows). */
-export const ACTIVITY_STRETCH_MAX = 2_000
+/** Rows a list of saved history opens with (Activity, Instances, a friend's
+ *  History), and how many Show older adds. */
+export const HISTORY_LIST_STEP = 300
 /** Saved activity rows kept in all, whatever the age limit: the oldest go
  *  first. A safety bound on the file's size, far above ordinary use. */
 export const ACTIVITY_MAX_SAVED_ROWS = 1_000_000

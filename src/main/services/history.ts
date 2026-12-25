@@ -180,9 +180,8 @@ export class History {
     }
   }
 
-  /** An account is signed in: what it saved comes back into the list. */
-  signedIn(platform: Platform): void {
-    this.activity.hydrate(platform)
+  /** An account is signed in: windows can read what it saved. */
+  signedIn(): void {
     this.tellNow()
   }
 
@@ -210,10 +209,9 @@ export class History {
 
   /**
    * The settings were applied. A shorter Kept choice deletes what no longer
-   * fits. "Until VRX closes" deletes everything saved and keeps the list in
-   * memory; switching the page off empties that too. When saving comes on,
-   * what the lists hold is saved, and both sources of the instance log tell
-   * from the start what they still see.
+   * fits, and "Until VRX closes" or switching the page off everything saved.
+   * When saving comes on, what the lists hold is saved, and both sources of
+   * the instance log tell from the start what they still see.
    */
   settingsApplied(): void {
     const before = this.applied
@@ -223,10 +221,7 @@ export class History {
       this.activity.forget()
       this.friends.forget()
     }
-    if (this.applied.saving && !before.saving) {
-      this.activity.saveAll()
-      this.friends.saveAll()
-    }
+    if (this.applied.saving && !before.saving) this.friends.saveAll()
     this.prune()
     if (this.applied.saving !== before.saving) this.restartRooms()
     this.tellNow()
@@ -235,10 +230,10 @@ export class History {
   /** A backup took the place of what was saved: nothing in memory is about
    *  those rows. */
   restored(): void {
+    this.activity.restored()
     this.friends.forget()
     this.rooms.forgetCurrent()
     this.prune()
-    this.activity.reload()
     this.restartRooms()
     this.tellNow()
   }
@@ -262,18 +257,19 @@ export class History {
     }
   }
 
-  /** Delete what the choice does not keep. A file that could not be reached
-   *  when the choice was made is put right at the next launch that opens it. */
+  /** Save what the choice keeps, and delete what it does not. A file that
+   *  could not be reached when the choice was made is put right at the next
+   *  launch that opens it. */
   private prune(): void {
     if (!this.isKept()) {
       this.rooms.forgetCurrent()
       this.database.deleteEverything(this.now())
       return
     }
+    if (this.choice().saving) this.activity.save()
     const cutoff = this.cutoff()
     this.database.pruneActivity(cutoff, ACTIVITY_MAX_SAVED_ROWS)
     this.database.pruneInstanceLog(cutoff, INSTANCE_LOG_MAX_SAVED_VISITS, this.rooms.inProgress())
-    if (cutoff !== null) this.activity.forgetBefore(cutoff)
   }
 
   private restartRooms(): void {

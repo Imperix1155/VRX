@@ -1764,10 +1764,9 @@ asks neither platform for anything.
   "Last 30 days", "All" and "Custom". All is the default and leaves the
   list as it was. The others include the first and last moment of each
   day, and the last 7 and 30 days include today. Custom shows "From" and
-  "To" date fields. Search, dates and Show apply together. "Show older"
-  reads the next matching page. From the first letter of a search, and
-  while dates narrow the list, Clear is off, so it cannot delete rows the
-  list is hiding.
+  "To" date fields. Search, dates and Show apply together, on everything
+  saved. From the first letter of a search, and while dates narrow the list,
+  Clear is off, so it cannot delete rows the list is hiding.
 - **No matches.** When a search or a date range is on and nothing matches:
   "No matches", and "Nothing in this list matches the search or the dates."
   This is separate from "Nothing to show with these filters." and from
@@ -1785,9 +1784,9 @@ asks neither platform for anything.
 
 - An entry for a current friend is a button that opens that friend in
   Friends. Hover adds `--surface-hover`; focus draws an inset ring.
-- **Show older.** The list holds the newest 300 entries per platform. Under
-  it, a quiet "Show older" button reads the next saved page; it is not there
-  when nothing older is saved.
+- **Show older.** A list opens with its newest 300 rows. Under it, a quiet
+  "Show older" button adds 300 more; it is not there when nothing older
+  matches. The rows on screen stay while more are read.
 - **Instances.** The same rows for the rooms you were in, both platforms in
   one list: the world name (14 px / 500), then "{how long} · {n} people" in
   12 px `--text-dim` ("You're here now" for the current one), the platform
@@ -1830,7 +1829,7 @@ linked person:
 - **Activity**: that friend's saved entries in the Activity row layout,
   without the avatar and name, with "Show older".
 - **States.** "Loading history…"; "Nothing saved yet" with one line on what
-  will be; "Couldn't load this history."
+  will be; "Couldn't load this history." with "Retry".
 
 ### §9.6 Inbox
 

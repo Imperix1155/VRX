@@ -41,8 +41,8 @@ describe('Explore renderer requests', () => {
     ])
     expect(first).toEqual(snapshot)
     expect(second).toEqual(snapshot)
-    expect(window.vrx!.getExplore).toHaveBeenCalledTimes(1)
-    expect(window.vrx!.getExplore).toHaveBeenCalledWith({ platform: 'vrchat', reason: 'automatic' })
+    expect(window.vrx.getExplore).toHaveBeenCalledTimes(1)
+    expect(window.vrx.getExplore).toHaveBeenCalledWith({ platform: 'vrchat', reason: 'automatic' })
     expect(queryClient.getQueryData(exploreQueryKey('vrchat'))).toEqual(snapshot)
   })
 
@@ -116,7 +116,7 @@ describe('Explore renderer requests', () => {
 
     await expect(staleSnapshotRead).resolves.toEqual(snapshot)
     await expect(queuedManual).rejects.toThrow('explore_generation_changed')
-    expect(window.vrx!.getExplore).toHaveBeenCalledOnce()
+    expect(window.vrx.getExplore).toHaveBeenCalledOnce()
   })
 
   it('finishes an invalidated discovery request with one cache-only snapshot read', async () => {
@@ -128,11 +128,11 @@ describe('Explore renderer requests', () => {
     const invalidation = requestExplore('vrchat', 'snapshot')
     await expect(automatic).resolves.toEqual(finalSnapshot)
     await expect(invalidation).resolves.toEqual(finalSnapshot)
-    expect(window.vrx!.getExplore).toHaveBeenNthCalledWith(1, {
+    expect(window.vrx.getExplore).toHaveBeenNthCalledWith(1, {
       platform: 'vrchat',
       reason: 'automatic'
     })
-    expect(window.vrx!.getExplore).toHaveBeenNthCalledWith(2, {
+    expect(window.vrx.getExplore).toHaveBeenNthCalledWith(2, {
       platform: 'vrchat',
       reason: 'snapshot'
     })
@@ -162,14 +162,14 @@ describe('Explore renderer requests', () => {
     const initial = requestExplore('vrchat', 'snapshot')
     const changedDuringInitial = requestExplore('vrchat', 'snapshot')
     resolveFirst(snapshot)
-    await vi.waitFor(() => expect(window.vrx!.getExplore).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(window.vrx.getExplore).toHaveBeenCalledTimes(2))
     const changedDuringCacheRead = requestExplore('vrchat', 'snapshot')
     resolveSecond({ ...snapshot, updatedAt: 2 })
 
     await expect(initial).resolves.toEqual(final)
     await expect(changedDuringInitial).resolves.toEqual(final)
     await expect(changedDuringCacheRead).resolves.toEqual(final)
-    expect(window.vrx!.getExplore).toHaveBeenNthCalledWith(3, {
+    expect(window.vrx.getExplore).toHaveBeenNthCalledWith(3, {
       platform: 'vrchat',
       reason: 'snapshot'
     })
@@ -186,7 +186,7 @@ describe('Explore renderer requests', () => {
     expect(
       queryClient.getQueryData<ExplorePlatformSnapshot>(exploreQueryKey('vrchat'))?.isStale
     ).toBe(true)
-    expect(window.vrx!.getExplore).toHaveBeenCalledOnce()
+    expect(window.vrx.getExplore).toHaveBeenCalledOnce()
   })
 
   it('bounds renderer image data by platform without retrying denied refs', async () => {

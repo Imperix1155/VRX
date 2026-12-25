@@ -4,7 +4,6 @@
  * from the game's own log file on this computer; ChilloutVR's from the live
  * connection VRX already holds. One shape for both platforms.
  */
-import type { ActivityListQuery } from './activity'
 import type { Platform } from './types'
 
 /** One stay in one room. */
@@ -20,25 +19,6 @@ export interface InstanceVisit {
   current: boolean
   /** Different people seen there, the user not counted. */
   people: number
-}
-
-/** Where a page of visits starts for one platform: after this visit in the
- *  list, or null for the newest. Two rooms entered in the same second share a
- *  time, so the id is part of the place. */
-export interface InstanceVisitCursor {
-  platform: Platform
-  before: Pick<InstanceVisit, 'enteredAt' | 'id'> | null
-}
-
-export interface InstanceVisitPageRequest {
-  scope: InstanceVisitCursor[]
-  /** Search and dates. Absent matches every visit in the scope. */
-  query?: ActivityListQuery
-}
-
-export interface InstanceVisitPage {
-  visits: InstanceVisit[]
-  hasMore: boolean
 }
 
 /** One person in one visit. */
@@ -63,5 +43,3 @@ export interface MetFacts {
 
 /** Most people listed for one visit. */
 export const INSTANCE_VISIT_PEOPLE_MAX = 200
-/** Visits read per page. */
-export const INSTANCE_VISIT_PAGE_SIZE = 50

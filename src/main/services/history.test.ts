@@ -60,8 +60,7 @@ function launch(): History {
   })
   running.add(history)
   history.start()
-  history.signedIn('vrchat')
-  history.signedIn('chilloutvr')
+  history.signedIn()
   return history
 }
 
@@ -130,21 +129,29 @@ function isInRoom(history: History, room: string): void {
   })
 }
 
-/** Who the list in memory names, newest first. */
+/** Who the Activity page names, newest first. */
 const listed = (history: History): string[] =>
-  history.activity.list().map((entry) => entry.platformUserId)
+  history.activity
+    .list({ platforms: ['vrchat', 'chilloutvr'], filter: 'all', count: 100 })
+    .rows.map((entry) => entry.platformUserId)
 
 /** Who the file names. */
-const saved = (history: History): string[] =>
-  history.database.recentActivity(KEY, 10).map((row) => row.platformUserId)
+const saved = ({ database }: History): string[] =>
+  database
+    .newestActivity({
+      accounts: [{ accountKey: KEY, friends: null }],
+      kinds: null,
+      limit: 100
+    })
+    .map((row) => row.platformUserId)
 
 const savedFriends = (history: History): string[] =>
   history.database.savedFriends(KEY).map((row) => row.platformUserId)
 
 const rooms = (history: History, platform: Platform = 'chilloutvr'): Array<string | null> =>
   history.rooms
-    .page({ scope: [{ platform, before: null }] })
-    .visits.map((visit) => (visit.current ? `${visit.worldName} (now)` : visit.worldName))
+    .list({ platforms: [platform], count: 100 })
+    .rows.map((visit) => (visit.current ? `${visit.worldName} (now)` : visit.worldName))
 
 describe('what Kept keeps', () => {
   it('is 90 days unless the user says otherwise', () => {
@@ -208,12 +215,11 @@ describe('what Kept keeps', () => {
     expect(saved(history)).toEqual(['usr_b'])
     expect(listed(history)).toEqual(['usr_b'])
 
-    choose(history, { activityKeepFor: 'session' })
     choose(history, { activityKeepFor: 'forever' })
     expect(saved(history)).toEqual(['usr_b'])
   })
 
-  it('does not read back what a shorter choice still has to delete from a locked file', () => {
+  it('deletes what a shorter choice says once a locked file is free, whatever follows', () => {
     const history = launch()
     comesOnline(history, 'usr_a')
     now += 60 * DAY_MS
@@ -221,22 +227,19 @@ describe('what Kept keeps', () => {
     const other = new DatabaseSync(join(dir, HISTORY_FILE_NAME))
     other.exec('BEGIN IMMEDIATE')
     choose(history, { activityKeepFor: '30d' })
-    // The account signs in again while the file is still locked.
-    history.signedIn('vrchat')
-    expect(listed(history)).toEqual(['usr_b'])
-    const page = history.activity.page({
-      scope: [{ platform: 'vrchat', beforeId: null }],
-      filter: 'all'
-    })
-    expect(page.entries.map((entry) => entry.platformUserId)).toEqual(['usr_b'])
+    choose(history, { activityKeepFor: 'forever' })
+    comesOnline(history, 'usr_c')
     other.exec('ROLLBACK')
     other.close()
 
-    choose(history, { activityKeepFor: 'forever' })
+    expect(listed(history)).toEqual(['usr_c', 'usr_b'])
+    // What happened meanwhile is saved with the next tidy-up.
     expect(saved(history)).toEqual(['usr_b'])
+    vi.advanceTimersByTime(ACTIVITY_PRUNE_INTERVAL_MS)
+    expect(saved(history)).toEqual(['usr_c', 'usr_b'])
   })
 
-  it('"until VRX closes" deletes everything saved and keeps the list until then', () => {
+  it('"until VRX closes" deletes everything saved, and lists what follows until then', () => {
     const history = launch()
     comesOnline(history, 'usr_a')
     isInRoom(history, 'Museum')
@@ -244,7 +247,7 @@ describe('what Kept keeps', () => {
     expect(history.isKept()).toBe(false)
     comesOnline(history, 'usr_b')
     isInRoom(history, 'Beach')
-    expect(listed(history)).toEqual(['usr_b', 'usr_a'])
+    expect(listed(history)).toEqual(['usr_b'])
     expect([saved(history), savedFriends(history), rooms(history)]).toEqual([[], [], []])
 
     quit(history)
@@ -312,7 +315,7 @@ describe('what Kept keeps', () => {
 
     // The same account, signed in again while it is still in the room.
     history.clearPlatform('vrchat')
-    history.signedIn('vrchat')
+    history.signedIn()
     expect(rooms(history, 'vrchat')).toEqual(['Pug Lounge'])
     await isRead()
   })
@@ -396,9 +399,8 @@ describe('the Activity page switched off', () => {
     isInRoom(history, 'Museum')
     enters(now)
     expect(rooms(history)).toEqual(['Museum (now)'])
-    expect(
-      history.rooms.page({ scope: [{ platform: 'chilloutvr', before: null }] }).visits
-    ).toEqual([expect.objectContaining({ leftAt: null })])
+    const { rows } = history.rooms.list({ platforms: ['chilloutvr'], count: 100 })
+    expect(rows).toEqual([expect.objectContaining({ leftAt: null })])
   })
 
   it('empties a file that could not be reached then, at the next launch', () => {
@@ -422,7 +424,7 @@ describe('accounts', () => {
     accounts = { vrchat: 'usr_other', chilloutvr: null }
     history.clearPlatform('vrchat')
     history.clearPlatform('chilloutvr')
-    history.signedIn('vrchat')
+    history.signedIn()
     expect(listed(history)).toEqual([])
     expect(rooms(history)).toEqual([])
     expect(history.friendFacts('vrchat', 'usr_a')).toMatchObject({ since: null, met: null })
@@ -431,7 +433,7 @@ describe('accounts', () => {
 
     accounts = { vrchat: 'usr_me', chilloutvr: cvr }
     history.clearPlatform('vrchat')
-    history.signedIn('vrchat')
+    history.signedIn()
     expect(listed(history)).toEqual(['usr_a'])
     expect(rooms(history)).toEqual(['Museum'])
     now += 1_000
@@ -475,7 +477,9 @@ describe('history that was replaced', () => {
     now += 1_000
     comesOnline(history, 'usr_b')
     isInRoom(history, 'Museum')
-    const highest = history.activity.list()[0]!.id
+    const newestId = (): number =>
+      history.activity.list({ platforms: ['vrchat'], filter: 'all', count: 1 }).rows[0]!.id
+    const highest = newestId()
 
     database.job(() => true).restoreFrom(backup)
     history.restored()
@@ -486,7 +490,7 @@ describe('history that was replaced', () => {
     isInRoom(history, 'Museum')
     expect(rooms(history)).toEqual(['Museum (now)', 'Beach'])
     comesOnline(history, 'usr_c')
-    expect(history.activity.list()[0]!.id).toBeGreaterThan(highest)
+    expect(newestId()).toBeGreaterThan(highest)
 
     // A backup can hold more than the choice keeps.
     now += 60 * DAY_MS
@@ -523,7 +527,7 @@ describe('telling the windows', () => {
     ['another Kept choice', (history) => choose(history, { activityKeepFor: '30d' })],
     ['the page going off', (history) => choose(history, { showActivityPage: false })],
     ['an account going', (history) => history.clearPlatform('vrchat')],
-    ['an account coming', (history) => history.signedIn('vrchat')],
+    ['an account coming', (history) => history.signedIn()],
     ['a restore', (history) => history.restored()],
     ['an import', (history) => history.imported()]
   ])('says %s at once, and once', (_label, act) => {

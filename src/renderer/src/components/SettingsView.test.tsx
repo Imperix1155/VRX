@@ -17,6 +17,7 @@ import type { UpdaterSnapshot } from '@shared/ipc'
 import i18n from '../i18n'
 import { useSettingsStore } from '../stores/settings'
 import { useUiStore, SETTINGS_CATEGORIES } from '../stores/ui'
+import { stubBridge } from '../test-utils/stubBridge'
 import SettingsView from './SettingsView'
 
 // jsdom has no ResizeObserver; the segmented controls' bubble hook needs one.
@@ -55,15 +56,8 @@ vi.mock('../hooks/useUpdater', () => ({
   useUpdater: () => updaterState
 }))
 
-type VrxBridge = {
-  getAuthStatus: ReturnType<typeof vi.fn>
-  login: ReturnType<typeof vi.fn>
-  verify2fa: ReturnType<typeof vi.fn>
-  logout: ReturnType<typeof vi.fn>
-}
-
-function setBridge(bridge: VrxBridge | undefined): void {
-  ;(window as unknown as { vrx?: VrxBridge }).vrx = bridge
+function setBridge(parts: Parameters<typeof stubBridge>[0]): void {
+  window.vrx = stubBridge(parts)
 }
 
 function renderSettings(): { queryClient: QueryClient } {
@@ -91,7 +85,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
-  setBridge(undefined)
+  Reflect.deleteProperty(window, 'vrx')
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS, dirty: false })
   useUiStore.setState({ settingsCategory: 'appearance' })
 })
@@ -521,16 +515,6 @@ describe('SettingsView — Notifications section (VRX-84/85)', () => {
 })
 
 describe('SettingsView — Alerts in VR (owner, 2026-10-31)', () => {
-  function bridgeWith(testVrAlert: MockFn): void {
-    setBridge({
-      getAuthStatus: vi.fn(),
-      login: vi.fn(),
-      verify2fa: vi.fn(),
-      logout: vi.fn(),
-      testVrAlert
-    } as unknown as VrxBridge)
-  }
-
   it('is off by default and keeps Time on screen folded away until turned on', () => {
     useUiStore.setState({ settingsCategory: 'notifications' })
     renderSettings()
@@ -557,7 +541,7 @@ describe('SettingsView — Alerts in VR (owner, 2026-10-31)', () => {
 
   it('sends a test with no input and says it was sent', async () => {
     const testVrAlert = vi.fn().mockResolvedValue({ ok: true })
-    bridgeWith(testVrAlert)
+    setBridge({ testVrAlert })
     useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, vrOverlayAlerts: true } })
     useUiStore.setState({ settingsCategory: 'notifications' })
     renderSettings()
@@ -571,7 +555,7 @@ describe('SettingsView — Alerts in VR (owner, 2026-10-31)', () => {
   })
 
   it('says when the test could not be sent', async () => {
-    bridgeWith(vi.fn().mockResolvedValue({ ok: false, reason: 'failed' }))
+    setBridge({ testVrAlert: () => Promise.resolve({ ok: false, reason: 'failed' }) })
     useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, vrOverlayAlerts: true } })
     useUiStore.setState({ settingsCategory: 'notifications' })
     renderSettings()
@@ -588,12 +572,8 @@ describe('SettingsView — Accounts section (VRX-191)', () => {
 
   it('renders both platform account cards when selected', async () => {
     setBridge({
-      getAuthStatus: vi.fn(({ platform }: { platform: string }) =>
+      getAuthStatus: ({ platform }) =>
         Promise.resolve({ platform, state: 'unauthenticated', accountId: null, displayName: null })
-      ),
-      login: vi.fn(),
-      verify2fa: vi.fn(),
-      logout: vi.fn()
     })
     renderAccountsPage()
 
@@ -626,7 +606,7 @@ const performanceSnapshot: PerformanceSnapshot = {
 describe('SettingsView — Performance on About', () => {
   it('starts closed, then shows the readings and stops asking while closed', async () => {
     const getPerformance = vi.fn(() => Promise.resolve(performanceSnapshot))
-    setBridge({ getPerformance } as unknown as VrxBridge)
+    setBridge({ getPerformance })
     useUiStore.setState({ settingsCategory: 'about' })
     renderSettings()
 
@@ -657,7 +637,7 @@ describe('SettingsView — Performance on About', () => {
 describe('SettingsView — Legal (About page)', () => {
   it('starts closed and opens the full legal text in place', () => {
     const openUrl = vi.fn(() => Promise.resolve())
-    setBridge({ openUrl } as unknown as VrxBridge)
+    setBridge({ openUrl })
     useUiStore.setState({ settingsCategory: 'about' })
     renderSettings()
 
@@ -879,12 +859,8 @@ describe('SettingsView — Automatic updates row (VRX-113)', () => {
   it('unsupported state shows "Open releases page" and opens the allowlisted URL', () => {
     const openUrl = vi.fn()
     setBridge({
-      getAuthStatus: vi.fn(),
-      login: vi.fn(),
-      verify2fa: vi.fn(),
-      logout: vi.fn(),
       openUrl
-    } as unknown as VrxBridge)
+    })
     updaterState.state = {
       state: 'unsupported',
       currentVersion: '0.14.0',
@@ -933,12 +909,8 @@ describe('Settings logs row', () => {
   it('asks main to open the logs folder and reports a failure', async () => {
     const openLogsFolder = vi.fn().mockRejectedValue(new Error('Could not open logs folder'))
     setBridge({
-      getAuthStatus: vi.fn(),
-      login: vi.fn(),
-      verify2fa: vi.fn(),
-      logout: vi.fn(),
       openLogsFolder
-    } as unknown as VrxBridge)
+    })
     useUiStore.setState({ settingsCategory: 'about' })
     renderSettings()
 
@@ -953,12 +925,8 @@ describe('Settings bug report row', () => {
   it('asks main to open the bug report form and reports a failure', async () => {
     const openBugReport = vi.fn().mockRejectedValue(new Error('no browser'))
     setBridge({
-      getAuthStatus: vi.fn(),
-      login: vi.fn(),
-      verify2fa: vi.fn(),
-      logout: vi.fn(),
       openBugReport
-    } as unknown as VrxBridge)
+    })
     useUiStore.setState({ settingsCategory: 'about' })
     renderSettings()
 
@@ -1093,12 +1061,8 @@ describe('Settings dependency cards', () => {
 describe('Accounts sign-in from this PC', () => {
   it('offers the same explicit button on both platform cards and no startup import choice', async () => {
     setBridge({
-      getAuthStatus: vi.fn(({ platform }: { platform: string }) =>
+      getAuthStatus: ({ platform }) =>
         Promise.resolve({ platform, state: 'unauthenticated', accountId: null, displayName: null })
-      ),
-      login: vi.fn(),
-      verify2fa: vi.fn(),
-      logout: vi.fn()
     })
     useUiStore.setState({ settingsCategory: 'accounts' })
     renderSettings()
@@ -1232,7 +1196,7 @@ describe('SettingsView — background picture', () => {
       clearAppBackground: vi.fn().mockResolvedValue(undefined),
       ...overrides
     }
-    ;(window as unknown as { vrx?: unknown }).vrx = bridge
+    setBridge(bridge)
     return bridge as Record<string, MockFn>
   }
 

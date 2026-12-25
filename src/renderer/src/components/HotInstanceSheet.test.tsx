@@ -158,7 +158,7 @@ describe('HotInstanceSheet', () => {
 
     act(() => trigger())
     await waitFor(() =>
-      expect(window.vrx!.getAvatar).toHaveBeenCalledWith('https://example.com/group.png')
+      expect(window.vrx.getAvatar).toHaveBeenCalledWith('https://example.com/group.png')
     )
 
     const card = screen.getByTestId('hot-sheet-group-card')
@@ -192,7 +192,7 @@ describe('HotInstanceSheet', () => {
 
     act(() => trigger())
     await waitFor(() =>
-      expect(window.vrx!.getAvatar).toHaveBeenCalledWith('https://files.chilloutvr.net/g/cvr.png')
+      expect(window.vrx.getAvatar).toHaveBeenCalledWith('https://files.chilloutvr.net/g/cvr.png')
     )
 
     const card = screen.getByTestId('hot-sheet-group-card')
@@ -506,7 +506,7 @@ describe('HotInstanceSheet', () => {
           finish = resolve
         })
     )
-    window.vrx = { ...window.vrx, joinInstance } as unknown as Window['vrx']
+    window.vrx = { ...window.vrx, joinInstance }
     try {
       render(<HotInstanceSheet instance={makeHotInstance()} onClose={vi.fn()} />)
       const join = screen.getByRole('button', { name: 'Join Alex in Group Hangout' })
