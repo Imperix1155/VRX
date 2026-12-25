@@ -12,6 +12,7 @@ import { byNewestChange } from './adapters/avatarItemFields'
 import { commonFailure } from './adapters/errors'
 import { assertRequestLease } from './adapters/RequestLease'
 import { SessionStates, type SessionState } from './sessionStates'
+import { WriteGate } from './writePacing'
 import { isAvatarId } from '@shared/platformIds'
 
 type AvatarLog = (
@@ -35,8 +36,7 @@ interface PlatformState extends SessionState {
   listed: boolean
   /** `whenListed` already started its one read for this session. */
   implicitRead: boolean
-  switching: boolean
-  lastSwitchAt: number | null
+  readonly gate: WriteGate
 }
 
 /**
@@ -61,8 +61,7 @@ export class AvatarLibraryService {
       listing: null,
       listed: false,
       implicitRead: false,
-      switching: false,
-      lastSwitchAt: null
+      gate: new WriteGate(AVATAR_SWITCH_COOLDOWN_MS, this.clock)
     }))
     this.clock = options.clock ?? (() => performance.now())
     this.log = options.log ?? (() => undefined)
@@ -111,15 +110,9 @@ export class AvatarLibraryService {
     const id = normalizeId(platform, avatarId)
     if (id !== null) await this.whenListed(adapter, state, id)
     if (id === null || !state.known.has(id)) return this.denied(platform, 'unknown-avatar')
-    if (
-      state.switching ||
-      (state.lastSwitchAt !== null && this.clock() - state.lastSwitchAt < AVATAR_SWITCH_COOLDOWN_MS)
-    ) {
-      return this.denied(platform, 'cooldown')
-    }
-    state.switching = true
+    if (state.gate.isClosed) return this.denied(platform, 'cooldown')
     try {
-      await adapter.switchAvatar(id, state.lease)
+      await state.gate.run(() => adapter.switchAvatar(id, state.lease))
       assertRequestLease(state.lease)
       return { ok: true }
     } catch (error) {
@@ -130,11 +123,6 @@ export class AvatarLibraryService {
         // `failure` already logged it.
         false
       )
-    } finally {
-      // A failed attempt waits out the cooldown too, so a retry never comes
-      // sooner than a successful switch would allow.
-      state.lastSwitchAt = this.clock()
-      state.switching = false
     }
   }
 

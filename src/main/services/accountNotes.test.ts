@@ -337,6 +337,20 @@ describe('AccountNoteService', () => {
     expect(adapter.writes).toEqual(['one', 'two'])
   })
 
+  it('writes nothing about someone who left the friends list while it was read', async () => {
+    setLocal('mine')
+    const read = adapter.readAccountNote.bind(adapter)
+    adapter.readAccountNote = () => {
+      friends.clear()
+      return read()
+    }
+    await expect(service.sync(request('save'))).resolves.toEqual({
+      ok: false,
+      reason: 'not-friend'
+    })
+    expect(adapter.writes).toEqual([])
+  })
+
   it('does nothing when the setting is off, for non-friends, or across accounts', async () => {
     setLocal('mine')
     enabled = false

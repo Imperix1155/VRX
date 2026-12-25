@@ -276,7 +276,7 @@ function GameSection({
       ) : (
         <>
           <ul className="flex flex-col gap-[2px]">
-            {groups.map((group) => {
+            {groups.map((group, index) => {
               const inGroup = current.includes(group.key)
               const addable = canAddToGroup(favorites, current, group)
               return (
@@ -285,7 +285,7 @@ function GameSection({
                     on={inGroup}
                     disabled={!inGroup && !addable}
                     busy={saving !== null}
-                    name={group.name}
+                    name={group.name ?? t('favorites.unnamedGroup', { number: index + 1 })}
                     note={
                       group.capacity === null
                         ? String(group.count)

@@ -15,9 +15,10 @@ import type { AccountRevision, AccountSaveResult, Platform } from '@shared/types
 import type { AccountNoteAdapter } from './adapters/AccountNoteAdapter'
 import { CommunityDataError } from './adapters/CommunityAdapter'
 import { commonFailure, RequestCancelledError } from './adapters/errors'
-import { assertRequestLease, type RequestLease } from './adapters/RequestLease'
+import type { RequestLease } from './adapters/RequestLease'
 import { sameRevision, type AccountSession } from './accountSession'
 import type { SocialStore } from './socialStore'
+import { Turns, WriteLine } from './writePacing'
 
 type AccountNoteLog = (
   message: 'account note request failed',
@@ -69,17 +70,15 @@ const MAX_SEEN = 500
  */
 export class AccountNoteService {
   private readonly clock: () => number
-  private readonly sleep: (ms: number) => Promise<void>
   private readonly log: AccountNoteLog
-  private readonly running = new Map<string, Promise<unknown>>()
-  private readonly writes = new Map<Platform, Promise<unknown>>()
-  private readonly lastWriteAt = new Map<Platform, number>()
+  private readonly calls = new Turns<string>()
+  private readonly writes: WriteLine
   private readonly seen = new Map<string, SeenAccountNote>()
 
   constructor(private readonly options: AccountNoteServiceOptions) {
     this.clock = options.clock ?? (() => performance.now())
-    this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)))
     this.log = options.log ?? (() => undefined)
+    this.writes = new WriteLine(ACCOUNT_NOTE_WRITE_SPACING_MS, options.clock, options.sleep)
   }
 
   /** VRX's own copy, null without one. No revision while signed out. */
@@ -96,17 +95,7 @@ export class AccountNoteService {
 
   sync(request: AccountNoteRequest): Promise<AccountNoteSyncResult> {
     const key = `${request.platform}:${request.revision.platformAccountId}:${request.friendId}`
-    const previous = this.running.get(key) ?? Promise.resolve()
-    const next = previous.then(
-      () => this.run(request, key),
-      () => this.run(request, key)
-    )
-    const settled = next.catch(() => undefined)
-    this.running.set(key, settled)
-    void settled.then(() => {
-      if (this.running.get(key) === settled) this.running.delete(key)
-    })
-    return next
+    return this.calls.next(key, () => this.run(request, key))
   }
 
   /** Forget what VRX saw on a platform's account at a sign-out or account change. */
@@ -116,13 +105,9 @@ export class AccountNoteService {
 
   private async run(request: AccountNoteRequest, key: string): Promise<AccountNoteSyncResult> {
     const { platform, friendId, mode } = request
-    if (!sameRevision(this.options.accountSession.resolve(platform), request.revision)) {
-      return { ok: false, reason: 'stale' }
-    }
+    const refused = this.refusal(request)
+    if (refused !== null) return refused
     const local = this.text('notes', request)
-    if (!this.options.isEnabled()) return { ok: true, state: 'off', note: local }
-    if (!this.options.isFriend(platform, friendId)) return { ok: false, reason: 'not-friend' }
-
     const adapter = this.options.adapters.get(platform)
     const lease = adapter?.captureLease()
     if (!adapter || !lease) return { ok: false, reason: 'not-authenticated' }
@@ -194,13 +179,33 @@ export class AccountNoteService {
         if (!fitsAccountNote(platform, local)) return { ok: true, state: 'too-long', note: local }
         if (mode === 'check') return { ok: true, state: 'local-only', note: local }
         const sent = accountNoteToSend(platform, local)
-        const written = await this.writeAccount(adapter, friendId, sent, lease)
-        if (written === 'off') return { ok: true, state: 'off', note: local }
-        if (!written.ok) return written
-        this.remember(key, { generation: lease.generation, note: sent, at: this.clock() })
-        return this.agree(request, localForm, local)
+        const send = async (): Promise<AccountNoteSyncResult> => {
+          await adapter.writeAccountNote(friendId, sent, lease)
+          this.remember(key, { generation: lease.generation, note: sent, at: this.clock() })
+          return this.agree(request, localForm, local)
+        }
+        try {
+          return await this.writes.write<AccountNoteSyncResult>(platform, lease, () => {
+            const refused = this.refusal(request)
+            return refused === null ? { send } : { answer: refused }
+          })
+        } catch (error) {
+          return this.failure(platform, 'write', this.reason(error))
+        }
       }
     }
+  }
+
+  /** Why nothing may be asked of the account about this note now, or null. */
+  private refusal(target: NoteTarget): AccountNoteSyncResult | null {
+    const { platform, friendId, revision } = target
+    if (!sameRevision(this.options.accountSession.resolve(platform), revision)) {
+      return { ok: false, reason: 'stale' }
+    }
+    if (!this.options.isEnabled()) {
+      return { ok: true, state: 'off', note: this.text('notes', target) }
+    }
+    return this.options.isFriend(platform, friendId) ? null : { ok: false, reason: 'not-friend' }
   }
 
   /** Both copies hold the same note now; remember it to see later which one changed. */
@@ -240,39 +245,6 @@ export class AccountNoteService {
       return { ok: true, note }
     } catch (error) {
       return this.failure(adapter.platform, 'read', this.reason(error))
-    }
-  }
-
-  private async writeAccount(
-    adapter: AccountNoteAdapter,
-    friendId: string,
-    note: string,
-    lease: RequestLease
-  ): Promise<{ ok: true } | { ok: false; reason: AccountNoteSyncFailure } | 'off'> {
-    const platform = adapter.platform
-    const previous = this.writes.get(platform) ?? Promise.resolve()
-    const run = previous.then(async () => {
-      const last = this.lastWriteAt.get(platform)
-      const wait = last === undefined ? 0 : last + ACCOUNT_NOTE_WRITE_SPACING_MS - this.clock()
-      if (wait > 0) await this.sleep(wait)
-      assertRequestLease(lease)
-      // The user may have turned account notes off while this write waited.
-      if (!this.options.isEnabled()) return 'off' as const
-      try {
-        await adapter.writeAccountNote(friendId, note, lease)
-        return 'sent' as const
-      } finally {
-        this.lastWriteAt.set(platform, this.clock())
-      }
-    })
-    this.writes.set(
-      platform,
-      run.catch(() => undefined)
-    )
-    try {
-      return (await run) === 'off' ? 'off' : { ok: true }
-    } catch (error) {
-      return this.failure(platform, 'write', this.reason(error))
     }
   }
 

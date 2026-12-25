@@ -20,6 +20,7 @@ import { RateLimitError } from './adapters/errors'
 const ME = 'usr_12345678-1234-1234-1234-123456789abc'
 const FRIEND = 'usr_aaaaaaaa-1234-1234-1234-123456789abc'
 const OTHER = 'usr_bbbbbbbb-1234-1234-1234-123456789abc'
+const OTHER2 = 'usr_eeeeeeee-1234-1234-1234-123456789abc'
 const WORLD = 'wrld_4cf554b4-430c-4f8f-b53e-1f294eed230b'
 
 function evidence(worldId: string): ExploreWorldEvidence {
@@ -62,7 +63,7 @@ class FakeAdapter implements GameFavoritesAdapter {
       groups: {
         friend: [
           { key: 'friend:group_0', name: 'Besties', capacity: 2 },
-          { key: 'friend:group_1', name: 'Group 2', capacity: 150 }
+          { key: 'friend:group_1', name: null, capacity: 150 }
         ],
         world: [{ key: 'world:worlds1', name: 'Chill', capacity: 100 }]
       },
@@ -85,6 +86,7 @@ describe('GameFavoritesService', () => {
   let friends: Set<string>
   let now: number
   let slept: number[]
+  let onSleep: () => void
   let service: GameFavoritesService
 
   function revision(): { platformAccountId: string; epoch: number } {
@@ -108,9 +110,10 @@ describe('GameFavoritesService', () => {
     session.setIdentity('vrchat', ME)
     adapter = new FakeAdapter()
     enabled = true
-    friends = new Set([FRIEND, OTHER])
+    friends = new Set([FRIEND, OTHER, OTHER2])
     now = 0
     slept = []
+    onSleep = () => undefined
     service = new GameFavoritesService({
       adapters: new Map([['vrchat', adapter]]),
       accountSession: session,
@@ -120,6 +123,7 @@ describe('GameFavoritesService', () => {
       sleep: async (ms) => {
         slept.push(ms)
         now += ms
+        onSleep()
       }
     })
   })
@@ -208,6 +212,52 @@ describe('GameFavoritesService', () => {
     expect(adapter.writes).toHaveLength(2)
   })
 
+  it('sends nothing for someone who left the friends list while the press waited', async () => {
+    await service.get('vrchat')
+    await write('friend:group_1', true, OTHER2)
+    onSleep = () => friends.delete(FRIEND)
+    expect(await write('friend:group_1', true)).toEqual({ ok: false, reason: 'not-friend' })
+    expect(slept).toEqual([GAME_FAVORITE_WRITE_SPACING_MS])
+    expect(adapter.writes.map(({ id }) => id)).toEqual([OTHER2])
+  })
+
+  it.each(['read', 'write'] as const)(
+    'agrees with the game when a star is pressed while Refresh is out and the %s answers first',
+    async (first) => {
+      await service.get('vrchat')
+      const inGame = new Set<string>()
+      const answers: Record<'read' | 'write', Array<() => void>> = { read: [], write: [] }
+      const held = (kind: 'read' | 'write'): Promise<void> =>
+        new Promise((resolve) => answers[kind].push(resolve))
+      const read = adapter.readGameFavorites.bind(adapter)
+      const send = adapter.writeGameFavorite.bind(adapter)
+      adapter.readGameFavorites = async (lease, priority) => {
+        const answer = await read(lease, priority)
+        for (const id of inGame) answer.friends?.set(id, [{ key: 'friend:group_1', entryId: null }])
+        await held('read')
+        return answer
+      }
+      adapter.writeGameFavorite = async (change) => {
+        inGame.add(change.id)
+        await held('write')
+        return send(change)
+      }
+
+      now += GAME_FAVORITE_REFRESH_COOLDOWN_MS
+      const refreshed = service.get('vrchat', true)
+      const pressed = write('friend:group_1', true)
+      const second = first === 'read' ? 'write' : 'read'
+      for (let turn = 0; turn < 4; turn++) {
+        await new Promise((resolve) => setTimeout(resolve, 0))
+        ;(answers[first].shift() ?? answers[second].shift())?.()
+      }
+
+      await refreshed
+      expect(await pressed).toEqual({ ok: true, groups: ['friend:group_1'] })
+      expect(service.peek('vrchat')?.friends[FRIEND]).toEqual(['friend:group_1'])
+    }
+  )
+
   it('keeps VRChat rules: one group per friend, and a full group refuses', async () => {
     await service.get('vrchat')
     await write('friend:group_1', true)
@@ -260,21 +310,20 @@ describe('GameFavoritesService', () => {
 
     await service.get('vrchat')
     expect(service.peek('vrchat')?.friends[OTHER]).toEqual(['friend:group_0'])
-    expect(service.peek('vrchat')?.groups.friend.map((g) => g.name)).toEqual(['Besties', 'Group 2'])
+    expect(service.peek('vrchat')?.groups.friend.map((g) => g.name)).toEqual(['Besties', null])
 
     enabled = false
     expect(service.peek('vrchat')).toBeNull()
     enabled = true
     adapter.generation += 1
     expect(service.peek('vrchat')).toBeNull()
-    adapter.generation -= 1
+    await service.get('vrchat')
     adapter.signedIn = false
     expect(service.peek('vrchat')).toBeNull()
     adapter.signedIn = true
-    expect(service.peek('vrchat')).not.toBeNull()
-    service.clearPlatform('vrchat')
+    // Signed in again: nothing is loaded until the next ask.
     expect(service.peek('vrchat')).toBeNull()
-    expect(adapter.reads).toBe(1)
+    expect(adapter.reads).toBe(2)
   })
 
   it('reports a failed write without resending it', async () => {

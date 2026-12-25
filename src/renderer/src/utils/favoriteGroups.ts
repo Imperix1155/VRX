@@ -7,8 +7,10 @@ export interface FavoriteSubgroup<Row> {
   key: string
   /** Null for the friends starred in VRX only. */
   platform: Platform | null
-  /** The group's name in the game; null for VRX's own stars. */
+  /** The group's name in the game; null for VRX's own stars, and for a group
+   *  without one, which goes by its `position` in the account's list. */
   name: string | null
+  position: number
   rows: Row[]
 }
 
@@ -34,12 +36,18 @@ export function splitFavoritesByGroup<
 ): FavoriteSubgroup<Row>[] {
   const parts = new Map<string, FavoriteSubgroup<Row>>()
   for (const platform of PLATFORMS) {
-    for (const group of game[platform]?.groups.friend ?? []) {
+    for (const [index, group] of (game[platform]?.groups.friend ?? []).entries()) {
       const key = `${platform}:${group.key}`
-      parts.set(key, { key, platform, name: group.name, rows: [] })
+      parts.set(key, { key, platform, name: group.name, position: index + 1, rows: [] })
     }
   }
-  const starred: FavoriteSubgroup<Row> = { key: 'vrx', platform: null, name: null, rows: [] }
+  const starred: FavoriteSubgroup<Row> = {
+    key: 'vrx',
+    platform: null,
+    name: null,
+    position: parts.size + 1,
+    rows: []
+  }
 
   type Account = Row['accounts'][number]
   const homeFor = (accounts: readonly Account[]): FavoriteSubgroup<Row> | undefined => {

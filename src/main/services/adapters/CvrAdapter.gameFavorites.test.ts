@@ -110,10 +110,30 @@ describe('CvrAdapter game favorites', () => {
     ])
   })
 
-  it('refuses to write when the read does not say which categories it has', async () => {
+  it.each([
+    { on: true, repeated: 'worlds_a', sent: ['worlds_a', 'worlds_b'] },
+    { on: false, repeated: 'worlds_b', sent: ['worlds_a'] }
+  ])('writes the change ($on) whatever the reply repeats', async ({ on, repeated, sent }) => {
+    const categories = on ? ['worlds_a', repeated] : ['worlds_a', 'worlds_b', repeated]
     const fetchMock = vi
       .fn()
-      .mockResolvedValue(jsonResponse({ message: null, data: { id: FRIEND, name: 'Sam' } }))
+      .mockResolvedValueOnce(jsonResponse({ message: null, data: { id: WORLD, categories } }))
+      .mockResolvedValueOnce(jsonResponse({ message: 'Categories updated', data: null }))
+    vi.stubGlobal('fetch', fetchMock)
+    const adapter = signedIn()
+    const after = await adapter.writeGameFavorite(
+      { kind: 'world', id: WORLD, group: worldGroups[1]!, on, current: [], groups: worldGroups },
+      adapter.captureLease()!
+    )
+    expect(JSON.parse(String(fetchMock.mock.calls[1]![1].body))).toMatchObject({ Categories: sent })
+    expect(after.map(({ key }) => key)).toEqual(sent)
+  })
+
+  it.each([
+    { said: 'nothing', reply: { id: FRIEND, name: 'Sam' } },
+    { said: 'one VRX cannot read', reply: { id: FRIEND, categories: ['friends_other', 7] } }
+  ])('refuses to write when the read says $said about the categories', async ({ reply }) => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ message: null, data: reply }))
     vi.stubGlobal('fetch', fetchMock)
     const adapter = signedIn()
     await expect(

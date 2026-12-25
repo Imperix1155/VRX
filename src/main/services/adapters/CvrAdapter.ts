@@ -994,17 +994,7 @@ export class CvrAdapter
         }
       }
     }
-    const friendKeys = new Set(groups.friend.map((group) => group.key))
-    const friends = new Map<string, GameFavoriteMembership[]>()
-    for (const [id, categories] of this.friendCategories) {
-      const keys = categories.filter((key) => friendKeys.has(key))
-      if (keys.length > 0)
-        friends.set(
-          id,
-          keys.map((key) => ({ key, entryId: null }))
-        )
-    }
-    return { oneGroupPerItem: false, groups, friends, worlds, worldEvidence }
+    return { oneGroupPerItem: false, groups, friends: null, worlds, worldEvidence }
   }
 
   async writeGameFavorite(
@@ -1032,9 +1022,10 @@ export class CvrAdapter
     if (fresh === null) {
       throw new GameFavoritesDataError('ChilloutVR did not say which categories this has')
     }
-    const kept = fresh.filter((key) => isCvrUserCategory(kind, key))
-    const next = on ? [...new Set([...kept, group.key])] : kept.filter((key) => key !== group.key)
-    if (next.length !== kept.length) {
+    const kept = [...new Set(fresh.filter((key) => isCvrUserCategory(kind, key)))]
+    const others = kept.filter((key) => key !== group.key)
+    const next = on ? [...others, group.key] : others
+    if (on !== kept.includes(group.key)) {
       // CVRX sends the same route and body. A write is never sent twice on its own.
       await this.runCommunityRequest(lease, () =>
         this.post(

@@ -173,7 +173,7 @@ describe('buildDataExport', () => {
       groups: {
         friend: [
           { key: 'friend:group_0', name: 'Besties' },
-          { key: 'friend:group_1', name: 'Dancers' }
+          { key: 'friend:group_1', name: null }
         ],
         world: [{ key: 'world:worlds1', name: 'Chill' }]
       },
@@ -183,8 +183,9 @@ describe('buildDataExport', () => {
     }
     const { file, counts } = built(w)
     const bea = file.vrchat?.friends.find((row) => row.id === 'usr_b')
-    // Group order follows the account's own order, not the order on the item.
-    expect(bea?.favoriteGroups).toEqual(['Besties', 'Dancers'])
+    // Group order follows the account's own order, not the order on the item,
+    // and a group without a name goes by its place in it.
+    expect(bea?.favoriteGroups).toEqual(['Besties', 'Group 2'])
     // A key with no known group adds no row.
     expect(file.vrchat?.friends.some((row) => row.id === 'usr_x')).toBe(false)
     expect(file.vrchat?.favoriteWorlds).toEqual([

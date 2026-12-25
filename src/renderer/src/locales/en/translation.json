@@ -1571,6 +1571,7 @@
     "friendsFull": "You have as many favorite friends as VRX can keep.",
     "worldsFull": "You have {{count}} favorite worlds, the most VRX can keep. Remove one to add another.",
     "rowLabel": "favorite",
+    "unnamedGroup": "Group {{number, number}}",
     "menu": {
       "heading": "Favorite",
       "hint": "Favorites",

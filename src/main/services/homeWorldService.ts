@@ -8,6 +8,7 @@ import type { HomeWorldAdapter } from './adapters/HomeWorldAdapter'
 import { commonFailure } from './adapters/errors'
 import { assertRequestLease } from './adapters/RequestLease'
 import { SessionStates, type SessionState } from './sessionStates'
+import { WriteGate } from './writePacing'
 import { isWorldId } from '@shared/platformIds'
 
 type HomeWorldLog = (
@@ -24,8 +25,7 @@ export interface HomeWorldServiceOptions {
 }
 
 interface PlatformState extends SessionState {
-  busy: boolean
-  lastAttemptAt: number | null
+  readonly gate: WriteGate
 }
 
 /**
@@ -43,8 +43,7 @@ export class HomeWorldService {
   constructor(private readonly options: HomeWorldServiceOptions) {
     this.sessions = new SessionStates(options.adapters, (lease) => ({
       lease,
-      busy: false,
-      lastAttemptAt: null
+      gate: new WriteGate(HOME_WORLD_COOLDOWN_MS, this.clock)
     }))
     this.clock = options.clock ?? (() => performance.now())
     this.log = options.log ?? (() => undefined)
@@ -58,24 +57,13 @@ export class HomeWorldService {
     if (worldId === null || !isWorldId(platform, worldId)) {
       return this.denied(platform, 'unknown-world')
     }
-    if (
-      state.busy ||
-      (state.lastAttemptAt !== null && this.clock() - state.lastAttemptAt < HOME_WORLD_COOLDOWN_MS)
-    ) {
-      return this.denied(platform, 'cooldown')
-    }
-    state.busy = true
+    if (state.gate.isClosed) return this.denied(platform, 'cooldown')
     try {
-      await adapter.setHomeWorld(worldId, state.lease)
+      await state.gate.run(() => adapter.setHomeWorld(worldId, state.lease))
       assertRequestLease(state.lease)
       return { ok: true, platform, worldId }
     } catch (error) {
       return this.denied(platform, commonFailure(error) ?? 'failed')
-    } finally {
-      // A failed attempt waits out the cooldown too, so a retry never comes
-      // sooner than a successful change would allow.
-      state.lastAttemptAt = this.clock()
-      state.busy = false
     }
   }
 

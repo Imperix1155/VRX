@@ -13,6 +13,7 @@
  * id. Both platforms get the same fields in the same order; a signed-out
  * platform is `null`.
  */
+import type { GameFavoriteGroup, GameFavoriteKind } from '@shared/gameFavorites'
 import type { LinkedProfile } from '@shared/linkedProfiles'
 import { PLATFORMS, type Platform } from '@shared/types'
 
@@ -75,9 +76,12 @@ export interface DataExportCounts {
   favorites: number
 }
 
-/** Loaded in-game favorite groups: group names by key, and the keys per id. */
+/** A favorite group; without a name it goes by its place in the list. */
+type NamedGroup = Pick<GameFavoriteGroup, 'key' | 'name'>
+
+/** Loaded in-game favorite groups, and the group keys per id. */
 export interface ExportFavoriteGroups {
-  groups: { friend: { key: string; name: string }[]; world: { key: string; name: string }[] }
+  groups: Record<GameFavoriteKind, NamedGroup[]>
   friends: Record<string, string[]>
   worlds: Record<string, string[]>
   worldNames: { worldId: string; name: string }[]
@@ -117,16 +121,10 @@ function byNameThenId<T extends { id: string; name: string | null }>(a: T, b: T)
   return (a.name ?? '').localeCompare(b.name ?? '') || a.id.localeCompare(b.id)
 }
 
-function groupNames(
-  keys: readonly string[] | undefined,
-  groups: readonly { key: string; name: string }[]
-): string[] {
-  if (!keys) return []
-  const names: string[] = []
-  for (const group of groups) {
-    if (keys.includes(group.key)) names.push(group.name)
-  }
-  return names
+function groupNames(keys: readonly string[] = [], groups: readonly NamedGroup[]): string[] {
+  return groups.flatMap(({ key, name }, index) =>
+    keys.includes(key) ? [name ?? `Group ${index + 1}`] : []
+  )
 }
 
 function exportPlatform(

@@ -41,8 +41,9 @@ export const GAME_FAVORITE_GROUP_NAME_MAX = 64
 export interface GameFavoriteGroup {
   /** Opaque to the renderer; it sends the key back to name the group. */
   key: string
-  /** The name the user gave it, or the platform's default name. */
-  name: string
+  /** The name the user gave it, or null without one: VRX then goes by its
+   *  place in the list. */
+  name: string | null
   /** Most items the group holds (VRChat), or null where the platform sets none. */
   capacity: number | null
   /** Items in it as far as VRX knows. */

@@ -4,7 +4,7 @@ import type { Platform } from '@shared/types'
 import { splitFavoritesByGroup, type FavoriteSubgroup } from './favoriteGroups'
 
 function favorites(
-  groups: Array<[key: string, name: string]>,
+  groups: Array<[key: string, name: string | null]>,
   friends: Record<string, string[]>
 ): GameFavorites {
   return {
@@ -65,6 +65,26 @@ describe('splitFavoritesByGroup', () => {
       ['vrx', null, ['Cy', 'Di']]
     ])
     expect(parts.map((part) => part.platform)).toEqual(['vrchat', 'vrchat', 'chilloutvr', null])
+  })
+
+  it('gives a group without a name its place among the account’s own', () => {
+    const parts = splitFavoritesByGroup(
+      [row('Amy', ['vrchat', 'v1']), row('Zed', ['chilloutvr', 'c1'])],
+      {
+        vrchat: favorites(
+          [
+            ['g1', 'Besties'],
+            ['g2', null]
+          ],
+          { v1: ['g2'] }
+        ),
+        chilloutvr: favorites([['k1', null]], { c1: ['k1'] })
+      }
+    )
+    expect(parts.map(({ key, name, position }) => [key, name, position])).toEqual([
+      ['vrchat:g2', null, 2],
+      ['chilloutvr:k1', null, 1]
+    ])
   })
 
   it('keeps each part in the order the rows arrived in', () => {

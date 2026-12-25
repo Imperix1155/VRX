@@ -17,6 +17,7 @@ import type { OwnProfileAdapter } from './adapters/OwnProfileAdapter'
 import { commonFailure } from './adapters/errors'
 import { assertRequestLease } from './adapters/RequestLease'
 import { SessionStates, type SessionState } from './sessionStates'
+import { WriteGate } from './writePacing'
 
 type OwnProfileLog = (
   message: 'own profile request failed' | 'own profile save denied',
@@ -34,8 +35,7 @@ interface PlatformState extends SessionState {
   readAt: number | null
   /** One read at a time; a second ask joins the first. */
   reading: Promise<OwnProfileResult> | null
-  saving: boolean
-  lastSaveAt: number | null
+  readonly gate: WriteGate
 }
 
 /**
@@ -57,8 +57,7 @@ export class OwnProfileService {
       profile: null,
       readAt: null,
       reading: null,
-      saving: false,
-      lastSaveAt: null
+      gate: new WriteGate(OWN_PROFILE_SAVE_COOLDOWN_MS, this.clock)
     }))
     this.clock = options.clock ?? (() => performance.now())
     this.log = options.log ?? (() => undefined)
@@ -84,43 +83,30 @@ export class OwnProfileService {
     const { adapter, state } = session
     const checked = checkChanges(platform, raw)
     if (checked === null) return this.denied(platform, 'invalid')
-    if (
-      state.saving ||
-      state.reading !== null ||
-      (state.lastSaveAt !== null && this.clock() - state.lastSaveAt < OWN_PROFILE_SAVE_COOLDOWN_MS)
-    ) {
-      return this.denied(platform, 'cooldown')
-    }
-    state.saving = true
+    if (state.reading !== null || state.gate.isClosed) return this.denied(platform, 'cooldown')
+    // Changes are compared with what the platform holds now. A session
+    // renewed since the editor opened has no answer yet: read it first.
+    const current: OwnProfileResult = state.profile
+      ? { ok: true, profile: state.profile }
+      : await this.sharedRead(adapter, state)
+    if (!current.ok) return current
+    const changes = onlyChanged(checked, current.profile)
+    if (Object.keys(changes).length === 0) return current
     try {
-      // Changes are compared with what the platform holds now. A session
-      // renewed since the editor opened has no answer yet: read it first.
-      const current: OwnProfileResult = state.profile
-        ? { ok: true, profile: state.profile }
-        : await this.sharedRead(adapter, state)
-      if (!current.ok) return current
-      const changes = onlyChanged(checked, current.profile)
-      if (Object.keys(changes).length === 0) return current
-      try {
-        const answered = await adapter.saveOwnProfile(changes, state.lease)
-        assertRequestLease(state.lease)
-        const profile = answered ?? withChanges(current.profile, changes)
-        state.profile = profile
-        state.readAt = this.clock()
-        return { ok: true, profile }
-      } catch (error) {
-        // Part of a Save may have gone through (ChilloutVR sends a field per
-        // request, VRChat its bio apart from the rest), so the last read no
-        // longer says what the platform holds: the next open, and the next
-        // Save, read it again before comparing.
-        state.profile = null
-        state.readAt = null
-        return { ok: false, reason: this.failure(platform, error) }
-      } finally {
-        state.lastSaveAt = this.clock()
-      }
-    } finally {
-      state.saving = false
+      const answered = await state.gate.run(() => adapter.saveOwnProfile(changes, state.lease))
+      assertRequestLease(state.lease)
+      const profile = answered ?? { ...current.profile, ...changes }
+      state.profile = profile
+      state.readAt = this.clock()
+      return { ok: true, profile }
+    } catch (error) {
+      // Part of a Save may have gone through (ChilloutVR sends a field per
+      // request, VRChat its bio apart from the rest), so the last read no
+      // longer says what the platform holds: the next open, and the next
+      // Save, read it again before comparing.
+      state.profile = null
+      state.readAt = null
+      return { ok: false, reason: this.failure(platform, error) }
     }
   }
 
@@ -210,15 +196,4 @@ function onlyChanged(changes: OwnProfileChanges, current: OwnProfile): OwnProfil
     changed.statusText = changes.statusText
   }
   return changed
-}
-
-/** The profile after a Save whose reply carried none: the last read plus what was sent. */
-function withChanges(current: OwnProfile, changes: OwnProfileChanges): OwnProfile {
-  return {
-    ...current,
-    ...(changes.bio !== undefined ? { bio: changes.bio } : {}),
-    ...(changes.pronouns !== undefined ? { pronouns: changes.pronouns } : {}),
-    ...(changes.status !== undefined ? { status: changes.status } : {}),
-    ...(changes.statusText !== undefined ? { statusText: changes.statusText } : {})
-  }
 }

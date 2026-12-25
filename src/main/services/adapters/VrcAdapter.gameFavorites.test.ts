@@ -27,7 +27,7 @@ function signedIn(): VrcAdapter {
 
 const groupsFriend = [
   { key: 'friend:group_0', name: 'Besties', capacity: 150 },
-  { key: 'friend:group_1', name: 'Group 2', capacity: 150 }
+  { key: 'friend:group_1', name: null, capacity: 150 }
 ]
 
 describe('VrcAdapter game favorites', () => {
@@ -78,14 +78,14 @@ describe('VrcAdapter game favorites', () => {
     ])
     for (const [, options] of fetchMock.mock.calls) expect(options.method).toBe('GET')
     expect(read.oneGroupPerItem).toBe(true)
-    expect(read.groups.friend.map((g) => g.name)).toEqual(['Besties', 'Group 2', 'Group 3'])
+    expect(read.groups.friend.map((g) => g.name)).toEqual(['Besties', null, null])
     expect(read.groups.world.map((g) => g.key)).toEqual([
       'world:worlds1',
       'world:worlds2',
       'world:worlds3',
       'world:worlds4'
     ])
-    expect(read.friends.get(FRIEND)).toEqual([{ key: 'friend:group_0', entryId: ENTRY }])
+    expect(read.friends?.get(FRIEND)).toEqual([{ key: 'friend:group_0', entryId: ENTRY }])
     expect(read.worlds.get(WORLD)).toEqual([{ key: 'world:worlds1', entryId: ENTRY }])
     expect(read.worldEvidence.map((w) => w.worldId)).toEqual([WORLD])
   })

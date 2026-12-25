@@ -27,6 +27,7 @@ import {
 import { commonFailure, RequestCancelledError } from './adapters/errors'
 import { assertRequestLease } from './adapters/RequestLease'
 import { SessionStates, type SessionState } from './sessionStates'
+import { WriteLine, type PlannedWrite } from './writePacing'
 import { isUserId } from '@shared/platformIds'
 
 type FriendAction = FriendRequestAnswer | 'send'
@@ -56,87 +57,67 @@ export interface FriendActionsServiceOptions {
 }
 
 interface PlatformState extends SessionState {
-  /** Settles when the last queued action is done; the next one waits on it. */
-  tail: Promise<void>
-  /** Actions queued or running. */
-  waiting: number
-  lastActionAt: number | null
-  /** One run per row or person at a time; a second press joins it. */
+  /** What is waiting or on its way, by row or person: a second press joins it. */
   running: Map<string, Promise<FriendActionResult>>
   sent: Set<string>
 }
 
 export class FriendActionsService {
   private readonly sessions: SessionStates<FriendActionsAdapter, PlatformState>
-  private readonly clock: () => number
-  private readonly sleep: (ms: number) => Promise<void>
+  private readonly line: WriteLine
   private readonly log: FriendActionLog
 
   constructor(private readonly options: FriendActionsServiceOptions) {
     this.sessions = new SessionStates(options.adapters, (lease) => ({
       lease,
-      tail: Promise.resolve(),
-      waiting: 0,
-      lastActionAt: null,
       running: new Map(),
       sent: new Set()
     }))
-    this.clock = options.clock ?? (() => performance.now())
-    this.sleep =
-      options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms).unref?.()))
+    this.line = new WriteLine(FRIEND_ACTION_SPACING_MS, options.clock, options.sleep)
     this.log = options.log ?? (() => undefined)
   }
 
   answer(platform: Platform, id: string, answer: FriendRequestAnswer): Promise<FriendActionResult> {
-    const session = this.sessions.open(platform)
-    if (!session) return this.denied(platform, answer, 'not-authenticated')
-    const { adapter, state } = session
-    if (this.options.inbox.friendRequest(platform, id) === null) {
-      return this.denied(platform, answer, 'unknown-request')
-    }
-    // Never hold a press for a connection that is down; the adapter checks
-    // again when the press's turn comes.
-    if (!adapter.canSendFriendAction()) return this.denied(platform, answer, 'unavailable')
-    return this.once(state, `answer:${id}`, () =>
-      this.queue(platform, answer, state, async () => {
-        // The row may have settled while this press waited its turn.
-        const record = this.options.inbox.friendRequest(platform, id)
-        if (record === null) return this.fail(platform, answer, 'unknown-request')
-        await adapter.answerFriendRequest(record, answer, state.lease)
-        assertRequestLease(state.lease)
-        // Not a Hide: answered rows are held back only briefly, so a new
-        // request from the same person still shows (ChilloutVR reuses the ID).
-        this.options.inbox.answered(platform, id)
-        return { ok: true }
-      })
-    )
+    return this.press(platform, answer, `answer:${id}`, ({ adapter, state }, no) => {
+      const request = this.options.inbox.friendRequest(platform, id)
+      if (request === null) return no('unknown-request')
+      // Never hold a press for a connection that is down.
+      if (!adapter.canSendFriendAction()) return no('unavailable')
+      return {
+        send: async () => {
+          await adapter.answerFriendRequest(request, answer, state.lease)
+          assertRequestLease(state.lease)
+          // Not a Hide: answered rows are held back only briefly, so a new
+          // request from the same person still shows (ChilloutVR reuses the ID).
+          this.options.inbox.answered(platform, id)
+          return { ok: true }
+        }
+      }
+    })
   }
 
   send(platform: Platform, userId: string): Promise<FriendActionResult> {
-    if (!isUserId(platform, userId)) return this.denied(platform, 'send', 'unknown-person')
     // ChilloutVR GUIDs compare case-insensitively; VRChat IDs are kept as sent.
     const id = platform === 'chilloutvr' ? userId.toLowerCase() : userId
-    const session = this.sessions.open(platform)
-    if (!session) return this.denied(platform, 'send', 'not-authenticated')
-    const { adapter, state } = session
-    if (this.options.isFriend(platform, id)) return this.denied(platform, 'send', 'already-friends')
-    if (!this.options.wasListed(platform, id))
-      return this.denied(platform, 'send', 'unknown-person')
-    // Asked once this session already: say so again without a second request.
-    if (state.sent.has(id)) return Promise.resolve({ ok: true })
-    if (!adapter.canSendFriendAction()) return this.denied(platform, 'send', 'unavailable')
-    return this.once(state, `send:${id}`, () =>
-      this.queue(platform, 'send', state, async () => {
-        if (state.sent.has(id)) return { ok: true }
-        await adapter.sendFriendRequest(id, state.lease)
-        assertRequestLease(state.lease)
-        state.sent.add(id)
-        while (state.sent.size > MAX_SENT_FRIEND_REQUESTS) {
-          state.sent.delete(state.sent.values().next().value!)
+    return this.press(platform, 'send', `send:${id}`, ({ adapter, state }, no) => {
+      if (!isUserId(platform, id)) return no('unknown-person')
+      if (this.options.isFriend(platform, id)) return no('already-friends')
+      if (!this.options.wasListed(platform, id)) return no('unknown-person')
+      // Asked once this session already: say so again without a second request.
+      if (state.sent.has(id)) return { answer: { ok: true } }
+      if (!adapter.canSendFriendAction()) return no('unavailable')
+      return {
+        send: async () => {
+          await adapter.sendFriendRequest(id, state.lease)
+          assertRequestLease(state.lease)
+          state.sent.add(id)
+          while (state.sent.size > MAX_SENT_FRIEND_REQUESTS) {
+            state.sent.delete(state.sent.values().next().value!)
+          }
+          return { ok: true }
         }
-        return { ok: true }
-      })
-    )
+      }
+    })
   }
 
   /**
@@ -153,71 +134,31 @@ export class FriendActionsService {
     this.sessions.clear(platform)
   }
 
-  private once(
-    state: PlatformState,
+  private async press(
+    platform: Platform,
+    action: FriendAction,
     key: string,
-    start: () => Promise<FriendActionResult>
+    plan: (
+      session: { adapter: FriendActionsAdapter; state: PlatformState },
+      no: (reason: FriendActionFailure) => PlannedWrite<FriendActionResult>
+    ) => PlannedWrite<FriendActionResult>
   ): Promise<FriendActionResult> {
-    const existing = state.running.get(key)
-    if (existing) return existing
-    const run = start().finally(() => {
-      if (state.running.get(key) === run) state.running.delete(key)
-    })
-    state.running.set(key, run)
-    return run
-  }
-
-  private async queue(
-    platform: Platform,
-    action: FriendAction,
-    state: PlatformState,
-    run: () => Promise<FriendActionResult>
-  ): Promise<FriendActionResult> {
-    if (state.waiting >= FRIEND_ACTION_MAX_WAITING) return this.fail(platform, action, 'busy')
-    state.waiting += 1
-    const previous = state.tail
-    let release!: () => void
-    state.tail = new Promise<void>((resolve) => {
-      release = resolve
-    })
-    try {
-      await previous
-      if (state.lastActionAt !== null) {
-        const wait = state.lastActionAt + FRIEND_ACTION_SPACING_MS - this.clock()
-        if (wait > 0) await this.sleep(wait)
-      }
-      if (!this.sessions.holds(platform, state)) {
-        return this.fail(platform, action, 'not-authenticated')
-      }
-      try {
-        return await run()
-      } catch (error) {
-        return this.fail(platform, action, failureOf(error))
-      } finally {
-        // A failed attempt waits out the spacing too.
-        state.lastActionAt = this.clock()
-      }
-    } finally {
-      state.waiting -= 1
-      release()
+    const fail = (reason: FriendActionFailure): FriendActionResult => {
+      this.log('friend action failed', { platform, action, reason })
+      return { ok: false, reason }
     }
-  }
-
-  private fail(
-    platform: Platform,
-    action: FriendAction,
-    reason: FriendActionFailure
-  ): FriendActionResult {
-    this.log('friend action failed', { platform, action, reason })
-    return { ok: false, reason }
-  }
-
-  private denied(
-    platform: Platform,
-    action: FriendAction,
-    reason: FriendActionFailure
-  ): Promise<FriendActionResult> {
-    return Promise.resolve(this.fail(platform, action, reason))
+    const session = this.sessions.open(platform)
+    if (!session) return fail('not-authenticated')
+    const { running, lease } = session.state
+    const joined = running.get(key)
+    if (joined) return joined
+    if (running.size >= FRIEND_ACTION_MAX_WAITING) return fail('busy')
+    const run = this.line
+      .write(platform, lease, () => plan(session, (reason) => ({ answer: fail(reason) })))
+      .catch((error: unknown) => fail(failureOf(error)))
+      .finally(() => running.delete(key))
+    running.set(key, run)
+    return run
   }
 }
 

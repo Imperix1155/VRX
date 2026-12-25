@@ -11,8 +11,7 @@ import {
   PLATFORM_SHORT_NAMES,
   type Friend,
   type FriendListSection,
-  type FriendSort,
-  type Platform
+  type FriendSort
 } from '@shared/types'
 import { useFriends, useCombineFriendQueries } from '../queries/friends'
 import { useAppliedSearch } from '../hooks/useAppliedSearch'
@@ -34,7 +33,7 @@ import LinkedDestinationChooser from './LinkedDestinationChooser'
 import FriendDrawer from './FriendDrawer'
 import { useJoinInstance } from '../hooks/useJoinInstance'
 import { readPixelDesignToken, RENDERER_PIXEL_TOKENS } from '../utils/designTokens'
-import { splitFavoritesByGroup } from '../utils/favoriteGroups'
+import { splitFavoritesByGroup, type FavoriteSubgroup } from '../utils/favoriteGroups'
 import { latestActivityByFriend, sortFriendRows } from '../utils/friendSort'
 import { useActivityForFriendsOrder } from '../queries/history'
 import NotConnectedCard from './NotConnectedCard'
@@ -103,9 +102,7 @@ type VirtualFriendRow =
       /** A sub-heading inside Favorites: one of the account's favorite groups. */
       kind: 'group'
       key: `group:${string}`
-      platform: Platform | null
-      name: string | null
-      count: number
+      group: FavoriteSubgroup<LinkedRow>
     }
   | {
       kind: 'friend'
@@ -375,15 +372,9 @@ export default function FriendsList(): React.JSX.Element {
         const parts =
           section === 'favorites' ? splitFavoritesByGroup(sectionFriends, gameFavorites) : []
         if (parts.length === 0) sectionFriends.forEach(pushFriend)
-        for (const part of parts) {
-          rows.push({
-            kind: 'group',
-            key: `group:${part.key}`,
-            platform: part.platform,
-            name: part.name,
-            count: part.rows.length
-          })
-          part.rows.forEach(pushFriend)
+        for (const group of parts) {
+          rows.push({ kind: 'group', key: `group:${group.key}`, group })
+          group.rows.forEach(pushFriend)
         }
       }
     }
@@ -937,7 +928,7 @@ export default function FriendsList(): React.JSX.Element {
                 }
 
                 if (row.kind === 'group') {
-                  const count = row.count
+                  const { platform, name, position, rows } = row.group
                   return (
                     <li
                       key={virtualItem.key}
@@ -954,12 +945,12 @@ export default function FriendsList(): React.JSX.Element {
                         data-favorite-group={row.key}
                         className="truncate px-[var(--space-2)] pt-[var(--space-1)] text-[11.5px] font-semibold leading-[18px] text-[var(--text-dim)]"
                       >
-                        {row.name === null || row.platform === null
-                          ? t('friends.favoriteGroup.vrx', { count })
+                        {platform === null
+                          ? t('friends.favoriteGroup.vrx', { count: rows.length })
                           : t('friends.favoriteGroup.game', {
-                              name: row.name,
-                              platform: PLATFORM_SHORT_NAMES[row.platform],
-                              count
+                              name: name ?? t('favorites.unnamedGroup', { number: position }),
+                              platform: PLATFORM_SHORT_NAMES[platform],
+                              count: rows.length
                             })}
                       </p>
                     </li>

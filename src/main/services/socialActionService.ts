@@ -12,6 +12,7 @@ import { SocialNotSentError, type SocialActionAdapter } from './adapters/SocialA
 import { commonFailure, HttpStatusError, RequestCancelledError } from './adapters/errors'
 import { assertRequestLease } from './adapters/RequestLease'
 import { SessionStates, type SessionState } from './sessionStates'
+import { WriteGate } from './writePacing'
 import { isUserId } from '@shared/platformIds'
 
 /** Most people whose block answer one session remembers per platform. */
@@ -49,9 +50,7 @@ interface PlatformState extends SessionState {
   pending: Map<string, Promise<boolean | null>>
   /** Count of changes VRX made per person, so an older read never replaces them. */
   writes: Map<string, number>
-  /** True while one action on this platform is on its way. */
-  busy: boolean
-  lastActionAt: number | null
+  readonly gate: WriteGate
 }
 
 /**
@@ -73,8 +72,7 @@ export class SocialActionService {
       people: new Map(),
       pending: new Map(),
       writes: new Map(),
-      busy: false,
-      lastActionAt: null
+      gate: new WriteGate(SOCIAL_ACTION_COOLDOWN_MS, this.clock)
     }))
     this.clock = options.clock ?? (() => performance.now())
     this.log = options.log ?? (() => undefined)
@@ -108,19 +106,9 @@ export class SocialActionService {
     if (action === 'unfriend' && !this.options.isFriend(platform, id)) {
       return { ok: false, reason: 'not-friend' }
     }
-    const now = this.clock()
-    if (
-      state.busy ||
-      (state.lastActionAt !== null && now - state.lastActionAt < SOCIAL_ACTION_COOLDOWN_MS)
-    ) {
-      return { ok: false, reason: 'busy' }
-    }
-    state.busy = true
-    state.lastActionAt = now
+    if (state.gate.isClosed) return { ok: false, reason: 'busy' }
     try {
-      if (action === 'unfriend') await adapter.unfriend(id, state.lease)
-      else if (action === 'block') await adapter.block(id, state.lease)
-      else await adapter.unblock(id, state.lease)
+      await state.gate.run(() => adapter[action](id, state.lease))
       assertRequestLease(state.lease)
       state.writes.set(id, (state.writes.get(id) ?? 0) + 1)
       const previous = state.people.get(id)
@@ -151,10 +139,6 @@ export class SocialActionService {
         return { ok: false, reason: 'not-friend' }
       }
       return { ok: false, reason: this.failure(platform, action, error) }
-    } finally {
-      state.busy = false
-      // The pause runs from when the platform answered, not from the press.
-      state.lastActionAt = this.clock()
     }
   }
 

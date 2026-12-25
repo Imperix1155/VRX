@@ -1,7 +1,8 @@
 import {
   GAME_FAVORITE_GROUP_NAME_MAX,
   GAME_FAVORITE_GROUPS_MAX,
-  type GameFavoriteKind
+  type GameFavoriteKind,
+  type GameFavoriteGroup
 } from '@shared/gameFavorites'
 import type { Platform } from '@shared/types'
 import type { ExploreWorldEvidence } from './ExploreAdapter'
@@ -15,17 +16,16 @@ export interface GameFavoriteMembership {
   entryId: string | null
 }
 
-export interface GameFavoriteGroupInfo {
-  key: string
-  name: string
-  capacity: number | null
-}
+/** A group as the platform describes it; VRX counts what is in it. */
+export type GameFavoriteGroupInfo = Omit<GameFavoriteGroup, 'count'>
 
 /** One sign-in's read of the account's favorites. */
 export interface GameFavoritesRead {
   oneGroupPerItem: boolean
   groups: Record<GameFavoriteKind, GameFavoriteGroupInfo[]>
-  friends: Map<string, GameFavoriteMembership[]>
+  /** Null on ChilloutVR: its friends' categories come with the roster
+   *  (`friendFavoriteGroups`). */
+  friends: Map<string, GameFavoriteMembership[]> | null
   worlds: Map<string, GameFavoriteMembership[]>
   /** Favorite worlds as Explore evidence, in the game's order. */
   worldEvidence: ExploreWorldEvidence[]
@@ -194,11 +194,11 @@ export function buildVrcGroups(
     const own = server.filter((group) => group.type === type)
     const names = Array.from({ length: total }, (_, i) => defaultName(i))
     const extras = own.filter((group) => !names.includes(group.name))
-    return names.map((name, i) => {
+    return names.map((name) => {
       const group = own.find((g) => g.name === name) ?? extras.shift()
       return {
         key: vrcGroupKey(type, group?.name ?? name),
-        name: group?.displayName ?? `Group ${i + 1}`,
+        name: group?.displayName ?? null,
         capacity
       }
     })
@@ -209,7 +209,7 @@ export function buildVrcGroups(
     if (group.type !== 'vrcPlusWorld' || world.length >= GAME_FAVORITE_GROUPS_MAX) continue
     world.push({
       key: vrcGroupKey('vrcPlusWorld', group.name),
-      name: group.displayName ?? group.name,
+      name: group.displayName,
       capacity: limits.vrcPlusWorld.perGroup
     })
   }
@@ -303,7 +303,7 @@ export function parseCvrCategories(
       const item = record(entry)
       if (!item || !isCvrUserCategory(kind, item.id)) continue
       if (groups.some((group) => group.key === item.id)) continue
-      groups.push({ key: item.id, name: groupName(item.name) ?? item.id, capacity: null })
+      groups.push({ key: item.id, name: groupName(item.name), capacity: null })
       if (groups.length >= GAME_FAVORITE_GROUPS_MAX) break
     }
     return groups
@@ -321,6 +321,8 @@ export function parseCvrItemCategories(value: unknown, expectedId: string): stri
   if (!raw || typeof raw.id !== 'string' || raw.id.toLowerCase() !== expectedId.toLowerCase()) {
     return null
   }
-  if (!Array.isArray(raw.categories)) return null
-  return raw.categories.filter((id): id is string => typeof id === 'string')
+  const { categories } = raw
+  return Array.isArray(categories) && categories.every((id) => typeof id === 'string')
+    ? categories
+    : null
 }

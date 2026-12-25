@@ -42,6 +42,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Searching Activity for a few letters that happen to be in "VRChat" or
   "ChilloutVR", like "cha", no longer lists everything on that platform. The
   whole name does, and so do "VRC" and "CVR".
+- A note or a favorite that waits its turn is not sent to your account when that
+  person has left your friends list, or the setting was turned off, in the
+  meantime.
+- A favorite you add while Refresh is running stays. It could disappear from VRX
+  until the next Refresh.
+- Favorite groups you never named are called "Group 1" and so on in VRX's own
+  language. They were always in English.
 - ChilloutVR: while you are signed out, VRX no longer wakes up every minute to
   retry a live connection it has no account for.
 - A saved history file that another program holds open is left where it is.

@@ -68,7 +68,7 @@ function vrchatGame(overrides: Partial<GameFavorites> = {}): GameFavoritesResult
       groups: {
         friend: [
           { key: 'friend:group_0', name: 'Besties', capacity: 150, count: 3 },
-          { key: 'friend:group_1', name: 'Group 2', capacity: 150, count: 0 }
+          { key: 'friend:group_1', name: null, capacity: 150, count: 0 }
         ],
         world: [{ key: 'world:worlds1', name: 'Chill', capacity: 100, count: 1 }]
       },
@@ -222,6 +222,7 @@ describe('favorite friends', () => {
     // A game favorite alone fills the star.
     expect(star.getAttribute('data-on')).toBe('true')
     // VRChat keeps a favorite in one group: the others wait until it leaves.
+    // One without a name goes by its place in the list.
     expect(choice(/Group 2/).disabled).toBe(true)
     expect(screen.getByText(/VRChat keeps a favorite in one group/)).toBeTruthy()
   })

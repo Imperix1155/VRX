@@ -78,7 +78,11 @@ export function createFixtureBridge(variant: string): FixtureBridge {
   })
   // The account's own favorite groups: VRChat's fixed groups with caps, and
   // two ChilloutVR categories. The second sample friend and world sit in one.
-  const gameGroup = (key: string, name: string, capacity: number | null): GameFavoriteGroup => ({
+  const gameGroup = (
+    key: string,
+    name: string | null,
+    capacity: number | null
+  ): GameFavoriteGroup => ({
     key,
     name,
     capacity,
@@ -90,14 +94,14 @@ export function createFixtureBridge(variant: string): FixtureBridge {
       groups: {
         friend: [
           gameGroup('friend:group_0', 'Close friends', 150),
-          gameGroup('friend:group_1', 'Group 2', 150),
-          gameGroup('friend:group_2', 'Group 3', 150)
+          gameGroup('friend:group_1', null, 150),
+          gameGroup('friend:group_2', null, 150)
         ],
         world: [
           gameGroup('world:worlds1', 'Hangouts', 100),
-          gameGroup('world:worlds2', 'Worlds 2', 100),
-          gameGroup('world:worlds3', 'Worlds 3', 100),
-          gameGroup('world:worlds4', 'Worlds 4', 100)
+          gameGroup('world:worlds2', null, 100),
+          gameGroup('world:worlds3', null, 100),
+          gameGroup('world:worlds4', null, 100)
         ]
       },
       friends: Object.fromEntries(

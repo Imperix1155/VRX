@@ -1561,6 +1561,7 @@
     "friendsFull": "VRX が保存できる上限までお気に入りのフレンドがいます。",
     "worldsFull": "お気に入りのワールドが上限の {{count}} 件です。追加するには、どれかを外してください。",
     "rowLabel": "お気に入り",
+    "unnamedGroup": "グループ {{number, number}}",
     "menu": {
       "heading": "お気に入り",
       "hint": "お気に入り",

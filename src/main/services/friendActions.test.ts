@@ -256,6 +256,25 @@ describe('FriendActionsService spacing', () => {
     })
   })
 
+  it('looks again when a press has waited: the row settled, or they are a friend now', async () => {
+    const { vrc, service, rows, listed, friends } = setup()
+    listed.add(`vrchat|${VRC_USER}`)
+    rows.set('vrchat|friend-request:not_b', { sourceId: 'not_b', senderId: 'y' })
+    let open!: () => void
+    vrc.gate = new Promise((resolve) => (open = resolve))
+    const first = service.answer('vrchat', ROW, 'accept')
+    const settled = service.answer('vrchat', 'friend-request:not_b', 'accept')
+    const befriended = service.send('vrchat', VRC_USER)
+    rows.delete('vrchat|friend-request:not_b')
+    friends.add(`vrchat|${VRC_USER}`)
+    open()
+    await expect(first).resolves.toEqual({ ok: true })
+    await expect(settled).resolves.toEqual({ ok: false, reason: 'unknown-request' })
+    await expect(befriended).resolves.toEqual({ ok: false, reason: 'already-friends' })
+    expect(vrc.answerFriendRequest).toHaveBeenCalledTimes(1)
+    expect(vrc.sendFriendRequest).not.toHaveBeenCalled()
+  })
+
   it('drops a waiting press when the account changes before its turn', async () => {
     const { vrc, service, rows, listed } = setup()
     listed.add(`vrchat|${VRC_USER}`)

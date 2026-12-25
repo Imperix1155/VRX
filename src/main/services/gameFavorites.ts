@@ -17,12 +17,14 @@ import {
   isGameFavoriteId,
   type GameFavoriteMembership,
   type GameFavoritesAdapter,
-  type GameFavoritesRead
+  type GameFavoritesRead,
+  type GameFavoriteChange
 } from './adapters/GameFavoritesAdapter'
 import { CommunityDataError } from './adapters/CommunityAdapter'
 import { commonFailure, RequestCancelledError } from './adapters/errors'
-import { assertRequestLease, type RequestLease } from './adapters/RequestLease'
-import type { AccountSession } from './accountSession'
+import { sameRevision, type AccountSession } from './accountSession'
+import { SessionStates, type SessionState } from './sessionStates'
+import { WriteLine, type PlannedWrite } from './writePacing'
 
 type GameFavoritesLog = (
   message: 'game favorites request failed',
@@ -65,92 +67,66 @@ export interface GameFavoriteWriteRequest {
   world?: ExploreWorldEvidence
 }
 
-interface Loaded {
-  accountId: string
-  generation: number
-  read: GameFavoritesRead
-  loadedAt: number
+type ReadFailure = Exclude<GameFavoritesUnavailable, 'off'>
+
+interface PlatformState extends SessionState {
+  /** What the last read found, kept in step with VRX's own writes. */
+  read: GameFavoritesRead | null
+  /** The last read, and what it failed with, or null when it landed. */
+  lastTry: { at: number; failure: ReadFailure | null } | null
+  loading: Promise<GameFavoritesGet> | null
 }
 
-/** What one press comes to: an answer with nothing to send, or the write to send. */
-type PlannedWrite =
-  | { result: GameFavoriteWriteResult }
-  | { loaded: Loaded; send: () => Promise<GameFavoriteMembership[]> }
-
-interface Failed {
-  accountId: string
-  generation: number
-  at: number
-  reason: Exclude<GameFavoritesUnavailable, 'off'>
+interface Session {
+  adapter: GameFavoritesAdapter
+  state: PlatformState
 }
 
 /**
  * The favorites in the user's own VRChat and ChilloutVR accounts. Nothing runs
  * on a timer: the first ask after a sign-in reads once, a Refresh press can
  * read again after GAME_FAVORITE_REFRESH_COOLDOWN_MS, and each write follows
- * a press. Writes on a platform go one at a time,
- * GAME_FAVORITE_WRITE_SPACING_MS apart, and none is sent twice on its own.
+ * a press. Reads and writes on a platform go one at a time, so a read never
+ * misses a write or undoes one, writes are GAME_FAVORITE_WRITE_SPACING_MS
+ * apart, and none is sent twice on its own.
  */
 export class GameFavoritesService {
   private readonly clock: () => number
-  private readonly sleep: (ms: number) => Promise<void>
   private readonly log: GameFavoritesLog
-  private readonly loaded = new Map<Platform, Loaded>()
-  private readonly failed = new Map<Platform, Failed>()
-  private readonly loading = new Map<
-    Platform,
-    { generation: number; promise: Promise<GameFavoritesGet> }
-  >()
-  private readonly writes = new Map<Platform, Promise<unknown>>()
-  private readonly lastWriteAt = new Map<Platform, number>()
+  private readonly sessions: SessionStates<GameFavoritesAdapter, PlatformState>
+  private readonly line: WriteLine
 
   constructor(private readonly options: GameFavoritesServiceOptions) {
     this.clock = options.clock ?? (() => performance.now())
-    this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)))
     this.log = options.log ?? (() => undefined)
+    this.sessions = new SessionStates(options.adapters, (lease) => ({
+      lease,
+      read: null,
+      lastTry: null,
+      loading: null
+    }))
+    this.line = new WriteLine(GAME_FAVORITE_WRITE_SPACING_MS, options.clock, options.sleep)
   }
 
   async get(platform: Platform, refresh = false): Promise<GameFavoritesGet> {
     if (!this.options.isEnabled()) return { state: 'off' }
-    const revision = this.options.accountSession.resolve(platform)
-    const adapter = this.options.adapters.get(platform)
-    const lease = adapter?.captureLease()
-    if (revision === null || !adapter || !lease) return { state: 'not-authenticated' }
-    const now = this.clock()
-    const loaded = this.loaded.get(platform)
-    const current =
-      loaded?.generation === lease.generation && loaded.accountId === revision.platformAccountId
-        ? loaded
-        : undefined
-    const failed = this.failed.get(platform)
-    const failedHere =
-      failed !== undefined &&
-      failed.generation === lease.generation &&
-      failed.accountId === revision.platformAccountId
-    if (current) {
-      // A Refresh reads again only once the cooldown has passed since the
-      // last read, and since the last failed one, so repeated presses after
-      // a failure never start a new read each time.
-      const cooling =
-        now - current.loadedAt < GAME_FAVORITE_REFRESH_COOLDOWN_MS ||
-        (failedHere && now - failed.at < GAME_FAVORITE_REFRESH_COOLDOWN_MS)
-      if (!refresh || cooling) return this.ready(adapter, current, revision)
-    } else if (
-      failedHere &&
-      now - failed.at <
-        (refresh ? GAME_FAVORITE_REFRESH_COOLDOWN_MS : GAME_FAVORITE_FAILURE_BACKOFF_MS)
-    ) {
-      return { state: failed.reason }
+    const session = this.sessions.open(platform)
+    if (!session) return { state: 'not-authenticated' }
+    const { state } = session
+    if (state.lastTry !== null) {
+      // Counted from the last read, a failed one too, so repeated presses
+      // never start a new one each time.
+      const readAgainAfter = refresh
+        ? GAME_FAVORITE_REFRESH_COOLDOWN_MS
+        : state.read === null
+          ? GAME_FAVORITE_FAILURE_BACKOFF_MS
+          : Infinity
+      if (this.clock() - state.lastTry.at < readAgainAfter) return this.answer(session)
     }
-    const running = this.loading.get(platform)
-    if (running?.generation === lease.generation) return running.promise
-    const promise = this.load(adapter, lease, revision, refresh)
-    this.loading.set(platform, { generation: lease.generation, promise })
-    try {
-      return await promise
-    } finally {
-      if (this.loading.get(platform)?.promise === promise) this.loading.delete(platform)
-    }
+    state.loading ??= this.line
+      .next(platform, () => this.load(session, refresh))
+      .finally(() => (state.loading = null))
+    return state.loading
   }
 
   /**
@@ -159,139 +135,99 @@ export class GameFavoritesService {
    */
   peek(platform: Platform): GameFavoritesView | null {
     if (!this.options.isEnabled()) return null
-    const revision = this.options.accountSession.resolve(platform)
-    const adapter = this.options.adapters.get(platform)
-    const loaded = this.loaded.get(platform)
-    if (revision === null || !adapter || !loaded) return null
-    if (loaded.accountId !== revision.platformAccountId) return null
-    if (adapter.captureLease()?.generation !== loaded.generation) return null
-    return this.view(adapter, loaded.read)
+    const session = this.sessions.open(platform)
+    return session?.state.read ? this.view(session.adapter, session.state.read) : null
   }
 
   async set(request: GameFavoriteWriteRequest): Promise<GameFavoriteWriteResult> {
     const { platform, kind, id, groupKey, on } = request
-    if (!this.options.isEnabled()) return { ok: false, reason: 'off' }
-    const revision = this.options.accountSession.resolve(platform)
-    if (
-      revision === null ||
-      revision.platformAccountId !== request.revision.platformAccountId ||
-      revision.epoch !== request.revision.epoch
-    ) {
-      return { ok: false, reason: 'stale' }
-    }
-    if (!isGameFavoriteId(platform, kind, id)) return { ok: false, reason: 'invalid' }
     // ChilloutVR friend ids are kept lower-case, as in the roster.
     const itemId = platform === 'chilloutvr' && kind === 'friend' ? id.toLowerCase() : id
-    if (kind === 'friend' && !this.options.isFriend(platform, itemId)) {
-      return { ok: false, reason: 'not-friend' }
-    }
-    const adapter = this.options.adapters.get(platform)
-    const lease = adapter?.captureLease()
-    if (!adapter || !lease) return { ok: false, reason: 'not-authenticated' }
-    // Decided from what VRX holds at that moment. It runs once now, for an
-    // instant answer, and again when this press reaches the front of the write
-    // queue: an earlier press for the same item may have changed its groups
-    // meanwhile, and a write planned from the older view would repeat or undo it.
-    const plan = (): PlannedWrite => {
-      const loaded = this.loaded.get(platform)
-      if (
-        !loaded ||
-        loaded.generation !== lease.generation ||
-        loaded.accountId !== revision.platformAccountId
-      ) {
-        return { result: { ok: false, reason: 'stale' } }
+    const session = this.sessions.open(platform)
+    if (!session) return { ok: false, reason: 'not-authenticated' }
+    const { adapter, state } = session
+    // Asked again when this press's turn comes: an earlier press for the same
+    // item may have changed its groups by then, and a write planned from the
+    // older view would repeat or undo it.
+    const plan = (): PlannedWrite<GameFavoriteWriteResult> => {
+      const no = (reason: GameFavoriteWriteFailure): PlannedWrite<GameFavoriteWriteResult> => ({
+        answer: { ok: false, reason }
+      })
+      if (!this.options.isEnabled()) return no('off')
+      if (!sameRevision(this.options.accountSession.resolve(platform), request.revision)) {
+        return no('stale')
       }
-      const view = this.view(adapter, loaded.read)
+      if (!isGameFavoriteId(platform, kind, id)) return no('invalid')
+      if (kind === 'friend' && !this.options.isFriend(platform, itemId)) return no('not-friend')
+      const { read } = state
+      if (read === null) return no('stale')
+      const view = this.view(adapter, read)
       const group = view.groups[kind].find((g) => g.key === groupKey)
-      if (!group) return { result: { ok: false, reason: 'invalid' } }
-      const current = this.memberships(adapter, loaded.read, kind, itemId)
+      if (!group) return no('invalid')
+      const items = kind === 'friend' ? this.friendsOf(adapter, read) : read.worlds
+      const current = items.get(itemId) ?? []
       const keys = current.map((m) => m.key)
-      if (on === keys.includes(groupKey)) return { result: { ok: true, groups: keys } }
+      if (on === keys.includes(groupKey)) return { answer: { ok: true, groups: keys } }
       if (on && !canAddToGroup(view, keys, group)) {
-        return {
-          result: {
-            ok: false,
-            reason: view.oneGroupPerItem && keys.length > 0 ? 'other-group' : 'full'
-          }
+        return no(view.oneGroupPerItem && keys.length > 0 ? 'other-group' : 'full')
+      }
+      const change = { kind, id: itemId, group, on, current, groups: read.groups[kind] }
+      return {
+        send: async () => {
+          const written = await adapter.writeGameFavorite(change, state.lease)
+          if (!this.sessions.holds(platform, state)) return { ok: false, reason: 'stale' }
+          store(read, change, written, request.world)
+          return { ok: true, groups: written.map((m) => m.key) }
         }
       }
-      return {
-        loaded,
-        send: () =>
-          adapter.writeGameFavorite(
-            { kind, id: itemId, group, on, current, groups: loaded.read.groups[kind] },
-            lease
-          )
-      }
     }
-    const instant = plan()
-    if ('result' in instant) return instant.result
-
-    return this.write(adapter, lease, plan, (loaded, written) => {
-      if (this.loaded.get(platform) !== loaded) return { ok: false, reason: 'stale' }
-      this.store(loaded.read, kind, itemId, written, on ? request.world : undefined)
-      return { ok: true, groups: written.map((m) => m.key) }
-    })
+    try {
+      return await this.line.write(platform, state.lease, plan)
+    } catch (error) {
+      const reason = writeFailure(error)
+      this.log('game favorites request failed', { platform, kind: 'write', reason })
+      return { ok: false, reason }
+    }
   }
 
   /** Forget a platform's favorites at a sign-out or account change. */
   clearPlatform(platform: Platform): void {
-    this.loaded.delete(platform)
-    this.failed.delete(platform)
-    this.loading.delete(platform)
+    this.sessions.clear(platform)
   }
 
-  private async load(
-    adapter: GameFavoritesAdapter,
-    lease: RequestLease,
-    revision: AccountRevision,
-    pressed: boolean
-  ): Promise<GameFavoritesGet> {
-    const platform = adapter.platform
+  private async load(session: Session, pressed: boolean): Promise<GameFavoritesGet> {
+    const { adapter, state } = session
     try {
       // The first read runs ahead of background name lookups: a star's panel
       // cannot offer the account's groups until it lands.
-      const read = await adapter.readGameFavorites(lease, pressed ? 'interactive' : 'default')
-      if (!lease.isCurrent()) return { state: 'not-authenticated' }
-      const loaded: Loaded = {
-        accountId: revision.platformAccountId,
-        generation: lease.generation,
-        read,
-        loadedAt: this.clock()
-      }
-      this.loaded.set(platform, loaded)
-      this.failed.delete(platform)
-      return this.ready(adapter, loaded, revision)
+      state.read = await adapter.readGameFavorites(state.lease, pressed ? 'interactive' : 'default')
+      state.lastTry = { at: this.clock(), failure: null }
     } catch (error) {
-      const reason = this.readReason(error)
-      this.log('game favorites request failed', { platform, kind: 'read', reason })
-      if (reason !== 'not-authenticated') {
-        this.failed.set(platform, {
-          accountId: revision.platformAccountId,
-          generation: lease.generation,
-          at: this.clock(),
-          reason
-        })
-      }
+      const failure = readFailure(error)
+      this.log('game favorites request failed', {
+        platform: adapter.platform,
+        kind: 'read',
+        reason: failure
+      })
+      if (failure === 'not-authenticated') return { state: failure }
       // A failed Refresh keeps the favorites VRX already has.
-      const loaded = this.loaded.get(platform)
-      if (loaded?.generation === lease.generation && reason !== 'not-authenticated') {
-        return this.ready(adapter, loaded, revision)
-      }
-      return { state: reason }
+      state.lastTry = { at: this.clock(), failure }
     }
+    return this.answer(session)
   }
 
-  private ready(
-    adapter: GameFavoritesAdapter,
-    loaded: Loaded,
-    revision: AccountRevision
-  ): GameFavoritesGet {
-    return { state: 'ready', view: this.view(adapter, loaded.read), revision }
+  /** What VRX holds now, or why it holds nothing. */
+  private answer({ adapter, state }: Session): GameFavoritesGet {
+    const revision = this.options.accountSession.resolve(adapter.platform)
+    if (revision === null || !this.sessions.holds(adapter.platform, state)) {
+      return { state: 'not-authenticated' }
+    }
+    if (state.read === null) return { state: state.lastTry?.failure ?? 'unavailable' }
+    return { state: 'ready', view: this.view(adapter, state.read), revision }
   }
 
   private view(adapter: GameFavoritesAdapter, read: GameFavoritesRead): GameFavoritesView {
-    const friends = this.friendMap(adapter, read)
+    const friends = this.friendsOf(adapter, read)
     const counts = new Map<string, number>()
     const tally = (map: ReadonlyMap<string, readonly GameFavoriteMembership[]>): void => {
       for (const memberships of map.values()) {
@@ -320,105 +256,53 @@ export class GameFavoritesService {
     }
   }
 
-  /** ChilloutVR friends come live from the roster; VRChat's from the read. */
-  private friendMap(
+  /** Friend id → the groups holding them. ChilloutVR's come live from the
+   *  roster, which knows only the category ids. */
+  private friendsOf(
     adapter: GameFavoritesAdapter,
     read: GameFavoritesRead
   ): ReadonlyMap<string, readonly GameFavoriteMembership[]> {
-    const live = adapter.friendFavoriteGroups?.()
-    if (!live) return read.friends
-    const keys = new Set(read.groups.friend.map((g) => g.key))
-    const map = new Map<string, GameFavoriteMembership[]>()
-    for (const [id, categories] of live) {
-      const memberships = categories
-        .filter((key) => keys.has(key))
-        .map((key) => ({ key, entryId: null }))
-      if (memberships.length > 0) map.set(id, memberships)
+    if (read.friends !== null) return read.friends
+    const groups = new Set(read.groups.friend.map((g) => g.key))
+    const friends = new Map<string, GameFavoriteMembership[]>()
+    for (const [id, categories] of adapter.friendFavoriteGroups?.() ?? []) {
+      const known = categories.filter((key) => groups.has(key))
+      friends.set(
+        id,
+        known.map((key) => ({ key, entryId: null }))
+      )
     }
-    return map
+    return friends
   }
+}
 
-  private memberships(
-    adapter: GameFavoritesAdapter,
-    read: GameFavoritesRead,
-    kind: GameFavoriteKind,
-    id: string
-  ): GameFavoriteMembership[] {
-    const map = kind === 'friend' ? this.friendMap(adapter, read) : read.worlds
-    return [...(map.get(id) ?? [])]
+/** Keeps what VRX holds in step with a write that went through. */
+function store(
+  read: GameFavoritesRead,
+  { kind, id, on }: Pick<GameFavoriteChange, 'kind' | 'id' | 'on'>,
+  written: GameFavoriteMembership[],
+  world: ExploreWorldEvidence | undefined
+): void {
+  const items = kind === 'friend' ? read.friends : read.worlds
+  if (written.length > 0) items?.set(id, written)
+  else items?.delete(id)
+  if (kind !== 'world' || !on || world?.worldId !== id) return
+  if (written.length > 0 && !read.worldEvidence.some((w) => w.worldId === id)) {
+    // Newest first in VRX's list, as with its own stars.
+    read.worldEvidence.unshift({ ...world })
+    read.worldEvidence.splice(GAME_FAVORITE_WORLDS_MAX)
   }
+}
 
-  private store(
-    read: GameFavoritesRead,
-    kind: GameFavoriteKind,
-    id: string,
-    memberships: GameFavoriteMembership[],
-    world: ExploreWorldEvidence | undefined
-  ): void {
-    const map = kind === 'friend' ? read.friends : read.worlds
-    if (memberships.length > 0) map.set(id, memberships)
-    else map.delete(id)
-    if (kind !== 'world') return
-    const listed = read.worldEvidence.some((w) => w.worldId === id)
-    if (memberships.length > 0 && !listed && world?.worldId === id) {
-      // Newest first in VRX's list, as with its own stars.
-      read.worldEvidence.unshift({ ...world })
-      read.worldEvidence.splice(GAME_FAVORITE_WORLDS_MAX)
-    }
-  }
+function readFailure(error: unknown): ReadFailure {
+  if (error instanceof RequestCancelledError) return 'not-authenticated'
+  return commonFailure(error) ?? 'unavailable'
+}
 
-  /**
-   * One write at a time per platform, GAME_FAVORITE_WRITE_SPACING_MS apart.
-   * `plan` runs again once the earlier writes have finished; a press they made
-   * moot is answered there, with nothing sent and no spacing spent. `commit`
-   * records the answer before the next queued press plans from it.
-   */
-  private async write(
-    adapter: GameFavoritesAdapter,
-    lease: RequestLease,
-    plan: () => PlannedWrite,
-    commit: (loaded: Loaded, written: GameFavoriteMembership[]) => GameFavoriteWriteResult
-  ): Promise<GameFavoriteWriteResult> {
-    const platform = adapter.platform
-    const previous = this.writes.get(platform) ?? Promise.resolve()
-    const run = previous.then(async (): Promise<GameFavoriteWriteResult> => {
-      const planned = plan()
-      if ('result' in planned) return planned.result
-      const last = this.lastWriteAt.get(platform)
-      const wait = last === undefined ? 0 : last + GAME_FAVORITE_WRITE_SPACING_MS - this.clock()
-      if (wait > 0) await this.sleep(wait)
-      assertRequestLease(lease)
-      // The user may have turned game favorites off while this write waited.
-      if (!this.options.isEnabled()) return { ok: false, reason: 'off' }
-      try {
-        return commit(planned.loaded, await planned.send())
-      } finally {
-        this.lastWriteAt.set(platform, this.clock())
-      }
-    })
-    this.writes.set(
-      platform,
-      run.catch(() => undefined)
-    )
-    try {
-      return await run
-    } catch (error) {
-      const reason = this.writeReason(error)
-      this.log('game favorites request failed', { platform, kind: 'write', reason })
-      return { ok: false, reason }
-    }
+function writeFailure(error: unknown): GameFavoriteWriteFailure {
+  if (error instanceof RequestCancelledError) return 'stale'
+  if (error instanceof GameFavoritesDataError || error instanceof CommunityDataError) {
+    return 'invalid'
   }
-
-  private readReason(error: unknown): Exclude<GameFavoritesUnavailable, 'off'> {
-    if (error instanceof RequestCancelledError) return 'not-authenticated'
-    return commonFailure(error) ?? 'unavailable'
-  }
-
-  private writeReason(error: unknown): GameFavoriteWriteFailure {
-    if (error instanceof RequestCancelledError) return 'stale'
-    if (error instanceof GameFavoritesDataError || error instanceof CommunityDataError) {
-      return 'invalid'
-    }
-    return commonFailure(error) ?? 'unavailable'
-  }
+  return commonFailure(error) ?? 'unavailable'
 }

@@ -131,7 +131,7 @@ describe('FriendsList presence sections — interaction (VRX-67)', () => {
   })
 
   function showFavorites(game: {
-    groups: Array<[string, string]>
+    groups: Array<[string, string | null]>
     friends: Record<string, string[]>
   }): void {
     queryClient.setQueryData(['auth-status', 'vrchat'], {
@@ -204,7 +204,7 @@ describe('FriendsList presence sections — interaction (VRX-67)', () => {
     showFavorites({
       groups: [
         ['g1', 'Besties'],
-        ['g2', 'Dance crew'],
+        ['g2', null],
         ['g3', 'Empty group']
       ],
       friends: { usr_Ben: ['g2'], usr_Anna: ['g1'], usr_Cy: ['g1'] }
@@ -213,15 +213,16 @@ describe('FriendsList presence sections — interaction (VRX-67)', () => {
     const groups = [...document.querySelectorAll('[data-virtual-kind="group"]')].map(
       (item) => item.textContent
     )
-    // The platform is a word beside the name; an empty group gets no heading.
-    expect(groups).toEqual(['Besties · VRC (2)', 'Dance crew · VRC (1)', 'Starred in VRX (1)'])
+    // The platform is a word beside the name, a group without one goes by its
+    // place, and an empty group gets no heading.
+    expect(groups).toEqual(['Besties · VRC (2)', 'Group 2 · VRC (1)', 'Starred in VRX (1)'])
     const block = favoritesBlock()
     expect(block.filter((word) => groups.includes(word))).toEqual(groups)
     expect(block.indexOf('Besties · VRC (2)')).toBeLessThan(
       block.findIndex((word) => word.includes('Anna'))
     )
     expect(block.findIndex((word) => word.includes('Cy'))).toBeLessThan(
-      block.indexOf('Dance crew · VRC (1)')
+      block.indexOf('Group 2 · VRC (1)')
     )
     expect(block.findIndex((word) => word.includes('Ben'))).toBeLessThan(
       block.indexOf('Starred in VRX (1)')
