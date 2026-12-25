@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseVrcAvatar, parseVrcAvatarPage } from './parseAvatars'
+import { parseVrcAvatar } from './parseAvatars'
 
 const ID = 'avtr_5a3c1e2d-0000-4000-8000-000000000001'
 
@@ -44,14 +44,5 @@ describe('parseVrcAvatar', () => {
     })
     expect(avatar?.imageUrl).toBeNull()
     expect(avatar?.visibility).toBeNull()
-  })
-
-  it('treats a non-array page as malformed and counts skipped records', () => {
-    expect(parseVrcAvatarPage({ avatars: [] })).toBeNull()
-    expect(parseVrcAvatarPage([{ id: ID, name: 'A' }, { id: 'bad' }])).toMatchObject({
-      received: 2,
-      skipped: 1,
-      avatars: [{ avatarId: ID }]
-    })
   })
 })

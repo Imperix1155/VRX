@@ -52,12 +52,8 @@ export const SEARCH_DEBOUNCE_MS = 200
 // ─── Safety caps / limits ────────────────────────────────────────────────────
 /** Hard cap on friends fetched, to bound runaway pagination. */
 export const MAX_FRIENDS = 5000
-/** Max concurrent in-flight API requests (world/instance batch fetches). */
-export const CONCURRENCY_LIMIT = 10
 
 // ─── Caching ─────────────────────────────────────────────────────────────────
-/** World metadata TTL (ms) — worlds rarely change. 24h. */
-export const WORLD_CACHE_TTL_MS = 86_400_000
 /** Instance detail TTL (ms) — instances are volatile. 5min. */
 export const INSTANCE_CACHE_TTL_MS = 300_000
 

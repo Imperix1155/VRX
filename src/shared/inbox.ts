@@ -92,13 +92,3 @@ export function isInboxId(value: unknown): value is string {
     INBOX_ID_RE.test(value)
   )
 }
-
-/** Trim a display string to a bound; empty or non-string becomes null. */
-export function boundedInboxText(value: unknown, max: number): string | null {
-  if (typeof value !== 'string') return null
-  const trimmed = value.trim()
-  if (trimmed === '') return null
-  if (trimmed.length <= max) return trimmed
-  // Cut by code point so a name never ends in half an emoji.
-  return Array.from(trimmed).slice(0, max).join('')
-}

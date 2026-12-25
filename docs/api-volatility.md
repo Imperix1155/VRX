@@ -10,17 +10,15 @@ VRX assumes, how the code parses it defensively, what is uncertain or has
 changed, and what VRX does when the assumption breaks. The adapter code is the
 source of truth:
 
-- VRChat: [`VrcApiClient.ts`](../src/main/services/adapters/VrcApiClient.ts),
-  [`VrcAdapter.ts`](../src/main/services/adapters/VrcAdapter.ts) and
+- VRChat: [`VrcAdapter.ts`](../src/main/services/adapters/VrcAdapter.ts) and
   [`vrchat/`](../src/main/services/adapters/vrchat/AGENTS.md).
-- ChilloutVR: [`CvrApiClient.ts`](../src/main/services/adapters/CvrApiClient.ts),
-  [`CvrAdapter.ts`](../src/main/services/adapters/CvrAdapter.ts),
+- ChilloutVR: [`CvrAdapter.ts`](../src/main/services/adapters/CvrAdapter.ts),
   [`cvr/`](../src/main/services/adapters/cvr/AGENTS.md) and
   [`cvrSessionImport.ts`](../src/main/services/cvrSessionImport.ts).
 - VRCX sign-in: [`vrcxSessionImport.ts`](../src/main/services/vrcxSessionImport.ts)
   and [`vrcxDatabase.ts`](../src/main/services/vrcxDatabase.ts).
 
-Request pacing, 429 cooldowns, retries, the User-Agent, Explore budgets and the
+Request pacing, 429 cooldowns, pauses, the User-Agent, Explore budgets and the
 "no polling, no mass actions" rules live in [API policy](api-policy.md). This
 file does not repeat them.
 
@@ -36,8 +34,8 @@ file does not repeat them.
 
 ## Shared handling
 
-Both adapters inherit these rules from
-[`BaseAdapter.ts`](../src/main/services/adapters/BaseAdapter.ts),
+Both adapters take these rules from
+[`AccountAdapter.ts`](../src/main/services/adapters/AccountAdapter.ts),
 [`ReconnectingPipeline.ts`](../src/main/services/adapters/ReconnectingPipeline.ts)
 and [`avatarCache.ts`](../src/main/services/avatarCache.ts). Platform sections
 only note where they differ.
@@ -45,44 +43,47 @@ only note where they differ.
 **REST responses**
 
 - Requests use `redirect: 'error'` and a 15 s timeout (`API_TIMEOUT_MS`). A
-  redirect from a REST endpoint is a failed request.
-- 401 and 403 become `AuthError` (`CVRAuthError` on ChilloutVR). Other non-2xx
-  statuses, unreadable JSON and schema mismatches become `NetworkError`.
+  redirect from a REST endpoint is a failed request. A request goes out once;
+  nothing sends it again by itself.
+- What went wrong is one of the errors in
+  [`errors.ts`](../src/main/services/adapters/errors.ts): a 401 or 403 is an
+  `AuthError`, any other status that is not 2xx an `HttpStatusError`, no answer
+  a `NetworkError`, and a reply that is not JSON or does not hold what VRX asked
+  for a `PlatformDataError`. An empty reply to a write counts as done.
+- A 401 ends the session: whatever is under way stops and `auth-invalidated`
+  goes out. The saved sign-in stays until the status check that follows finds
+  out whether it still counts. A 403 never signs anyone out.
 - A 429 sets the platform cooldown from `Retry-After` (seconds or an HTTP date)
-  or a growing fallback. Roster pages and background metadata stop at once;
-  other requests follow the bounded retry policy in [API policy](api-policy.md).
-- Three consecutive failed typed requests open a per-adapter circuit for 60 s.
-  Sign-in and re-auth read raw responses, so their HTTP statuses never count,
-  and sign-in resets the circuit first. The VRChat status probe and Pipeline
-  token exchange, ChilloutVR restore checks and ChilloutVR instance lookups do
-  not count at all. VRChat world and group lookups count only 401 and 403
-  answers; a missing, failing or unreadable item never opens the circuit.
-  VRChat counts 403s; ChilloutVR does not, because it confirms 403s itself.
-  A VRChat self-invite counts only 401 and 403 answers, so refused invites
-  cannot pause the platform. While the circuit is open, requests fail with
-  `CircuitOpenError` (the friends read reports it as a wait, not a failure),
-  the adapter logs the pause once, and the sign-in status check still goes
-  out, so a session the platform ended is noticed during a pause.
-- Responses are validated with Zod. Lists are validated record by record: a
-  malformed record is skipped and counted, and its valid siblings survive.
-- A roster with any skipped record, failed page or cap hit is `partial`. A
+  or a growing fallback, and everything that waits for its turn is refused. See
+  [API policy](api-policy.md).
+- Three failures in a row pause the platform for 60 s. Only a friends list that
+  got no answer or an error status counts, and every 401, so that a session
+  which is refused again and again comes to rest. A 403 never counts, and
+  anything that comes through starts the count again. Sign-ins, status checks
+  and the Pipeline token know no pause, so a session the platform ended is still
+  noticed. A paused request fails with `RequestsPausedError`; the friends read
+  reports it as a wait, not a failure.
+- Replies are read field by field
+  ([`replyFields.ts`](../src/main/services/adapters/replyFields.ts)): an odd
+  optional field is as good as missing. Lists are read record by record: one VRX
+  cannot read is left out, and its siblings stay.
+- A roster with any unreadable record, failed page or cap hit is `partial`. A
   partial roster never takes friends off the list or marks absent ones offline. A
   roster with nothing usable throws instead of returning an empty list.
-- Cancellation, admission overflow and a not-yet-durable session
-  (`AuthSessionPendingError`) propagate as control flow. They are never
-  negative-cached, never count as failures and never sign the user out.
-- Every account boundary bumps a session generation. Late responses from an
-  older session are discarded and cannot write caches.
+- What ends because VRX may not ask (cancelled, signed out, paused, told to slow
+  down) says nothing about what was asked for. It is never kept as an answer.
+- Every session has one signal that ends with it. A late answer to an older
+  session is discarded and cannot write caches.
 
 **WebSocket pipelines**
 
 - Reconnect backoff starts at 1 s and doubles to 60 s, plus up to 250 ms of
   jitter. It resets only after a socket stayed open for 60 s.
 - An upgrade answered with 429 shares the platform cooldown. Any other upgrade
-  rejection is an ordinary failed attempt. It never signs the user out; dead
+  rejection is an ordinary failed attempt. It signs nobody out by itself; dead
   sessions surface on REST.
-- VRX sends no application heartbeat. Each successful open makes the renderer
-  refetch the roster once over REST.
+- VRX sends no application heartbeat. After each successful open VRX reads the
+  roster once over REST.
 - Dead-connection detection adds no API requests. Both sockets turn on TCP
   keepalive (30 s idle, `SOCKET_KEEPALIVE_DELAY_MS`), and when the computer
   resumes from sleep, main drops each open socket once (`reconnectNow`); a
@@ -126,25 +127,25 @@ only note where they differ.
 REST base `https://api.vrchat.cloud/api/1` (`VRC_API_BASE`). Pipeline
 `wss://pipeline.vrchat.cloud/` (`VRC_PIPELINE_URL`).
 
-| Surface                                      | Used for                                   | Evidence                          | When it breaks                          |
-| -------------------------------------------- | ------------------------------------------ | --------------------------------- | --------------------------------------- |
-| Session cookies and headers                  | Every authenticated call                   | Live                              | Sign-in fails closed                    |
-| `GET /auth/user` (Basic auth)                | Sign-in                                    | Live                              | Error result, tentative session cleared |
-| `POST /auth/twofactorauth/{type}/verify`     | Second factor                              | Live; email route Live 2026-07-28 | Retryable invalid-code result           |
-| `GET /auth/user` (cookie)                    | Session status, identity, presence buckets | Live                              | `error` state, session kept             |
-| `GET /auth`                                  | Pipeline token                             | Source-derived                    | Raw cookie value used instead           |
-| `GET /auth/user/friends`                     | Friend roster                              | Live                              | Partial roster                          |
-| `GET /worlds/{worldId}` (friends)            | World name and thumbnail                   | Live                              | No world metadata                       |
-| `GET /groups/{groupId}`                      | Group name and icon                        | Source-derived                    | No group metadata                       |
-| Explore routes                               | Public-world discovery                     | Synthetic                         | Explore problem state                   |
-| `POST /invite/myself/to/{location}`          | Self-invite                                | Source-derived                    | `invite-failed`                         |
-| `GET`/`PUT /profile/{me}`, `PUT /users/{me}` | Own profile editor                         | Source-derived                    | Editor shows a retry; text kept         |
-| Image endpoint and hosts                     | Pictures                                   | Live                              | Placeholder                             |
-| Pipeline WebSocket                           | Live presence                              | Source-derived                    | REST reconcile only                     |
-| `vrchat://launch` link                       | Join                                       | Source-derived                    | Join denied before launch               |
-| `VRChatURLLaunchPipe` (Windows)              | Join while VRChat is open                  | Source-derived                    | One self-invite instead                 |
-| Game process names                           | Is the game open?                          | Source-derived                    | Join launches as before                 |
-| VRCX sign-in file                            | Sign-in from this PC (button)              | Source-derived                    | No import, password sign-in             |
+| Surface                                      | Used for                                  | Evidence                          | When it breaks                     |
+| -------------------------------------------- | ----------------------------------------- | --------------------------------- | ---------------------------------- |
+| Session cookies and headers                  | Every authenticated call                  | Live                              | Sign-in fails closed               |
+| `GET /auth/user` (Basic auth)                | Sign-in                                   | Live                              | Error result, nothing else changes |
+| `POST /auth/twofactorauth/{type}/verify`     | Second factor                             | Live; email route Live 2026-07-28 | Error result, the prompt stays     |
+| `GET /auth/user` (cookie)                    | Session status, identity, friends' states | Live                              | `error` state, session kept        |
+| `GET /auth`                                  | Pipeline token                            | Source-derived                    | Raw cookie value used instead      |
+| `GET /auth/user/friends`                     | Friend roster                             | Live                              | Partial roster                     |
+| `GET /worlds/{worldId}` (friends)            | World name and thumbnail                  | Live                              | No world metadata                  |
+| `GET /groups/{groupId}`                      | Group name and icon                       | Source-derived                    | No group metadata                  |
+| Explore routes                               | Public-world discovery                    | Synthetic                         | Explore problem state              |
+| `POST /invite/myself/to/{location}`          | Self-invite                               | Source-derived                    | `invite-failed`                    |
+| `GET`/`PUT /profile/{me}`, `PUT /users/{me}` | Own profile editor                        | Source-derived                    | Editor shows a retry; text kept    |
+| Image endpoint and hosts                     | Pictures                                  | Live                              | Placeholder                        |
+| Pipeline WebSocket                           | Live presence                             | Source-derived                    | REST reconcile only                |
+| `vrchat://launch` link                       | Join                                      | Source-derived                    | Join denied before launch          |
+| `VRChatURLLaunchPipe` (Windows)              | Join while VRChat is open                 | Source-derived                    | One self-invite instead            |
+| Game process names                           | Is the game open?                         | Source-derived                    | Join launches as before            |
+| VRCX sign-in file                            | Sign-in from this PC (button)             | Source-derived                    | No import, password sign-in        |
 
 ### Session cookies and headers
 
@@ -155,13 +156,13 @@ REST base `https://api.vrchat.cloud/api/1` (`VRC_API_BASE`). Pipeline
   read. `isValidVrcSessionCookie` accepts only `auth` and `twoFactorAuth` parts
   with printable-ASCII values. The cookie stays in main and never reaches the
   renderer.
-- **Persistence:** a cookie is saved only after its owner is known. A restored
-  cookie is held back from REST, the Pipeline and images until a status probe
-  re-establishes its owner.
+- **Persistence:** a cookie is saved only after VRChat said whose it is. One
+  from an earlier run is used for nothing else (REST, the Pipeline, images)
+  until a status check said so again.
 - **Uncertain:** cookie lifetimes are not documented. The `twoFactorAuth` cookie
-  expires after some weeks; the status probe then returns the 2FA branch.
+  expires after some weeks; the status check then returns the 2FA branch.
 - **When it breaks:** a malformed issued cookie fails sign-in with
-  `invalid_credentials`. A malformed stored cookie is ignored at start.
+  `unexpected_response`. A malformed stored cookie is ignored at start.
 
 ### Sign-in: `GET /auth/user` with Basic auth
 
@@ -173,19 +174,15 @@ REST base `https://api.vrchat.cloud/api/1` (`VRC_API_BASE`). Pipeline
   send `['totp', 'otp']`, where `otp` means recovery codes. Email accounts send
   `['emailOtp']`. Any list containing `emailOtp` (any case) routes to email;
   everything else routes to the authenticator.
-- **Parses:** `id` must be `usr_<lowercase UUID>` or a conservative legacy id
-  (no `usr_` prefix, 1 to 64 characters, no whitespace, control characters or
-  colon). Credentials containing control characters are rejected locally. Sign-in
-  resets the circuit first, so a deliberate attempt always reaches the network.
-- **When it breaks:**
-  - Other non-2xx statuses return `http_<status>`.
-  - An unreadable or unmatched body returns `bad_response` or
-    `unexpected_response`. Any cookie installed by that reply is discarded and the
-    stored credential is deleted.
-  - A 2FA reply without its own `auth` cookie returns `unexpected_response`. VRX
-    never submits a code with an earlier account's cookie.
-  - A success reply without a cookie is accepted only when the current cookie is
-    already bound to the same account id.
+- **Parses:** `id` must be plain (`isPlatformId`: at most 128 letters, digits,
+  `_` and `-`), and `displayName` must be there. Credentials containing control
+  characters are rejected locally.
+- **When it breaks:** nothing changes, so whoever was signed in stays signed in.
+  - No answer returns `network_error`, a 429 `rate_limited` and any other status
+    that is not 2xx `http_<status>`.
+  - A reply that does not say who signed in returns `unexpected_response`, and
+    so does one without an `auth` cookie of its own. VRX never submits a code
+    with an earlier account's cookie.
 
 ### Second factor: `POST /auth/twofactorauth/{type}/verify`
 
@@ -202,13 +199,13 @@ REST base `https://api.vrchat.cloud/api/1` (`VRC_API_BASE`). Pipeline
   on 2026-07-28 against the API reference, an unauthenticated probe (401, not
   404), VRCX and a real email-2FA sign-in. Check this table and a live probe
   before touching these routes.
-- **Parses:** a non-2xx status, an unreadable body, `verified: false` or a
-  non-boolean `verified` returns `invalid_2fa_code`. The prompt stays retryable
-  and nothing is persisted. VRX keeps only the `auth` part of the old cookie, so
-  a stale `twoFactorAuth` is never sent twice.
-- **When it breaks:** after a verified code VRX reads `GET /auth/user` to bind the
-  owner. If no owner is returned, the result is `AUTH_IDENTITY_UNAVAILABLE` and
-  the tentative session is cleared.
+- **Parses:** a 400, 401 or 403, or a `verified` that is not `true`, returns
+  `invalid_2fa_code`. Any other failure returns its own code, as for sign-in.
+  Either way the prompt stays and nothing is saved. VRX keeps only the `auth`
+  part of the old cookie, so a stale `twoFactorAuth` is never sent twice.
+- **When it breaks:** after an accepted code VRX reads `GET /auth/user` to learn
+  whose session it is. When that fails, the code has counted all the same:
+  pressing Verify again only asks who it is once more.
 
 ### Session status: `GET /auth/user` with the cookie
 
@@ -219,70 +216,65 @@ REST base `https://api.vrchat.cloud/api/1` (`VRC_API_BASE`). Pipeline
   remembered for Do not disturb's "Follow my status" switch, also from the
   read that starts each friends list refresh. VRX does not request this field
   on its own.
+- **Asked** once for a cookie from an earlier run, and again after a 401. While
+  the session is open VRX trusts it and asks nothing.
 - **Parses and reacts:**
 
-  | Reply                                                   | VRX state                                                 |
-  | ------------------------------------------------------- | --------------------------------------------------------- |
-  | 401                                                     | `unauthenticated`; cookie cleared in memory and storage   |
-  | 200 `requiresTwoFactorAuth`                             | `needs-2fa` with the method; code-only reprompt (VRX-173) |
-  | 200 current user                                        | `authenticated`; a restored cookie is bound and persisted |
-  | Other status, network error, unreadable or drifted body | `error`; session kept                                     |
+  | Reply                                    | VRX state                                                 |
+  | ---------------------------------------- | --------------------------------------------------------- |
+  | 401                                      | `unauthenticated`; cookie cleared in memory and storage   |
+  | 200 `requiresTwoFactorAuth`              | `needs-2fa` with the method; code-only reprompt (VRX-173) |
+  | 200 current user                         | `authenticated`; the cookie is saved again                |
+  | No answer, or a 429                      | `error` marked `unreachable`; the cookie is kept          |
+  | Other status, unreadable or drifted body | `error`; the cookie is kept                               |
 
-- **2FA reprompt:** the cookie and stored credential stay, but REST, image and
-  Pipeline consumers are revoked until the code verifies.
-- **Bucket reuse (Synthetic):** when all three arrays parse, the next roster read
-  may reuse them once, within 5 s, for the same owner and session. A new probe,
-  any Pipeline event or a session boundary discards them. Missing or malformed
-  arrays only disable reuse; they never fail authentication.
+- **2FA reprompt:** the cookie and the saved sign-in stay, but nobody is signed
+  in until the code is accepted.
 
 ### Pipeline token: `GET /auth`
 
 - **Assumes (Source-derived, VRCX pattern):** the reply is `{ token: string }`.
   The token goes in the Pipeline URL.
-- **When it breaks:** a network error, a non-401 error status or another shape
+- **When it breaks:** no answer, an error status other than 401 or another shape
   falls back to the raw `auth` cookie value (everything after the first `=`). A
-  401 means the session was rejected: VRX emits `auth-invalidated` like any
-  data-path 401, reports the socket down and stops dialing until the 2FA-aware
-  status check settles the session. If that check still accepts the cookie, the
-  Pipeline restarts and a repeat 401 falls back to the raw cookie instead of
-  invalidating again. Without a durable session there is no token and the
-  Pipeline waits. Failures never count toward the circuit.
+  401 ends the session like any other: the socket is reported down and stays
+  down until the 2FA-aware status check settles whether the cookie still counts.
+  If it does, the Pipeline starts again, and a second 401 for the same cookie
+  falls back to the raw cookie instead of ending the session again.
 
 ### Friend roster: `GET /auth/user/friends`
 
-- **Bucket probe:** each read first needs the three bucket arrays from
-  `GET /auth/user`, unless fresh reused buckets exist. All three must be arrays
-  of strings; explicitly empty arrays are valid. While the live socket is
-  still connecting, a read never reuses saved buckets: it asks for its own, so
-  nothing it holds is older than the socket.
+- **Where friends are:** each read first asks `GET /auth/user` for its three
+  lists of ids, `onlineFriends`, `activeFriends` and `offlineFriends`. All three
+  must be arrays of strings; explicitly empty ones are valid.
 - **Pages:** `?offset=<n>&n=100&offline=false`, then the same with
-  `offline=true`. A page must be a JSON array. Records are validated one by one.
-- **Record schema:** `id` and `displayName` are required. Missing, null or
-  malformed `tags` become `[]` without dropping the friend. `iconUrl`, `currentAvatarImageUrl`, `userIcon`,
-  `profilePicOverrideThumbnail`, `currentAvatarThumbnailImageUrl`, `location`,
-  `status` and `statusDescription` are optional and nullable. Drift in `iconUrl`
-  or `currentAvatarImageUrl` becomes null without dropping the friend. Unknown
-  fields are ignored.
-- **Limits:** at most 5000 friends (`MAX_FRIENDS`). A failed page is skipped; a
-  pass stops after three consecutive failed pages. A friend listed in both
-  passes keeps the later record and makes the roster partial, because the pages
-  may have shifted.
+  `offline=true`. A page must be a JSON array. Records are read one by one.
+- **Records:** `id` and `displayName` are required. `tags`, `iconUrl`,
+  `currentAvatarImageUrl`, `userIcon`, `profilePicOverrideThumbnail`,
+  `currentAvatarThumbnailImageUrl`, `location`, `status` and
+  `statusDescription` are optional: missing, null or drifted, each is only
+  itself unknown. Unknown fields are ignored.
+- **Limits:** at most 5000 friends (`MAX_FRIENDS`). A page that failed is
+  skipped; three failed in a row pause the platform and so end the read. A
+  friend listed in both passes keeps the later record and makes the roster
+  partial, because the pages may have shifted.
 - **Complete only when:** no page failed, no record was skipped, no friend was
-  duplicated and the cap was not reached.
+  listed twice and the cap was not reached.
 - **When it breaks:**
-  - Bucket probe fails for a non-auth reason or returns malformed arrays: the
-    read throws. The renderer keeps the last known roster and presence; VRX never
-    invents an offline baseline.
+  - `GET /auth/user` fails or does not hold the three lists: the read throws.
+    VRX keeps the last known roster and presence; it never invents an offline
+    baseline.
   - A 401 anywhere emits `auth-invalidated` and keeps the cookie for the
-    2FA-aware status check. A 403 is an ordinary error and never signs out.
-  - A 429 stops both passes. Friends already read return as a partial roster with
-    the cooldown attached; with none read, a `RateLimitError` is thrown.
+    2FA-aware status check, and so does a `requiresTwoFactorAuth` reply. A 403
+    is an ordinary error and never signs out.
+  - A 429, the pause or a page that is not a list ends both passes. Friends
+    already read return as a partial roster; with none read, the read throws.
 
 ### Friend fields: presence, status, trust and location
 
 Presence `state` and VRChat `status` are separate axes
-([parsePresence.ts](../src/main/services/adapters/vrchat/parsePresence.ts)).
-`state` comes from bucket membership: `onlineFriends` is `in-game`,
+([parseFriend.ts](../src/main/services/adapters/vrchat/parseFriend.ts)).
+`state` comes from the list the friend is in: `onlineFriends` is `in-game`,
 `activeFriends` is `active`, anything else is `offline`.
 
 | `status` (any case) | VRX status |
@@ -298,8 +290,9 @@ Trust comes from `tags`
 ([parseTrustRank.ts](../src/main/services/adapters/vrchat/parseTrustRank.ts)):
 `system_trust_basic` is `new`, `system_trust_known` is `user`,
 `system_trust_trusted` is `known` and `system_trust_veteran` is `trusted`. The
-highest rank wins. `system_probable_troll` is `nuisance` and overrides rank. No
-recognized tag is `visitor`. Unknown tags are ignored.
+highest rank wins. `system_troll` and `system_probable_troll` are `nuisance` and
+override rank. No recognized tag is `visitor`; without `tags` the rank is
+unknown. Unknown tags are ignored.
 
 **Pictures.** The first non-empty value wins, in this order: `iconUrl`,
 `userIcon`, `profilePicOverrideThumbnail`, `currentAvatarThumbnailImageUrl`,
@@ -343,47 +336,40 @@ group id.
 
 ### World metadata: `GET /worlds/{worldId}`
 
-- **Used:** in the background after a roster read and for an unseen world in a
-  live event. At most 10 lookups run at once through normal admission, with no
-  retry.
-- **Schema:** `name` is required. An odd `thumbnailImageUrl` reads as none.
-- **Cache:** 24 h for success, 60 s for failure, cleared at account boundaries.
-  Each answer emits a `world-metadata` event that applies only to friends still in
-  that world. The answers are kept on disk for the next launch
+- **Used:** in the background, after a roster read and for the world in a live
+  event ([VrcNames.ts](../src/main/services/adapters/vrchat/VrcNames.ts)). At
+  most 4 lookups are on their way at once, the newest first.
+- **Parses:** `name` is required. An odd `thumbnailImageUrl` reads as none.
+- **Cache:** 24 h for a name and 60 s for none, at most 512 worlds, for one
+  account. Each answer emits a `world-metadata` event that applies only to
+  friends still in that world. The answers are kept on disk for the next launch
   ([vrcMetadataStore.ts](../src/main/services/vrcMetadataStore.ts)). One past
   its 24 h still shows, now or then, until the new one is there.
 - **Uncertain:** whether VRChat answers an inaccessible world with 403 or 404.
 - **When it breaks:**
-  - A non-auth failure, a malformed body or a missing name resolves to null and is
-    negative-cached for 60 s.
-  - A 401 emits `auth-invalidated`.
-  - A 403 denies that one world on a live session. It resolves to null, is
-    negative-cached for 60 s like a missing world, and the rest of the batch
-    continues. It still counts toward the circuit and never signs out.
-  - Only 401 and 403 count toward the circuit. A 404, other error status,
-    network error or unreadable body does not.
-  - Rate limits, cancellation and admission overflow end the batch without
-    caching.
-  - Residual auth window: the roster returns before these lookups settle. A
-    background 401 can end the session after main took that roster in
-    (`FriendLists`).
+  - A 403, a 404, any other failure or a reply without a name reads as "no
+    name" for 60 s. None of them counts for the pause or signs out, and the
+    other lookups go on.
+  - A 401 ends the session.
+  - When VRX may not ask (a 429, the pause, a sign-out) nothing is noted. The
+    rest waits until a friend's place is wanted again.
 
 ### Group metadata: `GET /groups/{groupId}`
 
 - **Assumes (Source-derived):** `name` is a non-empty string after trimming.
   `iconUrl` is optional. The group id is URI-encoded. A `/api/1/file/` icon is
   rewritten to its 512-wide `/api/1/image/` rendition (see Group pictures).
-- **Cache:** 24 h for success, 60 s for failure, at most 512 entries. Answers
-  emit `group-metadata` events for friends still in that group.
+- **Cache:** the same as for worlds, in a list of its own. Answers emit
+  `group-metadata` events for friends still in that group.
 - **Uncertain:** the response shape has not been captured live, and the same
   403-or-404 question applies as for worlds.
-- **When it breaks:** a missing name resolves to null and the UI shows no group
+- **When it breaks:** a missing name reads as none and the UI shows no group
   name. A missing or drifted `iconUrl` becomes null and the card uses its
-  placeholder. 401, 403 and other failures behave exactly as for worlds.
+  placeholder. Failures are handled exactly as for worlds.
 
 ### Explore routes
 
-All Explore reads use the durable session lease, one request each and no retry
+All Explore reads use the open session's lease and are one request each
 ([parseExplore.ts](../src/main/services/adapters/vrchat/parseExplore.ts)). They
 are Synthetic.
 
@@ -437,7 +423,7 @@ are Synthetic.
   `closedAt: null`, `hardClose: null`. Otherwise the room is full, restricted,
   unavailable or unknown. A missing or inherited closure field stays unknown.
 - **When it breaks:** a malformed outer shape or identity mismatch raises
-  `ExploreDataError` (shown as invalid data). A 401 or 403 marks the read
+  `PlatformDataError` (shown as invalid data). A 401 or 403 marks the read
   unavailable, and a 401 also emits `auth-invalidated`. Rate limits end the
   batch. The last displayed snapshot is kept.
 
@@ -591,9 +577,9 @@ against a real account.
 - **Blocked:** true only for a record whose `type` is `block` and whose
   `targetUserId` is that person; mutes and interaction toggles in the same
   list are ignored. A reply that is not an array is unavailable, never "not
-  blocked". Past 20,000 records a person not found reads as unknown, not as
-  "not blocked".
-- **Writes** are sent once (`retry: 'none'`). A 401 emits `auth-invalidated`;
+  blocked". When a `block` does not say whom, a person not found reads as
+  unknown, not as "not blocked".
+- **Writes** are sent once. A 401 emits `auth-invalidated`;
   any other 4xx (for example a request already answered elsewhere) counts as a
   refusal. After an Unfriend VRX takes the friend off its list itself, and the
   Pipeline's `friend-delete` says the same again.
@@ -686,8 +672,8 @@ or write has been captured yet.
 - **Rules:** only `api.vrchat.cloud` may redirect, at most 2 hops. The target must
   be HTTPS on the default port, with no credentials, and not an IP literal or
   localhost name. The target may not redirect again and never receives the
-  cookie. API hops share VRChat admission and the session lease, and no API image
-  loads before the session is durable.
+  cookie. API hops share VRChat admission and the session's lease, and no API
+  image loads before the session is open.
 - **When it breaks:** the letter placeholder shows. Cached failures are dropped
   at each VRChat session boundary so a new session retries them.
 
@@ -737,21 +723,20 @@ or write has been captured yet.
   JSON parse. VRX answers only friend requests, and only on a press (see
   [Actions on one person](#actions-on-one-person)). VRX makes no REST read of
   pending notifications, so only what arrives while VRX is open is listed.
-- **Parses:** `user` uses the roster record schema and the same normalizer.
-  `friend-add` maps `user.state` `online` to in game and `offline` to offline;
-  anything else or a missing state keeps the `active` fallback (Source-derived
-  from the User schema and VRCX). A `traveling` location shows no instance until
-  the next `friend-location`. `travelingToLocation` is accepted but unused.
+- **Parses:** `user` is read exactly like a roster record. `friend-add` maps
+  `user.state` `online` to in game and `offline` to offline; anything else or a
+  missing state keeps the `active` fallback (Source-derived from the User schema
+  and VRCX). A `traveling` location shows no instance until the next
+  `friend-location`; `travelingToLocation` is not read.
 - **Spelling:** `friend-active` documents its id as lowercase `userid`; VRX
   accepts `userId`, then `userid`, then `user.id`.
-- **Assumes:** `userId` equals `user.id`. The event sets presence for `userId`,
-  while normalization looks up `user.id`; if they ever differ, the friend
-  normalizes as offline.
+- **Assumes:** `userId` equals `user.id`. An event whose `user` is somebody else
+  is dropped.
 - **Uncertain:** the double encoding and the `friend-add` state come from
   community sources and have not been captured by VRX.
 - **When it breaks:** malformed frames and payloads are dropped. If the socket
-  cannot connect, presence comes only from the bucket arrays at each REST
-  reconcile.
+  cannot connect, presence comes only from the lists in `GET /auth/user`, each
+  time VRX reads the roster.
 
 ### Launch link: `vrchat://launch`
 
@@ -844,16 +829,16 @@ main-only base `https://api.chilloutvr.net`. The WebSocket is
   before header use or persistence. Headers are built after admission. The
   password is never stored.
 - **When it breaks:** invalid issued values fail sign-in with
-  `invalid_credentials` or sign out a restored session.
+  `unexpected_response`; at a status check they report `error` and the stored
+  key stays.
 
 ### Response envelope `{ message, data }`
 
 - **Assumes:** every REST reply wraps its payload as `{ message, data }`. VRX
-  validates `data` and discards `message`.
-- **Live 2026-07-08:** `/friends` returns `message: null`, so `message` is
-  accepted as a string, null or missing.
-- **When it breaks:** any other envelope makes every REST call fail validation
-  with `CVRNetworkError`.
+  reads `data` and ignores `message`, which is for people.
+- **Live 2026-07-08:** `/friends` returns `message: null`.
+- **When it breaks:** a reply without `data` holds nothing, so every read fails
+  with `PlatformDataError`. A write that got a 2xx still counts as done.
 
 ### Sign-in and re-auth: `POST /users/auth`
 
@@ -861,28 +846,32 @@ main-only base `https://api.chilloutvr.net`. The WebSocket is
   with the typed sign-in name (an email address) and password. `AuthType: 1`
   re-authenticates with the stored username and the access key as `Password`.
   A reply may rotate the access key.
-- **Schema:** `data` requires only `username`, `accessKey` and `userId` (a
-  GUID), the fields VRX uses. The reply also carries `currentAvatar`,
+- **Parses:** `data` needs only `username`, `accessKey` and `userId` (a GUID),
+  the fields VRX uses. The reply also carries `currentAvatar`,
   `currentHomeWorld`, `videoUrlResolverExecutable`, `videoUrlResolverHashes`
-  and `blockedUsers`; they are not validated, so a change to them cannot fail
+  and `blockedUsers`; they are not read, so a change to them cannot fail
   sign-in.
 - **No second factor:** as of 2026-07 the reply has no 2FA field.
-  `verify2fa` returns `unsupported_2fa`. If ChilloutVR adds 2FA, follow the seam
-  described in `CvrAdapter.login`.
-- **Sign-in results:** 401 or 403 is `invalid_credentials`. Other non-2xx
-  statuses are `http_<status>`. An unreadable body is `bad_response`, and a
-  schema mismatch is `unexpected_response`. Sign-in resets the circuit.
-- **Restore:** a stored session is checked once per launch with `AuthType: 1`,
-  because repeated re-auth can rotate or rate-limit the key. Later status checks
-  trust it. 401 or 403 clears the session. Network errors, other statuses and
-  unreadable or drifted replies report `error` and keep it. These checks never
-  count toward the circuit. A rotated key is persisted before use.
+  `verify2fa` returns `unsupported_2fa`. If ChilloutVR adds 2FA, `CvrAdapter.ask`
+  can answer `half`, as VRChat's does.
+- **Sign-in results:** 401 or 403 is `invalid_credentials`. No answer is
+  `network_error`, a 429 `rate_limited`, any other status that is not 2xx
+  `http_<status>`, and a reply that does not say who signed in
+  `unexpected_response`. Whoever was signed in stays signed in.
+- **Restore:** a key from an earlier run is shown to ChilloutVR once, with
+  `AuthType: 1`, because repeated re-auth can rotate or rate-limit the key. Later
+  status checks trust it. 401 or 403 clears it. Anything else reports `error`,
+  marked `unreachable` after no answer or a 429, and keeps it. A rotated key is
+  saved before use.
 - **Data-path auth failures:**
-  - A 401 on any data call signs out at once and emits `auth-invalidated`.
-  - A 403 can be a per-resource denial. VRX runs one confirming `AuthType: 1`
-    request and signs out only if that is rejected or returns invalid values.
-    Network trouble or an unreadable reply keeps the session. A rotated key is
-    adopted. After a confirmed key, later 403s in that session do not re-check.
+  - A 401 on any data call ends the session at once and emits
+    `auth-invalidated`. The key stays until the status check that follows showed
+    it to ChilloutVR once more.
+  - A 403 can be a per-resource denial. VRX shows the key once more
+    (`AuthType: 1`) and signs out only when ChilloutVR refuses it. No answer or
+    an unreadable reply keeps the session. A rotated key is taken over without a
+    word, and the WebSocket starts again with it. VRX asks this at most once for
+    one key, also when the WebSocket's upgrade was refused with 401 or 403.
   - A 5xx never clears the session.
 - **Uncertain:** access-key lifetime and how often rotation happens.
 
@@ -892,8 +881,9 @@ main-only base `https://api.chilloutvr.net`. The WebSocket is
   It carries no presence or instance data.
 - **Parses:** `id` must be a GUID; it is trimmed and lowercased, the same as on
   the WebSocket. `name` is required. A drifted `imageUrl` becomes null.
-  `categories` is ignored. One request per refresh, no retry. An id listed
-  twice becomes one friend; the later record wins.
+  `categories` names the user's own categories for the favorites; a drifted one
+  is none. One request per refresh. An id listed twice becomes one friend, as
+  the first record has it.
 - **Defaults:** every friend starts offline with no instance, status or trust
   rank. Main keeps the latest names so id-only socket entries can produce
   readable notifications.
@@ -902,12 +892,13 @@ main-only base `https://api.chilloutvr.net`. The WebSocket is
 
 ### Instance detail: `GET /instances/{id}`
 
-- **Used:** in the background for each distinct instance id in a presence
-  snapshot that is not cached. The id is URI-encoded.
-- **Schema:** `id` is required. `name` (the creator-set label, which may end in
-  `(#tag)`), `world: { id, name, imageUrl }`, `group: { id, name, image }`,
-  `currentPlayerCount` and `instanceSettingPrivacy` each degrade to null. Unknown
-  keys are ignored.
+- **Used:** in the background for each instance in a presence snapshot VRX does
+  not know yet, at most 4 at once. The id is URI-encoded.
+- **Parses:** `id` is required. `world: { id, name, imageUrl }`,
+  `group: { id, name, image }`, `currentPlayerCount` and `members`
+  (`{ id, name }`, at most 200 kept) each degrade to null. `name`, the
+  creator-set label, which may end in `(#tag)`, and `instanceSettingPrivacy` are
+  not read here.
 - **Live 2026-08-12:** group instances carry `group: { id, name, image }`
   (null otherwise), and `instanceSettingPrivacy` is a PascalCase string such as
   `Public`, `Friends` or `GroupPlus`.
@@ -915,16 +906,15 @@ main-only base `https://api.chilloutvr.net`. The WebSocket is
   Privacy stays the socket value because it is fresher. Until a lookup succeeds,
   the socket label is the world-name fallback and the instance id stands in for
   the world id.
-- **Cache:** 5 min for success (`INSTANCE_CACHE_TTL_MS`), 60 s for failure, at
-  most 512 entries. Lookups never count toward the circuit.
+- **Cache:** 5 min for an answer (`INSTANCE_CACHE_TTL_MS`), 60 s for none, at
+  most 512 instances. An answer past its time still shows until the new one is
+  there.
 - **Uncertain:** which status ChilloutVR returns for a private or closed instance.
 - **When it breaks:**
-  - A non-auth failure resolves to null, is negative-cached and re-emits the
-    socket fallback.
-  - A 401 signs out.
-  - A 403 is negative-cached for 60 s, so later snapshots that still list the id
-    do not request it again. It also starts the 403 confirmation, which runs at
-    most once per session.
+  - A 403, any other failure or an unreadable reply reads as "nothing known" for
+    60 s, and the socket's values stay. None of them counts for the pause. A 403
+    also makes VRX ask about the key, as above.
+  - A 401 ends the session.
 
 ### Privacy values
 
@@ -967,7 +957,7 @@ Strings ignore case and punctuation but keep digits.
 Explore uses typed routes on `https://api.chilloutvr.net` with the normal session
 headers ([parseExplore.ts](../src/main/services/adapters/cvr/parseExplore.ts)).
 Ids are validated before a URL is built, and the renderer cannot choose a host or
-path. Each read is one request with no retry. They are Synthetic.
+path. Each read is one request. They are Synthetic.
 
 | Route                                                                   | Assumed shape                                                |
 | ----------------------------------------------------------------------- | ------------------------------------------------------------ |
@@ -993,7 +983,7 @@ path. Each read is one request with no retry. They are Synthetic.
   non-public string, the room is omitted. A recognized public-openness alias
   that fails the strict `Public` / `GroupPublic` grammar, such as
   `GroupsPublic` or `group-public`, is incomplete, not private. Numbers,
-  unknown strings and conflicts raise `ExploreDataError`.
+  unknown strings and conflicts raise `PlatformDataError`.
 - **Totals:** a public player total sums unique qualifying rooms only when room
   coverage and every room count are complete; otherwise it is partial and not
   shown.
@@ -1040,11 +1030,9 @@ every 5 s.
   comes from a world reference main issued.
 - **Reachability:** the same **Set as home world** press as VRChat. One
   request, no retry.
-- **When it breaks:** a 401 signs out; a 403 runs the usual one confirming
-  re-auth and reports `failed`. A 429 reports `rate-limited`; anything else
-  reports `failed`. A 200 whose body is not the `{ message, data }` envelope
-  also reports `failed`, though the change may have landed: check this on the
-  first live press.
+- **When it breaks:** auth errors follow the data-path rules above; a 403
+  reports `failed`. A 429 reports `rate-limited`; anything else reports
+  `failed`. Any 2xx counts as set.
 
 ### Profiles, search, lists, players online and groups
 
@@ -1106,8 +1094,8 @@ Source-derived from CVRX (`server/api_cvr_http.js`,
   `POST /categories/assign` takes `{ Uuid, CategoryType, Categories }` with the
   item's whole list and replaces it; its data is ignored.
 - **Parses:** only the user's own categories are shown or sent. A reply without
-  `categories`, or for another id, blocks the write. Category world lists stop
-  at 8 pages each and 400 worlds in all.
+  `categories`, or for another id, blocks the write. VRX reads at most 8 pages
+  of a category's worlds, and no more pages once it has 400 worlds in all.
 - **When it breaks:** VRX's own stars keep working, and a failed read or write
   is handled as for VRChat. Auth errors follow the data-path rules above.
 
@@ -1133,9 +1121,9 @@ response or write has been captured yet.
 
 ### WebSocket `/users/ws`
 
-- **Connects** with the session headers on the upgrade and a 15 s handshake
-  timeout. A restored session waits until its `AuthType: 1` check succeeds; with
-  no session the loop waits and retries.
+- **Connects** while a session is open, with its headers on the upgrade and a
+  15 s handshake timeout. A key from an earlier run opens one only once its
+  `AuthType: 1` check succeeded.
 - **Envelope:** clean JSON, not double-encoded:
   `{ ResponseType, Data }` or `{ responseType, data }`. Both casings are
   accepted because the envelope casing has not been confirmed live.
@@ -1290,15 +1278,15 @@ only when the user presses it. VRX never writes either source.
 
 ## Open questions
 
-| Platform   | Question                                                                   | Current safe behavior                                               |
-| ---------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| VRChat     | Does an inaccessible world or group return 403 or 404?                     | 404 and 403 are negative-cached; 403 also counts toward the circuit |
-| VRChat     | Is Pipeline `content` always double-encoded?                               | Both string and object accepted                                     |
-| VRChat     | Does `friend-add` always carry `user.state`?                               | Missing state falls back to active                                  |
-| ChilloutVR | Do live socket numbers 1 and 3 through 7 always match CVRX `PrivacyLevel`? | Parser uses that enum; unknown numbers stay restrictive             |
-| ChilloutVR | Does a friend going offline always get an `IsOnline: false` delta?         | Online set is rebuilt on every reconnect                            |
-| ChilloutVR | Which status does a private or closed instance return?                     | Failures and 403 negative-cached; 403 confirmed once                |
-| ChilloutVR | How long does an access key live, and when does it rotate?                 | Rotations persisted; dead keys surface as 401                       |
+| Platform   | Question                                                                   | Current safe behavior                                            |
+| ---------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| VRChat     | Does an inaccessible world or group return 403 or 404?                     | Either reads as no name for 60 s; neither counts for the pause   |
+| VRChat     | Is Pipeline `content` always double-encoded?                               | Both string and object accepted                                  |
+| VRChat     | Does `friend-add` always carry `user.state`?                               | Missing state falls back to active                               |
+| ChilloutVR | Do live socket numbers 1 and 3 through 7 always match CVRX `PrivacyLevel`? | Parser uses that enum; unknown numbers stay restrictive          |
+| ChilloutVR | Does a friend going offline always get an `IsOnline: false` delta?         | Online set is rebuilt on every reconnect                         |
+| ChilloutVR | Which status does a private or closed instance return?                     | Either reads as unknown for 60 s; a 403 has the key checked once |
+| ChilloutVR | How long does an access key live, and when does it rotate?                 | Rotations persisted; dead keys surface as 401                    |
 
 ## How to update this doc
 
@@ -1312,6 +1300,6 @@ only when the user presses it. VRX never writes either source.
 - A new image or launch host needs an allowlist change and an entry here in the
   same pull request.
 - Describe shapes, never paste raw payloads, credentials or personal data.
-- Policy changes (pacing, retries, cooldowns, User-Agent, Explore budgets,
+- Policy changes (pacing, pauses, cooldowns, User-Agent, Explore budgets,
   etiquette) also update [API policy](api-policy.md).
 - Keep both platforms at the same structure and level of detail.

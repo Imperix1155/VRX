@@ -6,7 +6,7 @@
  * pressing again is never faster.
  */
 import type { Platform } from '@shared/types'
-import { assertRequestLease, type RequestLease } from './adapters/RequestLease'
+import { throwIfCancelled } from './adapters/errors'
 
 /** Runs the tasks of one key in the order they were asked for, one at a time. */
 export class Turns<Key> {
@@ -49,11 +49,11 @@ export class WriteLine extends Turns<Platform> {
    */
   async write<Answer>(
     platform: Platform,
-    lease: RequestLease,
+    lease: AbortSignal,
     plan: () => PlannedWrite<Answer>
   ): Promise<Answer> {
     const decide = (): PlannedWrite<Answer> => {
-      assertRequestLease(lease)
+      throwIfCancelled(lease)
       return plan()
     }
     const now = decide()

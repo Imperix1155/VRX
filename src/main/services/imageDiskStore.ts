@@ -3,6 +3,7 @@ import { lstat, mkdir, readdir, readFile, rm, utimes } from 'node:fs/promises'
 import { join } from 'node:path'
 import { writeFile } from 'atomically'
 import { errorCode } from './errorCode'
+import { isRecord } from '@shared/isRecord'
 
 /**
  * Disk tier behind `AvatarCache` for credentialed VRChat images (api.vrchat.cloud).
@@ -260,8 +261,8 @@ export class ImageDiskStore {
     } catch {
       return null
     }
-    if (typeof header !== 'object' || header === null) return null
-    const { url: storedUrl, contentType, storedAt } = header as Record<string, unknown>
+    if (!isRecord(header)) return null
+    const { url: storedUrl, contentType, storedAt } = header
     if (storedUrl !== url || typeof contentType !== 'string' || typeof storedAt !== 'number')
       return null
     if (!this.allowedMimeTypes.has(contentType)) return null

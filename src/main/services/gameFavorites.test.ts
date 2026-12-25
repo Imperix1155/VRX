@@ -12,8 +12,7 @@ import type {
   GameFavoritesRead
 } from './adapters/GameFavoritesAdapter'
 import type { ExploreWorldEvidence } from './adapters/ExploreAdapter'
-import type { RequestLease } from './adapters/RequestLease'
-import { RateLimitError } from './adapters/errors'
+import { PlatformDataError, RateLimitError } from './adapters/errors'
 import { FakeSession } from './adapters/__testutils__/fakeSession'
 
 const FRIEND = 'usr_aaaaaaaa-1234-1234-1234-123456789abc'
@@ -41,7 +40,7 @@ class FakeAdapter extends FakeSession implements GameFavoritesAdapter {
   writeError: Error | null = null
   priorities: Array<string | undefined> = []
 
-  async readGameFavorites(_lease: RequestLease, priority?: string): Promise<GameFavoritesRead> {
+  async readGameFavorites(_lease: AbortSignal, priority?: string): Promise<GameFavoritesRead> {
     this.reads += 1
     this.priorities.push(priority)
     if (this.readError) throw this.readError
@@ -124,7 +123,7 @@ describe('GameFavoritesService', () => {
   it('keeps the Refresh cooldown after a failed Refresh, showing what it had', async () => {
     await service.get('vrchat')
     now += GAME_FAVORITE_REFRESH_COOLDOWN_MS
-    adapter.readError = new RateLimitError(1000)
+    adapter.readError = new RateLimitError('slow down')
     expect((await service.get('vrchat', true)).state).toBe('ready')
     expect((await service.get('vrchat', true)).state).toBe('ready')
     expect((await service.get('vrchat', true)).state).toBe('ready')
@@ -136,7 +135,7 @@ describe('GameFavoritesService', () => {
   })
 
   it('backs off after a failed read instead of asking again on its own', async () => {
-    adapter.readError = new RateLimitError(1000)
+    adapter.readError = new RateLimitError('slow down')
     expect(await service.get('vrchat')).toEqual({ state: 'rate-limited' })
     expect(await service.get('vrchat')).toEqual({ state: 'rate-limited' })
     expect(adapter.reads).toBe(1)
@@ -249,11 +248,10 @@ describe('GameFavoritesService', () => {
     expect(await write('friend:group_0', true)).toEqual({ ok: false, reason: 'not-friend' })
     friends.add(FRIEND)
     expect(await write('friend:nope', true)).toEqual({ ok: false, reason: 'invalid' })
-    expect(await write('friend:group_0', true, 'usr_bad/../x')).toEqual({
-      ok: false,
-      reason: 'invalid'
-    })
     expect(adapter.writes).toHaveLength(0)
+    // The adapter knows what an id looks like.
+    adapter.writeError = new PlatformDataError('not an id')
+    expect(await write('friend:group_0', true)).toEqual({ ok: false, reason: 'invalid' })
   })
 
   it('needs a read first, and forgets everything at an account boundary', async () => {
@@ -276,12 +274,12 @@ describe('GameFavoritesService', () => {
     enabled = false
     expect(service.peek('vrchat')).toBeNull()
     enabled = true
-    adapter.generation += 1
+    adapter.signIn()
     expect(service.peek('vrchat')).toBeNull()
     await service.get('vrchat')
-    adapter.signedIn = false
+    adapter.signOut()
     expect(service.peek('vrchat')).toBeNull()
-    adapter.signedIn = true
+    adapter.signIn()
     // Signed in again: nothing is loaded until the next ask.
     expect(service.peek('vrchat')).toBeNull()
     expect(adapter.reads).toBe(2)
@@ -289,7 +287,7 @@ describe('GameFavoritesService', () => {
 
   it('reports a failed write without resending it', async () => {
     await service.get('vrchat')
-    adapter.writeError = new RateLimitError(1000)
+    adapter.writeError = new RateLimitError('slow down')
     expect(await write('friend:group_1', true)).toEqual({ ok: false, reason: 'rate-limited' })
     expect(adapter.writes).toHaveLength(1)
   })

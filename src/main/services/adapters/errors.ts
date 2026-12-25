@@ -1,28 +1,39 @@
+/** Why something VRX asked a platform for did not come. */
+
+/**
+ * Nobody is signed in, or the platform refused: with a 401 the whole sign-in,
+ * with a 403 this one thing, while the sign-in still works.
+ */
 export class AuthError extends Error {
-  constructor(
-    message = 'Authentication required',
-    public readonly status?: number
-  ) {
-    super(message)
+  constructor(public readonly status?: 401 | 403) {
+    super(status === undefined ? 'Nobody is signed in' : `HTTP ${status}`)
     this.name = 'AuthError'
   }
 }
 
-/** An authenticated request tried to use a session before durable persistence settled. */
-export class AuthSessionPendingError extends AuthError {
-  constructor() {
-    super('Authentication session is still being persisted')
-    this.name = 'AuthSessionPendingError'
-  }
-}
-
+/**
+ * VRX has to wait: the platform asked it to slow down, now or a moment ago, or
+ * too many requests wait already. What was asked for is not sent later.
+ */
 export class RateLimitError extends Error {
-  constructor(public readonly retryAfterMs: number) {
-    super(`Rate limited; retry after ${retryAfterMs}ms`)
+  constructor(message: string) {
+    super(message)
     this.name = 'RateLimitError'
   }
 }
 
+/**
+ * Three requests in a row failed, so VRX asks this platform for nothing for a
+ * minute. A window hears that VRX is waiting, so it does not ask again at once.
+ */
+export class RequestsPausedError extends Error {
+  constructor() {
+    super('Requests are paused after three failures in a row')
+    this.name = 'RequestsPausedError'
+  }
+}
+
+/** No answer: the request did not get through, or the reply broke off. */
 export class NetworkError extends Error {
   constructor(message: string, cause?: unknown) {
     super(message, { cause })
@@ -30,18 +41,7 @@ export class NetworkError extends Error {
   }
 }
 
-/**
- * Refused locally: three requests in a row failed, so this platform's requests
- * pause for a minute. Nothing was sent. The friends read reports it as a
- * slow-down, so the window waits instead of retrying into the pause.
- */
-export class CircuitOpenError extends NetworkError {
-  constructor() {
-    super('Circuit open: too many consecutive failures')
-  }
-}
-
-/** The platform answered with an HTTP error status that has no meaning of its own here. */
+/** The platform answered with an HTTP error that has no meaning of its own here. */
 export class HttpStatusError extends NetworkError {
   constructor(public readonly status: number) {
     super(`HTTP ${status}`)
@@ -50,29 +50,21 @@ export class HttpStatusError extends NetworkError {
 }
 
 /**
- * Whether the platform answered 404 Not Found, directly or wrapped in a
- * platform's own network error.
+ * The platform's reply is not one VRX can use, or what was asked for has not the
+ * shape of an id there, in which case nothing was sent.
  */
-export function isNotFoundStatus(error: unknown): boolean {
-  if (error instanceof HttpStatusError) return error.status === 404
-  return error instanceof NetworkError && error.cause instanceof HttpStatusError
-    ? error.cause.status === 404
-    : false
+export class PlatformDataError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'PlatformDataError'
+  }
 }
 
-/** Obsolete work is stopped locally; it is neither a network nor an auth failure. */
+/** Nobody waits for it any more, or whoever asked is no longer signed in. */
 export class RequestCancelledError extends Error {
   constructor() {
     super('Request cancelled')
     this.name = 'RequestCancelledError'
-  }
-}
-
-/** Admission overflow must fail once, without replaying an action automatically. */
-export class RequestQueueFullError extends Error {
-  constructor() {
-    super('Request queue is full')
-    this.name = 'RequestQueueFullError'
   }
 }
 
@@ -84,34 +76,34 @@ export class SocketClosedError extends Error {
   }
 }
 
-export class CVRAuthError extends AuthError {
-  constructor(message = 'ChilloutVR authentication required', status?: number) {
-    super(message, status)
-    this.name = 'CVRAuthError'
-  }
+export function throwIfCancelled(signal: AbortSignal): void {
+  if (signal.aborted) throw new RequestCancelledError()
 }
 
-export class CVRRateLimitError extends RateLimitError {
-  constructor(retryAfterMs: number) {
-    super(retryAfterMs)
-    this.name = 'CVRRateLimitError'
-  }
+/** The platform has nothing by that id. */
+export function isNotFound(error: unknown): boolean {
+  return error instanceof HttpStatusError && error.status === 404
 }
 
-export class CVRNetworkError extends NetworkError {
-  constructor(message: string, cause?: unknown) {
-    super(message, cause)
-    this.name = 'CVRNetworkError'
-  }
+/** VRX may not ask any more for now. */
+export function isPause(error: unknown): boolean {
+  return error instanceof RateLimitError || error instanceof RequestsPausedError
 }
 
 /**
- * The typed code a failed sign-in request reports: `rate_limited` when the
- * platform asked to slow down (or VRX is still waiting out such a request),
- * `network_error` for everything else that kept an answer from arriving.
+ * Whether this is about VRX's asking (nobody signed in, a pause, nobody
+ * waiting) and so says nothing about what was asked for.
  */
-export function signInFailure(error: unknown): 'rate_limited' | 'network_error' {
-  return error instanceof RateLimitError ? 'rate_limited' : 'network_error'
+export function isAboutAsking(error: unknown): boolean {
+  if (error instanceof AuthError) return error.status !== 403
+  return isPause(error) || error instanceof RequestCancelledError
+}
+
+/** The code a sign-in without a usable answer ends with (`signInErrorKey`). */
+export function signInFailure(error: unknown): string {
+  if (error instanceof RateLimitError) return 'rate_limited'
+  if (error instanceof HttpStatusError) return `http_${error.status}`
+  return error instanceof NetworkError ? 'network_error' : 'unexpected_response'
 }
 
 /**
@@ -121,8 +113,5 @@ export function signInFailure(error: unknown): 'rate_limited' | 'network_error' 
  */
 export function commonFailure(error: unknown): 'not-authenticated' | 'rate-limited' | null {
   if (error instanceof AuthError && error.status !== 403) return 'not-authenticated'
-  if (error instanceof RateLimitError || error instanceof RequestQueueFullError) {
-    return 'rate-limited'
-  }
-  return null
+  return error instanceof RateLimitError ? 'rate-limited' : null
 }

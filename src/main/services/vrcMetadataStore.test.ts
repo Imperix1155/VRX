@@ -2,12 +2,11 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { METADATA_CACHE_MAX, type MetadataSnapshotEntry } from './adapters/MetadataResolver'
-import type { GroupMeta } from './adapters/vrchat/GroupResolver'
-import type { WorldMeta } from './adapters/vrchat/WorldResolver'
+import { LOOKUPS_MAX, type SavedLookup } from './adapters/Lookups'
+import type { VrcGroupName, VrcWorldName } from './adapters/vrchat/VrcNames'
 import { VrcMetadataStore } from './vrcMetadataStore'
 
-const world = (id: string, expiresAt = 1_000): MetadataSnapshotEntry<WorldMeta> => ({
+const world = (id: string, expiresAt = 1_000): SavedLookup<VrcWorldName> => ({
   id,
   meta: {
     name: `World ${id}`,
@@ -15,7 +14,7 @@ const world = (id: string, expiresAt = 1_000): MetadataSnapshotEntry<WorldMeta> 
   },
   expiresAt
 })
-const group = (id: string): MetadataSnapshotEntry<GroupMeta> => ({
+const group = (id: string): SavedLookup<VrcGroupName> => ({
   id,
   meta: { name: `Group ${id}`, iconUrl: null },
   expiresAt: 1_000
@@ -70,9 +69,9 @@ describe('VrcMetadataStore', () => {
   })
 
   it('takes in no more than the caches hold', async () => {
-    const worlds = Array.from({ length: METADATA_CACHE_MAX }, (_, at) => world(`wrld_${at}`))
+    const worlds = Array.from({ length: LOOKUPS_MAX }, (_, at) => world(`wrld_${at}`))
     await put({ worlds })
-    expect(store().load('usr_a')?.worlds).toHaveLength(METADATA_CACHE_MAX)
+    expect(store().load('usr_a')?.worlds).toHaveLength(LOOKUPS_MAX)
     await put({ worlds: [...worlds, world('wrld_more')] })
     expect(store().load('usr_a')).toBeNull()
   })

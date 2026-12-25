@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import { SESSION_IMPORT_NOT_FOUND, type LoginResult } from '@shared/types'
-import type { CVRCredentials } from './adapters/CvrApiClient'
+import type { CvrKey } from './adapters/CvrAdapter'
 import { createSessionImporter, type SessionImportWiring } from './sessionImport'
 
 function wiring(overrides: Partial<SessionImportWiring> = {}): SessionImportWiring {
   return {
     discoverVrchat: vi.fn(() => Promise.resolve<string | null>('auth=authcookie_x')),
     discoverChilloutvr: vi.fn(() =>
-      Promise.resolve<CVRCredentials | null>({ username: 'nova', accessKey: 'key' })
+      Promise.resolve<CvrKey | null>({ username: 'nova', accessKey: 'key' })
     ),
     vrchat: { importSession: vi.fn(() => Promise.resolve<LoginResult>({ ok: true })) },
     chilloutvr: { importSession: vi.fn(() => Promise.resolve<LoginResult>({ ok: true })) },

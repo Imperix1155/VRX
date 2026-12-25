@@ -149,34 +149,34 @@ before it saves anything.
 
 [`ApiAdmissionController`](../src/main/services/adapters/ApiAdmissionController.ts)
 is the one queue per platform. Main creates one for VRChat and one for
-ChilloutVR; they never share pacing or cooldowns. Sign-in, REST data, retries,
-Explore reads, and VRChat API-host image hops all pass through it.
+ChilloutVR; they never share pacing or cooldowns. Sign-in, REST data, Explore
+reads, and VRChat API-host image hops all pass through it.
 
-| Rule            | Value                                                                                                                                     |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Spacing         | At least 1,000 ms between starts (`API_REQUEST_MIN_INTERVAL_MS`), plus 0–99 ms jitter                                                     |
-| Ceiling         | One request per second per platform. This is VRX's own limit, not a vendor allowance                                                      |
-| Queue size      | 256 pending requests; the last 16 places are reserved for interactive work                                                                |
-| Order           | Retries holding a 429 deadline, then interactive, then default, then background                                                           |
-| Overflow        | `RequestQueueFullError`. The request fails once and is never replayed                                                                     |
-| Header timing   | Request headers, including credentials, are built only after admission and the session check pass                                         |
-| Request timeout | 15,000 ms per attempt (`API_TIMEOUT_MS`); REST redirects are refused                                                                      |
-| Circuit breaker | After 3 consecutive failures, that platform's requests, waiting ones included, fail fast until 60 s after the last one. 429s do not count |
+| Rule            | Value                                                                                                                  |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Spacing         | At least 1,000 ms between starts (`API_REQUEST_MIN_INTERVAL_MS`), plus 0–99 ms jitter                                  |
+| Ceiling         | One request per second per platform. This is VRX's own limit, not a vendor allowance                                   |
+| Queue size      | 256 pending requests; the last 16 places are reserved for interactive work                                             |
+| Order           | Interactive, then default, then background                                                                             |
+| Overflow        | Refused like a cooldown (`RateLimitError`), and never sent later                                                       |
+| Header timing   | Request headers, including credentials, are built only after admission and the session check pass                      |
+| Request timeout | 15,000 ms (`API_TIMEOUT_MS`); REST redirects are refused                                                               |
+| Pause           | After 3 failures in a row, that platform's requests, waiting ones included, fail at once until 60 s after the last one |
 
-An interactive sign-in resets the circuit breaker so a user with correct
-credentials is not blocked by earlier background failures. Pacing and 429
-cooldowns still apply to it. Lookups whose miss is an ordinary answer (world,
-group and instance metadata, Explore reads) do not open the breaker for a
-missing or unreadable item; [API volatility](api-volatility.md) lists exactly
-what each counts. The sign-in status check is the one request that still goes
-out while the breaker is open: it runs on demand and at most once a minute,
-and it is how VRX notices a session the platform ended during a pause. The
-renderer reports a paused platform as "wait", not as a failed read.
+The pause is for what VRX does by itself again and again. Two things count for
+it: a friends list request that got no answer or an error status, and a 401,
+so that a session which is refused each time it opens comes to rest. What the
+user pressed, lookups of names, Explore reads, 403s and 429s do not count, and
+any request that comes through starts the count again. A sign-in, the sign-in
+status check and the VRChat Pipeline's token go out during a pause all the same:
+they are how VRX notices a session the platform ended, and an accepted sign-in
+ends the pause. Pacing and 429 cooldowns still apply to them. The renderer
+reports a paused platform as "wait", not as a failed read.
 
-VRChat world and group metadata lookups run at background priority, so a
-burst of friends changing worlds never delays a press. Live location updates
-start at most 20 world lookups at a time (`MAX_LIVE_WORLD_LOOKUPS`); later
-worlds wait, newest first, and a sign-out drops the waiting ones.
+World, group and instance lookups run at background priority, so a burst of
+friends changing worlds never delays a press. At most 4 of each kind are on
+their way at a time ([`Lookups`](../src/main/services/adapters/Lookups.ts));
+later ones wait, newest first, and a sign-out drops the waiting ones.
 
 A failed friends read is retried once by the renderer, not three times,
 because one read is already several paged requests. After a friends read is
@@ -190,29 +190,26 @@ cooldown, so none of those re-reads reaches the platform before it ends.
   seconds or an HTTP date. Without a valid header it waits 1 s × 2ⁿ, where n
   counts 429s since the last success, capped at 30 seconds, plus 0–99 ms
   jitter. A cooldown only ever grows.
-- Every attempt, including every retry, re-enters admission and waits for the
-  latest cooldown before it can send.
-- **Batch work stops at the first 429.** Roster pages, world, group, and
-  instance enrichment, background CVR instance lookups, Explore reads, and
-  avatar reads use no-retry admission. A 429 ends the batch, rejects its
-  queued requests, and stops later pages. A cooldown expiring never resumes
-  the old batch.
+- **Nothing is sent again on its own.** A 429 ends the request it answered and
+  refuses every other one that waits for its turn. A request made during the
+  cooldown is refused without being sent. A cooldown running out resumes
+  nothing; what is still wanted is asked for anew.
   Completed data still publishes. An interrupted roster is marked partial, and
   the friends it missed stay on the list.
-- **A sign-in is never sent again on its own.** A password sign-in, a 2FA
-  code, and "Use my sign-in from this PC" each send their details or code in
-  one request. A 429 ends that try, and the sign-in form says to wait a
-  minute. A sign-in pressed while a cooldown runs sends nothing and says the
-  same. The user decides when to try again. After VRChat accepts a code, the
-  one read of the account that says who signed in is a session check.
-- **Other requests retry a 429 at most 3 times.** This covers session checks,
-  the VRChat pipeline token exchange, and interactive CVR instance lookups.
-  Writes, the VRChat self-invite included, are never resent.
+- **VRChat API-host pictures wait instead**, behind everything else, and go out
+  for the first time once the cooldown is over.
+- **Sign-ins are no exception.** A password sign-in, a 2FA code, and "Use my
+  sign-in from this PC" each send their details or code in one request. A 429
+  ends that try, and the sign-in form says to wait a minute. A sign-in pressed
+  while a cooldown runs sends nothing and says the same. The user decides when
+  to try again. After VRChat accepts a code, one read of the account says who
+  signed in; when it fails, pressing Verify again repeats only that read.
 - **Sockets share the cooldown.** A rejected socket upgrade with status 429
   extends the platform's REST cooldown, and every socket connect waits for that
   cooldown first. Sockets do not take an admission slot.
-- Cancellation, queue overflow, and a not-yet-saved session are control flow.
-  They never count as circuit failures and are never cached as missing data.
+- Cancellation, a full queue and a request without a session say nothing about
+  what was asked for. They never count for the pause and are never cached as
+  missing data.
 
 ## Identification
 
@@ -276,23 +273,23 @@ Sign-in status is checked on demand, never on a timer and never because a page
 opened: the renderer keeps a settled status until a sign-in, sign-out or
 `auth-invalidated` event replaces it. The one exception: a status of `error`
 is checked again once a minute (`AUTH_ERROR_RECHECK_MS`) while the window
-shows, until a check succeeds. While the window is hidden in the tray, only a
-check that got no answer at all (`unreachable`: offline, a name that didn't
-resolve, or no reply within 15 seconds) repeats, once a minute; a platform
-that answered and refused (429, 403, 5xx, an unreadable reply) is not asked
-again until the window shows. Only a successful check starts a restored
-session's live connection. When ChilloutVR refuses the live socket's upgrade
-with 401 or 403, VRX checks the key once with a re-authentication (at most once
-per session, whatever the answer): a rejected key signs out, anything else
-keeps the session and the socket keeps its normal backoff. Each check goes through the admission queue and
-waits out a cooldown; a 429 gets the bounded session-check retries above.
+shows, until a check succeeds. While the window is hidden in the tray, that goes
+on only after a check that got no answer at all (offline, a name that didn't
+resolve, or no reply within 15 seconds) or had to wait for a cooldown
+(`unreachable`); a platform that answered and refused (403, 5xx, an unreadable
+reply) is not asked again until the window shows. Only a successful check starts
+a restored session's live connection. When ChilloutVR refuses the live socket's
+upgrade with 401 or 403, VRX checks the key once with a re-authentication (at
+most once for one key, whatever the answer): a rejected key signs out, anything
+else keeps the session and the socket keeps its normal backoff. Each check goes
+through the admission queue, and none is sent during a cooldown.
 
 ## Explore limits
 
 Explore discovery is on demand and lives only in memory for the current account.
 It has no polling timer. It stops when the window is hidden or minimized, and it
 is cleared when the account changes. All Explore reads use the platform's
-admission queue with no retries.
+admission queue.
 
 | Limit                             | Value                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -506,8 +503,8 @@ goes out:
   are on their way or wait their turn (`PERSON_ACTION_MAX_WAITING`); a second
   press of the same thing joins the first, and more are refused as busy. A
   waiting press is dropped at an account change.
-- **VRChat** writes use the admission queue at interactive priority with no
-  429 retry. A 4xx answer is a refusal; a 401 ends the session as for any data
+- **VRChat** writes use the admission queue at interactive priority. A 4xx
+  answer is a refusal; a 401 ends the session as for any data
   request. Once VRChat took an Unfriend, main takes that person off its friends
   list at once, as VRChat's own message does a moment later.
 - **ChilloutVR** writes are one frame on the live `/users/ws` socket, which
@@ -625,19 +622,18 @@ in it is sent anywhere, and none of it costs a request:
 
 ## Cancellation across sessions
 
-Each adapter keeps a session generation and an abort signal. Sign-out, a new
-sign-in, an account change, or an invalidated session advances the generation
-and aborts the signal. That cancels queued requests, in-flight rosters,
-enrichment, and Explore jobs, clears per-session caches, and restarts or stops
-the socket.
+Each session has one abort signal. Sign-out, a new sign-in, an account change,
+or an invalidated session aborts it. That cancels queued requests, in-flight
+rosters, enrichment, and Explore jobs, clears per-session caches, and restarts
+or stops the socket.
 
-- Every authenticated request carries a lease. The lease is checked before
-  admission, after admission, and after the response. A stale lease raises
+- Every authenticated request carries that signal as its lease. It is checked
+  before admission, after admission, and after the response. An ended one raises
   `RequestCancelledError` and nothing publishes.
 - A newer interactive sign-in supersedes an older one at its next await.
-- A restored or tentative session cannot send authenticated REST, open a
-  socket, or fetch an API-host image until the adapter has validated its
-  owner and saved it.
+- A key from an earlier run, or one that still waits for its second factor,
+  sends no other request, opens no socket and fetches no API-host image until
+  the platform said whose it is and VRX saved it.
 - An API-host image request captures the session when it starts, and a
   response from an old session is discarded. The VRChat cookie is sent only to
   `api.vrchat.cloud`, never to a CDN redirect target.
@@ -664,9 +660,8 @@ account. VRX limits that risk by:
 - never storing passwords, and keeping session material in main, encrypted at
   rest and invisible to the renderer;
 - validating a restored ChilloutVR session once per launch, and confirming a
-  data-path 403 with at most one re-authentication per session, so VRX does not
-  churn access keys; a live socket upgrade refused with 401 or 403 asks for
-  that same check, at most once per session;
+  data-path 403 or a live socket upgrade refused with 401 or 403 with at most
+  one re-authentication for one key, so VRX does not churn access keys;
 - identifying itself honestly with a User-Agent and contact URL.
 
 VRX aims for feature parity with first-party clients only within these limits.
@@ -680,7 +675,7 @@ Update this page in the same change when you:
 - add a platform write or social action, or wire the ChilloutVR socket senders;
 - add anything that reads the network on a timer, or change the reconcile
   choices;
-- change a number on this page, a retry mode, a priority class, or the queue;
+- change a number on this page, a priority class, the pause, or the queue;
 - change the User-Agent or the platform headers;
 - read a new external source, such as another app's session files.
 

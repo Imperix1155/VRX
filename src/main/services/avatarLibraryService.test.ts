@@ -3,8 +3,7 @@ import type { AvatarItem } from '@shared/avatarLibrary'
 import { AVATAR_SWITCH_COOLDOWN_MS } from '@shared/avatarLibrary'
 import type { Platform } from '@shared/types'
 import type { AvatarLibraryAdapter } from './adapters/AvatarLibraryAdapter'
-import { AuthError, NetworkError, RateLimitError } from './adapters/errors'
-import type { RequestLease } from './adapters/RequestLease'
+import { AuthError, NetworkError, RateLimitError, throwIfCancelled } from './adapters/errors'
 import { AvatarLibraryService } from './avatarLibraryService'
 import { FakeSession } from './adapters/__testutils__/fakeSession'
 
@@ -35,17 +34,18 @@ class FakeAdapter extends FakeSession implements AvatarLibraryAdapter {
   listError: Error | null = null
   details: AvatarItem | null = null
   switchError: Error | null = null
-  readonly getOwnAvatars = vi.fn(async (lease: RequestLease) => {
-    void lease
+  readonly getOwnAvatars = vi.fn(async () => {
     await Promise.resolve()
     if (this.listError) throw this.listError
-    return { avatars: this.own, complete: true }
+    return { items: this.own, complete: true }
   })
-  readonly getCurrentAvatar = vi.fn(async () => {
+  readonly getCurrentAvatar = vi.fn(async (lease: AbortSignal) => {
+    await Promise.resolve()
+    throwIfCancelled(lease)
     if (this.currentError) throw this.currentError
     return this.current
   })
-  readonly getAvatarDetails = vi.fn(async () => this.details)
+  readonly getAvatarDetails = vi.fn(async () => this.details!)
   readonly switchAvatar = vi.fn(async () => {
     if (this.switchError) throw this.switchError
   })
@@ -157,7 +157,7 @@ describe('AvatarLibraryService', () => {
       order.push('list-start')
       await new Promise((resolve) => setTimeout(resolve, 5))
       order.push('list-end')
-      return { avatars: vrc.own, complete: true }
+      return { items: vrc.own, complete: true }
     })
     vrc.getCurrentAvatar.mockImplementationOnce(async () => {
       order.push('current-start')
@@ -181,7 +181,7 @@ describe('AvatarLibraryService', () => {
     const { vrc, service } = setup()
     vrc.own = [item('vrchat', VRC_A)]
     await service.getLibrary('vrchat')
-    vrc.generation = 2
+    vrc.signIn()
     // The new session's own list decides: an avatar no longer listed is refused.
     vrc.own = [item('vrchat', VRC_B)]
     expect(await service.switchAvatar('vrchat', VRC_A)).toEqual({
@@ -190,7 +190,7 @@ describe('AvatarLibraryService', () => {
     })
     expect(vrc.getOwnAvatars).toHaveBeenCalledTimes(2)
     expect(vrc.switchAvatar).not.toHaveBeenCalled()
-    vrc.signedIn = false
+    vrc.signOut()
     expect(await service.getLibrary('vrchat')).toEqual({ ok: false, reason: 'not-authenticated' })
     expect(await service.switchAvatar('vrchat', VRC_A)).toEqual({
       ok: false,
@@ -208,7 +208,7 @@ describe('AvatarLibraryService', () => {
     expect(await service.switchAvatar('vrchat', VRC_A)).toEqual({ ok: true })
     // VRChat read its list again for the fresh state; ChilloutVR kept its own.
     expect(vrc.getOwnAvatars).toHaveBeenCalledTimes(2)
-    expect(await service.switchAvatar('chilloutvr', CVR_A.toUpperCase())).toEqual({ ok: true })
+    expect(await service.switchAvatar('chilloutvr', CVR_A)).toEqual({ ok: true })
     expect(cvr.getOwnAvatars).toHaveBeenCalledTimes(1)
   })
 
@@ -228,9 +228,9 @@ describe('AvatarLibraryService', () => {
 
   it('maps failures to typed reasons without detail', async () => {
     const { vrc, service } = setup()
-    vrc.listError = new RateLimitError(1_000)
+    vrc.listError = new RateLimitError('slow down')
     expect(await service.getLibrary('vrchat')).toEqual({ ok: false, reason: 'rate-limited' })
-    vrc.listError = new AuthError(undefined, 401)
+    vrc.listError = new AuthError(401)
     expect(await service.getLibrary('vrchat')).toEqual({ ok: false, reason: 'not-authenticated' })
     vrc.listError = new NetworkError('HTTP 500')
     expect(await service.getLibrary('vrchat')).toEqual({ ok: false, reason: 'unavailable' })
@@ -254,7 +254,7 @@ describe('AvatarLibraryService', () => {
     vrc.own = [item('vrchat', VRC_A)]
     vrc.currentError = new NetworkError('HTTP 500')
     expect(await service.getLibrary('vrchat')).toMatchObject({ ok: true, current: null })
-    vrc.currentError = new AuthError(undefined, 401)
+    vrc.currentError = new AuthError(401)
     expect(await service.getLibrary('vrchat')).toEqual({ ok: false, reason: 'not-authenticated' })
   })
 
@@ -318,7 +318,7 @@ describe('AvatarLibraryService.getCurrent', () => {
     const { vrc, service } = setup()
     vrc.current = item('vrchat', VRC_A)
     const old = service.getCurrent('vrchat')
-    vrc.generation = 2
+    vrc.signIn()
     const fresh = service.getCurrent('vrchat')
     expect(fresh).not.toBe(old)
     await expect(old).resolves.toEqual({ ok: false, reason: 'unavailable' })
@@ -327,7 +327,7 @@ describe('AvatarLibraryService.getCurrent', () => {
 
   it('asks nothing when nobody is signed in', async () => {
     const { vrc, service } = setup()
-    vrc.signedIn = false
+    vrc.signOut()
     await expect(service.getCurrent('vrchat')).resolves.toEqual({
       ok: false,
       reason: 'not-authenticated'
@@ -337,7 +337,7 @@ describe('AvatarLibraryService.getCurrent', () => {
 
   it.each([
     [new AuthError(), 'not-authenticated'],
-    [new RateLimitError(60_000), 'rate-limited'],
+    [new RateLimitError('slow down'), 'rate-limited'],
     [new NetworkError('offline'), 'unavailable']
   ] as const)('types a failure: %s', async (error, reason) => {
     const { vrc, service } = setup()

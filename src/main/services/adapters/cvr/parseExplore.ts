@@ -8,6 +8,7 @@ import {
   type ExploreWorldAbout
 } from '@shared/explore'
 import { isCvrInstanceId, isWorldId } from '@shared/platformIds'
+import { parseCvrPrivacy } from './parseCvrPrivacy'
 
 export type CvrExploreWorldEvidence = Omit<ExploreWorld, 'worldRef'>
 export interface CvrExploreRoomEvidence extends Omit<ExploreRoom, 'action'> {
@@ -52,6 +53,22 @@ export function parseCvrExplorePublicAccess(value: unknown): ExplorePublicAccess
     default:
       return null
   }
+}
+
+/**
+ * Whether a room is known to be closed to the public. A word VRX does not know,
+ * or two that contradict each other, prove nothing.
+ */
+export function isCvrNonPublicRoom(room: Record<string, unknown>): boolean {
+  const words = [room.instanceSettingPrivacy, room.privacy].filter((word) => word !== undefined)
+  return (
+    words.length > 0 &&
+    words.every((word) => {
+      if (typeof word !== 'string') return false
+      const { openness, opennessUnknown } = parseCvrPrivacy(word)
+      return openness !== 'public' && opennessUnknown !== true
+    })
+  )
 }
 
 function parseCandidate(value: unknown, sourceOrder: number): CvrExploreWorldEvidence | null {

@@ -8,7 +8,7 @@ import type {
   ExploreRequestContext,
   ExploreRoomEvidence
 } from './adapters/ExploreAdapter'
-import type { RequestLease } from './adapters/RequestLease'
+import { HttpStatusError } from './adapters/errors'
 import { JoinCoordinator } from './joinCoordinator'
 import { ExploreService } from './exploreService'
 
@@ -57,16 +57,15 @@ class Adapter implements ExploreAdapter {
   holdRoom = new Map<string, Deferred<ExploreRoomEvidence | null>>()
   url: string | null = null
   constructor(readonly platform: Platform = 'vrchat') {}
-  captureLease(): RequestLease | null {
+  captureLease(): AbortSignal | null {
     this.captures++
-    const controller = new AbortController()
-    return { generation: this.captures, signal: controller.signal, isCurrent: () => true }
+    return new AbortController().signal
   }
   async getExploreCandidates(
     context: ExploreRequestContext
   ): Promise<Omit<ExploreWorld, 'worldRef'>[]> {
     this.contexts.push(context)
-    context.beforeDispatch()
+    context.begun()
     this.candidatePhysical++
     return this.candidates
   }
@@ -77,18 +76,21 @@ class Adapter implements ExploreAdapter {
     world: Omit<ExploreWorld, 'worldRef'>
     roomIds: string[]
     roomsComplete: boolean
-  } | null> {
+  }> {
     this.contexts.push(context)
-    context.beforeDispatch()
+    context.begun()
     this.worldPhysical++
-    return this.holdWorld.get(worldId)?.promise ?? this.details.get(worldId) ?? null
+    const held = this.holdWorld.get(worldId)
+    const detail = held ? await held.promise : this.details.get(worldId)
+    if (!detail) throw new HttpStatusError(404)
+    return detail
   }
   async getExploreRoom(
     target: { worldId: string; instanceId: string },
     context: ExploreRequestContext
   ): Promise<ExploreRoomEvidence | null> {
     this.contexts.push(context)
-    context.beforeDispatch()
+    context.begun()
     this.roomPhysical++
     return (
       this.holdRoom.get(`${target.worldId}/${target.instanceId}`)?.promise ??

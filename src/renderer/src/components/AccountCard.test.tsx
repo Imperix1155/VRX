@@ -4,7 +4,6 @@ import type { QueryClient } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PLATFORM_NAMES, type AuthStatus, type Platform } from '@shared/types'
 import {
-  AUTH_IDENTITY_UNAVAILABLE,
   CREDENTIAL_PERSISTENCE_FAILED,
   SESSION_IMPORT_NOT_FOUND,
   SESSION_IMPORT_REJECTED
@@ -585,7 +584,7 @@ describe('AccountCard — VRChat two-factor flow', () => {
     bridge.verify2fa.mockResolvedValue({
       ok: false,
       needs2fa: false,
-      error: AUTH_IDENTITY_UNAVAILABLE,
+      error: CREDENTIAL_PERSISTENCE_FAILED,
       sessionCleared: true
     })
     bridge.getAuthStatus.mockReturnValueOnce(heldStaleAuth)
@@ -609,7 +608,9 @@ describe('AccountCard — VRChat two-factor flow', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: msg('login.twoFactor.verify') }))
     expect(await screen.findByLabelText(msg('login.username'))).toBeTruthy()
-    expect((await screen.findByRole('alert')).textContent).toContain(msg('login.error.unknown'))
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      msg('login.error.credentialPersistence')
+    )
     expect(invalidate).not.toHaveBeenCalled()
 
     releaseStaleAuth({

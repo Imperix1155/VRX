@@ -2,12 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { AvatarRequestLease } from './adapters/RequestLease'
 import {
   AVATAR_ALLOWED_MIME_TYPES,
   AVATAR_MAX_BODY_BYTES,
   AvatarCache,
-  type AvatarRenditionMaker
+  type AvatarRenditionMaker,
+  type PictureSession
 } from './avatarCache'
 import { ImageDiskStore } from './imageDiskStore'
 
@@ -17,14 +17,8 @@ const CVR_URL = 'https://files.chilloutvr.net/file/ugc-image/0000.png'
 const ORIGINAL = 'data:image/png;base64,YXZhdGFy' // "avatar"
 const SMALL = 'data:image/jpeg;base64,c21hbGw=' // "small"
 
-function imageLease(): AvatarRequestLease {
-  const controller = new AbortController()
-  return {
-    generation: 1,
-    signal: controller.signal,
-    isCurrent: () => true,
-    getCookie: () => 'auth=authcookie_test'
-  }
+function imageLease(): PictureSession {
+  return { signal: new AbortController().signal, cookie: 'auth=authcookie_test' }
 }
 
 function imageFetch(): ReturnType<typeof vi.fn<typeof fetch>> {

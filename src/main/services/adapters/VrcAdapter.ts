@@ -1,47 +1,56 @@
-import { SharedReads, USER_READ_SHARE_MS } from './SharedReads'
-import { ApiAdmissionController } from './ApiAdmissionController'
-import { z } from 'zod'
-import { CONCURRENCY_LIMIT, VRC_API_BASE } from '@shared/constants'
+/**
+ * VRChat, asked the way its website and VRCX ask, with the user's own session.
+ * Where friends are and what arrives for the inbox comes over the live
+ * connection (`VrcPipeline`); the parsers say what each reply means.
+ *
+ * The key is the session's cookies: `auth`, and `twoFactorAuth` once a code was
+ * accepted. VRChat may ask for a code again while `auth` still counts, so a
+ * refused request alone never signs anyone out: the status check decides.
+ */
+import { AVATAR_LIBRARY_MAX_ITEMS, type AvatarItem } from '@shared/avatarLibrary'
 import {
-  AUTH_IDENTITY_UNAVAILABLE,
-  CREDENTIAL_PERSISTENCE_FAILED,
-  SESSION_IMPORT_NOT_FOUND,
-  SESSION_IMPORT_REJECTED
-} from '@shared/types'
-import type {
-  AuthStatus,
-  Credentials,
-  Friend,
-  InstanceInfo,
-  JoinMode,
-  LoginResult,
-  TwoFactorMethod
-} from '@shared/types'
-import type { FriendRoster, Unsubscribe } from './IPlatformAdapter'
-import type { AdapterEvent } from '@shared/types'
-import type { AdapterRequestOptions, CredentialStore } from './BaseAdapter'
-import { assertRequestLease, type RequestLease, type AvatarRequestLease } from './RequestLease'
+  COMMUNITY_CACHE_MS,
+  COMMUNITY_LIST_MAX_WORLDS,
+  COMMUNITY_MY_GROUPS_MAX,
+  COMMUNITY_PROFILE_MAX_ITEMS,
+  COMMUNITY_SEARCH_MAX_RESULTS,
+  type CommunityGroup,
+  type CommunityWorld,
+  type PersonProfile,
+  type WorldList
+} from '@shared/community'
+import { VRC_API_BASE as API } from '@shared/constants'
+import { GAME_FAVORITE_FRIENDS_MAX, GAME_FAVORITE_WORLDS_MAX } from '@shared/gameFavorites'
+import type { OwnProfile, OwnProfileChanges, OwnStatus } from '@shared/ownProfile'
+import type { PersonAction } from '@shared/personActions'
+import { isAvatarId, isUserId, isWorldId, vrcLocation } from '@shared/platformIds'
+import type { AdapterEvent, InstanceInfo, LoginResult } from '@shared/types'
+import type { WorldRating, WorldRatingValue } from '@shared/worldRating'
+import { isPlatformId } from '../accountSession'
+import {
+  AccountAdapter,
+  failed,
+  USER_AGENT,
+  type AccountWiring,
+  type CredentialStore,
+  type RequestOptions,
+  type SignIn,
+  type SignInAnswer
+} from './AccountAdapter'
+import { parseAccountNote, type AccountNoteAdapter } from './AccountNoteAdapter'
+import type { ApiAdmissionController, RequestPriority } from './ApiAdmissionController'
+import type { AvatarLibraryAdapter } from './AvatarLibraryAdapter'
+import type { CommunityAdapter, CommunitySearchPage } from './CommunityAdapter'
+import { isValidVrcSessionCookie } from './credentialValidation'
 import {
   AuthError,
-  AuthSessionPendingError,
-  isNotFoundStatus,
-  NetworkError,
-  RateLimitError,
-  RequestCancelledError,
-  RequestQueueFullError,
+  HttpStatusError,
+  isAboutAsking,
+  isNotFound,
+  PlatformDataError,
   signInFailure,
-  HttpStatusError
+  throwIfCancelled
 } from './errors'
-import { VRC_USER_AGENT, VrcApiClient } from './VrcApiClient'
-import type { PipelineSocket } from './ReconnectingPipeline'
-import { VrcPipeline } from './vrchat/VrcPipeline'
-import { fetchFriends } from './vrchat/fetchFriends'
-import { toBucketSets, type VrcCurrentUserBucketSets } from './vrchat/parsePresence'
-import { MetadataResolver, resolveAll, type MetadataSnapshotEntry } from './MetadataResolver'
-import { createWorldResolver, type WorldMeta } from './vrchat/WorldResolver'
-import { createGroupResolver, type GroupMeta } from './vrchat/GroupResolver'
-import { buildJoinUrl as buildVrcJoinUrl } from './vrchat/buildJoinUrl'
-import { hasUnsafeCredentialCharacters, isValidVrcSessionCookie } from './credentialValidation'
 import type {
   ExploreAdapter,
   ExploreRequestContext,
@@ -49,88 +58,34 @@ import type {
   ExploreWorldDetail,
   ExploreWorldEvidence
 } from './ExploreAdapter'
-import { ExploreDataError } from './ExploreAdapter'
 import {
-  parseVrcExploreCandidates,
-  parseVrcExploreRoom,
-  parseVrcExploreWorld,
-  parseVrcExplorePublicAccess
-} from './vrchat/parseExplore'
-import {
-  INSTANCE_OPTIONS_CACHE_MS,
-  INSTANCE_OPTIONS_FAILURE_CACHE_MS,
-  mapInstanceOptionLabels,
-  parseInstanceOptionCatalog,
-  parseInstanceOptionIds,
-  type InstanceOptionCatalog
-} from './vrchat/instanceOptions'
-import { AVATAR_LIBRARY_MAX_ITEMS, type AvatarItem } from '@shared/avatarLibrary'
-import {
-  AvatarDataError,
-  type AvatarLibraryAdapter,
-  type OwnAvatarsPage
-} from './AvatarLibraryAdapter'
-import { parseVrcAvatar, parseVrcAvatarPage } from './vrchat/parseAvatars'
-import type { OwnProfile, OwnProfileChanges, OwnStatus } from '@shared/ownProfile'
-import { OwnProfileDataError, type OwnProfileAdapter } from './OwnProfileAdapter'
-import {
-  parseVrcOwnProfile,
-  vrcOwnProfileBody,
-  vrcOwnStatus,
-  vrcOwnUserBody
-} from './vrchat/parseOwnProfile'
-import { isVrcBlocked, parseVrcBlockList, type VrcBlockList } from './vrchat/parseBlocked'
-import {
-  COMMUNITY_LIST_MAX_WORLDS,
-  COMMUNITY_MY_GROUPS_MAX,
-  COMMUNITY_PROFILE_MAX_ITEMS,
-  COMMUNITY_SEARCH_MAX_RESULTS,
-  COMMUNITY_CACHE_MS,
-  type CommunityGroup,
-  type CommunityWorld,
-  type PersonProfile,
-  type WorldList
-} from '@shared/community'
-import type { WorldRating, WorldRatingValue } from '@shared/worldRating'
-import type { PersonAction } from '@shared/personActions'
-import {
-  ActionRefusedError,
-  type ActionTarget,
-  type PersonActionsAdapter
-} from './PersonActionsAdapter'
-import { vrcActionRequest } from './vrchat/actionRequest'
-import {
-  CommunityDataError,
-  type CommunityAdapter,
-  type CommunityList,
-  type CommunitySearchPage
-} from './CommunityAdapter'
-import { parseAccountNoteReply, type AccountNoteAdapter } from './AccountNoteAdapter'
-import { HomeWorldIdError, type HomeWorldAdapter } from './HomeWorldAdapter'
-import {
-  WorldRatingDataError,
-  WorldRatingIdError,
-  type WorldRatingAdapter
-} from './WorldRatingAdapter'
-import { parseWorldRatingBody } from './vrchat/parseWorldRating'
-import {
-  buildVrcGroups,
-  GameFavoritesDataError,
   isGameFavoriteId,
-  parseVrcAddedFavorite,
-  parseVrcFavoriteGroups,
-  parseVrcFavoriteLimits,
-  parseVrcFriendFavoritePage,
-  parseVrcGroupKey,
-  parseVrcWorldFavoritePage,
-  vrcGroupKey,
   type GameFavoriteChange,
   type GameFavoriteMembership,
   type GameFavoritesAdapter,
   type GameFavoritesRead
 } from './GameFavoritesAdapter'
-import { GAME_FAVORITE_FRIENDS_MAX, GAME_FAVORITE_WORLDS_MAX } from '@shared/gameFavorites'
-import type { RequestPriority } from './ApiAdmissionController'
+import type { HomeWorldAdapter } from './HomeWorldAdapter'
+import type { FriendRoster } from './IPlatformAdapter'
+import type { OwnProfileAdapter } from './OwnProfileAdapter'
+import {
+  ActionRefusedError,
+  type ActionTarget,
+  type PersonActionsAdapter
+} from './PersonActionsAdapter'
+import type { PipelineSocket } from './ReconnectingPipeline'
+import { listIn, readList, record, text, type ReadList } from './replyFields'
+import { SharedReads } from './SharedReads'
+import { vrcActionRequest } from './vrchat/actionRequest'
+import { buildJoinUrl } from './vrchat/buildJoinUrl'
+import { fetchFriends } from './vrchat/fetchFriends'
+import {
+  instanceLabels,
+  parseInstanceOptions,
+  type InstanceOptions
+} from './vrchat/instanceOptions'
+import { parseVrcAvatar } from './vrchat/parseAvatars'
+import { parseVrcBlockList } from './vrchat/parseBlocked'
 import {
   parseVrcGroups,
   parseVrcPeople,
@@ -138,161 +93,75 @@ import {
   parseVrcProfile,
   parseVrcProfileWorlds
 } from './vrchat/parseCommunity'
-import { isAvatarId, isUserId, isWorldId, vrcLocation } from '@shared/platformIds'
+import {
+  parseVrcExploreCandidates,
+  parseVrcExplorePublicAccess,
+  parseVrcExploreRoom,
+  parseVrcExploreWorld
+} from './vrchat/parseExplore'
+import {
+  parseVrcAddedFavorite,
+  parseVrcFavoriteGroups,
+  parseVrcFriendFavorites,
+  parseVrcGroupKey,
+  parseVrcWorldFavorites
+} from './vrchat/parseFavorites'
+import { parseVrcStates, vrcStatus } from './vrchat/parseFriend'
+import { parseVrcOwnProfile, vrcOwnUserBody } from './vrchat/parseOwnProfile'
+import { parseWorldRating } from './vrchat/parseWorldRating'
+import { VrcNames, type VrcNameStore } from './vrchat/VrcNames'
+import { VrcPipeline } from './vrchat/VrcPipeline'
+import type { WorldRatingAdapter } from './WorldRatingAdapter'
 
-export interface VrcLiveWiring {
-  socketFactory?: (url: string) => PipelineSocket
-  log?: (level: 'info' | 'warn' | 'debug', message: string, meta?: unknown) => void
-  /**
-   * The account signed in now, once its session is saved, or null when nobody
-   * is any more: a sign-out, another sign-in, a session VRChat ended, or a
-   * second factor asked for again. The adapter has already dropped what it
-   * held for the account before. Never called while the adapter is made.
-   */
-  onIdentity?: (accountId: string | null) => void
-  /** A known VRChat status from a reply, a save or a `user-update`. A read
-   *  brings the `ownStatusTicket()` taken as its request was sent. */
-  onOwnStatus?: (status: OwnStatus, asOf?: number) => void
-  /** Orders reads by when they were sent, so an old answer cannot undo newer news. */
-  ownStatusTicket?: () => number
-  /**
-   * Launch-to-launch copy of world and group names for one account. `load`
-   * runs synchronously when an account is published, so the first roster is
-   * already enriched; `save` runs debounced after new lookups.
-   */
-  metadataStore?: VrcMetadataPersistence
-}
+/** One read of a person serves their profile and their note for this long. */
+const PERSON_SHARE_MS = 30_000
+/** The most entries VRChat puts in one page of a list. */
+const PAGE_SIZE = 100
+const EXPLORE_CANDIDATES_MAX = 12
+const EXPLORE_ROOMS_MAX = 100
+/** The names of categories and vibes hardly ever change. */
+const ROOM_OPTIONS_MS = 86_400_000
+const ROOM_OPTIONS_RETRY_MS = 60_000
 
-export interface VrcMetadata {
-  worlds: MetadataSnapshotEntry<WorldMeta>[]
-  groups: MetadataSnapshotEntry<GroupMeta>[]
-}
-
-export interface VrcMetadataPersistence {
-  load(accountId: string): VrcMetadata | null
-  save(accountId: string, snapshot: VrcMetadata): Promise<void> | void
-}
-
-/** Coalesces a burst of world/group lookups into one metadata write. */
-export const VRC_METADATA_SAVE_DELAY_MS = 5_000
-
-const canonicalVrcUserId = /^usr_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
-// No exact legacy-id grammar is evidenced in this codebase (known ones are short
-// letters and digits). Keep the fallback conservative and inside the account-id
-// grammar AccountSession keys on, so an id VRX cannot keep fails the sign-in
-// before anything is saved: 1 to 64 letters, digits, `_` or `-`, and never a
-// malformed canonical `usr_` prefix.
-const conservativeLegacyVrcUserId = /^(?!usr_)[A-Za-z0-9_-]{1,64}$/
-const vrcUserIdSchema = z
-  .string()
-  .refine((id) => canonicalVrcUserId.test(id) || conservativeLegacyVrcUserId.test(id))
-/** Minimal current-user shape we rely on (the API returns much more). */
-const currentUserSchema = z.object({
-  id: vrcUserIdSchema,
-  displayName: z.string(),
-  // Optional. A missing or unexpected status must not fail the session check.
-  status: z.string().nullish().catch(undefined),
-  // Optional optimization evidence: drift must not invalidate an otherwise
-  // valid identity, nor turn missing buckets into synthetic offline presence.
-  onlineFriends: z.array(z.string()).optional().catch(undefined),
-  activeFriends: z.array(z.string()).optional().catch(undefined),
-  offlineFriends: z.array(z.string()).optional().catch(undefined)
-})
-const AUTH_BUCKET_FRESHNESS_MS = 5_000
-/** Live-event world lookups in flight at once, the size of one roster batch. */
-const MAX_LIVE_WORLD_LOOKUPS = 20
-/** The 2FA-required branch of `GET /auth/user`. */
-const twoFactorRequiredSchema = z.object({ requiresTwoFactorAuth: z.array(z.string()).min(1) })
-const authUserResponseSchema = z.union([twoFactorRequiredSchema, currentUserSchema])
-/** VRChat's 2FA verify response — `verified` is the authoritative success signal. */
-const twoFactorVerifySchema = z.object({ verified: z.boolean() })
-/**
- * GET /auth response — exchanges the session cookie for the Pipeline token
- * (VRX-146). The token IS the authcookie value; the exchange verifies the
- * session server-side. Falls back to the raw cookie value if unavailable.
- */
-const authTokenSchema = z.object({ token: z.string() })
-
-const VRC_EXPLORE_CANDIDATE_LIMIT = 12
-const EXPLORE_ROOM_ID_LIMIT = 100
-
-function recordValue(value: unknown): Record<string, unknown> | null {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null
-}
-
-/** VRChat Basic auth: `base64(urlencode(username):urlencode(password))`. */
-function basicAuthHeader(username: string, password: string): string {
-  const credential = `${encodeURIComponent(username)}:${encodeURIComponent(password)}`
-  return `Basic ${Buffer.from(credential).toString('base64')}`
-}
-
-/** Pull a single cookie's `name=value` out of a `Set-Cookie` header list. */
-function extractCookie(setCookies: string[], name: string): string | null {
-  for (const raw of setCookies) {
-    const match = raw.match(/^\s*([^=]+)=([^;]+)/)
-    const key = match?.[1]
-    const value = match?.[2]
-    if (key !== undefined && value !== undefined && key.trim() === name) {
-      return `${name}=${value}`
-    }
-  }
-  return null
-}
-
-/**
- * Pull one `name=value` pair out of a COMBINED Cookie string
- * (`"auth=…; twoFactorAuth=…"`). Distinct from `extractCookie`, which reads
- * Set-Cookie response lines (first pair + attributes).
- */
-function cookiePart(cookie: string | null, name: string): string | null {
-  if (!cookie) return null
-  // Tolerate ';' without the space — every internal producer joins with '; ',
-  // but a stricter split here is free insurance against a drifted blob.
-  return cookie.split(/;\s*/).find((part) => part.startsWith(`${name}=`)) ?? null
-}
-
-/** Map VRChat's `requiresTwoFactorAuth` values to our method (`emailOtp` → email, else authenticator). */
-function mapTwoFactorMethod(types: string[]): TwoFactorMethod {
-  // Known wire shapes (vrchatapi spec + VRCX's identical fold): TOTP accounts
-  // send ['totp','otp'] ('otp' = RECOVERY codes, never email); email-only
-  // accounts send ['emailOtp']. A both-methods array is not known to occur;
-  // if it ever does, this folds to email — visible and retryable, never a
-  // silent wrong-endpoint failure (VRX-229 review).
-  return types.some((type) => type.toLowerCase() === 'emailotp') ? 'email' : 'totp'
-}
-
-/** Internal control-flow signal that dependency-injected fetchers already propagate. */
-class StaleSessionError extends AuthError {
-  constructor() {
-    super('Session ended')
-    this.name = 'StaleSessionError'
-  }
-}
-
-/**
- * Concrete VRChat adapter (VRX-157) — direct login + 2FA + session restore.
- *
- * Auth calls use the inherited `rawRequest`, NOT `get`/`post`/`request<T>`, so a
- * wrong password is a clean `401` result — not an `AuthError` plus a circuit-
- * breaker lockout after 3 wrong attempts. Data methods (getFriends, …) are
- * scaffolded as not-yet-implemented and land in later issues (getFriends = VRX-43).
- */
-/** VRChat's largest `n` for avatar lists. */
-const VRC_AVATAR_PAGE_SIZE = 100
-
-/** Sort for each Explore list (VRCX's world search uses the same ones). */
-/** VRChat's page size for favorites, as in the roster reads. */
-const VRC_FAVORITE_PAGE = 100
-
-const VRC_WORLD_LIST_SORT: Record<WorldList, string> = {
+/** What VRCX sorts by for each list. */
+const WORLD_LIST_SORT: Record<WorldList, string> = {
   new: 'publicationDate',
   updated: 'updated'
 }
 
+export interface VrcWiring extends AccountWiring {
+  socketFactory: (url: string) => PipelineSocket
+  /** The status the user has now, whenever VRChat says it. A read brings the
+   *  ticket taken as it went out, so an old answer cannot undo newer news. */
+  onOwnStatus: (status: OwnStatus, asOf?: number) => void
+  ownStatusTicket: () => number
+  names: VrcNameStore
+}
+
+/** `name=value` out of cookies, or out of the lines that set them. */
+function cookiePart(cookies: string, name: string): string | null {
+  return cookies.split(/;\s*/).find((part) => part.startsWith(`${name}=`)) ?? null
+}
+
+function basicAuth(username: string, password: string): string {
+  const pair = `${encodeURIComponent(username)}:${encodeURIComponent(password)}`
+  return `Basic ${Buffer.from(pair).toString('base64')}`
+}
+
+/** Whether VRChat knows the session but wants the second factor. */
+function wantsCode(me: Record<string, unknown> | null): me is { requiresTwoFactorAuth: unknown[] } {
+  return Array.isArray(me?.requiresTwoFactorAuth) && me.requiresTwoFactorAuth.length > 0
+}
+
+/** The avatar VRX asked for. An unreadable one is a failed read, never "none". */
+function theAvatar(value: unknown): AvatarItem {
+  const avatar = parseVrcAvatar(value)
+  if (avatar === null) throw new PlatformDataError('Unreadable VRChat avatar')
+  return avatar
+}
+
 export class VrcAdapter
-  extends VrcApiClient
+  extends AccountAdapter<string, VrcPipeline>
   implements
     ExploreAdapter,
     AvatarLibraryAdapter,
@@ -304,694 +173,375 @@ export class VrcAdapter
     GameFavoritesAdapter,
     PersonActionsAdapter
 {
-  /** One person's `/users/{id}` answer, for the profile and the note check. */
-  private readonly userReads = new SharedReads(USER_READ_SHARE_MS)
-  /** Everyone the user blocks, for each profile whose options open. */
-  private readonly blockLists = new SharedReads<VrcBlockList>(COMMUNITY_CACHE_MS)
-  private sessionAbort = new AbortController()
-  private authOperationAbort = new AbortController()
-  private cookie: string | null = null
-  private displayName: string | null = null
-  private accountId: string | null = null
-  private pendingTwoFactorMethod: TwoFactorMethod | null = null
-  private sessionGeneration = 0
-  /** Category and vibe names for the current session. Memory only. */
-  private instanceOptionsCache: {
-    expiresAt: number
-    catalog: InstanceOptionCatalog | null
-  } | null = null
-  private instanceOptionsFlight: Promise<InstanceOptionCatalog | null> | null = null
-  private authBucketRevision = 0
-  /** One-use evidence from a successful, durably owner-bound status probe. */
-  private freshAuthBuckets: {
-    owner: string
-    generation: number
-    startedAt: number
-    buckets: VrcCurrentUserBucketSets
-  } | null = null
-  /**
-   * Single resolver instance — TTL cache persists across getFriends calls (VRX-163).
-   * A missing, failing or unreadable world is an ordinary cached answer, so only
-   * 401/403 answers feed the shared circuit breaker: a few deleted worlds must
-   * not make the whole account look disconnected for a minute.
-   */
-  private readonly worldResolver = createWorldResolver({
-    fetcher: (worldId) =>
-      this.get(`/worlds/${encodeURIComponent(worldId)}`, z.unknown(), {
-        retry: 'none',
-        recordCircuitFailure: 'auth',
-        // Names and pictures only: sign-in, socket and roster reads go first.
-        priority: 'background'
-      }),
-    onChange: () => this.scheduleMetadataSave()
-  })
-  /**
-   * WorldIds with an enrichment fetch in flight (the CvrAdapter
-   * `pendingResolutions` pattern): `peek()` stays undefined until a resolve
-   * COMPLETES, so without this guard two `getFriends()` calls close together
-   * (launch + an early manual Refresh) would double-fetch every still-unresolved
-   * world through the shared 1 req/s slot. Batch-scoped: each kick sweeps its
-   * own ids in `finally`, so failed/private worlds become retryable after the
-   * negative-cache window (60 s) or at reconcile.
-   */
-  private readonly pendingWorldResolutions = new Set<string>()
-  /** Live-event world lookups in flight; see `kickLiveWorldResolution`. */
-  private liveWorldLookups = 0
-  /** Worlds waiting for a free live lookup, newest last, at most MAX_LIVE_WORLD_LOOKUPS. */
-  private deferredLiveWorlds: string[] = []
-  /** VRChat group metadata resolver (VRX-260). TTL-cached, bounded; circuit as worlds. */
-  private readonly groupResolver = createGroupResolver({
-    fetcher: (groupId) =>
-      this.get(`/groups/${encodeURIComponent(groupId)}`, z.unknown(), {
-        retry: 'none',
-        recordCircuitFailure: 'auth',
-        // Names only, like the world lookups: other reads go first.
-        priority: 'background'
-      }),
-    onChange: () => this.scheduleMetadataSave()
-  })
-  /** The account and generation whose stored metadata the resolvers hold. */
-  private metadataOwner: { accountId: string; generation: number } | null = null
-  private metadataSaveTimer: ReturnType<typeof setTimeout> | null = null
-  /**
-   * GroupIds with an enrichment fetch in flight. Mirrors the world dedupe
-   * pattern; batch-scoped so failed/private groups become retryable.
-   */
-  private readonly pendingGroupResolutions = new Set<string>()
-
-  // ── Live pipeline state (VRX-146) ──────────────────────────────────────────
-  private pipeline: VrcPipeline | null = null
-  /** The current pipeline's socket is open; false while it connects or retries. */
-  private pipelineLive = false
-  private readonly subscribers = new Set<(event: AdapterEvent) => void>()
-  private authOperationQueue: Promise<void> = Promise.resolve()
-  private authOperationSequence = 0
-  private activeAuthOperation: number | null = null
-  private authOperationCancellationGeneration = 0
-  private authPersistencePending = false
-  /** True only after the current cookie has been saved with its validated owner. */
-  private sessionPersistenceEstablished = false
-  /** VRChat refused the session VRX held; cleared by a new session or a sign-out. */
-  private sessionEndedByPlatform = false
-  /**
-   * Set when a Pipeline token exchange 401 invalidated this cookie's session.
-   * If the status check still accepts the cookie, a repeat 401 falls back to
-   * the raw cookie instead of invalidating again, so the two cannot loop.
-   */
-  private pipelineExchangeRejected = false
+  private readonly names: VrcNames
+  private readonly people = new SharedReads(PERSON_SHARE_MS)
+  /** Everyone the user blocks, for each profile that opens. */
+  private readonly blocks = new SharedReads<ReadList<string>>(COMMUNITY_CACHE_MS)
+  /** One read of the room options at a time, and what the last one said. */
+  private readonly optionReads = new SharedReads<InstanceOptions>(0)
+  private options: { names: InstanceOptions; until: number } | null = null
+  /** The cookie VRChat refused a live token for once already. */
+  private refusedToken: string | null = null
 
   constructor(
-    private readonly credentials: CredentialStore,
-    admission?: ApiAdmissionController,
-    /**
-     * Live-pipeline wiring (VRX-146), injected at the call site so this file
-     * stays electron-free: the real socketFactory (ws + User-Agent) and the
-     * electron-log bridge live in main/app.ts; tests inject fakes.
-     */
-    private readonly live?: VrcLiveWiring
+    store: CredentialStore,
+    admission: ApiAdmissionController,
+    protected override readonly wiring: VrcWiring
   ) {
-    super(admission)
-    // Take up the saved cookie. A locked or damaged store means signed out.
-    try {
-      const stored = this.credentials.load()
-      if (stored && isValidVrcSessionCookie(stored)) this.setCookie(stored)
-    } catch {
-      this.live?.log?.('warn', 'vrc adapter: saved session unreadable')
-    }
+    super('vrchat', store, admission, wiring)
+    this.names = new VrcNames(
+      (path) => this.request(`${API}${path}`, { signal: this.lease(), priority: 'background' }),
+      (event) => this.emit(event),
+      wiring.names
+    )
   }
 
-  login(creds: Credentials): Promise<LoginResult> {
-    return this.runAuthOperation((operationId) => this.performLogin(creds, operationId))
+  // ── Signing in ──────────────────────────────────────────────────────────────
+
+  protected isKey(value: unknown): value is string {
+    return (
+      typeof value === 'string' &&
+      isValidVrcSessionCookie(value) &&
+      cookiePart(value, 'auth') !== null
+    )
   }
 
-  private async performLogin(creds: Credentials, operationId: number): Promise<LoginResult> {
-    // Second leg of a 2FA flow: the renderer re-calls login with the code.
-    if (creds.twoFactorCode) return this.verifyTwoFactor(creds.twoFactorCode, operationId)
-    if (
-      !creds.username ||
-      !creds.password ||
-      hasUnsafeCredentialCharacters(creds.username) ||
-      hasUnsafeCredentialCharacters(creds.password)
-    ) {
-      return { ok: false, needs2fa: false, error: 'invalid_credentials' }
-    }
-
-    // A deliberate login must always reach the wire — background data-call
-    // failures can open the shared breaker and fast-fail this as a network
-    // error for the 60s window even with correct credentials. Platform parity
-    // with CvrAdapter.login (VRX-190; gap caught by CodeRabbit on VRX-189).
-    this.resetCircuit()
-
-    let response: Response
-    try {
-      response = await this.signInRequest(operationId, '/auth/user', () => ({
-        method: 'GET',
-        headers: {
-          Authorization: basicAuthHeader(creds.username, creds.password),
-          'User-Agent': VRC_USER_AGENT
-        }
-      }))
-    } catch (error) {
-      return this.unansweredSignIn(operationId, error)
-    }
-    if (!this.isAuthOperationCurrent(operationId)) return this.supersededAuthResult()
-
-    if (response.status === 401) return { ok: false, needs2fa: false, error: 'invalid_credentials' }
-    if (!response.ok) return { ok: false, needs2fa: false, error: `http_${response.status}` }
-
-    // The `auth` cookie is needed for the 2FA verify call AND the authed session.
-    // Installing it replaces the account boundary immediately — including when
-    // the body below says 2FA is still required. Fence and stop the old account's
-    // pipeline now; a replacement starts only after the full session persists.
-    const authCookie = extractCookie(response.headers.getSetCookie(), 'auth')
-    if (authCookie && !isValidVrcSessionCookie(authCookie)) {
-      return { ok: false, needs2fa: false, error: 'invalid_credentials' }
-    }
-    let installedTentativeCookie = false
-    if (authCookie) {
-      this.authPersistencePending = true
-      installedTentativeCookie = true
-      this.setCookie(authCookie)
-      this.endAccount()
-    }
-
-    let body: unknown
-    try {
-      body = await response.json()
-    } catch {
-      if (!this.isAuthOperationCurrent(operationId)) {
-        return this.supersededDirectLoginResult(operationId, installedTentativeCookie)
-      }
-      if (installedTentativeCookie) return this.abandonTentativeSession('bad_response')
-      return { ok: false, needs2fa: false, error: 'bad_response' }
-    }
-    if (!this.isAuthOperationCurrent(operationId)) {
-      return this.supersededDirectLoginResult(operationId, installedTentativeCookie)
-    }
-    const parsed = authUserResponseSchema.safeParse(body)
-    if (!parsed.success) {
-      if (installedTentativeCookie) return this.abandonTentativeSession('unexpected_response')
-      return { ok: false, needs2fa: false, error: 'unexpected_response' }
-    }
-
-    if ('requiresTwoFactorAuth' in parsed.data) {
-      // A Basic-login 2FA challenge belongs to the attempted account only when
-      // that response also issued its auth component. Reusing an older cookie
-      // would submit the new account's code against the previous account; with
-      // no cookie it would create a prompt that can never verify.
-      if (!authCookie) return { ok: false, needs2fa: false, error: 'unexpected_response' }
-      // This replacement cookie cannot be persisted until 2FA establishes its
-      // owner. Revoke the prior account's disk slot before exposing the prompt,
-      // so quitting mid-flow cannot resurrect that account on restart.
-      try {
-        this.credentials.delete()
-      } catch {
-        return this.persistenceFailure()
-      }
-      this.pendingTwoFactorMethod = mapTwoFactorMethod(parsed.data.requiresTwoFactorAuth)
-      return { ok: false, needs2fa: true, method: this.pendingTwoFactorMethod }
-    }
-
-    // A Basic-login response without a replacement cookie may reuse the
-    // current session only when that cookie was already proven to belong to
-    // the same account. Otherwise accepting the body would bind the old
-    // account's cookie to the new account id and persist a false owner.
-    if (!authCookie) {
-      if (!this.cookie || this.accountId !== parsed.data.id) {
-        return { ok: false, needs2fa: false, error: 'unexpected_response' }
-      }
-      this.authPersistencePending = true
-      this.endAccount()
-    }
-    this.displayName = parsed.data.displayName
-    this.accountId = parsed.data.id
-    if (!this.sessionPersistenceEstablished && !this.persist()) return this.persistenceFailure()
-    this.authPersistencePending = false
-    this.adoptStoredMetadata()
-    this.live?.onIdentity?.(this.accountId)
-    this.noteOwnStatus(parsed.data.status)
-    this.restartPipeline()
-    return { ok: true }
+  protected toText(cookie: string): string {
+    return cookie
   }
 
-  /**
-   * Second leg of a 2FA login (VRX-159): verify the code against the session
-   * cookie from the initial `login()` call — no credentials needed, so the
-   * renderer can drop the password from memory after the first leg.
-   */
-  verify2fa(code: string): Promise<LoginResult> {
-    return this.runAuthOperation((operationId) => this.verifyTwoFactor(code, operationId))
+  protected fromText(text: string): unknown {
+    return text
   }
 
-  /**
-   * "Use my sign-in from this PC": a session cookie read from VRCX. It runs as
-   * an auth operation like login. The cookie is checked against /auth/user
-   * BEFORE it replaces anything, so a dead or unreadable import leaves the
-   * current session as it was. A live cookie whose second factor expired
-   * becomes the same pending 2FA session a password login produces; otherwise
-   * the owner named by VRChat is bound and persisted before any consumer runs.
-   */
-  importSession(cookie: string): Promise<LoginResult> {
-    return this.runAuthOperation((operationId) => this.performImport(cookie, operationId))
+  protected headers(cookie: string): Record<string, string> {
+    return { 'User-Agent': USER_AGENT, Cookie: cookie }
   }
 
-  private async performImport(cookie: string, operationId: number): Promise<LoginResult> {
-    if (!isValidVrcSessionCookie(cookie) || !cookiePart(cookie, 'auth')) {
-      return { ok: false, needs2fa: false, error: SESSION_IMPORT_NOT_FOUND }
-    }
-    this.resetCircuit()
-
-    let response: Response
-    try {
-      response = await this.signInRequest(operationId, '/auth/user', () => ({
-        method: 'GET',
-        headers: { Cookie: cookie, 'User-Agent': VRC_USER_AGENT }
-      }))
-    } catch (error) {
-      return this.unansweredSignIn(operationId, error)
-    }
-    if (!this.isAuthOperationCurrent(operationId)) return this.supersededAuthResult()
-    if (response.status === 401) {
-      return { ok: false, needs2fa: false, error: SESSION_IMPORT_REJECTED }
-    }
-    if (!response.ok) return { ok: false, needs2fa: false, error: `http_${response.status}` }
-
-    let body: unknown
-    try {
-      body = await response.json()
-    } catch {
-      if (!this.isAuthOperationCurrent(operationId)) return this.supersededAuthResult()
-      return { ok: false, needs2fa: false, error: 'bad_response' }
-    }
-    if (!this.isAuthOperationCurrent(operationId)) return this.supersededAuthResult()
-    const parsed = authUserResponseSchema.safeParse(body)
-    if (!parsed.success) return { ok: false, needs2fa: false, error: 'unexpected_response' }
-
-    // From here the imported cookie replaces the account boundary. Nothing
-    // below awaits, so no other operation can observe a half-installed session.
-    this.authPersistencePending = true
-    this.setCookie(cookie)
-    this.endAccount()
-
-    if ('requiresTwoFactorAuth' in parsed.data) {
-      // Same rule as a password login's challenge: the previous account's disk
-      // slot goes before the prompt shows, so quitting mid-flow cannot bring
-      // that account back. The code then verifies against this cookie.
-      try {
-        this.credentials.delete()
-      } catch {
-        return this.persistenceFailure()
-      }
-      this.pendingTwoFactorMethod = mapTwoFactorMethod(parsed.data.requiresTwoFactorAuth)
-      return { ok: false, needs2fa: true, method: this.pendingTwoFactorMethod }
-    }
-
-    this.displayName = parsed.data.displayName
-    this.accountId = parsed.data.id
-    if (!this.persist()) return this.persistenceFailure()
-    this.authPersistencePending = false
-    this.adoptStoredMetadata()
-    this.live?.onIdentity?.(this.accountId)
-    this.noteOwnStatus(parsed.data.status)
-    this.restartPipeline()
-    return { ok: true }
-  }
-
-  private async verifyTwoFactor(code: string, operationId: number): Promise<LoginResult> {
-    // INVARIANT (renderer-enforced, not guarded here): every reachable prompt
-    // is preceded on this adapter by login() or getAuthStatus() setting
-    // pendingTwoFactorMethod, so the totp default below is dead in practice.
-    // Any FUTURE verify2fa caller that doesn't originate from a needs-2fa
-    // status or login result would silently reintroduce the VRX-229 misroute
-    // for email users — derive the method from the server first.
-    const method = this.pendingTwoFactorMethod ?? 'totp'
-    // Preserve the auth component before the verify request crosses any await.
-    // A restored-session status request can complete with a stale 401 while this
-    // operation is in flight; its invalidation must not turn a server-verified
-    // 2FA response that only reissues `twoFactorAuth` into a durable cookie with
-    // no auth component. The pending marker makes such in-flight status requests
-    // report the existing 2FA state instead of clearing this tentative session.
-    const retainedAuthCookie = cookiePart(this.cookie, 'auth')
-    const verificationCookie = this.cookie
-    if (!retainedAuthCookie || !isValidVrcSessionCookie(retainedAuthCookie)) {
-      return { ok: false, needs2fa: false, error: 'invalid_credentials' }
-    }
-    const wasAuthPersistencePending = this.authPersistencePending
-    this.authPersistencePending = true
-    // VRChat has THREE verify endpoints (docs/api-volatility.md): totp/verify
-    // (authenticator codes), emailotp/verify (emailed codes), otp/verify
-    // (RECOVERY codes only). Email codes posted to otp/verify are always
-    // rejected — that shipped as the VRX-229 bug, blocking every email-2FA
-    // user. Contract triple-confirmed 2026-07-28: API reference + live
-    // endpoint probe (401 not 404, unauthenticated) + VRCX's verifyEmailOTP.
-    const endpoint =
-      method === 'email' ? '/auth/twofactorauth/emailotp/verify' : '/auth/twofactorauth/totp/verify'
-
-    let response: Response
-    try {
-      response = await this.signInRequest(operationId, endpoint, () => ({
-        method: 'POST',
-        headers: {
-          ...(verificationCookie ? { Cookie: verificationCookie } : {}),
-          'User-Agent': VRC_USER_AGENT,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ code })
-      }))
-    } catch (error) {
-      if (!this.isAuthOperationCurrent(operationId)) {
-        return this.supersededTwoFactorResult(operationId, wasAuthPersistencePending)
-      }
-      this.restoreTwoFactorVerificationPending(operationId, wasAuthPersistencePending)
-      return { ok: false, needs2fa: false, error: signInFailure(error) }
-    }
-    if (!this.isAuthOperationCurrent(operationId)) {
-      return this.supersededTwoFactorResult(operationId, wasAuthPersistencePending)
-    }
-
-    if (!response.ok) {
-      this.restoreTwoFactorVerificationPending(operationId, wasAuthPersistencePending)
-      // A server error says nothing about the code.
-      const error = response.status >= 500 ? `http_${response.status}` : 'invalid_2fa_code'
-      return { ok: false, needs2fa: false, error }
-    }
-
-    // Require VRChat's explicit `verified: true` — a 204, malformed body, or
-    // `{ verified: false }` must NOT count as success (it would persist the partial
-    // pre-2FA cookie and falsely report login). Stay retryable: don't clear the
-    // pending method or persist anything on a failed verify.
-    let verifyBody: unknown
-    try {
-      verifyBody = await response.json()
-    } catch {
-      if (!this.isAuthOperationCurrent(operationId)) {
-        return this.supersededTwoFactorResult(operationId, wasAuthPersistencePending)
-      }
-      this.restoreTwoFactorVerificationPending(operationId, wasAuthPersistencePending)
-      return { ok: false, needs2fa: false, error: 'invalid_2fa_code' }
-    }
-    if (!this.isAuthOperationCurrent(operationId)) {
-      return this.supersededTwoFactorResult(operationId, wasAuthPersistencePending)
-    }
-    const verified = twoFactorVerifySchema.safeParse(verifyBody)
-    if (!verified.success || !verified.data.verified) {
-      this.restoreTwoFactorVerificationPending(operationId, wasAuthPersistencePending)
-      return { ok: false, needs2fa: false, error: 'invalid_2fa_code' }
-    }
-
-    // Completing the second factor may re-issue the `auth` session token — prefer
-    // the rotated one if present, else keep the auth PART of the current cookie.
-    // The part-extraction matters for the reprompt flow (VRX-173): a restored
-    // session cookie is the combined "auth=…; twoFactorAuth=<stale>" string, and
-    // falling back to it whole would rebuild a cookie with DUPLICATE twoFactorAuth
-    // parts — the stale one winning server-side → an endless reprompt loop.
-    const setCookies = response.headers.getSetCookie()
-    const authCookie = extractCookie(setCookies, 'auth') ?? retainedAuthCookie
-    const twoFactorCookie = extractCookie(setCookies, 'twoFactorAuth')
-    const combined = [authCookie, twoFactorCookie].filter((part): part is string => Boolean(part))
-    if (combined.length && !isValidVrcSessionCookie(combined.join('; '))) {
-      this.restoreTwoFactorVerificationPending(operationId, wasAuthPersistencePending)
-      return { ok: false, needs2fa: false, error: 'invalid_credentials' }
-    }
-    this.authPersistencePending = true
-    if (combined.length) this.setCookie(combined.join('; '))
-    // A failed refresh must not expose an own-account name cached before this
-    // 2FA boundary (including a name from a different prior account).
-    this.endAccount()
-    await this.refreshDisplayName('interactive', operationId)
-    if (!this.isAuthOperationCurrent(operationId)) {
-      return this.supersededTwoFactorResult(operationId, wasAuthPersistencePending, true)
-    }
-    // A verified second factor is still not a durable authenticated session
-    // until the account endpoint establishes its owner. Persisting with a null
-    // owner would let an unbound credential reappear after restart.
-    if (this.accountId === null) return this.identityUnavailableFailure()
-    if (!this.persist()) return this.persistenceFailure()
-    this.authPersistencePending = false
-    this.adoptStoredMetadata()
-    this.live?.onIdentity?.(this.accountId)
-    this.restartPipeline()
-    return { ok: true }
-  }
-
-  /**
-   * A first-leg 2FA cookie is safe to describe as needing its code. Once an
-   * operation has cleared that method, however, its cookie must stay invisible
-   * until owner validation and secure persistence finish. Returning `error`
-   * would admit the renderer shell, whose authenticated queries could then use
-   * the tentative cookie.
-   */
-  private async awaitTentativeAuthStatus(): Promise<AuthStatus | null> {
-    if (this.pendingTwoFactorMethod !== null) {
-      return this.status('needs-2fa', this.pendingTwoFactorMethod)
-    }
-    await this.authOperationQueue
-    // All intended terminal paths clear the marker or establish a retryable
-    // 2FA method. If an unexpected operation failure leaves it behind, fail
-    // closed instead of spinning or exposing the tentative cookie as `error`.
-    if (this.authPersistencePending) {
-      return this.pendingTwoFactorMethod === null
-        ? this.status('unauthenticated')
-        : this.status('needs-2fa', this.pendingTwoFactorMethod)
-    }
-    return null
-  }
-
-  async getAuthStatus(): Promise<AuthStatus> {
-    const bucketRevision = ++this.authBucketRevision
-    this.freshAuthBuckets = null
-    for (;;) {
-      if (this.authPersistencePending) {
-        const tentative = await this.awaitTentativeAuthStatus()
-        if (tentative !== null) return tentative
-        continue
-      }
-      if (!this.cookie) return this.status('unauthenticated')
-      const generation = this.sessionGeneration
-      let statusAsOf: number | undefined
-      const startedAt = Date.now()
-
-      let response: Response
-      try {
-        response = await this.rawRequest(
-          `${VRC_API_BASE}/auth/user`,
-          () => ({
-            method: 'GET',
-            headers: { ...this.cookieHeader(), 'User-Agent': VRC_USER_AGENT }
-          }),
-          {
-            priority: 'interactive',
-            recordCircuitFailure: false,
-            // A 401 on the data path opens the breaker again right after an
-            // earlier pause; this check must still learn the session ended.
-            ignoreOpenCircuit: true,
-            lease: this.captureSessionLease(),
-            beforeDispatch: () => {
-              statusAsOf = this.live?.ownStatusTicket?.()
-            }
+  protected async ask(signIn: SignIn<string>, signal: AbortSignal): Promise<SignInAnswer<string>> {
+    const headers =
+      'key' in signIn
+        ? this.headers(signIn.key)
+        : {
+            'User-Agent': USER_AGENT,
+            Authorization: basicAuth(signIn.username, signIn.password)
           }
-        )
-      } catch (error) {
-        if (this.authPersistencePending) {
-          const tentative = await this.awaitTentativeAuthStatus()
-          if (tentative !== null) return tentative
-          continue
-        }
-        // A replacement session landed while the request was in flight: retry
-        // against it. A logout landed instead: report the current logged-out state.
-        if (generation !== this.sessionGeneration) {
-          if (this.cookie) continue
-          return this.status('unauthenticated')
-        }
-        // No answer at all (offline, timeout) is the one error a hidden window
-        // may re-check; a 429 that outlasted its retries is a refusal.
-        return error instanceof NetworkError
-          ? { ...this.status('error'), unreachable: true }
-          : this.status('error')
-      }
-      // Fence every response outcome before it can describe or mutate the current
-      // session. In particular, an old 401 must never clear a newly logged-in user.
-      if (this.authPersistencePending) {
-        const tentative = await this.awaitTentativeAuthStatus()
-        if (tentative !== null) return tentative
-        continue
-      }
-      if (generation !== this.sessionGeneration) {
-        if (this.cookie) continue
-        return this.status('unauthenticated')
-      }
-
-      // The cookie WE SENT was rejected — the session is dead. Clear it everywhere
-      // (memory, VrcApiClient mirror, persisted blob) so session restore can't
-      // re-adopt it on the next launch and 401 forever.
-      if (response.status === 401) {
-        this.invalidateSession()
-        return this.status('unauthenticated')
-      }
-      if (!response.ok) return this.status('error')
-
-      let body: unknown
-      try {
-        body = await response.json()
-      } catch {
-        if (this.authPersistencePending) {
-          const tentative = await this.awaitTentativeAuthStatus()
-          if (tentative !== null) return tentative
-          continue
-        }
-        if (generation !== this.sessionGeneration) {
-          if (this.cookie) continue
-          return this.status('unauthenticated')
-        }
-        return this.status('error')
-      }
-      // response.json() is another account-boundary await: fence it before
-      // updating displayName or the pending 2FA method.
-      if (this.authPersistencePending) {
-        const tentative = await this.awaitTentativeAuthStatus()
-        if (tentative !== null) return tentative
-        continue
-      }
-      if (generation !== this.sessionGeneration) {
-        if (this.cookie) continue
-        return this.status('unauthenticated')
-      }
-
-      // The union covers BOTH branches VRChat returns on 200: the current user, or
-      // `requiresTwoFactorAuth` when the auth cookie is alive but the twoFactorAuth
-      // cookie expired (~weeks). The latter must NOT read as plain unauthenticated —
-      // the session is recoverable with just a code, no password (VRX-173).
-      const parsed = authUserResponseSchema.safeParse(body)
-      // Schema drift is NOT a dead session — the cookie was accepted (2xx), we
-      // just couldn't read the reply. Report error without clearing, same as
-      // the other unreadable-response branches above (VRX-201).
-      if (!parsed.success) return this.status('error')
-
-      if ('requiresTwoFactorAuth' in parsed.data) {
-        // Remember the method so a verify2fa() from the reprompt hits the right
-        // endpoint (email OTP vs TOTP) — login() isn't part of this flow.
-        this.revokeConsumersForTwoFactorReprompt()
-        this.pendingTwoFactorMethod = mapTwoFactorMethod(parsed.data.requiresTwoFactorAuth)
-        return this.status('needs-2fa', this.pendingTwoFactorMethod)
-      }
-
-      this.displayName = parsed.data.displayName
-      this.accountId = parsed.data.id
-      // The first successful status for a restored cookie backfills its owner.
-      // Fresh login/2FA already established this binding, so later status
-      // refreshes must not destructively re-write the same durable credential.
-      const establishedByThisStatus = !this.sessionPersistenceEstablished
-      if (establishedByThisStatus && !this.persist()) {
-        this.clearSessionAfterTerminalAuthFailure()
-        this.live?.log?.('warn', 'vrc adapter: credential persistence failed')
-        return this.status('unauthenticated')
-      }
-      this.adoptStoredMetadata()
-      this.live?.onIdentity?.(this.accountId)
-      this.noteOwnStatus(parsed.data.status, statusAsOf)
-      // A token-exchange 401 stops the pipeline until this check confirms the session.
-      if (establishedByThisStatus || this.pipeline === null) this.restartPipeline()
-      this.rememberAuthBuckets(parsed.data, generation, startedAt, bucketRevision)
-      return this.status('authenticated')
+    const answer = await this.askSignIn(`${API}/auth/user`, () => ({ headers }), signal, [401])
+    if (answer === null) return { is: 'refused' }
+    const key = 'key' in signIn ? signIn.key : cookiePart(answer.cookies, 'auth')
+    if (!this.isKey(key)) throw new PlatformDataError('VRChat gave out no session')
+    const me = record(answer.body)
+    if (wantsCode(me)) {
+      // 'otp' beside 'totp' means recovery codes, never an emailed one.
+      const isEmail = me.requiresTwoFactorAuth.some((kind) => /^emailotp$/i.test(String(kind)))
+      return { is: 'half', key, needsCode: isEmail ? 'email' : 'totp' }
     }
+    const displayName = text(me?.displayName)
+    if (!me || !isPlatformId(me.id) || displayName === null) {
+      throw new PlatformDataError('VRChat did not say who signed in')
+    }
+    const accountId = me.id
+    const onOpen = (): void => {
+      this.names.open(accountId)
+      this.noteOwnStatus(me.status)
+    }
+    return { is: 'accepted', key, accountId, displayName, onOpen }
   }
 
-  private rememberAuthBuckets(
-    user: z.infer<typeof currentUserSchema>,
-    generation: number,
-    startedAt: number,
-    bucketRevision: number
-  ): void {
-    const { onlineFriends, activeFriends, offlineFriends } = user
-    if (
-      bucketRevision !== this.authBucketRevision ||
-      !onlineFriends ||
-      !activeFriends ||
-      !offlineFriends
+  async verify2fa(code: string): Promise<LoginResult> {
+    const signal = this.startSignIn()
+    let cookie: string | null
+    try {
+      cookie = await this.sendCode(code, signal)
+      throwIfCancelled(signal)
+    } catch (error) {
+      return failed(signInFailure(error))
+    }
+    if (cookie === null) return failed('invalid_2fa_code')
+    // The code counts once, whether or not VRChat then says whose session this
+    // is. When it does not, another try only asks that again.
+    this.key = cookie
+    this.needsCode = null
+    return this.signIn({ key: cookie }, 'invalid_2fa_code', signal)
+  }
+
+  /** The session's cookies with the code accepted, or null when it was wrong. */
+  private async sendCode(code: string, signal: AbortSignal): Promise<string | null> {
+    const { key, needsCode } = this
+    // Nobody is signing in, or VRChat accepted the code already.
+    if (key === null || needsCode === null) return key
+    // Authenticator codes and emailed codes each have their own address. The
+    // third one, `otp`, takes recovery codes only.
+    const kind = needsCode === 'email' ? 'emailotp' : 'totp'
+    const init = (): RequestInit => ({
+      method: 'POST',
+      headers: { ...this.headers(key), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code })
+    })
+    const url = `${API}/auth/twofactorauth/${kind}/verify`
+    const answer = await this.askSignIn(url, init, signal, [400, 401, 403])
+    if (answer === null || record(answer.body)?.verified !== true) return null
+    // The old `twoFactorAuth` has run out; kept beside the new one, it would
+    // be the one that counts.
+    const parts = [
+      cookiePart(answer.cookies, 'auth') ?? cookiePart(key, 'auth'),
+      cookiePart(answer.cookies, 'twoFactorAuth')
+    ]
+    const cookie = parts.filter((part) => part !== null).join('; ')
+    if (!this.isKey(cookie)) throw new PlatformDataError('VRChat gave out an unusable session')
+    return cookie
+  }
+
+  protected override endSession(): void {
+    this.people.clear()
+    this.blocks.clear()
+    this.options = null
+    this.names.open(null)
+    super.endSession()
+  }
+
+  /** What the picture cache asks VRChat's own hosts with. */
+  pictureSession(): { signal: AbortSignal; cookie: string } | null {
+    const signal = this.captureLease()
+    return signal && this.key !== null ? { signal, cookie: this.key } : null
+  }
+
+  private noteOwnStatus(word: unknown, asOf?: number): void {
+    const status = vrcStatus(word)
+    if (status !== null) this.wiring.onOwnStatus(status, asOf)
+  }
+
+  // ── Friends ─────────────────────────────────────────────────────────────────
+
+  async getFriends(begun?: () => void): Promise<FriendRoster> {
+    const signal = this.lease()
+    const get = (path: string, onSent?: () => void): Promise<unknown> =>
+      this.request(`${API}${path}`, {
+        signal,
+        priority: 'default',
+        isAutomatic: true,
+        begun: onSent
+      })
+    let asOf: number | undefined
+    const me = record(
+      await get('/auth/user', () => {
+        asOf = this.wiring.ownStatusTicket()
+        begun?.()
+      })
     )
-      return
-    this.freshAuthBuckets = {
-      owner: user.id,
-      generation,
-      startedAt,
-      buckets: toBucketSets({ onlineFriends, activeFriends, offlineFriends })
+    if (wantsCode(me)) {
+      this.sessionRefused()
+      throw new AuthError(401)
     }
+    const stateOf = me && parseVrcStates(me)
+    if (!stateOf) throw new PlatformDataError('VRChat did not say where the friends are')
+    // The live connection tells nothing that changed while it was down.
+    this.noteOwnStatus(me.status, asOf)
+    const { friends, completeness } = await fetchFriends(get, stateOf)
+    this.names.want(friends)
+    return { friends: friends.map((friend) => this.names.addTo(friend)), completeness }
   }
 
-  private takeFreshAuthBuckets(): VrcCurrentUserBucketSets | undefined {
-    const evidence = this.freshAuthBuckets
-    this.freshAuthBuckets = null
-    if (
-      !evidence ||
-      evidence.owner !== this.accountId ||
-      evidence.generation !== this.sessionGeneration
-    )
-      return undefined
-    const age = Date.now() - evidence.startedAt
-    return age >= 0 && age <= AUTH_BUCKET_FRESHNESS_MS ? evidence.buckets : undefined
+  protected liveConnection(signal: AbortSignal): VrcPipeline {
+    return new VrcPipeline({
+      ...this.liveDeps(),
+      onEvent: (event) => this.emit(this.withNames(event)),
+      onOwnStatus: (status) => this.wiring.onOwnStatus(status),
+      tokenProvider: () => this.liveToken(signal),
+      socketFactory: this.wiring.socketFactory
+    })
   }
 
-  /** Avatar requests may observe only a cookie whose secure save has settled. */
-  override getAuthCookieHeader(): string | null {
-    return this.isSessionConsumerReady() ? super.getAuthCookieHeader() : null
+  private withNames(event: AdapterEvent): AdapterEvent {
+    if (!('friend' in event)) return event
+    this.names.want([event.friend])
+    return { ...event, friend: this.names.addTo(event.friend) }
   }
 
-  getAvatarRequestLease(): AvatarRequestLease | null {
-    if (!this.isSessionConsumerReady()) return null
-    const lease = this.captureSessionLease(true)
-    return {
-      ...lease,
-      getCookie: () => {
-        assertRequestLease(lease)
-        return this.getAuthCookieHeader()
+  /**
+   * VRChat gives out a token for the session and so checks that it still
+   * counts. A refusal ends the session. When the status check that follows
+   * accepts the same cookie after all, a second refusal is about the token
+   * alone, and the cookie's own value goes out instead, as after any failure.
+   */
+  private async liveToken(signal: AbortSignal): Promise<string> {
+    const cookie = this.key!
+    const init = (): RequestInit => ({ headers: this.headers(cookie) })
+    try {
+      const answer = await this.askSignIn(`${API}/auth`, init, signal, [401], 'default')
+      throwIfCancelled(signal)
+      const token = text(record(answer?.body)?.token)
+      if (token !== null) {
+        this.refusedToken = null
+        return token
       }
+      if (answer === null && this.refusedToken !== cookie) {
+        this.refusedToken = cookie
+        this.sessionRefused()
+      }
+    } catch {
+      /* the cookie's own value works as well */
+    }
+    return cookiePart(cookie, 'auth')!.slice('auth='.length)
+  }
+
+  buildJoinUrl({ worldId, instanceId, region }: InstanceInfo): string | null {
+    // The link cannot say whether to start in VR: VRChat's own setting decides.
+    return buildJoinUrl(worldId, instanceId, region ?? undefined)
+  }
+
+  async selfInvite(location: string): Promise<void> {
+    if (vrcLocation(location) === null) throw new PlatformDataError('Not a VRChat location')
+    // VRChat takes the location as it is, not encoded.
+    const url = `${API}/invite/myself/to/${location}`
+    await this.request(url, { signal: this.lease(), method: 'POST', body: {} })
+  }
+
+  // ── What the user does about one person ─────────────────────────────────────
+
+  canAct(): boolean {
+    return true
+  }
+
+  async act(action: PersonAction, target: ActionTarget, lease: AbortSignal): Promise<void> {
+    const { userId } = target
+    if (!isUserId('vrchat', userId) || userId === this.accountId) {
+      throw new ActionRefusedError('Nobody VRX can do this to on VRChat')
+    }
+    const { path, ...write } = vrcActionRequest(action, target)
+    try {
+      await this.request(`${API}${path}`, { signal: lease, ...write })
+    } catch (error) {
+      const isAnswer = error instanceof HttpStatusError || error instanceof AuthError
+      const status = isAnswer ? error.status : undefined
+      if (status === undefined || status === 401 || status >= 500) throw error
+      throw new ActionRefusedError(`VRChat refused the action (HTTP ${status})`, error)
+    }
+    // VRChat's own message says the same a moment later.
+    if (action === 'unfriend') {
+      this.emit({ type: 'friend-removed', platform: 'vrchat', platformUserId: userId })
+    }
+    if (action === 'block' || action === 'unblock') this.blocks.clear()
+  }
+
+  // ── People, worlds and groups ───────────────────────────────────────────────
+
+  async getProfile(userId: string, lease: AbortSignal): Promise<PersonProfile | null> {
+    try {
+      const reply = this.people.shared(userId, () => this.readPerson(userId, lease))
+      return parseVrcProfile(await reply, userId)
+    } catch (error) {
+      if (isNotFound(error)) return null
+      throw error
     }
   }
 
-  protected override sessionRequestLease(): RequestLease {
-    this.assertDurableSession()
-    return this.captureSessionLease(true)
+  private readPerson(userId: string, lease: AbortSignal): Promise<unknown> {
+    return this.request(`${API}/users/${this.checked(isUserId, userId)}`, { signal: lease })
   }
 
-  captureLease(): RequestLease | null {
-    return this.isSessionConsumerReady() ? this.captureSessionLease(true) : null
+  /** From everything the user did about others, asked for as VRCX does, whole. */
+  async getBlocked(userId: string, lease: AbortSignal): Promise<boolean | null> {
+    const blocked = await this.blocks.shared('mine', async () => {
+      const url = `${API}/auth/user/playermoderations`
+      return parseVrcBlockList(await this.request(url, { signal: lease }))
+    })
+    if (blocked.items.includes(userId)) return true
+    return blocked.complete ? false : null
+  }
+
+  async getProfileWorlds(userId: string, lease: AbortSignal): Promise<ReadList<CommunityWorld>> {
+    const query = new URLSearchParams({
+      userId: this.checked(isUserId, userId),
+      releaseStatus: 'public',
+      sort: 'updated',
+      order: 'descending',
+      n: String(COMMUNITY_PROFILE_MAX_ITEMS)
+    })
+    const reply = await this.request(`${API}/worlds?${query}`, { signal: lease })
+    return parseVrcProfileWorlds(reply, COMMUNITY_PROFILE_MAX_ITEMS)
+  }
+
+  async getProfileGroups(userId: string, lease: AbortSignal): Promise<ReadList<CommunityGroup>> {
+    const url = `${API}/users/${this.checked(isUserId, userId)}/groups`
+    const reply = await this.request(url, { signal: lease })
+    return parseVrcGroups(reply, null, COMMUNITY_PROFILE_MAX_ITEMS)
+  }
+
+  async getMyGroups(lease: AbortSignal): Promise<ReadList<CommunityGroup>> {
+    const { me } = this
+    const url = `${API}/users/${me}/groups`
+    return parseVrcGroups(await this.request(url, { signal: lease }), me, COMMUNITY_MY_GROUPS_MAX)
+  }
+
+  async search(term: string, lease: AbortSignal): Promise<CommunitySearchPage> {
+    const max = COMMUNITY_SEARCH_MAX_RESULTS
+    const query = new URLSearchParams({ search: term, n: String(max) })
+    const found = await this.request(`${API}/users?${query}`, { signal: lease })
+    const people = parseVrcPeople(found, max).items
+    const worlds = await this.publicWorlds({ search: term, sort: 'relevance' }, max, lease)
+    return { people, worlds }
+  }
+
+  getWorldList(list: WorldList, lease: AbortSignal): Promise<ExploreWorldEvidence[]> {
+    const query = { sort: WORLD_LIST_SORT[list], order: 'descending' }
+    return this.publicWorlds(query, COMMUNITY_LIST_MAX_WORLDS, lease)
+  }
+
+  private async publicWorlds(
+    query: Record<string, string>,
+    max: number,
+    lease: AbortSignal
+  ): Promise<ExploreWorldEvidence[]> {
+    const search = new URLSearchParams({ ...query, tag: 'system_approved', n: String(max) })
+    const worlds = listIn(await this.request(`${API}/worlds?${search}`, { signal: lease }))
+    return parseVrcExploreCandidates(worlds.slice(0, max))
+  }
+
+  async getPlayersOnline(lease: AbortSignal): Promise<number> {
+    return parseVrcPlayersOnline(await this.request(`${API}/visits`, { signal: lease }))
+  }
+
+  /** Every entry of a list that comes in pages, up to `max`. */
+  private async readPages(
+    path: string,
+    query: Record<string, string>,
+    max: number,
+    options: RequestOptions
+  ): Promise<unknown[]> {
+    const entries: unknown[] = []
+    while (entries.length < max) {
+      const place = { n: String(PAGE_SIZE), offset: String(entries.length) }
+      const search = new URLSearchParams({ ...query, ...place })
+      const page = listIn(await this.request(`${API}${path}?${search}`, options))
+      entries.push(...page)
+      if (page.length < PAGE_SIZE) break
+    }
+    return entries
+  }
+
+  // ── Public worlds and rooms ─────────────────────────────────────────────────
+
+  private explore(path: string, context: ExploreRequestContext): Promise<unknown> {
+    return this.request(`${API}${path}`, context)
   }
 
   async getExploreCandidates(context: ExploreRequestContext): Promise<ExploreWorldEvidence[]> {
-    const raw = await this.runExploreRequest(context, () =>
-      this.get('/worlds/active?n=12', z.unknown(), this.exploreRequestOptions(context))
-    )
-    if (!Array.isArray(raw))
-      throw new ExploreDataError('VRChat active worlds response was malformed')
-    // Slice before parsing: malformed records cannot cause replacement scans or
-    // unbounded parser work, and raw source records never escape this method.
-    return parseVrcExploreCandidates(raw.slice(0, VRC_EXPLORE_CANDIDATE_LIMIT))
+    const path = `/worlds/active?n=${EXPLORE_CANDIDATES_MAX}`
+    const worlds = listIn(await this.explore(path, context))
+    return parseVrcExploreCandidates(worlds.slice(0, EXPLORE_CANDIDATES_MAX))
   }
 
   async getExploreWorld(
     worldId: string,
     context: ExploreRequestContext
-  ): Promise<ExploreWorldDetail | null> {
-    if (!isWorldId('vrchat', worldId)) throw new ExploreDataError('Invalid VRChat world id')
-    const raw = await this.runExploreRequest(context, () =>
-      this.get(
-        `/worlds/${encodeURIComponent(worldId)}`,
-        z.unknown(),
-        this.exploreRequestOptions(context)
-      )
-    )
-    const outer = recordValue(raw)
-    if (!outer || !Array.isArray(outer.instances)) {
-      throw new ExploreDataError('VRChat world response was malformed')
-    }
-    const truncated = outer.instances.length > EXPLORE_ROOM_ID_LIMIT
-    const detail = parseVrcExploreWorld(
-      { ...outer, instances: outer.instances.slice(0, EXPLORE_ROOM_ID_LIMIT) },
-      worldId
-    )
-    if (!detail)
-      throw new ExploreDataError('VRChat world response did not match the requested world')
-    if (!truncated) return detail
+  ): Promise<ExploreWorldDetail> {
+    const world = record(await this.explore(`/worlds/${this.checked(isWorldId, worldId)}`, context))
+    const rooms = listIn(world?.instances)
+    const shown = { ...world, instances: rooms.slice(0, EXPLORE_ROOMS_MAX) }
+    const detail = parseVrcExploreWorld(shown, worldId)
+    if (!detail) throw new PlatformDataError('Unreadable VRChat world')
+    if (rooms.length <= EXPLORE_ROOMS_MAX) return detail
     return {
       ...detail,
       world: {
@@ -1003,1550 +553,181 @@ export class VrcAdapter
   }
 
   async getExploreRoom(
-    target: { worldId: string; instanceId: string },
+    { worldId, instanceId }: { worldId: string; instanceId: string },
     context: ExploreRequestContext
-  ): Promise<ExploreRoomEvidence | null> {
-    if (
-      !isWorldId('vrchat', target.worldId) ||
-      parseVrcExplorePublicAccess(target.instanceId) === null
-    ) {
-      throw new ExploreDataError('Invalid VRChat room target')
+  ): Promise<ExploreRoomEvidence> {
+    const world = this.checked(isWorldId, worldId)
+    if (parseVrcExplorePublicAccess(instanceId) === null) {
+      throw new PlatformDataError('Not a public VRChat room')
     }
-    const catalog = await this.instanceOptionCatalog(context)
-    const raw = await this.runExploreRequest(context, () =>
-      this.get(
-        `/worlds/${encodeURIComponent(target.worldId)}/${encodeURIComponent(target.instanceId)}`,
-        z.unknown(),
-        this.exploreRequestOptions(context)
-      )
-    )
-    const outer = recordValue(raw)
-    if (
-      !outer ||
-      outer.worldId !== target.worldId ||
-      outer.instanceId !== target.instanceId ||
-      (Object.hasOwn(outer, 'id') &&
-        outer.id !== target.instanceId &&
-        outer.id !== `${target.worldId}:${target.instanceId}`) ||
-      (Object.hasOwn(outer, 'location') &&
-        outer.location !== `${target.worldId}:${target.instanceId}`)
-    ) {
-      throw new ExploreDataError('VRChat room response did not match the requested target')
-    }
-    const evidence = parseVrcExploreRoom(raw, target.worldId, target.instanceId)
-    if (!evidence) return null
-    const labels = mapInstanceOptionLabels(parseInstanceOptionIds(outer), catalog)
-    return { ...evidence, instanceCategory: labels.category, instanceVibes: labels.vibes }
+    const names = await this.roomOptions(context.priority)
+    const path = `/worlds/${world}/${encodeURIComponent(instanceId)}`
+    const room = record(await this.explore(path, context))
+    const evidence = parseVrcExploreRoom(room, worldId, instanceId)
+    if (!room || !evidence) throw new PlatformDataError('Unreadable VRChat room')
+    const { category, vibes } = instanceLabels(room, names)
+    return { ...evidence, instanceCategory: category, instanceVibes: vibes }
   }
 
   /**
-   * One `GET /instanceOptions` for this session. It does not call
-   * `beforeDispatch`, so it stays outside the world job's read cap.
-   * The read follows the session lease, not one room job's signal: a closed
-   * sheet must not fail another room read that is still waiting on it.
-   * A 401, a rate limit, a session cancellation, or a full queue still propagate.
+   * What a room's category and vibes are called; none are shown while VRChat
+   * does not say. One read for every room that waits, so it is not one of the
+   * reads Explore counts, and goes on when one of them is closed.
    */
-  private async instanceOptionCatalog(
-    context: ExploreRequestContext
-  ): Promise<InstanceOptionCatalog | null> {
-    const now = Date.now()
-    if (this.instanceOptionsCache && now < this.instanceOptionsCache.expiresAt) {
-      return this.instanceOptionsCache.catalog
-    }
-    if (this.instanceOptionsFlight) return this.instanceOptionsFlight
-    const generation = this.sessionGeneration
-    const flight = this.loadInstanceOptions(context, generation).finally(() => {
-      if (this.instanceOptionsFlight === flight) this.instanceOptionsFlight = null
+  private roomOptions(priority: RequestPriority): Promise<InstanceOptions> {
+    const { options } = this
+    if (options && performance.now() < options.until) return Promise.resolve(options.names)
+    return this.optionReads.shared('all', async () => {
+      const signal = this.lease()
+      let names: InstanceOptions = new Map()
+      let freshMs = ROOM_OPTIONS_RETRY_MS
+      try {
+        const url = `${API}/instanceOptions`
+        names = parseInstanceOptions(await this.request(url, { signal, priority }))
+        freshMs = ROOM_OPTIONS_MS
+      } catch (error) {
+        if (isAboutAsking(error)) throw error
+      }
+      this.options = { names, until: performance.now() + freshMs }
+      return names
     })
-    this.instanceOptionsFlight = flight
-    return flight
   }
 
-  private rememberInstanceOptions(
-    catalog: InstanceOptionCatalog | null,
-    ttl: number,
-    generation: number
-  ): void {
-    if (generation !== this.sessionGeneration) return
-    this.instanceOptionsCache = { catalog, expiresAt: Date.now() + ttl }
+  // ── The user's own avatars, profile and home ────────────────────────────────
+
+  async getOwnAvatars(lease: AbortSignal): Promise<ReadList<AvatarItem>> {
+    const max = AVATAR_LIBRARY_MAX_ITEMS
+    const query = { user: 'me', releaseStatus: 'all', sort: 'updated', order: 'descending' }
+    const entries = await this.readPages('/avatars', query, max, { signal: lease })
+    const { items, complete } = readList(entries, parseVrcAvatar, (avatar) => avatar.avatarId, max)
+    return { items, complete: complete && entries.length < max }
   }
 
-  private async loadInstanceOptions(
-    context: ExploreRequestContext,
-    generation: number
-  ): Promise<InstanceOptionCatalog | null> {
-    try {
-      const raw = await this.runExploreRequest(context, () =>
-        this.get('/instanceOptions', z.unknown(), {
-          lease: context.lease,
-          priority: context.priority,
-          retry: 'none',
-          recordCircuitFailure: false
-        })
-      )
-      const catalog = parseInstanceOptionCatalog(raw)
-      this.rememberInstanceOptions(
-        catalog,
-        catalog ? INSTANCE_OPTIONS_CACHE_MS : INSTANCE_OPTIONS_FAILURE_CACHE_MS,
-        generation
-      )
-      return catalog
-    } catch (error) {
-      if (error instanceof AuthError && error.status === 403) {
-        this.rememberInstanceOptions(null, INSTANCE_OPTIONS_FAILURE_CACHE_MS, generation)
-        return null
-      }
-      if (
-        error instanceof AuthError ||
-        error instanceof RateLimitError ||
-        error instanceof RequestCancelledError ||
-        error instanceof RequestQueueFullError
-      ) {
-        throw error
-      }
-      this.rememberInstanceOptions(null, INSTANCE_OPTIONS_FAILURE_CACHE_MS, generation)
-      return null
-    }
+  async getCurrentAvatar(lease: AbortSignal): Promise<AvatarItem> {
+    const url = `${API}/users/${this.me}/avatar`
+    return theAvatar(await this.request(url, { signal: lease }))
   }
 
-  private exploreRequestOptions(context: ExploreRequestContext): AdapterRequestOptions {
-    return {
-      lease: context.lease,
-      signal: context.signal,
-      priority: context.priority,
-      retry: 'none',
-      // A closed room or removed world is an expected Explore answer. Three in
-      // a row must not open the shared circuit and stall the friends list.
-      recordCircuitFailure: false,
-      beforeDispatch: context.beforeDispatch
-    }
-  }
-
-  private async runExploreRequest<T>(
-    context: ExploreRequestContext,
-    request: () => Promise<T>
-  ): Promise<T> {
-    try {
-      const value = await request()
-      assertRequestLease(context.lease)
-      return value
-    } catch (error) {
-      if (context.lease.isCurrent() && error instanceof AuthError && error.status === 401) {
-        this.invalidateDataPathSession()
-      }
-      throw error
-    }
-  }
-
-  // ── Avatar library (user-initiated reads and one switch at a time) ──────────
-
-  async getOwnAvatars(lease: RequestLease): Promise<OwnAvatarsPage> {
-    const avatars: AvatarItem[] = []
-    const seen = new Set<string>()
-    let complete = true
-    for (let offset = 0; offset < AVATAR_LIBRARY_MAX_ITEMS; offset += VRC_AVATAR_PAGE_SIZE) {
-      const query = new URLSearchParams({
-        user: 'me',
-        releaseStatus: 'all',
-        sort: 'updated',
-        order: 'descending',
-        n: String(VRC_AVATAR_PAGE_SIZE),
-        offset: String(offset)
-      })
-      const raw = await this.runCommunityRequest(lease, () =>
-        this.get(`/avatars?${query.toString()}`, z.unknown(), this.communityOptions(lease))
-      )
-      const page = parseVrcAvatarPage(raw)
-      if (!page) throw new AvatarDataError('VRChat avatar list response was malformed')
-      if (page.skipped > 0) complete = false
-      for (const avatar of page.avatars) {
-        if (seen.has(avatar.avatarId)) continue
-        seen.add(avatar.avatarId)
-        avatars.push(avatar)
-      }
-      if (page.received < VRC_AVATAR_PAGE_SIZE) return { avatars, complete }
-    }
-    return { avatars, complete: false }
-  }
-
-  async getCurrentAvatar(lease: RequestLease): Promise<AvatarItem | null> {
-    const accountId = this.accountId
-    if (accountId === null) return null
-    const raw = await this.runCommunityRequest(lease, () =>
-      this.get(
-        `/users/${encodeURIComponent(accountId)}/avatar`,
-        z.unknown(),
-        this.communityOptions(lease)
-      )
-    )
-    const avatar = parseVrcAvatar(raw)
-    // An unreadable reply is a failed load, never "wearing nothing".
-    if (!avatar) throw new AvatarDataError('Malformed VRChat current avatar')
+  async getAvatarDetails(avatarId: string, lease: AbortSignal): Promise<AvatarItem> {
+    const url = `${API}/avatars/${this.checked(isAvatarId, avatarId)}`
+    const avatar = theAvatar(await this.request(url, { signal: lease }))
+    if (avatar.avatarId !== avatarId) throw new PlatformDataError('Not the avatar VRX asked for')
     return avatar
   }
 
-  async getAvatarDetails(avatarId: string, lease: RequestLease): Promise<AvatarItem | null> {
-    if (!isAvatarId('vrchat', avatarId)) throw new AvatarDataError('Invalid VRChat avatar id')
-    const raw = await this.runCommunityRequest(lease, () =>
-      this.get(
-        `/avatars/${encodeURIComponent(avatarId)}`,
-        z.unknown(),
-        this.communityOptions(lease)
-      )
-    )
-    const avatar = parseVrcAvatar(raw)
-    return avatar?.avatarId === avatarId ? avatar : null
+  async switchAvatar(avatarId: string, lease: AbortSignal): Promise<void> {
+    const url = `${API}/avatars/${this.checked(isAvatarId, avatarId)}/select`
+    await this.request(url, { signal: lease, method: 'PUT' })
   }
 
-  async switchAvatar(avatarId: string, lease: RequestLease): Promise<void> {
-    if (!isAvatarId('vrchat', avatarId)) throw new AvatarDataError('Invalid VRChat avatar id')
-    await this.runCommunityRequest(lease, () =>
-      this.put(`/avatars/${encodeURIComponent(avatarId)}/select`, z.unknown(), {
-        ...this.communityOptions(lease),
-        // A write is never sent twice on its own; the user can press again.
-        retry: 'none'
-      })
-    )
-  }
-
-  // ── What the user does about one person (one press, one write, never resent) ─
-
-  /** The admission line paces these requests; no connection has to be open. */
-  canAct(): boolean {
-    return true
-  }
-
-  async act(action: PersonAction, target: ActionTarget, lease: RequestLease): Promise<void> {
-    if (!isUserId('vrchat', target.userId) || target.userId === this.accountId) {
-      throw new ActionRefusedError('Nobody VRX can do this to on VRChat')
+  async getOwnProfile(lease: AbortSignal): Promise<OwnProfile> {
+    const { me } = this
+    let asOf: number | undefined
+    const begun = (): void => {
+      asOf = this.wiring.ownStatusTicket()
     }
-    const request = vrcActionRequest(action, target)
-    const status = await this.sendWrite(request, this.communityOptions(lease))
-    assertRequestLease(lease)
-    if (status === 401) {
-      this.invalidateDataPathSession()
-      throw new AuthError(undefined, status)
-    }
-    if (status >= 400 && status < 500) {
-      throw new ActionRefusedError(`VRChat refused the action (HTTP ${status})`)
-    }
-    if (status < 200 || status >= 300) throw new HttpStatusError(status)
-    // VRChat's own message says the same a moment later.
-    if (action === 'unfriend') {
-      this.emit({ type: 'friend-removed', platform: 'vrchat', platformUserId: target.userId })
-    }
-    if (action === 'block' || action === 'unblock') this.blockLists.clear()
+    const url = `${API}/profile/${me}?asSelf=true`
+    const profile = parseVrcOwnProfile(await this.request(url, { signal: lease, begun }), me)
+    if (profile.status !== null) this.wiring.onOwnStatus(profile.status, asOf)
+    return profile
   }
 
-  // ── Home world (one user-pressed write at a time) ───────────────────────────
-
-  async setHomeWorld(worldId: string, lease: RequestLease): Promise<void> {
-    if (!isWorldId('vrchat', worldId)) throw new HomeWorldIdError('Invalid VRChat world id')
-    const accountId = this.accountId
-    if (accountId === null) throw new AuthError()
-    // VRCX sends the same one-field update to the signed-in user.
-    await this.runCommunityRequest(lease, () =>
-      this.putJson(
-        `/users/${encodeURIComponent(accountId)}`,
-        { homeLocation: worldId },
-        z.unknown(),
-        {
-          ...this.communityOptions(lease),
-          // A write is never sent twice on its own; the user can press again.
-          retry: 'none'
-        }
-      )
-    )
+  /** The bio is part of the profile, the rest of the user: one write for each that changed. */
+  async saveOwnProfile(changes: OwnProfileChanges, lease: AbortSignal): Promise<void> {
+    const { me } = this
+    const body = vrcOwnUserBody(changes)
+    if (body) {
+      await this.request(`${API}/users/${me}`, { signal: lease, method: 'PUT', body })
+      if (changes.status) this.wiring.onOwnStatus(changes.status)
+    }
+    if (changes.bio !== undefined) {
+      const bio = { bio: changes.bio }
+      await this.request(`${API}/profile/${me}`, { signal: lease, method: 'PUT', body: bio })
+    }
   }
 
-  // ── World rating (the signed-in user's own like or dislike) ───────────────
-  // A read follows a world sheet opening. A write follows one button press
-  // and is never sent twice on its own.
+  async setHomeWorld(worldId: string, lease: AbortSignal): Promise<void> {
+    const body = { homeLocation: this.checked(isWorldId, worldId) }
+    await this.request(`${API}/users/${this.me}`, { signal: lease, method: 'PUT', body })
+  }
 
-  getWorldRating(worldId: string, lease: RequestLease): Promise<WorldRating> {
-    return this.worldRating(worldId, lease, 'GET')
+  // ── The user's own ratings, favorites and notes ─────────────────────────────
+
+  getWorldRating(worldId: string, lease: AbortSignal): Promise<WorldRating> {
+    return this.rating(worldId, { signal: lease })
   }
 
   setWorldRating(
     worldId: string,
     value: WorldRatingValue,
-    lease: RequestLease
+    lease: AbortSignal
   ): Promise<WorldRating> {
-    return this.worldRating(worldId, lease, 'PUT', value)
+    return this.rating(worldId, { signal: lease, method: 'PUT', body: { value } })
   }
 
-  deleteWorldRating(worldId: string, lease: RequestLease): Promise<WorldRating> {
-    return this.worldRating(worldId, lease, 'DELETE')
+  deleteWorldRating(worldId: string, lease: AbortSignal): Promise<WorldRating> {
+    return this.rating(worldId, { signal: lease, method: 'DELETE' })
   }
 
-  private async worldRating(
-    worldId: string,
-    lease: RequestLease,
-    method: 'GET' | 'PUT' | 'DELETE',
-    value?: WorldRatingValue
-  ): Promise<WorldRating> {
-    if (!isWorldId('vrchat', worldId)) throw new WorldRatingIdError('Invalid VRChat world id')
-    const path = `/worlds/${encodeURIComponent(worldId)}/rating`
-    const options = { ...this.communityOptions(lease), retry: 'none' as const }
-    const raw = await this.runCommunityRequest(lease, () => {
-      if (method === 'GET') return this.get(path, z.unknown(), options)
-      if (method === 'PUT') return this.putJson(path, { value }, z.unknown(), options)
-      return this.delete(path, z.unknown(), options)
-    })
-    const parsed = parseWorldRatingBody(raw)
-    if (!parsed.ok) throw new WorldRatingDataError('Malformed world rating')
-    return parsed.value
+  private async rating(worldId: string, options: RequestOptions): Promise<WorldRating> {
+    const url = `${API}/worlds/${this.checked(isWorldId, worldId)}/rating`
+    return parseWorldRating(await this.request(url, options))
   }
-
-  // ── Community reads (profiles, search, lists, players online, groups) ───────
-  // Read-only; each one follows a user action and waits in the shared line.
-
-  async getProfile(userId: string, lease: RequestLease): Promise<PersonProfile | null> {
-    if (!isUserId('vrchat', userId)) throw new CommunityDataError('Invalid VRChat user id')
-    let raw: unknown
-    try {
-      raw = await this.runCommunityRequest(lease, () =>
-        this.userReads.shared(lease.generation, userId, () => this.readUser(userId, lease))
-      )
-    } catch (error) {
-      // Only VRChat saying "no such user" means the person is gone.
-      if (isNotFoundStatus(error)) return null
-      throw error
-    }
-    const profile = parseVrcProfile(raw)
-    // A reply VRX can't read is a failed load, never a missing person.
-    if (profile?.userId !== userId) throw new CommunityDataError('Malformed VRChat profile')
-    return profile
-  }
-
-  async getProfileWorlds(
-    userId: string,
-    lease: RequestLease
-  ): Promise<CommunityList<CommunityWorld>> {
-    if (!isUserId('vrchat', userId)) throw new CommunityDataError('Invalid VRChat user id')
-    const query = new URLSearchParams({
-      userId,
-      releaseStatus: 'public',
-      sort: 'updated',
-      order: 'descending',
-      n: String(COMMUNITY_PROFILE_MAX_ITEMS)
-    })
-    const raw = await this.runCommunityRequest(lease, () =>
-      this.get(`/worlds?${query.toString()}`, z.unknown(), this.communityOptions(lease))
-    )
-    const parsed = parseVrcProfileWorlds(raw)
-    if (!parsed) throw new CommunityDataError('VRChat world list response was malformed')
-    return parsed
-  }
-
-  async getProfileGroups(
-    userId: string,
-    lease: RequestLease
-  ): Promise<CommunityList<CommunityGroup>> {
-    if (!isUserId('vrchat', userId)) throw new CommunityDataError('Invalid VRChat user id')
-    const raw = await this.runCommunityRequest(lease, () =>
-      this.get(
-        `/users/${encodeURIComponent(userId)}/groups`,
-        z.unknown(),
-        this.communityOptions(lease)
-      )
-    )
-    const parsed = parseVrcGroups(raw, null, COMMUNITY_PROFILE_MAX_ITEMS)
-    if (!parsed) throw new CommunityDataError('VRChat group list response was malformed')
-    return parsed
-  }
-
-  async search(query: string, lease: RequestLease): Promise<CommunitySearchPage> {
-    const n = String(COMMUNITY_SEARCH_MAX_RESULTS)
-    const users = new URLSearchParams({ search: query, n })
-    const people = await this.runCommunityRequest(lease, () =>
-      this.get(`/users?${users.toString()}`, z.unknown(), this.communityOptions(lease))
-    )
-    const worlds = new URLSearchParams({
-      search: query,
-      sort: 'relevance',
-      tag: 'system_approved',
-      n
-    })
-    const worldsRaw = await this.runCommunityRequest(lease, () =>
-      this.get(`/worlds?${worlds.toString()}`, z.unknown(), this.communityOptions(lease))
-    )
-    const parsedPeople = parseVrcPeople(people, COMMUNITY_SEARCH_MAX_RESULTS)
-    if (!parsedPeople || !Array.isArray(worldsRaw)) {
-      throw new CommunityDataError('VRChat search response was malformed')
-    }
-    return {
-      people: parsedPeople.items,
-      worlds: parseVrcExploreCandidates(worldsRaw.slice(0, COMMUNITY_SEARCH_MAX_RESULTS))
-    }
-  }
-
-  async getWorldList(list: WorldList, lease: RequestLease): Promise<ExploreWorldEvidence[]> {
-    const query = new URLSearchParams({
-      sort: VRC_WORLD_LIST_SORT[list],
-      order: 'descending',
-      tag: 'system_approved',
-      n: String(COMMUNITY_LIST_MAX_WORLDS)
-    })
-    const raw = await this.runCommunityRequest(lease, () =>
-      this.get(`/worlds?${query.toString()}`, z.unknown(), this.communityOptions(lease))
-    )
-    if (!Array.isArray(raw))
-      throw new CommunityDataError('VRChat world list response was malformed')
-    return parseVrcExploreCandidates(raw.slice(0, COMMUNITY_LIST_MAX_WORLDS))
-  }
-
-  async getPlayersOnline(lease: RequestLease): Promise<number | null> {
-    const raw = await this.runCommunityRequest(lease, () =>
-      this.get('/visits', z.unknown(), this.communityOptions(lease))
-    )
-    return parseVrcPlayersOnline(raw)
-  }
-
-  async getMyGroups(lease: RequestLease): Promise<CommunityList<CommunityGroup>> {
-    const accountId = this.accountId
-    if (accountId === null) throw new AuthError()
-    const raw = await this.runCommunityRequest(lease, () =>
-      this.get(
-        `/users/${encodeURIComponent(accountId)}/groups`,
-        z.unknown(),
-        this.communityOptions(lease)
-      )
-    )
-    const parsed = parseVrcGroups(raw, accountId, COMMUNITY_MY_GROUPS_MAX)
-    if (!parsed) throw new CommunityDataError('VRChat group list response was malformed')
-    return parsed
-  }
-
-  // ── Own profile (read when the editor opens, written on Save) ───────────────
-
-  async getOwnProfile(lease: RequestLease): Promise<OwnProfile> {
-    const accountId = this.accountId
-    if (accountId === null) throw new AuthError()
-    // The bio lives on the profile, not on `/users/{me}`; one read as VRCX's
-    // own editor does, with the pronouns and status alongside it.
-    let statusAsOf: number | undefined
-    const raw = await this.runCommunityRequest(lease, () =>
-      this.get(`/profile/${encodeURIComponent(accountId)}?asSelf=true`, z.unknown(), {
-        ...this.communityOptions(lease),
-        beforeDispatch: () => {
-          statusAsOf = this.live?.ownStatusTicket?.()
-        }
-      })
-    )
-    const profile = parseVrcOwnProfile(raw, accountId)
-    if (!profile) throw new OwnProfileDataError('VRChat profile response was malformed')
-    if (profile.status !== null) this.live?.onOwnStatus?.(profile.status, statusAsOf)
-    return profile
-  }
-
-  async saveOwnProfile(changes: OwnProfileChanges, lease: RequestLease): Promise<null> {
-    const accountId = this.accountId
-    if (accountId === null) throw new AuthError()
-    const path = encodeURIComponent(accountId)
-    // Pronouns and status are user fields; the bio is a profile field. Each
-    // PUT goes out only when it carries a change, one after the other in the
-    // shared line, and a write is never sent twice on its own.
-    const userBody = vrcOwnUserBody(changes)
-    if (userBody) {
-      await this.runCommunityRequest(lease, () =>
-        this.putJson(`/users/${path}`, userBody, z.unknown(), this.communityOptions(lease))
-      )
-      if (changes.status) this.live?.onOwnStatus?.(changes.status)
-    }
-    const profileBody = vrcOwnProfileBody(changes)
-    if (profileBody) {
-      await this.runCommunityRequest(lease, () =>
-        this.putJson(`/profile/${path}`, profileBody, z.unknown(), this.communityOptions(lease))
-      )
-    }
-    // Neither reply is the whole editor: main keeps its last read plus what was sent.
-    return null
-  }
-
-  /**
-   * From the user's own moderations, asked for the way VRCX asks: the whole list,
-   * no filter. The filtered form VRX sent before (`?type=block&targetUserId=`)
-   * is not what VRCX sends, and on a real signed-in account its answer showed
-   * "signed out".
-   */
-  async getBlocked(userId: string, lease: RequestLease): Promise<boolean | null> {
-    const blocked = await this.blockLists.shared(lease.generation, 'mine', async () => {
-      const raw = await this.runCommunityRequest(lease, () =>
-        this.get('/auth/user/playermoderations', z.unknown(), this.communityOptions(lease))
-      )
-      const list = parseVrcBlockList(raw)
-      if (list === null) throw new CommunityDataError('VRChat moderation list was malformed')
-      return list
-    })
-    return isVrcBlocked(blocked, userId)
-  }
-
-  // ── Game favorites (the account's own VRChat favorite groups) ───────────────
-  // VRCX's requests: the limits, the groups and the favorites once per
-  // sign-in; one POST to add and one DELETE to remove, never resent.
 
   async readGameFavorites(
-    lease: RequestLease,
+    lease: AbortSignal,
     priority: RequestPriority = 'background'
   ): Promise<GameFavoritesRead> {
-    const options = { ...this.communityOptions(lease), priority }
-    const limits = parseVrcFavoriteLimits(
-      await this.runCommunityRequest(lease, () =>
-        this.get('/auth/user/favoritelimits', z.unknown(), options)
-      )
+    const options = { signal: lease, priority }
+    const limits = await this.request(`${API}/auth/user/favoritelimits`, options)
+    const own = await this.request(`${API}/favorite/groups?n=50&offset=0`, options)
+    const groups = parseVrcFavoriteGroups(limits, own)
+    const ofFriends = { type: 'friend' }
+    const friends = await this.readPages(
+      '/favorites',
+      ofFriends,
+      GAME_FAVORITE_FRIENDS_MAX,
+      options
     )
-    const server = parseVrcFavoriteGroups(
-      await this.runCommunityRequest(lease, () =>
-        this.get('/favorite/groups?n=50&offset=0', z.unknown(), options)
-      )
-    )
-    const groups = buildVrcGroups(limits, server)
-
-    const friends = new Map<string, GameFavoriteMembership[]>()
-    const friendMax = Math.min(
-      limits.friend.groups * limits.friend.perGroup,
-      GAME_FAVORITE_FRIENDS_MAX
-    )
-    for (let offset = 0; offset < friendMax; offset += VRC_FAVORITE_PAGE) {
-      const query = new URLSearchParams({
-        type: 'friend',
-        n: String(VRC_FAVORITE_PAGE),
-        offset: String(offset)
-      })
-      const page = await this.runCommunityRequest(lease, () =>
-        this.get(`/favorites?${query.toString()}`, z.unknown(), options)
-      )
-      for (const entry of parseVrcFriendFavoritePage(page)) {
-        const memberships = friends.get(entry.userId) ?? []
-        memberships.push({ key: vrcGroupKey('friend', entry.groupName), entryId: entry.entryId })
-        friends.set(entry.userId, memberships)
-      }
-      if (!Array.isArray(page) || page.length < VRC_FAVORITE_PAGE) break
+    const worlds = await this.readPages('/worlds/favorites', {}, GAME_FAVORITE_WORLDS_MAX, options)
+    return {
+      oneGroupPerItem: true,
+      groups,
+      friends: parseVrcFriendFavorites(friends),
+      worlds: parseVrcWorldFavorites(worlds, groups.world),
+      worldEvidence: parseVrcExploreCandidates(worlds)
     }
-
-    const worlds = new Map<string, GameFavoriteMembership[]>()
-    const worldEvidence: ExploreWorldEvidence[] = []
-    const typeOf = new Map(groups.world.map((group) => [group.key.split(':')[1], group.key]))
-    for (let offset = 0; offset < GAME_FAVORITE_WORLDS_MAX; offset += VRC_FAVORITE_PAGE) {
-      const query = new URLSearchParams({ n: String(VRC_FAVORITE_PAGE), offset: String(offset) })
-      const page = await this.runCommunityRequest(lease, () =>
-        this.get(`/worlds/favorites?${query.toString()}`, z.unknown(), options)
-      )
-      for (const entry of parseVrcWorldFavoritePage(page)) {
-        if (worlds.has(entry.worldId)) continue
-        const key = typeOf.get(entry.groupName) ?? vrcGroupKey('world', entry.groupName)
-        worlds.set(entry.worldId, [{ key, entryId: entry.entryId }])
-      }
-      for (const world of parseVrcExploreCandidates(page)) {
-        if (worldEvidence.some((known) => known.worldId === world.worldId)) continue
-        worldEvidence.push({ ...world, sourceOrder: worldEvidence.length })
-      }
-      if (!Array.isArray(page) || page.length < VRC_FAVORITE_PAGE) break
-    }
-    return { oneGroupPerItem: true, groups, friends, worlds, worldEvidence }
   }
 
   async writeGameFavorite(
-    change: GameFavoriteChange,
-    lease: RequestLease
+    { kind, id, group, on, current }: GameFavoriteChange,
+    lease: AbortSignal
   ): Promise<GameFavoriteMembership[]> {
-    const { kind, id, group, on, current } = change
     const target = parseVrcGroupKey(group.key)
-    if (
-      !target ||
-      !isGameFavoriteId('vrchat', kind, id) ||
-      (kind === 'friend') !== (target.type === 'friend')
-    ) {
-      throw new GameFavoritesDataError('Invalid VRChat favorite')
+    const isOfKind = (kind === 'friend') === (target?.type === 'friend')
+    if (!target || !isOfKind || !isGameFavoriteId('vrchat', kind, id)) {
+      throw new PlatformDataError('Not a VRChat favorite')
     }
-    // A write is never sent twice on its own; the user can press again.
-    const options: AdapterRequestOptions = { ...this.communityOptions(lease), retry: 'none' }
+    const others = current.filter(({ key }) => key !== group.key)
     if (on) {
-      const reply = await this.runCommunityRequest(lease, () =>
-        this.post(
-          '/favorites',
-          { type: target.type, favoriteId: id, tags: [target.name] },
-          z.unknown(),
-          options
-        )
-      )
-      return [
-        ...current.filter((m) => m.key !== group.key),
-        { key: group.key, entryId: parseVrcAddedFavorite(reply, id) }
-      ]
+      const body = { type: target.type, favoriteId: id, tags: [target.name] }
+      const reply = await this.request(`${API}/favorites`, { signal: lease, method: 'POST', body })
+      return [...others, { key: group.key, entryId: parseVrcAddedFavorite(reply, id) }]
     }
-    // VRCX removes by the friend's or world's own id; the record id from the
-    // read is the documented form and is used when VRX has it.
-    const entryId = current.find((m) => m.key === group.key)?.entryId ?? id
-    await this.runCommunityRequest(lease, () =>
-      this.delete(`/favorites/${encodeURIComponent(entryId)}`, z.unknown(), options)
-    )
-    return current.filter((m) => m.key !== group.key)
+    // VRChat takes its own id for the favorite, or that of the friend or world.
+    const entry = current.find(({ key }) => key === group.key)?.entryId ?? id
+    await this.request(`${API}/favorites/${entry}`, { signal: lease, method: 'DELETE' })
+    return others
   }
 
-  // ── Account notes (the user's private note on a friend) ─────────────────────
-  // A read and a write each follow a user action; a write is never resent.
-
-  async readAccountNote(userId: string, lease: RequestLease): Promise<string | null> {
-    if (!isUserId('vrchat', userId)) throw new CommunityDataError('Invalid VRChat user id')
-    // Always a new read, since a save must see what the account holds now; the
-    // full profile that follows may use the same answer.
-    const raw = await this.runCommunityRequest(lease, () =>
-      this.userReads.fresh(lease.generation, userId, () => this.readUser(userId, lease))
-    )
-    return parseAccountNoteReply(raw, userId, (left, right) => left === right)
+  async readAccountNote(userId: string, lease: AbortSignal): Promise<string | null> {
+    // Always asked again: a save must see what the account holds now.
+    const reply = await this.people.fresh(userId, () => this.readPerson(userId, lease))
+    return parseAccountNote(reply, userId)
   }
 
-  async writeAccountNote(userId: string, note: string, lease: RequestLease): Promise<void> {
-    if (!isUserId('vrchat', userId)) throw new CommunityDataError('Invalid VRChat user id')
-    await this.runCommunityRequest(lease, () =>
-      this.post(
-        '/userNotes',
-        { targetUserId: userId, note },
-        z.unknown(),
-        this.communityOptions(lease)
-      )
-    )
-  }
-
-  private communityOptions(lease: RequestLease): AdapterRequestOptions {
-    return {
-      lease,
-      priority: 'interactive',
-      // A read is never resent on its own, and a 429 stops a list's paging;
-      // the user can press again.
-      retry: 'none',
-      // A missing person, world or avatar is an ordinary answer; only sign-in
-      // failures count.
-      recordCircuitFailure: 'auth'
-    }
-  }
-
-  private readUser(userId: string, lease: RequestLease): Promise<unknown> {
-    return this.get(
-      `/users/${encodeURIComponent(userId)}`,
-      z.unknown(),
-      this.communityOptions(lease)
-    )
-  }
-
-  private async runCommunityRequest<T>(lease: RequestLease, request: () => Promise<T>): Promise<T> {
-    try {
-      const value = await request()
-      assertRequestLease(lease)
-      return value
-    } catch (error) {
-      if (lease.isCurrent() && error instanceof AuthError && error.status === 401) {
-        this.invalidateDataPathSession()
-      }
-      throw error
-    }
-  }
-
-  private captureSessionLease(requireDurable = false): RequestLease {
-    const generation = this.sessionGeneration
-    return {
-      generation,
-      signal: this.sessionAbort.signal,
-      isCurrent: () =>
-        generation === this.sessionGeneration && (!requireDurable || this.isSessionConsumerReady())
-    }
-  }
-
-  private authRequestLease(operationId: number): RequestLease {
-    return {
-      generation: operationId,
-      signal: this.authOperationAbort.signal,
-      isCurrent: () => this.isAuthOperationCurrent(operationId)
-    }
-  }
-
-  /** Fence every typed authenticated GET, including paginators and old metadata workers. */
-  protected override get<T>(
-    path: string,
-    schema: z.ZodType<T>,
-    options?: AdapterRequestOptions
-  ): Promise<T> {
-    this.assertDurableSession()
-    return super.get(path, schema, options)
-  }
-
-  /** Fence every typed authenticated POST at the same main-process boundary. */
-  protected override post<T>(
-    path: string,
-    body: unknown,
-    schema: z.ZodType<T>,
-    options?: AdapterRequestOptions
-  ): Promise<T> {
-    this.assertDurableSession()
-    return super.post(path, body, schema, options)
-  }
-
-  /** Fan an event out to all live subscribers — one throwing handler must not
-   *  starve the others. Used by the pipeline AND for out-of-band signals like
-   *  `auth-invalidated` (VRX-195). */
-  private emit(event: AdapterEvent): void {
-    for (const subscriber of this.subscribers) {
-      try {
-        subscriber(event)
-      } catch (err) {
-        this.live?.log?.('warn', 'vrc adapter: subscriber threw', {
-          message: err instanceof Error ? err.message : String(err)
-        })
-      }
-    }
-  }
-
-  async getFriends(begun?: () => void): Promise<FriendRoster> {
-    this.assertDurableSession()
-    const generation = this.sessionGeneration
-    const rateLimitRevision = this.admission.rateLimitRevision
-    let statusAsOf: number | undefined
-    // While the socket is still connecting, start from nothing instead of an
-    // answer saved before it opens. A read that has asked nothing when the
-    // socket goes live already covers the catch-up, so launch reads the list
-    // once instead of twice.
-    const buckets =
-      this.pipeline !== null && !this.pipelineLive ? undefined : this.takeFreshAuthBuckets()
-    if (buckets) begun?.()
-    try {
-      const result = await fetchFriends(
-        (path, schema) => {
-          // fetchFriends can issue several pages. Bind every request launch to
-          // the account that started this roster so a later durable login
-          // cannot lend its cookie to the old paginator.
-          if (generation !== this.sessionGeneration) throw new StaleSessionError()
-          if (rateLimitRevision !== this.admission.rateLimitRevision) {
-            throw new RateLimitError(this.admission.cooldownRemainingMs)
-          }
-          return this.get(path, schema, {
-            retry: 'none',
-            beforeDispatch: () => {
-              // The own status is in the first answer.
-              statusAsOf ??= this.live?.ownStatusTicket?.()
-              begun?.()
-            }
-          })
-        },
-        buckets,
-        (status) => {
-          // The live connection tells no status that changed while it was down.
-          if (generation === this.sessionGeneration) this.noteOwnStatus(status, statusAsOf)
-        }
-      )
-      const { friends, failedPages, skippedRecords } = result
-      if (result.presence === 'degraded') {
-        throw new NetworkError('Failed to fetch friends (presence=degraded)')
-      }
-      // If anything failed (page fetches OR schema-drifted records) AND we got
-      // nothing, surface an error rather than a misleading empty list (the UI shows
-      // "couldn't load" instead of "no friends"). A partial result is still returned
-      // as graceful degradation, with a partial marker to preserve cache omissions.
-      if ((failedPages > 0 || skippedRecords > 0) && friends.length === 0) {
-        // Carry both counters so logs can tell transport failure from pure schema
-        // drift (failedPages=0, skippedRecords>0 means the wire was fine).
-        throw new NetworkError(
-          `Failed to fetch friends (failedPages=${failedPages}, skippedRecords=${skippedRecords})`
-        )
-      }
-
-      // A replacement account needs a fresh caller-owned operation.
-      // Never replay this old roster under its credentials.
-      if (generation !== this.sessionGeneration) {
-        throw new Error('Session ended')
-      }
-      const roster = friends.map((friend) => this.withKnownNames(friend))
-      if (rateLimitRevision === this.admission.rateLimitRevision) {
-        this.kickRosterMetadata(roster, generation)
-      }
-      return { friends: roster, completeness: result.completeness }
-    } catch (error) {
-      // Staleness is checked before auth invalidation or any other outcome.
-      // The old account's failure is irrelevant to a replacement session; a
-      // completed logout aborts instead of manufacturing a second auth failure.
-      if (generation !== this.sessionGeneration) {
-        throw new Error('Session ended') // eslint-disable-line preserve-caught-error -- the previous account's error stays behind the session boundary
-      }
-
-      // A data-path 401 in the roster fetch — the /auth/user buckets probe or a
-      // friend page — means the cookie is dead/2FA-expired. Tell the renderer to
-      // re-check auth and forget what it shows, so a stale "connected" card flips
-      // to reconnect (VRX-195/197). We do NOT clearSession:
-      // VRChat's getAuthStatus is 2FA-aware and decides needs-2fa vs
-      // unauthenticated; a blunt clear would force a full re-login. 401 ONLY —
-      // a 403 is an ordinary denial on a live session, never an invalidation
-      // (VRX-42 boundary rule, same as selfInvite). NetworkError and other
-      // failures just propagate untouched.
-      if (error instanceof AuthError && error.status === 401) {
-        // Ordering exemption: a data-path AuthError may mean only that 2FA
-        // expired, so this boundary deliberately retains the current identity.
-        this.invalidateDataPathSession()
-      }
-      throw error
-    }
-  }
-
-  /**
-   * Look up the names and pictures a roster lacks without delaying it. Each
-   * answer goes out as one narrow metadata event, and consumers apply it only
-   * to friends whose location still names that world or group, so a late answer
-   * cannot replay roster-time presence, location or profile.
-   *
-   * Residual auth window (documented in api-volatility.md): getFriends returns
-   * before these requests settle, so a background 401 can invalidate the
-   * session after main took the list in (`friendLists.ts`).
-   */
-  private kickRosterMetadata(friends: Friend[], generation: number): void {
-    if (this.admission.cooldownRemainingMs > 0) return
-    void this.lookUpWorlds(
-      friends.map((friend) => friend.instance?.worldId ?? null),
-      generation
-    )
-    void this.lookUpGroups(
-      friends.map((friend) => friend.instance?.groupId ?? null),
-      generation
-    )
-  }
-
-  private lookUpWorlds(worldIds: Array<string | null>, generation: number): Promise<void> {
-    return this.lookUpMetadata(
-      worldIds,
-      this.worldResolver,
-      this.pendingWorldResolutions,
-      generation,
-      (worldId, meta) => ({
-        type: 'world-metadata',
-        platform: 'vrchat',
-        worldId,
-        worldName: meta.name,
-        thumbnailUrl: meta.thumbnailUrl
-      })
-    )
-  }
-
-  private lookUpGroups(groupIds: Array<string | null>, generation: number): Promise<void> {
-    return this.lookUpMetadata(
-      groupIds,
-      this.groupResolver,
-      this.pendingGroupResolutions,
-      generation,
-      (groupId, meta) => ({
-        type: 'group-metadata',
-        platform: 'vrchat',
-        groupId,
-        groupName: meta.name,
-        groupImageUrl: meta.iconUrl
-      })
-    )
-  }
-
-  /** Never rejects. Skips ids already answered or already being looked up. */
-  private async lookUpMetadata<T>(
-    ids: Array<string | null>,
-    resolver: MetadataResolver<T>,
-    pending: Set<string>,
-    generation: number,
-    toEvent: (id: string, meta: T) => AdapterEvent
-  ): Promise<void> {
-    const rateLimitRevision = this.admission.rateLimitRevision
-    const kicked = ids.filter(
-      (id): id is string => id !== null && resolver.peek(id) === undefined && !pending.has(id)
-    )
-    for (const id of kicked) pending.add(id)
-    try {
-      await resolveAll(kicked, resolver, {
-        concurrency: CONCURRENCY_LIMIT,
-        onResolved: (id, meta) => {
-          if (generation === this.sessionGeneration) this.emit(toEvent(id, meta))
-        },
-        canContinue: () =>
-          generation === this.sessionGeneration &&
-          rateLimitRevision === this.admission.rateLimitRevision &&
-          this.admission.cooldownRemainingMs === 0,
-        onFailure: (error) => void this.handleMetadataFailure(error, generation)
-      })
-    } catch (error) {
-      if (!this.handleMetadataFailure(error, generation)) {
-        this.live?.log?.('warn', 'vrc adapter: metadata lookup failed', {
-          message: error instanceof Error ? error.message : String(error)
-        })
-      }
-    }
-    // Sweep this batch: answered ids are cached now (peek skips them), and
-    // failed ones may be asked again after the 60 s negative cache. A session
-    // boundary already emptied the set for the new session.
-    if (generation === this.sessionGeneration) for (const id of kicked) pending.delete(id)
-  }
-
-  private handleMetadataFailure(error: unknown, generation: number): boolean {
-    if (generation !== this.sessionGeneration || error instanceof AuthSessionPendingError)
-      return true
-    if (!(error instanceof AuthError) || error.status !== 401) return false
-    // Invalidate immediately, even while another batch worker is still active.
-    // Keep the cookie for the existing 2FA-aware status check.
-    this.invalidateDataPathSession()
-    return true
-  }
-
-  /** The friend with the names and pictures VRX has for the place they are in. */
-  private withKnownNames<T extends Friend>(friend: T): T {
-    const { instance } = friend
-    const world = this.worldResolver.known(instance?.worldId ?? null)
-    const group = this.groupResolver.known(instance?.groupId ?? null)
-    return {
-      ...friend,
-      instance: instance && {
-        ...instance,
-        ...(world && { worldName: world.name, thumbnailUrl: world.thumbnailUrl }),
-        ...(group && { groupName: group.name, groupImageUrl: group.iconUrl })
-      }
-    }
-  }
-
-  buildJoinUrl(instance: InstanceInfo, mode: JoinMode): string | null {
-    // VRChat's URI has no desktop/VR selector; the client's own setting governs.
-    void mode
-    return buildVrcJoinUrl(instance.worldId, instance.instanceId, instance.region ?? undefined)
-  }
-  async selfInvite(instanceId: string): Promise<void> {
-    // The location goes into the request path, so its shape is checked first.
-    // Callers own when an invite is wanted; a public instance is fine when
-    // VRChat is open.
-    if (vrcLocation(instanceId) === null) throw new Error('Invalid instance location')
-    this.assertDurableSession()
-
-    // VRChat takes its location string as it is, not encoded. The Notification
-    // it answers with is not read.
-    // every authenticated call path must route AuthError through this emit — a dead
-    // cookie must never be swallowed as a generic operation failure (VRX-42).
-    const generation = this.sessionGeneration
-    try {
-      // A write: sent once per press and never resent, even after a 429.
-      await this.post(`/invite/myself/to/${instanceId}`, {}, z.unknown(), {
-        priority: 'interactive',
-        retry: 'none',
-        // A closed or full instance is an ordinary answer, as for the other
-        // pressed actions: three refused invites must not pause every request.
-        recordCircuitFailure: 'auth'
-      })
-      // A replacement session landed while the request was in flight; its outcome
-      // belongs to the new identity, not to the caller that issued this one.
-      if (generation !== this.sessionGeneration) {
-        throw new Error('Session ended')
-      }
-    } catch (error) {
-      // A replacement session that landed during the request owns its own
-      // invalidation boundary; do not emit a stale auth-invalidated for it —
-      // and don't surface the OLD session's failure either: the caller's
-      // session is simply over (same surface as the success-path fence and
-      // getFriends' staleness rule).
-      if (generation !== this.sessionGeneration) {
-        throw new Error('Session ended') // eslint-disable-line preserve-caught-error -- the previous account's error stays behind the session boundary
-      }
-      // A data-path 401 means the cookie is dead/2FA-expired. Tell the renderer to
-      // re-check auth, so a stale "connected" card flips to reconnect.
-      // We do NOT clearSession: getAuthStatus is 2FA-aware and decides needs-2fa vs
-      // unauthenticated; a blunt clear would force a full re-login.
-      if (error instanceof AuthError && error.status === 401) {
-        this.invalidateDataPathSession()
-      }
-      throw error
-    }
-  }
-  /**
-   * Reconnect the live socket now if it is open (main calls this after the
-   * computer wakes from sleep, when a socket can look open but be dead). Uses
-   * the pipeline's normal backoff and 429 cooldown; no-op without a session.
-   */
-  reconnectNow(): void {
-    this.pipeline?.reconnectNow()
-  }
-
-  subscribe(handler: (event: AdapterEvent) => void): Unsubscribe {
-    this.subscribers.add(handler)
-    // One shared pipeline for all subscribers; started on the first, stopped
-    // when the last leaves (the socket is a per-ACCOUNT resource, not per-view).
-    // A handler joining during tentative auth or restored-owner validation
-    // waits for persistence to settle.
-    if (this.isSessionConsumerReady()) {
-      this.pipeline ??= this.createPipeline()
-      this.pipeline.start()
-    }
-
-    let active = true
-    return () => {
-      if (!active) return
-      active = false
-      this.subscribers.delete(handler)
-      if (this.subscribers.size === 0) {
-        this.pipeline?.stop()
-        this.pipeline = null
-      }
-    }
-  }
-
-  /** A pipeline object is stamped with the account generation that created it. */
-  private createPipeline(): VrcPipeline {
-    const generation = this.sessionGeneration
-    this.pipelineLive = false
-    return new VrcPipeline({
-      onUpgradeRateLimited: (retryAfter) => this.admission.rateLimited(retryAfter),
-      cooldownRemainingMs: () => this.admission.cooldownRemainingMs,
-      tokenProvider: () => this.pipelineToken(),
-      onOwnStatus: (status) => {
-        if (generation !== this.sessionGeneration) return
-        this.live?.onOwnStatus?.(status)
-      },
-      onEvent: (event) => {
-        if (generation !== this.sessionGeneration) return
-        this.authBucketRevision += 1
-        this.freshAuthBuckets = null
-        if (event.type === 'connection') this.pipelineLive = event.health === 'live'
-        this.emit(this.enrichPipelineEvent(event, generation))
-      },
-      socketFactory:
-        this.live?.socketFactory ??
-        (() => {
-          throw new Error('VrcAdapter: no socketFactory wired for the live pipeline')
-        }),
-      log: this.live?.log
-    })
-  }
-
-  /** A friend a live event shows gets the names VRX has for the place, and those it lacks are looked up. */
-  private enrichPipelineEvent(event: AdapterEvent, generation: number): AdapterEvent {
-    if (!('friend' in event) || event.friend.instance === null) return event
-    const { worldId, groupId } = event.friend.instance
-    if (this.admission.cooldownRemainingMs === 0) {
-      if (this.worldResolver.peek(worldId) === undefined) {
-        this.kickLiveWorldResolution(worldId, generation)
-      }
-      void this.lookUpGroups([groupId], generation)
-    }
-    return { ...event, friend: this.withKnownNames(event.friend) }
-  }
-
-  /**
-   * Pipeline auth token (VRX-146): exchange the session cookie via GET /auth
-   * (verifies the session server-side — the VRCX pattern), falling back to the
-   * raw authcookie value when the exchange is unavailable (network error, 5xx,
-   * unreadable reply), and null with no session (the pipeline waits and
-   * retries; a fresh login is picked up automatically). A 401 means the session
-   * itself was rejected: it is invalidated like any data-path 401 and the
-   * pipeline stops until the 2FA-aware status check settles the session.
-   */
-  private async pipelineToken(): Promise<string | null> {
-    if (!this.isSessionConsumerReady() || !this.cookie) return null
-    const lease = this.captureSessionLease()
-    try {
-      const response = await this.rawRequest(
-        `${VRC_API_BASE}/auth`,
-        () => ({
-          method: 'GET',
-          headers: { ...this.cookieHeader(), 'User-Agent': VRC_USER_AGENT }
-        }),
-        // The raw-cookie fallback covers a failed exchange. Reconnect attempts
-        // during an outage must not open the breaker for the reconcile after.
-        { lease, recordCircuitFailure: false }
-      )
-      if (response.status === 401 && !this.pipelineExchangeRejected) {
-        await response.body?.cancel().catch(() => {})
-        if (!lease.isCurrent() || lease.signal.aborted) return null
-        this.pipelineExchangeRejected = true
-        this.invalidateDataPathSession()
-        return null
-      }
-      if (response.ok) {
-        const parsed = authTokenSchema.safeParse(await response.json())
-        if (!lease.isCurrent() || lease.signal.aborted) return null
-        if (parsed.success) {
-          this.pipelineExchangeRejected = false
-          return parsed.data.token
-        }
-      }
-    } catch {
-      /* exchange unavailable — fall back below */
-    }
-    // Fallback: the raw cookie value after the FIRST `auth=` (both reportedly
-    // work; the exchange is preferred as it validates the session first). Split
-    // once — the value can itself contain `=` (base64 padding), so slice-join
-    // rather than [1], which would truncate it.
-    if (!lease.isCurrent() || lease.signal.aborted || !this.isSessionConsumerReady()) return null
-    const authPart = cookiePart(this.cookie, 'auth')
-    if (!authPart) return null
-    const eq = authPart.indexOf('=')
-    const value = eq === -1 ? '' : authPart.slice(eq + 1)
-    return value !== '' ? value : null
-  }
-
-  // ── internals ──────────────────────────────────────────────────────────────
-  private runAuthOperation(
-    operation: (operationId: number) => Promise<LoginResult>
-  ): Promise<LoginResult> {
-    // Allocate ownership when the caller starts the operation, not when its
-    // queued body eventually runs. A later request immediately supersedes an
-    // older in-flight request at its next await fence while the queue still
-    // prevents concurrent mutation of the shared cookie/session fields.
-    const operationId = ++this.authOperationSequence
-    this.authOperationAbort.abort()
-    this.authOperationAbort = new AbortController()
-    const cancellationGeneration = this.authOperationCancellationGeneration
-    const run = async (): Promise<LoginResult> => {
-      if (
-        cancellationGeneration !== this.authOperationCancellationGeneration ||
-        operationId !== this.authOperationSequence
-      ) {
-        return this.supersededAuthResult()
-      }
-      this.activeAuthOperation = operationId
-      try {
-        return await operation(operationId)
-      } finally {
-        if (this.activeAuthOperation === operationId) this.activeAuthOperation = null
-      }
-    }
-    const result = this.authOperationQueue.then(run)
-    this.authOperationQueue = result.then(
-      () => undefined,
-      () => undefined
-    )
-    return result
-  }
-
-  private isAuthOperationCurrent(operationId: number): boolean {
-    return this.activeAuthOperation === operationId && this.authOperationSequence === operationId
-  }
-
-  private isAuthOperationActive(operationId: number): boolean {
-    return this.activeAuthOperation === operationId
-  }
-
-  /** Do not overwrite a newer operation or an explicit logout's cleared state. */
-  private restoreTwoFactorVerificationPending(operationId: number, wasPending: boolean): void {
-    if (this.isAuthOperationCurrent(operationId)) this.authPersistencePending = wasPending
-  }
-
-  private cancelAuthOperations(): void {
-    this.authOperationAbort.abort()
-    this.authOperationCancellationGeneration += 1
-    this.activeAuthOperation = null
-  }
-
-  /**
-   * One sign-in request: a password, an imported session, or a code. It is
-   * never sent again on its own. A request VRChat asks to slow down ends that
-   * try, since resending would only stretch the limit (docs/api-policy.md).
-   */
-  private signInRequest(
-    operationId: number,
-    path: string,
-    init: () => RequestInit
-  ): Promise<Response> {
-    return this.rawRequest(`${VRC_API_BASE}${path}`, init, {
-      priority: 'interactive',
-      lease: this.authRequestLease(operationId),
-      retry: 'none'
-    })
-  }
-
-  /** The result of a password or imported-session sign-in that got no answer. */
-  private unansweredSignIn(operationId: number, error: unknown): LoginResult {
-    if (!this.isAuthOperationCurrent(operationId)) return this.supersededAuthResult()
-    return { ok: false, needs2fa: false, error: signInFailure(error) }
-  }
-
-  private supersededAuthResult(): LoginResult {
-    return { ok: false, needs2fa: false, error: 'unexpected_response' }
-  }
-
-  /** Roll back a superseded direct-login cookie before the queued winner runs. */
-  private supersededDirectLoginResult(
-    operationId: number,
-    installedTentativeCookie: boolean
-  ): LoginResult {
-    if (installedTentativeCookie && this.isAuthOperationActive(operationId)) {
-      this.clearSessionAfterTerminalAuthFailure()
-      return {
-        ok: false,
-        needs2fa: false,
-        error: 'unexpected_response',
-        sessionCleared: true
-      }
-    }
-    return this.supersededAuthResult()
-  }
-
-  /** Restore or clear held 2FA state before the queued winning operation runs. */
-  private supersededTwoFactorResult(
-    operationId: number,
-    wasPending: boolean,
-    installedVerifiedSession = false
-  ): LoginResult {
-    if (!this.isAuthOperationActive(operationId)) return this.supersededAuthResult()
-    if (installedVerifiedSession) {
-      this.clearSessionAfterTerminalAuthFailure()
-      return {
-        ok: false,
-        needs2fa: false,
-        error: 'unexpected_response',
-        sessionCleared: true
-      }
-    }
-    this.authPersistencePending = wasPending
-    return this.supersededAuthResult()
-  }
-
-  private setCookie(cookie: string): void {
-    this.sessionEndedByPlatform = false
-    this.sessionPersistenceEstablished = false
-    this.pipelineExchangeRejected = false
-    this.cookie = cookie
-    this.setAuthCookie(cookie) // sync to VrcApiClient for the authed get/post path
-  }
-
-  /**
-   * Data-path 401: the cookie may be dead or only need 2FA again, so identity and
-   * cookie stay for the 2FA-aware getAuthStatus to decide. In-flight work is
-   * fenced by the new generation; main and the renderer forget what the session
-   * read on auth-invalidated.
-   *
-   * Nothing restarts the pipeline here: that would send the rejected cookie
-   * straight back to /auth. The renderer's status check on auth-invalidated
-   * starts a new one once the session is confirmed.
-   */
-  private invalidateDataPathSession(): void {
-    const hadPipeline = this.pipeline !== null
-    this.endSession()
-    // Stopping a running socket already reported it down; say so here too
-    // when none was running, so the status never keeps an older "live".
-    if (!hadPipeline) this.reportPipelineDown()
-    this.emit({ type: 'auth-invalidated', platform: 'vrchat' })
-  }
-
-  /**
-   * Seed the resolvers once per session generation with this account's stored
-   * world and group names. Called only where a durable account is published.
-   */
-  private adoptStoredMetadata(): void {
-    const store = this.live?.metadataStore
-    const accountId = this.accountId
-    if (!store || accountId === null) return
-    const owner = this.metadataOwner
-    if (owner?.accountId === accountId && owner.generation === this.sessionGeneration) return
-    this.metadataOwner = { accountId, generation: this.sessionGeneration }
-    let stored: ReturnType<VrcMetadataPersistence['load']> = null
-    try {
-      stored = store.load(accountId)
-    } catch {
-      this.live?.log?.('warn', 'vrc adapter: stored world names unavailable')
-    }
-    if (stored === null) return
-    this.worldResolver.seed(stored.worlds)
-    this.groupResolver.seed(stored.groups)
-  }
-
-  private scheduleMetadataSave(): void {
-    const store = this.live?.metadataStore
-    const owner = this.metadataOwner
-    if (!store || owner === null || this.metadataSaveTimer !== null) return
-    this.metadataSaveTimer = setTimeout(() => {
-      this.metadataSaveTimer = null
-      // Only the account and generation that owns the resolvers may write.
-      if (this.metadataOwner !== owner || this.accountId !== owner.accountId) return
-      if (owner.generation !== this.sessionGeneration) return
-      const snapshot = {
-        worlds: this.worldResolver.snapshot(),
-        groups: this.groupResolver.snapshot()
-      }
-      void Promise.resolve()
-        .then(() => store.save(owner.accountId, snapshot))
-        .catch(() => this.live?.log?.('warn', 'vrc adapter: saving world names failed'))
-    }, VRC_METADATA_SAVE_DELAY_MS)
-    this.metadataSaveTimer.unref?.()
-  }
-
-  /**
-   * Nobody is signed in any more: another sign-in took over, the session ended,
-   * or VRChat asks for the second factor again. Main hears of it last.
-   */
-  private endAccount(): void {
-    this.displayName = null
-    this.accountId = null
-    this.pendingTwoFactorMethod = null
-    this.endSession()
-    this.live?.onIdentity?.(null)
-  }
-
-  /**
-   * Fence everything the session was doing, forget what it read and stop its
-   * pipeline. Any late callback from the stopped object keeps its captured old
-   * generation and is dropped by createPipeline's event handler.
-   */
-  private endSession(): void {
-    this.sessionAbort.abort()
-    this.authBucketRevision += 1
-    this.freshAuthBuckets = null
-    this.userReads.clear()
-    this.blockLists.clear()
-    this.sessionAbort = new AbortController()
-    this.sessionGeneration += 1
-    this.instanceOptionsCache = null
-    this.instanceOptionsFlight = null
-    this.worldResolver.clear()
-    this.groupResolver.clear()
-    this.metadataOwner = null
-    if (this.metadataSaveTimer !== null) clearTimeout(this.metadataSaveTimer)
-    this.metadataSaveTimer = null
-    // Stale pending ids from the previous generation would suppress the new
-    // session's first kick until their in-flight promises settle (both kick
-    // paths skip ids already in the set) — drop them with the caches.
-    this.pendingGroupResolutions.clear()
-    this.pendingWorldResolutions.clear()
-    this.liveWorldLookups = 0
-    this.deferredLiveWorlds = []
-    this.stopPipeline()
-  }
-
-  /**
-   * Look up one world a live event named. At most MAX_LIVE_WORLD_LOOKUPS run
-   * at once, so a burst of location changes can never fill the request queue
-   * with lookups for places friends have already left. Beyond that the newest
-   * worlds wait (oldest dropped) and start as lookups finish; a dropped one is
-   * picked up by the next event or roster read.
-   */
-  private kickLiveWorldResolution(worldId: string, generation: number): void {
-    if (this.pendingWorldResolutions.has(worldId)) return
-    if (this.liveWorldLookups >= MAX_LIVE_WORLD_LOOKUPS) {
-      const waiting = this.deferredLiveWorlds.filter((id) => id !== worldId)
-      waiting.push(worldId)
-      this.deferredLiveWorlds = waiting.slice(-MAX_LIVE_WORLD_LOOKUPS)
-      return
-    }
-    this.liveWorldLookups += 1
-    void this.lookUpWorlds([worldId], generation).then(() => {
-      // A session boundary already reset the counters for the new session.
-      if (generation !== this.sessionGeneration) return
-      this.liveWorldLookups -= 1
-      while (this.liveWorldLookups < MAX_LIVE_WORLD_LOOKUPS) {
-        const next = this.deferredLiveWorlds.pop()
-        if (next === undefined) return
-        if (this.admission.cooldownRemainingMs > 0) {
-          this.deferredLiveWorlds = []
-          return
-        }
-        if (this.worldResolver.peek(next) === undefined) {
-          this.kickLiveWorldResolution(next, generation)
-        }
-      }
-    })
-  }
-
-  /**
-   * Stop the socket with no replacement. A stopped pipeline emits nothing
-   * more, so without the report the last "live" would stand after a sign-out
-   * or a rejected session until a new socket opens.
-   */
-  private stopPipeline(): void {
-    if (this.pipeline === null) return
-    this.pipeline.stop()
-    this.pipeline = null
-    this.reportPipelineDown()
-  }
-
-  private reportPipelineDown(): void {
-    this.emit({ type: 'connection', platform: 'vrchat', health: 'down' })
-  }
-
-  /**
-   * #367: the server says this session's second factor expired. Until verify2fa
-   * succeeds it is a restricted 2FA-pending session, not an authenticated one:
-   * keep the cookie (its `auth` part is what the verify call needs) and the
-   * persisted credential, but revoke everything account-scoped — consumer
-   * readiness (REST, avatar and cookie leases), the published identity, and the
-   * live pipeline. verifyTwoFactor (or a later authenticated status) rebinds the
-   * owner, re-persists, and restarts the pipeline. Idempotent while pending.
-   */
-  private revokeConsumersForTwoFactorReprompt(): void {
-    if (!this.sessionPersistenceEstablished && this.accountId === null) return
-    this.sessionPersistenceEstablished = false
-    this.endAccount()
-  }
-
-  protected override onCircuitOpened(): void {
-    this.live?.log?.(
-      'warn',
-      'vrc adapter: three requests in a row failed; pausing requests for a minute'
-    )
-  }
-
-  /** Start a replacement only after a tentative session is durably persisted. */
-  private restartPipeline(): void {
-    const wasRunning = this.subscribers.size > 0
-    if (!wasRunning || !this.isSessionConsumerReady()) {
-      this.stopPipeline()
-      return
-    }
-    this.pipeline?.stop()
-    this.pipeline = this.createPipeline()
-    this.pipeline.start()
-  }
-
-  /** Explicit logout is durable-or-fails: do not report a disconnect while the
-   * persisted credential could resurrect the account on restart. */
-  clearSession(): void {
-    this.credentials.delete()
-    this.sessionEndedByPlatform = false
-    this.cancelAuthOperations()
-    this.clearSessionState()
-    this.emit({ type: 'auth-invalidated', platform: 'vrchat' })
-  }
-
-  private clearSessionState(): void {
-    this.authPersistencePending = false
-    this.sessionPersistenceEstablished = false
-    this.cookie = null
-    this.setAuthCookie(null)
-    this.endAccount()
-  }
-
-  /** Automatic auth invalidation must clear memory even when safeStorage is
-   * unavailable; persisted deletion remains best-effort on this non-interactive path. */
-  private invalidateSession(): void {
-    // The invalidated cookie belongs to an automatic/background operation.
-    // Do not cancel a newer interactive login that has not installed its
-    // replacement cookie yet; explicit clearSession remains the cancellation
-    // boundary for active and queued auth operations.
-    this.clearSessionState()
-    // VRChat ended it, not the user: the app says so until a sign-in or sign-out.
-    this.sessionEndedByPlatform = true
-    try {
-      this.credentials.delete()
-    } catch {
-      /* best-effort — the in-memory session is already cleared for this run */
-    }
-  }
-
-  private cookieHeader(): Record<string, string> {
-    return this.cookie ? { Cookie: this.cookie } : {}
-  }
-
-  /** Authenticated consumers require both owner validation and settled persistence. */
-  private isSessionConsumerReady(): boolean {
-    return this.sessionPersistenceEstablished && !this.authPersistencePending
-  }
-
-  /** Authenticated REST calls must never use an unowned or tentative cookie. */
-  private assertDurableSession(): void {
-    if (!this.isSessionConsumerReady()) {
-      throw new AuthSessionPendingError()
-    }
-  }
-
-  private persist(): boolean {
-    if (!this.cookie) return false
-    try {
-      this.credentials.save(this.cookie)
-      this.sessionPersistenceEstablished = true
-      return true
-    } catch {
-      return false
-    }
-  }
-
-  /** A successful login must survive restart; discard an unpersisted session. */
-  private persistenceFailure(): LoginResult {
-    this.clearSessionAfterTerminalAuthFailure()
-    this.live?.log?.('warn', 'vrc adapter: credential persistence failed')
-    return {
-      ok: false,
-      needs2fa: false,
-      error: CREDENTIAL_PERSISTENCE_FAILED,
-      sessionCleared: true
-    }
-  }
-
-  /** A verified 2FA response without a validated owner cannot become a session. */
-  private identityUnavailableFailure(): LoginResult {
-    this.clearSessionAfterTerminalAuthFailure()
-    this.live?.log?.('warn', 'vrc adapter: authenticated identity unavailable')
-    return {
-      ok: false,
-      needs2fa: false,
-      error: AUTH_IDENTITY_UNAVAILABLE,
-      sessionCleared: true
-    }
-  }
-
-  /** Clear memory and best-effort remove any pre-existing stored credential. */
-  private clearSessionAfterTerminalAuthFailure(): void {
-    this.clearSessionState()
-    try {
-      this.credentials.delete()
-    } catch {
-      /* best-effort cleanup after a terminal authentication failure */
-    }
-  }
-
-  private abandonTentativeSession(error: string): LoginResult {
-    // A replacement auth cookie was already installed. If its body is malformed,
-    // leaving an older persisted credential behind would resurrect that account
-    // after restart despite this login having failed closed in memory.
-    this.clearSessionAfterTerminalAuthFailure()
-    return { ok: false, needs2fa: false, error, sessionCleared: true }
-  }
-
-  private async refreshDisplayName(
-    priority: 'default' | 'interactive' = 'default',
-    operationId?: number
-  ): Promise<void> {
-    const generation = this.sessionGeneration
-    try {
-      const response = await this.rawRequest(
-        `${VRC_API_BASE}/auth/user`,
-        () => ({
-          method: 'GET',
-          headers: { ...this.cookieHeader(), 'User-Agent': VRC_USER_AGENT }
-        }),
-        {
-          priority,
-          lease:
-            operationId === undefined
-              ? this.captureSessionLease()
-              : this.authRequestLease(operationId)
-        }
-      )
-      if (operationId !== undefined && !this.isAuthOperationCurrent(operationId)) return
-      if (!response.ok) return
-      const body: unknown = await response.json()
-      if (operationId !== undefined && !this.isAuthOperationCurrent(operationId)) return
-      const parsed = currentUserSchema.safeParse(body)
-      if (parsed.success && generation === this.sessionGeneration) {
-        this.displayName = parsed.data.displayName
-        this.accountId = parsed.data.id
-        this.noteOwnStatus(parsed.data.status)
-      }
-    } catch {
-      /* non-fatal */
-    }
-  }
-
-  /** A known status word from a reply VRX already read. Unknown words change nothing. */
-  private noteOwnStatus(status: unknown, asOf?: number): void {
-    const parsed = vrcOwnStatus(status)
-    if (parsed !== null) this.live?.onOwnStatus?.(parsed, asOf)
-  }
-
-  private status(state: AuthStatus['state'], twoFactorMethod?: TwoFactorMethod): AuthStatus {
-    return {
-      platform: 'vrchat',
-      state,
-      accountId: state === 'authenticated' ? this.accountId : null,
-      displayName: state === 'authenticated' ? this.displayName : null,
-      ...(twoFactorMethod !== undefined ? { twoFactorMethod } : {}),
-      ...(state === 'unauthenticated' && this.sessionEndedByPlatform
-        ? { endedByPlatform: true as const }
-        : {})
-    }
+  async writeAccountNote(userId: string, note: string, lease: AbortSignal): Promise<void> {
+    const body = { targetUserId: this.checked(isUserId, userId), note }
+    await this.request(`${API}/userNotes`, { signal: lease, method: 'POST', body })
   }
 }

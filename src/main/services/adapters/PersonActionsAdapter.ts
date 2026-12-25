@@ -1,5 +1,5 @@
 import type { PersonAction } from '@shared/personActions'
-import type { LeasedAdapter, RequestLease } from './RequestLease'
+import type { LeasedAdapter } from './IPlatformAdapter'
 
 /** Who an action is about. */
 export interface ActionTarget {
@@ -8,21 +8,17 @@ export interface ActionTarget {
   requestId: string | null
 }
 
-/**
- * The only writes about another person. Each call follows one press and goes out
- * once. `PersonActionsService` owns the lease and passes it to each call, so
- * none lands on another account.
- */
+/** The only writes about another person: one press, sent once. */
 export interface PersonActionsAdapter extends LeasedAdapter {
   /** False while no action could leave (ChilloutVR: the live connection is closed). */
   canAct(): boolean
-  act(action: PersonAction, target: ActionTarget, lease: RequestLease): Promise<void>
+  act(action: PersonAction, target: ActionTarget, lease: AbortSignal): Promise<void>
 }
 
 /** The platform said no: already answered, not allowed, or nobody it knows. */
 export class ActionRefusedError extends Error {
-  constructor(message: string) {
-    super(message)
+  constructor(message: string, cause?: unknown) {
+    super(message, { cause })
     this.name = 'ActionRefusedError'
   }
 }

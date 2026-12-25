@@ -4,8 +4,8 @@ import type {
   ExploreWorld,
   ExploreWorldAbout
 } from '@shared/explore'
-import type { RequestPriority } from './BaseAdapter'
-import type { LeasedAdapter, RequestLease } from './RequestLease'
+import type { RequestPriority } from './ApiAdmissionController'
+import type { LeasedAdapter } from './IPlatformAdapter'
 
 /** Discovery evidence has no renderer-visible action or selection reference. */
 export type ExploreWorldEvidence = Omit<ExploreWorld, 'worldRef'>
@@ -23,31 +23,21 @@ export interface ExploreWorldDetail {
   about?: ExploreWorldAbout
 }
 
-/** The discovery service owns this operation and supplies its existing lease. */
 export interface ExploreRequestContext {
-  lease: RequestLease
+  /** Fires when the session ends or nobody waits for the answer any more. */
   signal: AbortSignal
   priority: RequestPriority
-  beforeDispatch: () => void
+  /** Called as each request goes out; it throws once Explore has asked enough. */
+  begun: () => void
 }
 
-/** A deliberately narrow, main-only read capability; it does not extend IPlatformAdapter. */
+/** Public worlds and rooms to discover. It never writes. */
 export interface ExploreAdapter extends LeasedAdapter {
   getExploreCandidates(context: ExploreRequestContext): Promise<ExploreWorldEvidence[]>
-  getExploreWorld(
-    worldId: string,
-    context: ExploreRequestContext
-  ): Promise<ExploreWorldDetail | null>
+  getExploreWorld(worldId: string, context: ExploreRequestContext): Promise<ExploreWorldDetail>
+  /** The room, or null when the public may not see it. */
   getExploreRoom(
     target: { worldId: string; instanceId: string },
     context: ExploreRequestContext
   ): Promise<ExploreRoomEvidence | null>
-}
-
-/** The authenticated response was structurally unusable for the requested evidence. */
-export class ExploreDataError extends Error {
-  constructor(message: string) {
-    super(message)
-    this.name = 'ExploreDataError'
-  }
 }

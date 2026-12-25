@@ -5,13 +5,7 @@ import {
   type WorldRating
 } from '@shared/worldRating'
 import type { WorldRatingAdapter } from './adapters/WorldRatingAdapter'
-import {
-  AuthError,
-  NetworkError,
-  RateLimitError,
-  RequestCancelledError,
-  RequestQueueFullError
-} from './adapters/errors'
+import { AuthError, NetworkError, RateLimitError, RequestCancelledError } from './adapters/errors'
 import { WorldRatingService } from './worldRatingService'
 import { FakeSession } from './adapters/__testutils__/fakeSession'
 
@@ -45,10 +39,7 @@ function setup(): {
 } {
   const adapter = new FakeAdapter()
   const now = { value: 0 }
-  const refs = new Map<string, string>([
-    ['vrchat:ref-a', WORLD],
-    ['vrchat:ref-bad', 'wrld_x/../../auth']
-  ])
+  const refs = new Map([['vrchat:ref-a', WORLD]])
   const log = vi.fn()
   const service = new WorldRatingService({
     adapter,
@@ -165,7 +156,7 @@ describe('WorldRatingService', () => {
       ok: false,
       reason: 'unknown-world'
     })
-    await expect(service.setWorldRating('vrchat', 'ref-bad', 'dislike')).resolves.toEqual({
+    await expect(service.setWorldRating('vrchat', 'missing', 'dislike')).resolves.toEqual({
       ok: false,
       reason: 'unknown-world'
     })
@@ -203,7 +194,7 @@ describe('WorldRatingService', () => {
     const { adapter, service, now } = setup()
     await service.setWorldRating('vrchat', 'ref-a', 'like')
     now.value = WORLD_RATING_WRITE_SPACING_MS
-    adapter.writeError = new RateLimitError(1_000)
+    adapter.writeError = new RateLimitError('slow down')
     await expect(service.setWorldRating('vrchat', 'ref-a', 'dislike')).resolves.toEqual({
       ok: false,
       reason: 'rate-limited'
@@ -215,13 +206,6 @@ describe('WorldRatingService', () => {
     expect(adapter.getWorldRating).not.toHaveBeenCalled()
 
     now.value += WORLD_RATING_WRITE_SPACING_MS
-    adapter.writeError = new RequestQueueFullError()
-    await expect(service.setWorldRating('vrchat', 'ref-a', 'dislike')).resolves.toEqual({
-      ok: false,
-      reason: 'rate-limited'
-    })
-
-    now.value += WORLD_RATING_WRITE_SPACING_MS
     adapter.writeError = new RequestCancelledError()
     await expect(service.setWorldRating('vrchat', 'ref-a', 'dislike')).resolves.toEqual({
       ok: false,
@@ -229,7 +213,7 @@ describe('WorldRatingService', () => {
     })
 
     now.value += WORLD_RATING_WRITE_SPACING_MS
-    adapter.writeError = new AuthError(undefined, 401)
+    adapter.writeError = new AuthError(401)
     await expect(service.setWorldRating('vrchat', 'ref-a', 'dislike')).resolves.toEqual({
       ok: false,
       reason: 'not-authenticated'
@@ -247,8 +231,7 @@ describe('WorldRatingService', () => {
   it('sends nothing when signed out, and forgets the rating when the session ends', async () => {
     const { adapter, service } = setup()
     await service.getWorldRating('vrchat', 'ref-a')
-    adapter.signedIn = false
-    adapter.generation += 1
+    adapter.signOut()
     await expect(service.getWorldRating('vrchat', 'ref-a')).resolves.toEqual({
       ok: false,
       reason: 'not-authenticated'
@@ -259,7 +242,7 @@ describe('WorldRatingService', () => {
     })
     expect(adapter.setWorldRating).not.toHaveBeenCalled()
 
-    adapter.signedIn = true
+    adapter.signIn()
     service.clearPlatform('vrchat')
     adapter.getWorldRating.mockClear()
     await expect(service.getWorldRating('vrchat', 'ref-a')).resolves.toEqual({

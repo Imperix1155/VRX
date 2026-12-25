@@ -8,7 +8,7 @@ import type {
   ExploreRequestContext,
   ExploreRoomEvidence
 } from './adapters/ExploreAdapter'
-import type { RequestLease } from './adapters/RequestLease'
+import { HttpStatusError } from './adapters/errors'
 import { JoinCoordinator } from './joinCoordinator'
 import { COMMUNITY_LIST_MAX_WORLDS } from '@shared/community'
 import {
@@ -72,16 +72,15 @@ class Adapter implements ExploreAdapter {
   holdRoom = new Map<string, ReturnType<typeof defer<ExploreRoomEvidence | null>>>()
   url: string | null = null
   constructor(readonly platform: Platform = 'vrchat') {}
-  captureLease(): RequestLease | null {
+  captureLease(): AbortSignal | null {
     this.captures++
-    const controller = new AbortController()
-    return { generation: this.captures, signal: controller.signal, isCurrent: () => true }
+    return new AbortController().signal
   }
   async getExploreCandidates(
     context: ExploreRequestContext
   ): Promise<Omit<ExploreWorld, 'worldRef'>[]> {
     this.contexts.push(context)
-    context.beforeDispatch()
+    context.begun()
     this.candidatePhysical++
     return this.candidates
   }
@@ -92,18 +91,21 @@ class Adapter implements ExploreAdapter {
     world: Omit<ExploreWorld, 'worldRef'>
     roomIds: string[]
     roomsComplete: boolean
-  } | null> {
+  }> {
     this.contexts.push(context)
-    context.beforeDispatch()
+    context.begun()
     this.worldPhysical++
-    return this.holdWorld.get(worldId)?.promise ?? this.details.get(worldId) ?? null
+    const held = this.holdWorld.get(worldId)
+    const detail = held ? await held.promise : this.details.get(worldId)
+    if (!detail) throw new HttpStatusError(404)
+    return detail
   }
   async getExploreRoom(
     target: { worldId: string; instanceId: string },
     context: ExploreRequestContext
   ): Promise<ExploreRoomEvidence | null> {
     this.contexts.push(context)
-    context.beforeDispatch()
+    context.begun()
     this.roomPhysical++
     return (
       this.holdRoom.get(`${target.worldId}/${target.instanceId}`)?.promise ??
@@ -214,7 +216,7 @@ describe('ExploreService guard rails', () => {
     await waitReady(h.service)
   })
 
-  it('captures one fresh lease per job and passes that identical lease to every operation in the job', async () => {
+  it('asks for one fresh lease per job', async () => {
     const h = make()
     const entry = world(1)
     h.adapter.candidates = [entry]
@@ -225,7 +227,6 @@ describe('ExploreService guard rails', () => {
     })
     await candidate(h)
     expect(h.adapter.captures).toBe(1)
-    expect(new Set(h.adapter.contexts.map((context) => context.lease)).size).toBe(1)
     const ref = (await h.service.getSnapshot('vrchat', 'snapshot')).worlds[0]!.worldRef
     h.now.value = 60_001
     await h.service.getWorld('vrchat', ref, 'manual')
@@ -235,8 +236,6 @@ describe('ExploreService guard rails', () => {
     expect(h.adapter.captures).toBe(2)
     const sheetContexts = h.adapter.contexts.slice(1)
     expect(sheetContexts).toHaveLength(2)
-    expect(new Set(sheetContexts.map((context) => context.lease)).size).toBe(1)
-    expect(sheetContexts[0]!.lease).not.toBe(h.adapter.contexts[0]!.lease)
   })
 
   it('stops a successful CVR candidate batch before its detail tail when shared admission receives Retry-After: 0', async () => {
@@ -314,7 +313,6 @@ describe('ExploreService guard rails', () => {
             : h.service.getWorld('chilloutvr', ref, 'open')
         await start(first)
         await vi.waitFor(() => expect(h.adapter.worldPhysical).toBe(2))
-        const owner = h.adapter.contexts.at(-1)!
         await start(first === 'candidate' ? 'sheet' : 'candidate')
         await vi.waitFor(() => expect(h.adapter.candidatePhysical).toBe(2))
         // Flush pending continuations while the first world request remains held.
@@ -324,9 +322,6 @@ describe('ExploreService guard rails', () => {
         await vi.waitFor(() => expect(h.adapter.roomPhysical).toBe(2))
         await new Promise<void>((resolve) => setTimeout(resolve, 0))
         expect(h.adapter.roomPhysical).toBe(2)
-        expect(h.adapter.contexts.filter((context) => context.lease === owner.lease)).toHaveLength(
-          first === 'candidate' ? 3 : 2
-        )
         heldRoom.resolve(room)
         await waitReady(h.service, 'chilloutvr')
         await vi.waitFor(async () => {
@@ -439,11 +434,7 @@ describe('ExploreService guard rails', () => {
   it('aborts all shared consumers when the original adapter lease expires', async () => {
     const { h, ref } = await sharedCvrRead()
     const controller = new AbortController()
-    vi.spyOn(h.adapter, 'captureLease').mockReturnValue({
-      generation: 8,
-      signal: controller.signal,
-      isCurrent: () => !controller.signal.aborted
-    })
+    vi.spyOn(h.adapter, 'captureLease').mockReturnValue(controller.signal)
     try {
       await h.service.getSnapshot('chilloutvr', 'manual')
       await vi.waitFor(() => expect(h.adapter.worldPhysical).toBe(2))

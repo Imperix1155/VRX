@@ -1,43 +1,60 @@
 import { describe, expect, it } from 'vitest'
 import {
   AuthError,
-  AuthSessionPendingError,
   commonFailure,
-  CVRAuthError,
-  CVRRateLimitError,
   HttpStatusError,
+  isAboutAsking,
   NetworkError,
+  PlatformDataError,
   RateLimitError,
   RequestCancelledError,
-  RequestQueueFullError
+  RequestsPausedError,
+  signInFailure
 } from './errors'
 
 describe('commonFailure', () => {
   it.each([
-    ['a 401', new AuthError(undefined, 401)],
-    ['a ChilloutVR 401', new CVRAuthError(undefined, 401)],
-    ['no session', new AuthError()],
-    ['a session still being saved', new AuthSessionPendingError()]
+    ['a 401', new AuthError(401)],
+    ['no session', new AuthError()]
   ])('reads %s as signed out', (_, error) => {
     expect(commonFailure(error)).toBe('not-authenticated')
   })
 
-  it.each([
-    ['a 429', new RateLimitError(1000)],
-    ['a ChilloutVR 429', new CVRRateLimitError(1000)],
-    ['a full queue', new RequestQueueFullError()]
-  ])('reads %s as a slow-down', (_, error) => {
-    expect(commonFailure(error)).toBe('rate-limited')
+  it('reads a “slow down” as one', () => {
+    expect(commonFailure(new RateLimitError('slow down'))).toBe('rate-limited')
   })
 
   it.each([
     // It refuses one request; the session still works.
-    ['a 403', new AuthError(undefined, 403)],
-    ['a ChilloutVR 403', new CVRAuthError(undefined, 403)],
+    ['a 403', new AuthError(403)],
+    ['a pause after failures', new RequestsPausedError()],
     ['another status', new HttpStatusError(500)],
     ['no answer', new NetworkError('Request failed')],
     ['a cancelled request', new RequestCancelledError()]
   ])('leaves %s to the feature', (_, error) => {
     expect(commonFailure(error)).toBeNull()
   })
+})
+
+it.each<[Error, boolean]>([
+  [new AuthError(), true],
+  [new AuthError(401), true],
+  [new RateLimitError('slow down'), true],
+  [new RequestsPausedError(), true],
+  [new RequestCancelledError(), true],
+  [new AuthError(403), false],
+  [new HttpStatusError(404), false],
+  [new NetworkError('Request failed'), false],
+  [new PlatformDataError('odd'), false]
+])('tells whether VRX may not ask, or got no good answer (%#)', (error, isAsking) => {
+  expect(isAboutAsking(error)).toBe(isAsking)
+})
+
+it.each<[Error, string]>([
+  [new RateLimitError('slow down'), 'rate_limited'],
+  [new HttpStatusError(503), 'http_503'],
+  [new NetworkError('Request failed'), 'network_error'],
+  [new PlatformDataError('odd'), 'unexpected_response']
+])('says why a sign-in got no answer (%#)', (error, code) => {
+  expect(signInFailure(error)).toBe(code)
 })

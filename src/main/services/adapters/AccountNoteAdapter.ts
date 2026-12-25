@@ -1,11 +1,10 @@
-import type { LeasedAdapter, RequestLease } from './RequestLease'
+import type { LeasedAdapter } from './IPlatformAdapter'
+import { recordOf } from './replyFields'
 
 /**
- * Main-only access to the private note the signed-in user keeps on a friend
- * in their own VRChat or ChilloutVR account. Kept apart from the read-only
- * CommunityAdapter because it writes. Every call follows a user action (a
- * drawer opening, a saved edit, or a choice), waits in the platform's shared
- * admission line at interactive priority, and is never sent twice on its own.
+ * The private note the signed-in user keeps on a friend in their own VRChat or
+ * ChilloutVR account. Each call follows something the user did (opened a
+ * friend's details, saved an edit, made a choice) and goes out once.
  */
 export interface AccountNoteAdapter extends LeasedAdapter {
   /**
@@ -13,21 +12,14 @@ export interface AccountNoteAdapter extends LeasedAdapter {
    * did not say (VRX then refuses to write, since it cannot tell what a write
    * would replace).
    */
-  readAccountNote(userId: string, lease: RequestLease): Promise<string | null>
+  readAccountNote(userId: string, lease: AbortSignal): Promise<string | null>
   /** Replace the note on that person. `''` clears it. */
-  writeAccountNote(userId: string, note: string, lease: RequestLease): Promise<void>
+  writeAccountNote(userId: string, note: string, lease: AbortSignal): Promise<void>
 }
 
-/** Pull a note out of a `/users/{id}` reply for exactly that person. */
-export function parseAccountNoteReply(
-  value: unknown,
-  userId: string,
-  sameId: (left: string, right: string) => boolean
-): string | null {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null
-  const raw = value as Record<string, unknown>
-  if (typeof raw.id !== 'string' || !sameId(raw.id, userId)) return null
-  if (!Object.hasOwn(raw, 'note')) return null
-  if (raw.note === null) return ''
-  return typeof raw.note === 'string' ? raw.note : null
+/** The note in a `/users/{id}` reply about that person, as it was written. */
+export function parseAccountNote(value: unknown, userId: string): string | null {
+  const { note } = recordOf(value, userId)
+  if (note === null) return ''
+  return typeof note === 'string' ? note : null
 }

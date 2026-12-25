@@ -1,8 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { HOME_WORLD_COOLDOWN_MS } from '@shared/homeWorld'
 import type { HomeWorldAdapter } from './adapters/HomeWorldAdapter'
-import { AuthError, NetworkError, RateLimitError, RequestQueueFullError } from './adapters/errors'
-import type { RequestLease } from './adapters/RequestLease'
+import { AuthError, NetworkError, RateLimitError, RequestCancelledError } from './adapters/errors'
 import { HomeWorldService } from './homeWorldService'
 import { FakeSession } from './adapters/__testutils__/fakeSession'
 
@@ -12,7 +11,7 @@ const CVR_WORLD = 'c4a1d0f2-6b8e-4c1d-9a7e-2f3b4c5d6e7f'
 class FakeAdapter extends FakeSession implements HomeWorldAdapter {
   error: Error | null = null
   hold: Promise<void> | null = null
-  readonly setHomeWorld = vi.fn(async (worldId: string, lease: RequestLease) => {
+  readonly setHomeWorld = vi.fn(async (worldId: string, lease: AbortSignal) => {
     void worldId
     void lease
     if (this.hold) await this.hold
@@ -33,8 +32,7 @@ function setup(): {
   const now = { value: 0 }
   const refs = new Map([
     ['vrchat:ref-a', VRC_WORLD],
-    ['chilloutvr:ref-b', CVR_WORLD],
-    ['vrchat:ref-bad', 'wrld_x/../../auth']
+    ['chilloutvr:ref-b', CVR_WORLD]
   ])
   const log = vi.fn()
   const service = new HomeWorldService({
@@ -73,18 +71,13 @@ describe('HomeWorldService', () => {
       ok: false,
       reason: 'unknown-world'
     })
-    // A resolved ID that fails the shape check never reaches the adapter.
-    await expect(service.setHomeWorld('vrchat', 'ref-bad')).resolves.toEqual({
-      ok: false,
-      reason: 'unknown-world'
-    })
     expect(vrc.setHomeWorld).not.toHaveBeenCalled()
     expect(cvr.setHomeWorld).not.toHaveBeenCalled()
   })
 
   it('refuses when signed out', async () => {
     const { vrc, service } = setup()
-    vrc.signedIn = false
+    vrc.signOut()
     await expect(service.setHomeWorld('vrchat', 'ref-a')).resolves.toEqual({
       ok: false,
       reason: 'not-authenticated'
@@ -134,17 +127,12 @@ describe('HomeWorldService', () => {
     })
     now.value += HOME_WORLD_COOLDOWN_MS
     // A 403 refuses this change; the session itself is still good.
-    vrc.error = new AuthError('Forbidden', 403)
+    vrc.error = new AuthError(403)
     await expect(service.setHomeWorld('vrchat', 'ref-a')).resolves.toMatchObject({
       reason: 'failed'
     })
     now.value += HOME_WORLD_COOLDOWN_MS
-    vrc.error = new RateLimitError(1_000)
-    await expect(service.setHomeWorld('vrchat', 'ref-a')).resolves.toMatchObject({
-      reason: 'rate-limited'
-    })
-    now.value += HOME_WORLD_COOLDOWN_MS
-    vrc.error = new RequestQueueFullError()
+    vrc.error = new RateLimitError('slow down')
     await expect(service.setHomeWorld('vrchat', 'ref-a')).resolves.toMatchObject({
       reason: 'rate-limited'
     })
@@ -153,7 +141,8 @@ describe('HomeWorldService', () => {
   it('reports a failure when the account changed while the write was out', async () => {
     const { vrc, service } = setup()
     vrc.setHomeWorld.mockImplementationOnce(async () => {
-      vrc.generation += 1
+      vrc.signIn()
+      throw new RequestCancelledError()
     })
     await expect(service.setHomeWorld('vrchat', 'ref-a')).resolves.toEqual({
       ok: false,
@@ -164,7 +153,7 @@ describe('HomeWorldService', () => {
   it('starts fresh for a new session, so an old cooldown never blocks a new account', async () => {
     const { vrc, service } = setup()
     await service.setHomeWorld('vrchat', 'ref-a')
-    vrc.generation += 1
+    vrc.signIn()
     await expect(service.setHomeWorld('vrchat', 'ref-a')).resolves.toMatchObject({ ok: true })
     service.clearPlatform('vrchat')
     await expect(service.setHomeWorld('vrchat', 'ref-a')).resolves.toMatchObject({ ok: true })

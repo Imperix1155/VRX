@@ -1,15 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RequestCancelledError } from './adapters/errors'
-import type { RequestLease } from './adapters/RequestLease'
 import { Turns, WriteGate, WriteLine, type PlannedWrite } from './writePacing'
 
 let now: number
-let signedIn: boolean
-const lease: RequestLease = {
-  generation: 1,
-  signal: new AbortController().signal,
-  isCurrent: () => signedIn
-}
+let session: AbortController
+let lease: AbortSignal
 const slept: number[] = []
 const clock = (): number => now
 const sleep = (ms: number): Promise<void> => {
@@ -20,7 +15,8 @@ const sleep = (ms: number): Promise<void> => {
 
 beforeEach(() => {
   now = 1_000
-  signedIn = true
+  session = new AbortController()
+  lease = session.signal
   slept.length = 0
 })
 
@@ -70,7 +66,7 @@ describe('WriteLine', () => {
 
   it('sends nothing for a session that is over by the time its turn comes', async () => {
     const line = new WriteLine(2_000, clock, (ms) => {
-      signedIn = false
+      session.abort()
       return sleep(ms)
     })
     const send = vi.fn(() => Promise.resolve('sent'))

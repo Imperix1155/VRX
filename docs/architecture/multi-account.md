@@ -34,8 +34,8 @@ the account signed in right now.
 Two things can end, and main forgets different things for each:
 
 - A **session** ends when the platform turns it away, a new sign-in replaces it,
-  or the user signs out. The adapter advances its session generation, aborts its
-  session signal, clears per-session caches and stops its socket.
+  or the user signs out. The adapter aborts its session signal, forgets what it
+  read for the session and stops its socket.
 - An **account** goes when nobody is signed in any more, another sign-in took
   over, or VRChat asks for the second factor again.
 
@@ -81,7 +81,7 @@ checks ownership at the point of the write:
 
 | Layer                                                | Fence                                                                                                                                                                  |
 | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Network requests                                     | A request lease bound to the adapter's session generation, checked before admission, after admission, and after the response                                           |
+| Network requests                                     | The session's signal, which a request carries as its lease: checked before admission, after admission, and after the response                                          |
 | Notes, stars, alert choices and game favorites (IPC) | Each request names its account (`AccountRef`). For any account but the one signed in, a read answers `null` (game favorites: `not-authenticated`) and a change `stale` |
 | Notes and game favorites sent to a platform          | The lease taken when the write was asked for, checked again right before it goes out                                                                                   |
 | `ExploreService`                                     | Per-platform state of one account; work from an older state is cancelled and discarded                                                                                 |

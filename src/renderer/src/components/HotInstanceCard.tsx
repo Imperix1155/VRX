@@ -24,17 +24,17 @@
 import { useId, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isFriendJoinable } from '@shared/joinability'
+import { PLATFORM_NAMES } from '@shared/types'
+import { withoutInstanceTag } from '@shared/worldName'
 import { useJoinInstance, JOIN_TEXT } from '../hooks/useJoinInstance'
 import { useAvatar } from '../hooks/useAvatar'
 import { useSettingsStore } from '../stores/settings'
 import { instancePillFor } from '../utils/instancePill'
-import { stripInstanceSuffix } from '../utils/worldName'
 import type { HotInstance } from '../utils/dashboardAggregations'
 import InstancePill from './InstancePill'
 import PlatformPill from './PlatformPill'
 import { CardPictureBackdrop, PictureBackedPill } from './CardPictureBackdrop'
 import PictureBadge from './PictureBadge'
-import { PLATFORM_NAMES } from '@shared/types'
 
 /** How many friend names show on a card before collapsing to "+N" (VRX-198). */
 const WHO_HERE_MAX_NAMES = 4
@@ -71,10 +71,7 @@ export default function HotInstanceCard({
   const resolvedPill = instancePillFor(instance, labelScheme)
   const opennessLabel = t(resolvedPill.labelKey)
   const tier = resolvedPill.tier
-  // Display-only: drop the CVR "(#instanceNumber)" from the face (VRX-198).
-  const worldName = instance.worldName
-    ? stripInstanceSuffix(instance.worldName)
-    : t('friends.instance.unknownWorld')
+  const worldName = withoutInstanceTag(instance.worldName) || t('friends.instance.unknownWorld')
   const platformName = PLATFORM_NAMES[platform]
   const tintClass = isVrc ? 'tint-vrc' : 'tint-cvr'
 

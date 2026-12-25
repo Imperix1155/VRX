@@ -1,70 +1,58 @@
-import {
-  COMMUNITY_PROFILE_MAX_ITEMS,
-  type CommunityGroup,
-  type CommunityWorld,
-  type PersonProfile,
-  type PersonSummary,
-  type ProfileBadge
+import type {
+  CommunityGroup,
+  CommunityWorld,
+  PersonProfile,
+  PersonSummary,
+  ProfileBadge
 } from '@shared/community'
-import { imageUrl, record, text, type RecordValue } from '../avatarItemFields'
-import type { CommunityList } from '../CommunityAdapter'
-import type { ExploreWorldEvidence } from '../ExploreAdapter'
-import { parseCvrExploreCandidates } from './parseExplore'
 import { isGroupId, isUserId, isWorldId } from '@shared/platformIds'
+import type { CommunitySearchPage } from '../CommunityAdapter'
+import { PlatformDataError } from '../errors'
+import {
+  imageUrl,
+  listIn,
+  readList,
+  record,
+  recordOf,
+  text,
+  wholeNumber,
+  type ReadList
+} from '../replyFields'
+import { parseCvrExploreCandidates } from './parseExplore'
 
-/** ChilloutVR's placeholder texts for "nothing featured". */
+/** ChilloutVR's text for "nothing featured". */
 const NO_BADGE = 'No badge featured'
 
-function count(value: unknown): number | null {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null
-}
-
-function picture(raw: RecordValue): string | null {
-  return imageUrl(raw.imageUrl) ?? imageUrl(raw.image)
-}
-
-/**
- * ChilloutVR fills `banner` with this placeholder when a group has no banner.
- * The file is missing, and CVRX skips downloading it.
- */
-const CVR_DEFAULT_GROUP_BANNER =
+/** What a group without a banner names as its banner. The file does not exist. */
+const NO_BANNER =
   '/groups/00000000-0000-0000-0000-000000000000/banners/00000000-0000-0000-0000-000000000000.png'
 
-function groupBannerUrl(value: unknown): string | null {
-  const url = imageUrl(value)
-  if (url === null) return null
-  return url.includes(CVR_DEFAULT_GROUP_BANNER) ? null : url
-}
-
-/**
- * A person from `/search/{term}` (`type: "user"`) or `/users/{id}`. IDs are
- * lowercased so they match the friends list.
- */
+/** A person from `GET /search/{term}` or `GET /users/{id}`. */
 export function parseCvrPerson(value: unknown): PersonSummary | null {
   const raw = record(value)
-  if (!raw || !isUserId('chilloutvr', raw.id)) return null
-  const displayName = text(raw.name)
-  if (displayName === null) return null
+  const displayName = text(raw?.name)
+  if (!raw || !isUserId('chilloutvr', raw.id) || displayName === null) return null
   return {
     platform: 'chilloutvr',
+    // The one spelling every reader uses, so that it matches the friends list.
     userId: raw.id.toLowerCase(),
     displayName,
-    imageUrl: picture(raw)
+    imageUrl: imageUrl(raw.imageUrl, raw.image)
   }
 }
 
 function parseFeaturedBadge(value: unknown): ProfileBadge[] {
   const raw = record(value)
-  const name = raw ? text(raw.name) : null
-  if (!raw || name === null || name === NO_BADGE) return []
-  return [{ name, imageUrl: picture(raw) }]
+  const name = text(raw?.name)
+  if (name === null || name === NO_BADGE) return []
+  return [{ name, imageUrl: imageUrl(raw?.imageUrl, raw?.image) }]
 }
 
-/** `/users/{id}`: the profile fields VRX shows, nothing else. */
-export function parseCvrProfile(value: unknown): PersonProfile | null {
-  const person = parseCvrPerson(value)
-  const raw = record(value)
-  if (!person || !raw) return null
+/** `GET /users/{id}`: the profile fields VRX shows, nothing else. */
+export function parseCvrProfile(value: unknown, userId: string): PersonProfile {
+  const raw = recordOf(value, userId)
+  const person = parseCvrPerson(raw)
+  if (!person) throw new PlatformDataError('Unreadable ChilloutVR profile')
   const rank = text(raw.rank)
   return {
     ...person,
@@ -75,117 +63,67 @@ export function parseCvrProfile(value: unknown): PersonProfile | null {
   }
 }
 
-/**
- * `/search/{term}` mixes users, worlds, avatars and props in one array. Only
- * people and worlds are kept, each capped at `max`.
- */
-export function parseCvrSearch(
-  value: unknown,
-  max: number
-): { people: PersonSummary[]; worlds: ExploreWorldEvidence[] } | null {
-  if (!Array.isArray(value)) return null
-  const people: PersonSummary[] = []
-  const seen = new Set<string>()
-  const worldEntries: unknown[] = []
-  for (const entry of value.slice(0, 200)) {
-    const raw = record(entry)
-    if (!raw || typeof raw.type !== 'string') continue
-    const type = raw.type.toLowerCase()
-    if (type === 'user' && people.length < max) {
-      const person = parseCvrPerson(raw)
-      if (person && !seen.has(person.userId)) {
-        seen.add(person.userId)
-        people.push(person)
-      }
-    } else if (type === 'world' && worldEntries.length < max) {
-      worldEntries.push(raw)
-    }
-  }
-  return { people, worlds: parseCvrExploreCandidates({ entries: worldEntries }) }
-}
-
-/** `/users/{id}/worlds`: a person's public worlds, for display only. */
-export function parseCvrProfileWorlds(value: unknown): CommunityList<CommunityWorld> | null {
-  if (!Array.isArray(value)) return null
-  const items: CommunityWorld[] = []
-  const seen = new Set<string>()
-  let complete = true
-  for (const entry of value) {
-    const raw = record(entry)
-    const name = raw ? text(raw.name) : null
-    if (!raw || !isWorldId('chilloutvr', raw.id) || name === null) {
-      complete = false
-      continue
-    }
-    const worldId = raw.id.toLowerCase()
-    if (seen.has(worldId)) continue
-    seen.add(worldId)
-    if (items.length >= COMMUNITY_PROFILE_MAX_ITEMS) {
-      complete = false
-      break
-    }
-    items.push({ platform: 'chilloutvr', worldId, name, imageUrl: picture(raw) })
-  }
-  return { items, complete }
-}
-
-function parseGroup(value: unknown, role: CommunityGroup['role']): CommunityGroup | null {
-  const raw = record(value)
-  const name = raw ? text(raw.name) : null
-  if (!raw || !isGroupId('chilloutvr', raw.id) || name === null) return null
+/** `GET /search/{term}`: users, worlds, avatars and props in one list. */
+export function parseCvrSearch(value: unknown, max: number): CommunitySearchPage {
+  const ofType = (type: string): unknown[] =>
+    listIn(value).filter((entry) => text(record(entry)?.type)?.toLowerCase() === type)
   return {
-    platform: 'chilloutvr',
-    groupId: raw.id.toLowerCase(),
-    name,
-    code: text(raw.tag),
-    description: text(raw.description),
-    imageUrl: imageUrl(raw.image) ?? imageUrl(raw.imageUrl),
-    bannerUrl: groupBannerUrl(raw.banner),
-    memberCount: count(raw.memberCount),
-    role
+    people: readList(ofType('user'), parseCvrPerson, (person) => person.userId, max).items,
+    worlds: parseCvrExploreCandidates({ entries: ofType('world').slice(0, max) })
   }
 }
 
+/** `GET /users/{id}/worlds`: a person's public worlds, for display only. */
+export function parseCvrProfileWorlds(value: unknown, max: number): ReadList<CommunityWorld> {
+  const read = (entry: unknown): CommunityWorld | null => {
+    const raw = record(entry)
+    const name = text(raw?.name)
+    if (!raw || !isWorldId('chilloutvr', raw.id) || name === null) return null
+    return {
+      platform: 'chilloutvr',
+      worldId: raw.id.toLowerCase(),
+      name,
+      imageUrl: imageUrl(raw.imageUrl, raw.image)
+    }
+  }
+  return readList(listIn(value), read, (world) => world.worldId, max)
+}
+
 /**
- * `/groups` (own) and `/users/{id}/groups` both answer `{ owned, member }`.
- * `self` marks the signed-in user's own list, where the split gives the role.
+ * `GET /groups` (the user's own) and `GET /users/{id}/groups`, both
+ * `{ owned, member }`. Only in the user's own is that split their role.
  */
 export function parseCvrGroups(
   value: unknown,
-  self: boolean,
+  isOwn: boolean,
   max: number
-): CommunityList<CommunityGroup> | null {
+): ReadList<CommunityGroup> {
   const raw = record(value)
-  if (!raw) return null
-  const owned = Array.isArray(raw.owned) ? raw.owned : null
-  const member = Array.isArray(raw.member) ? raw.member : null
-  if (owned === null && member === null) return null
-  const items: CommunityGroup[] = []
-  const seen = new Set<string>()
-  let complete = true
-  const sources: Array<[unknown[], CommunityGroup['role']]> = [
-    [owned ?? [], self ? 'owner' : null],
-    [member ?? [], self ? 'member' : null]
-  ]
-  for (const [entries, role] of sources) {
-    for (const entry of entries) {
-      const group = parseGroup(entry, role)
-      if (!group) {
-        complete = false
-        continue
-      }
-      if (seen.has(group.groupId)) continue
-      seen.add(group.groupId)
-      if (items.length >= max) return { items, complete: false }
-      items.push(group)
+  const owned: unknown[] = Array.isArray(raw?.owned) ? raw.owned : []
+  const member = Array.isArray(raw?.owned) && !Array.isArray(raw.member) ? [] : listIn(raw?.member)
+  const read = (entry: unknown): CommunityGroup | null => {
+    const group = record(entry)
+    const name = text(group?.name)
+    if (!group || !isGroupId('chilloutvr', group.id) || name === null) return null
+    const bannerUrl = imageUrl(group.banner)
+    return {
+      platform: 'chilloutvr',
+      groupId: group.id.toLowerCase(),
+      name,
+      code: text(group.tag),
+      description: text(group.description),
+      imageUrl: imageUrl(group.image, group.imageUrl),
+      bannerUrl: bannerUrl?.includes(NO_BANNER) ? null : bannerUrl,
+      memberCount: wholeNumber(group.memberCount),
+      role: !isOwn ? null : owned.includes(entry) ? 'owner' : 'member'
     }
   }
-  return { items, complete }
+  return readList([...owned, ...member], read, (group) => group.groupId, max)
 }
 
-/** `/public/userstats`: `{ usersOnline: { overall, public, notConnected, other } }`. */
-export function parseCvrPlayersOnline(value: unknown): number | null {
-  const raw = record(value)
-  const online = raw ? record(raw.usersOnline) : null
-  return online ? count(online.overall) : null
+/** `GET /public/userstats`: everyone online on ChilloutVR now. */
+export function parseCvrPlayersOnline(value: unknown): number {
+  const count = wholeNumber(record(record(value)?.usersOnline)?.overall)
+  if (count === null) throw new PlatformDataError('ChilloutVR answered no player count')
+  return count
 }

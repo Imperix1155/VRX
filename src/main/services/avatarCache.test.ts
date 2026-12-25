@@ -1,7 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AvatarRequestLease } from './adapters/RequestLease'
-import { normalize, rawFriendSchema } from './adapters/vrchat/fetchFriends'
-import { toBucketSets } from './adapters/vrchat/parsePresence'
+import { parseVrcFriend } from './adapters/vrchat/parseFriend'
 import {
   AVATAR_CACHE_MAX_BYTES,
   AVATAR_CACHE_MAX_ENTRIES,
@@ -9,16 +7,12 @@ import {
   AVATAR_MAX_BODY_BYTES,
   AVATAR_MAX_REDIRECTS,
   AVATAR_MAX_URL_LENGTH,
-  AvatarCache
+  AvatarCache,
+  type PictureSession
 } from './avatarCache'
 
-function imageLease(cookie: string, controller = new AbortController()): AvatarRequestLease {
-  return {
-    generation: 1,
-    signal: controller.signal,
-    isCurrent: () => !controller.signal.aborted,
-    getCookie: () => cookie
-  }
+function imageLease(cookie: string, controller = new AbortController()): PictureSession {
+  return { signal: controller.signal, cookie }
 }
 
 const ALLOWED_URL = 'https://files.vrchat.cloud/avatar/file_1.png'
@@ -119,14 +113,14 @@ describe('AvatarCache', () => {
     'loads a current profile %s through normalization, authenticated thumbnail and CDN',
     async (field) => {
       const fileId = 'file_00000000-0000-0000-0000-000000000001'
-      const friend = normalize(
-        rawFriendSchema.parse({
+      const friend = parseVrcFriend(
+        {
           id: 'usr_profile',
           displayName: 'Synthetic profile',
           [field]: `https://api.vrchat.cloud/api/1/file/${fileId}/2/file`
-        }),
-        toBucketSets({ onlineFriends: [], activeFriends: [], offlineFriends: [] })
-      )
+        },
+        () => 'offline'
+      )!
       const fetchFn = vi
         .fn<typeof fetch>()
         .mockResolvedValueOnce(redirectResponse(CDN_URL))
@@ -599,7 +593,7 @@ describe('AvatarCache', () => {
     vi.setSystemTime(10_000)
     vi.spyOn(Math, 'random').mockReturnValue(0)
     const accountA = new AbortController()
-    let lease: AvatarRequestLease | null = imageLease('auth=account-a', accountA)
+    let lease = imageLease('auth=account-a', accountA)
     let releaseFirst: ((response: Response) => void) | undefined
     const fetchFn = vi.fn<typeof fetch>().mockImplementation(() => {
       if (fetchFn.mock.calls.length === 1) {

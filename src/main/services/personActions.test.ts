@@ -6,14 +6,14 @@ import {
   HttpStatusError,
   NetworkError,
   RateLimitError,
-  SocketClosedError
+  SocketClosedError,
+  throwIfCancelled
 } from './adapters/errors'
 import {
   ActionRefusedError,
   type ActionTarget,
   type PersonActionsAdapter
 } from './adapters/PersonActionsAdapter'
-import type { RequestLease } from './adapters/RequestLease'
 import { InboxService } from './inbox'
 import {
   PERSON_ACTION_MAX_WAITING,
@@ -33,9 +33,9 @@ class FakeAdapter extends FakeSession implements PersonActionsAdapter {
   connected = true
   error: Error | null = null
   gate: Promise<void> | null = null
-  readonly act = vi.fn(async (...sent: [PersonAction, ActionTarget, RequestLease]) => {
-    void sent
+  readonly act = vi.fn(async (_action: PersonAction, _target: ActionTarget, lease: AbortSignal) => {
     if (this.gate) await this.gate
+    throwIfCancelled(lease)
     if (this.error) throw this.error
   })
 
@@ -104,7 +104,7 @@ describe('PersonActionsService: who it is about', () => {
     await expect(service.act('vrchat', FRIEND, 'accept')).resolves.toEqual(no('unknown-request'))
     await expect(service.act('vrchat', ASKING, 'accept')).resolves.toEqual({ ok: true })
     expect(vrc.act.mock.calls).toEqual([
-      ['accept', { userId: ASKING, requestId: REQUEST }, expect.objectContaining({ generation: 1 })]
+      ['accept', { userId: ASKING, requestId: REQUEST }, vrc.captureLease()]
     ])
     expect(answered).toHaveBeenCalledExactlyOnceWith('vrchat', ASKING)
     await expect(service.act('vrchat', ASKING, 'decline')).resolves.toEqual(no('unknown-request'))
@@ -233,7 +233,7 @@ describe('PersonActionsService: when it goes out', () => {
     const first = service.act('vrchat', ASKING, 'accept')
     const waiting = service.act('vrchat', FRIEND, 'unfriend')
     await vi.waitFor(() => expect(vrc.act).toHaveBeenCalledTimes(1))
-    vrc.generation += 1
+    vrc.signIn()
     // The new account's own press does not join the old one's.
     const next = service.act('vrchat', FRIEND, 'unfriend')
     answer()
@@ -253,10 +253,10 @@ describe('PersonActionsService: what went wrong', () => {
   it.each([
     [new NetworkError('HTTP 500'), 'unavailable'],
     [new HttpStatusError(503), 'unavailable'],
-    [new RateLimitError(1_000), 'rate-limited'],
-    [new AuthError(undefined, 401), 'not-authenticated'],
+    [new RateLimitError('slow down'), 'rate-limited'],
+    [new AuthError(401), 'not-authenticated'],
     // A refusal by a session that still works is no sign-out.
-    [new AuthError(undefined, 403), 'unavailable'],
+    [new AuthError(403), 'unavailable'],
     [new SocketClosedError(), 'not-connected'],
     [new ActionRefusedError('no'), 'refused']
   ])('%s: sent once, says %s, and the request stays', async (error, reason) => {
@@ -280,7 +280,7 @@ describe('PersonActionsService: what went wrong', () => {
 
   it('needs a session', async () => {
     const { vrc, service } = setup()
-    vrc.signedIn = false
+    vrc.signOut()
     await expect(service.act('vrchat', FRIEND, 'block')).resolves.toEqual(no('not-authenticated'))
     expect(vrc.act).not.toHaveBeenCalled()
   })

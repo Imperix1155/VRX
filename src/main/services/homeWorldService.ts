@@ -6,9 +6,7 @@ import {
 import type { Platform } from '@shared/types'
 import type { HomeWorldAdapter } from './adapters/HomeWorldAdapter'
 import { commonFailure } from './adapters/errors'
-import { assertRequestLease } from './adapters/RequestLease'
 import { WriteGate } from './writePacing'
-import { isWorldId } from '@shared/platformIds'
 import { Sessions } from './sessions'
 
 type HomeWorldLog = (
@@ -46,13 +44,10 @@ export class HomeWorldService {
     if (!session) return this.denied(platform, 'not-authenticated')
     const { adapter, lease, gate } = session
     const worldId = this.options.resolveWorld(platform, worldRef)
-    if (worldId === null || !isWorldId(platform, worldId)) {
-      return this.denied(platform, 'unknown-world')
-    }
+    if (worldId === null) return this.denied(platform, 'unknown-world')
     if (gate.isClosed) return this.denied(platform, 'cooldown')
     try {
       await gate.run(() => adapter.setHomeWorld(worldId, lease))
-      assertRequestLease(lease)
       return { ok: true, platform, worldId }
     } catch (error) {
       return this.denied(platform, commonFailure(error) ?? 'failed')

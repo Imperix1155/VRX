@@ -1,7 +1,7 @@
 import { lstat, readFile, readdir } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, win32 } from 'node:path'
 import { isRecord } from '@shared/isRecord'
-import type { CVRCredentials } from './adapters/CvrApiClient'
+import type { CvrKey } from './adapters/CvrAdapter'
 import { isValidCvrSession } from './adapters/credentialValidation'
 import { linuxSteamFolders } from './linuxSteamFolders'
 
@@ -44,7 +44,7 @@ async function readCvrxFile(path: string): Promise<Record<string, unknown>> {
   }
 }
 
-function credentials(username: unknown, accessKey: unknown): CVRCredentials[] {
+function credentials(username: unknown, accessKey: unknown): CvrKey[] {
   return typeof username === 'string' &&
     typeof accessKey === 'string' &&
     isValidCvrSession(username, accessKey)
@@ -107,8 +107,8 @@ async function gameFolders(
 }
 
 /** The sign-ins the game itself keeps: `autologin*.profile`, a small XML file. */
-async function gameProfiles(folders: Iterable<string>): Promise<CVRCredentials[]> {
-  const found: CVRCredentials[] = []
+async function gameProfiles(folders: Iterable<string>): Promise<CvrKey[]> {
+  const found: CvrKey[] = []
   for (const folder of folders) {
     const names = await readdir(folder).catch(() => [])
     for (const name of names.filter((each) => /^autologin.*\.profile$/i.test(each))) {
@@ -121,7 +121,7 @@ async function gameProfiles(folders: Iterable<string>): Promise<CVRCredentials[]
 
 /** The one sign-in among them (for `username`, when given), or null when there
  *  are several: VRX does not guess which one is meant. */
-function theOnly(found: CVRCredentials[], username: string | null): CVRCredentials | null {
+function theOnly(found: CvrKey[], username: string | null): CvrKey | null {
   const distinct = new Map(
     found
       .filter((each) => username === null || each.username === username)
@@ -136,9 +136,7 @@ function theOnly(found: CVRCredentials[], username: string | null): CVRCredentia
  * profile files, else in CVRX's. Only reads, and returns null unless there is
  * exactly one to choose; several are narrowed to the account CVRX has active.
  */
-export async function importCvrSession(
-  paths: CvrSessionImportPaths
-): Promise<CVRCredentials | null> {
+export async function importCvrSession(paths: CvrSessionImportPaths): Promise<CvrKey | null> {
   const cvrxFolder = join(paths.appDataPath, 'CVRX', 'CVRConfigs')
   const [config, saved] = await Promise.all([
     readCvrxFile(join(cvrxFolder, 'config.json')),
@@ -147,7 +145,7 @@ export async function importCvrSession(
   const active = typeof config.ActiveUsername === 'string' ? config.ActiveUsername : null
   const profiles = await Promise.race([
     gameFolders(paths, config.CVRExecutable).then(gameProfiles),
-    new Promise<CVRCredentials[]>((resolve) => {
+    new Promise<CvrKey[]>((resolve) => {
       setTimeout(resolve, GAME_FOLDERS_TIMEOUT_MS, []).unref()
     })
   ])

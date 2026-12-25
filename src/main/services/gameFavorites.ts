@@ -12,19 +12,15 @@ import {
 } from '@shared/gameFavorites'
 import type { Platform } from '@shared/types'
 import type { ExploreWorldEvidence } from './adapters/ExploreAdapter'
-import {
-  GameFavoritesDataError,
-  isGameFavoriteId,
-  type GameFavoriteMembership,
-  type GameFavoritesAdapter,
-  type GameFavoritesRead,
-  type GameFavoriteChange
+import type {
+  GameFavoriteMembership,
+  GameFavoritesAdapter,
+  GameFavoritesRead,
+  GameFavoriteChange
 } from './adapters/GameFavoritesAdapter'
-import { CommunityDataError } from './adapters/CommunityAdapter'
-import { commonFailure, RequestCancelledError } from './adapters/errors'
+import { commonFailure, PlatformDataError, RequestCancelledError } from './adapters/errors'
 import { WriteLine, type PlannedWrite } from './writePacing'
 import { Sessions, type Session } from './sessions'
-import { isLiveLease } from './adapters/RequestLease'
 
 type GameFavoritesLog = (
   message: 'game favorites request failed',
@@ -132,8 +128,6 @@ export class GameFavoritesService {
 
   async set(request: GameFavoriteWriteRequest): Promise<GameFavoriteWriteResult> {
     const { platform, kind, id, groupKey, on } = request
-    // ChilloutVR friend ids are kept lower-case, as in the roster.
-    const itemId = platform === 'chilloutvr' && kind === 'friend' ? id.toLowerCase() : id
     const session = this.sessions.open(this.options.adapters[platform])
     if (!session) return { ok: false, reason: 'not-authenticated' }
     const { adapter, lease } = session
@@ -145,25 +139,23 @@ export class GameFavoritesService {
         answer: { ok: false, reason }
       })
       if (!this.options.isEnabled()) return no('off')
-      if (!isGameFavoriteId(platform, kind, id)) return no('invalid')
-      if (kind === 'friend' && !this.options.isFriend(platform, itemId)) return no('not-friend')
+      if (kind === 'friend' && !this.options.isFriend(platform, id)) return no('not-friend')
       const { read } = session
       if (read === null) return no('stale')
       const view = this.view(adapter, read)
       const group = view.groups[kind].find((g) => g.key === groupKey)
       if (!group) return no('invalid')
       const items = kind === 'friend' ? this.friendsOf(adapter, read) : read.worlds
-      const current = items.get(itemId) ?? []
+      const current = items.get(id) ?? []
       const keys = current.map((m) => m.key)
       if (on === keys.includes(groupKey)) return { answer: { ok: true, groups: keys } }
       if (on && !canAddToGroup(view, keys, group)) {
         return no(view.oneGroupPerItem && keys.length > 0 ? 'other-group' : 'full')
       }
-      const change = { kind, id: itemId, group, on, current, groups: read.groups[kind] }
+      const change = { kind, id, group, on, current, groups: read.groups[kind] }
       return {
         send: async () => {
           const written = await adapter.writeGameFavorite(change, lease)
-          if (!isLiveLease(lease)) return { ok: false, reason: 'stale' }
           store(read, change, written, request.world)
           return { ok: true, groups: written.map((m) => m.key) }
         }
@@ -205,8 +197,7 @@ export class GameFavoritesService {
   }
 
   /** What VRX holds now, or why it holds nothing. */
-  private answer({ adapter, lease, read, lastTry }: FavoritesSession): GameFavoritesGet {
-    if (!isLiveLease(lease)) return { state: 'not-authenticated' }
+  private answer({ adapter, read, lastTry }: FavoritesSession): GameFavoritesGet {
     if (read === null) return { state: lastTry?.failure ?? 'unavailable' }
     return { state: 'ready', view: this.view(adapter, read) }
   }
@@ -286,8 +277,6 @@ function readFailure(error: unknown): ReadFailure {
 
 function writeFailure(error: unknown): GameFavoriteWriteFailure {
   if (error instanceof RequestCancelledError) return 'stale'
-  if (error instanceof GameFavoritesDataError || error instanceof CommunityDataError) {
-    return 'invalid'
-  }
+  if (error instanceof PlatformDataError) return 'invalid'
   return commonFailure(error) ?? 'unavailable'
 }

@@ -20,9 +20,8 @@ beforeEach(() => {
 describe('signing in', () => {
   it.each([
     credentials,
-    { ...credentials, twoFactorCode: '123456' },
     // Each as long as it may be.
-    { username: 'u'.repeat(256), password: 'p'.repeat(1_024), twoFactorCode: '1'.repeat(64) }
+    { username: 'u'.repeat(256), password: 'p'.repeat(1_024) }
   ])('hands the typed credentials to the platform', async (typed) => {
     expect(await ask('login', { platform: 'chilloutvr', credentials: typed })).toEqual({ ok: true })
     expect(adapters.chilloutvr.login).toHaveBeenCalledExactlyOnceWith(typed)
@@ -35,10 +34,10 @@ describe('signing in', () => {
     VRCHAT,
     { ...VRCHAT, credentials: { ...credentials, username: 1 } },
     { ...VRCHAT, credentials: { ...credentials, password: 1 } },
-    { ...VRCHAT, credentials: { ...credentials, twoFactorCode: 123456 } },
     { ...VRCHAT, credentials: { ...credentials, username: 'u'.repeat(257) } },
     { ...VRCHAT, credentials: { ...credentials, password: 'p'.repeat(1_025) } },
-    { ...VRCHAT, credentials: { ...credentials, twoFactorCode: '1'.repeat(65) } }
+    // A code is sent on its own.
+    { ...VRCHAT, credentials: { ...credentials, twoFactorCode: '123456' } }
   ])('is refused in any other shape (%#)', async (request) => {
     await expectRefused('login', request)
     expect(adapters.vrchat.login).not.toHaveBeenCalled()

@@ -1,8 +1,4 @@
-import {
-  CircuitOpenError,
-  RateLimitError,
-  RequestQueueFullError
-} from '../services/adapters/errors'
+import { isPause } from '../services/adapters/errors'
 import type { FriendLists } from '../services/friendLists'
 import { handle } from './handle'
 import { platformRequest } from './schemas'
@@ -12,18 +8,9 @@ export function registerFriendsHandlers(friendLists: Pick<FriendLists, 'read'>):
     try {
       return await friendLists.read(platform)
     } catch (error) {
-      // Error properties do not survive Electron's invoke wrapping. Reuse the
-      // preload-normalized marker that the query client never retries.
-      // A paused platform (three failures in a row) is the same kind of local
-      // refusal: retrying inside the pause sends nothing and only spins Retry.
-      if (
-        error instanceof RateLimitError ||
-        error instanceof RequestQueueFullError ||
-        error instanceof CircuitOpenError
-      ) {
-        throw new Error('rate_limited', { cause: error })
-      }
-      throw error
+      // An error's class does not survive Electron's invoke, so a wait has a
+      // message of its own (`isRateLimitedError`): asking again sends nothing.
+      throw isPause(error) ? new Error('rate_limited', { cause: error }) : error
     }
   })
 }

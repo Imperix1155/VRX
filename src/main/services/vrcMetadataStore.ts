@@ -4,14 +4,13 @@ import { mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { writeFile } from 'atomically'
 import { z } from 'zod'
-import { METADATA_CACHE_MAX, type MetadataSnapshotEntry } from './adapters/MetadataResolver'
-import type { GroupMeta } from './adapters/vrchat/GroupResolver'
-import type { WorldMeta } from './adapters/vrchat/WorldResolver'
+import { LOOKUPS_MAX } from './adapters/Lookups'
+import type { VrcSavedNames } from './adapters/vrchat/VrcNames'
 import { errorCode } from './errorCode'
 
 /**
- * Launch-to-launch copy of VRChat world and group names (the resolver
- * caches) for one signed-in account.
+ * Launch-to-launch copy of VRChat world and group names (`VrcNames`) for one
+ * signed-in account.
  *
  * Every VRChat lookup waits in the one-request-per-second line, so after a
  * launch friends' world and group names used to fill in one by one. A name past
@@ -40,18 +39,13 @@ const expiresAt = z.number().finite()
 
 const worldSchema = z.object({ id, meta: z.object({ name, thumbnailUrl: picture }), expiresAt })
 const groupSchema = z.object({ id, meta: z.object({ name, iconUrl: picture }), expiresAt })
-const records = z.array(z.unknown()).max(METADATA_CACHE_MAX)
+const records = z.array(z.unknown()).max(LOOKUPS_MAX)
 const fileSchema = z.object({
   version: z.literal(1),
   account: z.string(),
   worlds: records,
   groups: records
 })
-
-export interface VrcMetadataSnapshot {
-  worlds: MetadataSnapshotEntry<WorldMeta>[]
-  groups: MetadataSnapshotEntry<GroupMeta>[]
-}
 
 export interface VrcMetadataStoreOptions {
   directory: string
@@ -79,7 +73,7 @@ export class VrcMetadataStore {
   }
 
   /** Synchronous so the first roster after sign-in is already enriched. */
-  load(accountId: string): VrcMetadataSnapshot | null {
+  load(accountId: string): VrcSavedNames | null {
     const account = VrcMetadataStore.accountKey(accountId)
     let file: unknown
     try {
@@ -95,7 +89,7 @@ export class VrcMetadataStore {
     return { worlds: valid(worlds, worldSchema), groups: valid(groups, groupSchema) }
   }
 
-  async save(accountId: string, { worlds, groups }: VrcMetadataSnapshot): Promise<void> {
+  async save(accountId: string, { worlds, groups }: VrcSavedNames): Promise<void> {
     const { signOuts } = this
     const account = VrcMetadataStore.accountKey(accountId)
     const path = this.path(account)

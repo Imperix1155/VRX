@@ -7,8 +7,7 @@ import {
 } from '@shared/ownProfile'
 import type { Platform } from '@shared/types'
 import type { OwnProfileAdapter } from './adapters/OwnProfileAdapter'
-import { AuthError, NetworkError, RateLimitError } from './adapters/errors'
-import type { RequestLease } from './adapters/RequestLease'
+import { AuthError, NetworkError, RateLimitError, RequestCancelledError } from './adapters/errors'
 import { OwnProfileService } from './ownProfileService'
 import { FakeSession } from './adapters/__testutils__/fakeSession'
 
@@ -29,26 +28,22 @@ class FakeAdapter extends FakeSession implements OwnProfileAdapter {
   current: OwnProfile
   readError: Error | null = null
   saveError: Error | null = null
-  /** VRChat answers with the saved user; ChilloutVR answers with nothing. */
-  answers = true
-  readonly getOwnProfile = vi.fn(async (lease: RequestLease) => {
+  readonly getOwnProfile = vi.fn(async (lease: AbortSignal) => {
     void lease
     await Promise.resolve()
     if (this.readError) throw this.readError
     return { ...this.current }
   })
-  readonly saveOwnProfile = vi.fn(async (changes: OwnProfileChanges, lease: RequestLease) => {
+  readonly saveOwnProfile = vi.fn(async (changes: OwnProfileChanges, lease: AbortSignal) => {
     void lease
     await Promise.resolve()
     if (this.saveError) throw this.saveError
     this.current = { ...this.current, ...changes }
-    return this.answers ? { ...this.current } : null
   })
 
   constructor(platform: Platform) {
     super(platform)
     this.current = profile(platform)
-    this.answers = platform === 'vrchat'
   }
 }
 
@@ -89,13 +84,13 @@ describe('OwnProfileService reads', () => {
 
   it('answers signed out without a request, and maps failures', async () => {
     const { service, vrc, cvr } = setup()
-    vrc.signedIn = false
+    vrc.signOut()
     await expect(service.getOwnProfile('vrchat')).resolves.toEqual({
       ok: false,
       reason: 'not-authenticated'
     })
     expect(vrc.getOwnProfile).not.toHaveBeenCalled()
-    cvr.readError = new RateLimitError(1_000)
+    cvr.readError = new RateLimitError('slow down')
     await expect(service.getOwnProfile('chilloutvr')).resolves.toEqual({
       ok: false,
       reason: 'rate-limited'
@@ -110,7 +105,7 @@ describe('OwnProfileService reads', () => {
   it('never reuses an answer across a session boundary', async () => {
     const { service, vrc } = setup()
     await service.getOwnProfile('vrchat')
-    vrc.generation++
+    vrc.signIn()
     vrc.current = profile('vrchat', { bio: 'Someone else' })
     await expect(service.getOwnProfile('vrchat')).resolves.toMatchObject({
       ok: true,
@@ -153,9 +148,8 @@ describe('OwnProfileService saves', () => {
     expect(cvr.saveOwnProfile).not.toHaveBeenCalled()
   })
 
-  it('keeps the last read plus what was sent when the reply carries no profile', async () => {
-    const { service, cvr } = setup()
-    expect(cvr.answers).toBe(false)
+  it('answers with the last read plus what was sent', async () => {
+    const { service } = setup()
     await service.getOwnProfile('chilloutvr')
     await expect(service.saveOwnProfile('chilloutvr', { pronouns: 'she/her' })).resolves.toEqual({
       ok: true,
@@ -239,7 +233,7 @@ describe('OwnProfileService saves', () => {
   it('reads first when the session renewed after the editor opened', async () => {
     const { service, vrc } = setup()
     await service.getOwnProfile('vrchat')
-    vrc.generation++
+    vrc.signIn()
     await service.saveOwnProfile('vrchat', { bio: 'Old bio', pronouns: 'he/him' })
     expect(vrc.getOwnProfile).toHaveBeenCalledTimes(2)
     expect(vrc.saveOwnProfile).toHaveBeenCalledWith({ pronouns: 'he/him' }, expect.anything())
@@ -257,7 +251,7 @@ describe('OwnProfileService saves', () => {
   it('maps a sign-in failure and logs no profile text', async () => {
     const { service, vrc, log } = setup()
     await service.getOwnProfile('vrchat')
-    vrc.saveError = new AuthError(undefined, 401)
+    vrc.saveError = new AuthError(401)
     await expect(service.saveOwnProfile('vrchat', { bio: 'Secret words' })).resolves.toEqual({
       ok: false,
       reason: 'not-authenticated'
@@ -269,11 +263,12 @@ describe('OwnProfileService saves', () => {
     const { service, vrc } = setup()
     await service.getOwnProfile('vrchat')
     vrc.saveOwnProfile.mockImplementationOnce(async () => {
-      vrc.generation++
-      return profile('vrchat', { bio: 'Late' })
+      vrc.signIn()
+      throw new RequestCancelledError()
     })
-    await expect(service.saveOwnProfile('vrchat', { bio: 'Late' })).resolves.toMatchObject({
-      ok: false
+    await expect(service.saveOwnProfile('vrchat', { bio: 'Late' })).resolves.toEqual({
+      ok: false,
+      reason: 'unavailable'
     })
   })
 

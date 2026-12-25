@@ -40,19 +40,22 @@ describe('VRChat community parsers', () => {
   })
 
   it('reads the profile fields, trust rank and visible badges (showcased first)', () => {
-    const profile = parseVrcProfile({
-      id: USER,
-      displayName: 'Lop',
-      pronouns: 'they/them',
-      bio: 'Hello\nworld',
-      tags: ['system_trust_basic', 'system_trust_known'],
-      badges: [
-        { badgeName: 'Early', badgeImageUrl: 'https://assets.vrchat.com/a.png' },
-        { badgeName: 'Hidden', hidden: true },
-        { badgeName: 'Supporter', showcased: true },
-        { badgeImageUrl: 'https://x/no-name.png' }
-      ]
-    })
+    const profile = parseVrcProfile(
+      {
+        id: USER,
+        displayName: 'Lop',
+        pronouns: 'they/them',
+        bio: 'Hello\nworld',
+        tags: ['system_trust_basic', 'system_trust_known'],
+        badges: [
+          { badgeName: 'Early', badgeImageUrl: 'https://assets.vrchat.com/a.png' },
+          { badgeName: 'Hidden', hidden: true },
+          { badgeName: 'Supporter', showcased: true },
+          { badgeImageUrl: 'https://x/no-name.png' }
+        ]
+      },
+      USER
+    )
     expect(profile).toMatchObject({
       pronouns: 'they/them',
       bio: 'Hello\nworld',
@@ -62,12 +65,16 @@ describe('VRChat community parsers', () => {
         { name: 'Early', imageUrl: 'https://assets.vrchat.com/a.png' }
       ]
     })
-    expect(parseVrcProfile({ id: USER, displayName: 'Lop' })).toMatchObject({
+    expect(parseVrcProfile({ id: USER, displayName: 'Lop', tags: [] }, USER)).toMatchObject({
       pronouns: null,
       bio: null,
-      rank: null,
+      rank: { kind: 'vrchat-trust', value: 'visitor' },
       badges: []
     })
+    // A record without tags says nothing about the rank.
+    expect(parseVrcProfile({ id: USER, displayName: 'Lop' }, USER).rank).toBeNull()
+    expect(() => parseVrcProfile({ id: USER, displayName: ' ' }, USER)).toThrow('Unreadable')
+    expect(() => parseVrcProfile({ id: 'usr_x', displayName: 'Lop' }, USER)).toThrow('not about')
   })
 
   it('caps and de-duplicates people, marking a cut list incomplete', () => {
@@ -79,17 +86,20 @@ describe('VRChat community parsers', () => {
       complete: true,
       items: [{ displayName: 'P1' }, { displayName: 'P2' }, { displayName: 'P3' }]
     })
-    expect(parseVrcPeople(people, 2)?.complete).toBe(false)
+    expect(parseVrcPeople(people, 2).complete).toBe(false)
     expect(parseVrcPeople([{ id: 'bad' }], 2)).toEqual({ items: [], complete: false })
-    expect(parseVrcPeople({ not: 'array' }, 2)).toBeNull()
+    expect(() => parseVrcPeople({ not: 'array' }, 2)).toThrow('no list')
   })
 
   it('reads public worlds for display only', () => {
     expect(
-      parseVrcProfileWorlds([
-        { id: WORLD, name: 'Cafe', thumbnailImageUrl: 'https://files.vrchat.cloud/t.png' },
-        { id: 'wrld_bad', name: 'x' }
-      ])
+      parseVrcProfileWorlds(
+        [
+          { id: WORLD, name: 'Cafe', thumbnailImageUrl: 'https://files.vrchat.cloud/t.png' },
+          { id: 'wrld_bad', name: 'x' }
+        ],
+        10
+      )
     ).toEqual({
       items: [
         {
@@ -101,7 +111,7 @@ describe('VRChat community parsers', () => {
       ],
       complete: false
     })
-    expect(parseVrcProfileWorlds(null)).toBeNull()
+    expect(() => parseVrcProfileWorlds(null, 10)).toThrow('no list')
   })
 
   it('reads group memberships with the group ID, code and own role', () => {
@@ -142,8 +152,12 @@ describe('VRChat community parsers', () => {
       complete: false
     })
     expect(
-      parseVrcGroups([{ groupId: GROUP, name: 'G', ownerId: USER }], null, 5)?.items[0]?.role
+      parseVrcGroups([{ groupId: GROUP, name: 'G', ownerId: USER }], null, 5).items[0]?.role
     ).toBeNull()
+    expect(
+      parseVrcGroups([{ id: GROUP, name: 'G', ownerId: 'usr_x', memberCount: -1 }], USER, 5)
+        .items[0]
+    ).toMatchObject({ role: 'member', code: null, memberCount: null })
   })
 
   it('asks for the bounded rendition of uploaded group icons and banners', () => {
@@ -159,15 +173,15 @@ describe('VRChat community parsers', () => {
       ],
       USER,
       5
-    )?.items[0]
+    ).items[0]
     expect(group?.imageUrl).toBe(`https://api.vrchat.cloud/api/1/image/${file}/3/256`)
     expect(group?.bannerUrl).toBe(`https://api.vrchat.cloud/api/1/image/${file}/7/1024`)
   })
 
   it('reads the player count only as a whole non-negative number', () => {
     expect(parseVrcPlayersOnline(54321)).toBe(54321)
-    expect(parseVrcPlayersOnline('54321')).toBeNull()
-    expect(parseVrcPlayersOnline(-1)).toBeNull()
-    expect(parseVrcPlayersOnline(1.5)).toBeNull()
+    for (const odd of ['54321', -1, 1.5, null]) {
+      expect(() => parseVrcPlayersOnline(odd)).toThrow('no player count')
+    }
   })
 })

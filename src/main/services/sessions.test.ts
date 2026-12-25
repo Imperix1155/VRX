@@ -10,7 +10,7 @@ describe('Sessions', () => {
   it('is one session, with what it remembers, for as long as the sign-in lasts', () => {
     const { adapter, sessions } = setup()
     const first = sessions.open(adapter)!
-    expect(first).toMatchObject({ adapter, lease: { generation: 1 }, count: 0 })
+    expect(first).toEqual({ adapter, lease: adapter.captureLease(), count: 0 })
     first.count = 3
     expect(sessions.open(adapter)).toBe(first)
   })
@@ -18,16 +18,16 @@ describe('Sessions', () => {
   it('starts empty for a new sign-in', () => {
     const { adapter, sessions } = setup()
     sessions.open(adapter)!.count = 3
-    adapter.generation = 2
-    expect(sessions.open(adapter)).toMatchObject({ lease: { generation: 2 }, count: 0 })
+    adapter.signIn()
+    expect(sessions.open(adapter)).toEqual({ adapter, lease: adapter.captureLease(), count: 0 })
   })
 
-  it('forgets at a sign-out, even when the same session number returns', () => {
+  it('forgets at a sign-out', () => {
     const { adapter, sessions } = setup()
     sessions.open(adapter)!.count = 3
-    adapter.signedIn = false
+    adapter.signOut()
     expect(sessions.open(adapter)).toBeNull()
-    adapter.signedIn = true
+    adapter.signIn()
     expect(sessions.open(adapter)!.count).toBe(0)
   })
 

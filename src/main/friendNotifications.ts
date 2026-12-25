@@ -5,11 +5,11 @@ import { alertsMuted } from '@shared/doNotDisturb'
 import type { OwnStatus } from '@shared/ownProfile'
 import type { Settings } from '@shared/settings'
 import type { Platform } from '@shared/types'
+import { withoutInstanceTag } from '@shared/worldName'
 import type { FriendAlert } from './services/friendAlerts'
 import type { FriendAlertPicks } from './services/friendAlertPicks'
 import { mt } from './i18n'
 
-const INSTANCE_LABEL_SUFFIX = /\s*\(#[^)]*\)\s*$/
 const MAX_RETAINED_FRIEND_NOTIFICATIONS = 20
 const FRIEND_NOTIFICATION_RETENTION_MS = 60_000
 
@@ -34,15 +34,12 @@ export interface FriendNotificationOptions {
   logFailure: () => void
 }
 
-const strippedWorldName = (worldName: string | null): string =>
-  worldName?.replace(INSTANCE_LABEL_SUFFIX, '').trim() ?? ''
-
 function inboxPresentation(item: InboxItem): NotificationPresentation {
   // A missing name reads as "Someone" rather than leaving a blank.
   const name = item.senderName ?? mt('notify.inbox.someone')
   switch (item.kind) {
     case 'invite': {
-      const worldName = strippedWorldName(item.worldName)
+      const worldName = withoutInstanceTag(item.worldName)
       return {
         title: mt('notify.invite.title'),
         body:
@@ -74,7 +71,7 @@ export function notificationPresenter(alert: NativeAlert): NotificationPresentat
         body: mt('notify.online.body', { name: alert.displayName })
       }
     case 'in-game': {
-      const worldName = strippedWorldName(alert.worldName)
+      const worldName = withoutInstanceTag(alert.worldName)
       return {
         title: mt('notify.inGame.title'),
         body:
@@ -89,7 +86,7 @@ export function notificationPresenter(alert: NativeAlert): NotificationPresentat
         body: mt('notify.offline.body', { name: alert.displayName })
       }
     case 'hot-instance': {
-      const worldName = strippedWorldName(alert.worldName)
+      const worldName = withoutInstanceTag(alert.worldName)
       const count = alert.friendCount
       const one = count === 1
       return {

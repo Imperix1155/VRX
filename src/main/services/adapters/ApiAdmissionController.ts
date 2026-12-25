@@ -1,5 +1,5 @@
 import { API_REQUEST_MIN_INTERVAL_MS } from '@shared/constants'
-import { RateLimitError, RequestCancelledError, RequestQueueFullError } from './errors'
+import { RateLimitError, RequestCancelledError } from './errors'
 
 export type RequestPriority = 'default' | 'interactive' | 'background'
 
@@ -14,8 +14,6 @@ const MAX_BACKOFF_MS = 30_000
 export interface AdmissionOptions {
   priority?: RequestPriority
   signal?: AbortSignal
-  /** A request the platform answered with a 429: it goes before everything else. */
-  isRetry?: boolean
   /** Batch work stops at cooldown instead of sleeping and replaying it later. */
   rejectOnCooldown?: boolean
 }
@@ -96,6 +94,11 @@ export class ApiAdmissionController {
     return Math.max(0, this.cooldown - this.now())
   }
 
+  /** For what goes out without a turn in this line, or was given one a moment ago. */
+  throwIfCoolingDown(): void {
+    if (this.cooldownRemainingMs > 0) throw this.coolingDown()
+  }
+
   get pendingCount(): number {
     return this.waiters.length
   }
@@ -108,7 +111,7 @@ export class ApiAdmissionController {
   acquire(options: AdmissionOptions = {}): Promise<void> {
     if (options.signal?.aborted) return Promise.reject(new RequestCancelledError())
     if (options.rejectOnCooldown && this.cooldownRemainingMs > 0) {
-      return Promise.reject(new RateLimitError(this.cooldownRemainingMs))
+      return Promise.reject(this.coolingDown())
     }
     const capacity =
       options.priority === 'interactive'
@@ -117,7 +120,9 @@ export class ApiAdmissionController {
             1,
             this.maxPending - Math.min(INTERACTIVE_RESERVED_ADMISSIONS, this.maxPending - 1)
           )
-    if (this.waiters.length >= capacity) return Promise.reject(new RequestQueueFullError())
+    if (this.waiters.length >= capacity) {
+      return Promise.reject(new RateLimitError('Too many requests are waiting'))
+    }
     return new Promise((resolve, reject) => {
       const waiter: Waiter = { options, resolve, reject, removeAbort: () => {} }
       const abort = (): void => {
@@ -155,8 +160,13 @@ export class ApiAdmissionController {
       if (!waiter.options.rejectOnCooldown) continue
       this.waiters.splice(this.waiters.indexOf(waiter), 1)
       waiter.removeAbort()
-      waiter.reject(new RateLimitError(this.cooldownRemainingMs))
+      waiter.reject(this.coolingDown())
     }
+  }
+
+  private coolingDown(): RateLimitError {
+    const seconds = Math.ceil(this.cooldownRemainingMs / 1_000)
+    return new RateLimitError(`The platform asked VRX to slow down; ${seconds} s left`)
   }
 
   succeeded(): void {
@@ -170,7 +180,6 @@ export class ApiAdmissionController {
 
   private nextWaiter(): Waiter | undefined {
     return (
-      this.waiters.find(({ options }) => options.isRetry) ??
       this.waiters.find(({ options }) => options.priority === 'interactive') ??
       this.waiters.find(({ options }) => options.priority !== 'background') ??
       this.waiters[0]

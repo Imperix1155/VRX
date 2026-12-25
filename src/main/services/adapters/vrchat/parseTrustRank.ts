@@ -11,7 +11,11 @@ const RANKS: ReadonlyArray<readonly [tag: string, rank: TrustRank]> = [
   ['system_trust_basic', 'new']
 ]
 
-/** The highest rank among a user's tags. Without one of these, a visitor. */
-export function parseTrustRank(tags: readonly string[]): TrustRank {
+/**
+ * The highest rank among a user's tags. Without one of these, a visitor; null
+ * when VRChat sent no tags at all.
+ */
+export function parseTrustRank(tags: unknown): TrustRank {
+  if (!Array.isArray(tags)) return null
   return RANKS.find(([tag]) => tags.includes(tag))?.[1] ?? 'visitor'
 }

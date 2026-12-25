@@ -261,7 +261,7 @@ describe('FriendLists: one read at a time', () => {
     const second = lists.read('vrchat')
     await reads[0]!.answer([ada])
     hear(shown(inside(ada, 'Attic')))
-    await reads[1]!.fail(new RateLimitError(1_000))
+    await reads[1]!.fail(new RateLimitError('slow down'))
     expect(await second).toEqual({
       friends: [inside(ada, 'Attic')],
       revision: lists.revision,
@@ -280,7 +280,7 @@ describe('FriendLists: one read at a time', () => {
     await reads[0]!.fail(new Error('offline'))
     await expect(first).rejects.toThrow('offline')
     const refused = expect(second).rejects.toThrow(RateLimitError)
-    await reads[1]!.fail(new RateLimitError(1_000))
+    await reads[1]!.fail(new RateLimitError('slow down'))
     await refused
     expect(lists.friends('vrchat')).toBeNull()
 
@@ -347,7 +347,7 @@ describe('FriendLists: when the session or the account is gone', () => {
     const second = expect(lists.read('vrchat')).rejects.toThrow('Session ended')
     await reads[0]!.answer([ada])
     lists.clearPlatform('vrchat')
-    await reads[1]!.fail(new RateLimitError(1_000))
+    await reads[1]!.fail(new RateLimitError('slow down'))
     await second
   })
 })

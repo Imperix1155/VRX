@@ -10,16 +10,14 @@ import log from '../logger'
 import { handle } from './handle'
 import { platform, platformRequest } from './schemas'
 
-const code = z.string().max(MAX_TWO_FACTOR_CODE_LENGTH)
 const loginRequest = z.strictObject({
   platform,
   credentials: z.strictObject({
     username: z.string().max(MAX_USERNAME_LENGTH),
-    password: z.string().max(MAX_PASSWORD_LENGTH),
-    twoFactorCode: code.optional()
+    password: z.string().max(MAX_PASSWORD_LENGTH)
   })
 })
-const codeRequest = z.strictObject({ platform, code })
+const codeRequest = z.strictObject({ platform, code: z.string().max(MAX_TWO_FACTOR_CODE_LENGTH) })
 
 export interface AuthHandlerOptions {
   /**

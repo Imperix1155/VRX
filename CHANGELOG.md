@@ -90,6 +90,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - When VRChat or ChilloutVR refuses one request while you are still signed in,
   VRX says it couldn't load or save instead of asking you to sign in again. This
   covers profiles, search, groups, avatars, notes and game favorites.
+- A VRChat sign-in that fails, for example while you are offline, no longer
+  throws away the sign-in VRX had saved.
+- VRChat sign-in: when your code was right but VRChat doesn't answer right after
+  it, press Verify again to finish. You used to have to start over.
+- ChilloutVR: one refused request no longer signs you out. VRX asks once more
+  whether your sign-in still works first.
+- When a platform asks VRX to slow down just as VRX starts, it tries again a
+  minute later, also while VRX is hidden in the tray.
+- Friends in a few private worlds or groups in a row no longer keep VRX from
+  asking VRChat for anything for a minute.
 - Settings → Accounts → Back up automatically:
   - A restore that fails no longer removes the safety copy from the restore
     before it.

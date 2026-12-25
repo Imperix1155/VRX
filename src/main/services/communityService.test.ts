@@ -10,7 +10,13 @@ import type { ExploreWorld } from '@shared/explore'
 import type { Platform } from '@shared/types'
 import type { CommunityAdapter } from './adapters/CommunityAdapter'
 import type { ExploreWorldEvidence } from './adapters/ExploreAdapter'
-import { AuthError, NetworkError, RateLimitError } from './adapters/errors'
+import {
+  AuthError,
+  NetworkError,
+  RateLimitError,
+  RequestCancelledError,
+  PlatformDataError
+} from './adapters/errors'
 import { COMMUNITY_REFRESH_MIN_MS, CommunityService } from './communityService'
 import { FakeSession } from './adapters/__testutils__/fakeSession'
 
@@ -55,7 +61,7 @@ const group: CommunityGroup = {
 
 class FakeAdapter extends FakeSession implements CommunityAdapter {
   error: Error | null = null
-  players: number | null = 1234
+  players = 1234
   people: PersonSummary[] = []
   readonly getProfile = vi.fn(async (userId: string) => {
     if (this.error) throw this.error
@@ -157,7 +163,7 @@ describe('CommunityService profiles', () => {
     expect(service.knowsPerson('chilloutvr', CVR_PERSON)).toBe(true)
     expect((await service.getProfile('chilloutvr', CVR_PERSON)).ok).toBe(true)
     expect(service.knowsPerson('vrchat', CVR_PERSON)).toBe(false)
-    cvr.generation += 1
+    cvr.signIn()
     expect(service.knowsPerson('chilloutvr', CVR_PERSON)).toBe(false)
   })
 
@@ -167,7 +173,7 @@ describe('CommunityService profiles', () => {
     friends.delete(FRIEND)
     // Block comes after an Unfriend, from the same profile.
     expect(service.knowsPerson('vrchat', FRIEND)).toBe(true)
-    vrc.generation += 1
+    vrc.signIn()
     expect(service.knowsPerson('vrchat', FRIEND)).toBe(false)
   })
 
@@ -178,7 +184,7 @@ describe('CommunityService profiles', () => {
 
   it('maps failures to typed reasons and logs no identifiers', async () => {
     const { vrc, service, log } = setup()
-    vrc.error = new RateLimitError(1000)
+    vrc.error = new RateLimitError('slow down')
     expect(await service.getProfile('vrchat', FRIEND)).toEqual({
       ok: false,
       reason: 'rate-limited'
@@ -188,13 +194,13 @@ describe('CommunityService profiles', () => {
       ok: false,
       reason: 'unavailable'
     })
-    vrc.error = new AuthError('no', 401)
+    vrc.error = new AuthError(401)
     expect(await service.getProfile('vrchat', FRIEND)).toEqual({
       ok: false,
       reason: 'not-authenticated'
     })
     // A 403 refuses one read; it never sends a signed-in user to sign in again.
-    vrc.error = new AuthError('no', 403)
+    vrc.error = new AuthError(403)
     expect(await service.getProfile('vrchat', FRIEND)).toEqual({
       ok: false,
       reason: 'unavailable'
@@ -207,10 +213,7 @@ describe('CommunityService profiles', () => {
     expect(await service.getBlocked('vrchat', FRIEND)).toEqual({ ok: true, blocked: true })
     vrc.getBlocked.mockResolvedValueOnce(null)
     expect(await service.getBlocked('vrchat', FRIEND)).toEqual({ ok: true, blocked: null })
-    expect(vrc.getBlocked).toHaveBeenLastCalledWith(
-      FRIEND,
-      expect.objectContaining({ generation: 1 })
-    )
+    expect(vrc.getBlocked).toHaveBeenLastCalledWith(FRIEND, vrc.captureLease())
     expect(await service.getBlocked('vrchat', STRANGER)).toEqual({
       ok: false,
       reason: 'unknown-person'
@@ -220,7 +223,7 @@ describe('CommunityService profiles', () => {
 
   it('leaves it open whether someone is blocked when the platform will not say', async () => {
     const { vrc, service, log } = setup()
-    for (const error of [new NetworkError('HTTP 500'), new AuthError('Forbidden', 403)]) {
+    for (const error of [new NetworkError('HTTP 500'), new AuthError(403)]) {
       vrc.error = error
       expect(await service.getBlocked('vrchat', FRIEND)).toEqual({ ok: true, blocked: null })
     }
@@ -230,12 +233,12 @@ describe('CommunityService profiles', () => {
       reason: 'unavailable'
     })
     // What the user can do something about is said.
-    vrc.error = new RateLimitError(1000)
+    vrc.error = new RateLimitError('slow down')
     expect(await service.getBlocked('vrchat', FRIEND)).toEqual({
       ok: false,
       reason: 'rate-limited'
     })
-    vrc.error = new AuthError('Session expired', 401)
+    vrc.error = new AuthError(401)
     expect(await service.getBlocked('vrchat', FRIEND)).toEqual({
       ok: false,
       reason: 'not-authenticated'
@@ -245,15 +248,15 @@ describe('CommunityService profiles', () => {
   it('says nothing about a block read for an account that has gone', async () => {
     const { vrc, service } = setup()
     vrc.getBlocked.mockImplementationOnce(async () => {
-      vrc.generation += 1
-      return true
+      vrc.signIn()
+      throw new RequestCancelledError()
     })
     expect(await service.getBlocked('vrchat', FRIEND)).toEqual({ ok: true, blocked: null })
   })
 
   it('answers not-authenticated with no session', async () => {
     const { vrc, service } = setup()
-    vrc.signedIn = false
+    vrc.signOut()
     expect(await service.getProfile('vrchat', FRIEND)).toEqual({
       ok: false,
       reason: 'not-authenticated'
@@ -263,7 +266,7 @@ describe('CommunityService profiles', () => {
   it('forgets everything at an account boundary', async () => {
     const { vrc, service } = setup()
     await service.getProfile('vrchat', FRIEND)
-    vrc.generation++
+    vrc.signIn()
     await service.getProfile('vrchat', FRIEND)
     expect(vrc.getProfile).toHaveBeenCalledTimes(2)
     service.clearPlatform('vrchat')
@@ -348,7 +351,7 @@ describe('CommunityService lists, players and groups', () => {
     expect(vrc.getWorldList).toHaveBeenLastCalledWith('updated', expect.anything())
   })
 
-  it('reads players online at most once per 5 minutes and never caches a missing count', async () => {
+  it('reads players online at most once per 5 minutes and keeps no failed read', async () => {
     const { vrc, service, now } = setup()
     expect(await service.getPlayersOnline('vrchat')).toEqual({
       ok: true,
@@ -359,8 +362,9 @@ describe('CommunityService lists, players and groups', () => {
     await service.getPlayersOnline('vrchat')
     expect(vrc.getPlayersOnline).toHaveBeenCalledTimes(1)
     now.value += COMMUNITY_CACHE_MS
-    vrc.players = null
+    vrc.error = new PlatformDataError('no player count')
     expect(await service.getPlayersOnline('vrchat')).toEqual({ ok: false, reason: 'unavailable' })
+    vrc.error = null
     vrc.players = 7
     expect(await service.getPlayersOnline('vrchat')).toMatchObject({ ok: true, count: 7 })
   })

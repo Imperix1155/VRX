@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseCvrAvatarDetails, parseCvrCurrentAvatar, parseCvrOwnAvatars } from './parseAvatars'
+import { parseCvrAvatar, parseCvrOwnAvatars, parseCvrWornAvatar } from './parseAvatars'
 
 const ME = '3A1661F1-3EEB-426E-92EC-1B2F08E609B5'
 const OTHER = '9b1661f1-3eeb-426e-92ec-1b2f08e609b5'
@@ -9,7 +9,7 @@ const C = 'd81d5892-5119-4f44-b473-7bf4ffda0458'
 
 describe('parseCvrOwnAvatars', () => {
   it("keeps only the signed-in user's uploads, not shared or favorite avatars", () => {
-    const parsed = parseCvrOwnAvatars(
+    const { items, complete } = parseCvrOwnAvatars(
       [
         { id: A, name: 'Mine', authorGuid: ME.toLowerCase(), categories: ['avtrmine'] },
         { id: B, name: 'Shared', authorGuid: OTHER, categories: ['avtrshared'] },
@@ -21,12 +21,12 @@ describe('parseCvrOwnAvatars', () => {
         },
         { id: 'not-a-guid', name: 'Broken', authorGuid: ME }
       ],
-      ME,
-      'Guide visitor'
+      { userId: ME, name: 'Guide visitor' },
+      10
     )
-    expect(parsed?.skipped).toBe(1)
-    expect(parsed?.avatars.map((avatar) => avatar.avatarId)).toEqual([A, C])
-    expect(parsed?.avatars[1]).toMatchObject({
+    expect(complete).toBe(false)
+    expect(items.map((avatar) => avatar.avatarId)).toEqual([A, C])
+    expect(items[1]).toMatchObject({
       platform: 'chilloutvr',
       name: 'Tagged',
       authorName: 'Guide visitor',
@@ -36,15 +36,17 @@ describe('parseCvrOwnAvatars', () => {
     })
   })
 
-  it('treats a non-array reply as malformed', () => {
-    expect(parseCvrOwnAvatars({ data: [] }, ME, null)).toBeNull()
+  it('counts one it cannot read as theirs, and takes nothing but a list', () => {
+    const me = { userId: ME, name: null }
+    expect(parseCvrOwnAvatars([42], me, 10)).toEqual({ items: [], complete: false })
+    expect(() => parseCvrOwnAvatars({ data: [] }, me, 10)).toThrow('no list')
   })
 })
 
-describe('parseCvrAvatarDetails', () => {
+describe('parseCvrAvatar', () => {
   it('reads author, published state and dates', () => {
     expect(
-      parseCvrAvatarDetails({
+      parseCvrAvatar({
         id: A,
         name: 'Mine',
         description: 'Hello',
@@ -68,18 +70,22 @@ describe('parseCvrAvatarDetails', () => {
   })
 })
 
-describe('parseCvrCurrentAvatar', () => {
+describe('parseCvrWornAvatar', () => {
   it('reads the worn avatar from the user record without assuming an author', () => {
-    expect(
-      parseCvrCurrentAvatar({ id: ME, avatar: { id: A, name: 'Worn', imageUrl: null } })?.avatar
-    ).toMatchObject({ avatarId: A, name: 'Worn', authorName: null })
-    expect(parseCvrCurrentAvatar({ id: ME })).toEqual({ avatar: null })
-    expect(parseCvrCurrentAvatar({ id: ME, avatar: null })).toEqual({ avatar: null })
+    const worn = { id: A, name: 'Worn', imageUrl: null }
+    expect(parseCvrWornAvatar({ id: ME, avatar: worn }, ME.toLowerCase())).toMatchObject({
+      avatarId: A,
+      name: 'Worn',
+      authorName: null
+    })
+    expect(parseCvrWornAvatar({ id: ME }, ME)).toBeNull()
+    expect(parseCvrWornAvatar({ id: ME, avatar: null }, ME)).toBeNull()
   })
 
   it('tells an unreadable reply apart from no worn avatar', () => {
-    expect(parseCvrCurrentAvatar('not-an-object')).toBeNull()
-    expect(parseCvrCurrentAvatar({ id: ME, avatar: 'x' })).toBeNull()
-    expect(parseCvrCurrentAvatar({ id: ME, avatar: { id: 'bad', name: 'Worn' } })).toBeNull()
+    for (const avatar of ['x', { id: 'bad', name: 'Worn' }]) {
+      expect(() => parseCvrWornAvatar({ id: ME, avatar }, ME)).toThrow('Unreadable')
+    }
+    expect(() => parseCvrWornAvatar({ id: OTHER }, ME)).toThrow('not about')
   })
 })

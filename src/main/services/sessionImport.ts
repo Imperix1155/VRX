@@ -1,5 +1,5 @@
 import { SESSION_IMPORT_NOT_FOUND, type LoginResult, type Platform } from '@shared/types'
-import type { CVRCredentials } from './adapters/CvrApiClient'
+import type { CvrKey } from './adapters/CvrAdapter'
 
 /**
  * "Use my sign-in from this PC" (owner, 2026-10-20). Runs only when the user
@@ -11,9 +11,9 @@ import type { CVRCredentials } from './adapters/CvrApiClient'
  */
 export interface SessionImportWiring {
   discoverVrchat: () => Promise<string | null>
-  discoverChilloutvr: () => Promise<CVRCredentials | null>
+  discoverChilloutvr: () => Promise<CvrKey | null>
   vrchat: { importSession(cookie: string): Promise<LoginResult> }
-  chilloutvr: { importSession(credentials: CVRCredentials): Promise<LoginResult> }
+  chilloutvr: { importSession(credentials: CvrKey): Promise<LoginResult> }
 }
 
 const NOT_FOUND: LoginResult = { ok: false, needs2fa: false, error: SESSION_IMPORT_NOT_FOUND }

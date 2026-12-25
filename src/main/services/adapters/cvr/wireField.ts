@@ -1,8 +1,11 @@
+import { record } from '../replyFields'
+
 /**
- * Reads a field ChilloutVR's socket may spell two ways. The live wire was seen
- * using PascalCase (`IsOnline`), CVRX and chilloutvr_rs document camelCase, so
- * the caller names the Pascal spelling and either one is read.
+ * A field of a record ChilloutVR's live connection sent. It was seen writing
+ * `IsOnline` where CVRX and chilloutvr_rs document `isOnline`, so the caller
+ * names the first spelling and either one is read.
  */
-export function wireField(record: Record<string, unknown>, pascal: string): unknown {
-  return record[pascal] ?? record[pascal.charAt(0).toLowerCase() + pascal.slice(1)]
+export function wireField(value: unknown, name: string): unknown {
+  const raw = record(value)
+  return raw?.[name] ?? raw?.[name.charAt(0).toLowerCase() + name.slice(1)]
 }

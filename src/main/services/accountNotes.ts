@@ -13,10 +13,9 @@ import {
 } from '@shared/accountNotes'
 import type { AccountRef, AccountSaveResult, Platform } from '@shared/types'
 import type { AccountNoteAdapter } from './adapters/AccountNoteAdapter'
-import { CommunityDataError } from './adapters/CommunityAdapter'
-import { commonFailure, RequestCancelledError } from './adapters/errors'
-import type { RequestLease } from './adapters/RequestLease'
+import { commonFailure, PlatformDataError, RequestCancelledError } from './adapters/errors'
 import type { AccountSession } from './accountSession'
+import { Sessions, type Session } from './sessions'
 import type { SocialStore } from './socialStore'
 import { Turns, WriteLine } from './writePacing'
 
@@ -45,11 +44,9 @@ export interface AccountNoteServiceOptions {
   log?: AccountNoteLog
 }
 
-interface SeenAccountNote {
-  generation: number
-  /** The account copy as the platform sent it. */
-  note: string
-  at: number
+interface Memory {
+  /** Each friend's account copy as the platform sent it, and when. */
+  seen: Map<string, { note: string; at: number }>
 }
 
 /** Bounds what one session remembers about account copies. */
@@ -69,7 +66,7 @@ export class AccountNoteService {
   private readonly log: AccountNoteLog
   private readonly calls = new Turns<string>()
   private readonly writes: WriteLine
-  private readonly seen = new Map<string, SeenAccountNote>()
+  private readonly sessions = new Sessions<AccountNoteAdapter, Memory>(() => ({ seen: new Map() }))
 
   constructor(private readonly options: AccountNoteServiceOptions) {
     this.clock = options.clock ?? (() => performance.now())
@@ -90,36 +87,34 @@ export class AccountNoteService {
 
   sync(request: AccountNoteRequest): Promise<AccountNoteSyncResult> {
     const key = `${request.platform}:${request.accountId}:${request.friendId}`
-    return this.calls.next(key, () => this.run(request, key))
+    return this.calls.next(key, () => this.run(request))
   }
 
   /** Forget what VRX saw on a platform's account at a sign-out or account change. */
   clearPlatform(platform: Platform): void {
-    for (const key of this.seen.keys()) if (key.startsWith(`${platform}:`)) this.seen.delete(key)
+    this.sessions.clear(platform)
   }
 
-  private async run(request: AccountNoteRequest, key: string): Promise<AccountNoteSyncResult> {
+  private async run(request: AccountNoteRequest): Promise<AccountNoteSyncResult> {
     const { platform, friendId, mode } = request
     const refused = this.refusal(request)
     if (refused !== null) return refused
     const local = this.text('notes', request)
-    const adapter = this.options.adapters[platform]
-    const lease = adapter.captureLease()
-    if (!lease) return { ok: false, reason: 'not-authenticated' }
-
-    const seen = this.seen.get(key)
-    const seenNow = seen !== undefined && seen.generation === lease.generation ? seen : undefined
+    const session = this.sessions.open(this.options.adapters[platform])
+    if (!session) return { ok: false, reason: 'not-authenticated' }
+    const { adapter, lease } = session
+    const seen = session.seen.get(friendId)
 
     if (mode === 'use-account') {
       // The user (or the drawer, when only the account changed) takes the copy
       // VRX showed them. Without one there is nothing safe to take: check again.
-      if (seenNow === undefined) return this.run({ ...request, mode: 'check' }, key)
+      if (seen === undefined) return this.run({ ...request, mode: 'check' })
       // Taking a copy VRX cannot hold would cut it on the next edit, and that
       // cut copy would go back to the account.
-      if (!fitsVrxNote(platform, seenNow.note)) {
+      if (!fitsVrxNote(platform, seen.note)) {
         return { ok: true, state: 'account-too-long', note: local }
       }
-      const note = readableAccountNote(platform, seenNow.note)
+      const note = readableAccountNote(platform, seen.note)
       const saved = this.save(request, note)
       return saved.ok ? this.agree(request, comparableNote(platform, note), note) : saved
     }
@@ -127,15 +122,15 @@ export class AccountNoteService {
     let account: string
     if (
       mode === 'check' &&
-      seenNow !== undefined &&
-      this.clock() - seenNow.at < ACCOUNT_NOTE_CHECK_REUSE_MS
+      seen !== undefined &&
+      this.clock() - seen.at < ACCOUNT_NOTE_CHECK_REUSE_MS
     ) {
-      account = seenNow.note
+      account = seen.note
     } else {
-      const read = await this.readAccount(adapter, friendId, lease)
+      const read = await this.readAccount(session, friendId)
       if (!read.ok) return read
       account = read.note
-      this.remember(key, { generation: lease.generation, note: account, at: this.clock() })
+      this.remember(session, friendId, account)
     }
 
     const localForm = comparableNote(platform, local)
@@ -143,9 +138,9 @@ export class AccountNoteService {
     let decision = decideAccountNote(localForm, accountForm, this.text('noteSync', request))
 
     if (mode === 'keep-mine') {
-      if (seenNow === undefined) return { ok: false, reason: 'stale' }
+      if (seen === undefined) return { ok: false, reason: 'stale' }
       // Keep mine replaces only the account copy the user was shown.
-      if (comparableNote(platform, seenNow.note) !== accountForm) {
+      if (comparableNote(platform, seen.note) !== accountForm) {
         return {
           ok: true,
           state: 'conflict',
@@ -176,7 +171,7 @@ export class AccountNoteService {
         const sent = accountNoteToSend(platform, local)
         const send = async (): Promise<AccountNoteSyncResult> => {
           await adapter.writeAccountNote(friendId, sent, lease)
-          this.remember(key, { generation: lease.generation, note: sent, at: this.clock() })
+          this.remember(session, friendId, sent)
           return this.agree(request, localForm, local)
         }
         try {
@@ -226,9 +221,8 @@ export class AccountNoteService {
   }
 
   private async readAccount(
-    adapter: AccountNoteAdapter,
-    friendId: string,
-    lease: RequestLease
+    { adapter, lease }: Session<AccountNoteAdapter, Memory>,
+    friendId: string
   ): Promise<{ ok: true; note: string } | { ok: false; reason: AccountNoteSyncFailure }> {
     try {
       const note = await adapter.readAccountNote(friendId, lease)
@@ -240,15 +234,15 @@ export class AccountNoteService {
     }
   }
 
-  private remember(key: string, value: SeenAccountNote): void {
-    this.seen.delete(key)
-    this.seen.set(key, value)
-    while (this.seen.size > MAX_SEEN) this.seen.delete(this.seen.keys().next().value!)
+  private remember({ seen }: Memory, friendId: string, note: string): void {
+    seen.delete(friendId)
+    seen.set(friendId, { note, at: this.clock() })
+    if (seen.size > MAX_SEEN) seen.delete(seen.keys().next().value!)
   }
 
   private reason(error: unknown): AccountNoteSyncFailure {
     if (error instanceof RequestCancelledError) return 'stale'
-    if (error instanceof CommunityDataError) return 'invalid'
+    if (error instanceof PlatformDataError) return 'invalid'
     return commonFailure(error) ?? 'unavailable'
   }
 

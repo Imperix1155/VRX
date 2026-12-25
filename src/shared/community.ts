@@ -27,8 +27,6 @@ export const COMMUNITY_PROFILE_MAX_ITEMS = 24
 export const COMMUNITY_MY_GROUPS_MAX = 200
 /** Most badges a profile shows. */
 export const COMMUNITY_MAX_BADGES = 8
-/** Longest name, bio or description kept from a platform reply. */
-export const COMMUNITY_TEXT_MAX_LENGTH = 2_048
 /** How long a read is reused before a new one may go out (5 minutes). */
 export const COMMUNITY_CACHE_MS = 5 * 60_000
 /** Spacing between two searches on one platform (a human-paced action). */

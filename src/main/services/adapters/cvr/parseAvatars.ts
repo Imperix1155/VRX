@@ -1,74 +1,35 @@
 import type { AvatarItem } from '@shared/avatarLibrary'
-import { imageUrl, isoDate, record, text } from '../avatarItemFields'
 import { isAvatarId } from '@shared/platformIds'
+import { PlatformDataError } from '../errors'
+import {
+  imageUrl,
+  isoDate,
+  listIn,
+  readList,
+  record,
+  recordOf,
+  text,
+  type ReadList
+} from '../replyFields'
 
 /** ChilloutVR tags the signed-in user's own uploads with this category. */
 const OWN_AVATAR_CATEGORY = 'avtrmine'
 
 /**
- * ChilloutVR `GET /avatars` lists every avatar the user can wear: their own,
- * ones shared with them, and favorites. VRX keeps only their own uploads
- * (author GUID equals the signed-in user, or the `avtrmine` category), so the
- * list means the same thing as VRChat's. The list reply carries no author
- * name, visibility, or dates; those come from `GET /avatars/{id}`.
+ * `GET /avatars/{id}`: the whole record. Lists and "what someone wears" name
+ * only the avatar and its picture, so the rest is null there.
  */
-export function parseCvrOwnAvatars(
-  value: unknown,
-  ownUserId: string,
-  ownName: string | null
-): { avatars: AvatarItem[]; skipped: number } | null {
-  if (!Array.isArray(value)) return null
-  const avatars: AvatarItem[] = []
-  let skipped = 0
-  const owner = ownUserId.toLowerCase()
-  for (const entry of value) {
-    const raw = record(entry)
-    if (!raw) {
-      skipped++
-      continue
-    }
-    const categories = Array.isArray(raw.categories) ? raw.categories : []
-    const author = typeof raw.authorGuid === 'string' ? raw.authorGuid.toLowerCase() : null
-    const own = author === owner || (author === null && categories.includes(OWN_AVATAR_CATEGORY))
-    if (!own) continue
-    const avatar = listItem(raw, ownName)
-    if (avatar) avatars.push(avatar)
-    else skipped++
-  }
-  return { avatars, skipped }
-}
-
-function listItem(raw: Record<string, unknown>, ownName: string | null): AvatarItem | null {
-  if (!isAvatarId('chilloutvr', raw.id)) return null
-  const name = text(raw.name)
-  if (name === null) return null
-  return {
-    platform: 'chilloutvr',
-    avatarId: raw.id.toLowerCase(),
-    name,
-    description: text(raw.description),
-    imageUrl: imageUrl(raw.imageUrl),
-    authorName: ownName,
-    visibility: null,
-    createdAt: null,
-    updatedAt: null
-  }
-}
-
-/** `GET /avatars/{id}`: the full record, with author, published state and dates. */
-export function parseCvrAvatarDetails(value: unknown): AvatarItem | null {
+export function parseCvrAvatar(value: unknown): AvatarItem | null {
   const raw = record(value)
-  if (!raw || !isAvatarId('chilloutvr', raw.id)) return null
-  const name = text(raw.name)
-  if (name === null) return null
-  const author = record(raw.author)
+  const name = text(raw?.name)
+  if (!raw || !isAvatarId('chilloutvr', raw.id) || name === null) return null
   return {
     platform: 'chilloutvr',
     avatarId: raw.id.toLowerCase(),
     name,
     description: text(raw.description),
     imageUrl: imageUrl(raw.imageUrl),
-    authorName: author ? text(author.name) : null,
+    authorName: text(record(raw.author)?.name),
     visibility: raw.isPublished === true ? 'public' : raw.isPublished === false ? 'private' : null,
     createdAt: isoDate(raw.uploadedAt),
     updatedAt: isoDate(raw.updatedAt)
@@ -76,16 +37,33 @@ export function parseCvrAvatarDetails(value: unknown): AvatarItem | null {
 }
 
 /**
- * `GET /users/{id}`: the `avatar` the user wears now (id, name, picture only).
- * It may be someone else's public avatar, so no author is assumed. `avatar` is
- * null when the record names none; the whole result is null when the reply
- * can't be read.
+ * `GET /avatars` lists every avatar the user can wear: their own, ones shared
+ * with them, and favorites. VRX keeps their own uploads, so that the list means
+ * the same as VRChat's.
  */
-export function parseCvrCurrentAvatar(value: unknown): { avatar: AvatarItem | null } | null {
-  const user = record(value)
-  if (!user) return null
-  if (user.avatar === undefined || user.avatar === null) return { avatar: null }
-  const raw = record(user.avatar)
-  const avatar = raw ? listItem(raw, null) : null
-  return avatar ? { avatar } : null
+export function parseCvrOwnAvatars(
+  value: unknown,
+  me: { userId: string; name: string | null },
+  max: number
+): ReadList<AvatarItem> {
+  const own = listIn(value).filter((entry) => {
+    const raw = record(entry)
+    if (typeof raw?.authorGuid === 'string') {
+      return raw.authorGuid.toLowerCase() === me.userId.toLowerCase()
+    }
+    // One that cannot be read may be theirs: the list says so.
+    if (!raw) return true
+    return Array.isArray(raw.categories) && raw.categories.includes(OWN_AVATAR_CATEGORY)
+  })
+  const list = readList(own, parseCvrAvatar, (avatar) => avatar.avatarId, max)
+  return { ...list, items: list.items.map((avatar) => ({ ...avatar, authorName: me.name })) }
+}
+
+/** `GET /users/{id}`: the avatar this person wears now, or null when it names none. */
+export function parseCvrWornAvatar(value: unknown, userId: string): AvatarItem | null {
+  const { avatar } = recordOf(value, userId)
+  if (avatar === undefined || avatar === null) return null
+  const worn = parseCvrAvatar(avatar)
+  if (worn === null) throw new PlatformDataError('Unreadable ChilloutVR avatar')
+  return worn
 }

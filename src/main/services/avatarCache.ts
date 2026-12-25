@@ -2,11 +2,10 @@ import {
   ApiAdmissionController,
   API_MAX_PENDING_ADMISSIONS
 } from './adapters/ApiAdmissionController'
-import { RequestQueueFullError, RequestCancelledError } from './adapters/errors'
-import { assertRequestLease, type AvatarRequestLease } from './adapters/RequestLease'
+import { USER_AGENT } from './adapters/AccountAdapter'
+import { RateLimitError, RequestCancelledError, throwIfCancelled } from './adapters/errors'
 import { API_TIMEOUT_MS } from '@shared/constants'
 import type { PictureRendition } from '@shared/types'
-import { VRC_USER_AGENT } from './adapters/VrcApiClient'
 import type { ImageDiskStore, StoredImage } from './imageDiskStore'
 
 export const AVATAR_ALLOWED_HOSTS = new Set([
@@ -110,6 +109,13 @@ interface CacheEntry {
   expiresAt: number
 }
 
+/** The VRChat session a picture is asked under: it ends with `signal`. */
+export interface PictureSession {
+  signal: AbortSignal
+  /** Only ever sent to `AVATAR_COOKIE_HOST`. Never log it. */
+  cookie: string
+}
+
 interface AvatarCacheOptions {
   apiAdmission?: ApiAdmissionController
   fetchFn?: typeof fetch
@@ -119,16 +125,12 @@ interface AvatarCacheOptions {
   negativeCacheMs?: number
   positiveCacheMs?: number
   maxConcurrency?: number
-  /**
-   * Capture one account lease when the image operation begins. A null lease
-   * suppresses API images until the session is durable. Its cookie accessor
-   * runs only after admission, and never for CDN hosts. Never log its value.
-   */
-  vrcSessionProvider?: () => AvatarRequestLease | null
+  /** Asked when an image is wanted; without a session API images are not requested. */
+  vrcSessionProvider?: () => PictureSession | null
   /**
    * Optional disk tier for API-host images only (see imageDiskStore.ts). A
    * stored image is served without a request, even before the VRChat session
-   * is ready; only a lease-current network result is written back.
+   * is ready; only what the running session brought is written back.
    */
   diskStore?: ImageDiskStore | null
   /** Optional builder for `avatar` renditions; without it they are the original. */
@@ -187,7 +189,7 @@ function isForbiddenRedirectHost(hostname: string): boolean {
 export class AvatarCache {
   private readonly cache = new Map<string, CacheEntry>()
   private readonly inFlight = new Map<string, Promise<string | null>>()
-  private readonly inFlightLeases = new Map<string, AvatarRequestLease>()
+  private readonly inFlightSessions = new Map<string, PictureSession>()
   private readonly fetchFn: typeof fetch
   private readonly now: () => number
   private readonly maxEntries: number
@@ -203,7 +205,7 @@ export class AvatarCache {
   private readonly cdnAdmissions = new Map<string, ApiAdmissionController>()
   private readonly cdnUsers = new Map<string, number>()
   private readonly apiFetchWaiters: Array<() => void> = []
-  private vrcSessionProvider: (() => AvatarRequestLease | null) | null
+  private vrcSessionProvider: (() => PictureSession | null) | null
   private diskStore: ImageDiskStore | null
   private makeAvatarRendition: AvatarRenditionMaker | null
   private makePictureRendition: AvatarRenditionMaker | null
@@ -233,7 +235,7 @@ export class AvatarCache {
     this.apiAdmission = admission
   }
 
-  setVrcSessionProvider(provider: (() => AvatarRequestLease | null) | null): void {
+  setVrcSessionProvider(provider: (() => PictureSession | null) | null): void {
     this.vrcSessionProvider = provider
   }
 
@@ -356,7 +358,7 @@ export class AvatarCache {
    * Drop cached FAILURES (auth-boundary hook, VRX-202/Codex): a fetch that
    * 401'd around a login/logout/rotation would otherwise pin the placeholder
    * for the negative TTL. Positive entries stay — images are auth-invariant.
-   * In-flight API images retain their lease and cannot repopulate stale entries.
+   * API images still on their way for an ended session cannot come back into the cache.
    */
   clearNegativeEntries(): void {
     for (const [url, entry] of this.cache) {
@@ -384,25 +386,23 @@ export class AvatarCache {
       this.deleteEntry(key)
     }
 
-    const lease =
+    const session =
       canonicalHostname(parsed.hostname) === AVATAR_COOKIE_HOST
         ? this.vrcSessionProvider?.()
         : undefined
-    // No durable session yet: no request, but an image already on disk can show.
-    if (lease === null) return this.readStored(url, rendition)
+    // No session yet: no request, but an image already on disk can show.
+    if (session === null) return this.readStored(url, rendition)
     const pending = this.inFlight.get(key)
-    const pendingLease = this.inFlightLeases.get(key)
-    if (pending && (!pendingLease || (!pendingLease.signal.aborted && pendingLease.isCurrent())))
-      return pending
+    if (pending && !this.inFlightSessions.get(key)?.signal.aborted) return pending
 
     if (this.inFlight.size >= API_MAX_PENDING_ADMISSIONS) return Promise.resolve(null)
-    const request = this.fetchAndCache(url, rendition, lease)
+    const request = this.fetchAndCache(url, rendition, session)
     this.inFlight.set(key, request)
-    if (lease) this.inFlightLeases.set(key, lease)
+    if (session) this.inFlightSessions.set(key, session)
     void request.finally(() => {
       if (this.inFlight.get(key) === request) {
         this.inFlight.delete(key)
-        this.inFlightLeases.delete(key)
+        this.inFlightSessions.delete(key)
       }
     })
     return request
@@ -456,7 +456,7 @@ export class AvatarCache {
   private async fetchAndCache(
     url: string,
     rendition: PictureRendition,
-    lease?: AvatarRequestLease
+    session?: PictureSession
   ): Promise<string | null> {
     const stored = await this.readStored(url, rendition)
     if (stored !== null) return stored
@@ -468,13 +468,13 @@ export class AvatarCache {
         rendition === 'picture' && VRC_FULL_PICTURE_RE.test(url)
           ? () => this.markRefused(url)
           : undefined
-      image = await this.fetchAvatar(url, lease, onRefused)
+      image = await this.fetchAvatar(url, session, onRefused)
     } catch {
       // Avatar failures are intentionally non-fatal; the renderer keeps the
       // initial-letter fallback and the short negative cache prevents hammering.
     }
 
-    if (lease && (lease.signal.aborted || !lease.isCurrent())) return null
+    if (session?.signal.aborted) return null
     const kept = image === null ? null : this.toRendition(image, rendition)
     const dataUrl = kept === null ? null : toDataUrl(kept)
     const key = renditionKey(url, rendition)
@@ -506,20 +506,20 @@ export class AvatarCache {
    */
   private async fetchAvatar(
     url: string,
-    lease?: AvatarRequestLease,
+    session?: PictureSession,
     onRefused?: () => void
   ): Promise<StoredImage | null> {
+    const signal = session?.signal
     let target = new URL(url)
     for (let hop = 0; hop <= AVATAR_MAX_REDIRECTS; hop++) {
-      assertRequestLease(lease)
       const host = canonicalHostname(target.hostname)
       const usesApiLane = host === AVATAR_COOKIE_HOST
       const admission = usesApiLane ? this.apiAdmission : this.cdnAdmission(host)
       if (usesApiLane) {
-        await this.acquireApiFetchSlot(lease?.signal)
+        await this.acquireApiFetchSlot(signal)
         try {
           do {
-            await admission.acquire({ priority: 'background', signal: lease?.signal })
+            await admission.acquire({ priority: 'background', signal })
           } while (admission.cooldownRemainingMs > 0)
         } catch (error) {
           this.releaseApiFetchSlot()
@@ -530,8 +530,8 @@ export class AvatarCache {
         try {
           // Do not occupy CDN body slots while one host is cooling down.
           for (;;) {
-            await admission.acquire({ priority: 'background', signal: lease?.signal })
-            await this.acquireFetchSlot(lease?.signal)
+            await admission.acquire({ priority: 'background', signal })
+            await this.acquireFetchSlot(signal)
             if (admission.cooldownRemainingMs === 0) break
             this.releaseFetchSlot()
           }
@@ -542,19 +542,16 @@ export class AvatarCache {
       }
       const controller = new AbortController()
       try {
-        assertRequestLease(lease)
-        const headers: Record<string, string> = { 'User-Agent': VRC_USER_AGENT }
-        if (usesApiLane) {
-          const cookie = lease?.getCookie() ?? null
-          if (cookie !== null) headers['Cookie'] = cookie
-        }
+        if (signal) throwIfCancelled(signal)
+        const headers: Record<string, string> = { 'User-Agent': USER_AGENT }
+        if (usesApiLane && session) headers['Cookie'] = session.cookie
         const response = await this.fetchFn(target.href, {
           headers,
           redirect: 'manual',
           signal: AbortSignal.any([
             controller.signal,
             AbortSignal.timeout(API_TIMEOUT_MS),
-            ...(lease ? [lease.signal] : [])
+            ...(signal ? [signal] : [])
           ])
         })
 
@@ -565,7 +562,7 @@ export class AvatarCache {
           return null
         }
         if (response.ok) admission.succeeded()
-        if (lease && (lease.signal.aborted || !lease.isCurrent())) {
+        if (signal?.aborted) {
           controller.abort()
           await response.body?.cancel().catch(() => {})
           return null
@@ -694,7 +691,9 @@ export class AvatarCache {
         if (entry.cooldownRemainingMs === 0 && entry.pendingCount === 0 && !this.cdnUsers.has(key))
           this.cdnAdmissions.delete(key)
       }
-      if (this.cdnAdmissions.size >= API_MAX_PENDING_ADMISSIONS) throw new RequestQueueFullError()
+      if (this.cdnAdmissions.size >= API_MAX_PENDING_ADMISSIONS) {
+        throw new RateLimitError('Too many picture hosts are waiting')
+      }
       admission = new ApiAdmissionController({ minimumIntervalMs: 0 })
       this.cdnAdmissions.set(host, admission)
     }

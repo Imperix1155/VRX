@@ -1,76 +1,17 @@
-import { SharedReads, USER_READ_SHARE_MS } from './SharedReads'
-import { ApiAdmissionController } from './ApiAdmissionController'
-import type {
-  AdapterEvent,
-  AuthStatus,
-  Credentials,
-  Friend,
-  InstanceInfo,
-  JoinMode,
-  LoginResult
-} from '@shared/types'
-import {
-  CREDENTIAL_PERSISTENCE_FAILED,
-  SESSION_IMPORT_NOT_FOUND,
-  SESSION_IMPORT_REJECTED
-} from '@shared/types'
-import { z } from 'zod'
-import type { FriendRoster, IPlatformAdapter, Unsubscribe } from './IPlatformAdapter'
-import type { PipelineSocket } from './ReconnectingPipeline'
-import type { RequestLease } from './RequestLease'
-import { CvrApiClient, cvrAuthEnvelopeSchema, type CVRCredentials } from './CvrApiClient'
-import { CvrPipeline } from './cvr/CvrPipeline'
-import { fetchCvrFriends } from './cvr/fetchCvrFriends'
-import { parseCvrPrivacy } from './cvr/parseCvrPrivacy'
-import { createCvrInstanceResolver, type ResolvedCvrInstance } from './cvr/resolveCvrInstance'
-import {
-  AuthSessionPendingError,
-  CVRAuthError,
-  CVRNetworkError,
-  CVRRateLimitError,
-  isNotFoundStatus,
-  NetworkError,
-  signInFailure,
-  SocketClosedError
-} from './errors'
-import type { PersonAction } from '@shared/personActions'
-import {
-  ActionRefusedError,
-  type ActionTarget,
-  type PersonActionsAdapter
-} from './PersonActionsAdapter'
-import { buildCvrJoinUrl } from './cvr/buildCvrJoinUrl'
-import type { OwnProfile, OwnProfileChanges } from '@shared/ownProfile'
-import { OwnProfileDataError, type OwnProfileAdapter } from './OwnProfileAdapter'
-import { parseCvrOwnProfile } from './cvr/parseOwnProfile'
-import { hasUnsafeCredentialCharacters, isValidCvrSession } from './credentialValidation'
-import type {
-  ExploreAdapter,
-  ExploreRequestContext,
-  ExploreRoomEvidence,
-  ExploreWorldDetail,
-  ExploreWorldEvidence
-} from './ExploreAdapter'
-import { ExploreDataError } from './ExploreAdapter'
-import {
-  parseCvrExploreCandidates,
-  parseCvrExplorePublicAccess,
-  parseCvrExploreRoom,
-  parseCvrExploreWorld
-} from './cvr/parseExplore'
-import type { AdapterRequestOptions, CredentialStore } from './BaseAdapter'
-import { assertRequestLease } from './RequestLease'
+/**
+ * ChilloutVR, asked the way CVRX asks, with the user's own session. Where
+ * friends are comes over the live connection (`CvrPipeline`), and so do the
+ * actions about one person; the parsers say what each reply means.
+ *
+ * The key is the account's name and its access key. ChilloutVR may answer a
+ * sign-in with a new access key, and limits how often one may sign in, so a key
+ * it accepted once in this run is not shown to it again without a reason.
+ *
+ * There is no second factor (July 2026). If ChilloutVR adds one, `ask` answers
+ * `half` and `verify2fa` sends the code, as on VRChat; the window's code prompt
+ * already takes either platform.
+ */
 import { AVATAR_LIBRARY_MAX_ITEMS, type AvatarItem } from '@shared/avatarLibrary'
-import {
-  AvatarDataError,
-  type AvatarLibraryAdapter,
-  type OwnAvatarsPage
-} from './AvatarLibraryAdapter'
-import {
-  parseCvrAvatarDetails,
-  parseCvrCurrentAvatar,
-  parseCvrOwnAvatars
-} from './cvr/parseAvatars'
 import {
   COMMUNITY_LIST_MAX_WORLDS,
   COMMUNITY_MY_GROUPS_MAX,
@@ -81,27 +22,30 @@ import {
   type PersonProfile,
   type WorldList
 } from '@shared/community'
-import {
-  CommunityDataError,
-  type CommunityAdapter,
-  type CommunityList,
-  type CommunitySearchPage
-} from './CommunityAdapter'
-import { parseAccountNoteReply, type AccountNoteAdapter } from './AccountNoteAdapter'
-import { HomeWorldIdError, type HomeWorldAdapter } from './HomeWorldAdapter'
-import {
-  GameFavoritesDataError,
-  isCvrUserCategory,
-  isGameFavoriteId,
-  parseCvrCategories,
-  parseCvrItemCategories,
-  type GameFavoriteChange,
-  type GameFavoriteMembership,
-  type GameFavoritesAdapter,
-  type GameFavoritesRead
-} from './GameFavoritesAdapter'
+import { CVR_API_BASE as API, CVR_PLATFORM, INSTANCE_CACHE_TTL_MS } from '@shared/constants'
 import { GAME_FAVORITE_WORLDS_MAX } from '@shared/gameFavorites'
-import type { RequestPriority } from './ApiAdmissionController'
+import type { OwnProfile, OwnProfileChanges } from '@shared/ownProfile'
+import type { PersonAction } from '@shared/personActions'
+import { isAvatarId, isCvrInstanceId, isUserId, isWorldId } from '@shared/platformIds'
+import type { AdapterEvent, InstanceInfo, JoinMode, LoginResult } from '@shared/types'
+import {
+  AccountAdapter,
+  failed,
+  USER_AGENT,
+  type AccountWiring,
+  type CredentialStore,
+  type RequestOptions,
+  type SignIn,
+  type SignInAnswer
+} from './AccountAdapter'
+import { parseAccountNote, type AccountNoteAdapter } from './AccountNoteAdapter'
+import type { ApiAdmissionController, RequestPriority } from './ApiAdmissionController'
+import type { AvatarLibraryAdapter } from './AvatarLibraryAdapter'
+import type { CommunityAdapter, CommunitySearchPage } from './CommunityAdapter'
+import { isValidCvrSession } from './credentialValidation'
+import { buildCvrJoinUrl } from './cvr/buildCvrJoinUrl'
+import { CvrPipeline } from './cvr/CvrPipeline'
+import { parseCvrAvatar, parseCvrOwnAvatars, parseCvrWornAvatar } from './cvr/parseAvatars'
 import {
   parseCvrGroups,
   parseCvrPlayersOnline,
@@ -109,95 +53,100 @@ import {
   parseCvrProfileWorlds,
   parseCvrSearch
 } from './cvr/parseCommunity'
-import { isAvatarId, isCvrInstanceId, isUserId, isWorldId } from '@shared/platformIds'
+import {
+  isCvrNonPublicRoom,
+  parseCvrExploreCandidates,
+  parseCvrExploreRoom,
+  parseCvrExploreWorld
+} from './cvr/parseExplore'
+import { isCvrUserCategory, parseCvrCategories, parseCvrItemCategories } from './cvr/parseFavorites'
+import { parseCvrFriends } from './cvr/parseFriends'
+import { parseCvrInstance, type CvrInstance } from './cvr/parseInstance'
+import { parseCvrOwnProfile } from './cvr/parseOwnProfile'
+import { isNotFound, PlatformDataError, SocketClosedError, throwIfCancelled } from './errors'
+import type {
+  ExploreAdapter,
+  ExploreRequestContext,
+  ExploreRoomEvidence,
+  ExploreWorldDetail,
+  ExploreWorldEvidence
+} from './ExploreAdapter'
+import {
+  isGameFavoriteId,
+  type GameFavoriteChange,
+  type GameFavoriteMembership,
+  type GameFavoritesAdapter,
+  type GameFavoritesRead
+} from './GameFavoritesAdapter'
+import type { HomeWorldAdapter } from './HomeWorldAdapter'
+import type { FriendRoster } from './IPlatformAdapter'
+import { Lookups } from './Lookups'
+import type { OwnProfileAdapter } from './OwnProfileAdapter'
+import {
+  ActionRefusedError,
+  type ActionTarget,
+  type PersonActionsAdapter
+} from './PersonActionsAdapter'
+import type { PipelineSocket } from './ReconnectingPipeline'
+import { listIn, record, recordOf, wholeNumber, type ReadList } from './replyFields'
+import { SharedReads } from './SharedReads'
 
-/** The presence-snapshot member of AdapterEvent (no exported alias in shared). */
-type PresenceSnapshotEvent = Extract<AdapterEvent, { type: 'presence-snapshot' }>
+/** Where ChilloutVR's own app looks up worlds and rooms to discover. */
+const DISCOVERY = 'https://api.chilloutvr.net'
 
-const cvrCurrentUserSchema = cvrAuthEnvelopeSchema.extend({
-  data: cvrAuthEnvelopeSchema.shape.data.extend({
-    userId: z.string().refine((id) => isUserId('chilloutvr', id))
-  })
-})
+const HEADERS = {
+  'User-Agent': USER_AGENT,
+  Platform: CVR_PLATFORM,
+  CompatibleVersions: '0,1,2',
+  MatureContentDlc: 'false'
+}
 
-const CVR_EXPLORE_CANDIDATE_LIMIT = 12
+/** One read of a person serves their profile, note and block state for this long. */
+const PERSON_SHARE_MS = 30_000
+const EXPLORE_CANDIDATES_MAX = 12
+const EXPLORE_ROOMS_MAX = 100
 /** Most pages VRX reads from one of the user's world categories. */
-const CVR_FAVORITE_PAGES_MAX = 8
-const EXPLORE_ROOM_ID_LIMIT = 100
+const FAVORITE_PAGES_MAX = 8
 
-function recordValue(value: unknown): Record<string, unknown> | null {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null
+/** ChilloutVR's own category for each list, as CVRX shows them. */
+const WORLD_LIST_CATEGORY: Record<WorldList, string> = {
+  new: 'wrldnew',
+  updated: 'wrldrecentlyupdated'
 }
 
-/** Distinguish known non-public room evidence from unknown or conflicting access. */
-function isKnownCvrNonPublicRoom(raw: Record<string, unknown>): boolean {
-  const values = [
-    ...(Object.hasOwn(raw, 'instanceSettingPrivacy') ? [raw.instanceSettingPrivacy] : []),
-    ...(Object.hasOwn(raw, 'privacy') ? [raw.privacy] : [])
-  ]
-  if (values.length === 0) return false
-  if (
-    !values.every((value) => {
-      if (parseCvrExplorePublicAccess(value) !== null) return true
-      if (typeof value !== 'string') return false
-      const access = parseCvrPrivacy(value)
-      // Public-openness aliases that fail Explore's strict grammar are
-      // incomplete evidence, never a verified private room.
-      return access.opennessUnknown !== true && access.openness !== 'public'
-    })
-  ) {
-    return false
-  }
-  // A public marker that failed the stricter discovery parser means conflicting
-  // fields, never a verified private room.
-  return values.every((value) => parseCvrExplorePublicAccess(value) === null)
+export interface CvrKey {
+  username: string
+  accessKey: string
 }
 
-/** Live-pipeline wiring (VRX-58), injected at the call site so this file stays
- *  electron-free: the real socketFactory (ws + upgrade headers) and the
- *  electron-log bridge live in main/app.ts; tests inject fakes. */
-export interface CvrLiveWiring {
-  socketFactory?: (url: string, headers: Record<string, string>) => PipelineSocket
-  log?: (level: 'info' | 'warn' | 'debug', message: string, meta?: unknown) => void
-  /**
-   * The account signed in now, once its session is saved, or null when nobody
-   * is any more: a sign-out, another account's sign-in, a session ChilloutVR
-   * ended. The adapter has already dropped what it held for the account before.
-   * Never called while the adapter is made.
-   */
-  onIdentity?: (accountId: string | null) => void
+export interface CvrWiring extends AccountWiring {
+  socketFactory: (url: string, headers: Record<string, string>) => PipelineSocket
 }
 
-/** The saved session: one JSON value, so both parts are stored or neither. */
-const savedSessionSchema = z.object({ username: z.string(), accessKey: z.string() })
+/** Everyone who is online, and where. */
+type OnlineFriends = Extract<AdapterEvent, { type: 'presence-snapshot' }>
 
 /**
- * Concrete ChilloutVR adapter (VRX-37) — direct login + session persistence and
- * restore (VRX-174).
- *
- * BOTH auth legs use `authenticateRaw`: a wrong password is
- * a clean `invalid_credentials`, and an automatic session validation that fails
- * with a NON-2xx (401/5xx) or a schema-drifted body records NO breaker failure —
- * so it can't fast-fail a later correct-password login (the guarded-reauth-
- * poisons-login bug Codex caught, 2026-07-06; the guarded path only protects the
- * DATA methods). Network throws from automatic validation are likewise exempt;
- * interactive login retains its normal circuit behavior after resetting it.
- * A dead key (401) clears the session; other trouble reports `error` WITHOUT
- * clearing, so a flaky boot never logs the user out.
- *
- * `getFriends` returns the static roster (VRX-57) and `subscribe` drives live
- * presence over the shared `CvrPipeline` (VRX-58). Restored credentials remain
- * unavailable to authenticated REST and that pipeline until one-shot ACCESS_KEY
- * validation and durable owner binding succeed; validation restarts the waiting
- * loop without another auth request. Instances = VRX-59/60. CVR has NO 2FA leg
- * — `verify2fa` rejects per the interface.
+ * An instance from the live connection, with what ChilloutVR said when VRX asked
+ * for it. Who may enter stays as the live connection has it, which is newer.
  */
+function withRoom(instance: InstanceInfo, room: CvrInstance): InstanceInfo {
+  return {
+    ...instance,
+    worldId: room.worldId ?? instance.worldId,
+    // The live connection's name is a label somebody gave the instance.
+    worldName: room.worldName,
+    thumbnailUrl: room.worldImageUrl,
+    userCount: room.playerCount,
+    groupId: room.groupId,
+    groupName: room.groupName,
+    groupImageUrl: room.groupImageUrl
+  }
+}
+
 export class CvrAdapter
-  extends CvrApiClient
+  extends AccountAdapter<CvrKey, CvrPipeline>
   implements
-    IPlatformAdapter,
     ExploreAdapter,
     AvatarLibraryAdapter,
     CommunityAdapter,
@@ -207,1314 +156,452 @@ export class CvrAdapter
     GameFavoritesAdapter,
     PersonActionsAdapter
 {
-  /** One person's `/users/{id}` answer, for the profile, note and block checks. */
-  private readonly userReads = new SharedReads(USER_READ_SHARE_MS)
-  private sessionAbort = new AbortController()
-  private loginAbort = new AbortController()
-  private session: CVRCredentials | null = null
-  private displayName: string | null = null
-  private accountId: string | null = null
-  private validationInFlight: Promise<AuthStatus> | null = null
-  /** One in-flight reauth after a data-path 403 (see handleDataAuthFailure). */
-  private forbiddenCheckInFlight: Promise<void> | null = null
-  /** Session generation that already spent its one confirming reauth. */
-  private forbiddenConfirmedGeneration: number | null = null
-  /** The session whose refused live socket already asked /users/auth. A
-   *  reconnecting socket asks at most once per session, whatever the answer. */
-  private socketRefusalCheckedGeneration: number | null = null
-  /** Fences async account-scoped cache writes across session replacement. */
-  private sessionGeneration = 0
-  /** Last-started-wins fence for direct-login responses and body parsing. */
-  private loginOperationGeneration = 0
-  // True once the current session has been proven this launch — by a fresh
-  // login (AuthType 2 just succeeded) or ONE successful restore validation.
-  // Gates the reauth in getAuthStatus so we never re-login on every status
-  // check: CVR's /users/auth rotates/rate-limits, and re-authing on each
-  // navigation churned the session and logged the user out (VRX-190). After
-  // this, the session is trusted in-memory; a dead key surfaces on the data
-  // path (getFriends 401 → automatic session invalidation).
-  private validated = false
-  /** ChilloutVR refused the session VRX held; cleared by a new session or a sign-out. */
-  private sessionEndedByPlatform = false
-
-  // ── Live pipeline state (VRX-58) — one shared socket per account ──
-  private pipeline: CvrPipeline | null = null
-  private readonly subscribers = new Set<(event: AdapterEvent) => void>()
-  /** Friend id → categories, from the last roster read and VRX's own writes. */
-  private readonly friendCategories = new Map<string, string[]>()
-
-  // ── Instance enrichment (VRX-59) ──
-  // The WS wire has no world id/thumbnail and only the creator-set instance
-  // label; the resolver fills those from GET /instances/{id} (TTL-cached).
-  // `this.get` carries auth + the BaseAdapter rate limiter + typed errors.
-  // A private or closed instance answers with an error status as a normal,
-  // cached "unavailable" result, so lookups never feed the shared circuit
-  // breaker (three of them would otherwise block the roster for a minute).
-  private readonly instanceResolver = createCvrInstanceResolver({
-    fetcher: (path, schema) =>
-      this.get(path, schema, { recordCircuitFailure: false, retry: 'none' })
+  private readonly people = new SharedReads(PERSON_SHARE_MS)
+  /** The categories each friend is in, from the friends list and VRX's own writes. */
+  private friendCategories = new Map<string, string[]>()
+  /** What the live connection leaves out about the instances friends are in. */
+  private readonly rooms = new Lookups<CvrInstance>({
+    fetch: async (id) => {
+      const url = `${API}/instances/${encodeURIComponent(id)}`
+      const signal = this.lease()
+      return parseCvrInstance(await this.request(url, { signal, priority: 'background' }))
+    },
+    freshMs: INSTANCE_CACHE_TTL_MS,
+    onAnswer: (id) => {
+      const { online } = this
+      if (online?.entries.some(({ instance }) => instance?.instanceId === id)) {
+        this.emit(this.withRooms(online))
+      }
+    }
   })
-  /** Last snapshot from the pipeline — re-enriched + re-emitted as resolutions land. */
-  private lastSnapshot: PresenceSnapshotEvent | null = null
-  /** Ids with a re-emit callback already attached — in-flight ids still `peek()`
-   *  as undefined, so without this every rapid delta snapshot would stack another
-   *  callback on the same promise → N×M duplicate re-emits (Sol review, High). */
-  private readonly pendingResolutions = new Set<string>()
+  /** What this live connection said last; null until it says something. */
+  private online: OnlineFriends | null = null
+  /** The key ChilloutVR was asked about again already. */
+  private doubted: CvrKey | null = null
 
   constructor(
-    private readonly store: CredentialStore,
-    admission?: ApiAdmissionController,
-    private readonly live?: CvrLiveWiring
+    store: CredentialStore,
+    admission: ApiAdmissionController,
+    protected override readonly wiring: CvrWiring
   ) {
-    super(admission)
-    // Take up the saved session (VRX-174). A locked or damaged store means signed
-    // out. The first getAuthStatus() signs in with it before 'authenticated' is
-    // ever reported.
-    try {
-      const stored = this.store.load()
-      const session = stored && savedSessionSchema.parse(JSON.parse(stored))
-      if (session && isValidCvrSession(session.username, session.accessKey)) {
-        this.setSession(session)
-      }
-    } catch {
-      this.live?.log?.('warn', 'cvr adapter: saved session unreadable')
-    }
+    super('chilloutvr', store, admission, wiring)
   }
 
-  async login(creds: Credentials): Promise<LoginResult> {
-    // ── CVR-2FA SEAM (owner directive 2026-07-28, VRX-229 review) ──────────
-    // ChilloutVR has NO second factor as of 2026-07 (verified: the auth
-    // response carries no 2FA field; docs/api-volatility.md row). If CVR ever
-    // adds one, wire it HERE, mirroring VrcAdapter's shape end-to-end:
-    //   1. login() returns { ok: false, needs2fa: true, method } instead of
-    //      rejecting, and remembers the pending method like
-    //      VrcAdapter.pendingTwoFactorMethod;
-    //   2. implement verify2fa() against CVR's verify endpoint (today it
-    //      rejects per the IPlatformAdapter contract);
-    //   3. getAuthStatus() maps CVR's "second factor expired" signal to
-    //      'needs-2fa' + twoFactorMethod (the VRX-173 reprompt path);
-    //   4. renderer: the method-aware code prompt exists and is reusable, but
-    //      BOTH surfaces hardcode platform:'vrchat' today — LoginScreen.tsx
-    //      (login + verify2fa calls) and AccountCard.tsx (the needs-2fa branch
-    //      and its verify2fa call). Each must thread the real platform or a
-    //      CVR code gets no prompt / is submitted to VrcAdapter (dual-lineage
-    //      review catch, VRX-229).
-    // VRX-229's lesson applies: pin the VERIFY ENDPOINT against CVR's actual
-    // API contract (probe it live), never against our own implementation.
-    if (creds.twoFactorCode) return { ok: false, needs2fa: false, error: 'unsupported_2fa' }
+  // ── Signing in ──────────────────────────────────────────────────────────────
 
-    const email = creds.username
-    const password = creds.password
-    if (
-      !email.trim() ||
-      !password ||
-      hasUnsafeCredentialCharacters(email) ||
-      hasUnsafeCredentialCharacters(password)
-    ) {
-      // Indistinguishable from a wrong password on purpose — no oracle for
-      // which characters the validator rejects (safe generic error, VRX-37 AC).
-      return { ok: false, needs2fa: false, error: 'invalid_credentials' }
+  protected isKey(value: unknown): value is CvrKey {
+    const key = record(value)
+    return (
+      typeof key?.username === 'string' &&
+      typeof key.accessKey === 'string' &&
+      isValidCvrSession(key.username, key.accessKey)
+    )
+  }
+
+  protected toText({ username, accessKey }: CvrKey): string {
+    return JSON.stringify({ username, accessKey })
+  }
+
+  protected fromText(text: string): unknown {
+    return JSON.parse(text)
+  }
+
+  protected headers({ username, accessKey }: CvrKey): Record<string, string> {
+    return { ...HEADERS, Username: username, AccessKey: accessKey }
+  }
+
+  protected async ask(
+    signIn: SignIn<CvrKey>,
+    signal: AbortSignal,
+    priority?: RequestPriority
+  ): Promise<SignInAnswer<CvrKey>> {
+    const credentials =
+      'key' in signIn
+        ? { AuthType: 1, Username: signIn.key.username, Password: signIn.key.accessKey }
+        : { AuthType: 2, Username: signIn.username, Password: signIn.password }
+    const init = (): RequestInit => ({
+      method: 'POST',
+      headers: { ...HEADERS, 'Content-Type': 'application/json' },
+      body: JSON.stringify(credentials)
+    })
+    const answer = await this.askSignIn(`${API}/users/auth`, init, signal, [401, 403], priority)
+    if (answer === null) return { is: 'refused' }
+    const user = record(record(answer.body)?.data)
+    if (!this.isKey(user) || !isUserId('chilloutvr', user.userId)) {
+      throw new PlatformDataError('ChilloutVR did not say who signed in')
     }
-
-    // The password signs in once and is never stored, logged, or persisted: the
-    // accessKey it returns is the session from here on (VRX-37 AC).
-    return this.signIn(2, email, password, 'invalid_credentials', 'cvr login: request failed')
+    const { username, accessKey, userId } = user
+    // The id stays as it was sent: what is saved for the account goes by it.
+    return {
+      is: 'accepted',
+      key: { username, accessKey },
+      accountId: userId,
+      displayName: username
+    }
   }
 
   verify2fa(): Promise<LoginResult> {
-    // Platforms without a 2-leg 2FA flow reject this (IPlatformAdapter contract).
-    return Promise.resolve({ ok: false, needs2fa: false, error: 'unsupported_2fa' })
+    return Promise.resolve(failed('unsupported_2fa'))
+  }
+
+  protected override endSession(): void {
+    this.people.clear()
+    this.friendCategories = new Map()
+    this.rooms.reset()
+    this.online = null
+    super.endSession()
+  }
+
+  /** A 403 is about one thing as a rule (a private instance), and at times about the key. */
+  protected override onRefused(status: 401 | 403): void {
+    super.onRefused(status)
+    if (status === 403) void this.doubt()
   }
 
   /**
-   * "Use my sign-in from this PC": an access key read from the game's
-   * auto-login profile or CVRX. It is a login like any other, so it supersedes
-   * older login work, but it authenticates by ACCESS_KEY (AuthType 1).
+   * Something was refused that a dead key would be refused for as well. Asks
+   * once for each key whether it still counts; without an answer it does.
    */
-  async importSession({ username, accessKey }: CVRCredentials): Promise<LoginResult> {
-    if (!isValidCvrSession(username, accessKey)) {
-      return { ok: false, needs2fa: false, error: SESSION_IMPORT_NOT_FOUND }
+  private async doubt(): Promise<void> {
+    const { key } = this
+    const signal = this.captureLease()
+    if (key === null || signal === null || this.doubted === key) return
+    this.doubted = key
+    let answer: SignInAnswer<CvrKey>
+    try {
+      answer = await this.ask({ key }, signal, 'background')
+      throwIfCancelled(signal)
+    } catch {
+      return
     }
-    return this.signIn(
-      1,
-      username,
-      accessKey,
-      SESSION_IMPORT_REJECTED,
-      'cvr session import: request failed'
+    if (answer.is === 'accepted') {
+      if (this.holds(answer.key)) return
+      // The old key stops counting the moment ChilloutVR gives out a new one.
+      this.doubted = answer.key
+      if (this.open(answer)) return
+    } else {
+      this.drop()
+    }
+    this.emit({ type: 'auth-invalidated', platform: this.platform })
+  }
+
+  /** Every reply is `{ message, data }`; the message is for people. */
+  protected override async request(url: string, options: RequestOptions): Promise<unknown> {
+    return record(await super.request(url, options))?.data
+  }
+
+  // ── Friends ─────────────────────────────────────────────────────────────────
+
+  async getFriends(begun?: () => void): Promise<FriendRoster> {
+    const reply = await this.request(`${API}/friends`, {
+      signal: this.lease(),
+      priority: 'default',
+      isAutomatic: true,
+      begun
+    })
+    const { friends, complete, categories } = parseCvrFriends(reply)
+    // Nothing at all because of a failure is not the same as having no friends.
+    if (!complete && friends.length === 0) {
+      throw new PlatformDataError('No ChilloutVR friend could be read')
+    }
+    this.friendCategories = categories
+    return { friends, completeness: complete ? 'complete' : 'partial' }
+  }
+
+  protected liveConnection(): CvrPipeline {
+    return new CvrPipeline({
+      ...this.liveDeps(),
+      onEvent: (event) => this.onLiveEvent(event),
+      onUpgradeRefused: () => void this.doubt(),
+      headers: this.headers(this.key!),
+      socketFactory: this.wiring.socketFactory
+    })
+  }
+
+  private onLiveEvent(event: AdapterEvent): void {
+    // Who was online on the last connection says nothing about this one.
+    if (event.type === 'connection') this.online = null
+    if (event.type !== 'presence-snapshot') {
+      this.emit(event)
+      return
+    }
+    this.online = event
+    this.emit(this.withRooms(event))
+    this.rooms.want(event.entries.map(({ instance }) => instance?.instanceId ?? null))
+  }
+
+  private withRooms(online: OnlineFriends): OnlineFriends {
+    const entries = online.entries.map((entry) => {
+      const { instance } = entry
+      const room = instance === null ? null : this.rooms.known(instance.instanceId)
+      return room === null ? entry : { ...entry, instance: withRoom(instance!, room) }
+    })
+    return { ...online, entries }
+  }
+
+  /** Who else was in an instance, when VRX looked it up already. This asks for nothing. */
+  instanceMembers(instanceId: string): CvrInstance['members'] {
+    return this.rooms.peek(instanceId)?.members ?? null
+  }
+
+  buildJoinUrl({ instanceId }: InstanceInfo, mode: JoinMode): string | null {
+    return buildCvrJoinUrl(instanceId, mode)
+  }
+
+  selfInvite(): Promise<void> {
+    return Promise.reject(new Error('ChilloutVR has no invites to oneself'))
+  }
+
+  // ── What the user does about one person ─────────────────────────────────────
+  // It goes out over the live connection, which gives no answer: a new friends
+  // list then shows that ChilloutVR took it.
+
+  canAct(): boolean {
+    return this.live?.isConnected() ?? false
+  }
+
+  // eslint-disable-next-line @typescript-eslint/require-await -- a refusal is a rejection
+  async act(action: PersonAction, { userId }: ActionTarget, lease: AbortSignal): Promise<void> {
+    if (!isUserId('chilloutvr', userId) || userId === this.accountId?.toLowerCase()) {
+      throw new ActionRefusedError('Nobody VRX can do this to on ChilloutVR')
+    }
+    throwIfCancelled(lease)
+    this.admission.throwIfCoolingDown()
+    if (!this.live?.send(action, userId)) throw new SocketClosedError()
+  }
+
+  // ── People, worlds and groups ───────────────────────────────────────────────
+
+  private readPerson(userId: string, lease: AbortSignal): Promise<unknown> {
+    return this.request(`${API}/users/${this.checked(isUserId, userId)}`, { signal: lease })
+  }
+
+  async getProfile(userId: string, lease: AbortSignal): Promise<PersonProfile | null> {
+    try {
+      const reply = this.people.shared(userId, () => this.readPerson(userId, lease))
+      return parseCvrProfile(await reply, userId)
+    } catch (error) {
+      if (isNotFound(error)) return null
+      throw error
+    }
+  }
+
+  async getBlocked(userId: string, lease: AbortSignal): Promise<boolean | null> {
+    const reply = await this.people.shared(userId, () => this.readPerson(userId, lease))
+    const { isBlocked } = recordOf(reply, userId)
+    return typeof isBlocked === 'boolean' ? isBlocked : null
+  }
+
+  async getProfileWorlds(userId: string, lease: AbortSignal): Promise<ReadList<CommunityWorld>> {
+    const url = `${API}/users/${this.checked(isUserId, userId)}/worlds`
+    const reply = await this.request(url, { signal: lease })
+    return parseCvrProfileWorlds(reply, COMMUNITY_PROFILE_MAX_ITEMS)
+  }
+
+  async getProfileGroups(userId: string, lease: AbortSignal): Promise<ReadList<CommunityGroup>> {
+    const url = `${API}/users/${this.checked(isUserId, userId)}/groups`
+    const reply = await this.request(url, { signal: lease })
+    return parseCvrGroups(reply, false, COMMUNITY_PROFILE_MAX_ITEMS)
+  }
+
+  async getMyGroups(lease: AbortSignal): Promise<ReadList<CommunityGroup>> {
+    const reply = await this.request(`${API}/groups`, { signal: lease })
+    return parseCvrGroups(reply, true, COMMUNITY_MY_GROUPS_MAX)
+  }
+
+  async search(term: string, lease: AbortSignal): Promise<CommunitySearchPage> {
+    // The text is one step of the address, which "." and ".." cannot be.
+    if (term === '.' || term === '..') return { people: [], worlds: [] }
+    const url = `${API}/search/${encodeURIComponent(term)}`
+    return parseCvrSearch(await this.request(url, { signal: lease }), COMMUNITY_SEARCH_MAX_RESULTS)
+  }
+
+  async getWorldList(list: WorldList, lease: AbortSignal): Promise<ExploreWorldEvidence[]> {
+    const { entries } = await this.worldsIn(WORLD_LIST_CATEGORY[list], 0, { signal: lease })
+    return parseCvrExploreCandidates({ entries: entries.slice(0, COMMUNITY_LIST_MAX_WORLDS) })
+  }
+
+  async getPlayersOnline(lease: AbortSignal): Promise<number> {
+    const url = `${DISCOVERY}/1/public/userstats`
+    return parseCvrPlayersOnline(await this.request(url, { signal: lease }))
+  }
+
+  /** One page of a world category: one of ChilloutVR's own, or one the user made. */
+  private async worldsIn(
+    category: string,
+    page: number,
+    options: RequestOptions
+  ): Promise<{ entries: unknown[]; pages: number }> {
+    const query = `page=${page}&sort=Default&direction=Ascending`
+    const reply = record(
+      await this.request(`${DISCOVERY}/2/worlds/list/${category}?${query}`, options)
     )
+    return { entries: listIn(reply?.entries), pages: wholeNumber(reply?.totalPages) ?? 1 }
   }
 
-  /**
-   * One sign-in the user asked for. The one started last wins. Nothing is
-   * installed or persisted until ChilloutVR accepts it and names its owner; any
-   * other answer leaves the current session untouched. `refused` is the error
-   * for credentials it turned down, `logLine` is fixed text for one that got no
-   * answer.
-   */
-  private async signIn(
-    authType: 1 | 2,
-    name: string,
-    secret: string,
-    refused: string,
-    logLine: string
-  ): Promise<LoginResult> {
-    const operation = ++this.loginOperationGeneration
-    this.loginAbort.abort()
-    this.loginAbort = new AbortController()
-    const lease = {
-      generation: operation,
-      signal: this.loginAbort.signal,
-      isCurrent: () => operation === this.loginOperationGeneration
-    }
-    const failed = (error: string): LoginResult => ({
-      ok: false,
-      needs2fa: false,
-      error: lease.isCurrent() ? error : 'unexpected_response'
-    })
-    // A deliberate login must always reach the wire — background/data-call
-    // failures (e.g. a stale restored session on boot) can open the shared
-    // circuit breaker and otherwise fast-fail this as "cannot connect" for the
-    // 60s reset window even with correct credentials (VRX-190 follow-up).
-    this.resetCircuit()
-
-    let response: Response
-    try {
-      // Never sent again on its own: a request ChilloutVR asks to slow down ends
-      // the try, since resending would only stretch the limit (docs/api-policy.md).
-      response = await this.authenticateRaw(authType, name, secret, {
-        priority: 'interactive',
-        retry: 'none',
-        lease
-      })
-    } catch (error) {
-      // Raw exception fields can carry request context and must never reach the log.
-      if (lease.isCurrent()) this.live?.log?.('warn', logLine)
-      return failed(signInFailure(error))
-    }
-    if (response.status === 401 || response.status === 403) return failed(refused)
-    if (!response.ok) return failed(`http_${response.status}`)
-
-    let body: unknown
-    try {
-      body = await response.json()
-    } catch {
-      return failed('bad_response')
-    }
-    const parsed = cvrCurrentUserSchema.safeParse(body)
-    if (!lease.isCurrent() || !parsed.success) return failed('unexpected_response')
-    const user = parsed.data.data
-    if (!isValidCvrSession(user.username, user.accessKey)) return failed(refused)
-    if (this.openSession(user)) return { ok: true }
-    return {
-      ok: false,
-      needs2fa: false,
-      error: CREDENTIAL_PERSISTENCE_FAILED,
-      sessionCleared: true
-    }
-  }
-
-  async getAuthStatus(): Promise<AuthStatus> {
-    if (!this.session) return this.status('unauthenticated')
-    // Already proven this launch (fresh login or a prior restore validation) →
-    // trust the in-memory session; NO network call. This is what makes the
-    // session stick across navigation — re-authing here rotated/rate-limited
-    // CVR's /users/auth and logged the user out on the second check (VRX-190).
-    if (this.validated) return this.status('authenticated')
-    // First check of a RESTORED session (VRX-174) — validate it once. Serialize
-    // concurrent callers so two overlapping reauths can't clobber each other.
-    this.validationInFlight ??= this.validateSession().finally(() => {
-      this.validationInFlight = null
-    })
-    return this.validationInFlight
-  }
-
-  private async validateSession(): Promise<AuthStatus> {
-    // Capture the session under validation. A concurrent login() can replace it
-    // while we await; its result must NEVER clobber the newer session (verifier
-    // 2026-07-06 — a stale reauth's 401 was wiping a just-logged-in session).
-    const validated = this.session
-    if (!validated) return this.status('unauthenticated')
-
-    // Breaker-free reauth (AuthType 1 = ACCESS_KEY) — parse the raw Response
-    // ourselves so validation failures never poison the login circuit (Codex,
-    // 2026-07-06), exactly as VrcAdapter.getAuthStatus interprets rawRequest.
-    let response: Response
-    try {
-      response = await this.authenticateRaw(1, validated.username, validated.accessKey, {
-        priority: 'interactive',
-        recordCircuitFailure: false,
-        // As on VRChat: a paused platform must not hide a session that ended.
-        ignoreOpenCircuit: true,
-        lease: this.captureSessionLease()
-      })
-    } catch (error) {
-      // Network trouble — the session may still be
-      // fine; report error WITHOUT clearing (a flaky boot must not log out).
-      // Only no answer at all may be re-checked while the window is hidden; a
-      // 429 is a refusal.
-      return (
-        this.currentStatusIfSwapped(validated) ??
-        (error instanceof NetworkError
-          ? { ...this.status('error'), unreachable: true }
-          : this.status('error'))
-      )
-    }
-
-    // A newer session landed under us → this result is stale; don't mutate.
-    const swapped = this.currentStatusIfSwapped(validated)
-    if (swapped) return swapped
-
-    if (response.status === 401 || response.status === 403) {
-      // The key WE SENT was rejected — the session is dead. Clear it everywhere
-      // so session restore can't re-adopt it next launch and 401 forever
-      // (mirrors the VrcAdapter dead-cookie rule).
-      this.invalidateSession(false)
-      return this.status('unauthenticated')
-    }
-    if (!response.ok) return this.status('error') // 5xx etc — transient, don't clear
-
-    let body: unknown
-    try {
-      body = await response.json()
-    } catch {
-      return this.currentStatusIfSwapped(validated) ?? this.status('error')
-    }
-    // Re-check after the body await too.
-    const swappedAfterBody = this.currentStatusIfSwapped(validated)
-    if (swappedAfterBody) return swappedAfterBody
-
-    const parsed = cvrCurrentUserSchema.safeParse(body)
-    // Schema drift is NOT a dead session — report error without clearing, and
-    // (now) without recording a breaker failure that could block login.
-    if (!parsed.success) return this.status('error')
-
-    const { username, accessKey } = parsed.data.data
-    if (!isValidCvrSession(username, accessKey)) {
-      this.invalidateSession(false)
-      return this.status('unauthenticated')
-    }
-    // CVR may ROTATE the accessKey on reauth — the one it returned is saved, or the
-    // next restore would present the stale key and silently log the user out.
-    return this.status(this.openSession(parsed.data.data) ? 'authenticated' : 'unauthenticated')
-  }
-
-  /**
-   * When a concurrent login() replaced the session we were validating, our
-   * result is stale: return the CURRENT session's status (authenticated if
-   * login adopted a new one, unauthenticated if it was cleared) and mutate
-   * nothing. Returns null when the session is unchanged (proceed normally).
-   */
-  private currentStatusIfSwapped(validated: CVRCredentials): AuthStatus | null {
-    if (this.session === validated) return null
-    return this.status(this.session ? 'authenticated' : 'unauthenticated')
-  }
-
-  /** Authenticated consumers must not use a restored session before validation
-   *  and durable owner binding have both completed. */
-  private assertDurableSession(): void {
-    if (!this.session) throw new CVRAuthError()
-    if (!this.validated) throw new AuthSessionPendingError()
-  }
-
-  protected override sessionRequestLease(): RequestLease {
-    this.assertDurableSession()
-    return this.captureSessionLease()
-  }
-
-  captureLease(): RequestLease | null {
-    return this.validated ? this.captureSessionLease() : null
-  }
+  // ── Public worlds and rooms ─────────────────────────────────────────────────
 
   async getExploreCandidates(context: ExploreRequestContext): Promise<ExploreWorldEvidence[]> {
-    const raw = await this.runExploreRequest(context, () =>
-      this.getExploreDiscovery(
-        { kind: 'active-worlds' },
-        z.unknown(),
-        this.exploreRequestOptions(context)
-      )
-    )
-    const outer = recordValue(raw)
-    if (!outer || !Array.isArray(outer.entries)) {
-      throw new ExploreDataError('ChilloutVR active worlds response was malformed')
-    }
-    return parseCvrExploreCandidates({
-      ...outer,
-      entries: outer.entries.slice(0, CVR_EXPLORE_CANDIDATE_LIMIT)
-    })
+    const { entries } = await this.worldsIn('wrldactive', 0, context)
+    return parseCvrExploreCandidates({ entries: entries.slice(0, EXPLORE_CANDIDATES_MAX) })
+  }
+
+  private world(worldId: string, options: RequestOptions): Promise<unknown> {
+    return this.request(`${DISCOVERY}/1/worlds/${this.checked(isWorldId, worldId)}`, options)
   }
 
   async getExploreWorld(
     worldId: string,
     context: ExploreRequestContext
-  ): Promise<ExploreWorldDetail | null> {
-    if (!isWorldId('chilloutvr', worldId)) throw new ExploreDataError('Invalid ChilloutVR world id')
-    const raw = await this.runExploreRequest(context, () =>
-      this.getExploreDiscovery(
-        { kind: 'world', worldId },
-        z.unknown(),
-        this.exploreRequestOptions(context)
-      )
-    )
-    const outer = recordValue(raw)
-    if (!outer || !Array.isArray(outer.instances)) {
-      throw new ExploreDataError('ChilloutVR world response was malformed')
-    }
-    const truncated = outer.instances.length > EXPLORE_ROOM_ID_LIMIT
-    const detail = parseCvrExploreWorld(
-      { ...outer, instances: outer.instances.slice(0, EXPLORE_ROOM_ID_LIMIT) },
-      worldId
-    )
-    if (!detail) {
-      throw new ExploreDataError('ChilloutVR world response did not match the requested world')
-    }
-    return truncated ? { ...detail, roomsComplete: false } : detail
+  ): Promise<ExploreWorldDetail> {
+    const world = record(await this.world(worldId, context))
+    const rooms = listIn(world?.instances)
+    const shown = { ...world, instances: rooms.slice(0, EXPLORE_ROOMS_MAX) }
+    const detail = parseCvrExploreWorld(shown, worldId)
+    if (!detail) throw new PlatformDataError('Unreadable ChilloutVR world')
+    return rooms.length > EXPLORE_ROOMS_MAX ? { ...detail, roomsComplete: false } : detail
   }
 
   async getExploreRoom(
-    target: { worldId: string; instanceId: string },
+    { worldId, instanceId }: { worldId: string; instanceId: string },
     context: ExploreRequestContext
   ): Promise<ExploreRoomEvidence | null> {
-    if (!isWorldId('chilloutvr', target.worldId) || !isCvrInstanceId(target.instanceId)) {
-      throw new ExploreDataError('Invalid ChilloutVR room target')
+    if (!isWorldId('chilloutvr', worldId) || !isCvrInstanceId(instanceId)) {
+      throw new PlatformDataError('Not a ChilloutVR room')
     }
-    const raw = await this.runExploreRequest(context, () =>
-      this.getExploreDiscovery(
-        { kind: 'room', instanceId: target.instanceId },
-        z.unknown(),
-        this.exploreRequestOptions(context)
-      )
-    )
-    const outer = recordValue(raw)
-    const world = outer && Object.hasOwn(outer, 'world') ? recordValue(outer.world) : null
-    if (!outer || outer.id !== target.instanceId || !world || world.id !== target.worldId) {
-      throw new ExploreDataError('ChilloutVR room response did not match the requested target')
+    const url = `${DISCOVERY}/1/instances/${encodeURIComponent(instanceId)}`
+    const room = record(await this.request(url, context))
+    if (room?.id !== instanceId || record(room.world)?.id !== worldId) {
+      throw new PlatformDataError('The reply was not about that ChilloutVR room')
     }
-    const room = parseCvrExploreRoom(raw, target.worldId, target.instanceId)
-    if (room !== null) return room
-    if (isKnownCvrNonPublicRoom(outer)) return null
-    throw new ExploreDataError('ChilloutVR room access evidence was incomplete')
-  }
-
-  private exploreRequestOptions(context: ExploreRequestContext): AdapterRequestOptions {
-    return {
-      lease: context.lease,
-      signal: context.signal,
-      priority: context.priority,
-      retry: 'none',
-      // A closed room or removed world is an expected Explore answer. Three in
-      // a row must not open the shared circuit and stall the friends list.
-      recordCircuitFailure: false,
-      beforeDispatch: context.beforeDispatch
+    const evidence = parseCvrExploreRoom(room, worldId, instanceId)
+    if (evidence === null && !isCvrNonPublicRoom(room)) {
+      throw new PlatformDataError('ChilloutVR did not say who may enter the room')
     }
+    return evidence
   }
 
-  private async runExploreRequest<T>(
-    context: ExploreRequestContext,
-    request: () => Promise<T>
-  ): Promise<T> {
-    try {
-      const value = await request()
-      assertRequestLease(context.lease)
-      return value
-    } catch (error) {
-      if (context.lease.isCurrent() && error instanceof CVRAuthError) {
-        this.handleDataAuthFailure(error)
-      }
-      throw error
+  // ── The user's own avatars, profile and home ────────────────────────────────
+
+  async getOwnAvatars(lease: AbortSignal): Promise<ReadList<AvatarItem>> {
+    const owner = { userId: this.me, name: this.displayName }
+    const reply = await this.request(`${API}/avatars`, { signal: lease })
+    return parseCvrOwnAvatars(reply, owner, AVATAR_LIBRARY_MAX_ITEMS)
+  }
+
+  async getCurrentAvatar(lease: AbortSignal): Promise<AvatarItem | null> {
+    const { me } = this
+    return parseCvrWornAvatar(await this.readPerson(me, lease), me)
+  }
+
+  async getAvatarDetails(avatarId: string, lease: AbortSignal): Promise<AvatarItem> {
+    const url = `${API}/avatars/${this.checked(isAvatarId, avatarId)}`
+    const avatar = parseCvrAvatar(await this.request(url, { signal: lease }))
+    if (avatar?.avatarId !== avatarId.toLowerCase()) {
+      throw new PlatformDataError('Unreadable ChilloutVR avatar')
     }
+    return avatar
   }
 
-  // ── Avatar library (user-initiated reads and one switch at a time) ──────────
-
-  async getOwnAvatars(lease: RequestLease): Promise<OwnAvatarsPage> {
-    const accountId = this.accountId
-    if (accountId === null) throw new CVRAuthError()
-    const raw = await this.runCommunityRequest(lease, () =>
-      this.get('/avatars', z.unknown(), this.communityOptions(lease))
-    )
-    const parsed = parseCvrOwnAvatars(raw, accountId, this.displayName)
-    if (!parsed) throw new AvatarDataError('ChilloutVR avatar list response was malformed')
-    const avatars = parsed.avatars.slice(0, AVATAR_LIBRARY_MAX_ITEMS)
-    return {
-      avatars,
-      complete: parsed.skipped === 0 && avatars.length === parsed.avatars.length
-    }
+  /** ChilloutVR puts an avatar on for a GET. */
+  async switchAvatar(avatarId: string, lease: AbortSignal): Promise<void> {
+    const url = `${API}/avatars/${this.checked(isAvatarId, avatarId)}/switchAvatar`
+    await this.request(url, { signal: lease })
   }
 
-  async getCurrentAvatar(lease: RequestLease): Promise<AvatarItem | null> {
-    const accountId = this.accountId
-    if (accountId === null) return null
-    const raw = await this.runCommunityRequest(lease, () =>
-      this.get(`/users/${encodeURIComponent(accountId)}`, z.unknown(), this.communityOptions(lease))
-    )
-    const parsed = parseCvrCurrentAvatar(raw)
-    // An unreadable reply is a failed load, never "wearing nothing".
-    if (!parsed) throw new AvatarDataError('Malformed ChilloutVR current avatar')
-    return parsed.avatar
-  }
-
-  async getAvatarDetails(avatarId: string, lease: RequestLease): Promise<AvatarItem | null> {
-    if (!isAvatarId('chilloutvr', avatarId)) {
-      throw new AvatarDataError('Invalid ChilloutVR avatar id')
-    }
-    const raw = await this.runCommunityRequest(lease, () =>
-      this.get(
-        `/avatars/${encodeURIComponent(avatarId)}`,
-        z.unknown(),
-        this.communityOptions(lease)
-      )
-    )
-    const avatar = parseCvrAvatarDetails(raw)
-    return avatar?.avatarId === avatarId.toLowerCase() ? avatar : null
-  }
-
-  async switchAvatar(avatarId: string, lease: RequestLease): Promise<void> {
-    if (!isAvatarId('chilloutvr', avatarId)) {
-      throw new AvatarDataError('Invalid ChilloutVR avatar id')
-    }
-    // ChilloutVR switches with a GET (CVRX uses the same route).
-    await this.runCommunityRequest(lease, () =>
-      this.get(`/avatars/${encodeURIComponent(avatarId)}/switchAvatar`, z.unknown(), {
-        ...this.communityOptions(lease),
-        // A write is never sent twice on its own; the user can press again.
-        retry: 'none'
-      })
-    )
-  }
-
-  // ── What the user does about one person (one press, one socket frame) ────────
-  // ChilloutVR takes these over `/users/ws`, as CVRX sends them. It sends no
-  // reply, so a sent frame is the most VRX can know: the `roster-changed` push
-  // then confirms an accept or an unfriend.
-
-  /** A press is refused at once while the live socket is closed, never held. */
-  canAct(): boolean {
-    return this.pipeline?.isConnected() ?? false
-  }
-
-  // eslint-disable-next-line @typescript-eslint/require-await -- a refusal is a rejection
-  async act(action: PersonAction, { userId }: ActionTarget, lease: RequestLease): Promise<void> {
-    if (!isUserId('chilloutvr', userId) || userId === this.accountId?.toLowerCase()) {
-      throw new ActionRefusedError('Nobody VRX can do this to on ChilloutVR')
-    }
-    assertRequestLease(lease)
-    // A socket frame takes no admission slot, but it still honors a 429 cooldown.
-    const cooldown = this.admission.cooldownRemainingMs
-    if (cooldown > 0) throw new CVRRateLimitError(cooldown)
-    // Every session boundary stops or replaces the pipeline, so with a current
-    // lease this socket belongs to the same account.
-    if (!this.pipeline?.send(action, userId)) throw new SocketClosedError()
-  }
-
-  async getBlocked(userId: string, lease: RequestLease): Promise<boolean | null> {
-    const id = this.communityUserId(userId)
-    const raw = await this.readSharedUser(id, lease)
-    const record = recordValue(raw)
-    if (!record || typeof record.id !== 'string' || record.id.toLowerCase() !== id) {
-      throw new CommunityDataError('ChilloutVR user response was malformed')
-    }
-    return typeof record.isBlocked === 'boolean' ? record.isBlocked : null
-  }
-
-  // ── Home world (one user-pressed write at a time) ───────────────────────────
-
-  async setHomeWorld(worldId: string, lease: RequestLease): Promise<void> {
-    if (!isWorldId('chilloutvr', worldId)) {
-      throw new HomeWorldIdError('Invalid ChilloutVR world id')
-    }
-    // ChilloutVR sets the home world with a GET (CVRX uses the same route).
-    await this.runCommunityRequest(lease, () =>
-      this.get(`/worlds/${encodeURIComponent(worldId)}/sethome`, z.unknown(), {
-        ...this.communityOptions(lease),
-        // A write is never sent twice on its own; the user can press again.
-        retry: 'none'
-      })
-    )
-  }
-
-  // ── Community reads (profiles, search, lists, players online, groups) ───────
-  // Read-only; each one follows a user action and waits in the shared line.
-
-  async getProfile(userId: string, lease: RequestLease): Promise<PersonProfile | null> {
-    const id = this.communityUserId(userId)
-    let raw: unknown
-    try {
-      raw = await this.readSharedUser(id, lease)
-    } catch (error) {
-      // Only ChilloutVR saying "no such user" means the person is gone.
-      if (isNotFoundStatus(error)) return null
-      throw error
-    }
-    const profile = parseCvrProfile(raw)
-    // A reply VRX can't read is a failed load, never a missing person.
-    if (profile?.userId !== id) throw new CommunityDataError('Malformed ChilloutVR profile')
-    return profile
-  }
-
-  async getProfileWorlds(
-    userId: string,
-    lease: RequestLease
-  ): Promise<CommunityList<CommunityWorld>> {
-    const id = this.communityUserId(userId)
-    const raw = await this.runCommunityRequest(lease, () =>
-      this.get(`/users/${encodeURIComponent(id)}/worlds`, z.unknown(), this.communityOptions(lease))
-    )
-    const parsed = parseCvrProfileWorlds(raw)
-    if (!parsed) throw new CommunityDataError('ChilloutVR world list response was malformed')
-    return parsed
-  }
-
-  async getProfileGroups(
-    userId: string,
-    lease: RequestLease
-  ): Promise<CommunityList<CommunityGroup>> {
-    const id = this.communityUserId(userId)
-    const raw = await this.runCommunityRequest(lease, () =>
-      this.get(`/users/${encodeURIComponent(id)}/groups`, z.unknown(), this.communityOptions(lease))
-    )
-    const parsed = parseCvrGroups(raw, false, COMMUNITY_PROFILE_MAX_ITEMS)
-    if (!parsed) throw new CommunityDataError('ChilloutVR group list response was malformed')
-    return parsed
-  }
-
-  async search(query: string, lease: RequestLease): Promise<CommunitySearchPage> {
-    // The text is one path step, and "." or ".." can't be one: it finds
-    // nothing, and nothing is sent.
-    if (query === '.' || query === '..') return { people: [], worlds: [] }
-    // One request answers people, worlds, avatars and props together.
-    const raw = await this.runCommunityRequest(lease, () =>
-      this.get(`/search/${encodeURIComponent(query)}`, z.unknown(), this.communityOptions(lease))
-    )
-    const parsed = parseCvrSearch(raw, COMMUNITY_SEARCH_MAX_RESULTS)
-    if (!parsed) throw new CommunityDataError('ChilloutVR search response was malformed')
-    return parsed
-  }
-
-  async getWorldList(list: WorldList, lease: RequestLease): Promise<ExploreWorldEvidence[]> {
-    const raw = await this.runCommunityRequest(lease, () =>
-      this.getExploreDiscovery(
-        { kind: 'world-list', list },
-        z.unknown(),
-        this.communityOptions(lease)
-      )
-    )
-    const outer = recordValue(raw)
-    if (!outer || !Array.isArray(outer.entries)) {
-      throw new CommunityDataError('ChilloutVR world list response was malformed')
-    }
-    return parseCvrExploreCandidates({
-      ...outer,
-      entries: outer.entries.slice(0, COMMUNITY_LIST_MAX_WORLDS)
+  /** ChilloutVR sets the home world for a GET. */
+  async setHomeWorld(worldId: string, lease: AbortSignal): Promise<void> {
+    await this.request(`${API}/worlds/${this.checked(isWorldId, worldId)}/sethome`, {
+      signal: lease
     })
   }
 
-  async getPlayersOnline(lease: RequestLease): Promise<number | null> {
-    const raw = await this.runCommunityRequest(lease, () =>
-      this.getExploreDiscovery(
-        { kind: 'players-online' },
-        z.unknown(),
-        this.communityOptions(lease)
-      )
-    )
-    return parseCvrPlayersOnline(raw)
+  async getOwnProfile(lease: AbortSignal): Promise<OwnProfile> {
+    const { me } = this
+    return parseCvrOwnProfile(await this.readPerson(me, lease), me)
   }
 
-  async getMyGroups(lease: RequestLease): Promise<CommunityList<CommunityGroup>> {
-    const raw = await this.runCommunityRequest(lease, () =>
-      this.get('/groups', z.unknown(), this.communityOptions(lease))
-    )
-    const parsed = parseCvrGroups(raw, true, COMMUNITY_MY_GROUPS_MAX)
-    if (!parsed) throw new CommunityDataError('ChilloutVR group list response was malformed')
-    return parsed
+  /** Each field is a form of its own, as CVRX sends them. */
+  async saveOwnProfile({ bio, pronouns }: OwnProfileChanges, lease: AbortSignal): Promise<void> {
+    const save = async (field: string, value: string | undefined): Promise<void> => {
+      if (value === undefined) return
+      const body = new FormData()
+      body.append(field, value)
+      await this.request(`${API}/users/self`, { signal: lease, method: 'POST', body })
+    }
+    await save('ProfileBio', bio)
+    await save('ProfilePronouns', pronouns)
   }
 
-  // ── Game favorites (the user's own ChilloutVR categories) ───────────────────
-  // CVRX's requests: the categories once per sign-in, a category's worlds page
-  // by page, and one assign with the item's whole list. VRX reads the item's
-  // categories right before it writes, so one set in the game is never dropped.
+  // ── The user's own favorites and notes ──────────────────────────────────────
 
-  /** The categories each friend has, from the roster and VRX's own writes. */
   friendFavoriteGroups(): ReadonlyMap<string, readonly string[]> {
     return this.friendCategories
   }
 
   async readGameFavorites(
-    lease: RequestLease,
+    lease: AbortSignal,
     priority: RequestPriority = 'background'
   ): Promise<GameFavoritesRead> {
-    const options = { ...this.communityOptions(lease), priority }
-    const groups = parseCvrCategories(
-      await this.runCommunityRequest(lease, () => this.get('/categories', z.unknown(), options))
-    )
+    const options = { signal: lease, priority }
+    const groups = parseCvrCategories(await this.request(`${API}/categories`, options))
     const worlds = new Map<string, GameFavoriteMembership[]>()
     const worldEvidence: ExploreWorldEvidence[] = []
-    reading: for (const group of groups.world) {
+    for (const { key } of groups.world) {
       let pages = 1
-      for (let page = 0; page < pages && page < CVR_FAVORITE_PAGES_MAX; page++) {
-        const raw = await this.runCommunityRequest(lease, () =>
-          this.getExploreDiscovery(
-            { kind: 'category-worlds', categoryId: group.key, page },
-            z.unknown(),
-            options
-          )
-        )
-        const outer = recordValue(raw)
-        if (!outer || !Array.isArray(outer.entries)) {
-          throw new GameFavoritesDataError('ChilloutVR category worlds were malformed')
-        }
-        const total = outer.totalPages
-        pages = typeof total === 'number' && Number.isInteger(total) && total > 0 ? total : 1
-        for (const world of parseCvrExploreCandidates(outer)) {
+      for (let page = 0; page < Math.min(pages, FAVORITE_PAGES_MAX); page++) {
+        if (worlds.size >= GAME_FAVORITE_WORLDS_MAX) break
+        const reply = await this.worldsIn(key, page, options)
+        pages = reply.pages
+        for (const world of parseCvrExploreCandidates(reply)) {
           const memberships = worlds.get(world.worldId)
-          if (memberships) {
-            if (!memberships.some((m) => m.key === group.key)) {
-              memberships.push({ key: group.key, entryId: null })
-            }
-            continue
+          if (!memberships) {
+            worlds.set(world.worldId, [{ key, entryId: null }])
+            worldEvidence.push({ ...world, sourceOrder: worldEvidence.length })
+          } else if (memberships.every((membership) => membership.key !== key)) {
+            memberships.push({ key, entryId: null })
           }
-          if (worldEvidence.length >= GAME_FAVORITE_WORLDS_MAX) break reading
-          worlds.set(world.worldId, [{ key: group.key, entryId: null }])
-          worldEvidence.push({ ...world, sourceOrder: worldEvidence.length })
         }
       }
     }
     return { oneGroupPerItem: false, groups, friends: null, worlds, worldEvidence }
   }
 
+  /**
+   * A write names every category of the friend or world, so VRX reads them right
+   * before: one set in the game since the last read is kept.
+   */
   async writeGameFavorite(
-    change: GameFavoriteChange,
-    lease: RequestLease
+    { kind, id, group, on, groups }: GameFavoriteChange,
+    lease: AbortSignal
   ): Promise<GameFavoriteMembership[]> {
-    const { kind, group, on, groups } = change
-    if (!isGameFavoriteId('chilloutvr', kind, change.id) || !isCvrUserCategory(kind, group.key)) {
-      throw new GameFavoritesDataError('Invalid ChilloutVR favorite')
+    if (!isGameFavoriteId('chilloutvr', kind, id) || !isCvrUserCategory(kind, group.key)) {
+      throw new PlatformDataError('Not a ChilloutVR favorite')
     }
-    const id = change.id.toLowerCase()
-    const generation = this.sessionGeneration
-    // Read the item's categories now. CVRX uses the copy it read last; VRX
-    // reads again so a category set in the game since then is kept.
-    const raw = await this.runCommunityRequest(lease, () =>
-      kind === 'friend'
-        ? this.get(`/users/${encodeURIComponent(id)}`, z.unknown(), this.communityOptions(lease))
-        : this.getExploreDiscovery(
-            { kind: 'world', worldId: id },
-            z.unknown(),
-            this.communityOptions(lease)
-          )
-    )
-    const fresh = parseCvrItemCategories(raw, id)
-    if (fresh === null) {
-      throw new GameFavoritesDataError('ChilloutVR did not say which categories this has')
+    const options = { signal: lease }
+    const item = kind === 'friend' ? this.readPerson(id, lease) : this.world(id, options)
+    const now = parseCvrItemCategories(await item, id).filter((key) => isCvrUserCategory(kind, key))
+    const others = new Set(now.filter((key) => key !== group.key))
+    const next = on ? [...others, group.key] : [...others]
+    if (on !== now.includes(group.key)) {
+      const CategoryType = kind === 'friend' ? 'Friends' : 'Worlds'
+      const body = { Uuid: id, CategoryType, Categories: next }
+      await this.request(`${API}/categories/assign`, { ...options, method: 'POST', body })
     }
-    const kept = [...new Set(fresh.filter((key) => isCvrUserCategory(kind, key)))]
-    const others = kept.filter((key) => key !== group.key)
-    const next = on ? [...others, group.key] : others
-    if (on !== kept.includes(group.key)) {
-      // CVRX sends the same route and body. A write is never sent twice on its own.
-      await this.runCommunityRequest(lease, () =>
-        this.post(
-          '/categories/assign',
-          { Uuid: id, CategoryType: kind === 'friend' ? 'Friends' : 'Worlds', Categories: next },
-          z.unknown(),
-          { ...this.communityOptions(lease), retry: 'none' }
-        )
-      )
-    }
-    if (kind === 'friend' && generation === this.sessionGeneration) {
-      this.friendCategories.set(id, next)
-    }
-    const known = new Set(groups.map((g) => g.key))
-    return next.filter((key) => known.has(key)).map((key) => ({ key, entryId: null }))
+    if (kind === 'friend') this.friendCategories.set(id, next)
+    return next
+      .filter((key) => groups.some((known) => known.key === key))
+      .map((key) => ({ key, entryId: null }))
   }
 
-  // ── Account notes (the user's private note on a friend) ─────────────────────
-  // A read and a write each follow a user action; a write is never resent.
-
-  async readAccountNote(userId: string, lease: RequestLease): Promise<string | null> {
-    const id = this.communityUserId(userId)
-    // Always a new read, since a save must see what the account holds now; the
-    // full profile and block check that follow may use the same answer.
-    const raw = await this.runCommunityRequest(lease, () =>
-      this.userReads.fresh(lease.generation, id, () => this.readUser(id, lease))
-    )
-    return parseAccountNoteReply(raw, id, (left, right) => left.toLowerCase() === right)
+  async readAccountNote(userId: string, lease: AbortSignal): Promise<string | null> {
+    // Always asked again: a save must see what the account holds now.
+    const reply = await this.people.fresh(userId, () => this.readPerson(userId, lease))
+    return parseAccountNote(reply, userId)
   }
 
-  async writeAccountNote(userId: string, note: string, lease: RequestLease): Promise<void> {
-    const id = this.communityUserId(userId)
-    // CVRX sends the same route and body.
-    await this.runCommunityRequest(lease, () =>
-      this.post(
-        `/users/${encodeURIComponent(id)}/note`,
-        { note },
-        z.unknown(),
-        this.communityOptions(lease)
-      )
-    )
-  }
-
-  private communityUserId(userId: string): string {
-    if (!isUserId('chilloutvr', userId)) {
-      throw new CommunityDataError('Invalid ChilloutVR user id')
-    }
-    return userId.toLowerCase()
-  }
-
-  // ── Own profile (read when the editor opens, written on Save) ───────────────
-
-  async getOwnProfile(lease: RequestLease): Promise<OwnProfile> {
-    const accountId = this.accountId
-    if (accountId === null) throw new CVRAuthError()
-    const raw = await this.runCommunityRequest(lease, () =>
-      this.get(`/users/${encodeURIComponent(accountId)}`, z.unknown(), this.communityOptions(lease))
-    )
-    const profile = parseCvrOwnProfile(raw, accountId)
-    if (!profile) throw new OwnProfileDataError('ChilloutVR profile response was malformed')
-    return profile
-  }
-
-  async saveOwnProfile(changes: OwnProfileChanges, lease: RequestLease): Promise<null> {
-    // CVRX sends each field as its own form to `/users/self`; VRX does the
-    // same, one request per changed field, in the shared line, never resent.
-    const fields: Array<[string, string]> = []
-    if (changes.bio !== undefined) fields.push(['ProfileBio', changes.bio])
-    if (changes.pronouns !== undefined) fields.push(['ProfilePronouns', changes.pronouns])
-    for (const [name, value] of fields) {
-      await this.runCommunityRequest(lease, () =>
-        this.postForm('/users/self', { [name]: value }, z.unknown(), this.communityOptions(lease))
-      )
-    }
-    // The reply carries no profile; the service keeps what was sent.
-    return null
-  }
-
-  private communityOptions(lease: RequestLease): AdapterRequestOptions {
-    return {
-      lease,
-      priority: 'interactive',
-      // A read is never resent on its own, and a 429 stops a list's paging;
-      // the user can press again.
-      retry: 'none',
-      // A missing person, world or avatar is an ordinary answer; only sign-in
-      // failures count.
-      recordCircuitFailure: 'auth'
-    }
-  }
-
-  private readUser(id: string, lease: RequestLease): Promise<unknown> {
-    return this.get(`/users/${encodeURIComponent(id)}`, z.unknown(), this.communityOptions(lease))
-  }
-
-  /** The person's record, or one a note, profile or block check read under 30 s ago. */
-  private readSharedUser(id: string, lease: RequestLease): Promise<unknown> {
-    return this.runCommunityRequest(lease, () =>
-      this.userReads.shared(lease.generation, id, () => this.readUser(id, lease))
-    )
-  }
-
-  private async runCommunityRequest<T>(lease: RequestLease, request: () => Promise<T>): Promise<T> {
-    try {
-      const value = await request()
-      assertRequestLease(lease)
-      return value
-    } catch (error) {
-      if (lease.isCurrent() && error instanceof CVRAuthError) {
-        this.handleDataAuthFailure(error)
-      }
-      throw error
-    }
-  }
-
-  private captureSessionLease(): RequestLease {
-    const generation = this.sessionGeneration
-    return {
-      generation,
-      signal: this.sessionAbort.signal,
-      isCurrent: () => generation === this.sessionGeneration
-    }
-  }
-
-  /** Who the friends are; where they are arrives over the live connection. */
-  async getFriends(begun?: () => void): Promise<FriendRoster> {
-    this.assertDurableSession()
-    const generation = this.sessionGeneration
-    let result: { friends: Friend[]; skippedRecords: number; categories: Map<string, string[]> }
-    try {
-      result = await fetchCvrFriends((path, schema) =>
-        this.get(path, schema, { retry: 'none', beforeDispatch: begun })
-      )
-    } catch (error) {
-      // A replacement account needs a fresh caller-owned operation.
-      if (generation !== this.sessionGeneration) {
-        throw new Error('Session ended') // eslint-disable-line preserve-caught-error -- the previous account's error stays behind the session boundary
-      }
-
-      // The data path is where a dead session surfaces (VRX-190): getAuthStatus
-      // trusts the session without re-authing, so a 401 here IS the signal that
-      // the accessKey died — clear it so the UI reflects logged-out, then let
-      // the error propagate for the "couldn't load" state.
-      if (error instanceof CVRAuthError) {
-        // Dead access key on the data path — clear the session AND tell the
-        // renderer, which has no other signal that auth changed out of band, so
-        // the Accounts card stops showing a stale "connected" (VRX-195). A 403
-        // is confirmed against /users/auth first (handleDataAuthFailure).
-        this.handleDataAuthFailure(error)
-      }
-      throw error
-    }
-
-    // Check staleness before normalization errors or returning account data.
-    if (generation !== this.sessionGeneration) {
-      throw new Error('Session ended')
-    }
-
-    // Everything was dropped as malformed → surface an error rather than a
-    // misleading empty list (UI shows "couldn't load", not "no friends"), the
-    // same rule as VrcAdapter.getFriends. A total fetch failure already throws.
-    if (result.skippedRecords > 0 && result.friends.length === 0) {
-      throw new CVRNetworkError(
-        `Failed to normalize CVR friends (skippedRecords=${result.skippedRecords})`
-      )
-    }
-
-    this.friendCategories.clear()
-    for (const [id, categories] of result.categories) this.friendCategories.set(id, categories)
-    return {
-      friends: result.friends,
-      completeness: result.skippedRecords === 0 ? 'complete' : 'partial'
-    }
-  }
-
-  /**
-   * Who was in an instance, from the instance read presence enrichment
-   * already made. Cache only: this never asks ChilloutVR for anything. Null
-   * when that read has not answered, failed, or carried no member list.
-   */
-  instanceMembers(
-    instanceId: string
-  ): Array<{ platformUserId: string; displayName: string }> | null {
-    return this.instanceResolver.peek(instanceId)?.members ?? null
-  }
-
-  buildJoinUrl(instance: InstanceInfo, mode: JoinMode): string | null {
-    return buildCvrJoinUrl(instance.instanceId, mode)
-  }
-  selfInvite(): Promise<void> {
-    return Promise.reject(new Error('CvrAdapter.selfInvite not supported on ChilloutVR'))
-  }
-
-  /**
-   * Reconnect the live socket now if it is open (main calls this after the
-   * computer wakes from sleep, when a socket can look open but be dead). Uses
-   * the pipeline's normal backoff and 429 cooldown; no-op without a session.
-   */
-  reconnectNow(): void {
-    this.pipeline?.reconnectNow()
-  }
-
-  subscribe(handler: (event: AdapterEvent) => void): Unsubscribe {
-    this.subscribers.add(handler)
-    // One shared pipeline for all subscribers; started on the first, stopped
-    // when the last leaves (the socket is a per-ACCOUNT resource, not per-view).
-    // Mirrors VrcAdapter.subscribe (VRX-146c). Without a proven session there is
-    // nothing to connect with; signing in or validating one starts the pipeline.
-    if (this.validated) {
-      this.pipeline ??= this.createPipeline()
-      this.pipeline.start()
-    }
-
-    let active = true
-    return () => {
-      if (!active) return
-      active = false
-      this.subscribers.delete(handler)
-      if (this.subscribers.size === 0) {
-        this.pipeline?.stop()
-        this.pipeline = null
-        // A resolution landing after the pipeline stops must not re-emit the
-        // dead connection's roster to a future subscriber (VRX-59): the next
-        // connect delivers a fresh full set anyway (CVR ONLINE_FRIENDS).
-        this.lastSnapshot = null
-        this.pendingResolutions.clear()
-      }
-    }
-  }
-
-  /** A restored session cannot reach the live socket until ACCESS_KEY re-auth
-   *  has proved it during this launch. Fresh-login sessions are already proven. */
-  protected override pipelineHeaders(): Record<string, string> | null {
-    if (!this.validated) return null
-    return super.pipelineHeaders()
-  }
-
-  /** A pipeline object is stamped with the account generation that created it. */
-  private createPipeline(): CvrPipeline {
-    const generation = this.sessionGeneration
-    return new CvrPipeline({
-      onUpgradeRateLimited: (retryAfter) => this.admission.rateLimited(retryAfter),
-      // A refused socket alone doesn't prove the key is dead; one sign-in check
-      // decides, so VRX doesn't sit on "Connecting" with a revoked key.
-      onUpgradeRefused: () => {
-        if (generation !== this.sessionGeneration) return
-        if (this.socketRefusalCheckedGeneration === generation) return
-        this.socketRefusalCheckedGeneration = generation
-        this.confirmSessionOnce()
-      },
-      cooldownRemainingMs: () => this.admission.cooldownRemainingMs,
-      headersProvider: () => Promise.resolve(this.pipelineHeaders()),
-      onEvent: (event) => this.handlePipelineEvent(event, generation),
-      socketFactory:
-        this.live?.socketFactory ??
-        (() => {
-          throw new Error('CvrAdapter: no socketFactory wired for the live pipeline')
-        }),
-      log: this.live?.log
-    })
-  }
-
-  /**
-   * Pipeline events pass through UNLESS they're presence snapshots, which get
-   * world enrichment (VRX-59): emit immediately with whatever the resolver
-   * cache already knows (never delay presence on network I/O), then resolve any
-   * unseen instance ids and RE-EMIT the enriched snapshot as answers land.
-   * Snapshots are idempotent full-sets, so re-emits are safe by contract.
-   */
-  private handlePipelineEvent(event: AdapterEvent, generation = this.sessionGeneration): void {
-    if (generation !== this.sessionGeneration) return
-    if (event.type === 'connection') {
-      // Every socket boundary invalidates the enrichment source, including
-      // `live`: a resolution from the previous connection must never re-emit
-      // its old full set into the fresh baseline window.
-      this.lastSnapshot = null
-      this.pendingResolutions.clear()
-      this.emit(event)
-      return
-    }
-    if (event.type !== 'presence-snapshot') {
-      this.emit(event)
-      return
-    }
-    this.lastSnapshot = event
-    this.emit(this.enrichSnapshot(event))
-    this.kickResolutions(event, generation)
-  }
-
-  /**
-   * The snapshot with what VRX already knows of each instance; asks nothing.
-   * The rest keep the wire's values. Their name there is the label someone gave
-   * the instance, which `worldNameOf` keeps out of alerts and history.
-   */
-  private enrichSnapshot(snapshot: PresenceSnapshotEvent): PresenceSnapshotEvent {
-    return {
-      ...snapshot,
-      entries: snapshot.entries.map((entry) => {
-        const known = this.instanceResolver.known(entry.instance?.instanceId ?? null)
-        return entry.instance === null || known === null
-          ? entry
-          : { ...entry, instance: this.mergeResolved(entry.instance, known) }
-      })
-    }
-  }
-
-  /** Resolved fields win where present; WS values remain the fallback. Privacy
-   *  stays the WS value — it's fresher than a cached REST read. */
-  private mergeResolved(instance: InstanceInfo, resolved: ResolvedCvrInstance): InstanceInfo {
-    return {
-      ...instance,
-      // Defense in depth (VRX-240): carry the unknown-openness flag EXPLICITLY
-      // like CvrPipeline's WS parse does, instead of relying on the spread alone — a re-emit must never silently
-      // drop the flag on an instance the parser degraded.
-      ...(instance.opennessUnknown === true ? { opennessUnknown: true } : {}),
-      worldId: resolved.worldId ?? instance.worldId,
-      // Only resolver world.name is authoritative; instanceName is a label.
-      worldName: resolved.worldName,
-      thumbnailUrl: resolved.worldImageUrl ?? instance.thumbnailUrl,
-      userCount: resolved.playerCount ?? instance.userCount,
-      // Group identity comes from the REST instance detail (live-verified 2026-08-12).
-      groupName: resolved.groupName,
-      groupId: resolved.groupId,
-      groupImageUrl: resolved.groupImageUrl
-    }
-  }
-
-  /**
-   * Fire resolution for every DISTINCT unseen instance id in the snapshot; when
-   * any resolution yields data, re-enrich + re-emit the CURRENT last snapshot
-   * (which may be newer than the one that kicked this — fine: enrichment is
-   * per-instance-id, not per-snapshot). A failed lookup takes back what an
-   * earlier one had said about the instance.
-   */
-  private kickResolutions(snapshot: PresenceSnapshotEvent, generation: number): void {
-    if (this.admission.cooldownRemainingMs > 0) return
-    const unseen = new Set<string>()
-    for (const entry of snapshot.entries) {
-      if (entry.instance == null) continue
-      const id = entry.instance.instanceId
-      if (this.instanceResolver.peek(id) === undefined && !this.pendingResolutions.has(id)) {
-        unseen.add(id)
-      }
-    }
-    for (const id of unseen) {
-      this.pendingResolutions.add(id)
-      const before = this.instanceResolver.known(id)
-      void this.instanceResolver
-        .resolve(id)
-        .then((resolved) => {
-          if (generation !== this.sessionGeneration || this.lastSnapshot === null) {
-            return
-          }
-          // Only re-emit if the id is still present in the current snapshot.
-          const relevant = this.lastSnapshot.entries.some((e) => e.instance?.instanceId === id)
-          if (!relevant) return
-          if (resolved === null && before === null) return
-          this.emit(this.enrichSnapshot(this.lastSnapshot))
-        })
-        .catch((error: unknown) => {
-          if (generation !== this.sessionGeneration) return
-          if (error instanceof CVRAuthError) {
-            // Presence already emitted from the wire, so background enrichment
-            // degrades without crashing the roster path. The dead key still
-            // invalidates the session; treating it as "private" would leave the
-            // UI falsely connected.
-            this.handleDataAuthFailure(error)
-          }
-        })
-        .finally(() => {
-          if (generation === this.sessionGeneration) this.pendingResolutions.delete(id)
-        })
-    }
-  }
-
-  /** Fan an event out to all live subscribers — one throwing handler must not
-   *  starve the others. Used by the pipeline AND for out-of-band signals like
-   *  `auth-invalidated` (VRX-195). */
-  private emit(event: AdapterEvent): void {
-    for (const subscriber of this.subscribers) {
-      try {
-        subscriber(event)
-      } catch (err) {
-        this.live?.log?.('warn', 'cvr adapter: subscriber threw', {
-          message: err instanceof Error ? err.message : String(err)
-        })
-      }
-    }
-  }
-
-  private setSession(session: CVRCredentials): void {
-    this.session = session
-    this.setCredentials(session)
-  }
-
-  /**
-   * ChilloutVR accepted this session and named its owner: save it under them,
-   * then open it to everything that waits for one. False when it could not be
-   * saved: it would be gone after a restart, so nobody is signed in then.
-   */
-  private openSession(user: CVRCredentials & { userId: string }): boolean {
-    const { username, accessKey, userId } = user
-    if (accessKey !== this.session?.accessKey || username !== this.session.username) {
-      // A new key for the account already signed in only fences its requests:
-      // its roster, notes and dialogs stay valid.
-      if (userId === this.accountId) this.endSession()
-      else this.endAccount()
-      this.setSession({ username, accessKey })
-    }
-    this.sessionEndedByPlatform = false
-    this.displayName = username
-    this.accountId = userId
-    try {
-      this.store.save(JSON.stringify({ username, accessKey }))
-    } catch {
-      this.clearSessionState()
-      try {
-        this.store.delete()
-      } catch {
-        /* best-effort cleanup after a failed save */
-      }
-      this.live?.log?.('warn', 'cvr adapter: credential persistence failed')
-      return false
-    }
-    this.validated = true
-    this.live?.onIdentity?.(userId)
-    this.restartPipeline()
-    return true
-  }
-
-  clearSession(): void {
-    this.store.delete()
-    this.sessionEndedByPlatform = false
-    this.loginOperationGeneration += 1
-    this.loginAbort.abort()
-    this.clearSessionState()
-    this.emit({ type: 'auth-invalidated', platform: 'chilloutvr' })
-  }
-
-  private clearSessionState(): void {
-    this.session = null
-    this.setCredentials(null)
-    this.endAccount()
-  }
-
-  /**
-   * Data-path auth failure. A 401 (or missing credentials) means the access key
-   * is dead: sign out at once. A 403 can also be a permission denial on one
-   * resource (a private instance, a discovery route), so it signs out only if
-   * a reauth with the same key is also rejected. Network trouble or an
-   * unreadable reply keeps the session. At most one confirming reauth runs per
-   * session, so repeated 403s cannot hammer /users/auth (VRX-190).
-   */
-  private handleDataAuthFailure(error: CVRAuthError): void {
-    if (error.status !== 403) {
-      this.invalidateSession(true)
-      return
-    }
-    this.confirmSessionOnce()
-  }
-
-  /**
-   * Ask /users/auth, at most once per session, whether the key still works:
-   * after a 403, or after the live socket's upgrade is refused (401 or 403),
-   * which may concern only the socket. A rejected key signs out; anything
-   * else keeps the session.
-   */
-  private confirmSessionOnce(): void {
-    if (this.forbiddenConfirmedGeneration === this.sessionGeneration) return
-    // Stamped before the request: once per session whatever the answer, so a
-    // check that got no usable answer cannot repeat on every later 403.
-    this.forbiddenConfirmedGeneration = this.sessionGeneration
-    this.forbiddenCheckInFlight ??= this.confirmSessionAfterForbidden().finally(() => {
-      this.forbiddenCheckInFlight = null
-    })
-  }
-
-  private async confirmSessionAfterForbidden(): Promise<void> {
-    const checked = this.session
-    if (!checked || !this.validated) return
-    const generation = this.sessionGeneration
-    let response: Response
-    try {
-      response = await this.authenticateRaw(1, checked.username, checked.accessKey, {
-        priority: 'background',
-        recordCircuitFailure: false,
-        lease: this.captureSessionLease()
-      })
-    } catch {
-      return
-    }
-    if (this.session !== checked || generation !== this.sessionGeneration) {
-      await response.body?.cancel().catch(() => {})
-      return
-    }
-    if (response.status === 401 || response.status === 403) {
-      await response.body?.cancel().catch(() => {})
-      if (this.session === checked) this.invalidateSession(true)
-      return
-    }
-    if (!response.ok) {
-      await response.body?.cancel().catch(() => {})
-      return
-    }
-    let body: unknown
-    try {
-      body = await response.json()
-    } catch {
-      return
-    }
-    if (this.session !== checked || generation !== this.sessionGeneration) return
-    const parsed = cvrCurrentUserSchema.safeParse(body)
-    if (!parsed.success) return
-    const { username, accessKey } = parsed.data.data
-    if (!isValidCvrSession(username, accessKey)) {
-      this.invalidateSession(true)
-      return
-    }
-    if (accessKey === checked.accessKey && username === checked.username) return
-    // CVR rotated the key on reauth: take it up exactly as restore validation
-    // does, or the old key would die under the running session.
-    if (this.openSession(parsed.data.data))
-      this.forbiddenConfirmedGeneration = this.sessionGeneration
-    else this.emit({ type: 'auth-invalidated', platform: 'chilloutvr' })
-  }
-
-  /** Automatic 401 invalidation is best-effort on disk: the dead session must
-   * still be removed from memory and announced when safeStorage is unavailable. */
-  private invalidateSession(emit: boolean): void {
-    // Automatic invalidation clears only the old session. A newer interactive
-    // login may still be awaiting its response and must remain eligible to
-    // install the replacement. Explicit clearSession cancels it.
-    this.clearSessionState()
-    // ChilloutVR ended it, not the user: the app says so until a sign-in or sign-out.
-    this.sessionEndedByPlatform = true
-    try {
-      this.store.delete()
-    } catch {
-      /* ignore — nothing recoverable to do */
-    }
-    if (emit) this.emit({ type: 'auth-invalidated', platform: 'chilloutvr' })
-  }
-
-  protected override onCircuitOpened(): void {
-    this.live?.log?.(
-      'warn',
-      'cvr adapter: three requests in a row failed; pausing requests for a minute'
-    )
-  }
-
-  /**
-   * Stop the socket with no replacement. A stopped pipeline emits nothing
-   * more, so without the report the last "live" would stand after a sign-out.
-   */
-  private stopPipeline(): void {
-    if (this.pipeline === null) return
-    this.pipeline.stop()
-    this.pipeline = null
-    this.emit({ type: 'connection', platform: 'chilloutvr', health: 'down' })
-  }
-
-  /** Start a replacement only for a session proven during this launch. */
-  private restartPipeline(): void {
-    if (this.subscribers.size === 0 || !this.validated) {
-      this.stopPipeline()
-      return
-    }
-    this.pipeline?.stop()
-    this.pipeline = this.createPipeline()
-    this.pipeline.start()
-  }
-
-  /** Nobody is signed in any more, or somebody else is about to be. Main hears
-   *  of it last. */
-  private endAccount(): void {
-    this.displayName = null
-    this.accountId = null
-    this.endSession()
-    this.live?.onIdentity?.(null)
-  }
-
-  /** Fence everything the session was doing, forget what it read and stop its
-   *  live connection. */
-  private endSession(): void {
-    this.validated = false
-    this.sessionAbort.abort()
-    this.userReads.clear()
-    this.sessionAbort = new AbortController()
-    this.sessionGeneration += 1
-    this.friendCategories.clear()
-    this.instanceResolver.clear()
-    this.lastSnapshot = null
-    this.pendingResolutions.clear()
-    this.stopPipeline()
-  }
-
-  private status(state: AuthStatus['state']): AuthStatus {
-    return {
-      platform: 'chilloutvr',
-      state,
-      accountId: state === 'authenticated' ? this.accountId : null,
-      displayName: state === 'authenticated' ? this.displayName : null,
-      ...(state === 'unauthenticated' && this.sessionEndedByPlatform
-        ? { endedByPlatform: true as const }
-        : {})
-    }
+  async writeAccountNote(userId: string, note: string, lease: AbortSignal): Promise<void> {
+    const url = `${API}/users/${this.checked(isUserId, userId)}/note`
+    await this.request(url, { signal: lease, method: 'POST', body: { note } })
   }
 }

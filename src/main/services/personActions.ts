@@ -13,7 +13,7 @@ import type { PersonAction, PersonActionFailure, PersonActionResult } from '@sha
 import type { Platform } from '@shared/types'
 import { commonFailure, RequestCancelledError, SocketClosedError } from './adapters/errors'
 import { ActionRefusedError, type PersonActionsAdapter } from './adapters/PersonActionsAdapter'
-import { assertRequestLease, type RequestLease } from './adapters/RequestLease'
+import { Sessions, type Session } from './sessions'
 import { WriteLine, type PlannedWrite } from './writePacing'
 
 /** The least time between two actions on one platform. */
@@ -40,13 +40,16 @@ export interface PersonActionsOptions {
   sleep?: (ms: number) => Promise<void>
 }
 
+interface Memory {
+  /** What waits or is on its way, by action and person: a second press joins it. */
+  running: Map<string, Promise<PersonActionResult>>
+}
+
 export class PersonActionsService {
   private readonly line: WriteLine
-  /** What waits or is on its way, by session, action and person: a second press joins it. */
-  private readonly running: Record<Platform, Map<string, Promise<PersonActionResult>>> = {
-    vrchat: new Map(),
-    chilloutvr: new Map()
-  }
+  private readonly sessions = new Sessions<PersonActionsAdapter, Memory>(() => ({
+    running: new Map()
+  }))
 
   constructor(private readonly options: PersonActionsOptions) {
     this.line = new WriteLine(PERSON_ACTION_SPACING_MS, options.clock, options.sleep)
@@ -57,16 +60,15 @@ export class PersonActionsService {
       this.options.log('person action failed', { platform, action, reason })
       return { ok: false, reason }
     }
-    const adapter = this.options.adapters[platform]
-    const lease = adapter.captureLease()
-    if (!lease) return no('not-authenticated')
-    const running = this.running[platform]
-    const key = `${lease.generation} ${action} ${userId}`
+    const session = this.sessions.open(this.options.adapters[platform])
+    if (!session) return no('not-authenticated')
+    const { running, lease } = session
+    const key = `${action} ${userId}`
     const joined = running.get(key)
     if (joined !== undefined) return joined
     if (running.size >= PERSON_ACTION_MAX_WAITING) return no('busy')
     const run = this.line
-      .write(platform, lease, () => this.plan(adapter, userId, action, lease, no))
+      .write(platform, lease, () => this.plan(session, userId, action, no))
       .catch((error: unknown) => no(failureOf(error, action)))
       .finally(() => running.delete(key))
     running.set(key, run)
@@ -74,10 +76,9 @@ export class PersonActionsService {
   }
 
   private plan(
-    adapter: PersonActionsAdapter,
+    { adapter, lease }: Session<PersonActionsAdapter, Memory>,
     userId: string,
     action: PersonAction,
-    lease: RequestLease,
     no: (reason: PersonActionFailure) => PersonActionResult
   ): PlannedWrite<PersonActionResult> {
     const { platform } = adapter
@@ -98,7 +99,6 @@ export class PersonActionsService {
     return {
       send: async () => {
         await adapter.act(action, { userId, requestId }, lease)
-        assertRequestLease(lease)
         if (isAnswer) inbox.answered(platform, userId)
         return { ok: true }
       }

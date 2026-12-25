@@ -1,5 +1,5 @@
 import type { Platform } from '@shared/types'
-import { isLiveLease, type LeasedAdapter, type RequestLease } from './adapters/RequestLease'
+import type { LeasedAdapter } from './adapters/IPlatformAdapter'
 
 /**
  * One sign-in on one platform, as a service sees it: whom to ask, the lease to
@@ -7,7 +7,7 @@ import { isLiveLease, type LeasedAdapter, type RequestLease } from './adapters/R
  */
 export type Session<Adapter, Memory> = Memory & {
   readonly adapter: Adapter
-  readonly lease: RequestLease
+  readonly lease: AbortSignal
 }
 
 /**
@@ -25,7 +25,7 @@ export class Sessions<Adapter extends LeasedAdapter, Memory> {
     const { platform } = adapter
     const lease = adapter.captureLease()
     const kept = this.sessions.get(platform)
-    if (kept && kept.lease.generation === lease?.generation && isLiveLease(kept.lease)) return kept
+    if (kept && kept.lease === lease) return kept
     if (!lease) {
       this.sessions.delete(platform)
       return null

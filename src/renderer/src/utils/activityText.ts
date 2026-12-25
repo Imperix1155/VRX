@@ -1,6 +1,6 @@
 import type { ActivityEntry, ActivityKeepFor } from '@shared/activity'
+import { withoutInstanceTag } from '@shared/worldName'
 import type { Translate } from '../i18n/translate'
-import { stripInstanceSuffix } from './worldName'
 
 /** The Keep activity for choices, in words. Written as literals so the locale
  *  parity check sees them. */
@@ -14,7 +14,7 @@ export const ACTIVITY_KEEP_LABEL_KEYS: Record<ActivityKeepFor, string> = {
 
 /** What happened, in words. World names drop ChilloutVR's "(#…)" instance tag. */
 export function describeActivity(entry: ActivityEntry, t: Translate): string {
-  const world = entry.worldName === null ? '' : stripInstanceSuffix(entry.worldName).trim()
+  const world = withoutInstanceTag(entry.worldName)
   switch (entry.kind) {
     case 'online':
       return world === '' ? t('activity.online') : t('activity.onlineIn', { world })

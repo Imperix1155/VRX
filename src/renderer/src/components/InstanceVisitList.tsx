@@ -7,12 +7,12 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { InstanceVisit } from '@shared/instanceLog'
+import { PLATFORM_NAMES } from '@shared/types'
+import { withoutInstanceTag } from '@shared/worldName'
 import { asTranslate } from '../i18n/translate'
 import { useVisitPeople } from '../queries/history'
 import { formatActivityTime, formatStay, type ActivityTimeFormats } from '../utils/activityText'
-import { stripInstanceSuffix } from '../utils/worldName'
 import PlatformPill from './PlatformPill'
-import { PLATFORM_NAMES } from '@shared/types'
 
 function VisitPeople({
   visit,
@@ -79,10 +79,7 @@ function VisitRow({
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const translate = asTranslate(t)
-  const world =
-    visit.worldName === null || stripInstanceSuffix(visit.worldName).trim() === ''
-      ? t('instances.unknownWorld')
-      : stripInstanceSuffix(visit.worldName).trim()
+  const world = withoutInstanceTag(visit.worldName) || t('instances.unknownWorld')
   const people =
     visit.people === 0 ? t('instances.noPeople') : t('common.people', { count: visit.people })
   // A visit whose end was never seen has no length to show.

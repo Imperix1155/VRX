@@ -1,7 +1,7 @@
 import { safeStorage } from 'electron'
 import { isRecord } from '@shared/isRecord'
 import type { Platform } from '@shared/types'
-import type { CredentialStore } from './adapters/BaseAdapter'
+import type { CredentialStore } from './adapters/AccountAdapter'
 import type { JsonFileStorage } from './jsonFile'
 import {
   LOCAL_CREDENTIAL_PREFIX,

@@ -1,330 +1,162 @@
 /**
- * VRChat Pipeline WebSocket client (VRX-146).
+ * VRChat's live connection, the Pipeline (`wss://pipeline.vrchat.cloud`): where
+ * friends are, and what arrives for the inbox. VRX only listens on it.
  *
- * The Pipeline (`wss://pipeline.vrchat.cloud/?authToken=…`) is VRChat's
- * sanctioned real-time source for friend/notification events — presence comes
- * from HERE, never from REST polling (docs/api-policy.md, No presence polling).
- *
- * Lifecycle (reconnect and backoff) lives in the shared
- * `ReconnectingPipeline` base; this class owns the VRChat wire specifics:
- * - RECEIVE-ONLY. Nothing is ever sent over the socket.
- * - Wire format: every message is `{ type, content }` where `content` is a
- *   DOUBLE-ENCODED JSON string — parse the outer object, `JSON.parse(content)`,
- *   then Zod-validate the inner payload. (An already-decoded object is also
- *   accepted defensively — the double-encode is mock-verified.)
- * - Presence state comes from the EVENT TYPE (`friend-online` → in-game,
- *   `friend-active` → website/app, `friend-offline` → offline), so friend
- *   payloads are normalized through the shared `normalize()` with SYNTHETIC
- *   buckets built from that type.
- * - Unknown event types and malformed payloads are logged and IGNORED — the
- *   client never throws on wire data (api-volatility contract).
- * - The token is re-fetched per attempt (a fresh session cookie is picked up
- *   automatically after re-login). No application heartbeat exists on this
- *   socket — TCP keepalive only (VRCX-verified note).
- *
- * Invites, invite requests and friend requests (`notification`) feed the
- * inbox, and `hide-notification`, `response-notification` and
- * `clear-notification` remove them again. A `user-update` with a known
- * `user.status` is remembered for Do not disturb and is not routed.
- * Other notification, self and group events are decoded (so drift is
- * visible in logs) but not routed.
+ * A message is `{ type, content }`, with `content` usually JSON text inside the
+ * JSON. The type of a friend event says where the friend is. Whatever VRX does
+ * not use or cannot read is logged by its type and dropped.
  */
-import { z } from 'zod'
 import { VRC_PIPELINE_URL } from '@shared/constants'
-import type { AdapterEvent } from '@shared/types'
+import type { OwnStatus } from '@shared/ownProfile'
+import type { AdapterEvent, PresenceState, VrcFriend } from '@shared/types'
 import {
   ReconnectingPipeline,
   type PipelineDeps,
   type PipelineSocket
 } from '../ReconnectingPipeline'
-import { normalize, rawFriendSchema } from './fetchFriends'
-import { notificationIdOf, parseVrcNotification } from './parseNotification'
-import { vrcStatusFromUserUpdate } from './parseOwnProfile'
-import type { OwnStatus } from '@shared/ownProfile'
+import { record, text, type Fields } from '../replyFields'
+import { parseVrcFriend, vrcStatus } from './parseFriend'
 import { parseLocation } from './parseLocation'
-import { toBucketSets } from './parsePresence'
+import { notificationIdOf, parseVrcNotification } from './parseNotification'
 
 export interface VrcPipelineDeps extends PipelineDeps {
-  /**
-   * Yields the Pipeline auth token for the NEXT connection attempt (the
-   * `authcookie_…` value — via the GET /auth exchange or the raw cookie), or
-   * null when there is no session (the pipeline waits and retries).
-   */
-  tokenProvider: () => Promise<string | null>
-  /** Known status on a `user-update`. The event itself stays unrouted. */
-  onOwnStatus?: (status: OwnStatus) => void
-  /** Opens a socket. Injected so tests never touch the network. */
+  /** The token for the next attempt. */
+  tokenProvider: () => Promise<string>
+  /** The status the user has now, whenever VRChat says it. */
+  onOwnStatus: (status: OwnStatus) => void
   socketFactory: (url: string) => PipelineSocket
 }
-
-// ─── Wire schemas ─────────────────────────────────────────────────────────────
-
-/**
- * Outer envelope. `content` is a double-encoded JSON STRING for every known
- * event — but accept an already-decoded object too. The double-encode is
- * mock-verified, and unknown drift degrades instead of vanishing
- * (docs/api-policy.md, No invented data). A string is JSON-parsed; an object
- * is used as-is.
- */
-const envelopeSchema = z.object({
-  type: z.string(),
-  content: z.union([z.string(), z.record(z.string(), z.unknown())])
-})
-
-/**
- * Friend events that carry a full user object (+ optional location fields).
- * `friend-active` spells the id `userid` (VRChat community docs); every other
- * friend event uses `userId`. Accept both, falling back to the user's own id.
- */
-const friendWithUserSchema = z
-  .object({
-    userId: z.string().optional(),
-    userid: z.string().optional(),
-    user: rawFriendSchema,
-    location: z.string().nullable().optional(),
-    travelingToLocation: z.string().nullable().optional()
-  })
-  .transform(({ userId, userid, ...rest }) => ({
-    ...rest,
-    userId: userId ?? userid ?? rest.user.id
-  }))
-
-/** `friend-add` carries a full User whose `state` says where the new friend is. */
-const friendAddStateSchema = z.object({
-  user: z.object({ state: z.enum(['online', 'active', 'offline']).optional().catch(undefined) })
-})
-
-/** Events that only carry the user id (`friend-offline`, `friend-delete`). */
-const friendIdSchema = z.object({ userId: z.string() })
-
-/** Notification events whose string content may be a bare ID or empty, not JSON. */
-const BARE_CONTENT_TYPES: ReadonlySet<string> = new Set([
-  'hide-notification',
-  'see-notification',
-  'clear-notification'
-])
 
 /**
  * How long a `friend-delete` keeps out presence for that person. VRChat can
  * deliver a location or online event a moment after the delete; without this
- * it would put the person back on the list until the next roster read.
+ * it would put the person back on the list until the list is read again.
  */
 export const VRC_REMOVED_FRIEND_GRACE_MS = 2 * 60_000
 
-// ─── Client ───────────────────────────────────────────────────────────────────
+/** Some notification events carry a bare id, or nothing, instead of JSON. */
+function decoded(content: unknown): unknown {
+  if (typeof content !== 'string') return content
+  try {
+    return JSON.parse(content)
+  } catch {
+    return content
+  }
+}
+
+/** The friend a live event is about, or null when it does not say. */
+function friendIn(event: Fields | null, state: PresenceState): VrcFriend | null {
+  const friend = parseVrcFriend(event?.user, () => state)
+  // `friend-active` spells it `userid`.
+  const userId = event?.userId ?? event?.userid ?? friend?.platformUserId
+  // The event names one person; a user object for someone else is not theirs.
+  if (!event || !friend || userId !== friend.platformUserId) return null
+  // On the website or offline they are in no world, whatever their record says.
+  if (state !== 'in-game') return { ...friend, instance: null }
+  // The event's own location is newer than the record's. On the way to another
+  // world it names none, which shows as Private until the next event.
+  return event.location === undefined
+    ? friend
+    : { ...friend, instance: parseLocation(event.location) }
+}
+
+/** Requests are often accepted in the game, so a new friend's own state counts. */
+function stateOfNewFriend(event: Fields | null): PresenceState {
+  const state = record(event?.user)?.state
+  return state === 'online' ? 'in-game' : state === 'offline' ? 'offline' : 'active'
+}
 
 export class VrcPipeline extends ReconnectingPipeline<string> {
   protected readonly platform = 'vrchat' as const
-
-  private readonly tokenProvider: () => Promise<string | null>
-  private readonly socketFactory: (url: string) => PipelineSocket
-  private readonly onOwnStatus: ((status: OwnStatus) => void) | undefined
   /** People a `friend-delete` just removed, with when; a `friend-add` clears one. */
   private readonly removedAt = new Map<string, number>()
 
-  constructor(deps: VrcPipelineDeps) {
-    super(deps)
-    this.tokenProvider = deps.tokenProvider
-    this.socketFactory = deps.socketFactory
-    this.onOwnStatus = deps.onOwnStatus
+  constructor(private readonly wiring: VrcPipelineDeps) {
+    super(wiring)
   }
 
-  protected prepareConnection(): Promise<string | null> {
-    return this.tokenProvider()
+  protected prepareConnection(): Promise<string> {
+    return this.wiring.tokenProvider()
   }
 
   protected openSocket(token: string): PipelineSocket {
-    // Token goes in the query string — the UA header rides on the socket
-    // factory (ws options at the call site). Never logged: the URL carries
-    // the token, so log statements here must not include it.
-    return this.socketFactory(`${VRC_PIPELINE_URL}?authToken=${encodeURIComponent(token)}`)
+    // The address carries the token, so it must never reach a log line.
+    return this.wiring.socketFactory(`${VRC_PIPELINE_URL}?authToken=${encodeURIComponent(token)}`)
   }
 
   protected readFrame(frame: unknown): AdapterEvent | null {
-    const parsed = envelopeSchema.safeParse(frame)
-    if (!parsed.success) {
-      this.log('debug', 'pipeline: non-envelope message dropped')
-      return null
-    }
-    const outer = parsed.data
-
-    // Double-encoded content: the inner payload is itself a JSON string —
-    // parse it. If the server ever sends a decoded object, use it directly.
-    let content: unknown
-    if (typeof outer.content === 'string') {
-      try {
-        content = JSON.parse(outer.content)
-      } catch {
-        // Hide and see carry a bare notification ID that is not JSON, and
-        // clear-all may carry nothing at all.
-        if (!BARE_CONTENT_TYPES.has(outer.type)) {
-          this.log('debug', 'pipeline: undecodable content dropped', { type: outer.type })
-          return null
-        }
-        content = outer.content
-      }
-    } else {
-      content = outer.content
-    }
-
-    return this.mapEvent(outer.type, content)
+    const message = record(frame)
+    const type = text(message?.type)
+    const event = type === null ? null : this.eventFrom(type, decoded(message?.content))
+    if (event === null) this.log('debug', 'pipeline: message not used', { type })
+    return event
   }
 
-  /**
-   * Map a decoded wire event to a normalized AdapterEvent, or null for events
-   * that are recognized-but-unrouted or unknown.
-   */
-  private mapEvent(type: string, content: unknown): AdapterEvent | null {
+  private eventFrom(type: string, content: unknown): AdapterEvent | null {
+    const { platform } = this
+    const raw = record(content)
     switch (type) {
       case 'friend-online':
       case 'friend-location':
-        return this.presenceEvent(type, content, 'in-game')
-      case 'friend-active':
-        return this.presenceEvent(type, content, 'active')
+      case 'friend-active': {
+        const friend = friendIn(raw, type === 'friend-active' ? 'active' : 'in-game')
+        if (!friend || this.wasJustRemoved(friend.platformUserId)) return null
+        return { type: 'friend-presence', platform, friend }
+      }
       case 'friend-offline': {
-        const parsed = friendIdSchema.safeParse(content)
-        if (!parsed.success) return this.dropped(type)
-        return { type: 'friend-offline', platform: 'vrchat', platformUserId: parsed.data.userId }
+        const platformUserId = text(raw?.userId)
+        return platformUserId === null ? null : { type: 'friend-offline', platform, platformUserId }
       }
       case 'friend-add': {
-        // Requests are often accepted in-game, so read the user's own state;
-        // only a payload without one keeps the historical 'active' fallback.
-        const wireState = friendAddStateSchema.safeParse(content).data?.user.state
-        const state =
-          wireState === 'online' ? 'in-game' : wireState === 'offline' ? 'offline' : 'active'
-        const friend = this.buildFriend(content, state)
-        if (!friend) return this.dropped(type)
+        const friend = friendIn(raw, stateOfNewFriend(raw))
+        if (!friend) return null
         this.removedAt.delete(friend.platformUserId)
-        return { type: 'friend-added', platform: 'vrchat', friend }
+        return { type: 'friend-added', platform, friend }
       }
       case 'friend-delete': {
-        const parsed = friendIdSchema.safeParse(content)
-        if (!parsed.success) return this.dropped(type)
-        this.noteRemoved(parsed.data.userId)
-        return { type: 'friend-removed', platform: 'vrchat', platformUserId: parsed.data.userId }
+        const platformUserId = text(raw?.userId)
+        if (platformUserId === null) return null
+        this.noteRemoved(platformUserId)
+        return { type: 'friend-removed', platform, platformUserId }
       }
       case 'friend-update': {
-        // Profile change only — the consumer merges fields and PRESERVES its
-        // cached presence/instance (the wire says nothing about either).
-        const friend = this.buildFriend(content, 'offline')
-        if (!friend) return this.dropped(type)
-        return { type: 'friend-updated', platform: 'vrchat', friend }
+        // Only the profile changed. The event says nothing about where they
+        // are, and whoever hears it keeps what it knows.
+        const friend = friendIn(raw, 'offline')
+        return friend && { type: 'friend-updated', platform, friend }
       }
       case 'notification': {
         const entry = parseVrcNotification(content)
-        if (!entry) {
-          this.log('debug', 'pipeline: notification not for the inbox', { type })
-          return null
-        }
-        return { type: 'inbox', platform: 'vrchat', change: { op: 'add', entries: [entry] } }
+        return entry && { type: 'inbox', platform, change: { op: 'add', entries: [entry] } }
       }
       case 'hide-notification':
       case 'response-notification': {
-        // Answered or hidden elsewhere (in game or on the website).
+        // Answered or hidden elsewhere, in the game or on the website.
         const id = notificationIdOf(content)
-        if (id === null) return this.dropped(type)
-        return { type: 'inbox', platform: 'vrchat', change: { op: 'remove', sourceIds: [id] } }
+        if (id === null) return null
+        return { type: 'inbox', platform, change: { op: 'remove', sourceIds: [id] } }
       }
       case 'clear-notification':
-        return { type: 'inbox', platform: 'vrchat', change: { op: 'clear' } }
-      case 'see-notification':
-      case 'notification-v2':
-      case 'notification-v2-update':
-      case 'notification-v2-delete':
-        // Seen is not answered, and v2 notices are group and system news, not
-        // invites or friend requests. Logged so drift stays visible.
-        this.log('debug', 'pipeline: notification event not routed', { type })
-        return null
+        return { type: 'inbox', platform, change: { op: 'clear' } }
       case 'user-update': {
-        const status = vrcStatusFromUserUpdate(content)
-        if (status !== undefined) this.onOwnStatus?.(status)
-        this.log('debug', 'pipeline: self/content event ignored', { type })
+        const status = vrcStatus(record(raw?.user)?.status)
+        if (status !== null) this.wiring.onOwnStatus(status)
         return null
       }
-      case 'user-location':
-      case 'user-badge-assigned':
-      case 'content-refresh':
-        this.log('debug', 'pipeline: self/content event ignored', { type })
-        return null
       default:
-        // Unknown event types degrade silently-but-visibly (never throw).
-        this.log('debug', 'pipeline: unknown event type ignored', { type })
         return null
     }
-  }
-
-  private dropped(type: string): null {
-    this.log('debug', 'pipeline: malformed event payload dropped', { type })
-    return null
-  }
-
-  private presenceEvent(
-    type: string,
-    content: unknown,
-    state: 'in-game' | 'active'
-  ): AdapterEvent | null {
-    const friend = this.buildFriend(content, state)
-    if (!friend) return null
-    if (this.wasJustRemoved(friend.platformUserId)) {
-      this.log('debug', 'pipeline: presence for a just-removed friend dropped', { type })
-      return null
-    }
-    return { type: 'friend-presence', platform: 'vrchat', friend }
   }
 
   private noteRemoved(userId: string): void {
-    const now = this.now()
-    for (const [id, at] of this.removedAt) {
-      if (now - at >= VRC_REMOVED_FRIEND_GRACE_MS) this.removedAt.delete(id)
+    for (const id of this.removedAt.keys()) {
+      if (!this.wasJustRemoved(id)) this.removedAt.delete(id)
     }
-    this.removedAt.set(userId, now)
+    this.removedAt.set(userId, this.now())
   }
 
   private wasJustRemoved(userId: string): boolean {
     const at = this.removedAt.get(userId)
-    if (at === undefined) return false
-    if (this.now() - at < VRC_REMOVED_FRIEND_GRACE_MS) return true
-    this.removedAt.delete(userId)
-    return false
-  }
-
-  /**
-   * Build a full Friend from a WS payload via the SAME normalize path as REST.
-   * The event type carries the presence state, so the buckets are synthetic.
-   */
-  private buildFriend(
-    content: unknown,
-    state: 'in-game' | 'active' | 'offline'
-  ): ReturnType<typeof normalize> | null {
-    const parsed = friendWithUserSchema.safeParse(content)
-    if (!parsed.success) {
-      this.log('debug', 'pipeline: friend payload failed validation')
-      return null
-    }
-    const { userId, user, location } = parsed.data
-    // The event names one person; a user object for someone else is not theirs.
-    if (user.id !== userId) {
-      this.log('debug', 'pipeline: friend payload names two people')
-      return null
-    }
-    const friend = normalize(
-      user,
-      toBucketSets({
-        onlineFriends: state === 'in-game' ? [userId] : [],
-        activeFriends: state === 'active' ? [userId] : [],
-        offlineFriends: state === 'offline' ? [userId] : []
-      })
-    )
-    // Only an in-game friend is in a world (§5 axes): active = on the
-    // website/app, offline = nowhere — force those to no instance regardless of
-    // any stale location the payload carries. For in-game, the event-level
-    // location is fresher than user.location; 'traveling' parses to null → the
-    // documented "Private" approximation until the next friend-location lands.
-    if (state === 'in-game') {
-      if (location !== undefined) friend.instance = parseLocation(location ?? '')
-    } else {
-      friend.instance = null
-    }
-    return friend
+    return at !== undefined && this.now() - at < VRC_REMOVED_FRIEND_GRACE_MS
   }
 }

@@ -1,6 +1,6 @@
 import { WebSocket } from 'ws'
 import { API_TIMEOUT_MS } from '@shared/constants'
-import { VRC_USER_AGENT } from './services/adapters/VrcApiClient'
+import { USER_AGENT } from './services/adapters/AccountAdapter'
 
 /** Largest single message either live socket accepts. */
 export const SOCKET_MAX_PAYLOAD_BYTES = 16 * 1024 * 1024
@@ -47,7 +47,7 @@ export function createVrcSocket(url: string): WebSocket {
   return keepConnectionAlive(
     observeRejectedUpgrade(
       new WebSocket(url, {
-        headers: { 'User-Agent': VRC_USER_AGENT },
+        headers: { 'User-Agent': USER_AGENT },
         handshakeTimeout: API_TIMEOUT_MS,
         maxPayload: SOCKET_MAX_PAYLOAD_BYTES
       })

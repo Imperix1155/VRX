@@ -11,9 +11,7 @@ import type { Platform } from '@shared/types'
 import type { WorldRatingAdapter } from './adapters/WorldRatingAdapter'
 import { commonFailure, RequestCancelledError } from './adapters/errors'
 import { WriteGate } from './writePacing'
-import { isWorldId } from '@shared/platformIds'
 import { Sessions, type Session } from './sessions'
-import { isLiveLease } from './adapters/RequestLease'
 
 type WorldRatingLog = (
   message: 'world rating denied',
@@ -64,7 +62,7 @@ export class WorldRatingService {
     if (platform !== 'vrchat') return this.denied(platform, 'not-vrchat')
     const session = this.sessions.open(this.options.adapter)
     if (!session) return this.denied(platform, 'not-authenticated')
-    const worldId = this.worldId(platform, worldRef)
+    const worldId = this.options.resolveWorld(platform, worldRef)
     if (worldId === null) return this.denied(platform, 'unknown-world')
     const fresh = this.fresh(session, worldId)
     if (fresh !== undefined) return { ok: true, value: fresh }
@@ -85,7 +83,7 @@ export class WorldRatingService {
     const session = this.sessions.open(this.options.adapter)
     if (!session) return this.denied(platform, 'not-authenticated')
     const { adapter, lease, gate, presses, cache } = session
-    const worldId = this.worldId(platform, worldRef)
+    const worldId = this.options.resolveWorld(platform, worldRef)
     if (worldId === null) return this.denied(platform, 'unknown-world')
     if (gate.isClosed) return this.denied(platform, 'cooldown')
     presses.set(worldId, (presses.get(worldId) ?? 0) + 1)
@@ -95,7 +93,6 @@ export class WorldRatingService {
           ? adapter.deleteWorldRating(worldId, lease)
           : adapter.setWorldRating(worldId, value, lease)
       )
-      if (!isLiveLease(lease)) return this.denied(platform, 'stale')
       cache.set(worldId, { value: saved, at: this.clock() })
       return { ok: true, value: saved }
     } catch (error) {
@@ -116,7 +113,6 @@ export class WorldRatingService {
     const pressesBefore = presses.get(worldId)
     try {
       const value = await adapter.getWorldRating(worldId, lease)
-      if (!isLiveLease(lease)) return this.denied('vrchat', 'stale')
       if (presses.get(worldId) !== pressesBefore) {
         const kept = this.fresh(session, worldId)
         return kept !== undefined ? { ok: true, value: kept } : this.denied('vrchat', 'stale')
@@ -126,12 +122,6 @@ export class WorldRatingService {
     } catch (error) {
       return this.denied('vrchat', failureOf(error))
     }
-  }
-
-  private worldId(platform: Platform, worldRef: string): string | null {
-    const worldId = this.options.resolveWorld(platform, worldRef)
-    if (worldId === null || !isWorldId('vrchat', worldId)) return null
-    return worldId
   }
 
   /** `undefined` is a miss. A cached `null` is a real "not rated" answer. */

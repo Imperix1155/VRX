@@ -5,11 +5,10 @@
  * ship this from production code.
  */
 import { vi } from 'vitest'
-import type { CredentialStore } from '../BaseAdapter'
-import type { IPlatformAdapter } from '../IPlatformAdapter'
-import type { VrcAdapter } from '../VrcAdapter'
-import { ApiAdmissionController } from '../ApiAdmissionController'
 import type { Platform } from '@shared/types'
+import type { CredentialStore } from '../AccountAdapter'
+import { ApiAdmissionController } from '../ApiAdmissionController'
+import type { IPlatformAdapter } from '../IPlatformAdapter'
 
 /** Instant sleep — skips the rate-limiter's real timers in unit tests. */
 export const noopSleep = (): Promise<void> => Promise.resolve()
@@ -27,18 +26,6 @@ export function instantAdmission(
       if (!signal.aborted) time = Math.max(time, until)
     }
   })
-}
-
-/**
- * Takes a VRChat adapter's saved cookie as checked and saved, for tests about
- * what comes after. Restore tests go through the real check instead.
- */
-export function markVrcSessionEstablished(adapter: VrcAdapter): void {
-  ;(
-    adapter as unknown as {
-      sessionPersistenceEstablished: boolean
-    }
-  ).sessionPersistenceEstablished = true
 }
 
 /** A credential store in memory that tells what it holds and what it was asked. */
@@ -82,28 +69,6 @@ export function fakeCredentialStore<T>(
   return store
 }
 
-export interface JsonResponseOpts {
-  status?: number
-  /** Each entry becomes a Set-Cookie header (exercises headers.getSetCookie()). */
-  setCookies?: string[]
-}
-
-/**
- * Build a REAL `Response` (not a shape-alike) so header semantics, single-use
- * bodies, and `getSetCookie()` behave exactly as in production. Accepts either
- * a bare status (`jsonResponse(body, 401)`) or an options object
- * (`jsonResponse(body, { status: 200, setCookies: ['auth=x'] })`).
- */
-export function jsonResponse(
-  body: unknown,
-  statusOrOpts: number | JsonResponseOpts = {}
-): Response {
-  const opts = typeof statusOrOpts === 'number' ? { status: statusOrOpts } : statusOrOpts
-  const headers = new Headers({ 'Content-Type': 'application/json' })
-  for (const cookie of opts.setCookies ?? []) headers.append('Set-Cookie', cookie)
-  return new Response(JSON.stringify(body), { status: opts.status ?? 200, headers })
-}
-
 /**
  * A full `IPlatformAdapter` of `vi.fn()`s with benign defaults — for tests that
  * exercise code AROUND an adapter (IPC handlers, registries) rather than the
@@ -112,6 +77,7 @@ export function jsonResponse(
 export function stubPlatformAdapter(overrides: Partial<IPlatformAdapter> = {}): IPlatformAdapter {
   return {
     platform: 'vrchat',
+    captureLease: vi.fn(() => null),
     getAuthStatus: vi.fn().mockResolvedValue({
       platform: 'vrchat',
       state: 'unauthenticated',

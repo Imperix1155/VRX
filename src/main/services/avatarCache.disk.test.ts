@@ -2,8 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { AvatarRequestLease } from './adapters/RequestLease'
-import { AVATAR_ALLOWED_MIME_TYPES, AVATAR_MAX_BODY_BYTES, AvatarCache } from './avatarCache'
+import {
+  AVATAR_ALLOWED_MIME_TYPES,
+  AVATAR_MAX_BODY_BYTES,
+  AvatarCache,
+  type PictureSession
+} from './avatarCache'
 import { ImageDiskStore } from './imageDiskStore'
 
 const VRC_IMAGE_URL = 'https://api.vrchat.cloud/api/1/image/file_0000/1/256'
@@ -11,13 +15,8 @@ const CDN_URL = 'https://d348imysud55la.cloudfront.net/thumbnails/file_0000.256.
 const CVR_URL = 'https://files.chilloutvr.net/file/ugc-image/0000.png'
 const PICTURE = 'data:image/png;base64,YXZhdGFy' // "avatar"
 
-function imageLease(controller = new AbortController()): AvatarRequestLease {
-  return {
-    generation: 1,
-    signal: controller.signal,
-    isCurrent: () => !controller.signal.aborted,
-    getCookie: () => 'auth=authcookie_test'
-  }
+function imageLease(controller = new AbortController()): PictureSession {
+  return { signal: controller.signal, cookie: 'auth=authcookie_test' }
 }
 
 function vrchatFetch(): ReturnType<typeof vi.fn<typeof fetch>> {

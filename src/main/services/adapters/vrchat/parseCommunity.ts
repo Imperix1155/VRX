@@ -1,218 +1,123 @@
 import {
   COMMUNITY_MAX_BADGES,
-  COMMUNITY_PROFILE_MAX_ITEMS,
   type CommunityGroup,
   type CommunityWorld,
   type PersonProfile,
   type PersonSummary,
   type ProfileBadge
 } from '@shared/community'
-import { imageUrl, record, text, type RecordValue } from '../avatarItemFields'
-import type { CommunityList } from '../CommunityAdapter'
-import { profileThumbnail } from './fetchFriends'
-import { parseTrustRank } from './parseTrustRank'
 import { isGroupId, isUserId, isWorldId } from '@shared/platformIds'
+import { PlatformDataError } from '../errors'
+import {
+  imageUrl,
+  listIn,
+  readList,
+  record,
+  recordOf,
+  text,
+  wholeNumber,
+  type Fields,
+  type ReadList
+} from '../replyFields'
+import { smallerPicture, vrcPicture } from './parseFriend'
+import { parseTrustRank } from './parseTrustRank'
 
 /** Group icons show at most about 100 px wide; the banner fills a sheet header. */
 const GROUP_ICON_WIDTH = 256
 const GROUP_BANNER_WIDTH = 1024
 
-/** VRChat's bounded rendition of a `/file/` URL; other values pass through. */
-function rendition(value: unknown, width: number): unknown {
-  return typeof value === 'string' ? profileThumbnail(value, width) : value
-}
-
-function firstImage(...values: unknown[]): string | null {
-  for (const value of values) {
-    const url = imageUrl(value)
-    if (url !== null) return url
-  }
-  return null
-}
-
-function count(value: unknown): number | null {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null
-}
-
-/**
- * A person from `GET /users?search=` or `GET /users/{id}`. The picture follows
- * the friends list: the user's own icon or profile picture before the avatar
- * thumbnail, which shows a gray robot for private avatars.
- */
+/** A person from `GET /users?search=` or `GET /users/{id}`. */
 export function parseVrcPerson(value: unknown): PersonSummary | null {
   const raw = record(value)
-  if (!raw || !isUserId('vrchat', raw.id)) return null
-  const displayName = text(raw.displayName)
-  if (displayName === null) return null
-  return {
-    platform: 'vrchat',
-    userId: raw.id,
-    displayName,
-    imageUrl: firstImage(
-      typeof raw.iconUrl === 'string' ? profileThumbnail(raw.iconUrl) : null,
-      raw.userIcon,
-      raw.profilePicOverrideThumbnail,
-      raw.currentAvatarThumbnailImageUrl
-    )
-  }
+  const displayName = text(raw?.displayName)
+  if (!raw || !isUserId('vrchat', raw.id) || displayName === null) return null
+  return { platform: 'vrchat', userId: raw.id, displayName, imageUrl: vrcPicture(raw) }
 }
 
-/** Showcased badges first, hidden ones never; at most COMMUNITY_MAX_BADGES. */
+/** Showcased badges first, hidden ones never. */
 function parseBadges(value: unknown): ProfileBadge[] {
-  if (!Array.isArray(value)) return []
-  const shown: Array<{ badge: ProfileBadge; showcased: boolean }> = []
-  for (const entry of value.slice(0, 64)) {
+  const shown = (Array.isArray(value) ? value : []).flatMap((entry) => {
     const raw = record(entry)
-    if (!raw || raw.hidden === true) continue
-    const name = text(raw.badgeName)
-    if (name === null) continue
-    shown.push({
-      badge: { name, imageUrl: imageUrl(raw.badgeImageUrl) },
-      showcased: raw.showcased === true
-    })
-  }
+    const name = text(raw?.badgeName)
+    if (!raw || raw.hidden === true || name === null) return []
+    return [{ name, imageUrl: imageUrl(raw.badgeImageUrl), isShowcased: raw.showcased === true }]
+  })
   return shown
-    .map((entry, index) => ({ ...entry, index }))
-    .sort((a, b) => Number(b.showcased) - Number(a.showcased) || a.index - b.index)
+    .sort((a, b) => Number(b.isShowcased) - Number(a.isShowcased))
     .slice(0, COMMUNITY_MAX_BADGES)
-    .map(({ badge }) => badge)
+    .map(({ name, imageUrl }) => ({ name, imageUrl }))
 }
 
 /** `GET /users/{id}`: the profile fields VRX shows, nothing else. */
-export function parseVrcProfile(value: unknown): PersonProfile | null {
-  const person = parseVrcPerson(value)
-  const raw = record(value)
-  if (!person || !raw) return null
-  const tags = Array.isArray(raw.tags)
-    ? raw.tags.filter((tag): tag is string => typeof tag === 'string')
-    : null
-  const trust = tags === null ? null : parseTrustRank(tags)
+export function parseVrcProfile(value: unknown, userId: string): PersonProfile {
+  const raw = recordOf(value, userId)
+  const person = parseVrcPerson(raw)
+  if (!person) throw new PlatformDataError('Unreadable VRChat profile')
+  const rank = parseTrustRank(raw.tags)
   return {
     ...person,
     pronouns: text(raw.pronouns),
     bio: text(raw.bio),
-    rank: trust === null ? null : { kind: 'vrchat-trust', value: trust },
+    rank: rank && { kind: 'vrchat-trust', value: rank },
     badges: parseBadges(raw.badges)
   }
 }
 
-/** A search reply. A non-array reply is malformed, not empty. */
-export function parseVrcPeople(value: unknown, max: number): CommunityList<PersonSummary> | null {
-  if (!Array.isArray(value)) return null
-  const items: PersonSummary[] = []
-  const seen = new Set<string>()
-  let complete = true
-  for (const entry of value) {
-    const person = parseVrcPerson(entry)
-    if (!person) {
-      complete = false
-      continue
-    }
-    if (seen.has(person.userId)) continue
-    seen.add(person.userId)
-    if (items.length >= max) {
-      complete = false
-      break
-    }
-    items.push(person)
-  }
-  return { items, complete }
+export function parseVrcPeople(value: unknown, max: number): ReadList<PersonSummary> {
+  return readList(listIn(value), parseVrcPerson, (person) => person.userId, max)
 }
 
 /** `GET /worlds?userId=`: a person's public worlds, for display only. */
-export function parseVrcProfileWorlds(value: unknown): CommunityList<CommunityWorld> | null {
-  if (!Array.isArray(value)) return null
-  const items: CommunityWorld[] = []
-  const seen = new Set<string>()
-  let complete = true
-  for (const entry of value) {
+export function parseVrcProfileWorlds(value: unknown, max: number): ReadList<CommunityWorld> {
+  const read = (entry: unknown): CommunityWorld | null => {
     const raw = record(entry)
-    const name = raw ? text(raw.name) : null
-    if (!raw || !isWorldId('vrchat', raw.id) || name === null) {
-      complete = false
-      continue
-    }
-    if (seen.has(raw.id)) continue
-    seen.add(raw.id)
-    if (items.length >= COMMUNITY_PROFILE_MAX_ITEMS) {
-      complete = false
-      break
-    }
-    items.push({
-      platform: 'vrchat',
-      worldId: raw.id,
-      name,
-      imageUrl: firstImage(raw.thumbnailImageUrl, raw.imageUrl)
-    })
+    const name = text(raw?.name)
+    if (!raw || !isWorldId('vrchat', raw.id) || name === null) return null
+    const picture = imageUrl(raw.thumbnailImageUrl, raw.imageUrl)
+    return { platform: 'vrchat', worldId: raw.id, name, imageUrl: picture }
   }
-  return { items, complete }
+  return readList(listIn(value), read, (world) => world.worldId, max)
 }
 
-function groupCode(raw: RecordValue): string | null {
+function groupCode(raw: Fields): string | null {
   const shortCode = text(raw.shortCode)
-  if (shortCode === null) return null
   const discriminator = text(raw.discriminator)
-  return discriminator === null ? shortCode : `${shortCode}.${discriminator}`
+  return shortCode && discriminator ? `${shortCode}.${discriminator}` : shortCode
 }
 
 /**
- * One membership from `GET /users/{id}/groups`. There `id` is the membership
- * (`gmem_`) and `groupId` the group; a plain group record uses `id`.
- * `selfId` names the signed-in user for their own list, which gives the role.
+ * The groups in `GET /users/{id}/groups`. There `id` is the membership
+ * (`gmem_`) and `groupId` the group; a plain group record uses `id`. `selfId`
+ * names the signed-in user for their own list, which gives the role.
  */
-export function parseVrcGroup(value: unknown, selfId: string | null): CommunityGroup | null {
-  const raw = record(value)
-  if (!raw) return null
-  const groupId = [raw.groupId, raw.id].find((id) => isGroupId('vrchat', id))
-  const name = text(raw.name)
-  if (groupId === undefined || name === null) return null
-  return {
-    platform: 'vrchat',
-    groupId,
-    name,
-    code: groupCode(raw),
-    description: text(raw.description),
-    // The icon and banner point at the full uploaded file, which is often over
-    // the 3 MiB image limit; ask for VRChat's smaller rendition instead.
-    imageUrl: imageUrl(rendition(raw.iconUrl, GROUP_ICON_WIDTH)),
-    bannerUrl: imageUrl(rendition(raw.bannerUrl, GROUP_BANNER_WIDTH)),
-    memberCount: count(raw.memberCount),
-    role:
-      selfId === null
-        ? null
-        : typeof raw.ownerId === 'string' && raw.ownerId === selfId
-          ? 'owner'
-          : 'member'
-  }
-}
-
 export function parseVrcGroups(
   value: unknown,
   selfId: string | null,
   max: number
-): CommunityList<CommunityGroup> | null {
-  if (!Array.isArray(value)) return null
-  const items: CommunityGroup[] = []
-  const seen = new Set<string>()
-  let complete = true
-  for (const entry of value) {
-    const group = parseVrcGroup(entry, selfId)
-    if (!group) {
-      complete = false
-      continue
+): ReadList<CommunityGroup> {
+  const read = (entry: unknown): CommunityGroup | null => {
+    const raw = record(entry)
+    const groupId = [raw?.groupId, raw?.id].find((id) => isGroupId('vrchat', id))
+    const name = text(raw?.name)
+    if (!raw || groupId === undefined || name === null) return null
+    return {
+      platform: 'vrchat',
+      groupId,
+      name,
+      code: groupCode(raw),
+      description: text(raw.description),
+      imageUrl: imageUrl(smallerPicture(raw.iconUrl, GROUP_ICON_WIDTH)),
+      bannerUrl: imageUrl(smallerPicture(raw.bannerUrl, GROUP_BANNER_WIDTH)),
+      memberCount: wholeNumber(raw.memberCount),
+      role: selfId === null ? null : raw.ownerId === selfId ? 'owner' : 'member'
     }
-    if (seen.has(group.groupId)) continue
-    seen.add(group.groupId)
-    if (items.length >= max) {
-      complete = false
-      break
-    }
-    items.push(group)
   }
-  return { items, complete }
+  return readList(listIn(value), read, (group) => group.groupId, max)
 }
 
 /** `GET /visits` answers with a bare number: everyone online on VRChat now. */
-export function parseVrcPlayersOnline(value: unknown): number | null {
-  return count(value)
+export function parseVrcPlayersOnline(value: unknown): number {
+  const count = wholeNumber(value)
+  if (count === null) throw new PlatformDataError('VRChat answered no player count')
+  return count
 }

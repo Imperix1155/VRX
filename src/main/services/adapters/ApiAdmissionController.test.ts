@@ -4,7 +4,7 @@ import {
   MAX_ADMISSION_SLEEP_MS,
   retryAfterDelayMs
 } from './ApiAdmissionController'
-import { RateLimitError, RequestCancelledError, RequestQueueFullError } from './errors'
+import { RateLimitError, RequestCancelledError } from './errors'
 
 describe('ApiAdmissionController', () => {
   beforeEach(() => {
@@ -176,14 +176,14 @@ describe('ApiAdmissionController', () => {
     const background = admission
       .acquire({ signal: controller.signal })
       .catch((error: unknown) => error)
-    await expect(admission.acquire()).rejects.toBeInstanceOf(RequestQueueFullError)
+    await expect(admission.acquire()).rejects.toBeInstanceOf(RateLimitError)
     const actions = Array.from({ length: 3 }, () =>
       admission
         .acquire({ priority: 'interactive', signal: controller.signal })
         .catch((error: unknown) => error)
     )
     await expect(admission.acquire({ priority: 'interactive' })).rejects.toBeInstanceOf(
-      RequestQueueFullError
+      RateLimitError
     )
     expect(admission.pendingCount).toBe(4)
     controller.abort()

@@ -146,7 +146,7 @@ checkout credential persistence off unless the job pushes.
 
 Comments cite issues (`VRX-51`), audit rounds (`audit W5`) and reviewers as
 history labels only. The code and contracts are the record. Split a test file
-past about 2,000 lines into topic files (`VrcAdapter.login.test.ts`) with
+past about 2,000 lines into topic files (`VrcAdapter.signIn.test.ts`) with
 shared fixtures in `__testutils__`.
 
 ## Verification and done

@@ -9,10 +9,6 @@ import type { Platform } from './types'
 
 /** Most own avatars VRX lists per platform. Pagination stops here. */
 export const AVATAR_LIBRARY_MAX_ITEMS = 500
-/** Longest avatar name or description kept from a platform reply. */
-export const AVATAR_TEXT_MAX_LENGTH = 2_048
-/** Longest image URL kept; matches the `get-avatar` URL cap. */
-export const AVATAR_IMAGE_URL_MAX_LENGTH = 2_048
 /** Spacing between two switches on one platform (a human-paced action). */
 export const AVATAR_SWITCH_COOLDOWN_MS = 5_000
 

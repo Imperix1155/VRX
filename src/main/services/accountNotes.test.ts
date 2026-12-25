@@ -264,7 +264,7 @@ describe('AccountNoteService', () => {
 
   it('reports failures without retrying', async () => {
     setLocal('mine')
-    adapter.writeError = new RateLimitError(1000)
+    adapter.writeError = new RateLimitError('slow down')
     await expect(service.sync(request('save'))).resolves.toEqual({
       ok: false,
       reason: 'rate-limited'
@@ -352,7 +352,7 @@ describe('AccountNoteService', () => {
     setLocal('mine')
     const read = adapter.readAccountNote.bind(adapter)
     adapter.readAccountNote = () => {
-      adapter.generation += 1
+      adapter.signIn()
       return read()
     }
     await expect(service.sync(request('save'))).resolves.toEqual({ ok: false, reason: 'stale' })

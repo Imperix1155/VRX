@@ -94,7 +94,8 @@ them there, not here.
   unavailable or fails. An OS-protected credential that can't be decrypted is
   never re-encrypted locally.
 - Adapters persist a credential only after validating its owner. A failed save
-  ends the login with `CREDENTIAL_PERSISTENCE_FAILED` and clears the session.
+  ends the login with `CREDENTIAL_PERSISTENCE_FAILED` and signs the user out; a
+  sign-in that fails before that leaves whoever was signed in alone.
 
 **Sign-in from this PC** (`sessionImport.ts`, `vrcxSessionImport.ts`,
 `cvrSessionImport.ts`)
@@ -199,10 +200,10 @@ the `/users/ws` socket are never queued while it is closed.
 
 **Network, updates and logging**
 
-- Requests go through `BaseAdapter` and the per-platform
-  `ApiAdmissionController`. Every retry reacquires admission and honors the
-  latest 429 cooldown. Cancellation, queue overflow and a tentative session
-  are control flow: stop later pages, never count them as failures.
+- Requests go through `AccountAdapter` and the per-platform
+  `ApiAdmissionController`, once each: nothing is sent again on its own, and a
+  429 holds everything back until its wait is over. Cancellation and a full
+  queue are control flow: stop later pages, never count them as failures.
 - Updates need consent: no download unless `autoUpdate` is on (default off),
   install only a `downloaded` update, send only typed `UpdaterFailure` codes.
   Stable never admits a beta or dev build; a check never offers a build older

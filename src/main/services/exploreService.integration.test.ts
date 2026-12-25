@@ -9,7 +9,7 @@ import type {
   ExploreRoomEvidence,
   ExploreWorldDetail
 } from './adapters/ExploreAdapter'
-import { RateLimitError } from './adapters/errors'
+import { HttpStatusError, RateLimitError } from './adapters/errors'
 import { JoinCoordinator } from './joinCoordinator'
 import { ExploreService } from './exploreService'
 
@@ -72,10 +72,10 @@ class FakeExploreAdapter implements ExploreAdapter {
   nextCandidate: Promise<Omit<ExploreWorld, 'worldRef'>[]> | null = null
   nextWorld: Promise<ExploreWorldDetail | null> | null = null
   nextRoom: Promise<ExploreRoomEvidence | null> | null = null
-  readonly lease = { generation: 9, signal: new AbortController().signal, isCurrent: () => true }
+  readonly lease = new AbortController().signal
 
   constructor(readonly platform: Platform) {}
-  captureLease(): typeof this.lease {
+  captureLease(): AbortSignal {
     this.captureCount++
     return this.lease
   }
@@ -83,7 +83,7 @@ class FakeExploreAdapter implements ExploreAdapter {
     context: ExploreRequestContext
   ): Promise<Omit<ExploreWorld, 'worldRef'>[]> {
     this.contexts.push(context)
-    context.beforeDispatch()
+    context.begun()
     this.physical.candidates++
     if (this.nextCandidate) return this.nextCandidate
     return this.candidates
@@ -91,19 +91,20 @@ class FakeExploreAdapter implements ExploreAdapter {
   async getExploreWorld(
     world: string,
     context: ExploreRequestContext
-  ): Promise<ExploreWorldDetail | null> {
+  ): Promise<ExploreWorldDetail> {
     this.contexts.push(context)
-    context.beforeDispatch()
+    context.begun()
     this.physical.worlds++
-    if (this.nextWorld) return this.nextWorld
-    return this.details.get(world) ?? null
+    const detail = this.nextWorld ? await this.nextWorld : this.details.get(world)
+    if (!detail) throw new HttpStatusError(404)
+    return detail
   }
   async getExploreRoom(
     target: { worldId: string; instanceId: string },
     context: ExploreRequestContext
   ): Promise<ExploreRoomEvidence | null> {
     this.contexts.push(context)
-    context.beforeDispatch()
+    context.begun()
     this.physical.rooms++
     if (this.nextRoom) return this.nextRoom
     const found = this.rooms.get(`${target.worldId}/${target.instanceId}`)
@@ -204,7 +205,7 @@ describe('ExploreService integration bounds', () => {
     await vi.waitFor(() => expect(h.adapter.physical.candidates).toBe(3))
   })
 
-  it('uses the original adapter lease for every bounded CVR cold-batch request and caps cold dispatch at 13', async () => {
+  it('caps a cold ChilloutVR batch at 13 requests under one lease', async () => {
     const h = harness('chilloutvr')
     const { adapter } = h
     adapter.candidates = Array.from({ length: 12 }, (_, index) => cvrWorld(index))
@@ -242,7 +243,6 @@ describe('ExploreService integration bounds', () => {
       'default',
       ...Array<string>(12).fill('background')
     ])
-    expect(adapter.contexts.every((context) => context.lease === adapter.lease)).toBe(true)
     expect(adapter.captureCount).toBe(1)
     expect((await h.service.getSnapshot('chilloutvr', 'snapshot')).worlds).toHaveLength(6)
   })
@@ -321,7 +321,7 @@ describe('ExploreService integration bounds', () => {
     const h = harness('chilloutvr')
     const { adapter } = h
     adapter.candidates = [cvrWorld(1)]
-    adapter.nextCandidate = Promise.reject(new RateLimitError(0))
+    adapter.nextCandidate = Promise.reject(new RateLimitError('slow down'))
     await h.service.getSnapshot('chilloutvr', 'manual')
     await vi.waitFor(() => expect(adapter.physical.candidates).toBe(1))
     await settled()

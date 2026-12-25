@@ -9,6 +9,7 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FriendHistoryFacts } from '@shared/activity'
 import type { Friend } from '@shared/types'
+import { withoutInstanceTag } from '@shared/worldName'
 import { asTranslate } from '../i18n/translate'
 import { useActivityList, useFriendHistory } from '../queries/history'
 import {
@@ -17,7 +18,6 @@ import {
   formatActivityTime,
   formatStay
 } from '../utils/activityText'
-import { stripInstanceSuffix } from '../utils/worldName'
 import Button from './Button'
 import Dialog from './Dialog'
 import HistoryListBody from './HistoryListBody'
@@ -60,8 +60,7 @@ function FriendFacts({
   const numberFormat = useMemo(() => new Intl.NumberFormat(i18n.language), [i18n.language])
   if (facts.since === null && facts.previousNames.length === 0 && facts.met === null) return null
   const met = facts.met
-  const lastWorld =
-    met === null || met.lastWorldName === null ? '' : stripInstanceSuffix(met.lastWorldName).trim()
+  const lastWorld = withoutInstanceTag(met?.lastWorldName ?? null)
   const lastDate = met === null ? '' : dayFormat.format(new Date(met.lastAt))
   let since: string | null = null
   if (facts.since !== null) {

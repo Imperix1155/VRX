@@ -31,14 +31,17 @@ describe('ChilloutVR community parsers', () => {
 
   it('reads bio, pronouns, rank and a featured badge, skipping the placeholder', () => {
     expect(
-      parseCvrProfile({
-        id: USER,
-        name: 'Lop',
-        profileBio: 'Hi',
-        profilePronouns: 'she/her',
-        rank: 'Moderator',
-        featuredBadge: { name: 'Alpha', image: 'https://files.abidata.io/b.png' }
-      })
+      parseCvrProfile(
+        {
+          id: USER,
+          name: 'Lop',
+          profileBio: 'Hi',
+          profilePronouns: 'she/her',
+          rank: 'Moderator',
+          featuredBadge: { name: 'Alpha', image: 'https://files.abidata.io/b.png' }
+        },
+        USER.toLowerCase()
+      )
     ).toMatchObject({
       bio: 'Hi',
       pronouns: 'she/her',
@@ -46,8 +49,10 @@ describe('ChilloutVR community parsers', () => {
       badges: [{ name: 'Alpha', imageUrl: 'https://files.abidata.io/b.png' }]
     })
     expect(
-      parseCvrProfile({ id: USER, name: 'Lop', featuredBadge: { name: 'No badge featured' } })
+      parseCvrProfile({ id: USER, name: 'Lop', featuredBadge: { name: 'No badge featured' } }, USER)
     ).toMatchObject({ bio: null, pronouns: null, rank: null, badges: [] })
+    expect(() => parseCvrProfile({ id: USER, name: ' ' }, USER)).toThrow('Unreadable')
+    expect(() => parseCvrProfile({ id: WORLD, name: 'Lop' }, USER)).toThrow('not about')
   })
 
   it('keeps only people and worlds from a mixed search, capped per kind', () => {
@@ -62,17 +67,20 @@ describe('ChilloutVR community parsers', () => {
       ],
       10
     )
-    expect(result?.people.map((p) => p.displayName)).toEqual(['Lop'])
-    expect(result?.worlds).toMatchObject([{ platform: 'chilloutvr', worldId: WORLD, name: 'Cafe' }])
-    expect(parseCvrSearch({ data: [] }, 10)).toBeNull()
+    expect(result.people.map((p) => p.displayName)).toEqual(['Lop'])
+    expect(result.worlds).toMatchObject([{ platform: 'chilloutvr', worldId: WORLD, name: 'Cafe' }])
+    expect(() => parseCvrSearch({ data: [] }, 10)).toThrow('no list')
   })
 
   it('reads public worlds for display only', () => {
     expect(
-      parseCvrProfileWorlds([
-        { id: WORLD.toUpperCase(), name: 'Cafe' },
-        { id: WORLD, name: '' }
-      ])
+      parseCvrProfileWorlds(
+        [
+          { id: WORLD.toUpperCase(), name: 'Cafe' },
+          { id: WORLD, name: '' }
+        ],
+        10
+      )
     ).toEqual({
       items: [{ platform: 'chilloutvr', worldId: WORLD, name: 'Cafe', imageUrl: null }],
       complete: false
@@ -94,13 +102,13 @@ describe('ChilloutVR community parsers', () => {
       ],
       member: [{ id: '560912fc-5ffd-41c2-abf2-ddbc26e79831', name: 'Lop', memberCount: 1 }]
     }
-    expect(parseCvrGroups(value, true, 10)?.items.map((g) => [g.name, g.role, g.code])).toEqual([
+    expect(parseCvrGroups(value, true, 10).items.map((g) => [g.name, g.role, g.code])).toEqual([
       ['CVRX', 'owner', 'CVRX'],
       ['Lop', 'member', null]
     ])
-    expect(parseCvrGroups(value, false, 10)?.items.map((g) => g.role)).toEqual([null, null])
+    expect(parseCvrGroups(value, false, 10).items.map((g) => g.role)).toEqual([null, null])
     expect(parseCvrGroups(value, true, 1)).toMatchObject({ complete: false })
-    expect(parseCvrGroups([], true, 1)).toBeNull()
+    expect(() => parseCvrGroups([], true, 1)).toThrow('no list')
   })
 
   it('treats the placeholder group banner as no banner', () => {
@@ -118,7 +126,7 @@ describe('ChilloutVR community parsers', () => {
       ],
       member: []
     }
-    expect(parseCvrGroups(value, true, 10)?.items[0]).toMatchObject({
+    expect(parseCvrGroups(value, true, 10).items[0]).toMatchObject({
       imageUrl: 'https://files.abidata.io/g.png',
       bannerUrl: null
     })
@@ -130,7 +138,8 @@ describe('ChilloutVR community parsers', () => {
         usersOnline: { overall: 47, public: 14, notConnected: 9, other: 24 }
       })
     ).toBe(47)
-    expect(parseCvrPlayersOnline({ usersOnline: { overall: '47' } })).toBeNull()
-    expect(parseCvrPlayersOnline(null)).toBeNull()
+    for (const odd of [{ usersOnline: { overall: '47' } }, null]) {
+      expect(() => parseCvrPlayersOnline(odd)).toThrow('no player count')
+    }
   })
 })

@@ -525,7 +525,7 @@ app
     const ownAlertStatus = new OwnAlertStatus()
     const credentials = new StoredJson('credentials')
     const vrcAdapter = new VrcAdapter(credentialStore(credentials, 'vrchat'), vrcAdmission, {
-      metadataStore: vrcMetadataStore,
+      names: vrcMetadataStore,
       // handshakeTimeout bounds a black-holed connect so the reconnect backoff
       // can retry instead of waiting for the OS default (~1-2 min).
       socketFactory: createVrcSocket,
@@ -691,10 +691,9 @@ app
       notify: (item) => showAlert({ type: 'inbox', item })
     })
 
-    // VRX-202: the avatar fetcher needs the live VRChat auth cookie (the image
-    // endpoint 401s unauthenticated). Each operation captures its own session lease.
+    // VRX-202: VRChat's image endpoint answers only a signed-in user.
     avatarCache.setApiAdmission(vrcAdmission)
-    avatarCache.setVrcSessionProvider(() => vrcAdapter.getAvatarRequestLease())
+    avatarCache.setVrcSessionProvider(() => vrcAdapter.pictureSession())
     // VRChat pictures each cost a slot in the one-per-second line; keep them on
     // disk so the next launch shows them without requests (imageDiskStore.ts).
     avatarCache.setDiskStore(

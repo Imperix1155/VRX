@@ -1,34 +1,16 @@
 /**
- * ChilloutVR WebSocket client (VRX-147).
+ * ChilloutVR's live connection (`wss://api.chilloutvr.net/1/users/ws`): which
+ * friends are online and where, what arrives for the inbox, and the way out for
+ * what the user does about one person. ChilloutVR says where friends are
+ * nowhere else. It takes the same headers as any request, as it opens.
  *
- * CVR's WS (`wss://api.chilloutvr.net/1/users/ws`) is the real-time source for
- * friend presence/instance + invites — used instead of per-friend polling.
- * Lifecycle (reconnect, backoff, sending only while open) lives in
- * `ReconnectingPipeline`; this class owns the CVR wire specifics:
+ * A message is `{ ResponseType, Message, Data }`, in either casing
+ * (`wireField.ts`). Types VRX does not use are logged and dropped: popups, HUD
+ * and push notices (0, 1, 2), content settings (30), group invites (50).
  *
- * - Auth = the SAME `Username`/`AccessKey` (+ `Platform`, `User-Agent`) headers
- *   as REST, sent on the UPGRADE HANDSHAKE (not a query token) — the injected
- *   `headersProvider` yields them per attempt, null with no session.
- * - Clean JSON — NOT double-encoded (unlike VRChat's Pipeline). Parse once.
- * - Envelope: `{ ResponseType: <int>, Message, Data }`, in either casing
- *   (`wireField.ts`).
- * - `10` ONLINE_FRIENDS is the online set as `{id, isOnline, instance}` — no
- *   profiles — mapped to the `presence-snapshot` AdapterEvent
- *   (absent-from-snapshot ⇒ offline; the consumer patches its cached roster).
- *   CVR has NO status/trust (§5) — the entries never fabricate them.
- * - `11` FRIEND_LIST_UPDATED → `roster-changed` (trigger-only; consumer
- *   refetches the roster over REST).
- * - Invites, invite requests and friend requests (15/20/25) feed the
- *   inbox (`parseInbox.ts`). Every other type is logged and ignored: popups,
- *   HUD and push notices (0/1/2), content settings (30), group invites (50).
- * - BIDIRECTIONAL: `send` takes the `{ RequestType, Data }` actions, called
- *   only by `CvrAdapter` for an action the user pressed. 🟡 The Data payload
- *   shapes follow CVRX's `{ id }` — confirm on first live use.
- *
- * NOTE: no application-level keepalive is sent. The server pings (~60s) and
- * `ws` auto-responds with pongs at the protocol level; the RequestType-0
- * "SelfOnline" keepalive CVRX reportedly sends is deliberately omitted until
- * observed necessary on a live session.
+ * VRX sends nothing to keep the connection alive: the server pings about once a
+ * minute and `ws` answers. CVRX is said to send a RequestType 0 for that; it can
+ * be added once a live connection shows that it is needed.
  */
 import { CVR_WS_URL } from '@shared/constants'
 import type { InboxKind } from '@shared/inbox'
@@ -46,17 +28,13 @@ import { parseCvrPrivacy } from './parseCvrPrivacy'
 import { wireField } from './wireField'
 
 export interface CvrPipelineDeps extends PipelineDeps {
-  /**
-   * Auth headers for the NEXT connection attempt (Username/AccessKey/
-   * User-Agent/Platform — same as REST, on the upgrade handshake), or null
-   * when there is no session (the pipeline waits and retries).
-   */
-  headersProvider: () => Promise<Record<string, string> | null>
+  /** The session's own request headers. */
+  headers: Record<string, string>
   /** Opens a socket with upgrade headers. Injected so tests never touch the network. */
   socketFactory: (url: string, headers: Record<string, string>) => PipelineSocket
 }
 
-/** Incoming ResponseTypes VRX reads (verified vs CVRX / chilloutvr_rs, 2026-06-02). */
+/** The messages VRX reads, as CVRX and chilloutvr_rs name them (2026-06-02). */
 const RESPONSE = {
   ONLINE_FRIENDS: 10,
   FRIEND_LIST_UPDATED: 11,
@@ -65,7 +43,7 @@ const RESPONSE = {
   FRIEND_REQUESTS: 25
 } as const
 
-/** Outgoing RequestTypes (CVRX `api_cvr_ws.js`), each naming one person. */
+/** What VRX sends, each about one person (CVRX's `api_cvr_ws.js`; 🟡 not seen live yet). */
 const REQUEST: Record<PersonAction, number> = {
   add: 5,
   accept: 6,
@@ -75,7 +53,7 @@ const REQUEST: Record<PersonAction, number> = {
   unblock: 31
 }
 
-/** Reconnects requested for unreadable full sets before VRX settles for no baseline. */
+/** How often in a row VRX reconnects because it could not read who is online. */
 export const MAX_UNUSABLE_FULL_SET_RESYNCS = 2
 
 type OnlineFriend = Extract<AdapterEvent, { type: 'presence-snapshot' }>['entries'][number]
@@ -83,16 +61,10 @@ type OnlineFriend = Extract<AdapterEvent, { type: 'presence-snapshot' }>['entrie
 export class CvrPipeline extends ReconnectingPipeline<Record<string, string>> {
   protected readonly platform = 'chilloutvr' as const
 
-  private readonly headersProvider: () => Promise<Record<string, string> | null>
-  private readonly socketFactory: (url: string, headers: Record<string, string>) => PipelineSocket
-
   /**
-   * Merged current-online set. ONLINE_FRIENDS is a FULL set only on connect —
-   * afterwards CVR sends 1-entry DELTAS (live capture 2026-07-07: an 11-entry
-   * connect push, then `total: 1` updates). Treating a delta as a full snapshot
-   * flipped everyone else offline (absent ⇒ offline). So deltas merge here
-   * (IsOnline:false evicts) and every emit is the full merged set — the
-   * renderer's snapshot contract stays exactly as before.
+   * Everyone who is online. Only the first message of a connection names them
+   * all; later ones hold the one friend who changed (live capture 2026-07-07).
+   * They are put together here, so that an event always carries the whole list.
    */
   private readonly onlineSet = new Map<string, OnlineFriend>()
 
@@ -102,29 +74,26 @@ export class CvrPipeline extends ReconnectingPipeline<Record<string, string>> {
    * instead of being dropped (absent ⇒ offline).
    */
   private wasOnline: ReadonlySet<string> = new Set()
-  /** True from (re)connect until the connection's first ONLINE_FRIENDS frame. */
+  /** True until a new connection's first message about who is online. */
   private awaitingFullSet = false
-  /** Consecutive reconnects asked for because a full set was unusable. */
+  /** Reconnects in a row because that message could not be read. */
   private unusableFullSetResyncs = 0
 
-  constructor(deps: CvrPipelineDeps) {
-    super(deps)
-    this.headersProvider = deps.headersProvider
-    this.socketFactory = deps.socketFactory
+  constructor(private readonly wiring: CvrPipelineDeps) {
+    super(wiring)
   }
 
-  protected prepareConnection(): Promise<Record<string, string> | null> {
-    // Fresh (re)connect ⇒ CVR will push a fresh FULL set; drop the stale merge
-    // so friends who went offline while we were disconnected don't linger.
+  protected prepareConnection(): Promise<Record<string, string>> {
+    // The new connection names everyone anew: whoever left meanwhile must go.
     if (this.onlineSet.size > 0) this.wasOnline = new Set(this.onlineSet.keys())
     this.onlineSet.clear()
     this.awaitingFullSet = true
-    return this.headersProvider()
+    return Promise.resolve(this.wiring.headers)
   }
 
   protected openSocket(headers: Record<string, string>): PipelineSocket {
-    // Credentials ride in the upgrade headers — never logged.
-    return this.socketFactory(CVR_WS_URL, headers)
+    // The headers carry the access key, so they must never reach a log line.
+    return this.wiring.socketFactory(CVR_WS_URL, headers)
   }
 
   /**
@@ -145,7 +114,7 @@ export class CvrPipeline extends ReconnectingPipeline<Record<string, string>> {
       case RESPONSE.ONLINE_FRIENDS:
         return this.onlineFriendsEvent(data)
       case RESPONSE.FRIEND_LIST_UPDATED:
-        // Roster add/remove — trigger-only; the consumer refetches over REST.
+        // It does not say what changed, so the list is read again.
         return { type: 'roster-changed', platform: 'chilloutvr' }
       case RESPONSE.INVITES:
         return this.inboxEvent('invite', data)
@@ -161,25 +130,22 @@ export class CvrPipeline extends ReconnectingPipeline<Record<string, string>> {
     }
   }
 
-  /** Invite and request frames → inbox additions. Never removes anything. */
+  /** Invites and requests. These messages never say that one is gone. */
   private inboxEvent(kind: InboxKind, payload: unknown): AdapterEvent | null {
-    const { entries, skipped } = parseCvrInboxFrame(kind, payload)
-    if (skipped > 0) this.log('debug', 'cvr pipeline: skipped malformed inbox records', { skipped })
+    const { items: entries, complete } = parseCvrInboxFrame(kind, payload)
+    if (!complete) this.log('debug', 'cvr pipeline: inbox records skipped', { kind })
     if (entries.length === 0) return null
     return { type: 'inbox', platform: 'chilloutvr', change: { op: 'add', entries } }
   }
 
   /**
-   * ONLINE_FRIENDS → presence-snapshot. The first frame of a connection is the
-   * FULL set, later ones are 1-entry DELTAS; both merge into `onlineSet`, and
-   * the event always carries all of it, so the renderer's absent-⇒-offline
-   * semantics stay correct. An unreadable entry is skipped, the rest survive.
+   * Who is online, always as the whole list: whoever is not on it is offline. An
+   * entry VRX cannot read is left out; an empty list is an answer, nobody is
+   * online.
    *
-   * A frame with nothing usable in it (an empty list is an answer: nobody is
-   * online) is never passed on as if it were the set. When it was the full
-   * set, VRX has no baseline, and CVR has no "send it again" request: ask for
-   * a fresh one by reconnecting through the normal backoff, a bounded number
-   * of times. Never re-apply pre-drop presence instead (useLiveFriendEvents).
+   * A message without one usable entry says nothing. When it was the first one,
+   * VRX does not know who is online, and ChilloutVR cannot be asked to say it
+   * again: a new connection, a few times at most, does that.
    */
   private onlineFriendsEvent(payload: unknown): AdapterEvent | null {
     const isFullSet = this.awaitingFullSet
@@ -226,7 +192,7 @@ export class CvrPipeline extends ReconnectingPipeline<Record<string, string>> {
     if (!readable && !this.wasOnline.has(platformUserId)) return false
     this.onlineSet.set(platformUserId, {
       platformUserId,
-      // CVR has no 'active' state and no status or trust: never fabricated (§5).
+      // ChilloutVR knows no "active", no status and no trust rank.
       presence: { state: 'in-game' },
       instance: readable ? instanceOf(wireField(entry, 'Instance')) : null
     })
@@ -245,15 +211,13 @@ function instanceOf(value: unknown): InstanceInfo | null {
   const name = wireField(value, 'Name')
   const access = parseCvrPrivacy(wireField(value, 'Privacy'))
   return {
-    // CVR identifies the INSTANCE; it doubles as the grouping key the
-    // dashboard uses (worldId) — CVR has no separate world id on this wire.
+    // Only the room has an id here. It stands in for the world's until the
+    // adapter has looked the room up, and with it the group and the pictures.
     worldId: id,
     instanceId: id,
     worldName: typeof name === 'string' ? name : null,
     thumbnailUrl: null,
     ...access,
-    // The WS carries no group identity; REST enrichment fills these fields
-    // after the adapter resolves the instance detail (VRX-263).
     groupName: null,
     groupId: null,
     groupImageUrl: null,

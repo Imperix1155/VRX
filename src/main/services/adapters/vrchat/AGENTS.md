@@ -2,21 +2,18 @@
 
 ## Purpose
 
-VRChat-specific parsing, REST roster collection, world and group metadata,
-launch URL building, Explore parsing, and the Pipeline client. The rules
-here also cover
-[`../VrcAdapter.ts`](../VrcAdapter.ts) and
-[`../VrcApiClient.ts`](../VrcApiClient.ts), which own session state, request
-transport, and published adapter events.
+VRChat-specific parsing, the friends list read, world and group names, launch
+URL building, Explore parsing, and the Pipeline client. The rules here also
+cover [`../VrcAdapter.ts`](../VrcAdapter.ts), which owns the sign-in, every
+request and the published adapter events, on top of
+[`../AccountAdapter.ts`](../AccountAdapter.ts).
 
 ## Ownership
 
-- `fetchFriends.ts` (paginated roster), `VrcPipeline.ts` (receive-only live
-  events), the world and group resolvers and batch fetchers, the `parse*.ts`
-  converters, `buildJoinUrl.ts`, `parseExplore.ts`, `parseAvatars.ts`, and
-  `parseCommunity.ts`, and `parseOwnProfile.ts` (the own-profile editor's
-  fields, and the `PUT /users/{me}` and `PUT /profile/{me}` bodies).
-  `parseWorldRating.ts` reads `{ value }`.
+- `fetchFriends.ts` (the paged friends list), `VrcPipeline.ts` (receive-only
+  live events), `VrcNames.ts` (world and group names), the `parse*.ts`
+  converters, `actionRequest.ts` (the one request each action on a person
+  sends), `instanceOptions.ts`, and `buildJoinUrl.ts`.
 - Symbols and the adapter contract: the catalog's
   [adapter contract](../../../../../docs/internal-api/4-adapter-contract.md)
   and [main process](../../../../../docs/internal-api/6-main-process.md)
@@ -25,23 +22,23 @@ transport, and published adapter events.
 ## Local Contracts
 
 - No Electron, storage, UI, or Node process imports. Inject HTTP, socket,
-  clock, and logging. `BaseAdapter`, the admission controller, and
-  `ReconnectingPipeline` own admission, retries, timeout, circuit, and
-  reconnect; do not add a second limiter or retry loop.
-- Treat every API value as untrusted. Validate envelopes, then each record;
-  skip a malformed record and keep its siblings. A roster with failed pages,
-  skipped records, duplicate rows, or the `MAX_FRIENDS` cap is `partial` and
-  never removes absent cached friends.
+  clock, and logging. `AccountAdapter`, the admission controller, and
+  `ReconnectingPipeline` own admission, timeout, the pause after failures, and
+  reconnect; do not add a second limiter or a retry.
+- Treat every API value as untrusted and read it with `../replyFields.ts`. A
+  reply that is not what was asked for throws `PlatformDataError`; a malformed
+  record is skipped and marks its list incomplete. A friends list with failed
+  pages, skipped records, duplicate rows, or the `MAX_FRIENDS` cap is
+  `partial` and never removes absent friends.
 - Presence has two axes. `state` comes from the current user's
-  `onlineFriends`/`activeFriends`/`offlineFriends` bucket membership; `status`
-  comes from the friend's own field. Keep them separate. Unknown values degrade
-  safely.
-- The roster bucket probe needs all three arrays; explicitly empty arrays are
-  valid. Missing or malformed arrays return a degraded result, never an
-  invented offline baseline.
-- `VrcAdapter` may reuse auth-status buckets once, only for the same owner and
-  session generation within 5 s of the probe start. A new status probe, any
-  Pipeline event, and any session boundary discard them.
+  `onlineFriends`/`activeFriends`/`offlineFriends`; `status` comes from the
+  friend's own field. Keep them separate. Unknown values degrade safely.
+- Those three arrays must all be there; explicitly empty ones are valid.
+  Missing or malformed ones make the read `partial`, never an invented offline
+  baseline.
+- A 401 on a request ends the session but keeps the cookie: the status check
+  (`getAuthStatus`) finds out whether VRChat wants a code or is done with it.
+  Nothing else signs anyone out.
 - `parseLocation` returns `null` for sentinels, a missing world or instance
   part, or a world ID without `wrld_`. An unrecognized access tag does not
   reject a location. `parseInstanceType` falls back to `public` for unknown
@@ -51,25 +48,16 @@ transport, and published adapter events.
   decodes the double-encoded payload defensively, ignores malformed or unknown
   messages, and adds no heartbeat. `notification` invites, invite requests and
   friend requests become `inbox` events (`parseNotification.ts`); hide,
-  response and clear-all remove them; hide and see carry a bare non-JSON ID. A token-exchange 401 is a data-path 401: it
-  invalidates the session and stops the Pipeline until the status check
-  settles it; other exchange failures use the raw cookie. Reconnect waits
-  honor the shared 429 cooldown, recheck it after token preparation and before
-  dialing, and cancel on stop or session replacement.
-- Metadata caches (`MetadataResolver`) are TTL-bound, size-capped and cleared at
-  account boundaries; late writes from an older generation are fenced.
-  The launch-to-launch copy (`metadataStore`) is per account: seed only where a
-  durable account is published, never extend an entry's expiry, and write only
-  for the account and generation that owns the resolvers.
-  Ordinary lookup failures resolve `null` and are negative-cached briefly. A
-  403 denies one world or group on a live session, so it is negative-cached
-  like a miss. A 401, rate-limit, cancellation, and queue-overflow errors
-  propagate and are never negative-cached. Lookups count only 401 and 403
-  answers toward the shared circuit. Enrichment never fails a returned roster
-  and emits metadata events only for the current generation.
-- Cancellation, admission overflow, and a tentative session stop later pages
-  and batch work. They are not circuit failures. A later request never borrows
-  a replacement account's credentials.
+  response and clear-all remove them; hide and see carry a bare non-JSON ID.
+  A 401 to the token request ends the session like any other, once for each
+  cookie; a second one, and every other failure, uses the raw cookie.
+  Reconnect waits honor the shared 429 cooldown, recheck it after token
+  preparation and before dialing, and cancel on stop.
+- `VrcNames` belongs to one account: opened when it is signed in, emptied when
+  its session ends, and saved only for it. A name stays until its next answer;
+  one that failed is not asked for again for a minute. A pause, a sign-out or a
+  cancelled request says nothing about a world, so it is asked for again.
+  Names never hold up or fail a friends list; they follow as events.
 - `buildJoinUrl` emits `vrchat://launch?ref=vrchat.com&id=<world>:<instance>`
   from main-owned instance data and returns `null` for a non-`wrld_` world or
   empty instance. The URI carries no desktop/VR mode. Final
@@ -80,12 +68,9 @@ transport, and published adapter events.
   map to names; raw ids stay out.
 - `parseAvatars.ts` reads only the fields the Avatars page shows; a record
   without an `avtr_` ID or a name is skipped, and image URLs must be `https`.
-- `parseBlocked.ts` answers whether a player-moderation list holds a `block`
-  of exactly that person, and refuses a reply that is not a list.
-- `actionRequest.ts` is the one request each action on a person sends.
+- `parseBlocked.ts` lists whom a player-moderation list `block`s.
 - `parseCommunity.ts` reads only the profile, world, group and count fields
-  VRX shows. Hidden badges stay hidden, and records with a malformed ID or no
-  name are skipped and mark the list incomplete.
+  VRX shows. Hidden badges stay hidden.
 
 ## Work Guidance
 
@@ -93,17 +78,16 @@ transport, and published adapter events.
   [`docs/api-volatility.md`](../../../../../docs/api-volatility.md). Do not
   widen a parser because a value looks plausible; keep the safe degraded result
   until the format is known.
-- Keep REST roster reads, Pipeline presence, and metadata enrichment separate.
-  Never add per-friend polling.
-- Synchronous callers read resolvers through `peek()` only. Background
-  enrichment goes through the shared admission controller.
+- Keep friends list reads, Pipeline presence, and names separate. Never add
+  per-friend polling.
 
 ## Verification
 
-- Follow the root gate. Run the affected parser, paginator, resolver, Pipeline,
-  and `VrcAdapter*.test.ts` suites.
+- Follow the root gate. Run the affected parser and Pipeline tests and
+  `VrcAdapter*.test.ts`, which drive the real adapter against a fake internet
+  (`../__testutils__/accountKit.ts`).
 - Cover malformed and unknown data, partial pages, presence-axis independence,
-  location rejection, cache expiry and generation fencing, and strict URL
+  location rejection, a session that ends meanwhile, and strict URL
   construction when those paths change.
 - Confirm no Electron imports, launches, polling or raw payloads.
 

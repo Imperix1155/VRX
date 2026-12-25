@@ -11,9 +11,8 @@
  *   decoder or a consumer never ends the loop.
  *
  * Subclasses supply the platform specifics:
- * - `prepareConnection()`: auth material for the NEXT attempt (VRChat: the
- *   pipeline token; CVR: the auth headers), or null when there is no session
- *   (the loop waits with backoff and tries again).
+ * - `prepareConnection()`: what the NEXT attempt signs in with (VRChat: the
+ *   pipeline token; CVR: the auth headers).
  * - `openSocket(prep)`: dial via the injected factory.
  * - `readFrame(frame)`: one parsed wire frame → the event it means, or null.
  */
@@ -87,8 +86,8 @@ export abstract class ReconnectingPipeline<Prep> {
 
   // ── Subclass surface ────────────────────────────────────────────────────────
 
-  /** Auth material for the next attempt, or null with no session (wait+retry). */
-  protected abstract prepareConnection(): Promise<Prep | null>
+  /** What the next attempt signs in with. It must not reject. */
+  protected abstract prepareConnection(): Promise<Prep>
   /** Dial the socket (via the injected factory). May throw — treated as a failed attempt. */
   protected abstract openSocket(prep: Prep): PipelineSocket
   /** What one wire frame means, or null when it is unknown, unusable or not routed. */
@@ -123,7 +122,7 @@ export abstract class ReconnectingPipeline<Prep> {
   /**
    * Drop a socket that may have died unnoticed (after sleep or a network
    * change) so the loop reconnects through its normal backoff and 429 cooldown.
-   * No-op while stopped, still connecting, or waiting for a session.
+   * No-op while stopped or still connecting.
    */
   reconnectNow(): void {
     if (this.socket === null || this.socket.readyState === CONNECTING) return
@@ -169,43 +168,23 @@ export abstract class ReconnectingPipeline<Prep> {
   }
 
   private async runLoop(signal: AbortSignal): Promise<void> {
-    // A loop that was just started is trying to connect. Saying so at once keeps
-    // the top bar from reading "Down" for the seconds the first attempt takes
-    // (the VRChat token read waits its turn behind the launch friends read).
-    // `down` below is kept for "there is no session to connect with".
-    let health: 'reconnecting' | 'down' = 'reconnecting'
-    this.emit({ type: 'connection', platform: this.platform, health })
+    const reconnecting = (): void =>
+      this.emit({ type: 'connection', platform: this.platform, health: 'reconnecting' })
+    // Said at once: the first attempt can take seconds, while VRChat's token
+    // waits its turn behind the launch friends read.
+    reconnecting()
     while (!signal.aborted) {
       await this.waitForCooldown(signal)
       if (signal.aborted) return
-      let prep: Prep | null = null
-      try {
-        prep = await this.prepareConnection()
-      } catch {
-        /* no session to connect with yet */
-      }
-      if (signal.aborted) return
-
-      if (prep === null) {
-        // No session yet (or re-auth in progress). Local wait — no network hit.
-        health = 'down'
-        this.emit({ type: 'connection', platform: this.platform, health })
-        await this.backOff(signal)
-        continue
-      }
-
-      // A REST/image response may extend cooldown while credentials are prepared.
+      const prep = await this.prepareConnection()
+      // Another answer may have asked VRX to slow down meanwhile.
       await this.waitForCooldown(signal)
       if (signal.aborted) return
-      if (health === 'down') {
-        health = 'reconnecting'
-        this.emit({ type: 'connection', platform: this.platform, health })
-      }
       const openMs = await this.connectOnce(prep, signal)
       if (signal.aborted) return
 
       if (openMs >= PIPELINE_BACKOFF_CAP_MS) this.consecutiveFailures = 0
-      this.emit({ type: 'connection', platform: this.platform, health })
+      reconnecting()
       this.log('info', 'pipeline: reconnecting after close', { openMs: Math.round(openMs) })
       await this.backOff(signal)
     }

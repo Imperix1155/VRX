@@ -13,7 +13,6 @@ import {
 import type { Platform } from '@shared/types'
 import type { OwnProfileAdapter } from './adapters/OwnProfileAdapter'
 import { commonFailure } from './adapters/errors'
-import { assertRequestLease } from './adapters/RequestLease'
 import { WriteGate } from './writePacing'
 import { Sessions, type Session } from './sessions'
 
@@ -89,9 +88,8 @@ export class OwnProfileService {
     const changes = onlyChanged(cleaned, current.profile)
     if (Object.keys(changes).length === 0) return current
     try {
-      const answered = await gate.run(() => adapter.saveOwnProfile(changes, lease))
-      assertRequestLease(lease)
-      const profile = answered ?? { ...current.profile, ...changes }
+      await gate.run(() => adapter.saveOwnProfile(changes, lease))
+      const profile = { ...current.profile, ...changes }
       session.profile = profile
       session.readAt = this.clock()
       return { ok: true, profile }
@@ -123,7 +121,6 @@ export class OwnProfileService {
     const { adapter, lease } = session
     try {
       const profile = await adapter.getOwnProfile(lease)
-      assertRequestLease(lease)
       session.profile = profile
       session.readAt = this.clock()
       return { ok: true, profile }

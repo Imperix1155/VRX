@@ -3,7 +3,6 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ApiAdmissionController } from './adapters/ApiAdmissionController'
-import type { AvatarRequestLease } from './adapters/RequestLease'
 import {
   AVATAR_ALLOWED_MIME_TYPES,
   AVATAR_MAX_BODY_BYTES,
@@ -11,7 +10,8 @@ import {
   PICTURE_REFUSED_MS,
   PICTURE_REFUSED_STREAK_LIMIT,
   vrcFullPictureUrl,
-  type AvatarRenditionMaker
+  type AvatarRenditionMaker,
+  type PictureSession
 } from './avatarCache'
 import { ImageDiskStore } from './imageDiskStore'
 
@@ -22,13 +22,8 @@ const CVR_URL = 'https://files.chilloutvr.net/file/ugc-image/0000.png'
 const SHARP = 'data:image/jpeg;base64,c2hhcnA=' // "sharp"
 const THUMB_DATA = 'data:image/jpeg;base64,dGh1bWI=' // "thumb"
 
-function lease(): AvatarRequestLease {
-  return {
-    generation: 1,
-    signal: new AbortController().signal,
-    isCurrent: () => true,
-    getCookie: () => 'auth=authcookie_test'
-  }
+function lease(): PictureSession {
+  return { signal: new AbortController().signal, cookie: 'auth=authcookie_test' }
 }
 
 /** Each URL's answer: a body served behind VRChat's redirect, or a status. */

@@ -18,9 +18,9 @@ import type { ApiAdmissionController, RequestPriority } from './adapters/ApiAdmi
 import type { IPlatformAdapter } from './adapters/IPlatformAdapter'
 import {
   AuthError,
+  PlatformDataError,
   RateLimitError,
-  RequestCancelledError,
-  RequestQueueFullError
+  RequestCancelledError
 } from './adapters/errors'
 import type {
   ExploreAdapter,
@@ -29,8 +29,6 @@ import type {
   ExploreWorldEvidence,
   ExploreWorldDetail
 } from './adapters/ExploreAdapter'
-import { ExploreDataError } from './adapters/ExploreAdapter'
-import { assertRequestLease, type RequestLease } from './adapters/RequestLease'
 import type { AccountSession } from './accountSession'
 import type { JoinCoordinator } from './joinCoordinator'
 import type { HandoffResult } from './gameHandoff'
@@ -103,7 +101,7 @@ interface State {
    *  beside the candidates so a candidate refresh never drops their references. */
   adopted: Map<string, WorldRecord>
   candidateIds: string[]
-  worldReads: Map<string, SharedRead<ExploreWorldDetail | null>>
+  worldReads: Map<string, SharedRead<ExploreWorldDetail>>
   roomReads: Map<string, SharedRead<ExploreRoomEvidence | null>>
   selections: Map<string, Selection>
   images: Map<string, string>
@@ -122,7 +120,7 @@ interface State {
 interface Job {
   platform: Platform
   state: State
-  lease: RequestLease
+  lease: AbortSignal
   controller: AbortController
   signal: AbortSignal
   revision: number
@@ -462,10 +460,7 @@ export class ExploreService {
     } catch (error) {
       return {
         ok: false,
-        reason:
-          error instanceof RateLimitError || error instanceof RequestQueueFullError
-            ? 'rate-limited'
-            : 'stale'
+        reason: error instanceof RateLimitError ? 'rate-limited' : 'stale'
       }
     } finally {
       if (job) {
@@ -748,12 +743,8 @@ export class ExploreService {
       priority,
       (adapter, context) => adapter.getExploreWorld(world.evidence.worldId, context)
     )
-    if (
-      !data ||
-      data.world.worldId !== world.evidence.worldId ||
-      data.world.platform !== job.platform
-    )
-      throw new ExploreDataError('Invalid world evidence')
+    if (data.world.worldId !== world.evidence.worldId || data.world.platform !== job.platform)
+      throw new PlatformDataError('Invalid world evidence')
     const ids = [...new Set(data.roomIds.slice(0, 100))]
     const previous = world.detail
     const rooms = new Map<string, RoomRecord>()
@@ -794,7 +785,7 @@ export class ExploreService {
         evidence.worldId !== world.evidence.worldId ||
         evidence.roomId !== roomId)
     )
-      throw new ExploreDataError('Invalid room evidence')
+      throw new PlatformDataError('Invalid room evidence')
     const previous = world.detail?.rooms.get(roomId)
     if (previous?.selectionRef) job.state.selections.delete(previous.selectionRef)
     world.detail!.rooms.set(roomId, { evidence, checkedAt: this.clock(), selectionRef: null })
@@ -816,7 +807,7 @@ export class ExploreService {
       const transport: Job = {
         ...job,
         controller,
-        signal: AbortSignal.any([controller.signal, job.lease.signal]),
+        signal: AbortSignal.any([controller.signal, job.lease]),
         timedOut: false
       }
       transport.timer = setTimeout(
@@ -859,17 +850,16 @@ export class ExploreService {
     if (state.accountId === null || !this.current(platform, state)) {
       throw new RequestCancelledError()
     }
-    if (admission.cooldownRemainingMs > 0) throw new RateLimitError(admission.cooldownRemainingMs)
+    admission.throwIfCoolingDown()
     const lease = this.options.adapters[platform].captureLease()
     if (!lease) throw new AuthError()
-    assertRequestLease(lease)
     const controller = new AbortController()
     const job: Job = {
       platform,
       state,
       lease,
       controller,
-      signal: AbortSignal.any([controller.signal, lease.signal]),
+      signal: AbortSignal.any([controller.signal, lease]),
       revision: admission.rateLimitRevision,
       deadline: this.clock() + DEADLINE_MS,
       timedOut: false,
@@ -893,16 +883,15 @@ export class ExploreService {
   ): Promise<T> {
     return this.awaitJob(job, () =>
       operation(this.options.adapters[job.platform], {
-        lease: job.lease,
         signal: job.signal,
         priority,
-        beforeDispatch: () => {
+        begun: () => {
           this.check(job)
           if (
             budget.attempts >= budget.maxAttempts ||
             !this.take(this.jsonStarts, job.platform, 20)
           )
-            throw new RateLimitError(FRESH_MS)
+            throw new RateLimitError('Explore has asked enough for now')
           budget.attempts++
         }
       })
@@ -926,7 +915,6 @@ export class ExploreService {
   }
 
   private check(job: Job): void {
-    assertRequestLease(job.lease)
     if (
       !this.current(job.platform, job.state) ||
       job.signal.aborted ||
@@ -935,7 +923,7 @@ export class ExploreService {
       throw new RequestCancelledError()
     const admission = this.options.admissions[job.platform]
     if (admission.rateLimitRevision !== job.revision || admission.cooldownRemainingMs > 0)
-      throw new RateLimitError(admission.cooldownRemainingMs)
+      throw new RateLimitError('The platform asked VRX to slow down')
   }
 
   private finishJob(job: Job): void {
@@ -1174,11 +1162,11 @@ export class ExploreService {
   }
 
   private problem(error: unknown): Problem {
-    return error instanceof RateLimitError || error instanceof RequestQueueFullError
+    return error instanceof RateLimitError
       ? 'rate-limited'
       : error instanceof AuthError
         ? 'unavailable'
-        : error instanceof ExploreDataError
+        : error instanceof PlatformDataError
           ? 'invalid-data'
           : 'network'
   }

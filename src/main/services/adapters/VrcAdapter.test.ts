@@ -1,786 +1,447 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CONCURRENCY_LIMIT } from '@shared/constants'
-import type { AdapterEvent, InstanceInfo } from '@shared/types'
-import { VrcAdapter } from './VrcAdapter'
-import { ApiAdmissionController } from './ApiAdmissionController'
-import { AuthError, RateLimitError } from './errors'
-import {
-  jsonResponse,
-  markVrcSessionEstablished as markSessionEstablished,
-  instantAdmission
-} from './__testutils__/adapterTestKit'
-import { fakeStore, creds } from './__testutils__/vrcAdapterTestKit'
-import { FakeSocket } from './__testutils__/fakeSocket'
+import { COMMUNITY_CACHE_MS } from '@shared/community'
+import type { PersonAction } from '@shared/personActions'
+import { signedInVrc, VRC_ME, type VrcKit } from './__testutils__/accountKit'
+import type { Reply } from './__testutils__/fakeWeb'
+import type { VrcAdapter } from './VrcAdapter'
 
-describe('VRChat dispatch cancellation', () => {
-  afterEach(() => {
-    vi.useRealTimers()
-    vi.restoreAllMocks()
-    vi.unstubAllGlobals()
+const FRIEND = 'usr_aaaaaaaa-1234-1234-1234-123456789abc'
+const WORLD = 'wrld_4cf554b4-430c-4f8f-b53e-1f294eed230b'
+const AVATAR = 'avtr_11111111-2222-3333-4444-555555555555'
+const GROUP = 'grp_11111111-2222-3333-4444-555555555555'
+const ENTRY = 'fvrt_11111111-2222-3333-4444-555555555555'
+const PERSON = `GET /users/${FRIEND}`
+const BLOCKS = 'GET /auth/user/playermoderations'
+
+type Call = (adapter: VrcAdapter, lease: AbortSignal) => Promise<unknown>
+const ask = ({ adapter }: VrcKit, call: Call): Promise<unknown> =>
+  call(adapter, adapter.captureLease()!)
+
+/** One call, with one answer to whatever it asks for. */
+async function answered(call: Call, what: string, data: unknown, reply?: Reply): Promise<unknown> {
+  const kit = await signedInVrc()
+  kit.web.on(what, data, reply)
+  const result = await ask(kit, call)
+  expect(kit.web.asked).toEqual([what])
+  return result
+}
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+describe('what a user does goes out as one request', () => {
+  it.each<[string, Call, string, unknown]>([
+    [
+      'wears an avatar',
+      (a, l) => a.switchAvatar(AVATAR, l),
+      `PUT /avatars/${AVATAR}/select`,
+      undefined
+    ],
+    [
+      'sets a home world',
+      (a, l) => a.setHomeWorld(WORLD, l),
+      `PUT /users/${VRC_ME}`,
+      { homeLocation: WORLD }
+    ],
+    [
+      'writes a note',
+      (a, l) => a.writeAccountNote(FRIEND, 'hi', l),
+      'POST /userNotes',
+      { targetUserId: FRIEND, note: 'hi' }
+    ],
+    [
+      'likes a world',
+      (a, l) => a.setWorldRating(WORLD, 'like', l),
+      `PUT /worlds/${WORLD}/rating`,
+      { value: 'like' }
+    ],
+    [
+      'takes a rating back',
+      (a, l) => a.deleteWorldRating(WORLD, l),
+      `DELETE /worlds/${WORLD}/rating`,
+      undefined
+    ],
+    [
+      'changes only the bio',
+      (a, l) => a.saveOwnProfile({ bio: 'new' }, l),
+      `PUT /profile/${VRC_ME}`,
+      { bio: 'new' }
+    ],
+    [
+      'changes only the rest',
+      (a, l) => a.saveOwnProfile({ pronouns: '', status: 'dnd', statusText: 'zzz' }, l),
+      `PUT /users/${VRC_ME}`,
+      { pronouns: '', status: 'busy', statusDescription: 'zzz' }
+    ]
+  ])('%s', async (_, call, what, body) => {
+    const kit = await signedInVrc()
+    kit.web.on(what, { value: null })
+    await ask(kit, call)
+    expect(kit.web.sent.map((sent) => [sent.what, sent.body])).toEqual([[what, body]])
   })
 
-  it.each(['world', 'group'] as const)(
-    'invalidates a background %s 401 before another worker settles',
-    async (kind) => {
-      const adapter = new VrcAdapter(fakeStore('auth=synthetic'), instantAdmission())
-      markSessionEstablished(adapter)
-      const internal = adapter as unknown as {
-        sessionGeneration: number
-        worldResolver: { resolve(id: string): Promise<unknown> }
-        groupResolver: { resolve(id: string): Promise<unknown> }
-        emit(event: AdapterEvent): void
-        lookUpWorlds(ids: string[], generation: number): Promise<void>
-        lookUpGroups(ids: string[], generation: number): Promise<void>
-      }
-      let release!: () => void
-      const slow = new Promise<null>((resolve) => {
-        release = () => resolve(null)
-      })
-      const resolver = kind === 'world' ? internal.worldResolver : internal.groupResolver
-      const resolve = vi
-        .spyOn(resolver, 'resolve')
-        .mockReturnValueOnce(slow)
-        .mockRejectedValueOnce(new AuthError('expired', 401))
-        .mockResolvedValue(null)
-      const events: AdapterEvent[] = []
-      vi.spyOn(internal, 'emit').mockImplementation((event) => events.push(event))
-      const generation = internal.sessionGeneration
-      const ids = Array.from({ length: CONCURRENCY_LIMIT + 1 }, (_, i) =>
-        kind === 'world' ? `wrld_${i}` : `grp_${i}`
-      )
-      if (kind === 'world') void internal.lookUpWorlds(ids, generation)
-      else void internal.lookUpGroups(ids, generation)
-      await vi.waitFor(() =>
-        expect(events).toContainEqual({ type: 'auth-invalidated', platform: 'vrchat' })
-      )
-      expect(internal.sessionGeneration).toBeGreaterThan(generation)
-      expect(resolve.mock.calls.map(([id]) => id)).not.toContain(
-        `${kind === 'world' ? 'wrld' : 'grp'}_${CONCURRENCY_LIMIT}`
-      )
-      release()
-    }
-  )
-
-  it.each(['online', 'offline'] as const)(
-    'stops roster continuation after a shared immediate 429 during the %s page',
-    async (stage) => {
-      vi.spyOn(Math, 'random').mockReturnValue(0)
-      const admission = instantAdmission()
-      let release!: (response: Response) => void
-      const page = new Promise<Response>((resolve) => {
-        release = resolve
-      })
-      const fetchMock = vi
-        .fn()
-        .mockResolvedValueOnce(
-          jsonResponse({ onlineFriends: ['usr_friend'], activeFriends: [], offlineFriends: [] })
-        )
-      if (stage === 'offline') fetchMock.mockResolvedValueOnce(jsonResponse([]))
-      fetchMock.mockReturnValueOnce(page).mockResolvedValue(jsonResponse([]))
-      vi.stubGlobal('fetch', fetchMock)
-      const adapter = new VrcAdapter(fakeStore('auth=synthetic'), admission)
-      markSessionEstablished(adapter)
-      const internal = adapter as unknown as {
-        lookUpWorlds(ids: string[], generation: number): Promise<void>
-        lookUpGroups(ids: string[], generation: number): Promise<void>
-      }
-      const world = vi.spyOn(internal, 'lookUpWorlds').mockResolvedValue()
-      const group = vi.spyOn(internal, 'lookUpGroups').mockResolvedValue()
-      const request = adapter.getFriends()
-      const expectedCalls = stage === 'online' ? 2 : 3
-      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(expectedCalls))
-      admission.rateLimited('0')
-      expect(admission.cooldownRemainingMs).toBe(0)
-      release(
-        jsonResponse([
-          {
-            id: 'usr_friend',
-            displayName: 'Friend',
-            status: 'active',
-            tags: [],
-            location: 'wrld_shared:instance~group(grp_shared)'
-          }
-        ])
-      )
-      const result = await request
-      expect(fetchMock).toHaveBeenCalledTimes(expectedCalls)
-      expect(result).toMatchObject({
-        friends: [{ platformUserId: 'usr_friend' }],
-        completeness: stage === 'online' ? 'partial' : 'complete'
-      })
-      expect(world).not.toHaveBeenCalled()
-      expect(group).not.toHaveBeenCalled()
-    }
-  )
-
-  it.each(['world', 'group'] as const)(
-    'stops later %s workers after an immediate 429 from shared traffic',
-    async (kind) => {
-      vi.spyOn(Math, 'random').mockReturnValue(0)
-      const admission = instantAdmission()
-      const adapter = new VrcAdapter(fakeStore('auth=synthetic'), admission)
-      markSessionEstablished(adapter)
-      const internal = adapter as unknown as {
-        sessionGeneration: number
-        worldResolver: { resolve(id: string): Promise<unknown> }
-        groupResolver: { resolve(id: string): Promise<unknown> }
-        pendingWorldResolutions: Set<string>
-        pendingGroupResolutions: Set<string>
-        lookUpWorlds(ids: string[], generation: number): Promise<void>
-        lookUpGroups(ids: string[], generation: number): Promise<void>
-      }
-      let release!: () => void
-      const slow = new Promise<null>((resolve) => {
-        release = () => resolve(null)
-      })
-      const resolver = kind === 'world' ? internal.worldResolver : internal.groupResolver
-      const pending =
-        kind === 'world' ? internal.pendingWorldResolutions : internal.pendingGroupResolutions
-      const resolve = vi
-        .spyOn(resolver, 'resolve')
-        .mockReturnValueOnce(slow)
-        .mockResolvedValue(null)
-      const ids = Array.from({ length: CONCURRENCY_LIMIT + 1 }, (_, i) =>
-        kind === 'world' ? `wrld_${i}` : `grp_${i}`
-      )
-      const kick = (): void => {
-        if (kind === 'world') void internal.lookUpWorlds(ids, internal.sessionGeneration)
-        else void internal.lookUpGroups(ids, internal.sessionGeneration)
-      }
-      kick()
-      admission.rateLimited('0')
-      expect(admission.cooldownRemainingMs).toBe(0)
-      await new Promise((resolve) => setTimeout(resolve, 0))
-      expect(resolve).toHaveBeenCalledTimes(CONCURRENCY_LIMIT)
-      release()
-      await vi.waitFor(() => expect(pending.size).toBe(0))
-      kick()
-      await vi.waitFor(() => expect(resolve).toHaveBeenCalledTimes(2 * CONCURRENCY_LIMIT + 1))
-      await vi.waitFor(() => expect(pending.size).toBe(0))
-    }
-  )
-
-  it.each(['world', 'group'] as const)(
-    'retains failed %s batch ownership until active workers settle',
-    async (kind) => {
-      const adapter = new VrcAdapter(fakeStore('auth=synthetic'), instantAdmission())
-      markSessionEstablished(adapter)
-      const internal = adapter as unknown as {
-        sessionGeneration: number
-        worldResolver: { resolve(id: string): Promise<unknown> }
-        groupResolver: { resolve(id: string): Promise<unknown> }
-        pendingWorldResolutions: Set<string>
-        pendingGroupResolutions: Set<string>
-        lookUpWorlds(ids: string[], generation: number): Promise<void>
-        lookUpGroups(ids: string[], generation: number): Promise<void>
-      }
-      let release!: () => void
-      const slow = new Promise<null>((resolve) => {
-        release = () => resolve(null)
-      })
-      const resolver = kind === 'world' ? internal.worldResolver : internal.groupResolver
-      const pending =
-        kind === 'world' ? internal.pendingWorldResolutions : internal.pendingGroupResolutions
-      const resolve = vi
-        .spyOn(resolver, 'resolve')
-        .mockReturnValueOnce(slow)
-        .mockRejectedValueOnce(new RateLimitError(1))
-        .mockResolvedValue(null)
-      const ids = Array.from({ length: CONCURRENCY_LIMIT + 1 }, (_, i) =>
-        kind === 'world' ? `wrld_${i}` : `grp_${i}`
-      )
-      const kick = (): void => {
-        if (kind === 'world') void internal.lookUpWorlds(ids, internal.sessionGeneration)
-        else void internal.lookUpGroups(ids, internal.sessionGeneration)
-      }
-      kick()
-      await new Promise((resolve) => setTimeout(resolve, 0))
-      expect(pending.size).toBe(CONCURRENCY_LIMIT + 1)
-      kick()
-      expect(resolve).toHaveBeenCalledTimes(CONCURRENCY_LIMIT)
-      release()
-      await vi.waitFor(() => expect(pending.size).toBe(0))
-      expect(resolve).toHaveBeenCalledTimes(CONCURRENCY_LIMIT)
-      kick()
-      await vi.waitFor(() => expect(resolve).toHaveBeenCalledTimes(2 * CONCURRENCY_LIMIT + 1))
-      await vi.waitFor(() => expect(pending.size).toBe(0))
-    }
-  )
-
-  it('stops a physical roster batch on 429 and suppresses enrichment and repeat refreshes', async () => {
-    const fetchMock = vi.fn((input: RequestInfo | URL) => {
-      const href = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
-      if (href.endsWith('/auth/user'))
-        return Promise.resolve(
-          jsonResponse({ onlineFriends: ['usr_0'], activeFriends: [], offlineFriends: [] })
-        )
-      if (href.includes('offset=0&') && href.includes('offline=false')) {
-        return Promise.resolve(
-          jsonResponse(
-            Array.from({ length: 100 }, (_, i) => ({
-              id: `usr_${i}`,
-              displayName: `Friend ${i}`,
-              location: 'wrld_test:123~group(grp_test)'
-            }))
-          )
-        )
-      }
-      return Promise.resolve(new Response(null, { status: 429, headers: { 'Retry-After': '60' } }))
-    })
-    vi.stubGlobal('fetch', fetchMock)
-    const admission = instantAdmission()
-    const adapter = new VrcAdapter(fakeStore('auth=a'), admission)
-    markSessionEstablished(adapter)
-    const roster = await adapter.getFriends()
-    expect(roster.friends).toHaveLength(100)
-    expect(roster.completeness).toBe('partial')
-    expect(fetchMock).toHaveBeenCalledTimes(3)
-    expect(admission.pendingCount).toBe(0)
-    await expect(adapter.getFriends()).rejects.toBeInstanceOf(RateLimitError)
-    expect(fetchMock).toHaveBeenCalledTimes(3)
+  it.each<[PersonAction, string, unknown]>([
+    ['accept', 'PUT /auth/user/notifications/frq_1/accept', undefined],
+    ['decline', 'PUT /auth/user/notifications/frq_1/hide', undefined],
+    ['add', `POST /user/${FRIEND}/friendRequest`, undefined],
+    ['unfriend', `DELETE /auth/user/friends/${FRIEND}`, undefined],
+    ['block', 'POST /auth/user/playermoderations', { moderated: FRIEND, type: 'block' }],
+    ['unblock', 'PUT /auth/user/unplayermoderate', { moderated: FRIEND, type: 'block' }]
+  ])('%s', async (action, what, body) => {
+    const kit = await signedInVrc()
+    kit.web.on(what, {})
+    expect(kit.adapter.canAct()).toBe(true)
+    await ask(kit, (a, l) => a.act(action, { userId: FRIEND, requestId: 'frq_1' }, l))
+    expect(kit.web.sent.map((sent) => [sent.what, sent.body])).toEqual([[what, body]])
   })
 
-  it('sends neither account cookie for an obsolete queued roster after switching', async () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(10_000)
-    vi.spyOn(Math, 'random').mockReturnValue(0)
-    const admission = new ApiAdmissionController()
-    await admission.acquire()
-    const fetchMock = vi
-      .fn()
-      .mockImplementation(() =>
-        Promise.resolve(
-          jsonResponse(
-            { id: 'ACCOUNTB1', displayName: 'Account B' },
-            { setCookies: ['auth=account-b'] }
-          )
-        )
-      )
-    vi.stubGlobal('fetch', fetchMock)
-    const adapter = new VrcAdapter(fakeStore('auth=account-a'), admission)
-    markSessionEstablished(adapter)
-    const roster = adapter.getFriends().catch((error: unknown) => error)
-    const login = adapter.login({ username: 'account-b', password: 'fake-b' })
-    await vi.advanceTimersByTimeAsync(15_000)
-    await expect(login).resolves.toEqual({ ok: true })
-    expect(((await roster) as Error).message).toBe('Session ended')
-    expect(fetchMock).toHaveBeenCalledOnce()
-    expect(new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get('Cookie')).toBeNull()
-    expect(adapter.getAuthCookieHeader()).toBe('auth=account-b')
-  })
+  it('or two, when the profile and the rest changed, and stops at one that fails', async () => {
+    const kit = await signedInVrc()
+    const both = { bio: 'new', status: 'join-me' } as const
+    kit.web.on(`PUT /users/${VRC_ME}`, {})
+    kit.web.on(`PUT /profile/${VRC_ME}`, {})
+    kit.ownStatus.mockClear()
+    await ask(kit, (a, l) => a.saveOwnProfile(both, l))
+    expect(kit.web.asked).toEqual([`PUT /users/${VRC_ME}`, `PUT /profile/${VRC_ME}`])
+    // VRChat took it, so the alerts follow it from here.
+    expect(kit.ownStatus.mock.calls).toEqual([['join-me']])
 
-  it('does not retry an action after logout during a server cooldown', async () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(10_000)
-    const admission = new ApiAdmissionController()
-    const fetchMock = vi.fn().mockImplementation(() =>
-      Promise.resolve(
-        new Response(null, {
-          status: 429,
-          headers: { 'Retry-After': '60' }
-        })
-      )
-    )
-    vi.stubGlobal('fetch', fetchMock)
-    const adapter = new VrcAdapter(fakeStore('auth=account-a'), admission)
-    markSessionEstablished(adapter)
-    const action = adapter
-      .selfInvite('wrld_test:123~hidden(usr_owner)')
-      .catch((error: unknown) => error)
-    await vi.advanceTimersByTimeAsync(0)
-    expect(fetchMock).toHaveBeenCalledOnce()
-    adapter.clearSession()
-    await vi.advanceTimersByTimeAsync(120_000)
-    expect(await action).toBeInstanceOf(Error)
-    expect(fetchMock).toHaveBeenCalledOnce()
-    expect(admission.pendingCount).toBe(0)
-  })
-  it('sends no queued roster or action after logout', async () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(10_000)
-    const admission = new ApiAdmissionController()
-    admission.rateLimited('60')
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({}))
-    vi.stubGlobal('fetch', fetchMock)
-    const adapter = new VrcAdapter(fakeStore('auth=account-a'), admission)
-    markSessionEstablished(adapter)
-    const roster = adapter.getFriends().catch((error: unknown) => error)
-    const action = adapter
-      .selfInvite('wrld_test:123~hidden(usr_owner)')
-      .catch((error: unknown) => error)
-    await vi.advanceTimersByTimeAsync(0)
-    adapter.clearSession()
-    await vi.advanceTimersByTimeAsync(0)
-    expect(admission.pendingCount).toBe(0)
-    await vi.advanceTimersByTimeAsync(65_000)
-    expect(await roster).toBeInstanceOf(Error)
-    expect(await action).toBeInstanceOf(Error)
-    expect(fetchMock).not.toHaveBeenCalled()
-    expect(admission.pendingCount).toBe(0)
-  })
-
-  it('cancels a queued login when a later login supersedes it', async () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(10_000)
-    vi.spyOn(Math, 'random').mockReturnValue(0)
-    const admission = new ApiAdmissionController()
-    // An earlier request holds the request spacing, so the next login waits its turn.
-    await admission.acquire()
-    const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(jsonResponse({}, 401)))
-    vi.stubGlobal('fetch', fetchMock)
-    const adapter = new VrcAdapter(fakeStore(), admission)
-    const first = adapter.login({ username: 'account-a', password: 'fake-a' })
-    await vi.advanceTimersByTimeAsync(0)
-    const second = adapter.login({ username: 'account-b', password: 'fake-b' })
-    await vi.advanceTimersByTimeAsync(15_000)
-    await expect(first).resolves.toMatchObject({ ok: false })
-    await expect(second).resolves.toMatchObject({ ok: false })
-    expect(fetchMock).toHaveBeenCalledOnce()
-    expect(new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get('Authorization')).toBe(
-      `Basic ${Buffer.from('account-b:fake-b').toString('base64')}`
-    )
-  })
-
-  it('sends no login while a rate limit is cooling down, and says so', async () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(10_000)
-    const admission = new ApiAdmissionController()
-    admission.rateLimited('10')
-    const fetchMock = vi.fn()
-    vi.stubGlobal('fetch', fetchMock)
-    const adapter = new VrcAdapter(fakeStore(), admission)
-    await expect(adapter.login(creds)).resolves.toEqual({
-      ok: false,
-      needs2fa: false,
-      error: 'rate_limited'
-    })
-    await vi.advanceTimersByTimeAsync(15_000)
-    expect(fetchMock).not.toHaveBeenCalled()
+    kit.web.on(`PUT /users/${VRC_ME}`, null, 400)
+    kit.web.sent.length = 0
+    await expect(ask(kit, (a, l) => a.saveOwnProfile(both, l))).rejects.toThrow('HTTP 400')
+    expect(kit.web.asked).toEqual([`PUT /users/${VRC_ME}`])
+    expect(kit.ownStatus).toHaveBeenCalledOnce()
   })
 })
 
-describe('VrcAdapter', () => {
-  it('rejects control-character direct credentials before making a request', async () => {
-    const fetchMock = vi.fn()
-    vi.stubGlobal('fetch', fetchMock)
+it.each<[string, Call]>([
+  ['a profile', (a, l) => a.getProfile('../auth', l)],
+  ['somebody’s worlds', (a, l) => a.getProfileWorlds('usr_1&n=999', l)],
+  ['somebody’s groups', (a, l) => a.getProfileGroups('', l)],
+  ['a note', (a, l) => a.readAccountNote('../auth', l)],
+  ['a new note', (a, l) => a.writeAccountNote('usr_1/..', 'x', l)],
+  ['an avatar', (a, l) => a.getAvatarDetails(WORLD, l)],
+  ['another avatar', (a, l) => a.switchAvatar('avtr_1', l)],
+  ['a home world', (a, l) => a.setHomeWorld(`${WORLD}:1`, l)],
+  ['a rating', (a, l) => a.setWorldRating('wrld_1', 'like', l)]
+])('sends nothing for %s with an odd id', async (_, call) => {
+  const kit = await signedInVrc()
+  await expect(ask(kit, call)).rejects.toThrow('Not an id of vrchat')
+  expect(kit.web.asked).toEqual([])
+})
 
-    const result = await new VrcAdapter(fakeStore(), instantAdmission()).login({
-      username: 'neo\nadmin',
-      password: 'redpill'
-    })
+describe('an action about one person', () => {
+  const act = (kit: VrcKit, action: PersonAction, userId = FRIEND): Promise<unknown> =>
+    ask(kit, (a, l) => a.act(action, { userId, requestId: 'frq_1' }, l))
 
-    expect(result).toEqual({ ok: false, needs2fa: false, error: 'invalid_credentials' })
-    expect(fetchMock).not.toHaveBeenCalled()
-  })
-
-  it('rejects a non-printable auth cookie instead of persisting it', async () => {
-    const response = jsonResponse({
-      id: 'usr_12345678-1234-1234-1234-123456789abc',
-      displayName: 'Neo'
-    })
-    vi.spyOn(response.headers, 'getSetCookie').mockReturnValue(['auth=session\npoison'])
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response))
-    const store = fakeStore()
-
-    const result = await new VrcAdapter(store, instantAdmission()).login(creds)
-
-    expect(result).toEqual({ ok: false, needs2fa: false, error: 'invalid_credentials' })
-    expect(store.saved).toEqual([])
-  })
-
-  it('allows Unicode direct-login credentials', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi
-        .fn()
-        .mockResolvedValue(
-          jsonResponse(
-            { id: 'usr_12345678-1234-1234-1234-123456789abc', displayName: 'Neo' },
-            { setCookies: ['auth=unicode-session'] }
-          )
-        )
-    )
-
-    await expect(
-      new VrcAdapter(fakeStore(), instantAdmission()).login({
-        username: 'ユーザー',
-        password: '秘密🔐'
-      })
-    ).resolves.toEqual({ ok: true })
-  })
-
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
-
-  describe('the account it tells main about', () => {
-    function told(cookie?: string): {
-      adapter: VrcAdapter
-      store: ReturnType<typeof fakeStore>
-      identities: Array<string | null>
-    } {
-      const identities: Array<string | null> = []
-      const store = fakeStore(cookie)
-      const adapter = new VrcAdapter(store, instantAdmission(), {
-        onIdentity: (accountId) => identities.push(accountId)
-      })
-      return { adapter, store, identities }
+  it('is refused for the user themselves, an odd id, and a request VRX does not know', async () => {
+    const kit = await signedInVrc()
+    for (const nobody of [VRC_ME, 'a b', '']) {
+      await expect(act(kit, 'block', nobody)).rejects.toMatchObject({ name: 'ActionRefusedError' })
     }
+    const answer = ask(kit, (a, l) => a.act('accept', { userId: FRIEND, requestId: null }, l))
+    await expect(answer).rejects.toMatchObject({ name: 'ActionRefusedError' })
+    expect(kit.web.asked).toEqual([])
+  })
 
-    it('says nothing while a stored session is only restored', () => {
-      expect(told('auth=account-a').identities).toEqual([])
+  it.each([400, 403, 404])('that VRChat turns down with a %i was refused', async (status) => {
+    const kit = await signedInVrc()
+    kit.web.on(`POST /user/${FRIEND}/friendRequest`, null, status)
+    await expect(act(kit, 'add')).rejects.toMatchObject({ name: 'ActionRefusedError' })
+  })
+
+  it.each<[Reply, string]>([
+    [500, 'HttpStatusError'],
+    [401, 'AuthError'],
+    [429, 'RateLimitError'],
+    ['offline', 'NetworkError']
+  ])('may not have got there after %s', async (reply, name) => {
+    const kit = await signedInVrc()
+    kit.web.on(`POST /user/${FRIEND}/friendRequest`, null, reply)
+    await expect(act(kit, 'add')).rejects.toMatchObject({ name })
+  })
+
+  it('takes them off the list as soon as VRChat said yes to unfriending', async () => {
+    const kit = await signedInVrc()
+    const events = kit.listen()
+    const gone = { type: 'friend-removed', platform: 'vrchat', platformUserId: FRIEND }
+    await expect(act(kit, 'unfriend')).rejects.toThrow()
+    expect(events).not.toContainEqual(gone)
+    kit.web.on(`DELETE /auth/user/friends/${FRIEND}`, {})
+    await act(kit, 'unfriend')
+    expect(events).toContainEqual(gone)
+  })
+})
+
+describe('a person', () => {
+  const ada = { id: FRIEND, displayName: 'Ada', bio: 'hi', note: 'met at the pug', tags: [] }
+  const profile: Call = (a, l) => a.getProfile(FRIEND, l)
+  const note: Call = (a, l) => a.readAccountNote(FRIEND, l)
+
+  it('is read once for the profile and the note, unless the note may be written next', async () => {
+    vi.useFakeTimers()
+    const kit = await signedInVrc()
+    kit.web.on(PERSON, ada)
+    expect(await ask(kit, note)).toBe('met at the pug')
+    expect(await ask(kit, profile)).toMatchObject({ displayName: 'Ada', bio: 'hi' })
+    expect(kit.web.asked).toEqual([PERSON])
+    await ask(kit, note)
+    expect(kit.web.asked).toHaveLength(2)
+    await vi.advanceTimersByTimeAsync(30_000)
+    await ask(kit, profile)
+    expect(kit.web.asked).toHaveLength(3)
+  })
+
+  it('is read anew for the next account, with that one’s note and blocks', async () => {
+    const kit = await signedInVrc()
+    kit.web.on(PERSON, ada)
+    kit.web.on(BLOCKS, [])
+    const readAll = async (): Promise<string[]> => {
+      kit.web.sent.length = 0
+      await ask(kit, profile)
+      await ask(kit, (a, l) => a.getBlocked(FRIEND, l))
+      return kit.web.asked
+    }
+    expect(await readAll()).toEqual([PERSON, BLOCKS])
+    expect(await readAll()).toEqual([])
+    kit.adapter.clearSession()
+    await kit.adapter.importSession('auth=two')
+    expect(await readAll()).toEqual([PERSON, BLOCKS])
+  })
+
+  it('who is gone is not a failure, and an answer about somebody else is', async () => {
+    expect(await answered(profile, PERSON, null, 404)).toBeNull()
+    await expect(answered(profile, PERSON, { ...ada, id: VRC_ME })).rejects.toThrow('not about')
+    await expect(answered(profile, PERSON, null, 500)).rejects.toThrow('HTTP 500')
+    await expect(answered(note, PERSON, null, 404)).rejects.toThrow('HTTP 404')
+  })
+
+  it('has worlds and groups', async () => {
+    const query = `userId=${FRIEND}&releaseStatus=public&sort=updated&order=descending&n=24`
+    const worlds = await answered((a, l) => a.getProfileWorlds(FRIEND, l), `GET /worlds?${query}`, [
+      { id: WORLD, name: 'Sky' }
+    ])
+    expect(worlds).toMatchObject({ complete: true, items: [{ worldId: WORLD, name: 'Sky' }] })
+    const membership = { id: 'gmem_1', groupId: GROUP, name: 'Users', ownerId: VRC_ME }
+    const groups = (id: string, call: Call): Promise<unknown> =>
+      answered(call, `GET /users/${id}/groups`, [membership])
+    expect(await groups(FRIEND, (a, l) => a.getProfileGroups(FRIEND, l))).toMatchObject({
+      items: [{ groupId: GROUP, role: null }]
     })
-
-    it('is nobody in between when another account signs in', async () => {
-      vi.stubGlobal(
-        'fetch',
-        vi.fn((_url: RequestInfo | URL, options?: RequestInit) => {
-          const headers = (options?.headers ?? {}) as Record<string, string>
-          return Promise.resolve(
-            headers.Authorization === undefined
-              ? jsonResponse({ id: 'ACCOUNT001', displayName: 'Account A' })
-              : jsonResponse(
-                  { id: 'ACCOUNT002', displayName: 'Account B' },
-                  { setCookies: ['auth=account-b'] }
-                )
-          )
-        })
-      )
-      const { adapter, identities } = told('auth=account-a')
-
-      expect(await adapter.getAuthStatus()).toMatchObject({ accountId: 'ACCOUNT001' })
-      await expect(adapter.login(creds)).resolves.toEqual({ ok: true })
-      expect(identities).toEqual(['ACCOUNT001', null, 'ACCOUNT002'])
-    })
-
-    it('is nobody after signing out', async () => {
-      vi.stubGlobal(
-        'fetch',
-        vi
-          .fn()
-          .mockResolvedValue(
-            jsonResponse(
-              { id: 'ACCOUNT001', displayName: 'Account A' },
-              { setCookies: ['auth=account-a'] }
-            )
-          )
-      )
-      const { adapter, identities } = told()
-
-      await adapter.login(creds)
-      expect(() => adapter.clearSession()).not.toThrow()
-      expect(identities).toEqual([null, 'ACCOUNT001', null])
-    })
-
-    it('is nobody once VRChat rejects the cookie', async () => {
-      vi.stubGlobal(
-        'fetch',
-        vi
-          .fn()
-          .mockResolvedValueOnce(jsonResponse({ id: 'ACCOUNT001', displayName: 'Account A' }))
-          .mockResolvedValueOnce(jsonResponse({}, { status: 401 }))
-      )
-      const { adapter, identities } = told('auth=account-a')
-
-      await adapter.getAuthStatus()
-      await expect(adapter.getAuthStatus()).resolves.toMatchObject({ state: 'unauthenticated' })
-      expect(identities).toEqual(['ACCOUNT001', null])
-    })
-
-    it('is nobody from an expired second factor until the code is accepted (#367)', async () => {
-      vi.stubGlobal(
-        'fetch',
-        vi
-          .fn()
-          .mockResolvedValueOnce(jsonResponse({ id: 'ACCOUNT001', displayName: 'Account A' }))
-          .mockResolvedValueOnce(jsonResponse({ requiresTwoFactorAuth: ['totp'] }))
-          .mockResolvedValueOnce(
-            jsonResponse({ verified: true }, { setCookies: ['twoFactorAuth=fresh'] })
-          )
-          .mockResolvedValueOnce(jsonResponse({ id: 'ACCOUNT001', displayName: 'Account A' }))
-      )
-      const { adapter, identities } = told('auth=account-a; twoFactorAuth=old')
-
-      await adapter.getAuthStatus()
-      // Revoked at once, not only when verifyTwoFactor starts.
-      await expect(adapter.getAuthStatus()).resolves.toMatchObject({ state: 'needs-2fa' })
-      expect(identities).toEqual(['ACCOUNT001', null])
-      await expect(adapter.verify2fa('123456')).resolves.toEqual({ ok: true })
-      expect(identities).toEqual(['ACCOUNT001', null, null, 'ACCOUNT001'])
-      expect(adapter.getAuthCookieHeader()).toBe('auth=account-a; twoFactorAuth=fresh')
-      expect(adapter.getAvatarRequestLease()).not.toBeNull()
-    })
-
-    it('revokes consumer authority when an established session needs 2FA again (#367)', async () => {
-      const fetchMock = vi
-        .fn()
-        .mockResolvedValueOnce(jsonResponse({ id: 'ACCOUNT001', displayName: 'Account A' }))
-        .mockResolvedValue(jsonResponse({ requiresTwoFactorAuth: ['totp'] }))
-      vi.stubGlobal('fetch', fetchMock)
-      const { adapter, store, identities } = told('auth=account-a; twoFactorAuth=old')
-
-      await expect(adapter.getAuthStatus()).resolves.toMatchObject({ state: 'authenticated' })
-      expect(adapter.getAuthCookieHeader()).not.toBeNull()
-      expect(adapter.getAvatarRequestLease()).not.toBeNull()
-      const deletedBefore = store.deleted
-
-      await expect(adapter.getAuthStatus()).resolves.toMatchObject({
-        state: 'needs-2fa',
-        twoFactorMethod: 'totp'
-      })
-      // Account-scoped authority is gone…
-      expect(identities).toEqual(['ACCOUNT001', null])
-      expect(adapter.getAuthCookieHeader()).toBeNull()
-      expect(adapter.getAvatarRequestLease()).toBeNull()
-      // …but the verification credential survives (no logout, no disk delete).
-      expect(store.deleted).toBe(deletedBefore)
-
-      // Repeated needs-2fa polls say nothing new.
-      await adapter.getAuthStatus()
-      expect(identities).toEqual(['ACCOUNT001', null])
-    })
-
-    it('says nothing when a restored cookie first needs 2FA at boot (#367)', async () => {
-      vi.stubGlobal(
-        'fetch',
-        vi.fn().mockResolvedValue(jsonResponse({ requiresTwoFactorAuth: ['totp'] }))
-      )
-      const { adapter, store, identities } = told('auth=account-a; twoFactorAuth=old')
-      const deletedBefore = store.deleted
-
-      await expect(adapter.getAuthStatus()).resolves.toMatchObject({ state: 'needs-2fa' })
-      // Nothing was ever published, so there is nothing to revoke.
-      expect(identities).toEqual([])
-      expect(store.deleted).toBe(deletedBefore)
-    })
-
-    it('stops the live pipeline when an established session needs 2FA again (#367)', async () => {
-      const sockets: FakeSocket[] = []
-      const fetchMock = vi.fn((url: RequestInfo | URL) => {
-        const href = typeof url === 'string' ? url : url instanceof URL ? url.href : url.url
-        if (href.endsWith('/auth'))
-          return Promise.resolve(jsonResponse({ token: 'pipeline-token' }))
-        return Promise.resolve(jsonResponse({ requiresTwoFactorAuth: ['totp'] }))
-      })
-      vi.stubGlobal('fetch', fetchMock)
-      const adapter = new VrcAdapter(fakeStore('auth=x'), instantAdmission(), {
-        socketFactory: () => {
-          const socket = new FakeSocket()
-          sockets.push(socket)
-          return socket
-        }
-      })
-      markSessionEstablished(adapter)
-      const unsubscribe = adapter.subscribe(() => {})
-      try {
-        await vi.waitFor(() => expect(sockets).toHaveLength(1))
-        sockets[0]!.fire('open')
-
-        await expect(adapter.getAuthStatus()).resolves.toMatchObject({ state: 'needs-2fa' })
-        expect(sockets[0]!.close).toHaveBeenCalled()
-        // No replacement pipeline starts while the reprompt is pending.
-        await new Promise((resolve) => setTimeout(resolve, 0))
-        expect(sockets).toHaveLength(1)
-      } finally {
-        unsubscribe()
-      }
+    // Only of their own can the user say what they are in it.
+    expect(await groups(VRC_ME, (a, l) => a.getMyGroups(l))).toMatchObject({
+      items: [{ groupId: GROUP, role: 'owner' }]
     })
   })
 
-  describe('join URL contract', () => {
-    it('reuses the canonical URI and treats mode as a documented no-op', () => {
-      const adapter = new VrcAdapter(fakeStore(), instantAdmission())
-      const instance = {
-        worldId: 'wrld_abc123',
-        instanceId: '12345~friends(usr_xyz)~region(us)',
-        region: 'us'
-      } as InstanceInfo
-      expect(adapter.buildJoinUrl(instance, 'desktop')).toBe(
-        'vrchat://launch?ref=vrchat.com&id=wrld_abc123:12345~friends(usr_xyz)~region(us)'
-      )
-      expect(adapter.buildJoinUrl(instance, 'vr')).toBe(adapter.buildJoinUrl(instance, 'desktop'))
-    })
+  it('is blocked when the user’s whole list says so, which is read once in five minutes', async () => {
+    vi.useFakeTimers()
+    const kit = await signedInVrc()
+    kit.web.on(BLOCKS, [{ type: 'block', targetUserId: FRIEND }])
+    const isBlocked = (id: string): Promise<unknown> => ask(kit, (a, l) => a.getBlocked(id, l))
+    expect(await isBlocked(FRIEND)).toBe(true)
+    expect(await isBlocked(VRC_ME)).toBe(false)
+    expect(kit.web.asked).toEqual([BLOCKS])
+    await vi.advanceTimersByTimeAsync(COMMUNITY_CACHE_MS)
+    kit.web.on(BLOCKS, [{ type: 'block' }, { type: 'mute', targetUserId: FRIEND }])
+    // One of the blocks cannot be read, and it may be about them.
+    expect(await isBlocked(FRIEND)).toBeNull()
   })
 
-  describe('selfInvite (VRX-51)', () => {
-    // Full location string: worldId:nonce~accessTag (as documented in parseInstanceType.ts)
-    const inviteLocation = 'wrld_abc123:11111~private(usr_xyz)'
-    const publicLocation = 'wrld_abc123:22222'
+  it.each(['block', 'unblock'] as const)(
+    'is looked up again after VRX’s own %s',
+    async (action) => {
+      const kit = await signedInVrc()
+      kit.web.on(BLOCKS, [])
+      kit.web.on('POST /auth/user/playermoderations', {})
+      kit.web.on('PUT /auth/user/unplayermoderate', {})
+      const isBlocked: Call = (a, l) => a.getBlocked(FRIEND, l)
+      await ask(kit, isBlocked)
+      await ask(kit, (a, l) => a.act(action, { userId: FRIEND, requestId: null }, l))
+      await ask(kit, isBlocked)
+      expect(kit.web.asked.filter((what) => what === BLOCKS)).toHaveLength(2)
+    }
+  )
+})
 
-    it('posts to the correct path with the raw location string (no encoding)', async () => {
-      const fetchMock = vi
-        .fn()
-        .mockResolvedValue(new Response(JSON.stringify({ type: 'invite' }), { status: 200 }))
-      vi.stubGlobal('fetch', fetchMock)
-      const adapter = new VrcAdapter(fakeStore('auth=tok'), instantAdmission())
-      markSessionEstablished(adapter)
+describe('looking around', () => {
+  const world = { id: WORLD, name: 'Sky' }
 
-      await adapter.selfInvite(inviteLocation)
-
-      expect(fetchMock).toHaveBeenCalledOnce()
-      const [url, opts] = fetchMock.mock.calls[0] as [string, RequestInit]
-      expect(url).toBe(`https://api.vrchat.cloud/api/1/invite/myself/to/${inviteLocation}`)
-      expect(opts.method).toBe('POST')
+  it('searches people and worlds with one request each', async () => {
+    const kit = await signedInVrc()
+    kit.web.on('GET /users?search=sky+%26+sea&n=10', [{ id: FRIEND, displayName: 'Ada' }])
+    const worlds = 'search=sky+%26+sea&sort=relevance&tag=system_approved&n=10'
+    kit.web.on(`GET /worlds?${worlds}`, [world])
+    expect(await ask(kit, (a, l) => a.search('sky & sea', l))).toMatchObject({
+      people: [{ userId: FRIEND }],
+      worlds: [{ worldId: WORLD }]
     })
+    expect(kit.web.asked).toHaveLength(2)
+  })
 
-    it('invites to a public instance too (Join uses it when VRChat is open)', async () => {
-      const fetchMock = vi
-        .fn()
-        .mockResolvedValue(new Response(JSON.stringify({ type: 'invite' }), { status: 200 }))
-      vi.stubGlobal('fetch', fetchMock)
-      const adapter = new VrcAdapter(fakeStore('auth=tok'), instantAdmission())
-      markSessionEstablished(adapter)
+  it.each([
+    ['new', 'publicationDate'],
+    ['updated', 'updated']
+  ] as const)('lists the %s worlds as VRCX does', async (list, sort) => {
+    const what = `GET /worlds?sort=${sort}&order=descending&tag=system_approved&n=12`
+    const worlds = await answered((a, l) => a.getWorldList(list, l), what, [world])
+    expect(worlds).toMatchObject([{ worldId: WORLD }])
+  })
 
-      await adapter.selfInvite(publicLocation)
+  it('counts who is online', async () => {
+    const players: Call = (a, l) => a.getPlayersOnline(l)
+    expect(await answered(players, 'GET /visits', 81_234)).toBe(81_234)
+    await expect(answered(players, 'GET /visits', { count: 5 })).rejects.toThrow('no player count')
+  })
+})
 
-      expect(fetchMock).toHaveBeenCalledOnce()
-      const [url] = fetchMock.mock.calls[0] as [string, RequestInit]
-      expect(url).toBe(`https://api.vrchat.cloud/api/1/invite/myself/to/${publicLocation}`)
+describe('the user’s avatars', () => {
+  const list = 'GET /avatars?user=me&releaseStatus=all&sort=updated&order=descending&n=100&offset='
+  const avatarNumber = (n: number): object => ({
+    id: `avtr_00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
+    name: `Avatar ${n}`
+  })
+  const hundred = (page: number): object[] =>
+    Array.from({ length: 100 }, (_, index) => avatarNumber(page * 100 + index))
+
+  it('come a hundred at a time until a page is not full', async () => {
+    const kit = await signedInVrc()
+    kit.web.on(`${list}0`, hundred(0))
+    kit.web.on(`${list}100`, [avatarNumber(100), { id: 'odd' }])
+    const own = await ask(kit, (a, l) => a.getOwnAvatars(l))
+    expect(own).toMatchObject({ complete: false, items: { length: 101 } })
+    expect(kit.web.asked).toHaveLength(2)
+  })
+
+  it('stop at five hundred, which may not be all', async () => {
+    const kit = await signedInVrc()
+    for (let page = 0; page < 6; page++) kit.web.on(`${list}${page * 100}`, hundred(page))
+    const own = await ask(kit, (a, l) => a.getOwnAvatars(l))
+    expect(own).toMatchObject({ complete: false, items: { length: 500 } })
+    expect(kit.web.asked).toHaveLength(5)
+  })
+
+  it('name the one they wear and the details of one', async () => {
+    const wire = { id: AVATAR, name: 'Robot' }
+    const worn: Call = (a, l) => a.getCurrentAvatar(l)
+    const details: Call = (a, l) => a.getAvatarDetails(AVATAR, l)
+    expect(await answered(worn, `GET /users/${VRC_ME}/avatar`, wire)).toMatchObject({
+      name: 'Robot'
     })
+    expect(await answered(details, `GET /avatars/${AVATAR}`, wire)).toMatchObject({ name: 'Robot' })
+    // Unreadable is a failed read, never "nothing worn", nor another avatar.
+    await expect(answered(worn, `GET /users/${VRC_ME}/avatar`, {})).rejects.toThrow('Unreadable')
+    const other = avatarNumber(1)
+    await expect(answered(details, `GET /avatars/${AVATAR}`, other)).rejects.toThrow(
+      'Not the avatar'
+    )
+  })
+})
 
-    it('rejects with a generic error when the API call fails', async () => {
-      const fetchMock = vi
-        .fn()
-        .mockResolvedValue(new Response(JSON.stringify({ error: 'forbidden' }), { status: 403 }))
-      vi.stubGlobal('fetch', fetchMock)
-      const adapter = new VrcAdapter(fakeStore('auth=tok'), instantAdmission())
-      markSessionEstablished(adapter)
+describe('the user’s own profile', () => {
+  const PROFILE = `GET /profile/${VRC_ME}?asSelf=true`
 
-      await expect(adapter.selfInvite(inviteLocation)).rejects.toThrow()
-      // The thrown error must not leak the instanceId / internal path
-      try {
-        await adapter.selfInvite(inviteLocation)
-      } catch (err) {
-        expect(String(err)).not.toContain(inviteLocation)
-      }
+  it('has four fields to edit, and tells the alerts the status as it was then', async () => {
+    const kit = await signedInVrc()
+    kit.ownStatus.mockClear()
+    kit.web.on(PROFILE, { id: VRC_ME, bio: 'hi', pronouns: null, status: 'busy' })
+    expect(await ask(kit, (a, l) => a.getOwnProfile(l))).toEqual({
+      platform: 'vrchat',
+      bio: 'hi',
+      pronouns: '',
+      status: 'dnd',
+      statusText: ''
     })
+    expect(kit.ownStatus.mock.calls).toEqual([['dnd', 1]])
+  })
 
-    it('never sends one again after a 429', async () => {
-      vi.spyOn(Math, 'random').mockReturnValue(0)
-      const fetchMock = vi
-        .fn()
-        .mockResolvedValue(new Response(null, { status: 429, headers: { 'Retry-After': '0' } }))
-      vi.stubGlobal('fetch', fetchMock)
-      const adapter = new VrcAdapter(fakeStore('auth=tok'), instantAdmission())
-      markSessionEstablished(adapter)
-      await expect(adapter.selfInvite(inviteLocation)).rejects.toThrow()
-      expect(fetchMock).toHaveBeenCalledTimes(1)
+  it.each([
+    { id: FRIEND, bio: 'hi' },
+    { id: VRC_ME },
+    { id: VRC_ME, bio: 7 },
+    { id: VRC_ME, bio: '', statusDescription: [] }
+  ])('is a failed read when VRX could save over something it did not see (%#)', async (odd) => {
+    await expect(answered((a, l) => a.getOwnProfile(l), PROFILE, odd)).rejects.toThrow()
+  })
+})
+
+describe('a rating', () => {
+  const rating: Call = (a, l) => a.getWorldRating(WORLD, l)
+
+  it('is a like, a dislike or none', async () => {
+    const what = `GET /worlds/${WORLD}/rating`
+    expect(await answered(rating, what, { value: 'dislike' })).toBe('dislike')
+    expect(await answered(rating, what, { value: null })).toBeNull()
+    await expect(answered(rating, what, { value: 'love' })).rejects.toThrow('Unreadable')
+  })
+})
+
+describe('the favorites in the user’s account', () => {
+  const group = { key: 'friend:group_0', name: 'Besties', capacity: 150 }
+  const other = { key: 'friend:group_1', entryId: null }
+  const change = {
+    kind: 'friend',
+    id: FRIEND,
+    group,
+    on: true,
+    current: [],
+    groups: [group]
+  } as const
+
+  it('are read the way VRCX reads them', async () => {
+    const kit = await signedInVrc()
+    const asked = [
+      'GET /auth/user/favoritelimits',
+      'GET /favorite/groups?n=50&offset=0',
+      'GET /favorites?type=friend&n=100&offset=0',
+      'GET /worlds/favorites?n=100&offset=0'
+    ] as const
+    kit.web.on(asked[0], { maxFavoriteGroups: { friend: 2, world: 1 } })
+    kit.web.on(asked[1], [{ type: 'friend', name: 'group_0', displayName: 'Besties' }])
+    kit.web.on(asked[2], [{ id: ENTRY, type: 'friend', favoriteId: FRIEND, tags: ['group_0'] }])
+    const world = { id: WORLD, name: 'Sky', favoriteGroup: 'worlds1', favoriteId: ENTRY }
+    kit.web.on(asked[3], [world])
+    expect(await ask(kit, (a, l) => a.readGameFavorites(l))).toEqual({
+      oneGroupPerItem: true,
+      groups: {
+        friend: [group, { key: 'friend:group_1', name: null, capacity: 150 }],
+        world: [{ key: 'world:worlds1', name: null, capacity: 100 }]
+      },
+      friends: new Map([[FRIEND, [{ key: 'friend:group_0', entryId: ENTRY }]]]),
+      worlds: new Map([[WORLD, [{ key: 'world:worlds1', entryId: ENTRY }]]]),
+      worldEvidence: [expect.objectContaining({ worldId: WORLD, name: 'Sky' })]
     })
+    expect(kit.web.asked).toEqual(asked)
+  })
 
-    it('goes on after three refusals: a closed instance is no outage', async () => {
-      const fetchMock = vi.fn(async () => new Response('{}', { status: 404 }))
-      vi.stubGlobal('fetch', fetchMock)
-      const adapter = new VrcAdapter(fakeStore('auth=tok'), instantAdmission())
-      markSessionEstablished(adapter)
-      for (let press = 0; press < 4; press += 1)
-        await expect(adapter.selfInvite(inviteLocation)).rejects.toThrow('HTTP 404')
-      expect(fetchMock).toHaveBeenCalledTimes(4)
-    })
+  it('gain one with one request, which says what it is called', async () => {
+    const kit = await signedInVrc()
+    kit.web.on('POST /favorites', { id: ENTRY, favoriteId: FRIEND })
+    const added = await ask(kit, (a, l) => a.writeGameFavorite({ ...change, current: [other] }, l))
+    expect(added).toEqual([other, { key: 'friend:group_0', entryId: ENTRY }])
+    expect(kit.web.sent).toMatchObject([
+      { body: { type: 'friend', favoriteId: FRIEND, tags: ['group_0'] } }
+    ])
+  })
 
-    it.each([
-      '../../../auth/user#~private(usr_x)', // Codex gadget: fragment satisfies the public check, path is rewritten
-      'wrld_abc:11111/../../auth', // path traversal via '/'
-      'wrld_abc:11111?invite=all', // query injection
-      'wrld_abc:11111#frag', // fragment
-      'wrld_abc:11111 has space', // whitespace
-      'wrld_abc:11111%2F..%2Fauth',
-      'not-a-location' // missing wrld_ prefix
-    ])('rejects unsafe/malformed location %j with NO API call (VRX-51 security)', async (bad) => {
-      const fetchMock = vi.fn()
-      vi.stubGlobal('fetch', fetchMock)
-      const adapter = new VrcAdapter(fakeStore('auth=tok'), instantAdmission())
-      markSessionEstablished(adapter)
+  it.each([
+    [ENTRY, `DELETE /favorites/${ENTRY}`],
+    [null, `DELETE /favorites/${FRIEND}`]
+  ])('lose one by its own id, or by whose it is (%s)', async (entryId, what) => {
+    const current = [{ key: 'friend:group_0', entryId }, other]
+    const off = { ...change, on: false, current }
+    expect(await answered((a, l) => a.writeGameFavorite(off, l), what, {})).toEqual([other])
+  })
 
-      await expect(adapter.selfInvite(bad)).rejects.toThrow(/invalid instance location/i)
-      expect(fetchMock).not.toHaveBeenCalled()
-    })
-
-    it('emits auth-invalidated exactly once on a 401 (dead session) and still rejects', async () => {
-      let authInvalidatedCount = 0
-      const store = fakeStore('auth=tok')
-      const fetchMock = vi.fn((url: RequestInfo | URL) => {
-        const href = typeof url === 'string' ? url : url instanceof URL ? url.href : url.url
-        if (href.includes('/invite/myself/to/')) {
-          return Promise.resolve(jsonResponse({ error: 'expired' }, { status: 401 }))
-        }
-        return Promise.resolve(jsonResponse({ token: 'pipeline-token' }))
-      })
-      vi.stubGlobal('fetch', fetchMock)
-      const adapter = new VrcAdapter(store, instantAdmission(), {
-        socketFactory: () => new FakeSocket()
-      })
-      markSessionEstablished(adapter)
-      const generationBefore = (adapter as unknown as { sessionGeneration: number })
-        .sessionGeneration
-      adapter.subscribe((event) => {
-        if (event.type === 'auth-invalidated') authInvalidatedCount += 1
-      })
-
-      await expect(adapter.selfInvite(inviteLocation)).rejects.toBeInstanceOf(AuthError)
-      expect(authInvalidatedCount).toBe(1)
-      expect(store.deleted).toBe(0)
-      expect((adapter as unknown as { sessionGeneration: number }).sessionGeneration).toBe(
-        generationBefore + 1
-      )
-    })
-
-    it('does NOT emit auth-invalidated on a 403 (forbidden) and still rejects', async () => {
-      let authInvalidatedCount = 0
-      const fetchMock = vi.fn((url: RequestInfo | URL) => {
-        const href = typeof url === 'string' ? url : url instanceof URL ? url.href : url.url
-        if (href.includes('/invite/myself/to/')) {
-          return Promise.resolve(jsonResponse({ error: 'forbidden' }, { status: 403 }))
-        }
-        return Promise.resolve(jsonResponse({ token: 'pipeline-token' }))
-      })
-      vi.stubGlobal('fetch', fetchMock)
-      const adapter = new VrcAdapter(fakeStore('auth=tok'), instantAdmission(), {
-        socketFactory: () => new FakeSocket()
-      })
-      markSessionEstablished(adapter)
-      const generationBefore = (adapter as unknown as { sessionGeneration: number })
-        .sessionGeneration
-      adapter.subscribe((event) => {
-        if (event.type === 'auth-invalidated') authInvalidatedCount += 1
-      })
-
-      await expect(adapter.selfInvite(inviteLocation)).rejects.toBeInstanceOf(AuthError)
-      expect(authInvalidatedCount).toBe(0)
-      expect((adapter as unknown as { sessionGeneration: number }).sessionGeneration).toBe(
-        generationBefore
-      )
-    })
-
-    it('rejects a stale success as Session ended when the account changes mid-flight', async () => {
-      let authInvalidatedCount = 0
-      let releaseInvite!: (response: Response) => void
-      const heldInvite = new Promise<Response>((resolve) => {
-        releaseInvite = resolve
-      })
-      const fetchMock = vi.fn((url: RequestInfo | URL) => {
-        const href = typeof url === 'string' ? url : url instanceof URL ? url.href : url.url
-        if (href.includes('/invite/myself/to/')) {
-          return heldInvite
-        }
-        return Promise.resolve(jsonResponse({ token: 'pipeline-token' }))
-      })
-      vi.stubGlobal('fetch', fetchMock)
-      const adapter = new VrcAdapter(fakeStore('auth=tok'), instantAdmission(), {
-        socketFactory: () => new FakeSocket()
-      })
-      markSessionEstablished(adapter)
-
-      const invitePromise = adapter.selfInvite(inviteLocation)
-      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled())
-      adapter.clearSession()
-      // Subscribe AFTER clearSession so its own auth-invalidated emit is not counted.
-      adapter.subscribe((event) => {
-        if (event.type === 'auth-invalidated') authInvalidatedCount += 1
-      })
-      releaseInvite(new Response(JSON.stringify({ type: 'invite' }), { status: 200 }))
-
-      await expect(invitePromise).rejects.toThrow('Session ended')
-      expect(authInvalidatedCount).toBe(0)
-    })
+  it.each([
+    { ...change, id: 'usr' },
+    { ...change, kind: 'world' as const },
+    { ...change, group: { ...group, key: 'friend:group_0:more' } },
+    { ...change, kind: 'world' as const, id: WORLD }
+  ])('stay as they are for a favorite that cannot be (%#)', async (odd) => {
+    const kit = await signedInVrc()
+    await expect(ask(kit, (a, l) => a.writeGameFavorite(odd, l))).rejects.toThrow('Not a VRChat')
+    expect(kit.web.asked).toEqual([])
   })
 })

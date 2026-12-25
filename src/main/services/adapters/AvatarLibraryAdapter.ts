@@ -1,32 +1,13 @@
 import type { AvatarItem } from '@shared/avatarLibrary'
-import type { LeasedAdapter, RequestLease } from './RequestLease'
+import type { LeasedAdapter } from './IPlatformAdapter'
+import type { ReadList } from './replyFields'
 
-export interface OwnAvatarsPage {
-  avatars: AvatarItem[]
-  /** False when pagination stopped at the cap or unreadable records were skipped. */
-  complete: boolean
-}
-
-/**
- * A narrow, main-only capability for the user's own avatars; it does not
- * extend IPlatformAdapter. Every call is user-initiated and goes through the
- * platform's shared admission line. The service owns the lease and passes it
- * to each call so a reply never crosses an account boundary.
- */
+/** The user's own avatars. Each call follows something they did. */
 export interface AvatarLibraryAdapter extends LeasedAdapter {
-  getOwnAvatars(lease: RequestLease): Promise<OwnAvatarsPage>
-  /** The worn avatar, or null when none is named. An unreadable reply throws. */
-  getCurrentAvatar(lease: RequestLease): Promise<AvatarItem | null>
-  /** One avatar's details, or null when the platform no longer has it. */
-  getAvatarDetails(avatarId: string, lease: RequestLease): Promise<AvatarItem | null>
-  /** Put the avatar on the signed-in account. The service checks the ID first. */
-  switchAvatar(avatarId: string, lease: RequestLease): Promise<void>
-}
-
-/** The authenticated reply was structurally unusable. */
-export class AvatarDataError extends Error {
-  constructor(message: string) {
-    super(message)
-    this.name = 'AvatarDataError'
-  }
+  getOwnAvatars(lease: AbortSignal): Promise<ReadList<AvatarItem>>
+  /** The worn avatar, or null when the platform names none. */
+  getCurrentAvatar(lease: AbortSignal): Promise<AvatarItem | null>
+  getAvatarDetails(avatarId: string, lease: AbortSignal): Promise<AvatarItem>
+  /** Puts the avatar on. */
+  switchAvatar(avatarId: string, lease: AbortSignal): Promise<void>
 }

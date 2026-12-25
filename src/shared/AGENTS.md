@@ -96,8 +96,7 @@ through `@shared`.
   it knows.
 - `CREDENTIAL_PERSISTENCE_FAILED`, `SESSION_IMPORT_NOT_FOUND`, and
   `SESSION_IMPORT_REJECTED` are the login errors with dedicated copy.
-  `AUTH_IDENTITY_UNAVAILABLE` is terminal with generic copy. `sessionCleared`
-  means main discarded local auth state.
+  `sessionCleared` means main discarded local auth state.
 - `Friend` keeps presence `state` separate from VRChat `status`. ChilloutVR
   fields with no equivalent are `null`. `InstanceInfo.type` stays
   platform-true; `openness` is the normalized tier; `opennessUnknown` marks an

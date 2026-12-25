@@ -30,7 +30,7 @@ export const GAME_FAVORITE_REFRESH_COOLDOWN_MS = 60_000
 export const GAME_FAVORITE_FAILURE_BACKOFF_MS = 5 * 60_000
 /** Most groups of one kind VRX shows (VRChat has 3 to 4, ChilloutVR is open-ended). */
 export const GAME_FAVORITE_GROUPS_MAX = 20
-/** Most favorite worlds VRX lists per platform. */
+/** VRX reads no more pages of favorite worlds once it has this many. */
 export const GAME_FAVORITE_WORLDS_MAX = 400
 /** Most favorite friends VRX keeps per platform. */
 export const GAME_FAVORITE_FRIENDS_MAX = 1_000

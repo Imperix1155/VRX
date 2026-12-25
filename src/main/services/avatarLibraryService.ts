@@ -9,11 +9,8 @@ import {
 } from '@shared/avatarLibrary'
 import type { Platform } from '@shared/types'
 import type { AvatarLibraryAdapter } from './adapters/AvatarLibraryAdapter'
-import { byNewestChange } from './adapters/avatarItemFields'
 import { commonFailure } from './adapters/errors'
-import { assertRequestLease } from './adapters/RequestLease'
 import { WriteGate } from './writePacing'
-import { isAvatarId } from '@shared/platformIds'
 import { Sessions, type Session } from './sessions'
 
 type AvatarLog = (
@@ -95,25 +92,22 @@ export class AvatarLibraryService {
     const session = this.sessions.open(this.options.adapters[platform])
     if (!session) return { ok: false, reason: 'not-authenticated' }
     const { adapter, lease, details } = session
-    const id = normalizeId(platform, avatarId)
-    if (id !== null) await this.whenListed(session, id)
-    const known = id === null ? undefined : session.known.get(id)
-    if (id === null || !known) return { ok: false, reason: 'unknown-avatar' }
-    const cached = details.get(id)
+    await this.whenListed(session, avatarId)
+    const known = session.known.get(avatarId)
+    if (!known) return { ok: false, reason: 'unknown-avatar' }
+    const cached = details.get(avatarId)
     if (cached) return { ok: true, avatar: cached }
     // VRChat lists already carry every field the details panel shows.
     if (hasDetails(known)) return { ok: true, avatar: known }
     try {
-      const fetched = await adapter.getAvatarDetails(id, lease)
-      assertRequestLease(lease)
-      if (!fetched) return { ok: false, reason: 'unavailable' }
+      const fetched = await adapter.getAvatarDetails(avatarId, lease)
       const avatar: AvatarItem = {
         ...fetched,
         imageUrl: fetched.imageUrl ?? known.imageUrl,
         authorName: fetched.authorName ?? known.authorName,
         description: fetched.description ?? known.description
       }
-      details.set(id, avatar)
+      details.set(avatarId, avatar)
       return { ok: true, avatar }
     } catch (error) {
       return { ok: false, reason: this.failure(platform, error) }
@@ -124,13 +118,11 @@ export class AvatarLibraryService {
     const session = this.sessions.open(this.options.adapters[platform])
     if (!session) return this.denied(platform, 'not-authenticated')
     const { adapter, lease, gate } = session
-    const id = normalizeId(platform, avatarId)
-    if (id !== null) await this.whenListed(session, id)
-    if (id === null || !session.known.has(id)) return this.denied(platform, 'unknown-avatar')
+    await this.whenListed(session, avatarId)
+    if (!session.known.has(avatarId)) return this.denied(platform, 'unknown-avatar')
     if (gate.isClosed) return this.denied(platform, 'cooldown')
     try {
-      await gate.run(() => adapter.switchAvatar(id, lease))
-      assertRequestLease(lease)
+      await gate.run(() => adapter.switchAvatar(avatarId, lease))
       return { ok: true }
     } catch (error) {
       const reason = this.failure(platform, error)
@@ -198,8 +190,7 @@ export class AvatarLibraryService {
         if (commonFailure(currentResult.error) !== null) throw currentResult.error
         this.log('avatar library request failed', { platform, reason: 'current-avatar' })
       }
-      assertRequestLease(lease)
-      const avatars = byNewestChange(own.avatars)
+      const avatars = byNewestChange(own.items)
       const owned = new Map(avatars.map((avatar) => [avatar.avatarId, avatar]))
       // The worn avatar may be someone else's public one; it is still a valid
       // switch target, so it joins the known set. An owned record wins: it
@@ -218,7 +209,6 @@ export class AvatarLibraryService {
     const { platform } = adapter
     try {
       const current = await adapter.getCurrentAvatar(lease)
-      assertRequestLease(lease)
       return { ok: true, platform, current }
     } catch (error) {
       return { ok: false, reason: this.failure(platform, error) }
@@ -241,10 +231,10 @@ export class AvatarLibraryService {
   }
 }
 
-function normalizeId(platform: Platform, avatarId: string): string | null {
-  if (!isAvatarId(platform, avatarId)) return null
-  // ChilloutVR GUIDs compare case-insensitively; VRChat IDs are kept as sent.
-  return platform === 'chilloutvr' ? avatarId.toLowerCase() : avatarId
+/** ChilloutVR's list carries no dates; those keep the order it has. */
+function byNewestChange(avatars: readonly AvatarItem[]): AvatarItem[] {
+  const changedAt = ({ updatedAt }: AvatarItem): number => Date.parse(updatedAt ?? '') || 0
+  return avatars.toSorted((a, b) => changedAt(b) - changedAt(a))
 }
 
 function hasDetails(avatar: AvatarItem): boolean {

@@ -338,11 +338,11 @@ export interface AuthStatus {
    */
   twoFactorMethod?: TwoFactorMethod
   /**
-   * Present ONLY when `state` is `'error'` and the check got no answer at all
-   * (offline, a name that didn't resolve, or no reply within the request
-   * timeout). A platform that answered and refused (429, 403, 5xx, an
-   * unreadable reply) leaves it out, so the renderer never repeats those
-   * checks while the window is hidden.
+   * Present ONLY when `state` is `'error'` because the check got no answer
+   * (offline, or no reply in time) or has to wait for the platform's own
+   * "slow down". The window repeats such a check also while it is hidden, but
+   * not one the platform answered with something else (403, 5xx, an unreadable
+   * reply).
    */
   unreachable?: true
   /**
@@ -354,25 +354,16 @@ export interface AuthStatus {
   endedByPlatform?: true
 }
 
-/**
- * Login credentials sent renderer → main. `password` holds the secret — a VRChat
- * password, or a ChilloutVR AccessKey (the same "secret" slot). `twoFactorCode` is
- * VRChat-only, supplied on the retry after a `needs-2fa` result.
- * ⚠️ Never log this object (the electron-log redaction hook covers it).
- */
+/** What someone types to sign in. ⚠️ Never log it (the redaction hook covers it). */
 export interface Credentials {
   username: string
   password: string
-  twoFactorCode?: string
 }
 
 export type TwoFactorMethod = 'email' | 'totp'
 
 /** Login failed because the authenticated session could not be saved securely. */
 export const CREDENTIAL_PERSISTENCE_FAILED = 'credential_persistence_failed'
-
-/** Login completed 2FA but VRChat could not establish the session owner. */
-export const AUTH_IDENTITY_UNAVAILABLE = 'auth_identity_unavailable'
 
 /** "Use my sign-in from this PC" found no usable sign-in in VRCX (VRChat) or
  *  ChilloutVR/CVRX (ChilloutVR). Nothing was read beyond those apps' files. */
