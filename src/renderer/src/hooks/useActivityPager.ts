@@ -196,7 +196,9 @@ export function useActivityPager(options: ActivityPagerOptions): ActivityPager {
           } while (stretch.hasMore && stretch.entries.length > 0 && again.length < 2 * shown.length)
           const whole = downTo !== undefined && !stretch.hasMore
           if (whole) below = start.map(({ platform }) => ({ platform, beforeId: downTo }))
-          const ahead = await readPage(below)
+          // Read to the end with nothing shown before: there is no page after.
+          const atEnd = downTo === undefined && !stretch.hasMore
+          const ahead = atEnd ? { entries: [], hasMore: false } : await readPage(below)
           if (mine !== run.current) return
           cursors.current = advanceCursors(below, ahead.entries)
           setState((prev) => {

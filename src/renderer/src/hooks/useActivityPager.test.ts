@@ -141,6 +141,17 @@ describe('useActivityPager during a search', () => {
     expect(ids(pager)).toEqual(saved.slice(0, 26))
   })
 
+  it('reads once for each change while nothing matches', async () => {
+    saved = []
+    const pager = open()
+    await waitFor(() => expect(pager.result.current.ready).toBe(true))
+    getActivityPage.mockClear()
+    pager.rerender({ refreshKey: 1 })
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+    expect(getActivityPage).toHaveBeenCalledTimes(1)
+    expect(pager.result.current).toMatchObject({ canShowOlder: false, status: 'idle', ready: true })
+  })
+
   it('reads a list longer than one stretch as far as it is open, and no further', async () => {
     saved = Array.from({ length: 40 }, (_, index) => 40 - index)
     const pager = open()
