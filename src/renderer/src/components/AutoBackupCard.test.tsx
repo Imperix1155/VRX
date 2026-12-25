@@ -269,12 +269,14 @@ describe('Back up automatically', () => {
       press(second, 'settings.autoBackup.list.cancel')
     }
 
-    // The copy that was restored may be gone afterwards: the dialog takes over.
+    // The copy that was restored may be gone afterwards: focus goes to Close.
     getAutoBackup.mockResolvedValue({ ...idle(), copies: [other] })
     press(1, 'settings.autoBackup.list.restore')
     press(1, 'settings.autoBackup.list.confirm')
     await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1))
-    expect(document.querySelector('dialog')?.contains(document.activeElement)).toBe(true)
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: msg('drawer.close') }))
+    )
   })
 
   it('lists a copy without history but offers no restore for it', async () => {
