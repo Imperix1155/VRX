@@ -1,8 +1,8 @@
 /**
- * Picture card columns by content width. Mirrors the `.picture-grid` and
- * `.hot-grid--picture` container queries in `main.css` (a test keeps the two
- * in step): one column below 440 px, two up to 1,480 px, then one more each
- * time a column would pass about 730 px, up to eight.
+ * Picture card columns by content width. Mirrors the `.picture-grid` container
+ * queries in `main.css` (a test keeps the two in step): one column below
+ * 440 px, two up to 1,480 px, then one more each time a column would pass
+ * about 730 px, up to eight.
  *
  * The Dashboard does not use these steps. Its cards are `.dashboard-cards`:
  * the cards on the row share the section, and a wider section adds a column

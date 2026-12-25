@@ -1349,67 +1349,16 @@ body::after {
 }
 
 /**
- * §9 Dashboard hot-instance grid (VRX-199). Max TWO columns that FILL the row;
- * container-query responsive so a narrow pane drops to one column and a lone card
- * spans the full row. `.hotwrap` (a grid-only wrapper) establishes the query
- * container — the sidebar insets the content pane, so a viewport media query would
- * measure the wrong width. Anchored on the WRAPPER, not the section: `container-type`
- * implies `contain: layout` (a new containing block for abspos descendants), so it
- * must NOT wrap the heading/stepper — only the grid. Inline styles can't express
- * `@container` / `:only-child`, so the rules live here.
- */
-.hotwrap {
-  container-type: inline-size;
-}
-
-.hot-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 14px;
-}
-
-@container (min-width: 620px) {
-  .hot-grid {
-    grid-template-columns: 1fr 1fr;
-  }
-}
-
-/* A single hot instance fills the full row instead of sitting half-width. */
-.hot-grid > :only-child {
-  grid-column: 1 / -1;
-}
-
-/* The 620px rule above is for BAR cards, which need width for their 25px title;
-   Popular now's bar cards use it too, so both sections lay bars out alike.
-   PICTURE cards follow Explore/Popular now instead: two columns down to the
-   window floor, the same gap, and a lone card keeps its half-width. */
-.hot-grid--flush {
-  margin-bottom: 0;
-}
-
-.hot-grid--picture {
-  gap: var(--space-4);
-}
-
-@container (min-width: 440px) {
-  .hot-grid--picture {
-    grid-template-columns: 1fr 1fr;
-  }
-}
-
-.hot-grid--picture > :only-child {
-  grid-column: auto;
-}
-
-/**
- * Picture card grids (Explore, Popular now, world results; Hot Instances via
- * `.hot-grid--picture`). Two columns from the window floor, then one more
- * column each time a column would pass about 730px (owner, 2026-11-01:
- * pictures looked blurry on an ultrawide, a TV and 1080p fullscreen because
- * two columns stretched each picture far past its source). Narrower columns
- * keep pictures close to their real size and use the extra width for more
- * cards. `.picture-gridwrap` is the grid-only query container, like
- * `.hotwrap`, so it never wraps a heading.
+ * Picture card grids (Explore, Popular now, world results, Hot Instances). Two
+ * columns from the window floor, then one more column each time a column would
+ * pass about 730px (owner, 2026-11-01: pictures looked blurry on an ultrawide,
+ * a TV and 1080p fullscreen because two columns stretched each picture far
+ * past its source). Narrower columns keep pictures close to their real size
+ * and use the extra width for more cards.
+ *
+ * `.picture-gridwrap` is the query container: the sidebar insets the content
+ * pane, so a viewport query would measure the wrong width. It wraps only the
+ * grid, never a heading, because `container-type` implies `contain: layout`.
  */
 .picture-gridwrap {
   container-type: inline-size;
@@ -1428,43 +1377,37 @@ body::after {
 }
 
 @container (min-width: 1480px) {
-  .picture-grid,
-  .hot-grid--picture {
+  .picture-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
 @container (min-width: 2200px) {
-  .picture-grid,
-  .hot-grid--picture {
+  .picture-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
 @container (min-width: 2920px) {
-  .picture-grid,
-  .hot-grid--picture {
+  .picture-grid {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
 
 @container (min-width: 3640px) {
-  .picture-grid,
-  .hot-grid--picture {
+  .picture-grid {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 }
 
 @container (min-width: 4360px) {
-  .picture-grid,
-  .hot-grid--picture {
+  .picture-grid {
     grid-template-columns: repeat(7, minmax(0, 1fr));
   }
 }
 
 @container (min-width: 5080px) {
-  .picture-grid,
-  .hot-grid--picture {
+  .picture-grid {
     grid-template-columns: repeat(8, minmax(0, 1fr));
   }
 }

@@ -1329,7 +1329,7 @@ content width, two above; a lone card fills the row):
   left and "View rooms" on the right.
 
 **Hot Instances page.** The same header line without "See all", then every
-hot instance as picture cards in `.hot-grid.hot-grid--picture`. The empty
+hot instance as picture cards in `.picture-grid`. The empty
 card is the same as on the Dashboard. The help panel reads "Hot Instances
 show friends together in the same instance. Only in-game friends with
 visible locations count…" and explains the stepper.

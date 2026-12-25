@@ -3,14 +3,14 @@
  *
  * Renders:
  *  - Three stat cards (online / in-game / hot-instances), big VT323 numbers tinted by meaning.
- *  - Every section below in the order the user picked in Settings → Dashboard
- *    (owner, 2026-10-18 and 2026-10-27): Quick launch (one button per platform
+ *  - Every section below in the order of the saved layout (owner, 2026-10-18
+ *    and 2026-10-27; changed in reorder mode): Quick launch (one button per platform
  *    that starts the game, `DashboardQuickLaunch`; owner, 2026-11-18), the
- *    glance sections (the avatar worn
- *    and the latest invite per platform, `DashboardGlance`; neighbours share a
- *    row), Popular now and Hot Instances. Compact, saved per section, chooses
- *    the short cards; otherwise a section shows picture cards. Each section
- *    shows one row of cards (`pickOnePerPlatform`).
+ *    glance sections (the avatar worn and the latest invite per platform,
+ *    `DashboardGlance`), Popular now and Hot Instances. The saved layout says
+ *    which sections share a row. Compact, saved per section, chooses the short
+ *    cards; otherwise a section shows picture cards. Each section shows one
+ *    row of cards (`pickOnePerPlatform`).
  *  - Hot Instances are EXACT instances by friend count (VRX-237 — same
  *    instanceId, never same-world). The hero pill doubles as the Join
  *    affordance when a member is joinable (VRX-237). "See all" opens the Hot
