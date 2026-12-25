@@ -2232,7 +2232,7 @@ export class VrcAdapter
     this.pipelineLive = false
     return new VrcPipeline({
       onUpgradeRateLimited: (retryAfter) => this.admission.rateLimited(retryAfter),
-      cooldownUntil: () => this.admission.cooldownUntil,
+      cooldownRemainingMs: () => this.admission.cooldownRemainingMs,
       tokenProvider: () => this.pipelineToken(),
       onOwnStatus: (status) => {
         if (generation !== this.sessionGeneration) return

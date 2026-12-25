@@ -1453,7 +1453,7 @@ export class CvrAdapter
         this.socketRefusalCheckedGeneration = generation
         this.confirmSessionOnce()
       },
-      cooldownUntil: () => this.admission.cooldownUntil,
+      cooldownRemainingMs: () => this.admission.cooldownRemainingMs,
       headersProvider: () => Promise.resolve(this.pipelineHeaders()),
       onEvent: (event) => this.handlePipelineEvent(event, generation),
       socketFactory:

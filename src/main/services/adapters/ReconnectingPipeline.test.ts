@@ -37,7 +37,7 @@ function rig(platform: 'vrchat' | 'chilloutvr'): {
     log,
     onUpgradeRateLimited: rateLimited,
     onUpgradeRefused: refused,
-    cooldownUntil: () => admission.cooldownUntil,
+    cooldownRemainingMs: () => admission.cooldownRemainingMs,
     socketFactory: () => {
       const socket = new Socket()
       sockets.push(socket)
@@ -88,11 +88,11 @@ describe.each(['vrchat', 'chilloutvr'] as const)('%s reconnect admission', (plat
     )
     r.pipeline.start()
     await vi.advanceTimersByTimeAsync(0)
-    r.admission.deferUntil(Date.now() + 60_000)
+    r.admission.rateLimited('60')
     release(platform === 'vrchat' ? 'fixture' : {})
     await vi.advanceTimersByTimeAsync(30_000)
     expect(r.sockets).toHaveLength(0)
-    r.admission.deferUntil(Date.now() + 60_000)
+    r.admission.rateLimited('60')
     r.pipeline.stop()
     r.pipeline.start()
     await vi.advanceTimersByTimeAsync(59_999)
@@ -146,7 +146,7 @@ describe.each(['vrchat', 'chilloutvr'] as const)('%s reconnect admission', (plat
       expect(r.sockets).toHaveLength(1)
       expect(r.provider).toHaveBeenCalledOnce()
       expect(r.rateLimited).toHaveBeenCalledOnce()
-      expect(r.admission.cooldownUntil).toBeGreaterThanOrEqual(Date.now())
+      expect(r.admission.cooldownRemainingMs).toBe(1)
       await vi.advanceTimersByTimeAsync(1)
       expect(r.sockets).toHaveLength(2)
       expect(JSON.stringify(r.log.mock.calls)).not.toContain('fixture-secret')
@@ -187,7 +187,7 @@ describe.each(['vrchat', 'chilloutvr'] as const)('%s reconnect admission', (plat
     r.sockets[0]!.emit('close')
     await vi.advanceTimersByTimeAsync(MAX_ADMISSION_SLEEP_MS)
     expect(r.sockets).toHaveLength(1)
-    r.admission.deferUntil(Date.now() + MAX_ADMISSION_SLEEP_MS * 2)
+    r.admission.rateLimited(String(Math.ceil((MAX_ADMISSION_SLEEP_MS * 2) / 1_000)))
     await vi.advanceTimersByTimeAsync(MAX_ADMISSION_SLEEP_MS)
     expect(r.sockets).toHaveLength(1)
     r.pipeline.stop()
@@ -243,7 +243,7 @@ describe.each(['vrchat', 'chilloutvr'] as const)('%s reconnect admission', (plat
     await vi.advanceTimersByTimeAsync(0)
     r.sockets[0]!.emit('open')
     await vi.advanceTimersByTimeAsync(60_000)
-    r.admission.deferUntil(Date.now() + 30_000)
+    r.admission.rateLimited('30')
     r.pipeline.reconnectNow()
     await vi.advanceTimersByTimeAsync(29_999)
     expect(r.sockets).toHaveLength(1)

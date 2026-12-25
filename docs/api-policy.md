@@ -153,16 +153,16 @@ is the one queue per platform. Main creates one for VRChat and one for
 ChilloutVR; they never share pacing or cooldowns. Sign-in, REST data, retries,
 Explore reads, and VRChat API-host image hops all pass through it.
 
-| Rule            | Value                                                                                                             |
-| --------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Spacing         | At least 1,000 ms between starts (`API_REQUEST_MIN_INTERVAL_MS`), plus 0–99 ms jitter                             |
-| Ceiling         | One request per second per platform. This is VRX's own limit, not a vendor allowance                              |
-| Queue size      | 256 pending requests; the last 16 places are reserved for interactive work                                        |
-| Order           | Retries holding a 429 deadline, then interactive, then default, then background                                   |
-| Overflow        | `RequestQueueFullError`. The request fails once and is never replayed                                             |
-| Header timing   | Request headers, including credentials, are built only after admission and the session check pass                 |
-| Request timeout | 15,000 ms per attempt (`API_TIMEOUT_MS`); REST redirects are refused                                              |
-| Circuit breaker | After 3 consecutive failures, that platform's requests fail fast until 60 s after the last one. 429s do not count |
+| Rule            | Value                                                                                                                                     |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Spacing         | At least 1,000 ms between starts (`API_REQUEST_MIN_INTERVAL_MS`), plus 0–99 ms jitter                                                     |
+| Ceiling         | One request per second per platform. This is VRX's own limit, not a vendor allowance                                                      |
+| Queue size      | 256 pending requests; the last 16 places are reserved for interactive work                                                                |
+| Order           | Retries holding a 429 deadline, then interactive, then default, then background                                                           |
+| Overflow        | `RequestQueueFullError`. The request fails once and is never replayed                                                                     |
+| Header timing   | Request headers, including credentials, are built only after admission and the session check pass                                         |
+| Request timeout | 15,000 ms per attempt (`API_TIMEOUT_MS`); REST redirects are refused                                                                      |
+| Circuit breaker | After 3 consecutive failures, that platform's requests, waiting ones included, fail fast until 60 s after the last one. 429s do not count |
 
 An interactive sign-in resets the circuit breaker so a user with correct
 credentials is not blocked by earlier background failures. Pacing and 429

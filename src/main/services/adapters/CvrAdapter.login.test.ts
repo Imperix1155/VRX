@@ -332,7 +332,7 @@ describe('CvrAdapter', () => {
       try {
         vi.setSystemTime(10_000)
         const admission = new ApiAdmissionController()
-        admission.deferUntil(20_000)
+        admission.rateLimited('10')
         const fetchMock = vi.fn()
         vi.stubGlobal('fetch', fetchMock)
         const adapter = new CvrAdapter(fakeStore(), admission, { log: vi.fn() })

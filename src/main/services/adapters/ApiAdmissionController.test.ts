@@ -19,7 +19,7 @@ describe('ApiAdmissionController', () => {
   it('paces a queue after cooldown and keeps the other platform independent', async () => {
     const first = new ApiAdmissionController({ random: () => 0 })
     const other = new ApiAdmissionController({ random: () => 0 })
-    first.deferUntil(70_000)
+    first.rateLimited('60')
     const starts: number[] = []
     const pending = Array.from({ length: 3 }, () =>
       first.acquire().then(() => starts.push(Date.now()))
@@ -30,6 +30,22 @@ describe('ApiAdmissionController', () => {
     await vi.advanceTimersByTimeAsync(2_001)
     await Promise.all(pending)
     expect(starts).toEqual([70_000, 71_000, 72_000])
+  })
+
+  it('keeps its pace and its waits when the computer clock is set back', async () => {
+    const admission = new ApiAdmissionController({ random: () => 0 })
+    await admission.acquire()
+    admission.rateLimited('5')
+    vi.setSystemTime(Date.now() - 3_600_000)
+    let admitted = 0
+    const pending = Promise.all(
+      Array.from({ length: 2 }, () => admission.acquire().then(() => (admitted += 1)))
+    )
+    await vi.advanceTimersByTimeAsync(4_999)
+    expect(admitted).toBe(0)
+    await vi.advanceTimersByTimeAsync(1_001)
+    await pending
+    expect(admitted).toBe(2)
   })
 
   it('gives interactive work the next legal slot ahead of image backlog', async () => {
@@ -80,7 +96,7 @@ describe('ApiAdmissionController', () => {
     await vi.advanceTimersByTimeAsync(30_000)
     admission.rateLimited('60')
     admission.rateLimited('1')
-    expect(admission.cooldownUntil).toBe(100_000)
+    expect(admission.cooldownRemainingMs).toBe(60_000)
     await vi.advanceTimersByTimeAsync(59_999)
     expect(admitted).toBe(false)
     await vi.advanceTimersByTimeAsync(1)
@@ -140,13 +156,13 @@ describe('ApiAdmissionController', () => {
 
   it('does not convert a server wait beyond Node timer range into immediate admission', async () => {
     const admission = new ApiAdmissionController({ random: () => 0 })
-    const delay = MAX_ADMISSION_SLEEP_MS + 5_000
-    admission.deferUntil(Date.now() + delay)
+    const delay = 2_147_490_000
+    admission.rateLimited(String(delay / 1_000))
     const starts: number[] = []
     const pending = admission.acquire().then(() => starts.push(Date.now()))
     await vi.advanceTimersByTimeAsync(MAX_ADMISSION_SLEEP_MS)
     expect(starts).toEqual([])
-    await vi.advanceTimersByTimeAsync(4_999)
+    await vi.advanceTimersByTimeAsync(delay - MAX_ADMISSION_SLEEP_MS - 1)
     expect(starts).toEqual([])
     await vi.advanceTimersByTimeAsync(1)
     await pending
@@ -155,7 +171,7 @@ describe('ApiAdmissionController', () => {
 
   it('rejects overflow once while reserving capacity for actions and drains cancelled waits', async () => {
     const admission = new ApiAdmissionController({ random: () => 0, maxPending: 4 })
-    admission.deferUntil(70_000)
+    admission.rateLimited('60')
     const controller = new AbortController()
     const background = admission
       .acquire({ signal: controller.signal })
@@ -199,13 +215,13 @@ describe('ApiAdmissionController', () => {
   it.each([null, '', '-1', 'invalid', '2 seconds', '9'.repeat(400)])(
     'rejects malformed Retry-After %j',
     (header) => {
-      expect(retryAfterDelayMs(header, Date.now())).toBeNull()
+      expect(retryAfterDelayMs(header)).toBeNull()
     }
   )
 
   it('reads seconds and HTTP dates without capping valid long server waits', () => {
-    expect(retryAfterDelayMs(' 60 ', 0)).toBe(60_000)
-    expect(retryAfterDelayMs('Thu, 01 Jan 1970 00:01:00 GMT', 0)).toBe(60_000)
-    expect(retryAfterDelayMs('2147484', 0)).toBe(2_147_484_000)
+    expect(retryAfterDelayMs(' 60 ')).toBe(60_000)
+    expect(retryAfterDelayMs('Thu, 01 Jan 1970 00:01:10 GMT')).toBe(60_000)
+    expect(retryAfterDelayMs('2147484')).toBe(2_147_484_000)
   })
 })

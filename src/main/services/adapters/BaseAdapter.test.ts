@@ -8,6 +8,7 @@ import { ApiAdmissionController } from './ApiAdmissionController'
 import {
   AuthError,
   CircuitOpenError,
+  HttpStatusError,
   NetworkError,
   RateLimitError,
   RequestCancelledError
@@ -299,7 +300,7 @@ describe('BaseAdapter', () => {
       fetchMock.mockResolvedValue(new Response(null))
       const adapter = new TestAdapter((ms) => new Promise((resolve) => setTimeout(resolve, ms)))
       const request = adapter.raw('http://api/read')
-      adapter.getAdmission().deferUntil(70_000)
+      adapter.getAdmission().rateLimited('60')
       await vi.advanceTimersByTimeAsync(59_999)
       expect(fetchMock).not.toHaveBeenCalled()
       await vi.advanceTimersByTimeAsync(1)
@@ -313,7 +314,7 @@ describe('BaseAdapter', () => {
       vi.spyOn(Math, 'random').mockReturnValue(0)
       fetchMock.mockImplementation(() => Promise.resolve(new Response(null)))
       const adapter = new TestAdapter((ms) => new Promise((resolve) => setTimeout(resolve, ms)))
-      adapter.getAdmission().deferUntil(70_000)
+      adapter.getAdmission().rateLimited('60')
       const controller = new AbortController()
       const reads = Array.from({ length: 3 }, () =>
         adapter
@@ -758,6 +759,25 @@ describe('BaseAdapter', () => {
       expect(adapter.circuitOpened).toBe(1)
     })
 
+    it('stops the requests already waiting their turn once it opens', async () => {
+      vi.useFakeTimers()
+      fetchMock.mockImplementation(() => Promise.resolve(new Response(null, { status: 503 })))
+      // One request a second, so each answer lands before the next one starts.
+      const adapter = new TestAdapter((ms) => new Promise((resolve) => setTimeout(resolve, ms)))
+      const waiting = Array.from({ length: 6 }, (_, i) =>
+        adapter.fetch(`http://api/${i}`, schema).catch((error: unknown) => error)
+      )
+      const status = adapter
+        .fetch('http://api/status', schema, undefined, { ignoreOpenCircuit: true })
+        .catch((error: unknown) => error)
+      await vi.advanceTimersByTimeAsync(10_000)
+      const errors = await Promise.all(waiting)
+      expect(errors.slice(0, 3).every((error) => error instanceof HttpStatusError)).toBe(true)
+      expect(errors.slice(3).every((error) => error instanceof CircuitOpenError)).toBe(true)
+      expect(await status).toBeInstanceOf(HttpStatusError)
+      expect(fetchMock).toHaveBeenCalledTimes(4)
+    })
+
     it('lets the sign-in status check through an open circuit, without closing it', async () => {
       fetchMock.mockRejectedValue(new Error('network down'))
       const adapter = new TestAdapter()
@@ -854,7 +874,7 @@ describe('BaseAdapter', () => {
       expect(fetchMock.mock.calls.length).toBe(callsWhileOpen)
 
       // 60s later the breaker must let a probe through to the network again.
-      vi.setSystemTime(10_000 + 60_000)
+      await vi.advanceTimersByTimeAsync(60_000)
       fetchMock.mockResolvedValue(makeResponse(200, validBody))
       await expect(adapter.fetch('http://api/x', schema)).resolves.toEqual({ id: 1 })
       expect(fetchMock.mock.calls.length).toBe(callsWhileOpen + 1)

@@ -14,12 +14,14 @@ const MAX_BACKOFF_MS = 30_000
 export interface AdmissionOptions {
   priority?: RequestPriority
   signal?: AbortSignal
-  notBefore?: number
+  /** A request the platform answered with a 429: it goes before everything else. */
+  isRetry?: boolean
   /** Batch work stops at cooldown instead of sleeping and replaying it later. */
   rejectOnCooldown?: boolean
 }
 
 export interface AdmissionClock {
+  /** Only ever moves forward: a computer clock set back must not hold requests. */
   now?: () => number
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>
   random?: () => number
@@ -54,16 +56,17 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 /** Parse server waits without treating malformed or overflowing numbers as timers. */
-export function retryAfterDelayMs(header: string | null, now: number): number | null {
+export function retryAfterDelayMs(header: string | null): number | null {
   if (header === null) return null
   const value = header.trim()
   if (/^\d+$/.test(value)) {
     const delay = Number(value) * 1_000
-    return Number.isFinite(delay) && Number.isFinite(now + delay) ? delay : null
+    return Number.isFinite(delay) ? delay : null
   }
   if (!/[a-z,]/i.test(value)) return null
-  const deadline = Date.parse(value)
-  return Number.isFinite(deadline) && deadline >= now ? deadline - now : null
+  // A date is the one wait that is read against the computer's own clock.
+  const delay = Date.parse(value) - Date.now()
+  return delay >= 0 ? delay : null
 }
 
 /** One main-owned admission queue per platform, with no credentials or I/O. */
@@ -82,15 +85,11 @@ export class ApiAdmissionController {
   private wake: AbortController | null = null
 
   constructor(clock: AdmissionClock = {}) {
-    this.now = clock.now ?? Date.now
+    this.now = clock.now ?? (() => performance.now())
     this.sleep = clock.sleep ?? sleep
     this.random = clock.random ?? Math.random
     this.minimumInterval = clock.minimumIntervalMs ?? API_REQUEST_MIN_INTERVAL_MS
     this.maxPending = clock.maxPending ?? API_MAX_PENDING_ADMISSIONS
-  }
-
-  get cooldownUntil(): number {
-    return this.cooldown
   }
 
   get cooldownRemainingMs(): number {
@@ -119,9 +118,6 @@ export class ApiAdmissionController {
             this.maxPending - Math.min(INTERACTIVE_RESERVED_ADMISSIONS, this.maxPending - 1)
           )
     if (this.waiters.length >= capacity) return Promise.reject(new RequestQueueFullError())
-    if (options.notBefore !== undefined && !Number.isFinite(options.notBefore)) {
-      return Promise.reject(new Error('Invalid admission deadline'))
-    }
     return new Promise((resolve, reject) => {
       const waiter: Waiter = { options, resolve, reject, removeAbort: () => {} }
       const abort = (): void => {
@@ -140,25 +136,18 @@ export class ApiAdmissionController {
     })
   }
 
-  deferUntil(deadline: number): void {
-    if (!Number.isFinite(deadline)) throw new Error('Invalid cooldown deadline')
-    this.cooldown = Math.max(this.cooldown, deadline)
-    if (this.cooldownRemainingMs > 0) this.rejectBatchAdmissions()
-    this.wake?.abort()
-  }
-
-  /** Returns the shared deadline, including any longer wait from an older response. */
-  rateLimited(retryAfter: string | null): number {
+  /** A 429: nothing starts until its wait, or a longer one before it, is over. */
+  rateLimited(retryAfter: string | null): void {
     this.rateLimitGeneration += 1
     const delay =
-      retryAfterDelayMs(retryAfter, this.now()) ??
+      retryAfterDelayMs(retryAfter) ??
       Math.min(1_000 * 2 ** Math.min(this.failures, 15), MAX_BACKOFF_MS)
     this.failures += 1
-    this.deferUntil(this.now() + delay + this.jitter())
+    this.cooldown = Math.max(this.cooldown, this.now() + delay + this.jitter())
     // A 429 ends queued batches even when Retry-After and jitter are both zero.
     // The deadline controls when fresh work may start, not whether this batch failed.
     this.rejectBatchAdmissions()
-    return this.cooldown
+    this.wake?.abort()
   }
 
   private rejectBatchAdmissions(): void {
@@ -181,7 +170,7 @@ export class ApiAdmissionController {
 
   private nextWaiter(): Waiter | undefined {
     return (
-      this.waiters.find(({ options }) => options.notBefore !== undefined) ??
+      this.waiters.find(({ options }) => options.isRetry) ??
       this.waiters.find(({ options }) => options.priority === 'interactive') ??
       this.waiters.find(({ options }) => options.priority !== 'background') ??
       this.waiters[0]
@@ -194,7 +183,7 @@ export class ApiAdmissionController {
       while (this.waiters.length > 0) {
         const waiter = this.nextWaiter()!
         const now = this.now()
-        const start = Math.max(now, this.nextStart, this.cooldown, waiter.options.notBefore ?? 0)
+        const start = Math.max(now, this.nextStart, this.cooldown)
         if (start > now) {
           const wake = new AbortController()
           this.wake = wake

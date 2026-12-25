@@ -23,7 +23,7 @@
  */
 import { PIPELINE_BACKOFF_BASE_MS, PIPELINE_BACKOFF_CAP_MS } from '@shared/constants'
 import type { AdapterEvent, Platform } from '@shared/types'
-import { MAX_ADMISSION_SLEEP_MS, retryAfterDelayMs } from './ApiAdmissionController'
+import { MAX_ADMISSION_SLEEP_MS } from './ApiAdmissionController'
 
 /** The slice of a WebSocket the pipelines use — `ws` satisfies it; tests fake it. */
 export interface PipelineSocket {
@@ -46,12 +46,15 @@ export type PipelineLog = (
 
 const jitter = (): number => Math.floor(Math.random() * 250)
 export interface PipelineReconnectOptions {
+  /** Only ever moves forward; it measures how long something lasted. */
   now?: () => number
-  onUpgradeRateLimited?: (retryAfter: string | null) => number
+  /** The server refused the upgrade with a 429. */
+  onUpgradeRateLimited?: (retryAfter: string | null) => void
   /** The server refused the upgrade as unauthorized (401 or 403). The loop
    *  still backs off and retries; the owner decides whether the session died. */
   onUpgradeRefused?: (statusCode: 401 | 403) => void
-  cooldownUntil?: () => number
+  /** What is left of the platform's 429 cooldown; no dial starts during it. */
+  cooldownRemainingMs?: () => number
 }
 
 export abstract class ReconnectingPipeline<Prep> {
@@ -59,11 +62,10 @@ export abstract class ReconnectingPipeline<Prep> {
 
   private readonly onEvent: (event: AdapterEvent) => void
   private readonly sleepFn?: (ms: number, signal?: AbortSignal) => Promise<void>
-  private readonly now: () => number
-  private readonly onUpgradeRateLimited?: (retryAfter: string | null) => number
+  protected readonly now: () => number
+  private readonly onUpgradeRateLimited?: (retryAfter: string | null) => void
   private readonly onUpgradeRefused?: (statusCode: 401 | 403) => void
-  private readonly cooldownUntil?: () => number
-  private upgradeDeadline = 0
+  private readonly cooldownRemainingMs?: () => number
   private loopAbort = new AbortController()
   private readonly logFn?: PipelineLog
 
@@ -95,10 +97,10 @@ export abstract class ReconnectingPipeline<Prep> {
     this.onEvent = deps.onEvent
     this.sleepFn = deps.sleepFn
     this.logFn = deps.log
-    this.now = deps.now ?? Date.now
+    this.now = deps.now ?? (() => performance.now())
     this.onUpgradeRateLimited = deps.onUpgradeRateLimited
     this.onUpgradeRefused = deps.onUpgradeRefused
-    this.cooldownUntil = deps.cooldownUntil
+    this.cooldownRemainingMs = deps.cooldownRemainingMs
   }
 
   // ── Subclass surface ────────────────────────────────────────────────────────
@@ -185,7 +187,7 @@ export abstract class ReconnectingPipeline<Prep> {
 
   private async waitForCooldown(generation: number): Promise<void> {
     while (!this.stopped && generation === this.generation) {
-      const remaining = Math.max(this.upgradeDeadline, this.cooldownUntil?.() ?? 0) - this.now()
+      const remaining = this.cooldownRemainingMs?.() ?? 0
       if (remaining <= 0) return
       await this.sleep(Math.min(remaining, MAX_ADMISSION_SLEEP_MS))
     }
@@ -321,35 +323,15 @@ export abstract class ReconnectingPipeline<Prep> {
 
       socket.on('upgrade-rejected', (value: unknown) => {
         if (settled || this.stopped || generation !== this.generation) return
-        if (
-          typeof value === 'object' &&
-          value !== null &&
-          'statusCode' in value &&
-          value.statusCode === 429
-        ) {
-          const retryAfter =
-            'retryAfter' in value && typeof value.retryAfter === 'string' ? value.retryAfter : null
-          const fallback =
-            this.now() + (retryAfterDelayMs(retryAfter, this.now()) ?? this.backoffDelay())
-          let deadline = fallback
-          try {
-            deadline = this.onUpgradeRateLimited?.(retryAfter) ?? fallback
-          } catch {
-            /* local fallback still prevents rapid retries */
-          }
-          if (Number.isFinite(deadline))
-            this.upgradeDeadline = Math.max(this.upgradeDeadline, fallback, deadline)
-        }
-        const statusCode =
-          typeof value === 'object' && value !== null && 'statusCode' in value
-            ? value.statusCode
-            : null
-        if (statusCode === 401 || statusCode === 403) {
-          try {
+        const { statusCode, retryAfter } = (value ?? {}) as Record<string, unknown>
+        try {
+          if (statusCode === 429) {
+            this.onUpgradeRateLimited?.(typeof retryAfter === 'string' ? retryAfter : null)
+          } else if (statusCode === 401 || statusCode === 403) {
             this.onUpgradeRefused?.(statusCode)
-          } catch {
-            /* the owner's check is best effort; the loop still retries */
           }
+        } catch {
+          /* what the owner does with it is best effort; the loop still backs off */
         }
         settle()
       })

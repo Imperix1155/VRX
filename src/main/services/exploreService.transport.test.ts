@@ -182,7 +182,8 @@ describe('ExploreService real transport accounting', () => {
       expect((await service.getSnapshot('vrchat', 'snapshot')).status).toBe('ready')
     )
     const worlds = (await service.getSnapshot('vrchat', 'snapshot')).worlds
-    const blocked = admission.acquire({ notBefore: Date.now() + 60_001 })
+    admission.rateLimited('61')
+    const blocked = admission.acquire({ isRetry: true })
     await Promise.resolve()
     const oldOne = service.getImage('vrchat', worlds[0]!.worldRef)
     const oldTwo = service.getImage('vrchat', worlds[1]!.worldRef)

@@ -231,7 +231,7 @@ export class AvatarCache {
     this.diskStore = options.diskStore ?? null
     this.makeAvatarRendition = options.makeAvatarRendition ?? null
     this.makePictureRendition = options.makePictureRendition ?? null
-    this.apiAdmission = options.apiAdmission ?? new ApiAdmissionController({ now: this.now })
+    this.apiAdmission = options.apiAdmission ?? new ApiAdmissionController()
   }
 
   /** Late wiring for the module singleton: index.ts registers the adapter's
@@ -702,7 +702,7 @@ export class AvatarCache {
           this.cdnAdmissions.delete(key)
       }
       if (this.cdnAdmissions.size >= API_MAX_PENDING_ADMISSIONS) throw new RequestQueueFullError()
-      admission = new ApiAdmissionController({ now: this.now, minimumIntervalMs: 0 })
+      admission = new ApiAdmissionController({ minimumIntervalMs: 0 })
       this.cdnAdmissions.set(host, admission)
     }
     return admission

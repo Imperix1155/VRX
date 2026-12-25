@@ -113,7 +113,7 @@ describe('CvrAdapter', () => {
     vi.useFakeTimers()
     vi.setSystemTime(10_000)
     const admission = new ApiAdmissionController()
-    admission.deferUntil(70_000)
+    admission.rateLimited('60')
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ message: 'ok', data: [] }))
     vi.stubGlobal('fetch', fetchMock)
     const adapter = markSessionEstablishedForTest(

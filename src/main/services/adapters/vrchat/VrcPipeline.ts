@@ -125,7 +125,6 @@ export class VrcPipeline extends ReconnectingPipeline<string> {
 
   private readonly tokenProvider: () => Promise<string | null>
   private readonly socketFactory: (url: string) => PipelineSocket
-  private readonly clock: () => number
   private readonly onOwnStatus: ((status: OwnStatus) => void) | undefined
   /** People a `friend-delete` just removed, with when; a `friend-add` clears one. */
   private readonly removedAt = new Map<string, number>()
@@ -134,7 +133,6 @@ export class VrcPipeline extends ReconnectingPipeline<string> {
     super(deps)
     this.tokenProvider = deps.tokenProvider
     this.socketFactory = deps.socketFactory
-    this.clock = deps.now ?? Date.now
     this.onOwnStatus = deps.onOwnStatus
   }
 
@@ -296,7 +294,7 @@ export class VrcPipeline extends ReconnectingPipeline<string> {
   }
 
   private noteRemoved(userId: string): void {
-    const now = this.clock()
+    const now = this.now()
     for (const [id, at] of this.removedAt) {
       if (now - at >= VRC_REMOVED_FRIEND_GRACE_MS) this.removedAt.delete(id)
     }
@@ -306,7 +304,7 @@ export class VrcPipeline extends ReconnectingPipeline<string> {
   private wasJustRemoved(userId: string): boolean {
     const at = this.removedAt.get(userId)
     if (at === undefined) return false
-    if (this.clock() - at < VRC_REMOVED_FRIEND_GRACE_MS) return true
+    if (this.now() - at < VRC_REMOVED_FRIEND_GRACE_MS) return true
     this.removedAt.delete(userId)
     return false
   }

@@ -76,7 +76,7 @@ export function registerInstanceHandlers(
   authority: LocationAuthority,
   options: InstanceHandlerOptions
 ): void {
-  const clock = options.clock ?? Date.now
+  const clock = options.clock ?? (() => performance.now())
   const log = options.log ?? (() => undefined)
   const joins = options.joinCoordinator ?? new JoinCoordinator(clock)
   const handoff = options.gameHandoff ?? launchOnlyHandoff()

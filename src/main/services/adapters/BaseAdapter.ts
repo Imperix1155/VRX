@@ -106,25 +106,25 @@ export abstract class BaseAdapter implements IPlatformAdapter {
     ].filter((value): value is AbortSignal => value != null)
     const signal = signalsForCaller.length ? AbortSignal.any(signalsForCaller) : undefined
     if (signal?.aborted) throw new RequestCancelledError()
-    if (
-      requestOptions.ignoreOpenCircuit !== true &&
-      this.consecutiveFailures >= CIRCUIT_OPEN_THRESHOLD &&
-      Date.now() - this.lastFailureAt < CIRCUIT_RESET_MS
-    ) {
-      throw new CircuitOpenError()
+    const assertCircuitClosed = (): void => {
+      if (requestOptions.ignoreOpenCircuit !== true && this.circuitOpen) {
+        throw new CircuitOpenError()
+      }
     }
-    let notBefore: number | undefined
+    assertCircuitClosed()
     const rateLimitRevision = this.admission.rateLimitRevision
     for (let attempt = 0; ; attempt++) {
       do {
         await this.admission.acquire({
           priority,
           signal,
-          notBefore,
+          isRetry: attempt > 0,
           rejectOnCooldown: retry === 'none'
         })
         if (signal?.aborted) throw new RequestCancelledError()
         assertRequestLease(requestOptions.lease)
+        // The breaker may have opened while this request waited its turn.
+        assertCircuitClosed()
         if (retry === 'none' && rateLimitRevision !== this.admission.rateLimitRevision) {
           throw new RateLimitError(this.admission.cooldownRemainingMs)
         }
@@ -150,7 +150,7 @@ export abstract class BaseAdapter implements IPlatformAdapter {
         throw new NetworkError('Request failed', error)
       }
       if (response.status === 429) {
-        notBefore = this.admission.rateLimited(response.headers.get('Retry-After'))
+        this.admission.rateLimited(response.headers.get('Retry-After'))
         await response.body?.cancel().catch(() => {})
         if (signal?.aborted) throw new RequestCancelledError()
         if (retry === 'none' || attempt >= MAX_429_RETRIES) {
@@ -225,9 +225,16 @@ export abstract class BaseAdapter implements IPlatformAdapter {
     return parsed.data
   }
 
+  private get circuitOpen(): boolean {
+    return (
+      this.consecutiveFailures >= CIRCUIT_OPEN_THRESHOLD &&
+      performance.now() - this.lastFailureAt < CIRCUIT_RESET_MS
+    )
+  }
+
   private recordFailure(): void {
     this.consecutiveFailures++
-    this.lastFailureAt = Date.now()
+    this.lastFailureAt = performance.now()
     if (this.consecutiveFailures === CIRCUIT_OPEN_THRESHOLD) this.onCircuitOpened()
   }
 

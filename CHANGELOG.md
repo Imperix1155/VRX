@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   retry a live connection it has no account for.
 - A saved history file that another program holds open is left where it is.
   VRX used to set it aside as damaged and start an empty one.
+- Setting your computer's clock back no longer holds up everything VRX loads
+  until the clock has caught up. When a platform keeps failing, requests that
+  were already waiting stop too.
 - When VRChat or ChilloutVR refuses one request while you are still signed in,
   VRX says it couldn't load or save instead of asking you to sign in again. This
   covers profiles, search, groups, avatars, notes and game favorites.
