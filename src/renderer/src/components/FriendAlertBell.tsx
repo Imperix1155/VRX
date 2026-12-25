@@ -1,5 +1,4 @@
-import { useContext, useEffect, useId, useRef, useState } from 'react'
-import { QueryClientContext } from '@tanstack/react-query'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Friend } from '@shared/types'
 import type { Platform } from '@shared/types'
@@ -90,64 +89,45 @@ export default function FriendAlertBell({
   )
 }
 
-/** The friends list can render this bell before a query client exists. Defaults
- *  match a friend whose choices were never saved: every type on, no bypass. */
-function AlertChoices(view: ViewProps): React.JSX.Element {
-  const client = useContext(QueryClientContext)
-  if (client === undefined) return <Defaults {...view} />
-  return <WithPicks {...view} />
-}
-
-function Defaults(view: ViewProps): React.JSX.Element {
-  return (
-    <BellView
-      {...view}
-      typeOn={() => true}
-      canAlert={() => !view.pickedOnly}
-      bypassOn={false}
-      writable={false}
-      saving={false}
-      failure={null}
-      onType={() => undefined}
-      onBypass={() => undefined}
-    />
-  )
-}
-
-interface ViewProps {
+function AlertChoices({
+  accounts,
+  name,
+  onLeave,
+  open,
+  setOpen,
+  pickedOnly
+}: {
   accounts: readonly Friend[]
   name: string
   onLeave: () => void
   open: boolean
   setOpen: (open: boolean) => void
   pickedOnly: boolean
-}
-
-function WithPicks(view: ViewProps): React.JSX.Element {
+}): React.JSX.Element {
+  const { t } = useTranslation()
+  const settings = useSettingsStore((s) => s.settings)
   const vrchat = useAlertPicks('vrchat')
   const chilloutvr = useAlertPicks('chilloutvr')
   const setFriendAlert = useSetFriendAlert()
   const [failure, setFailure] = useState<{ owner: string; key: string } | null>(null)
   const [saving, setSaving] = useState(false)
   const picks = { vrchat, chilloutvr }
-  const owner = view.accounts
-    .map((account) => `${account.platform}:${account.platformUserId}`)
-    .join('|')
-  const shownFailure = failure?.owner === owner ? failure.key : null
-  const writable = view.accounts.every((account) => picks[account.platform].writable)
+  const owner = accounts.map((account) => `${account.platform}:${account.platformUserId}`).join('|')
+  const writable = accounts.every((account) => picks[account.platform].writable)
+  /** The type's own switch: on for at least one of the accounts. */
   const typeOn = (type: FriendAlertKind): boolean =>
-    view.accounts.some((account) => {
+    accounts.some((account) => {
       const opted = picks[account.platform].optOuts.get(account.platformUserId)
       return opted === undefined || !opted.has(type)
     })
   // Main asks each account by itself: a pick on one and a type left on for
   // the other do not add up to an alert.
   const canAlert = (type: FriendAlertKind): boolean =>
-    view.accounts.some(({ platform, platformUserId }) => {
-      if (view.pickedOnly && !picks[platform].picked.has(platformUserId)) return false
+    accounts.some(({ platform, platformUserId }) => {
+      if (pickedOnly && !picks[platform].picked.has(platformUserId)) return false
       return !picks[platform].optOuts.get(platformUserId)?.has(type)
     })
-  const bypassOn = view.accounts.some((account) =>
+  const bypassOn = accounts.some((account) =>
     picks[account.platform].bypass.has(account.platformUserId)
   )
 
@@ -157,7 +137,7 @@ function WithPicks(view: ViewProps): React.JSX.Element {
     setSaving(true)
     let reason: string | null = null
     for (const platform of PLATFORMS) {
-      const ids = view.accounts
+      const ids = accounts
         .filter((account) => account.platform === platform)
         .map((account) => account.platformUserId)
       if (ids.length === 0) continue
@@ -174,50 +154,6 @@ function WithPicks(view: ViewProps): React.JSX.Element {
     }
   }
 
-  return (
-    <BellView
-      {...view}
-      typeOn={typeOn}
-      canAlert={canAlert}
-      bypassOn={bypassOn}
-      writable={writable}
-      saving={saving}
-      failure={shownFailure}
-      onType={(type, enabled) => void save({ kind: 'type', type, enabled })}
-      onBypass={(enabled) => void save({ kind: 'bypass', enabled })}
-    />
-  )
-}
-
-function BellView({
-  accounts,
-  name,
-  onLeave,
-  open,
-  setOpen,
-  pickedOnly,
-  typeOn,
-  canAlert,
-  bypassOn,
-  writable,
-  saving,
-  failure,
-  onType,
-  onBypass
-}: ViewProps & {
-  /** The type's own switch: on for at least one of the accounts. */
-  typeOn: (type: FriendAlertKind) => boolean
-  /** One account can send this type as things stand. */
-  canAlert: (type: FriendAlertKind) => boolean
-  bypassOn: boolean
-  writable: boolean
-  saving: boolean
-  failure: string | null
-  onType: (type: FriendAlertKind, enabled: boolean) => void
-  onBypass: (enabled: boolean) => void
-}): React.JSX.Element {
-  const { t } = useTranslation()
-  const settings = useSettingsStore((s) => s.settings)
   const rootRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const panelId = useId()
@@ -338,7 +274,8 @@ function BellView({
                   // Not `disabled`, which would drop the keyboard's place while saving.
                   aria-disabled={!writable || saving}
                   onClick={() => {
-                    if (writable && !saving) onType(kind.type, !kindOn)
+                    if (writable && !saving)
+                      void save({ kind: 'type', type: kind.type, enabled: !kindOn })
                   }}
                   className="alert-bell-kind glass-chip inline-flex h-[24px] cursor-pointer items-center gap-[5px] rounded-[9px] border bg-transparent px-[var(--space-2)] text-[11px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)] aria-disabled:cursor-default"
                 >
@@ -351,9 +288,9 @@ function BellView({
           <p id={hintId} className="text-[12px] text-[var(--text-dim)]">
             {t('drawer.alerts.kinds.hint')}
           </p>
-          {failure !== null && (
+          {failure?.owner === owner && (
             <p role="alert" className="text-[12px] text-[var(--text-dim)]">
-              {t(failure)}
+              {t(failure.key)}
             </p>
           )}
           <div
@@ -367,7 +304,7 @@ function BellView({
               checked={bypassOn}
               disabled={!writable || saving}
               ariaLabel={t('drawer.alerts.bypass.aria', { name })}
-              onChange={onBypass}
+              onChange={(enabled) => void save({ kind: 'bypass', enabled })}
             />
           </div>
           <button

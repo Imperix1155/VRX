@@ -4,13 +4,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LinkSnapshot } from '@shared/linkedProfiles'
 import { linkedProfilesKey, subscribeLinkedProfiles } from '../queries/linkedProfiles'
-import {
-  personNoteCoordinatorCountsForTests,
-  replacePersonNoteCoordinatorForHmrTests,
-  resetPersonNoteCoordinatorForTests,
-  retainPersonNoteCoordinatorForHmrTests,
-  usePersonNote
-} from './usePersonNote'
+import { resetNoteEditsForTests } from './useNoteEditor'
+import { usePersonNote } from './usePersonNote'
 
 function snapshot(
   lease: string,
@@ -71,10 +66,10 @@ function wrapper(client: QueryClient) {
 describe('usePersonNote', () => {
   let getLinkedProfiles: ReturnType<typeof vi.fn>
   let changeLinkedProfile: ReturnType<typeof vi.fn>
-  let boundaries: Array<() => void>
+  let boundaries: Array<(event: { platform: 'vrchat' }) => void>
 
   beforeEach(() => {
-    resetPersonNoteCoordinatorForTests()
+    resetNoteEditsForTests()
     boundaries = []
     getLinkedProfiles = vi
       .fn()
@@ -94,7 +89,7 @@ describe('usePersonNote', () => {
       getLinkedProfiles,
       changeLinkedProfile,
       onIdentityBoundary: vi.fn((callback) => {
-        boundaries.push(callback as () => void)
+        boundaries.push(callback)
         return () => {
           boundaries = boundaries.filter((candidate) => candidate !== callback)
         }
@@ -108,7 +103,8 @@ describe('usePersonNote', () => {
     vi.restoreAllMocks()
   })
 
-  const fireBoundary = (): void => boundaries.forEach((callback) => callback())
+  const fireBoundary = (): void =>
+    boundaries.forEach((callback) => callback({ platform: 'vrchat' }))
 
   it('loads the shared note without touching either account-note bridge', async () => {
     const client = createClient()
@@ -355,34 +351,17 @@ describe('usePersonNote', () => {
     act(() => first.result.current.onBlur())
     await waitFor(() => expect(first.result.current.saveFailed).toBe(true))
     first.unmount()
-    expect(personNoteCoordinatorCountsForTests().failed).toBe(1)
 
     act(() => fireBoundary())
-    expect(personNoteCoordinatorCountsForTests()).toEqual({ writers: 0, drafts: 0, failed: 0 })
     expect(client.getQueryData(linkedProfilesKey)).toEqual({
       profiles: [],
       lease: '',
       storeRevision: 0,
       accountIds: {}
     })
-  })
-
-  it('retains the privacy listener through HMR handoff and swaps without a gap', () => {
-    resetPersonNoteCoordinatorForTests()
-    const calls: string[] = []
-    window.vrx = {
-      onIdentityBoundary: vi.fn(() => {
-        calls.push('subscribe')
-        return () => calls.push('unsubscribe')
-      })
-    } as unknown as Window['vrx']
-
-    retainPersonNoteCoordinatorForHmrTests()
-    retainPersonNoteCoordinatorForHmrTests()
-    expect(calls).toEqual(['subscribe'])
-
-    replacePersonNoteCoordinatorForHmrTests()
-    expect(calls).toEqual(['subscribe', 'subscribe', 'unsubscribe'])
+    const second = renderHook(() => usePersonNote('p1'), { wrapper: wrapper(client) })
+    await waitFor(() => expect(second.result.current.value).toBe('Saved'))
+    expect(second.result.current.saveFailed).toBe(false)
   })
 
   it('fences a completion from before the identity boundary', async () => {
@@ -410,20 +389,6 @@ describe('usePersonNote', () => {
     expect(result.current.value).toBe('')
   })
 
-  it('does not cancel the app boundary reload when HMR moves the note listener after it', async () => {
-    const client = createClient()
-    const { result } = renderHook(() => usePersonNote('p1'), { wrapper: wrapper(client) })
-    await waitFor(() => expect(result.current.value).toBe('Saved'))
-    replacePersonNoteCoordinatorForHmrTests()
-    getLinkedProfiles.mockResolvedValue({
-      ok: true,
-      value: snapshot('new-account', 'p1', 'New account note', 2)
-    })
-    act(() => fireBoundary())
-    await waitFor(() => expect(result.current.value).toBe('New account note'))
-    expect(client.getQueryData<LinkSnapshot>(linkedProfilesKey)?.lease).toBe('new-account')
-  })
-
   it('does not read linked profiles for a null person', async () => {
     const client = createClient()
     const { result } = renderHook(() => usePersonNote(null), { wrapper: wrapper(client) })
@@ -438,7 +403,8 @@ describe('usePersonNote', () => {
     const client = createClient()
     Object.defineProperty(window, 'vrx', { configurable: true, value: undefined })
     const absent = renderHook(() => usePersonNote('p1'), { wrapper: wrapper(client) })
-    expect(absent.result.current).toMatchObject({ value: '', isWritable: false, loadFailed: true })
+    await waitFor(() => expect(absent.result.current.loadFailed).toBe(true))
+    expect(absent.result.current).toMatchObject({ value: '', isWritable: false })
     absent.unmount()
 
     getLinkedProfiles.mockRejectedValueOnce(new Error('read failed')).mockResolvedValueOnce({

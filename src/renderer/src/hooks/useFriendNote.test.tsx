@@ -3,14 +3,8 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  friendNoteCoordinatorCountsForTests,
-  isOverNoteLimit,
-  replaceFriendNoteCoordinatorForHmrTests,
-  resetFriendNoteFailureStoreForTests,
-  retainFriendNoteCoordinatorForHmrTests,
-  useFriendNote
-} from './useFriendNote'
+import { useFriendNote } from './useFriendNote'
+import { isOverNoteLimit, resetNoteEditsForTests } from './useNoteEditor'
 import { useLiveFriendEvents } from './useLiveFriendEvents'
 
 afterEach(() => {
@@ -50,7 +44,7 @@ describe('useFriendNote', () => {
   let identityBoundaryCallbacks: Array<(event: { platform: 'vrchat' | 'chilloutvr' }) => void>
 
   beforeEach(() => {
-    resetFriendNoteFailureStoreForTests()
+    resetNoteEditsForTests()
     identityBoundaryCallbacks = []
     getFriendNote = vi.fn().mockResolvedValue({ note: null })
     setFriendNote = vi.fn().mockResolvedValue({ ok: true })
@@ -73,7 +67,9 @@ describe('useFriendNote', () => {
 
   it('loads the saved note when the friend changes', async () => {
     getFriendNote.mockResolvedValue({ note: 'Saved note', revision: makeRevision('self', 1) })
-    const { result } = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }))
+    const { result } = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
+      wrapper: createWrapper()
+    })
 
     await waitFor(() => expect(result.current.value).toBe('Saved note'))
     expect(result.current.isWritable).toBe(true)
@@ -83,7 +79,7 @@ describe('useFriendNote', () => {
 
   it('blurs once when the note changed', async () => {
     getFriendNote.mockResolvedValue({ note: 'Saved note', revision: makeRevision('self', 1) })
-    const { result } = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const { result } = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper()
     })
 
@@ -110,7 +106,7 @@ describe('useFriendNote', () => {
           resolveSave = resolve
         })
     )
-    const { result } = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const { result } = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper()
     })
 
@@ -139,7 +135,7 @@ describe('useFriendNote', () => {
           resolveSave = resolve
         })
     )
-    const { result } = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const { result } = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper()
     })
 
@@ -164,7 +160,7 @@ describe('useFriendNote', () => {
           resolves.push(resolve)
         })
     )
-    const { result } = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const { result } = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper()
     })
 
@@ -184,7 +180,7 @@ describe('useFriendNote', () => {
 
   it('sends exactly one save request under StrictMode', async () => {
     getFriendNote.mockResolvedValue({ note: 'Saved note', revision: makeRevision('self', 1) })
-    const { result } = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const { result } = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper(true)
     })
 
@@ -207,10 +203,9 @@ describe('useFriendNote', () => {
     onlineManager.setOnline(false)
     try {
       getFriendNote.mockResolvedValue({ note: 'Saved note', revision: makeRevision('self', 1) })
-      const { result } = renderHook(
-        () => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }),
-        { wrapper: createWrapper() }
-      )
+      const { result } = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
+        wrapper: createWrapper()
+      })
 
       await waitFor(() => expect(result.current.value).toBe('Saved note'))
       act(() => result.current.setValue('Written offline'))
@@ -224,7 +219,7 @@ describe('useFriendNote', () => {
 
   it('does not call setFriendNote on blur when the note is unchanged', async () => {
     getFriendNote.mockResolvedValue({ note: 'Saved note', revision: makeRevision('self', 1) })
-    const { result } = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const { result } = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper()
     })
 
@@ -237,7 +232,7 @@ describe('useFriendNote', () => {
 
   it('caps the draft at 500 characters', async () => {
     getFriendNote.mockResolvedValue({ note: null, revision: makeRevision('self', 1) })
-    const { result } = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const { result } = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper()
     })
 
@@ -250,7 +245,7 @@ describe('useFriendNote', () => {
     // A long note taken from an account by an older build.
     const long = `${'a'.repeat(660)} tail that matters`
     getFriendNote.mockResolvedValue({ note: long, revision: makeRevision('self', 1) })
-    const { result } = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const { result } = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper()
     })
 
@@ -263,7 +258,7 @@ describe('useFriendNote', () => {
   it('sends no save main would refuse while a note is still over 500, then saves once it fits', async () => {
     const long = `${'a'.repeat(660)} tail`
     getFriendNote.mockResolvedValue({ note: long, revision: makeRevision('self', 1) })
-    const { result } = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const { result } = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper()
     })
 
@@ -284,7 +279,7 @@ describe('useFriendNote', () => {
 
   it('renders empty and read-only when the preload bridge is absent', () => {
     Object.defineProperty(window, 'vrx', { configurable: true, value: undefined })
-    const { result } = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const { result } = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper()
     })
 
@@ -305,7 +300,7 @@ describe('useFriendNote', () => {
       onIdentityBoundary: vi.fn(() => () => {})
     } as unknown as Window['vrx']
 
-    const { result } = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const { result } = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper(false, queryClient)
     })
 
@@ -324,7 +319,7 @@ describe('useFriendNote', () => {
     })
     const emptyNoteKey = ['friend-note', 'vrchat', '', 0] as const
 
-    renderHook(() => useFriendNote({ platform: 'vrchat', friendId: '' }), {
+    renderHook(() => useFriendNote('vrchat', ''), {
       wrapper: createWrapper(false, queryClient)
     })
 
@@ -353,7 +348,7 @@ describe('useFriendNote', () => {
           })
       )
       .mockResolvedValueOnce({ ok: true })
-    const { result } = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const { result } = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper()
     })
 
@@ -386,7 +381,7 @@ describe('useFriendNote', () => {
     setFriendNote
       .mockResolvedValueOnce({ ok: false, reason: 'invalid' })
       .mockResolvedValueOnce({ ok: true })
-    const { result } = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const { result } = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper()
     })
 
@@ -419,7 +414,7 @@ describe('useFriendNote', () => {
       .mockResolvedValueOnce({ ok: true })
       .mockResolvedValueOnce({ ok: true })
     const { result, rerender } = renderHook(
-      ({ friendId }: { friendId: string }) => useFriendNote({ platform: 'vrchat', friendId }),
+      ({ friendId }: { friendId: string }) => useFriendNote('vrchat', friendId),
       { initialProps: { friendId: 'usr_a' }, wrapper: createWrapper() }
     )
 
@@ -456,10 +451,9 @@ describe('useFriendNote', () => {
       revision: makeRevision('account-a', 1)
     })
     setFriendNote.mockResolvedValueOnce({ ok: false, reason: 'invalid' })
-    const { result, rerender } = renderHook(
-      () => useFriendNote({ platform: 'vrchat', friendId: 'usr_same' }),
-      { wrapper: createWrapper(false, queryClient) }
-    )
+    const { result, rerender } = renderHook(() => useFriendNote('vrchat', 'usr_same'), {
+      wrapper: createWrapper(false, queryClient)
+    })
     await waitFor(() => expect(result.current.value).toBe('Account A saved'))
     act(() => result.current.setValue('Account A failed draft'))
     act(() => result.current.onBlur())
@@ -489,7 +483,7 @@ describe('useFriendNote', () => {
   it('wipes retained failures at an identity boundary', async () => {
     getFriendNote.mockResolvedValue({ note: 'Saved', revision: makeRevision('self', 1) })
     setFriendNote.mockResolvedValue({ ok: false, reason: 'invalid' })
-    const { result } = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const { result } = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper()
     })
     await waitFor(() => expect(result.current.value).toBe('Saved'))
@@ -508,7 +502,7 @@ describe('useFriendNote', () => {
     setFriendNote
       .mockResolvedValueOnce({ ok: false, reason: 'invalid' })
       .mockResolvedValueOnce({ ok: true })
-    const first = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const first = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper(false, queryClient)
     })
     await waitFor(() => expect(first.result.current.value).toBe('Saved'))
@@ -518,7 +512,7 @@ describe('useFriendNote', () => {
     act(() => first.result.current.setValue('Newest A v2'))
     first.unmount()
 
-    const second = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const second = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper(false, queryClient)
     })
     await waitFor(() => expect(second.result.current.value).toBe('Newest A v2'))
@@ -543,7 +537,7 @@ describe('useFriendNote', () => {
           })
       )
       .mockResolvedValueOnce({ ok: true })
-    const first = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const first = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper(false, queryClient)
     })
     await waitFor(() => expect(first.result.current.value).toBe('Saved'))
@@ -559,7 +553,7 @@ describe('useFriendNote', () => {
       await Promise.resolve()
     })
 
-    const second = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const second = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper(false, queryClient)
     })
     await waitFor(() => expect(second.result.current.value).toBe('A v2'))
@@ -583,7 +577,7 @@ describe('useFriendNote', () => {
           settle = resolve
         })
     )
-    const first = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const first = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper(false, queryClient)
     })
     await waitFor(() => expect(first.result.current.value).toBe('Saved'))
@@ -595,7 +589,7 @@ describe('useFriendNote', () => {
       settle(outcome)
       await Promise.resolve()
     })
-    const second = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const second = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper(false, queryClient)
     })
     await waitFor(() => expect(second.result.current.value).toBe('Pending draft'))
@@ -608,7 +602,7 @@ describe('useFriendNote', () => {
     })
     getFriendNote.mockResolvedValue({ note: 'Saved', revision: makeRevision('same-account', 1) })
     setFriendNote.mockResolvedValueOnce({ ok: false, reason: 'invalid' })
-    const first = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const first = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper(false, queryClient)
     })
     await waitFor(() => expect(first.result.current.value).toBe('Saved'))
@@ -617,7 +611,7 @@ describe('useFriendNote', () => {
     await waitFor(() => expect(first.result.current.saveFailed).toBe(true))
     first.unmount()
     act(() => fireIdentityBoundary('vrchat'))
-    const second = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const second = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper(false, queryClient)
     })
     await waitFor(() => expect(second.result.current.value).toBe('Saved'))
@@ -636,7 +630,7 @@ describe('useFriendNote', () => {
           })
       )
       .mockImplementationOnce(() => new Promise(() => {}))
-    const { result } = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const { result } = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper()
     })
 
@@ -665,7 +659,7 @@ describe('useFriendNote', () => {
           resolveRetry = resolve
         })
     )
-    const { result } = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const { result } = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper()
     })
 
@@ -698,7 +692,7 @@ describe('useFriendNote', () => {
           resolveRetry = resolve
         })
     )
-    const { result } = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const { result } = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper()
     })
 
@@ -734,7 +728,7 @@ describe('useFriendNote', () => {
           })
       )
       .mockResolvedValueOnce({ ok: true })
-    const { result } = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const { result } = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper()
     })
 
@@ -760,6 +754,33 @@ describe('useFriendNote', () => {
     )
   })
 
+  it('keeps a space typed while the save before it lands', async () => {
+    let resolveSave: (value: { ok: true }) => void = () => {}
+    getFriendNote.mockResolvedValue({ note: 'Saved', revision: makeRevision('self', 1) })
+    setFriendNote.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSave = resolve
+        })
+    )
+    const { result } = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
+      wrapper: createWrapper()
+    })
+    await waitFor(() => expect(result.current.value).toBe('Saved'))
+    act(() => result.current.setValue('Edited'))
+    act(() => result.current.onBlur())
+    act(() => result.current.setValue('Edited '))
+    await act(async () => {
+      resolveSave({ ok: true })
+      await Promise.resolve()
+    })
+    expect(result.current.isEditing).toBe(false)
+    expect(result.current.value).toBe('Edited ')
+    act(() => result.current.onBlur())
+    expect(result.current.value).toBe('Edited')
+    expect(setFriendNote).toHaveBeenCalledTimes(1)
+  })
+
   it('restores a submitted friend draft and Retry after an A→B→A switch', async () => {
     let resolveASave: (value: { ok: false; reason: string }) => void = () => {}
     getFriendNote.mockImplementation((request: { friendId: string }) =>
@@ -777,7 +798,7 @@ describe('useFriendNote', () => {
       )
       .mockResolvedValueOnce({ ok: true })
     const { result, rerender } = renderHook(
-      ({ friendId }: { friendId: string }) => useFriendNote({ platform: 'vrchat', friendId }),
+      ({ friendId }: { friendId: string }) => useFriendNote('vrchat', friendId),
       { initialProps: { friendId: 'usr_a' }, wrapper: createWrapper() }
     )
 
@@ -821,7 +842,7 @@ describe('useFriendNote', () => {
       )
       .mockResolvedValueOnce({ ok: false, reason: 'invalid' })
     const { result, rerender } = renderHook(
-      ({ friendId }: { friendId: string }) => useFriendNote({ platform: 'vrchat', friendId }),
+      ({ friendId }: { friendId: string }) => useFriendNote('vrchat', friendId),
       { initialProps: { friendId: 'usr_a' }, wrapper: createWrapper() }
     )
 
@@ -858,7 +879,7 @@ describe('useFriendNote', () => {
         })
     )
     const { result, rerender } = renderHook(
-      ({ friendId }: { friendId: string }) => useFriendNote({ platform: 'vrchat', friendId }),
+      ({ friendId }: { friendId: string }) => useFriendNote('vrchat', friendId),
       { initialProps: { friendId: 'usr_a' }, wrapper: createWrapper() }
     )
 
@@ -884,7 +905,7 @@ describe('useFriendNote', () => {
   it('clears a save failure when editing the draft back to its persisted value', async () => {
     getFriendNote.mockResolvedValue({ note: 'Saved note', revision: makeRevision('self', 1) })
     setFriendNote.mockResolvedValueOnce({ ok: false, reason: 'invalid' })
-    const { result } = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const { result } = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper()
     })
 
@@ -910,7 +931,7 @@ describe('useFriendNote', () => {
           resolveSave = resolve
         })
     )
-    const { result } = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const { result } = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper()
     })
 
@@ -947,7 +968,7 @@ describe('useFriendNote', () => {
           resolveSave = resolve
         })
     )
-    const { result } = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const { result } = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper()
     })
 
@@ -978,7 +999,7 @@ describe('useFriendNote', () => {
     getFriendNote
       .mockResolvedValueOnce({ note: 'Account A', revision: makeRevision('a', 1) })
       .mockResolvedValueOnce({ note: 'Account B', revision: makeRevision('b', 1) })
-    const { result } = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_x' }), {
+    const { result } = renderHook(() => useFriendNote('vrchat', 'usr_x'), {
       wrapper: createWrapper(false, queryClient)
     })
 
@@ -1010,7 +1031,7 @@ describe('useFriendNote', () => {
 
   it('skips save without a fresh revision after an identity-boundary', async () => {
     getFriendNote.mockResolvedValue({ note: 'Account A', revision: makeRevision('a', 1) })
-    const { result } = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_x' }), {
+    const { result } = renderHook(() => useFriendNote('vrchat', 'usr_x'), {
       wrapper: createWrapper()
     })
 
@@ -1031,7 +1052,7 @@ describe('useFriendNote', () => {
           resolveLoad = resolve
         })
     )
-    const { result } = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const { result } = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper()
     })
 
@@ -1058,7 +1079,7 @@ describe('useFriendNote', () => {
       .mockRejectedValueOnce(new Error('note unavailable'))
       .mockResolvedValueOnce({ note: 'Recovered note', revision: makeRevision('self', 2) })
     const noteKey = ['friend-note', 'vrchat', 'usr_a', 0] as const
-    const { result } = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const { result } = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper(false, queryClient)
     })
 
@@ -1081,7 +1102,7 @@ describe('useFriendNote', () => {
     getFriendNote
       .mockResolvedValueOnce({ note: null })
       .mockResolvedValueOnce({ note: 'Recovered note', revision: makeRevision('self', 2) })
-    const { result } = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const { result } = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper()
     })
 
@@ -1104,7 +1125,7 @@ describe('useFriendNote', () => {
           saveResolvers.push(resolve)
         })
     )
-    const { result } = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const { result } = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper()
     })
 
@@ -1171,7 +1192,7 @@ describe('useFriendNote', () => {
         })
     )
     const { result, rerender } = renderHook(
-      ({ friendId }: { friendId: string }) => useFriendNote({ platform: 'vrchat', friendId }),
+      ({ friendId }: { friendId: string }) => useFriendNote('vrchat', friendId),
       { initialProps: { friendId: 'usr_a' }, wrapper: createWrapper(false, queryClient) }
     )
 
@@ -1224,7 +1245,7 @@ describe('useFriendNote', () => {
         })
     )
     const { result, rerender } = renderHook(
-      ({ friendId }: { friendId: string }) => useFriendNote({ platform: 'vrchat', friendId }),
+      ({ friendId }: { friendId: string }) => useFriendNote('vrchat', friendId),
       {
         initialProps: { friendId: 'usr_a' },
         wrapper: createWrapper(false, queryClient)
@@ -1264,10 +1285,9 @@ describe('useFriendNote', () => {
     })
     const noteKey = ['friend-note', 'vrchat', 'usr_a', 0] as const
     renderHook(() => useLiveFriendEvents(), { wrapper: createWrapper(false, queryClient) })
-    const { result, unmount } = renderHook(
-      () => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }),
-      { wrapper: createWrapper(false, queryClient) }
-    )
+    const { result, unmount } = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
+      wrapper: createWrapper(false, queryClient)
+    })
 
     await waitFor(() => expect(result.current.value).toBe('Account A'))
     act(() => result.current.setValue('Late account A save'))
@@ -1300,7 +1320,7 @@ describe('useFriendNote', () => {
         })
     )
     const { result, rerender } = renderHook(
-      ({ friendId }: { friendId: string }) => useFriendNote({ platform: 'vrchat', friendId }),
+      ({ friendId }: { friendId: string }) => useFriendNote('vrchat', friendId),
       { initialProps: { friendId: 'usr_a' }, wrapper: createWrapper() }
     )
 
@@ -1336,7 +1356,7 @@ describe('useFriendNote', () => {
       defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
     })
     const { result, rerender } = renderHook(
-      ({ friendId }: { friendId: string }) => useFriendNote({ platform: 'vrchat', friendId }),
+      ({ friendId }: { friendId: string }) => useFriendNote('vrchat', friendId),
       { initialProps: { friendId: 'usr_a' }, wrapper: createWrapper(false, queryClient) }
     )
 
@@ -1375,7 +1395,7 @@ describe('useFriendNote', () => {
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
     })
-    const first = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const first = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper(false, queryClient)
     })
 
@@ -1385,7 +1405,7 @@ describe('useFriendNote', () => {
     await waitFor(() => expect(first.result.current.saveFailed).toBe(true))
     first.unmount()
 
-    const second = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const second = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper(false, queryClient)
     })
     await waitFor(() => expect(second.result.current.value).toBe('Failed draft'))
@@ -1393,7 +1413,7 @@ describe('useFriendNote', () => {
     await waitFor(() => expect(setFriendNote).toHaveBeenCalledTimes(2))
     second.unmount()
 
-    const third = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const third = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper(false, queryClient)
     })
     await waitFor(() => expect(third.result.current.value).toBe('Failed draft'))
@@ -1420,7 +1440,7 @@ describe('useFriendNote', () => {
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
     })
-    const first = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const first = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper(false, queryClient)
     })
     await waitFor(() => expect(first.result.current.value).toBe('Original'))
@@ -1429,7 +1449,7 @@ describe('useFriendNote', () => {
     await waitFor(() => expect(setFriendNote).toHaveBeenCalledOnce())
     first.unmount()
 
-    const second = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const second = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper(false, queryClient)
     })
     await waitFor(() => expect(second.result.current.value).toBe('Saved after remount'))
@@ -1446,124 +1466,31 @@ describe('useFriendNote', () => {
     expect(second.result.current.saveFailed).toBe(false)
   })
 
-  it('reinstalls one boundary listener after a hot-replacement handoff without splitting a writer', async () => {
-    let resolveSave: (value: { ok: true }) => void = () => {}
-    getFriendNote.mockResolvedValue({ note: 'Original', revision: makeRevision('same-account', 1) })
-    setFriendNote.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          resolveSave = resolve
-        })
-    )
+  it('keeps text it cannot save yet when the drawer closes and opens again', async () => {
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
     })
-    const first = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const imported = 'a'.repeat(520)
+    getFriendNote.mockResolvedValue({ note: imported, revision: makeRevision('same-account', 1) })
+    const first = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper(false, queryClient)
     })
-    await waitFor(() => expect(first.result.current.value).toBe('Original'))
-    act(() => first.result.current.setValue('HMR save'))
+    await waitFor(() => expect(first.result.current.value).toBe(imported))
+    act(() => first.result.current.setValue(imported.slice(5)))
     act(() => first.result.current.onBlur())
-    await waitFor(() => expect(setFriendNote).toHaveBeenCalledOnce())
-    expect(friendNoteCoordinatorCountsForTests().writers).toBe(1)
-    expect(identityBoundaryCallbacks).toHaveLength(1)
-
-    // Vite awaits the replacement import after dispose, so the old callback
-    // must stay live until replacement evaluation swaps it synchronously.
-    retainFriendNoteCoordinatorForHmrTests()
-    expect(identityBoundaryCallbacks).toHaveLength(1)
-    first.unmount()
-    replaceFriendNoteCoordinatorForHmrTests()
-    expect(identityBoundaryCallbacks).toHaveLength(1)
-    const replacement = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
-      wrapper: createWrapper(false, queryClient)
-    })
-    await waitFor(() => expect(replacement.result.current.value).toBe('HMR save'))
-    expect(identityBoundaryCallbacks).toHaveLength(1)
-    act(() => replacement.result.current.onBlur())
-    expect(setFriendNote).toHaveBeenCalledOnce()
-
-    act(() => resolveSave({ ok: true }))
-    await waitFor(() => expect(friendNoteCoordinatorCountsForTests().writers).toBe(0))
-    expect(replacement.result.current.saveFailed).toBe(false)
-  })
-
-  it('wipes a failed draft when an identity boundary lands after hot replacement while unmounted', async () => {
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
-    })
-    getFriendNote
-      .mockResolvedValueOnce({
-        note: 'Account A saved',
-        revision: makeRevision('reused-account-id', 1)
-      })
-      .mockResolvedValueOnce({
-        note: 'Account B saved',
-        revision: makeRevision('reused-account-id', 2)
-      })
-    setFriendNote.mockResolvedValueOnce({ ok: false, reason: 'invalid' })
-    const first = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
-      wrapper: createWrapper(false, queryClient)
-    })
-    await waitFor(() => expect(first.result.current.value).toBe('Account A saved'))
-    act(() => first.result.current.setValue('Old account failed draft'))
-    act(() => first.result.current.onBlur())
-    await waitFor(() => expect(first.result.current.saveFailed).toBe(true))
     first.unmount()
 
-    // A boundary can land after Vite's async dispose and before replacement
-    // evaluation. The retained listener must fence the old account even if
-    // importing the replacement is delayed or fails.
-    retainFriendNoteCoordinatorForHmrTests()
-    expect(identityBoundaryCallbacks).toHaveLength(1)
-    act(() => fireIdentityBoundary('vrchat'))
-    expect(friendNoteCoordinatorCountsForTests()).toEqual({ writers: 0, drafts: 0, failed: 0 })
-    replaceFriendNoteCoordinatorForHmrTests()
-    expect(identityBoundaryCallbacks).toHaveLength(1)
-
-    const replacement = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const second = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper(false, queryClient)
     })
-    await waitFor(() => expect(replacement.result.current.value).toBe('Account B saved'))
-    expect(replacement.result.current.saveFailed).toBe(false)
-    act(() => replacement.result.current.retry())
-    expect(setFriendNote).toHaveBeenCalledOnce()
-  })
-
-  it('does not retain clean loaded notes in the renderer coordinator', async () => {
-    getFriendNote.mockImplementation(({ friendId }: { friendId: string }) =>
-      Promise.resolve({ note: `Saved ${friendId}`, revision: makeRevision('same-account', 1) })
+    await waitFor(() => expect(second.result.current.value).toHaveLength(515))
+    act(() => second.result.current.setValue(imported.slice(20)))
+    act(() => second.result.current.onBlur())
+    await waitFor(() =>
+      expect(setFriendNote).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ note: 'a'.repeat(500) })
+      )
     )
-    const { result, rerender } = renderHook(
-      ({ friendId }: { friendId: string }) => useFriendNote({ platform: 'vrchat', friendId }),
-      { initialProps: { friendId: 'usr_0' }, wrapper: createWrapper() }
-    )
-
-    for (let index = 0; index < 20; index += 1) {
-      if (index > 0) rerender({ friendId: `usr_${index}` })
-      await waitFor(() => expect(result.current.value).toBe(`Saved usr_${index}`))
-    }
-
-    expect(friendNoteCoordinatorCountsForTests().drafts).toBe(0)
-  })
-
-  it('discards an unsubmitted draft across a same-friend route remount', async () => {
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
-    })
-    getFriendNote.mockResolvedValue({ note: 'Original', revision: makeRevision('same-account', 1) })
-    const first = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
-      wrapper: createWrapper(false, queryClient)
-    })
-    await waitFor(() => expect(first.result.current.value).toBe('Original'))
-    act(() => first.result.current.setValue('Never submitted'))
-    first.unmount()
-
-    const second = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
-      wrapper: createWrapper(false, queryClient)
-    })
-    await waitFor(() => expect(second.result.current.value).toBe('Original'))
-    expect(friendNoteCoordinatorCountsForTests()).toEqual({ writers: 0, drafts: 0, failed: 0 })
   })
 
   it('keeps the newer remounted draft when the old retry rejects first', async () => {
@@ -1581,7 +1508,7 @@ describe('useFriendNote', () => {
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
     })
-    const first = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const first = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper(false, queryClient)
     })
     await waitFor(() => expect(first.result.current.value).toBe('Original'))
@@ -1592,11 +1519,7 @@ describe('useFriendNote', () => {
     await waitFor(() => expect(setFriendNote).toHaveBeenCalledTimes(2))
     first.unmount()
 
-    // The old retry now settles after replacement evaluation swaps the bridge
-    // callback; the replacement must still see its retained failure state.
-    replaceFriendNoteCoordinatorForHmrTests()
-
-    const second = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const second = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper(false, queryClient)
     })
     await waitFor(() => expect(second.result.current.value).toBe('Old failed draft'))
@@ -1631,7 +1554,7 @@ describe('useFriendNote', () => {
       defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
     })
     const noteKey = ['friend-note', 'vrchat', 'usr_a', 0] as const
-    const first = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const first = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper(false, queryClient)
     })
     await waitFor(() => expect(first.result.current.value).toBe('Original'))
@@ -1642,7 +1565,7 @@ describe('useFriendNote', () => {
     await waitFor(() => expect(setFriendNote).toHaveBeenCalledTimes(2))
     first.unmount()
 
-    const second = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const second = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper(false, queryClient)
     })
     await waitFor(() => expect(second.result.current.value).toBe('Old retry value'))
@@ -1664,9 +1587,7 @@ describe('useFriendNote', () => {
     await waitFor(() => expect(second.result.current.saveFailed).toBe(false))
     expect(second.result.current.value).toBe('Newer retry value')
     expect(queryClient.getQueryData(noteKey)).toEqual({ note: 'Newer retry value', revision })
-    await waitFor(() =>
-      expect(friendNoteCoordinatorCountsForTests()).toEqual({ writers: 0, drafts: 0, failed: 0 })
-    )
+    expect(second.result.current.isEditing).toBe(false)
   })
 
   it('retains a post-boundary failure across remount even when the account id repeats', async () => {
@@ -1678,7 +1599,7 @@ describe('useFriendNote', () => {
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
     })
-    const first = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const first = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper(false, queryClient)
     })
     await waitFor(() => expect(first.result.current.value).toBe('Account A'))
@@ -1689,7 +1610,7 @@ describe('useFriendNote', () => {
     await waitFor(() => expect(first.result.current.saveFailed).toBe(true))
     first.unmount()
 
-    const second = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_a' }), {
+    const second = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: createWrapper(false, queryClient)
     })
     await waitFor(() => expect(second.result.current.value).toBe('Account B failed draft'))
@@ -1709,7 +1630,7 @@ describe('useFriendNote', () => {
       return Promise.resolve({ ok: false, reason: 'invalid' })
     })
     const { result, rerender } = renderHook(
-      ({ friendId }: { friendId: string }) => useFriendNote({ platform: 'vrchat', friendId }),
+      ({ friendId }: { friendId: string }) => useFriendNote('vrchat', friendId),
       { initialProps: { friendId: 'usr_0' }, wrapper: createWrapper() }
     )
 
@@ -1744,7 +1665,7 @@ describe('useFriendNote', () => {
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
     })
-    const first = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_0' }), {
+    const first = renderHook(() => useFriendNote('vrchat', 'usr_0'), {
       wrapper: createWrapper(false, queryClient)
     })
     await waitFor(() => expect(first.result.current.value).toBe('Original'))
@@ -1754,14 +1675,14 @@ describe('useFriendNote', () => {
     first.unmount()
 
     const { result, rerender } = renderHook(
-      ({ friendId }: { friendId: string }) => useFriendNote({ platform: 'vrchat', friendId }),
+      ({ friendId }: { friendId: string }) => useFriendNote('vrchat', friendId),
       { initialProps: { friendId: 'usr_1' }, wrapper: createWrapper(false, queryClient) }
     )
     for (let index = 1; index <= 129; index += 1) {
       if (index > 1) rerender({ friendId: `usr_${index}` })
       act(() => result.current.setValue(`touched ${index}`))
     }
-    const remount = renderHook(() => useFriendNote({ platform: 'vrchat', friendId: 'usr_0' }), {
+    const remount = renderHook(() => useFriendNote('vrchat', 'usr_0'), {
       wrapper: createWrapper(false, queryClient)
     })
     await waitFor(() => expect(remount.result.current.value).toBe('pending zero'))

@@ -14,7 +14,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { LinkResult, LinkSnapshot, LinkedProfile } from '@shared/linkedProfiles'
 import LinkConfirmDialog, { type LinkReview } from './LinkConfirmDialog'
 import { linkedProfilesKey } from '../queries/linkedProfiles'
-import { resetPersonNoteCoordinatorForTests, usePersonNote } from '../hooks/usePersonNote'
+import { resetNoteEditsForTests } from '../hooks/useNoteEditor'
+import { usePersonNote } from '../hooks/usePersonNote'
 
 const copy = vi.hoisted(() => ({
   'linking.confirm.replace.question': 'Do these accounts belong to the same person?',
@@ -169,13 +170,13 @@ function renderReview(
 
 afterEach(() => {
   cleanup()
-  resetPersonNoteCoordinatorForTests()
+  resetNoteEditsForTests()
   Reflect.deleteProperty(window, 'vrx')
 })
 
 describe('LinkConfirmDialog content', () => {
   it('checks new local text synchronously and releases the guard only after the writer settles', async () => {
-    resetPersonNoteCoordinatorForTests()
+    resetNoteEditsForTests()
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const saved: LinkSnapshot = {
       lease: 'scope',
@@ -288,7 +289,7 @@ describe('LinkConfirmDialog content', () => {
   it.each(['unlink', 'replace'] as const)(
     'blocks %s while a failed shared-note draft remains after navigation',
     async (kind) => {
-      resetPersonNoteCoordinatorForTests()
+      resetNoteEditsForTests()
       const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
       const saved: LinkSnapshot = {
         lease: 'scope',

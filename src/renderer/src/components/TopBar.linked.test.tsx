@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, screen } from '@testing-library/react'
 import type { Friend, Platform } from '@shared/types'
 import type { LinkedProfile } from '@shared/linkedProfiles'
+import { render } from '../test-utils/render'
 import i18n from '../i18n'
 import { useUiStore } from '../stores/ui'
 import { useFriendsStore } from '../stores/friends'

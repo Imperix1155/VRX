@@ -6,10 +6,11 @@
  * stays. Everyone here is on the friends list, so the profile offers no
  * friend action, and it hears when the card closes.
  */
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Friend, InstanceInfo, Platform } from '@shared/types'
 import { DEFAULT_SETTINGS } from '@shared/settings'
+import { render } from '../test-utils/render'
 import i18n from '../i18n'
 import { useProfileSelection } from '../stores/profileSelection'
 import { useFriendsStore } from '../stores/friends'

@@ -6,10 +6,11 @@
  * panel that holds the switch.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { DEFAULT_SETTINGS, type Settings } from '@shared/settings'
 import type { DashboardSpan } from '@shared/dashboardLayout'
 import { DASHBOARD_SECTIONS, SIDEBAR_PAGES } from '@shared/types'
+import { render } from '../test-utils/render'
 import '../i18n'
 import { translate as t } from '../i18n/translate'
 import { useSettingsStore } from '../stores/settings'

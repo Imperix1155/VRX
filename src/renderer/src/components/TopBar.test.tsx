@@ -6,9 +6,10 @@
  * summed across BOTH platforms, with the i18next _one/_other plural applied.
  */
 import { describe, it, expect, vi, afterEach, beforeEach, onTestFinished } from 'vitest'
-import { act, fireEvent, render, screen, cleanup } from '@testing-library/react'
+import { act, fireEvent, screen, cleanup } from '@testing-library/react'
 import type { AuthStatus, Friend, Platform } from '@shared/types'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render } from '../test-utils/render'
 import i18n from '../i18n'
 import { useUiStore } from '../stores/ui'
 import { useFriendsStore } from '../stores/friends'

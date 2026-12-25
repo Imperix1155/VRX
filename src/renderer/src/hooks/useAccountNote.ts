@@ -2,7 +2,7 @@ import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import type { AccountNoteSyncMode, AccountNoteSyncResult } from '@shared/accountNotes'
 import type { AccountRevision, Platform } from '@shared/types'
 import { useSettingsStore } from '../stores/settings'
-import { subscribeFriendNoteSaved, type UseAccountFriendNoteResult } from './useFriendNote'
+import type { FriendNote } from './useFriendNote'
 
 /** A drawer that stays open this long checks the account copy. Flicking
  *  through friends never sends a read. */
@@ -108,12 +108,13 @@ async function runSync(
   }
 }
 
-// Every saved edit goes to the account, including one flushed as its drawer
-// closes or moves to another friend.
-subscribeFriendNoteSaved(({ platform, friendId, revision }) => {
-  if (!useSettingsStore.getState().settings.saveNotesToAccounts) return
-  void runSync({ platform, friendId, revision }, 'save')
-})
+/**
+ * Every edit VRX saved goes to the account too, including one flushed as its
+ * drawer closes or moves to another friend.
+ */
+export function saveNoteToAccount(target: Target): void {
+  if (useSettingsStore.getState().settings.saveNotesToAccounts) void runSync(target, 'save')
+}
 
 /** Test-only cleanup. */
 export function resetAccountNotesForTests(): void {
@@ -133,19 +134,19 @@ export interface UseAccountNoteResult {
  * Keeps one friend's note in step with the copy on the signed-in account.
  * Checks after the drawer has been open a moment, takes the account copy on
  * its own only when VRX's copy did not change, and otherwise leaves the
- * choice to the user. Saves after an edit run from the module listener above.
+ * choice to the user. Saves after an edit go through `saveNoteToAccount`.
  */
 export function useAccountNote(
   platform: Platform,
   friendId: string,
-  note: UseAccountFriendNoteResult
+  note: FriendNote
 ): UseAccountNoteResult {
   const enabled = useSettingsStore((s) => s.settings.saveNotesToAccounts)
-  const { persisted, isEditing, adoptPersisted } = note
-  const active = enabled && bridge() !== null && friendId !== '' && persisted !== null
-  const revision = persisted?.revision
+  const { saved, revision, isEditing, adoptSaved } = note
   const target: Target | null =
-    active && revision !== undefined ? { platform, friendId, revision } : null
+    enabled && bridge() !== null && friendId !== '' && revision !== undefined
+      ? { platform, friendId, revision }
+      : null
   const key = target === null ? null : keyFor(target)
   useSyncExternalStore(
     subscribe,
@@ -157,9 +158,9 @@ export function useAccountNote(
   const run = useCallback(
     (mode: AccountNoteSyncMode): void => {
       if (key === null || revision === undefined) return
-      void runSync({ platform, friendId, revision }, mode, adoptPersisted)
+      void runSync({ platform, friendId, revision }, mode, adoptSaved)
     },
-    [adoptPersisted, friendId, key, platform, revision]
+    [adoptSaved, friendId, key, platform, revision]
   )
 
   // The first look once the drawer stays open, and again after 5 minutes.
@@ -179,12 +180,12 @@ export function useAccountNote(
   // Only the account copy changed: take it, unless the user is typing or VRX's
   // copy changed since main compared them (then the save that follows decides).
   useEffect(() => {
-    if (key === null || persisted === null || isEditing) return
+    if (key === null || isEditing) return
     const current = entries.get(key)?.view
     if (current?.kind !== 'account-changed') return
-    if (current.localNote.trimEnd() !== persisted.note.trimEnd()) return
+    if (current.localNote.trimEnd() !== saved.trimEnd()) return
     run('use-account')
-  }, [entry, isEditing, key, persisted, run])
+  }, [entry, isEditing, key, saved, run])
 
   const view: AccountNoteView = key === null ? { kind: 'idle' } : (entry?.view ?? { kind: 'idle' })
   const lastMode = view.kind === 'failed' ? view.mode : 'check'

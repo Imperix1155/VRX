@@ -5,14 +5,8 @@
  * here; answering a friend request is `friendActions.ts`. Never persisted
  * (only the friends namespace is).
  */
-import { useContext, useEffect, useState } from 'react'
-import {
-  QueryClient,
-  QueryClientContext,
-  useQuery,
-  useQueryClient,
-  type UseQueryResult
-} from '@tanstack/react-query'
+import { useEffect } from 'react'
+import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import type { InboxSnapshot } from '@shared/inbox'
 import type { Platform } from '@shared/types'
 
@@ -25,25 +19,19 @@ function bridgeAvailable(): boolean {
 }
 
 export function useInbox(): UseQueryResult<InboxSnapshot, Error> {
-  // The sidebar count renders in tests and the guide without a provider.
-  const provided = useContext(QueryClientContext)
-  const [fallback] = useState(() => new QueryClient())
-  return useQuery(
-    {
-      queryKey: inboxKey,
-      queryFn: async (): Promise<InboxSnapshot> => {
-        if (!window.vrx) throw new Error('unavailable')
-        return (await window.vrx.getInbox()) ?? EMPTY
-      },
-      staleTime: Infinity,
-      retry: false,
-      refetchOnReconnect: false,
-      // Local IPC: never pause while the browser reports offline.
-      networkMode: 'always',
-      enabled: bridgeAvailable()
+  return useQuery({
+    queryKey: inboxKey,
+    queryFn: async (): Promise<InboxSnapshot> => {
+      if (!window.vrx) throw new Error('unavailable')
+      return (await window.vrx.getInbox()) ?? EMPTY
     },
-    provided ?? fallback
-  )
+    staleTime: Infinity,
+    retry: false,
+    refetchOnReconnect: false,
+    // Local IPC: never pause while the browser reports offline.
+    networkMode: 'always',
+    enabled: bridgeAvailable()
+  })
 }
 
 /** App-wide: each main push re-reads the inbox. Mounted once by `App`. */

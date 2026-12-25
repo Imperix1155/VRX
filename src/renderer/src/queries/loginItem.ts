@@ -4,8 +4,7 @@
  * did not take. Local IPC only. Read after the setting has been saved, never
  * while a save is still on its way, so the answer is about the saved choice.
  */
-import { useContext, useState } from 'react'
-import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import type { LoginItemStatus } from '@shared/ipc'
 import type { StartWithComputer } from '@shared/types'
 import { useSettingsStore } from '../stores/settings'
@@ -33,31 +32,26 @@ export function loginItemProblem(
 }
 
 export function useLoginItemProblem(choice: StartWithComputer): LoginItemProblem | null {
-  const provided = useContext(QueryClientContext)
-  const [fallback] = useState(() => new QueryClient())
   const unsaved = useSettingsStore((s) => s.dirty || s.saving)
-  const { data } = useQuery(
-    {
-      // Keyed by the choice: a new choice never shows the last one's answer.
-      queryKey: [...loginItemQueryKey, choice],
-      queryFn: async (): Promise<LoginItemStatus | null> => {
-        const getLoginItem = window.vrx?.getLoginItem
-        if (!getLoginItem) return null
-        try {
-          return parseStatus(await getLoginItem())
-        } catch {
-          return null
-        }
-      },
-      enabled:
-        !unsaved && typeof window !== 'undefined' && typeof window.vrx?.getLoginItem === 'function',
-      staleTime: 0,
-      gcTime: 0,
-      retry: false,
-      refetchOnReconnect: false,
-      networkMode: 'always'
+  const { data } = useQuery({
+    // Keyed by the choice: a new choice never shows the last one's answer.
+    queryKey: [...loginItemQueryKey, choice],
+    queryFn: async (): Promise<LoginItemStatus | null> => {
+      const getLoginItem = window.vrx?.getLoginItem
+      if (!getLoginItem) return null
+      try {
+        return parseStatus(await getLoginItem())
+      } catch {
+        return null
+      }
     },
-    provided ?? fallback
-  )
+    enabled:
+      !unsaved && typeof window !== 'undefined' && typeof window.vrx?.getLoginItem === 'function',
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+    refetchOnReconnect: false,
+    networkMode: 'always'
+  })
   return unsaved ? null : loginItemProblem(choice, data ?? null)
 }

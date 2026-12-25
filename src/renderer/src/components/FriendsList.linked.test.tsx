@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Friend, InstanceInfo } from '@shared/types'
 import type { LinkedProfile } from '@shared/linkedProfiles'
 import { DEFAULT_SETTINGS } from '@shared/settings'
+import { render } from '../test-utils/render'
 import { fullFriend } from '../test-utils/friendFixture'
 import { useFriendsStore } from '../stores/friends'
 import { useSettingsStore } from '../stores/settings'

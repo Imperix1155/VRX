@@ -15,7 +15,7 @@ import { fullFriend } from '../test-utils/friendFixture'
 import { linkedProfilesKey } from '../queries/linkedProfiles'
 import { authStatusQueryKey } from '../queries/authKey'
 import { queryClient } from '../queries/queryClient'
-import { resetPersonNoteCoordinatorForTests } from '../hooks/usePersonNote'
+import { resetNoteEditsForTests } from '../hooks/useNoteEditor'
 import { resolveLinkedProfile, type ProfileTarget } from '../utils/projectLinkedFriends'
 import '../i18n'
 import FriendDrawer from './FriendDrawer'
@@ -82,7 +82,7 @@ function section(platform: Platform): HTMLElement {
 }
 
 beforeEach(() => {
-  resetPersonNoteCoordinatorForTests()
+  resetNoteEditsForTests()
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const snapshot = { profiles: [profile], lease: 'lease' }
   client.setQueryData(linkedProfilesKey, snapshot)

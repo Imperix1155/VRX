@@ -1,7 +1,6 @@
-import { useContext, useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import {
-  QueryClient,
-  QueryClientContext,
+  type QueryClient,
   replaceEqualDeep,
   useQuery,
   useQueryClient,
@@ -41,22 +40,18 @@ export async function fetchLinkedProfiles(signal?: AbortSignal): Promise<LinkSna
   return result.value
 }
 
+/** Linked profiles are local IPC: never pause while the browser reports offline. */
+export const linkedProfilesQuery = {
+  queryKey: linkedProfilesKey,
+  queryFn: ({ signal }: { signal: AbortSignal }) => fetchLinkedProfiles(signal),
+  staleTime: Infinity,
+  retry: false,
+  structuralSharing: retainNewestLinkSnapshot,
+  networkMode: 'always'
+} as const
+
 export function useLinkedProfiles(): UseQueryResult<LinkSnapshot, Error> {
-  const provided = useContext(QueryClientContext)
-  const [fallback] = useState(() => new QueryClient())
-  return useQuery(
-    {
-      queryKey: linkedProfilesKey,
-      queryFn: ({ signal }) => fetchLinkedProfiles(signal),
-      staleTime: Infinity,
-      retry: false,
-      structuralSharing: retainNewestLinkSnapshot,
-      // Linked profiles are local IPC: never pause while the browser reports offline.
-      networkMode: 'always',
-      enabled: typeof window !== 'undefined' && typeof window.vrx?.getLinkedProfiles === 'function'
-    },
-    provided ?? fallback
-  )
+  return useQuery({ ...linkedProfilesQuery, enabled: window.vrx?.getLinkedProfiles !== undefined })
 }
 
 export async function changeLinkedProfile(

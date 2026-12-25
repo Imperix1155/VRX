@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LinkedProfile } from '@shared/linkedProfiles'
 import { fullFriend } from '../test-utils/friendFixture'
 import { linkedProfilesKey } from '../queries/linkedProfiles'
-import { resetPersonNoteCoordinatorForTests } from '../hooks/usePersonNote'
+import { resetNoteEditsForTests } from '../hooks/useNoteEditor'
 import { resolveLinkedProfile, type ProfileTarget } from '../utils/projectLinkedFriends'
 import '../i18n'
 import FriendDrawer from './FriendDrawer'
@@ -52,7 +52,7 @@ function drawer(target: ProfileTarget, friends = [vrc, cvr]): React.JSX.Element 
   )
 }
 beforeEach(() => {
-  resetPersonNoteCoordinatorForTests()
+  resetNoteEditsForTests()
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const snapshot = { profiles: [profile], lease: 'lease' }
   client.setQueryData(linkedProfilesKey, snapshot)

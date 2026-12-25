@@ -8,7 +8,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import '../i18n'
 import SheetGrabBar from '../components/SheetGrabBar'
-import { specifiedInlineStyle } from '../testutils/specifiedInlineStyle'
+import { specifiedInlineStyle } from '../test-utils/specifiedInlineStyle'
 import { SHEET_EXPANDED_HEIGHT, useSheetExpansion } from './useSheetExpansion'
 
 const COLLAPSED_HEIGHT = 360

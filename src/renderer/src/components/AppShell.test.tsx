@@ -11,8 +11,9 @@
  * platform filter and no category selector.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { act, render, screen, cleanup } from '@testing-library/react'
+import { act, screen, cleanup } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render } from '../test-utils/render'
 import i18n from '../i18n'
 import { useUiStore } from '../stores/ui'
 import { useSettingsStore } from '../stores/settings'

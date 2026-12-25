@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Friend } from '@shared/types'
 import '../i18n'
-import { specifiedInlineStyle } from '../testutils/specifiedInlineStyle'
+import { specifiedInlineStyle } from '../test-utils/specifiedInlineStyle'
 
 const avatarData = vi.hoisted(() => ({ byUrl: new Map<string, string>() }))
 vi.mock('../hooks/useAvatar', () => ({

@@ -3,7 +3,8 @@
  * Sidebar nav indicator + update button tests (VRX-172 / VRX-113).
  */
 import { describe, it, expect, afterEach, vi } from 'vitest'
-import { act, render, screen, cleanup, fireEvent, within } from '@testing-library/react'
+import { act, screen, cleanup, fireEvent, within } from '@testing-library/react'
+import { render } from '../test-utils/render'
 import i18n from '../i18n'
 import { useUiStore } from '../stores/ui'
 import { useSettingsStore } from '../stores/settings'

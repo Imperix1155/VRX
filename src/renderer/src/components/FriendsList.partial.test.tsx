@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 /** FriendsList partial/stale roster notice (issue 368). Same mock recipe as FriendsList.sections.test.tsx. */
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent } from '@testing-library/react'
+import { screen, cleanup, fireEvent } from '@testing-library/react'
 import type { Friend } from '@shared/types'
 import { DEFAULT_SETTINGS } from '@shared/settings'
+import { render } from '../test-utils/render'
 import '../i18n'
 import { useSettingsStore } from '../stores/settings'
 import { useFriendsStore } from '../stores/friends'

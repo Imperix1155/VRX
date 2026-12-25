@@ -54,7 +54,8 @@ import { useTranslation } from 'react-i18next'
 import type { Friend, Platform, TrustRank } from '@shared/types'
 import { isFriendJoinable } from '@shared/joinability'
 import { joinFailureMessageKey, useJoinInstance } from '../hooks/useJoinInstance'
-import { isOverNoteLimit, useFriendNote } from '../hooks/useFriendNote'
+import { useFriendNote } from '../hooks/useFriendNote'
+import { isOverNoteLimit } from '../hooks/useNoteEditor'
 import { usePersonNote } from '../hooks/usePersonNote'
 import { useAccountNote } from '../hooks/useAccountNote'
 import AccountNoteStatus from './AccountNoteStatus'
@@ -250,10 +251,10 @@ export default function FriendDrawer({
   const joinable = shownAccounts.some(isFriendJoinable)
   const isVrc = shown?.platform === 'vrchat'
 
-  const accountNote = useFriendNote({
-    platform: shown?.platform ?? 'vrchat',
-    friendId: combined ? '' : (shown?.platformUserId ?? '')
-  })
+  const accountNote = useFriendNote(
+    shown?.platform ?? 'vrchat',
+    combined ? '' : (shown?.platformUserId ?? '')
+  )
   const sharedNote = usePersonNote(combined ? (selection.profile?.id ?? null) : null)
   // The copy on the user's own account follows the account-private note only;
   // a linked person's shared note stays in VRX.
@@ -609,7 +610,7 @@ export default function FriendDrawer({
                   <AccountNoteStatus
                     platform={shown.platform}
                     account={accountSync}
-                    hasNote={(accountNote.persisted?.note ?? '') !== ''}
+                    hasNote={accountNote.saved !== ''}
                     isEditing={accountNote.isEditing}
                     focusOnPress={accountLineRef}
                   />
@@ -623,7 +624,7 @@ export default function FriendDrawer({
                     <AccountNoteStatus
                       platform={shown.platform}
                       account={accountSync}
-                      hasNote={(accountNote.persisted?.note ?? '') !== ''}
+                      hasNote={accountNote.saved !== ''}
                       isEditing={accountNote.isEditing}
                       focusOnPress={accountLineRef}
                     />

@@ -6,8 +6,7 @@
  * `App`) writes here at once with `setConnectionHealth`, so the dot follows it
  * instead of waiting up to one poll.
  */
-import { useContext, useState } from 'react'
-import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query'
+import { type QueryClient, useQuery } from '@tanstack/react-query'
 import type { ConnectionHealth, Platform } from '@shared/types'
 
 const APP_STATUS_POLL_MS = 7_500
@@ -51,21 +50,16 @@ async function readConnectionHealth(): Promise<ConnectionHealthByPlatform> {
 
 /** Each platform's socket health, as main last reported it. */
 export function useConnectionHealth(): ConnectionHealthByPlatform {
-  const provided = useContext(QueryClientContext)
-  const [fallback] = useState(() => new QueryClient())
-  const { data } = useQuery(
-    {
-      queryKey: appStatusQueryKey,
-      queryFn: readConnectionHealth,
-      refetchInterval: APP_STATUS_POLL_MS,
-      refetchIntervalInBackground: false,
-      refetchOnWindowFocus: true,
-      retry: false,
-      // Local IPC: never pause while the browser reports offline.
-      networkMode: 'always'
-    },
-    provided ?? fallback
-  )
+  const { data } = useQuery({
+    queryKey: appStatusQueryKey,
+    queryFn: readConnectionHealth,
+    refetchInterval: APP_STATUS_POLL_MS,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
+    retry: false,
+    // Local IPC: never pause while the browser reports offline.
+    networkMode: 'always'
+  })
   return data ?? NOT_ASKED_YET
 }
 

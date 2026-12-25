@@ -3,16 +3,18 @@
  * Friend notes on the user's own account: the quiet line under the note, the
  * save after an edit, and the choice when both copies changed.
  */
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AccountNoteSyncResult } from '@shared/accountNotes'
 import type { Friend } from '@shared/types'
 import { DEFAULT_SETTINGS } from '@shared/settings'
+import { render } from '../test-utils/render'
 import '../i18n'
 import { useProfileSelection } from '../stores/profileSelection'
 import { useFriendsStore } from '../stores/friends'
 import { useSettingsStore } from '../stores/settings'
 import { resetAccountNotesForTests } from '../hooks/useAccountNote'
+import { resetNoteEditsForTests } from '../hooks/useNoteEditor'
 import FriendsList from './FriendsList'
 
 const useFriendsMock = vi.hoisted(() => vi.fn())
@@ -72,6 +74,7 @@ function open(): HTMLElement {
 
 beforeEach(() => {
   resetAccountNotesForTests()
+  resetNoteEditsForTests()
   getFriendNote = vi.fn().mockResolvedValue({ note: 'Plays drums', revision })
   setFriendNote = vi.fn().mockResolvedValue({ ok: true })
   syncFriendNote = vi.fn(async () => ({ ok: true, state: 'saved', note: 'Plays drums' }) as const)

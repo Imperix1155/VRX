@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Setting your computer's clock back no longer holds up everything VRX loads
   until the clock has caught up. When a platform keeps failing, requests that
   were already waiting stop too.
+- A friend note longer than 500 characters, brought in from your account, keeps
+  what you already cut from it when you close the friend before it fits.
 - When VRChat or ChilloutVR refuses one request while you are still signed in,
   VRX says it couldn't load or save instead of asking you to sign in again. This
   covers profiles, search, groups, avatars, notes and game favorites.

@@ -1,4 +1,6 @@
+// @vitest-environment jsdom
 import { createElement } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Friend, InstanceInfo, PresenceState } from '@shared/types'
@@ -91,7 +93,10 @@ function mock(data: Friend[]): void {
   }))
 }
 
-const render = (): string => renderToStaticMarkup(createElement(FriendsList))
+const render = (): string =>
+  renderToStaticMarkup(
+    createElement(QueryClientProvider, { client: new QueryClient() }, createElement(FriendsList))
+  )
 
 describe('FriendsList', () => {
   beforeEach(() => mock([friend]))
