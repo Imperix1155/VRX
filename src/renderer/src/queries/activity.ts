@@ -106,10 +106,12 @@ export function useHistoryMoves(): number {
   return useMoves((state) => state.moves)
 }
 
-/** A restore or an import ended: the list is read again from nothing. */
+/** A restore or an import ended: the list is read again from nothing. That read
+ *  starts at once and is the new history's, so the count goes up before it; no
+ *  view draws in between. */
 export function historyReplaced(): void {
-  void queryClient.resetQueries({ queryKey: activityKey })
   historyMoved()
+  void queryClient.resetQueries({ queryKey: activityKey })
 }
 
 /** Drop entries that are no longer the page's to show, at once. A read that
