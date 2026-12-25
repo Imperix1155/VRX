@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { SETTINGS_BUTTON, SettingRow } from './SettingRow'
 
 const EXPORT_FAILURE_KEYS = {
   'signed-out': 'settings.export.signedOut',
@@ -79,12 +80,11 @@ export default function ExportDataRow(): React.JSX.Element {
           ].join(' ')
         : t(EXPORT_FAILURE_KEYS[outcome.kind])
   return (
-    <div className="setting-card setting-row" data-export-data="">
-      <div>
-        <p className="text-sm font-medium text-[var(--text)]">{t('settings.export.label')}</p>
-        <p className="text-xs text-[var(--text-dim)] mt-[var(--space-0-5)]">
-          {t('settings.export.description')}
-        </p>
+    <SettingRow
+      card
+      label={t('settings.export.label')}
+      description={t('settings.export.description')}
+      more={
         <p
           role="status"
           data-export-result={outcome?.kind ?? ''}
@@ -92,25 +92,11 @@ export default function ExportDataRow(): React.JSX.Element {
         >
           {message}
         </p>
-      </div>
-      <div className="flex flex-wrap items-center justify-end gap-[var(--space-2)]">
-        <button
-          type="button"
-          onClick={exportData}
-          aria-disabled={busy}
-          className={[
-            'inline-flex items-center gap-[var(--space-1)] whitespace-nowrap',
-            'px-[var(--space-3)] py-[var(--space-1)] rounded-[10px] text-[13px] font-medium',
-            'border border-[var(--border)]',
-            'bg-[var(--control-fill)] hover:bg-[var(--control-fill-hover)]',
-            'text-[var(--text)]',
-            'focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)]',
-            'cursor-pointer aria-disabled:cursor-default aria-disabled:opacity-60'
-          ].join(' ')}
-        >
-          {t('settings.export.button')}
-        </button>
-      </div>
-    </div>
+      }
+    >
+      <button type="button" onClick={exportData} aria-disabled={busy} className={SETTINGS_BUTTON}>
+        {t('settings.export.button')}
+      </button>
+    </SettingRow>
   )
 }

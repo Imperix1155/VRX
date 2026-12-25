@@ -1492,14 +1492,8 @@
       "hot": "Every instance where several friends are together.",
       "inbox": "Invites and friend requests from both platforms.",
       "explore": "Worlds that are popular right now on both platforms.",
-      "hotAria": "Show the Hot Instances page",
-      "activityAria": "Show the Activity page",
-      "inboxAria": "Show the Inbox page",
-      "exploreAria": "Show the Explore page",
       "search": "Find people and worlds on both platforms by name.",
-      "groups": "The groups you belong to on both platforms.",
-      "searchAria": "Show the Search page",
-      "groupsAria": "Show the Groups page"
+      "groups": "The groups you belong to on both platforms."
     },
     "dashboard": {
       "title": "Your Dashboard",

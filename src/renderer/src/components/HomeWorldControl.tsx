@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import Glyph from './Glyph'
 import type { SetHomeWorldFailure } from '@shared/homeWorld'
 import type { Platform } from '@shared/types'
 import { setHomeWorld, useHomeWorldAccount, useHomeWorldId } from '../queries/homeWorld'
@@ -22,20 +23,11 @@ type Step =
 /** A small house: the same 1.8 stroke as the navigation icons. */
 function IconHome(): React.JSX.Element {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className="h-[14px] w-[14px] flex-none"
-    >
+    <Glyph strokeLinecap="round" strokeLinejoin="round" className="h-[14px] w-[14px]">
       <path d="M4 10.5 12 4l8 6.5" />
       <path d="M6 9v10.5h12V9" />
       <path d="M10 19.5v-5h4v5" />
-    </svg>
+    </Glyph>
   )
 }
 

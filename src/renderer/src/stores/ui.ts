@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Platform } from '@shared/types'
+import type { Platform, SidebarPage } from '@shared/types'
 
 /**
  * Implemented top-level app views.
@@ -11,17 +11,7 @@ import type { Platform } from '@shared/types'
  * own groups (owner, 2026-10-31). Session-only state, so retired destinations
  * need no persisted-state migration.
  */
-export type ActiveTab =
-  | 'dashboard'
-  | 'friends'
-  | 'hot'
-  | 'activity'
-  | 'inbox'
-  | 'explore'
-  | 'search'
-  | 'groups'
-  | 'avatars'
-  | 'settings'
+export type ActiveTab = SidebarPage | 'settings'
 
 /**
  * Ephemeral UI view state (VRX-21). Holds only transient layout state — NOT

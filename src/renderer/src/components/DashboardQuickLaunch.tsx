@@ -19,6 +19,7 @@ import type { Platform } from '@shared/types'
 import { useAuthStatus } from '../queries/auth'
 import { useSettingsStore } from '../stores/settings'
 import { quickLaunchPlatforms } from '../utils/dashboardSections'
+import Glyph from './Glyph'
 
 /** How long "Starting…" holds the button after main opened the game. */
 export const QUICK_LAUNCH_STARTING_MS = 8_000
@@ -47,17 +48,9 @@ const IDLE: Readonly<Record<Platform, LaunchStatus>> = { vrchat: 'idle', chillou
 
 function PlayIcon(): React.JSX.Element {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className="h-[16px] w-[16px] flex-none"
-    >
+    <Glyph strokeLinejoin="round" className="h-[16px] w-[16px]">
       <path d="M8 5.5v13l10.5-6.5L8 5.5Z" />
-    </svg>
+    </Glyph>
   )
 }
 

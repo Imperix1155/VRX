@@ -137,7 +137,8 @@ describe('PerformanceSettings', () => {
     expect(screen.queryByText(/Couldn't refresh/)).toBeNull()
 
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(2_000)
+      // One more tick than the interval: the query tells the page after it settles.
+      await vi.advanceTimersByTimeAsync(2_001)
     })
 
     const staleLine = i18n.t('settings.performance.refreshFailed', {

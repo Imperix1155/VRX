@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import Glyph from './Glyph'
 import type { FriendListSection } from '@shared/types'
 
 /** Section header i18n keys (VRX-67) — a lookup map, not template-literal keys,
@@ -17,20 +18,14 @@ const SECTION_LABEL_KEY: Record<FriendListSection, string> = {
  */
 function ChevronGlyph({ collapsed }: { collapsed: boolean }): React.JSX.Element {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2.4}
+    <Glyph
+      strokeWidth="2.4"
       strokeLinecap="round"
       strokeLinejoin="round"
-      aria-hidden="true"
-      className={`h-[14px] w-[14px] shrink-0 motion-safe:transition-transform ${
-        collapsed ? '-rotate-90' : ''
-      }`}
+      className={`h-[14px] w-[14px] motion-safe:transition-transform ${collapsed ? '-rotate-90' : ''}`}
     >
       <path d="M6 9l6 6 6-6" />
-    </svg>
+    </Glyph>
   )
 }
 

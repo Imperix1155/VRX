@@ -4,6 +4,7 @@ import { useAuthStatus } from '../../queries/auth'
 import { useSettingsStore } from '../../stores/settings'
 import { useUiStore } from '../../stores/ui'
 import { SettingsPersistenceNotice } from '../RecoveryNotices'
+import Glyph from '../Glyph'
 import {
   AlertsStep,
   DashboardStep,
@@ -42,16 +43,9 @@ const PRIMARY_BUTTON =
 
 function CheckGlyph(): React.JSX.Element {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.4"
-      aria-hidden="true"
-      className="h-[12px] w-[12px] flex-none"
-    >
+    <Glyph strokeWidth="2.4" className="h-[12px] w-[12px]">
       <path d="M5 12.5l4.2 4.2L19 7" />
-    </svg>
+    </Glyph>
   )
 }
 

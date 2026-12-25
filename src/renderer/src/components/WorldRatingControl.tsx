@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import Glyph from './Glyph'
 import type { SetWorldRatingFailure, WorldRating } from '@shared/worldRating'
 import {
   readWorldRating,
@@ -27,19 +28,14 @@ const BUTTON =
 
 function Thumb({ down }: { down?: boolean }): React.JSX.Element {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
+    <Glyph
       strokeLinecap="round"
       strokeLinejoin="round"
-      aria-hidden="true"
-      className={`h-[14px] w-[14px] flex-none ${down ? 'rotate-180' : ''}`}
+      className={`h-[14px] w-[14px] ${down ? 'rotate-180' : ''}`}
     >
       <path d="M8 10v9H5.5A1.5 1.5 0 0 1 4 17.5v-6A1.5 1.5 0 0 1 5.5 10H8Z" />
       <path d="M8 10.5 11.2 4.6A1.8 1.8 0 0 1 14.4 6l-.7 4H18a2 2 0 0 1 2 2.3l-.8 5.2A2 2 0 0 1 17.2 19H8" />
-    </svg>
+    </Glyph>
   )
 }
 

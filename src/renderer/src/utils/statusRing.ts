@@ -1,8 +1,7 @@
 /**
  * Status-ring model (DESIGN.md §9.1 / VRX-207/208) — extracted from FriendsList
  * so the friend drawer (VRX-69) reuses the SAME status fold, never a fork.
- * Kept in a plain util (not a component file) per the react-refresh rule, same
- * reason `instancePill.ts` / `viewTitles.ts` are separate.
+ * Kept in a plain util (not a component file) per the react-refresh rule.
  *
  * The ring carries the privacy-tier hue; the avatar's `aria-label` (labelKey)
  * is the row's text signifier, and the drawer's written status band is the

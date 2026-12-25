@@ -121,17 +121,19 @@ adding a channel that changes anything.
 
 ### Add a page
 
-1. `src/renderer/src/stores/ui.ts`: add the name to `ActiveTab`.
-2. `src/renderer/src/components/AppShell.tsx`: add the `case` that renders
-   it. TypeScript points at the switch until you do.
-3. `src/renderer/src/components/Sidebar.tsx` and `NavIcons.tsx`: add the
-   entry and its icon; add the title to both translation files.
-4. A page users can hide also needs a `show…Page` setting (see
-   [Add a setting](#add-a-setting)) and a line in
-   `src/renderer/src/utils/pages.ts`.
-5. Add a scene to the [design guide](guide/AGENTS.md) and a step to
+1. `src/shared/types.ts`: add the name to `SIDEBAR_PAGES`, where it belongs
+   in the default order.
+2. TypeScript now points at the three lists that miss it: its view in
+   `src/renderer/src/components/AppShell.tsx`, its icon in `NavIcons.tsx`
+   and its title in `src/renderer/src/utils/pages.ts`. Add the title to both
+   translation files.
+3. A page users can hide also needs a `show…Page` setting (see
+   [Add a setting](#add-a-setting)) and an entry in `OPTIONAL_PAGES` in
+   `src/renderer/src/utils/pages.ts`; Settings and the welcome setup list it
+   from there.
+4. Add a scene to the [design guide](guide/AGENTS.md) and a step to
    `e2e/smoke.e2e.mjs` that opens the page and finds something on it.
-6. Both platforms get the same layout, fields and wording.
+5. Both platforms get the same layout, fields and wording.
 
 ### Change how a platform reply is read
 

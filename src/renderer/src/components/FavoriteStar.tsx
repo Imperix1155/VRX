@@ -4,26 +4,20 @@
  * an outline, and the button's name says which.
  */
 
-/** Star glyph (NavIcons dialect, stroke 1.8). Filled when `on`. */
+import Glyph from './Glyph'
+
+/** Filled when `on`. */
 export function StarGlyph({
   on,
-  className = 'h-[18px] w-[18px]'
+  className
 }: {
   on: boolean
   className?: string
 }): React.JSX.Element {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill={on ? 'currentColor' : 'none'}
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className={`flex-none ${className}`}
-    >
+    <Glyph fill={on ? 'currentColor' : 'none'} strokeLinejoin="round" className={className}>
       <path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8L12 3.6Z" />
-    </svg>
+    </Glyph>
   )
 }
 

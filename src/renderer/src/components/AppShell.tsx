@@ -1,11 +1,10 @@
 import { useLayoutEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useUiStore } from '../stores/ui'
+import { useUiStore, type ActiveTab } from '../stores/ui'
 import { useSettingsStore } from '../stores/settings'
-import { isPageShown } from '../utils/pages'
+import { isPageShown, PAGE_TITLE_KEYS } from '../utils/pages'
 import Sidebar from './Sidebar'
 import TopBar from './TopBar'
-import { VIEW_TITLE_KEYS } from '../utils/viewTitles'
 import FriendsList from './FriendsList'
 import DashboardView from './DashboardView'
 import HotInstancesView from './HotInstancesView'
@@ -26,93 +25,35 @@ import { useExploreCoordinator } from '../hooks/useExploreCoordinator'
  *  A hot-instance alert click is the one way in: the alert outlives the page. */
 function useHiddenPageFallback(): void {
   const activeTab = useUiStore((s) => s.activeTab)
-  const showHotInstancesPage = useSettingsStore((s) => s.settings.showHotInstancesPage)
-  const showExplorePage = useSettingsStore((s) => s.settings.showExplorePage)
-  const showActivityPage = useSettingsStore((s) => s.settings.showActivityPage)
-  const showInboxPage = useSettingsStore((s) => s.settings.showInboxPage)
-  const showSearchPage = useSettingsStore((s) => s.settings.showSearchPage)
-  const showGroupsPage = useSettingsStore((s) => s.settings.showGroupsPage)
+  const pageOn = useSettingsStore((s) => isPageShown(activeTab, s.settings))
   const hotOpenedFromAlert = useUiStore((s) => s.hotOpenedFromAlert)
-  const shown =
-    isPageShown(activeTab, {
-      showHotInstancesPage,
-      showExplorePage,
-      showActivityPage,
-      showInboxPage,
-      showSearchPage,
-      showGroupsPage
-    }) ||
-    (activeTab === 'hot' && hotOpenedFromAlert)
+  const shown = pageOn || (activeTab === 'hot' && hotOpenedFromAlert)
   useLayoutEffect(() => {
     if (!shown) useUiStore.getState().setActiveTab('dashboard')
   }, [shown])
 }
 
+const VIEWS: Record<ActiveTab, () => React.JSX.Element | null> = {
+  dashboard: DashboardView,
+  friends: FriendsList,
+  hot: HotInstancesView,
+  activity: ActivityView,
+  inbox: InboxView,
+  explore: ExploreRoute,
+  search: SearchView,
+  groups: GroupsView,
+  avatars: AvatarsView,
+  settings: SettingsView
+}
+
 function MainContent(): React.JSX.Element {
   const activeTab = useUiStore((s) => s.activeTab)
-
-  switch (activeTab) {
-    case 'friends':
-      return (
-        <ErrorBoundary key={activeTab} variant="panel">
-          <FriendsList />
-        </ErrorBoundary>
-      )
-    case 'dashboard':
-      return (
-        <ErrorBoundary key={activeTab} variant="panel">
-          <DashboardView />
-        </ErrorBoundary>
-      )
-    case 'hot':
-      return (
-        <ErrorBoundary key={activeTab} variant="panel">
-          <HotInstancesView />
-        </ErrorBoundary>
-      )
-    case 'activity':
-      return (
-        <ErrorBoundary key={activeTab} variant="panel">
-          <ActivityView />
-        </ErrorBoundary>
-      )
-    case 'inbox':
-      return (
-        <ErrorBoundary key={activeTab} variant="panel">
-          <InboxView />
-        </ErrorBoundary>
-      )
-    case 'explore':
-      return (
-        <ErrorBoundary key={activeTab} variant="panel">
-          <ExploreRoute />
-        </ErrorBoundary>
-      )
-    case 'search':
-      return (
-        <ErrorBoundary key={activeTab} variant="panel">
-          <SearchView />
-        </ErrorBoundary>
-      )
-    case 'groups':
-      return (
-        <ErrorBoundary key={activeTab} variant="panel">
-          <GroupsView />
-        </ErrorBoundary>
-      )
-    case 'avatars':
-      return (
-        <ErrorBoundary key={activeTab} variant="panel">
-          <AvatarsView />
-        </ErrorBoundary>
-      )
-    case 'settings':
-      return (
-        <ErrorBoundary key={activeTab} variant="panel">
-          <SettingsView />
-        </ErrorBoundary>
-      )
-  }
+  const View = VIEWS[activeTab]
+  return (
+    <ErrorBoundary key={activeTab} variant="panel">
+      <View />
+    </ErrorBoundary>
+  )
 }
 
 /**
@@ -153,7 +94,7 @@ export default function AppShell(): React.JSX.Element {
           which view the main region currently holds (audit W5). */}
       <main
         ref={mainRef}
-        aria-label={t(VIEW_TITLE_KEYS[activeTab])}
+        aria-label={t(PAGE_TITLE_KEYS[activeTab])}
         // tabIndex -1: programmatically focusable so the join dialog's
         // focus-restore has a stable container fallback (VRX-210). It is a
         // place to land, not a control, so the browser draws no ring around

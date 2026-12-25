@@ -173,15 +173,15 @@ describe('SetupWizard', () => {
     await screen.findByText(msg('setup.signin.one'))
 
     fireEvent.click(button('setup.continue'))
-    const explore = screen.getByRole('radiogroup', { name: msg('setup.pages.exploreAria') })
+    const explore = screen.getByRole('radiogroup', { name: msg('settings.pages.explore.label') })
     fireEvent.click(within(explore).getByRole('radio', { name: msg('settings.boolean.off') }))
     expect(settings().showExplorePage).toBe(false)
-    const activity = screen.getByRole('radiogroup', { name: msg('setup.pages.activityAria') })
+    const activity = screen.getByRole('radiogroup', { name: msg('settings.pages.activity.label') })
     fireEvent.click(within(activity).getByRole('radio', { name: msg('settings.boolean.off') }))
     expect(settings().showActivityPage).toBe(false)
     fireEvent.click(within(activity).getByRole('radio', { name: msg('settings.boolean.on') }))
     expect(settings().showActivityPage).toBe(true)
-    const groups = screen.getByRole('radiogroup', { name: msg('setup.pages.groupsAria') })
+    const groups = screen.getByRole('radiogroup', { name: msg('settings.pages.groups.label') })
     fireEvent.click(within(groups).getByRole('radio', { name: msg('settings.boolean.off') }))
     expect(settings().showGroupsPage).toBe(false)
 

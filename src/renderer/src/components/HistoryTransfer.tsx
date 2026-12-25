@@ -66,7 +66,6 @@ export default function HistoryTransfer({
   const [asking, setAsking] = useState(false)
   const { askRef, cancelRef } = useQuestionFocus(asking)
   const [message, setMessage] = useState('')
-  const [outcome, setOutcome] = useState('')
   const mounted = useRef(true)
   useEffect(() => {
     mounted.current = true
@@ -77,7 +76,7 @@ export default function HistoryTransfer({
   // A ref, not the state: several presses can land before the next render.
   const running = useRef(false)
 
-  const run = <T extends { ok: boolean }>(
+  const run = <T,>(
     action: Action,
     start: (() => Promise<T>) | undefined,
     describe: (result: T) => string,
@@ -88,24 +87,18 @@ export default function HistoryTransfer({
     const started = start?.()
     if (!started) {
       setMessage(failed)
-      setOutcome('failed')
       return
     }
     running.current = true
     setBusy(action)
     setMessage('')
-    setOutcome('')
     void started
-      .then(
-        (result) => ({ text: describe(result), kind: result.ok ? 'done' : 'refused' }),
-        () => ({ text: failed, kind: 'failed' })
-      )
+      .then(describe, () => failed)
       .then((next) => {
         running.current = false
         if (!mounted.current) return
         setBusy(null)
-        setMessage(next.text)
-        setOutcome(next.text === '' ? '' : next.kind)
+        setMessage(next)
       })
   }
 
@@ -160,7 +153,6 @@ export default function HistoryTransfer({
 
   return (
     <section
-      data-history-transfer=""
       aria-label={t('activity.transfer.heading')}
       className="mt-[var(--space-3)] border-t border-[var(--border)] pt-[var(--space-3)]"
     >
@@ -212,7 +204,6 @@ export default function HistoryTransfer({
             onClick={() => {
               if (disabled) return
               setMessage('')
-              setOutcome('')
               setAsking(true)
             }}
           >
@@ -222,7 +213,6 @@ export default function HistoryTransfer({
       )}
       <p
         role="status"
-        data-history-transfer-result={busy !== null ? 'working' : outcome}
         className="mt-[var(--space-2)] whitespace-pre-line text-[12px] text-[var(--text)] empty:hidden"
       >
         {status}

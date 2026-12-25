@@ -1,7 +1,12 @@
 import { forwardRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { AuthState, BackgroundGlow, LabelScheme, Platform, Theme } from '@shared/types'
-import { BACKGROUND_GLOWS, DASHBOARD_SECTION_ORDERS, LABEL_SCHEMES } from '@shared/types'
+import type { AuthState, Platform, Theme } from '@shared/types'
+import {
+  BACKGROUND_GLOWS,
+  DASHBOARD_SECTION_ORDERS,
+  LABEL_SCHEMES,
+  SIDEBAR_PAGES
+} from '@shared/types'
 import {
   dashboardLayoutPatch,
   dashboardSectionsFromLayout,
@@ -13,21 +18,15 @@ import { SECTION_SETTINGS } from '../../utils/dashboardSections'
 import { focusRadioSibling, segArrowTarget } from '../../utils/segmented'
 import AccountCard from '../AccountCard'
 import SegmentedControl from '../SegmentedControl'
-import Toggle from '../Toggle'
-import {
-  IconActivity,
-  IconExplore,
-  IconFriends,
-  IconGroups,
-  IconHot,
-  IconInbox,
-  IconSearch
-} from '../NavIcons'
+import { SettingRow, SwitchRow } from '../SettingRow'
+import { PageIcon } from '../NavIcons'
+import { isPageShown, OPTIONAL_PAGES, PAGE_TITLE_KEYS } from '../../utils/pages'
+import { ALERT_SWITCHES, GLOW_LABEL_KEYS, SCHEME_LABEL_KEYS } from '../../utils/settingLabels'
 import { BackgroundPictureControls, BackgroundPictureMessage } from '../BackgroundPicturePicker'
 import { useBackgroundPicturePicker } from '../../hooks/useBackgroundPicturePicker'
 import FinePrint from '../FinePrint'
 import { useAppBackground } from '../../queries/appBackground'
-import { SECONDARY_BUTTON, SETUP_ALERTS, SETUP_PLATFORMS } from './setupModel'
+import { SECONDARY_BUTTON, SETUP_PLATFORMS } from './setupModel'
 
 /**
  * The questions the welcome setup asks (owner, 2026-10-20). Each step edits the
@@ -38,19 +37,6 @@ import { SECONDARY_BUTTON, SETUP_ALERTS, SETUP_PLATFORMS } from './setupModel'
 const PLATFORM_LABEL_KEYS: Record<Platform, string> = {
   vrchat: 'settings.accounts.vrchat.label',
   chilloutvr: 'settings.accounts.chilloutvr.label'
-}
-
-const GLOW_LABEL_KEYS: Record<BackgroundGlow, string> = {
-  off: 'settings.backgroundGlow.off',
-  muted: 'settings.backgroundGlow.muted',
-  standard: 'settings.backgroundGlow.standard',
-  vivid: 'settings.backgroundGlow.vivid'
-}
-
-const SCHEME_LABEL_KEYS: Record<LabelScheme, string> = {
-  vrchat: 'settings.labelScheme.vrchat',
-  chilloutvr: 'settings.labelScheme.chilloutvr',
-  'platform-native': 'settings.labelScheme.platformNative'
 }
 
 const ORDER_LABEL_KEYS = {
@@ -95,39 +81,10 @@ function RowIcon({ children }: { children: React.ReactNode }): React.JSX.Element
   )
 }
 
-interface RowProps {
-  label: string
-  description: string
-  icon?: React.ReactNode
-  children: React.ReactNode
+/** One card of rows, a little roomier than in Settings. */
+function Card({ children }: { children: React.ReactNode }): React.JSX.Element {
+  return <div className="setting-card grid gap-[var(--space-2)] py-[10px]">{children}</div>
 }
-
-/** One labeled control row; `Row` wraps it in its own card. */
-function RowContent({ label, description, icon, children }: RowProps): React.JSX.Element {
-  return (
-    <div className="setting-row">
-      <div className="flex items-center gap-[var(--space-3)]">
-        {icon ? <RowIcon>{icon}</RowIcon> : null}
-        <div className="min-w-0">
-          <p className="text-sm font-medium text-[var(--text)]">{label}</p>
-          <p className="mt-[var(--space-0-5)] text-xs text-[var(--text-dim)]">{description}</p>
-        </div>
-      </div>
-      {children}
-    </div>
-  )
-}
-
-function Row(props: RowProps): React.JSX.Element {
-  return (
-    <div className="setting-card py-[10px]">
-      <RowContent {...props} />
-    </div>
-  )
-}
-
-/** Friend alerts share one card and inbox alerts another, like Settings. */
-const ALERT_GROUPS = ['friends', 'inbox'] as const
 
 const FINE_PRINT = 'text-[11.5px] leading-[1.45] text-[var(--text-dim)]'
 
@@ -135,11 +92,11 @@ const FINE_PRINT = 'text-[11.5px] leading-[1.45] text-[var(--text-dim)]'
 
 export const WelcomeStep = forwardRef<HTMLHeadingElement>(function WelcomeStep(_props, ref) {
   const { t } = useTranslation()
-  const lines: Array<[React.ReactNode, string, string]> = [
-    [<IconFriends key="friends" />, 'setup.welcome.friends.title', 'setup.welcome.friends.body'],
-    [<IconHot key="hot" />, 'setup.welcome.hot.title', 'setup.welcome.hot.body'],
-    [<IconExplore key="explore" />, 'setup.welcome.explore.title', 'setup.welcome.explore.body']
-  ]
+  const lines = [
+    ['friends', 'setup.welcome.friends.title', 'setup.welcome.friends.body'],
+    ['hot', 'setup.welcome.hot.title', 'setup.welcome.hot.body'],
+    ['explore', 'setup.welcome.explore.title', 'setup.welcome.explore.body']
+  ] as const
   return (
     <div className="flex flex-col items-center gap-[var(--space-3)] pt-[var(--space-2)]">
       {/* Brand mark (DESIGN.md §1: per-letter spans, VT323, platform colors) */}
@@ -159,12 +116,11 @@ export const WelcomeStep = forwardRef<HTMLHeadingElement>(function WelcomeStep(_
         lead={t('setup.welcome.lead')}
       />
       <ul className="my-[var(--space-2)] grid w-full max-w-[420px] gap-[var(--space-2)]">
-        {lines.map(([icon, titleKey, bodyKey]) => (
-          <li
-            key={titleKey}
-            className="setting-card flex items-center gap-[var(--space-3)] py-[10px]"
-          >
-            <RowIcon>{icon}</RowIcon>
+        {lines.map(([page, titleKey, bodyKey]) => (
+          <li key={page} className="setting-card flex items-center gap-[var(--space-3)] py-[10px]">
+            <RowIcon>
+              <PageIcon page={page} />
+            </RowIcon>
             <span className="flex min-w-0 flex-col">
               <span className="text-[13.5px] font-semibold text-[var(--text)]">{t(titleKey)}</span>
               <span className="text-[12.5px] text-[var(--text-dim)]">{t(bodyKey)}</span>
@@ -213,85 +169,30 @@ export const SignInStep = forwardRef<HTMLHeadingElement, { skipping: boolean; re
 
 export const PagesStep = forwardRef<HTMLHeadingElement>(function PagesStep(_props, ref) {
   const { t } = useTranslation()
-  const showHot = useSettingsStore((s) => s.settings.showHotInstancesPage)
-  const showExplore = useSettingsStore((s) => s.settings.showExplorePage)
-  const showActivity = useSettingsStore((s) => s.settings.showActivityPage)
-  const showInbox = useSettingsStore((s) => s.settings.showInboxPage)
-  const showSearch = useSettingsStore((s) => s.settings.showSearchPage)
-  const showGroups = useSettingsStore((s) => s.settings.showGroupsPage)
+  const settings = useSettingsStore((s) => s.settings)
   const update = useSettingsStore((s) => s.updateSettings)
   return (
     <div className="flex flex-col gap-[var(--space-3)]">
       <StepHeading ref={ref} title={t('setup.pages.title')} lead={t('setup.pages.lead')} />
       {/* One card like the Alerts step, so all six pages fit without scrolling. */}
-      <div className="setting-card grid gap-[var(--space-2)] py-[10px]">
-        <RowContent
-          icon={<IconHot />}
-          label={t('shell.nav.hot')}
-          description={t('setup.pages.hot')}
-        >
-          <Toggle
-            checked={showHot}
-            ariaLabel={t('setup.pages.hotAria')}
-            onChange={(checked) => update({ showHotInstancesPage: checked })}
-          />
-        </RowContent>
-        <RowContent
-          icon={<IconActivity />}
-          label={t('shell.nav.activity')}
-          description={t('settings.pages.activity.description')}
-        >
-          <Toggle
-            checked={showActivity}
-            ariaLabel={t('setup.pages.activityAria')}
-            onChange={(checked) => update({ showActivityPage: checked })}
-          />
-        </RowContent>
-        <RowContent
-          icon={<IconInbox />}
-          label={t('shell.nav.inbox')}
-          description={t('setup.pages.inbox')}
-        >
-          <Toggle
-            checked={showInbox}
-            ariaLabel={t('setup.pages.inboxAria')}
-            onChange={(checked) => update({ showInboxPage: checked })}
-          />
-        </RowContent>
-        <RowContent
-          icon={<IconExplore />}
-          label={t('shell.nav.explore')}
-          description={t('setup.pages.explore')}
-        >
-          <Toggle
-            checked={showExplore}
-            ariaLabel={t('setup.pages.exploreAria')}
-            onChange={(checked) => update({ showExplorePage: checked })}
-          />
-        </RowContent>
-        <RowContent
-          icon={<IconSearch />}
-          label={t('shell.nav.search')}
-          description={t('setup.pages.search')}
-        >
-          <Toggle
-            checked={showSearch}
-            ariaLabel={t('setup.pages.searchAria')}
-            onChange={(checked) => update({ showSearchPage: checked })}
-          />
-        </RowContent>
-        <RowContent
-          icon={<IconGroups />}
-          label={t('shell.nav.groups')}
-          description={t('setup.pages.groups')}
-        >
-          <Toggle
-            checked={showGroups}
-            ariaLabel={t('setup.pages.groupsAria')}
-            onChange={(checked) => update({ showGroupsPage: checked })}
-          />
-        </RowContent>
-      </div>
+      <Card>
+        {OPTIONAL_PAGES.map(({ id, setting, switchKey, setupNoteKey }) => (
+          <div key={id} className="flex items-center gap-[var(--space-3)]">
+            <RowIcon>
+              <PageIcon page={id} />
+            </RowIcon>
+            <div className="min-w-0 flex-1">
+              <SwitchRow
+                label={t(PAGE_TITLE_KEYS[id])}
+                description={t(setupNoteKey)}
+                ariaLabel={t(switchKey)}
+                checked={settings[setting]}
+                onChange={(checked) => update({ [setting]: checked })}
+              />
+            </div>
+          </div>
+        ))}
+      </Card>
     </div>
   )
 })
@@ -309,42 +210,45 @@ export const DashboardStep = forwardRef<HTMLHeadingElement>(function DashboardSt
     <div className="flex flex-col gap-[var(--space-3)]">
       <StepHeading ref={ref} title={t('setup.dashboard.title')} lead={t('setup.dashboard.lead')} />
       <div className="settings-cards">
-        <Row
-          label={t('settings.dashboard.popular.label')}
-          description={t('setup.dashboard.popular')}
-        >
-          <Toggle
-            checked={popular}
+        <Card>
+          <SwitchRow
+            label={t('settings.dashboard.popular.label')}
+            description={t('setup.dashboard.popular')}
             ariaLabel={t('setup.dashboard.popularAria')}
+            checked={popular}
             onChange={(checked) => update({ dashboardPopularNow: checked })}
           />
-        </Row>
-        <Row label={t('settings.dashboard.hot.label')} description={t('setup.dashboard.hot')}>
-          <Toggle
-            checked={hot}
+        </Card>
+        <Card>
+          <SwitchRow
+            label={t('settings.dashboard.hot.label')}
+            description={t('setup.dashboard.hot')}
             ariaLabel={t('setup.dashboard.hotAria')}
+            checked={hot}
             onChange={(checked) => update({ hotInstancesEnabled: checked })}
           />
-        </Row>
+        </Card>
         {/* The order only matters while both sections show; the saved choice
             is kept either way. */}
         {popular && hot && (
-          <Row
-            label={t('setup.dashboard.order.label')}
-            description={t('setup.dashboard.order.description')}
-          >
-            <SegmentedControl
-              values={DASHBOARD_SECTION_ORDERS}
-              active={order}
-              labelKeys={ORDER_LABEL_KEYS}
-              // Named with the question it shows, so voice control can say it.
-              ariaLabel={t('setup.dashboard.order.label')}
-              // The Dashboard layout owns the order; swap the two in it.
-              onChange={(value) =>
-                update(dashboardLayoutPatch(withDashboardLayoutOrder(layout, value)))
-              }
-            />
-          </Row>
+          <Card>
+            <SettingRow
+              label={t('setup.dashboard.order.label')}
+              description={t('setup.dashboard.order.description')}
+            >
+              <SegmentedControl
+                values={DASHBOARD_SECTION_ORDERS}
+                active={order}
+                labelKeys={ORDER_LABEL_KEYS}
+                // Named with the question it shows, so voice control can say it.
+                ariaLabel={t('setup.dashboard.order.label')}
+                // The Dashboard layout owns the order; swap the two in it.
+                onChange={(value) =>
+                  update(dashboardLayoutPatch(withDashboardLayoutOrder(layout, value)))
+                }
+              />
+            </SettingRow>
+          </Card>
         )}
       </div>
     </div>
@@ -357,28 +261,33 @@ export const AlertsStep = forwardRef<HTMLHeadingElement>(function AlertsStep(_pr
   const { t } = useTranslation()
   const settings = useSettingsStore((s) => s.settings)
   const update = useSettingsStore((s) => s.updateSettings)
-  const allOn = SETUP_ALERTS.every((alert) => settings[alert.key])
+  const allOn = ALERT_SWITCHES.every(({ setting }) => settings[setting])
   const setAll = (on: boolean): void => {
     const patch: Partial<Settings> = {}
-    for (const alert of SETUP_ALERTS) patch[alert.key] = on
+    for (const { setting } of ALERT_SWITCHES) patch[setting] = on
     update(patch)
   }
+  // Friend alerts share one card and inbox alerts another, so the step fits
+  // without scrolling.
+  const inbox = ALERT_SWITCHES.filter((alert) => alert.group === 'inbox')
+  const friends = ALERT_SWITCHES.filter((alert) => alert.group !== 'inbox')
   return (
     <div className="flex flex-col gap-[var(--space-3)]">
       <StepHeading ref={ref} title={t('setup.alerts.title')} lead={t('setup.alerts.lead')} />
       <div className="settings-cards">
-        {ALERT_GROUPS.map((group) => (
-          <div key={group} className="setting-card grid gap-[var(--space-2)] py-[10px]">
-            {SETUP_ALERTS.filter((alert) => alert.group === group).map((alert) => (
-              <RowContent key={alert.key} label={t(alert.label)} description={t(alert.description)}>
-                <Toggle
-                  checked={settings[alert.key]}
-                  ariaLabel={t(alert.aria)}
-                  onChange={(checked) => update({ [alert.key]: checked })}
-                />
-              </RowContent>
+        {[friends, inbox].map((alerts) => (
+          <Card key={alerts[0]?.setting}>
+            {alerts.map(({ setting, labelKey, noteKey, ariaKey }) => (
+              <SwitchRow
+                key={setting}
+                label={t(labelKey)}
+                description={t(noteKey)}
+                ariaLabel={t(ariaKey)}
+                checked={settings[setting]}
+                onChange={(checked) => update({ [setting]: checked })}
+              />
             ))}
-          </div>
+          </Card>
         ))}
       </div>
       <div>
@@ -466,45 +375,47 @@ export const LookStep = forwardRef<HTMLHeadingElement>(function LookStep(_props,
           )
         })}
       </div>
-      <Row
-        label={t('settings.backgroundGlow.label')}
-        description={t('settings.backgroundGlow.description')}
-      >
-        <SegmentedControl
-          values={BACKGROUND_GLOWS}
-          active={glow}
-          labelKeys={GLOW_LABEL_KEYS}
-          ariaLabel={t('settings.backgroundGlow.aria')}
-          onChange={(value) => update({ backgroundGlow: value })}
-        />
-      </Row>
+      <Card>
+        <SettingRow
+          label={t('settings.backgroundGlow.label')}
+          description={t('settings.backgroundGlow.description')}
+        >
+          <SegmentedControl
+            values={BACKGROUND_GLOWS}
+            active={glow}
+            labelKeys={GLOW_LABEL_KEYS}
+            ariaLabel={t('settings.backgroundGlow.aria')}
+            onChange={(value) => update({ backgroundGlow: value })}
+          />
+        </SettingRow>
+      </Card>
       {/* Optional, like the rest of setup (owner, 2026-10-28). The same picker,
           checks and wording as Settings → Appearance; the fade stays there. */}
-      <div className="setting-card py-[10px]">
-        <div className="setting-row">
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium text-[var(--text)]">
-              {t('settings.backgroundPicture.label')}
-            </p>
-            <p className="mt-[var(--space-0-5)] text-xs text-[var(--text-dim)]">
-              {t('settings.backgroundPicture.description')}
-            </p>
-            <BackgroundPictureMessage picker={picker} />
-          </div>
-          <BackgroundPictureControls picker={picker} oneLine />
-        </div>
-      </div>
+      <Card>
+        <SettingRow
+          label={t('settings.backgroundPicture.label')}
+          description={t('settings.backgroundPicture.description')}
+          more={<BackgroundPictureMessage picker={picker} />}
+        >
+          <BackgroundPictureControls picker={picker} />
+        </SettingRow>
+      </Card>
       {/* Asked here so new users pick their terms (owner, 2026-10-20); leaving
           setup before this step keeps the VRChat default. */}
-      <Row label={t('settings.labelScheme.label')} description={t('setup.look.labelsDescription')}>
-        <SegmentedControl
-          values={LABEL_SCHEMES}
-          active={labelScheme}
-          labelKeys={SCHEME_LABEL_KEYS}
-          ariaLabel={t('settings.labelScheme.aria')}
-          onChange={(value) => update({ labelScheme: value })}
-        />
-      </Row>
+      <Card>
+        <SettingRow
+          label={t('settings.labelScheme.label')}
+          description={t('setup.look.labelsDescription')}
+        >
+          <SegmentedControl
+            values={LABEL_SCHEMES}
+            active={labelScheme}
+            labelKeys={SCHEME_LABEL_KEYS}
+            ariaLabel={t('settings.labelScheme.aria')}
+            onChange={(value) => update({ labelScheme: value })}
+          />
+        </SettingRow>
+      </Card>
     </div>
   )
 })
@@ -533,22 +444,9 @@ export const DoneStep = forwardRef<
   }).join(' · ')
 
   // The UI language's own list punctuation ("A, B" in English, "A、B" in Japanese).
-  const pages = (
-    [
-      ['shell.nav.dashboard', true],
-      ['shell.nav.friends', true],
-      ['shell.nav.hot', s.showHotInstancesPage],
-      ['shell.nav.activity', s.showActivityPage],
-      ['shell.nav.inbox', s.showInboxPage],
-      ['shell.nav.explore', s.showExplorePage],
-      ['shell.nav.search', s.showSearchPage],
-      ['shell.nav.groups', s.showGroupsPage],
-      ['shell.nav.avatars', true],
-      ['shell.nav.settings', true]
-    ] as const
-  )
-    .filter(([, shown]) => shown)
-    .map(([key]) => t(key))
+  const pages = [...SIDEBAR_PAGES, 'settings' as const]
+    .filter((page) => isPageShown(page, s))
+    .map((page) => t(PAGE_TITLE_KEYS[page]))
     .join(t('listSeparator'))
 
   // Every section that's on, in its Dashboard order, named as Settings →
@@ -559,11 +457,11 @@ export const DoneStep = forwardRef<
   const dashboard =
     sections.length === 0 ? t('setup.done.dashboardNone') : sections.join(t('listSeparator'))
 
-  const alertsOn = SETUP_ALERTS.filter((alert) => s[alert.key]).length
+  const alertsOn = ALERT_SWITCHES.filter(({ setting }) => s[setting]).length
   const alerts =
     alertsOn === 0
       ? t('setup.done.alertsOff')
-      : t('setup.done.alertsSome', { count: alertsOn, total: SETUP_ALERTS.length })
+      : t('setup.done.alertsSome', { count: alertsOn, total: ALERT_SWITCHES.length })
 
   // "Dark, no glow" rather than "Dark, Off glow".
   const noGlow = s.backgroundGlow === 'off'

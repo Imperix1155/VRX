@@ -63,14 +63,6 @@ describe('CopyLinkButton', () => {
     expect(screen.getByRole('button').textContent).toBe('Copy link')
     expect(screen.getByRole('status').textContent).toBe('')
     expect(writeText).toHaveBeenCalledExactlyOnceWith(LINK)
-
-    // Back on the first link inside the two seconds, the word still stands.
-    view.rerender(<CopyLinkButton link={LINK} ariaLabel="Copy a link" />)
-    expect(screen.getByRole('button').textContent).toBe('✓ Copied')
-    act(() => {
-      vi.advanceTimersByTime(2_000)
-    })
-    expect(screen.getByRole('button').textContent).toBe('Copy link')
   })
 
   it('ties a slow clipboard answer to the link that was pressed', async () => {

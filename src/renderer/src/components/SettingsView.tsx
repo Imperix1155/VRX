@@ -1,12 +1,10 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type {
-  BackgroundGlow,
   BackgroundPictureFade,
   DrawerOpener,
   FriendAlertScope,
   JoinModePreference,
-  LabelScheme,
   ReconcileInterval,
   StartWithComputer,
   Theme,
@@ -34,8 +32,11 @@ import AccountCard from './AccountCard'
 import { DoNotDisturbCard } from './DoNotDisturbCard'
 import NumberStepper from './NumberStepper'
 import SegmentedControl from './SegmentedControl'
+import { SETTINGS_BUTTON, SettingCard, SettingRow, SettingText, SwitchRow } from './SettingRow'
 import Toggle from './Toggle'
 import DashboardSectionsCard from './DashboardSectionsCard'
+import { OPTIONAL_PAGES, PAGE_TITLE_KEYS } from '../utils/pages'
+import { ALERT_SWITCHES, GLOW_LABEL_KEYS, SCHEME_LABEL_KEYS } from '../utils/settingLabels'
 import QuickReorderMenu from './QuickReorderMenu'
 import { HOT_INSTANCE_THRESHOLD_MAX, HOT_INSTANCE_THRESHOLD_MIN } from '@shared/constants'
 import { IconDownload, IconSpinner, IconRestart, IconExternalLink } from './UpdaterIcons'
@@ -53,19 +54,6 @@ const THEME_LABEL_KEYS: Record<Theme, string> = {
   dark: 'settings.theme.dark',
   light: 'settings.theme.light',
   system: 'settings.theme.system'
-}
-
-const SCHEME_LABEL_KEYS: Record<LabelScheme, string> = {
-  vrchat: 'settings.labelScheme.vrchat',
-  chilloutvr: 'settings.labelScheme.chilloutvr',
-  'platform-native': 'settings.labelScheme.platformNative'
-}
-
-const GLOW_LABEL_KEYS: Record<BackgroundGlow, string> = {
-  off: 'settings.backgroundGlow.off',
-  muted: 'settings.backgroundGlow.muted',
-  standard: 'settings.backgroundGlow.standard',
-  vivid: 'settings.backgroundGlow.vivid'
 }
 
 const PICTURE_FADE_LABEL_KEYS: Record<BackgroundPictureFade, string> = {
@@ -124,103 +112,24 @@ const UPDATER_FAILURE_KEYS: Record<UpdaterFailure, string> = {
   'staged-install': 'updater.settings.failure.stagedInstall'
 }
 
-/** Keep children mounted for reversible height transitions and saved controls.
- * inert removes every hidden descendant from interaction immediately. */
-function SettingCard({
-  parent,
-  expanded,
-  children,
-  className
-}: {
-  parent: React.ReactNode
-  expanded: boolean
-  children: React.ReactNode
-  className?: string
-}): React.JSX.Element {
-  const card = useRef<HTMLDivElement>(null)
-  const content = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    if (!expanded && content.current?.contains(document.activeElement)) {
-      card.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus()
-    }
-  }, [expanded])
-  return (
-    <div
-      ref={card}
-      className={className === undefined ? 'setting-card' : `setting-card ${className}`}
-    >
-      {parent}
-      <div
-        ref={content}
-        className="setting-disclosure"
-        data-expanded={expanded}
-        inert={!expanded}
-        aria-hidden={!expanded}
-      >
-        <div className="setting-disclosure-clip">
-          <div className="setting-children">{children}</div>
-        </div>
-      </div>
-    </div>
-  )
-}
+const NOTE = 'mt-[var(--space-0-5)] text-xs text-[var(--text-dim)]'
+
+/** A button inside a note's own line of text. */
+const NOTE_BUTTON =
+  'whitespace-nowrap text-[var(--text)] underline decoration-dotted underline-offset-2 focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--text-dim)] cursor-pointer'
 
 const FRIEND_ALERT_SCOPE_LABEL_KEYS: Record<FriendAlertScope, string> = {
   everyone: 'settings.notifications.scope.everyone',
   picked: 'settings.notifications.scope.picked'
 }
 
-/** One labeled On/Off row inside a card. */
-function SwitchRow({
-  label,
-  description,
-  ariaLabel,
-  checked,
-  onChange
-}: {
-  label: string
-  description: string
-  ariaLabel: string
-  checked: boolean
-  onChange: (checked: boolean) => void
-}): React.JSX.Element {
-  const descriptionId = useId()
-  return (
-    <div className="setting-row">
-      <div>
-        <p className="text-sm font-medium text-[var(--text)]">{label}</p>
-        <p id={descriptionId} className="mt-[var(--space-0-5)] text-xs text-[var(--text-dim)]">
-          {description}
-        </p>
-      </div>
-      {/* The note is read with the switch, not only seen beside it. */}
-      <Toggle
-        checked={checked}
-        ariaLabel={ariaLabel}
-        ariaDescribedBy={descriptionId}
-        onChange={onChange}
-      />
-    </div>
-  )
-}
-
 /** The hideable sidebar pages as one compact two-column card: the page name
  *  beside its On/Off, with the longer note behind the name (depth on demand). */
-function SidebarPagesCard({
-  pages,
-  after
-}: {
-  pages: ReadonlyArray<{
-    labelKey: string
-    ariaKey: string
-    noteKey: string
-    checked: boolean
-    onChange: (checked: boolean) => void
-  }>
-  after?: React.ReactNode
-}): React.JSX.Element {
+function SidebarPagesCard(): React.JSX.Element {
   const { t } = useTranslation()
   const noteId = useId()
+  const settings = useSettingsStore((s) => s.settings)
+  const updateSettings = useSettingsStore((s) => s.updateSettings)
   return (
     <div className="setting-card" data-sidebar-pages="">
       {/* Name and note share one line so Appearance still fits the window
@@ -238,63 +147,76 @@ function SidebarPagesCard({
         <QuickReorderMenu />
       </div>
       <div className="mt-[var(--space-1)] grid grid-cols-2 gap-x-[var(--space-4)]">
-        {pages.map((page, index) => (
-          <div
-            key={page.labelKey}
-            className="flex min-w-0 items-center justify-between gap-[var(--space-3)]"
-          >
+        {OPTIONAL_PAGES.map(({ id, setting, switchKey, noteKey }) => (
+          <div key={id} className="flex min-w-0 items-center justify-between gap-[var(--space-3)]">
             {/* The note shows on hover and is read with the switch, so it is
                 not mouse-only. */}
-            <span className="min-w-0 truncate text-sm text-[var(--text)]" title={t(page.noteKey)}>
-              {t(page.labelKey)}
+            <span className="min-w-0 truncate text-sm text-[var(--text)]" title={t(noteKey)}>
+              {t(PAGE_TITLE_KEYS[id])}
             </span>
-            <span id={`${noteId}-${index}`} className="sr-only">
-              {t(page.noteKey)}
+            <span id={`${noteId}-${id}`} className="sr-only">
+              {t(noteKey)}
             </span>
             <Toggle
-              checked={page.checked}
-              ariaLabel={t(page.ariaKey)}
-              ariaDescribedBy={`${noteId}-${index}`}
-              onChange={page.onChange}
+              checked={settings[setting]}
+              ariaLabel={t(switchKey)}
+              ariaDescribedBy={`${noteId}-${id}`}
+              onChange={(checked) => updateSettings({ [setting]: checked })}
             />
           </div>
         ))}
       </div>
-      {after}
+      <div className="mt-[var(--space-2)] flex items-center justify-between gap-[var(--space-3)]">
+        <div className="min-w-0">
+          <p className="text-sm text-[var(--text)]">{t('settings.pages.doNotDisturb.short')}</p>
+          <p id={`${noteId}-dnd`} className="text-xs text-[var(--text-dim)]">
+            {t('settings.pages.doNotDisturb.description')}
+          </p>
+        </div>
+        <Toggle
+          checked={settings.showSidebarDoNotDisturb}
+          ariaLabel={t('settings.pages.doNotDisturb.label')}
+          ariaDescribedBy={`${noteId}-dnd`}
+          onChange={(checked) => updateSettings({ showSidebarDoNotDisturb: checked })}
+        />
+      </div>
     </div>
   )
 }
 
-/** Who the friend alerts cover, then those alerts (`scoped`) and, past a
- *  divider, the alerts the scope never limits (`children`), all in one card.
- *  Picked friends are chosen in each friend's details panel; the list behind
- *  Show lets the user review and remove them. */
-function FriendAlertsCard({
-  scoped,
-  children
-}: {
-  scoped: React.ReactNode
-  children: React.ReactNode
-}): React.JSX.Element {
+/** Every alert in one card (as in the welcome setup), so the page still fits
+ *  the 900x670 window. Who alerts you covers the friend alerts right under it;
+ *  the divider sets off the alerts it never limits. Picked friends are chosen
+ *  in each friend's details panel; the list behind Show lets the user review
+ *  and remove them. */
+function AlertsCard(): React.JSX.Element {
   const { t } = useTranslation()
-  const scope = useSettingsStore((s) => s.settings.friendAlertScope)
+  const settings = useSettingsStore((s) => s.settings)
+  const scope = settings.friendAlertScope
   const updateSettings = useSettingsStore((s) => s.updateSettings)
   const vrchat = useAlertPicks('vrchat').picked.size
   const chilloutvr = useAlertPicks('chilloutvr').picked.size
   const [showList, setShowList] = useState(false)
-  const picked = scope === 'picked'
+  const alertSwitch = (alert: (typeof ALERT_SWITCHES)[number]): React.JSX.Element => (
+    <SwitchRow
+      key={alert.setting}
+      label={t(alert.labelKey)}
+      description={t(alert.noteKey)}
+      ariaLabel={t(alert.ariaKey)}
+      checked={settings[alert.setting]}
+      onChange={(checked) => updateSettings({ [alert.setting]: checked })}
+    />
+  )
   return (
     <>
       <div className="setting-card">
-        <div className="setting-row">
-          <div>
-            <p className="text-sm font-medium text-[var(--text)]">
-              {t('settings.notifications.scope.label')}
-            </p>
-            {/* Picked friends swaps the explanation for each platform's count
-                and Show, so the page still fits the 900x670 window. */}
-            {picked ? (
-              <p className="mt-[var(--space-0-5)] text-xs text-[var(--text-dim)]">
+        {/* Picked friends swaps the explanation for each platform's count
+            and Show, so the page still fits the 900x670 window. */}
+        <SettingRow
+          label={t('settings.notifications.scope.label')}
+          description={
+            scope === 'picked' ? (
+              <>
                 <span>
                   {t('settings.notifications.picked.description', { vrchat, chilloutvr })}
                 </span>{' '}
@@ -302,17 +224,16 @@ function FriendAlertsCard({
                   type="button"
                   onClick={() => setShowList(true)}
                   aria-label={t('settings.notifications.picked.showAria')}
-                  className="whitespace-nowrap text-[var(--text)] underline decoration-dotted underline-offset-2 hover:text-[var(--text)] focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--text-dim)] cursor-pointer"
+                  className={NOTE_BUTTON}
                 >
                   {t('settings.notifications.picked.show')}
                 </button>
-              </p>
+              </>
             ) : (
-              <p className="mt-[var(--space-0-5)] text-xs text-[var(--text-dim)]">
-                {t('settings.notifications.scope.description')}
-              </p>
-            )}
-          </div>
+              t('settings.notifications.scope.description')
+            )
+          }
+        >
           <SegmentedControl<FriendAlertScope>
             values={FRIEND_ALERT_SCOPES}
             active={scope}
@@ -320,9 +241,13 @@ function FriendAlertsCard({
             ariaLabel={t('settings.notifications.scope.aria')}
             onChange={(value) => updateSettings({ friendAlertScope: value })}
           />
+        </SettingRow>
+        <div className="mt-[var(--space-2)] grid gap-[var(--space-2)]">
+          {ALERT_SWITCHES.filter((alert) => alert.group === 'friend').map(alertSwitch)}
         </div>
-        <div className="mt-[var(--space-2)] grid gap-[var(--space-2)]">{scoped}</div>
-        <div className="setting-children">{children}</div>
+        <div className="setting-children">
+          {ALERT_SWITCHES.filter((alert) => alert.group !== 'friend').map(alertSwitch)}
+        </div>
       </div>
       {showList && <PickedFriendsDialog onClose={() => setShowList(false)} />}
     </>
@@ -348,7 +273,6 @@ const VR_ALERT_TEST_KEYS: Record<Exclude<VrAlertTest, 'idle'>, string> = {
  *  them to this computer only. Time on screen and a test sit under the switch. */
 function VrAlertsCard(): React.JSX.Element {
   const { t } = useTranslation()
-  const noteId = useId()
   const on = useSettingsStore((s) => s.settings.vrOverlayAlerts)
   const duration = useSettingsStore((s) => s.settings.vrOverlayAlertDuration)
   const updateSettings = useSettingsStore((s) => s.updateSettings)
@@ -385,31 +309,22 @@ function VrAlertsCard(): React.JSX.Element {
     <SettingCard
       expanded={on}
       parent={
-        <div className="setting-row">
-          <div>
-            <p className="text-sm font-medium text-[var(--text)]">{t('settings.vrAlerts.label')}</p>
-            <p id={noteId} className="text-xs text-[var(--text-dim)] mt-[var(--space-0-5)]">
-              {t('settings.vrAlerts.description')}
-            </p>
-          </div>
-          <Toggle
-            checked={on}
-            ariaLabel={t('settings.vrAlerts.aria')}
-            ariaDescribedBy={noteId}
-            onChange={(checked) => updateSettings({ vrOverlayAlerts: checked })}
-          />
-        </div>
+        <SwitchRow
+          label={t('settings.vrAlerts.label')}
+          description={t('settings.vrAlerts.description')}
+          ariaLabel={t('settings.vrAlerts.aria')}
+          checked={on}
+          onChange={(checked) => updateSettings({ vrOverlayAlerts: checked })}
+        />
       }
     >
-      <div className="setting-row">
-        <div>
-          <p className="text-sm font-medium text-[var(--text)]">
-            {t('settings.vrAlerts.duration.label')}
-          </p>
-          {/* The result takes the explanation's place for a few seconds. The
-              button stays put so keyboard focus stays on it, and only the
-              result is announced. */}
-          <p className="text-xs text-[var(--text-dim)] mt-[var(--space-0-5)]">
+      {/* The result takes the explanation's place for a few seconds. The
+          button stays put so keyboard focus stays on it, and only the
+          result is announced. */}
+      <SettingRow
+        label={t('settings.vrAlerts.duration.label')}
+        description={
+          <>
             {test === 'idle' && <span>{t('settings.vrAlerts.duration.description')}</span>}
             <span role="status" aria-live="polite">
               {test === 'idle' ? '' : t(VR_ALERT_TEST_KEYS[test])}
@@ -418,12 +333,13 @@ function VrAlertsCard(): React.JSX.Element {
               type="button"
               onClick={sendTest}
               aria-disabled={test === 'sending'}
-              className="whitespace-nowrap text-[var(--text)] underline decoration-dotted underline-offset-2 hover:text-[var(--text)] focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--text-dim)] cursor-pointer"
+              className={NOTE_BUTTON}
             >
               {t('settings.vrAlerts.test.send')}
             </button>
-          </p>
-        </div>
+          </>
+        }
+      >
         <SegmentedControl<VrAlertDuration>
           values={VR_ALERT_DURATIONS}
           active={duration}
@@ -431,7 +347,7 @@ function VrAlertsCard(): React.JSX.Element {
           ariaLabel={t('settings.vrAlerts.duration.aria')}
           onChange={(value) => updateSettings({ vrOverlayAlertDuration: value })}
         />
-      </div>
+      </SettingRow>
     </SettingCard>
   )
 }
@@ -475,7 +391,6 @@ function UpdaterSettingsRow(): React.JSX.Element {
   const isDownloaded = state.state === 'downloaded'
   const isUnsupported = state.state === 'unsupported'
   const isUpdateAvailable = state.state === 'update-available'
-  const buttonDisabled = isChecking || isDownloading
   // The check found nothing newer: say so, or the press looks like it did nothing.
   const upToDate = checkedHere && state.state === 'idle' && state.failure == null && !actionFailed
 
@@ -505,32 +420,31 @@ function UpdaterSettingsRow(): React.JSX.Element {
 
   return (
     <div className="setting-card grid gap-[var(--space-2)]">
-      <div>
-        <p className="text-sm font-medium text-[var(--text)]">{t('updater.settings.label')}</p>
-        <p id={noteId} className="text-xs text-[var(--text-dim)] mt-[var(--space-0-5)]">
-          {t('updater.settings.description')}
-        </p>
-        {isUnsupported && (
-          <p className="text-xs text-[var(--text-dim)] mt-[var(--space-0-5)]">
-            {t('updater.settings.unsupportedNote')}
-          </p>
-        )}
-        {actionFailed && (
-          <p role="alert" className="text-xs text-[var(--text-dim)] mt-[var(--space-0-5)]">
-            {t('updater.settings.actionFailed')}
-          </p>
-        )}
-        {state.failure != null && (
-          <p role="alert" className="text-xs text-[var(--text-dim)] mt-[var(--space-0-5)]">
-            {t(UPDATER_FAILURE_KEYS[state.failure])}
-          </p>
-        )}
-        <p role="status" className="text-xs text-[var(--text-dim)] mt-[var(--space-0-5)]">
-          {t(upToDate ? 'updater.settings.upToDate' : 'updater.settings.currentVersion', {
-            version: state.currentVersion
-          })}
-        </p>
-      </div>
+      <SettingText
+        label={t('updater.settings.label')}
+        description={t('updater.settings.description')}
+        descriptionId={noteId}
+        more={
+          <>
+            {isUnsupported && <p className={NOTE}>{t('updater.settings.unsupportedNote')}</p>}
+            {actionFailed && (
+              <p role="alert" className={NOTE}>
+                {t('updater.settings.actionFailed')}
+              </p>
+            )}
+            {state.failure != null && (
+              <p role="alert" className={NOTE}>
+                {t(UPDATER_FAILURE_KEYS[state.failure])}
+              </p>
+            )}
+            <p role="status" className={NOTE}>
+              {t(upToDate ? 'updater.settings.upToDate' : 'updater.settings.currentVersion', {
+                version: state.currentVersion
+              })}
+            </p>
+          </>
+        }
+      />
       <div className="flex flex-wrap items-center justify-end gap-[var(--space-2)]">
         {/* A build that cannot update itself has nothing for these to change. */}
         <SegmentedControl
@@ -552,17 +466,8 @@ function UpdaterSettingsRow(): React.JSX.Element {
           type="button"
           onClick={handleButtonClick}
           // aria-disabled keeps keyboard focus on the button while it works.
-          aria-disabled={buttonDisabled || undefined}
-          className={[
-            'inline-flex items-center gap-[var(--space-1)]',
-            'px-[var(--space-3)] py-[var(--space-1)] rounded-[10px] text-[13px] font-medium',
-            'border border-[var(--border)]',
-            'bg-[var(--control-fill)] hover:bg-[var(--control-fill-hover)]',
-            'text-[var(--text)]',
-            'focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)]',
-            'cursor-pointer',
-            buttonDisabled ? 'opacity-60 cursor-not-allowed' : ''
-          ].join(' ')}
+          aria-disabled={isChecking || isDownloading || undefined}
+          className={SETTINGS_BUTTON}
         >
           {buttonIcon}
           {buttonLabel}
@@ -572,17 +477,24 @@ function UpdaterSettingsRow(): React.JSX.Element {
   )
 }
 
-/**
- * Report a bug (owner, 2026-10-28): opens GitHub's bug report form in the
- * browser. Main builds the link and fills in only the version, install type
- * and system; the renderer sends nothing.
- */
-function BugReportSettingsRow(): React.JSX.Element {
-  const { t } = useTranslation()
+/** A row whose button asks main to open something, and says so when it can't. */
+function OpenRow({
+  label,
+  description,
+  error,
+  button,
+  open
+}: {
+  label: string
+  description: string
+  error: string
+  button: React.ReactNode
+  open: () => Promise<unknown> | undefined
+}): React.JSX.Element {
   const [failed, setFailed] = useState(false)
-  const openReport = (): void => {
+  const press = (): void => {
     setFailed(false)
-    const opening = window.vrx?.openBugReport?.()
+    const opening = open()
     if (!opening) {
       setFailed(true)
       return
@@ -590,82 +502,22 @@ function BugReportSettingsRow(): React.JSX.Element {
     opening.catch(() => setFailed(true))
   }
   return (
-    <div className="setting-card setting-row">
-      <div>
-        <p className="text-sm font-medium text-[var(--text)]">{t('settings.bugReport.label')}</p>
-        <p className="text-xs text-[var(--text-dim)] mt-[var(--space-0-5)]">
-          {t('settings.bugReport.description')}
-        </p>
-        {failed && (
-          <p role="alert" className="text-xs text-[var(--text-dim)] mt-[var(--space-0-5)]">
-            {t('settings.bugReport.error')}
+    <SettingRow
+      card
+      label={label}
+      description={description}
+      more={
+        failed && (
+          <p role="alert" className={NOTE}>
+            {error}
           </p>
-        )}
-      </div>
-      <button
-        type="button"
-        onClick={openReport}
-        className={[
-          'shrink-0 inline-flex items-center gap-[var(--space-1)] whitespace-nowrap',
-          'px-[var(--space-3)] py-[var(--space-1)] rounded-[10px] text-[13px] font-medium',
-          'border border-[var(--border)]',
-          'bg-[var(--control-fill)] hover:bg-[var(--control-fill-hover)]',
-          'text-[var(--text)]',
-          'focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)]',
-          'cursor-pointer'
-        ].join(' ')}
-      >
-        {t('settings.bugReport.open')}
-        <IconExternalLink />
+        )
+      }
+    >
+      <button type="button" onClick={press} className={SETTINGS_BUTTON}>
+        {button}
       </button>
-    </div>
-  )
-}
-
-/** Reveal the main-owned log directory (path never crosses the bridge). */
-function LogsSettingsRow(): React.JSX.Element {
-  const { t } = useTranslation()
-  const [failed, setFailed] = useState(false)
-  const openLogs = (): void => {
-    setFailed(false)
-    const opening = window.vrx?.openLogsFolder?.()
-    if (!opening) {
-      setFailed(true)
-      return
-    }
-    opening.catch(() => setFailed(true))
-  }
-  return (
-    <div className="setting-card setting-row">
-      <div>
-        <p className="text-sm font-medium text-[var(--text)]">{t('settings.logs.label')}</p>
-        <p className="text-xs text-[var(--text-dim)] mt-[var(--space-0-5)]">
-          {t('settings.logs.description')}
-        </p>
-        {failed && (
-          <p role="alert" className="text-xs text-[var(--text-dim)] mt-[var(--space-0-5)]">
-            {t('settings.logs.error')}
-          </p>
-        )}
-      </div>
-      <div className="flex flex-wrap items-center justify-end gap-[var(--space-2)]">
-        <button
-          type="button"
-          onClick={openLogs}
-          className={[
-            'inline-flex items-center gap-[var(--space-1)] whitespace-nowrap',
-            'px-[var(--space-3)] py-[var(--space-1)] rounded-[10px] text-[13px] font-medium',
-            'border border-[var(--border)]',
-            'bg-[var(--control-fill)] hover:bg-[var(--control-fill-hover)]',
-            'text-[var(--text)]',
-            'focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)]',
-            'cursor-pointer'
-          ].join(' ')}
-        >
-          {t('settings.logs.open')}
-        </button>
-      </div>
-    </div>
+    </SettingRow>
   )
 }
 
@@ -703,14 +555,6 @@ function PerformanceSettingsRow(): React.JSX.Element {
     const timer = window.setTimeout(reveal, 240)
     return () => window.clearTimeout(timer)
   }, [open, panelId])
-  const button = [
-    'shrink-0 px-[var(--space-3)] py-[var(--space-1)] rounded-[10px] text-[13px] font-medium',
-    'border border-[var(--border)]',
-    'bg-[var(--control-fill)] hover:bg-[var(--control-fill-hover)]',
-    'text-[var(--text)]',
-    'focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)]',
-    'cursor-pointer'
-  ].join(' ')
   return (
     <SettingCard
       // About has no room for another full card at 900×670. One line, with the
@@ -732,7 +576,7 @@ function PerformanceSettingsRow(): React.JSX.Element {
             aria-expanded={open}
             aria-controls={panelId}
             onClick={() => setOpen((value) => !value)}
-            className={button}
+            className={SETTINGS_BUTTON}
           >
             {t(open ? 'settings.performance.hide' : 'settings.performance.show')}
           </button>
@@ -755,35 +599,21 @@ function LegalSettingsRow(): React.JSX.Element {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const panelId = useId()
-  const button = [
-    'shrink-0 px-[var(--space-3)] py-[var(--space-1)] rounded-[10px] text-[13px] font-medium',
-    'border border-[var(--border)]',
-    'bg-[var(--control-fill)] hover:bg-[var(--control-fill-hover)]',
-    'text-[var(--text)]',
-    'focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)]',
-    'cursor-pointer'
-  ].join(' ')
   return (
     <SettingCard
       expanded={open}
       parent={
-        <div className="setting-row">
-          <div>
-            <p className="text-sm font-medium text-[var(--text)]">{t('settings.legal.label')}</p>
-            <p className="text-xs text-[var(--text-dim)] mt-[var(--space-0-5)]">
-              {t('settings.legal.description')}
-            </p>
-          </div>
+        <SettingRow label={t('settings.legal.label')} description={t('settings.legal.description')}>
           <button
             type="button"
             aria-expanded={open}
             aria-controls={panelId}
             onClick={() => setOpen((value) => !value)}
-            className={button}
+            className={SETTINGS_BUTTON}
           >
             {t(open ? 'settings.legal.hide' : 'settings.legal.show')}
           </button>
-        </div>
+        </SettingRow>
       }
     >
       <div id={panelId} className="grid gap-[var(--space-3)]">
@@ -791,7 +621,7 @@ function LegalSettingsRow(): React.JSX.Element {
           <div key={section.title}>
             <h3 className="text-xs font-semibold text-[var(--text)]">{t(section.title)}</h3>
             {section.body.map((key) => (
-              <p key={key} className="text-xs text-[var(--text-dim)] mt-[var(--space-0-5)]">
+              <p key={key} className={NOTE}>
                 {t(key)}
               </p>
             ))}
@@ -799,7 +629,7 @@ function LegalSettingsRow(): React.JSX.Element {
               <button
                 type="button"
                 onClick={() => void window.vrx?.openUrl({ url: ISSUES_URL })}
-                className={`${button} mt-[var(--space-2)] inline-flex items-center gap-[var(--space-1)]`}
+                className={`${SETTINGS_BUTTON} mt-[var(--space-2)]`}
               >
                 {t('settings.legal.report')}
                 <IconExternalLink />
@@ -830,30 +660,20 @@ function BackgroundPictureCard(): React.JSX.Element {
         // The buttons keep to one line and a warning runs the card's full
         // width, so a picture's note costs one short line, not two.
         <>
-          <div className="setting-row">
-            <div>
-              <p className="text-sm font-medium text-[var(--text)]">
-                {t('settings.backgroundPicture.label')}
-              </p>
-              <p className="text-xs text-[var(--text-dim)] mt-[var(--space-0-5)]">
-                {t('settings.backgroundPicture.description')}
-              </p>
-            </div>
-            <BackgroundPictureControls picker={picker} oneLine />
-          </div>
+          <SettingRow
+            label={t('settings.backgroundPicture.label')}
+            description={t('settings.backgroundPicture.description')}
+          >
+            <BackgroundPictureControls picker={picker} />
+          </SettingRow>
           <BackgroundPictureMessage picker={picker} />
         </>
       }
     >
-      <div className="setting-row">
-        <div>
-          <p className="text-sm font-medium text-[var(--text)]">
-            {t('settings.backgroundPicture.fade.label')}
-          </p>
-          <p className="text-xs text-[var(--text-dim)] mt-[var(--space-0-5)]">
-            {t('settings.backgroundPicture.fade.description')}
-          </p>
-        </div>
+      <SettingRow
+        label={t('settings.backgroundPicture.fade.label')}
+        description={t('settings.backgroundPicture.fade.description')}
+      >
         <SegmentedControl
           values={BACKGROUND_PICTURE_FADES}
           active={fade}
@@ -861,7 +681,7 @@ function BackgroundPictureCard(): React.JSX.Element {
           ariaLabel={t('settings.backgroundPicture.fade.aria')}
           onChange={(value) => updateSettings({ backgroundPictureFade: value })}
         />
-      </div>
+      </SettingRow>
     </SettingCard>
   )
 }
@@ -869,39 +689,9 @@ function BackgroundPictureCard(): React.JSX.Element {
 /** Category pages with compact cards and retained dependent preferences. */
 export default function SettingsView(): React.JSX.Element {
   const { t } = useTranslation()
-  // Each switch below reads its note with it, as SwitchRow's do.
-  const noteId = useId()
-  const theme = useSettingsStore((s) => s.settings.theme)
-  const backgroundGlow = useSettingsStore((s) => s.settings.backgroundGlow)
-  const reconcileInterval = useSettingsStore((s) => s.settings.reconcileInterval)
-  const labelScheme = useSettingsStore((s) => s.settings.labelScheme)
-  const drawerOpener = useSettingsStore((s) => s.settings.drawerOpener)
-  const startWithComputer = useSettingsStore((s) => s.settings.startWithComputer)
-  const loginItemProblem = useLoginItemProblem(startWithComputer)
-  const hotThreshold = useSettingsStore((s) => s.settings.hotInstanceThreshold)
-  const hideEmpty = useSettingsStore((s) => s.settings.dashboardHideEmpty)
-  const allowJoinInstances = useSettingsStore((s) => s.settings.allowJoinInstances)
-  const saveNotesToAccounts = useSettingsStore((s) => s.settings.saveNotesToAccounts)
-  const useGameFavorites = useSettingsStore((s) => s.settings.useGameFavorites)
-  const confirmJoin = useSettingsStore((s) => s.settings.confirmJoin)
-  const joinMode = useSettingsStore((s) => s.settings.joinMode)
-  const joinOpenGame = useSettingsStore((s) => s.settings.joinOpenGame)
-  const vrchatOpenGameJoin = useSettingsStore((s) => s.settings.vrchatOpenGameJoin)
-  const notifyFriendOnline = useSettingsStore((s) => s.settings.notifyFriendOnline)
-  const notifyFriendInGame = useSettingsStore((s) => s.settings.notifyFriendInGame)
-  const notifyFriendOffline = useSettingsStore((s) => s.settings.notifyFriendOffline)
-  const notifyHotInstance = useSettingsStore((s) => s.settings.notifyHotInstance)
-  const showHotInstancesPage = useSettingsStore((s) => s.settings.showHotInstancesPage)
-  const showExplorePage = useSettingsStore((s) => s.settings.showExplorePage)
-  const showActivityPage = useSettingsStore((s) => s.settings.showActivityPage)
-  const showInboxPage = useSettingsStore((s) => s.settings.showInboxPage)
-  const showSearchPage = useSettingsStore((s) => s.settings.showSearchPage)
-  const showGroupsPage = useSettingsStore((s) => s.settings.showGroupsPage)
-  const showSidebarDoNotDisturb = useSettingsStore((s) => s.settings.showSidebarDoNotDisturb)
-  const playersOnline = useSettingsStore((s) => s.settings.dashboardPlayersOnline)
-  const notifyInvites = useSettingsStore((s) => s.settings.notifyInvites)
-  const notifyFriendRequests = useSettingsStore((s) => s.settings.notifyFriendRequests)
+  const settings = useSettingsStore((s) => s.settings)
   const updateSettings = useSettingsStore((s) => s.updateSettings)
+  const loginItemProblem = useLoginItemProblem(settings.startWithComputer)
   // Category mini-pages (VRX-186): one page at a time — Settings never scrolls
   // (§8 no-scroll rule: control surfaces don't scroll, feeds do). The category
   // nav lives in the TopBar's contextual slot (the ONLY selector — no in-panel
@@ -922,133 +712,58 @@ export default function SettingsView(): React.JSX.Element {
             </h2>
 
             {/* Theme row */}
-            <div className="setting-card setting-row">
-              <div>
-                <p className="text-sm font-medium text-[var(--text)]">
-                  {t('settings.theme.label')}
-                </p>
-                <p className="text-xs text-[var(--text-dim)] mt-[var(--space-0-5)]">
-                  {t('settings.theme.description')}
-                </p>
-              </div>
+            <SettingRow
+              card
+              label={t('settings.theme.label')}
+              description={t('settings.theme.description')}
+            >
               <SegmentedControl
                 values={THEMES}
-                active={theme}
+                active={settings.theme}
                 labelKeys={THEME_LABEL_KEYS}
                 ariaLabel={t('settings.theme.aria')}
                 onChange={(value) => updateSettings({ theme: value })}
               />
-            </div>
+            </SettingRow>
 
             {/* Background-glow row (owner-ratified 2026-07-17) */}
-            <div className="setting-card setting-row">
-              <div>
-                <p className="text-sm font-medium text-[var(--text)]">
-                  {t('settings.backgroundGlow.label')}
-                </p>
-                <p className="text-xs text-[var(--text-dim)] mt-[var(--space-0-5)]">
-                  {t('settings.backgroundGlow.description')}
-                </p>
-              </div>
+            <SettingRow
+              card
+              label={t('settings.backgroundGlow.label')}
+              description={t('settings.backgroundGlow.description')}
+            >
               <SegmentedControl
                 values={BACKGROUND_GLOWS}
-                active={backgroundGlow}
+                active={settings.backgroundGlow}
                 labelKeys={GLOW_LABEL_KEYS}
                 ariaLabel={t('settings.backgroundGlow.aria')}
                 onChange={(value) => updateSettings({ backgroundGlow: value })}
               />
-            </div>
+            </SettingRow>
 
             <BackgroundPictureCard />
 
             {/* Instance-labels row (VRX-183) */}
-            <div className="setting-card setting-row">
-              <div>
-                <p className="text-sm font-medium text-[var(--text)]">
-                  {t('settings.labelScheme.label')}
-                </p>
-                <p className="text-xs text-[var(--text-dim)] mt-[var(--space-0-5)]">
-                  {t('settings.labelScheme.description')}
-                </p>
-              </div>
+            <SettingRow
+              card
+              label={t('settings.labelScheme.label')}
+              description={t('settings.labelScheme.description')}
+            >
               <SegmentedControl
                 values={LABEL_SCHEMES}
-                active={labelScheme}
+                active={settings.labelScheme}
                 labelKeys={SCHEME_LABEL_KEYS}
                 ariaLabel={t('settings.labelScheme.aria')}
                 onChange={(value) => updateSettings({ labelScheme: value })}
               />
-            </div>
+            </SettingRow>
             {/* Every optional page switch (owner, 2026-10-20, 2026-10-27 and
                 2026-10-31) sits at the bottom of Appearance in one compact
                 grid, in sidebar order, so they are all in one place and every
                 Settings page still fits the 900x670 window. Hiding a page
                 keeps its alerts; each switch's longer note is its label's
                 tooltip. */}
-            <SidebarPagesCard
-              pages={[
-                {
-                  labelKey: 'shell.nav.hot',
-                  ariaKey: 'settings.pages.hot.label',
-                  noteKey: 'settings.pages.hot.description',
-                  checked: showHotInstancesPage,
-                  onChange: (checked) => updateSettings({ showHotInstancesPage: checked })
-                },
-                {
-                  labelKey: 'shell.nav.activity',
-                  ariaKey: 'settings.pages.activity.label',
-                  noteKey: 'settings.pages.activity.description',
-                  checked: showActivityPage,
-                  onChange: (checked) => updateSettings({ showActivityPage: checked })
-                },
-                {
-                  labelKey: 'shell.nav.inbox',
-                  ariaKey: 'settings.pages.inbox.label',
-                  noteKey: 'settings.pages.inbox.description',
-                  checked: showInboxPage,
-                  onChange: (checked) => updateSettings({ showInboxPage: checked })
-                },
-                {
-                  labelKey: 'shell.nav.explore',
-                  ariaKey: 'settings.pages.explore.label',
-                  noteKey: 'settings.pages.explore.description',
-                  checked: showExplorePage,
-                  onChange: (checked) => updateSettings({ showExplorePage: checked })
-                },
-                {
-                  labelKey: 'shell.nav.search',
-                  ariaKey: 'settings.pages.search.label',
-                  noteKey: 'settings.pages.search.description',
-                  checked: showSearchPage,
-                  onChange: (checked) => updateSettings({ showSearchPage: checked })
-                },
-                {
-                  labelKey: 'shell.nav.groups',
-                  ariaKey: 'settings.pages.groups.label',
-                  noteKey: 'settings.pages.groups.description',
-                  checked: showGroupsPage,
-                  onChange: (checked) => updateSettings({ showGroupsPage: checked })
-                }
-              ]}
-              after={
-                <div className="mt-[var(--space-2)] flex items-center justify-between gap-[var(--space-3)]">
-                  <div className="min-w-0">
-                    <p className="text-sm text-[var(--text)]">
-                      {t('settings.pages.doNotDisturb.short')}
-                    </p>
-                    <p id={`${noteId}-dnd`} className="text-xs text-[var(--text-dim)]">
-                      {t('settings.pages.doNotDisturb.description')}
-                    </p>
-                  </div>
-                  <Toggle
-                    checked={showSidebarDoNotDisturb}
-                    ariaLabel={t('settings.pages.doNotDisturb.label')}
-                    ariaDescribedBy={`${noteId}-dnd`}
-                    onChange={(checked) => updateSettings({ showSidebarDoNotDisturb: checked })}
-                  />
-                </div>
-              }
-            />
+            <SidebarPagesCard />
           </section>
         )}
 
@@ -1059,62 +774,40 @@ export default function SettingsView(): React.JSX.Element {
             </h2>
             {/* Hide empty sections (owner, 2026-10-27): the whole Dashboard
                 shifts to what has something to show. */}
-            <div className="setting-card setting-row">
-              <div>
-                <p className="text-sm font-medium text-[var(--text)]">
-                  {t('settings.dashboard.hideEmpty.label')}
-                </p>
-                <p id={`${noteId}-hide-empty`} className="text-xs text-[var(--text-dim)]">
-                  {t('settings.dashboard.hideEmpty.description')}
-                </p>
-              </div>
-              <Toggle
-                checked={hideEmpty}
-                ariaLabel={t('settings.dashboard.hideEmpty.label')}
-                ariaDescribedBy={`${noteId}-hide-empty`}
-                onChange={(checked) => updateSettings({ dashboardHideEmpty: checked })}
-              />
-            </div>
+            <SwitchRow
+              card
+              label={t('settings.dashboard.hideEmpty.label')}
+              description={t('settings.dashboard.hideEmpty.description')}
+              checked={settings.dashboardHideEmpty}
+              onChange={(checked) => updateSettings({ dashboardHideEmpty: checked })}
+            />
             {/* "Playing now" under the stat cards (owner, 2026-10-31). */}
-            <div className="setting-card setting-row">
-              <div>
-                <p className="text-sm font-medium text-[var(--text)]">
-                  {t('settings.dashboard.playersOnline.label')}
-                </p>
-                <p id={`${noteId}-players`} className="text-xs text-[var(--text-dim)]">
-                  {t('settings.dashboard.playersOnline.description')}
-                </p>
-              </div>
-              <Toggle
-                checked={playersOnline}
-                ariaLabel={t('settings.dashboard.playersOnline.label')}
-                ariaDescribedBy={`${noteId}-players`}
-                onChange={(checked) => updateSettings({ dashboardPlayersOnline: checked })}
-              />
-            </div>
+            <SwitchRow
+              card
+              label={t('settings.dashboard.playersOnline.label')}
+              description={t('settings.dashboard.playersOnline.description')}
+              checked={settings.dashboardPlayersOnline}
+              onChange={(checked) => updateSettings({ dashboardPlayersOnline: checked })}
+            />
             {/* Every section's place and On/Off (owner, 2026-10-27). Hiding
                 one keeps its page and alerts. */}
             <DashboardSectionsCard />
             {/* Hot-instance threshold (VRX-78) — its own row so it keeps working
                 when the Dashboard section is off. Also quick-adjustable on the
                 Dashboard and the Hot Instances page; all write the same setting. */}
-            <div className="setting-card setting-row">
-              <div>
-                <p className="text-sm font-medium text-[var(--text)]">
-                  {t('settings.hotThreshold.label')}
-                </p>
-                <p className="text-xs text-[var(--text-dim)] mt-[var(--space-0-5)]">
-                  {t('settings.hotThreshold.description')}
-                </p>
-              </div>
+            <SettingRow
+              card
+              label={t('settings.hotThreshold.label')}
+              description={t('settings.hotThreshold.description')}
+            >
               <NumberStepper
-                value={hotThreshold}
+                value={settings.hotInstanceThreshold}
                 min={HOT_INSTANCE_THRESHOLD_MIN}
                 max={HOT_INSTANCE_THRESHOLD_MAX}
                 onChange={(next) => updateSettings({ hotInstanceThreshold: next })}
                 ariaLabel={t('settings.hotThreshold.aria')}
               />
-            </div>
+            </SettingRow>
           </section>
         )}
 
@@ -1130,23 +823,19 @@ export default function SettingsView(): React.JSX.Element {
                 VRX-231): whole-card pointer opener (default, owner ruling
                 2026-07-27) vs the VRX-225 avatar-only behavior. The avatar
                 button stays the semantic/keyboard opener either way. */}
-            <div className="setting-card setting-row">
-              <div>
-                <p className="text-sm font-medium text-[var(--text)]">
-                  {t('settings.drawerOpener.label')}
-                </p>
-                <p className="text-xs text-[var(--text-dim)] mt-[var(--space-0-5)]">
-                  {t('settings.drawerOpener.description')}
-                </p>
-              </div>
+            <SettingRow
+              card
+              label={t('settings.drawerOpener.label')}
+              description={t('settings.drawerOpener.description')}
+            >
               <SegmentedControl
                 values={DRAWER_OPENERS}
-                active={drawerOpener}
+                active={settings.drawerOpener}
                 labelKeys={OPENER_LABEL_KEYS}
                 ariaLabel={t('settings.drawerOpener.aria')}
                 onChange={(value) => updateSettings({ drawerOpener: value })}
               />
-            </div>
+            </SettingRow>
 
             {/* What VRX keeps on the user's own accounts, as VRCX and CVRX do
                 (owner, 2026-11-01): friend notes (off keeps them on this
@@ -1157,7 +846,7 @@ export default function SettingsView(): React.JSX.Element {
                 label={t('settings.saveNotesToAccounts.label')}
                 description={t('settings.saveNotesToAccounts.description')}
                 ariaLabel={t('settings.saveNotesToAccounts.aria')}
-                checked={saveNotesToAccounts}
+                checked={settings.saveNotesToAccounts}
                 onChange={(checked) => updateSettings({ saveNotesToAccounts: checked })}
               />
               <div className="setting-children">
@@ -1165,7 +854,7 @@ export default function SettingsView(): React.JSX.Element {
                   label={t('settings.useGameFavorites.label')}
                   description={t('settings.useGameFavorites.description')}
                   ariaLabel={t('settings.useGameFavorites.aria')}
-                  checked={useGameFavorites}
+                  checked={settings.useGameFavorites}
                   onChange={(checked) => updateSettings({ useGameFavorites: checked })}
                 />
               </div>
@@ -1173,98 +862,60 @@ export default function SettingsView(): React.JSX.Element {
 
             {/* Friends background-reconcile row (VRX-77, moved here from
                 Appearance in VRX-231) */}
-            <div className="setting-card setting-row">
-              <div>
-                <p className="text-sm font-medium text-[var(--text)]">
-                  {t('settings.reconcileInterval.label')}
-                </p>
-                <p className="text-xs text-[var(--text-dim)] mt-[var(--space-0-5)]">
-                  {t('settings.reconcileInterval.note')}
-                </p>
-              </div>
+            <SettingRow
+              card
+              label={t('settings.reconcileInterval.label')}
+              description={t('settings.reconcileInterval.note')}
+            >
               <SegmentedControl
                 values={RECONCILE_INTERVALS}
-                active={reconcileInterval}
+                active={settings.reconcileInterval}
                 labelKeys={RECONCILE_LABEL_KEYS}
                 ariaLabel={t('settings.reconcileInterval.aria')}
                 onChange={(value) => updateSettings({ reconcileInterval: value })}
               />
-            </div>
+            </SettingRow>
 
             <SettingCard
-              expanded={allowJoinInstances}
+              expanded={settings.allowJoinInstances}
               parent={
-                <div className="setting-row">
-                  <div>
-                    <p className="text-sm font-medium text-[var(--text)]">
-                      {t('settings.allowJoinInstances.label')}
-                    </p>
-                    <p
-                      id={`${noteId}-join`}
-                      className="text-xs text-[var(--text-dim)] mt-[var(--space-0-5)]"
-                    >
-                      {t('settings.allowJoinInstances.description')}
-                    </p>
-                  </div>
-                  <Toggle
-                    checked={allowJoinInstances}
-                    ariaLabel={t('settings.allowJoinInstances.aria')}
-                    ariaDescribedBy={`${noteId}-join`}
-                    onChange={(checked) => updateSettings({ allowJoinInstances: checked })}
-                  />
-                </div>
+                <SwitchRow
+                  label={t('settings.allowJoinInstances.label')}
+                  description={t('settings.allowJoinInstances.description')}
+                  ariaLabel={t('settings.allowJoinInstances.aria')}
+                  checked={settings.allowJoinInstances}
+                  onChange={(checked) => updateSettings({ allowJoinInstances: checked })}
+                />
               }
             >
-              <div className="setting-row">
-                <div>
-                  <p className="text-sm font-medium text-[var(--text)]">
-                    {t('settings.confirmJoin.label')}
-                  </p>
-                  <p
-                    id={`${noteId}-confirm-join`}
-                    className="text-xs text-[var(--text-dim)] mt-[var(--space-0-5)]"
-                  >
-                    {t('settings.confirmJoin.description')}
-                  </p>
-                </div>
-                <Toggle
-                  checked={confirmJoin}
-                  ariaLabel={t('settings.confirmJoin.aria')}
-                  ariaDescribedBy={`${noteId}-confirm-join`}
-                  onChange={(checked) => updateSettings({ confirmJoin: checked })}
-                />
-              </div>
+              <SwitchRow
+                label={t('settings.confirmJoin.label')}
+                description={t('settings.confirmJoin.description')}
+                ariaLabel={t('settings.confirmJoin.aria')}
+                checked={settings.confirmJoin}
+                onChange={(checked) => updateSettings({ confirmJoin: checked })}
+              />
 
-              <div className="setting-row">
-                <div>
-                  <p className="text-sm font-medium text-[var(--text)]">
-                    {t('settings.joinMode.label')}
-                  </p>
-                  <p className="text-xs text-[var(--text-dim)] mt-[var(--space-0-5)]">
-                    {t('settings.joinMode.description')}
-                  </p>
-                </div>
+              <SettingRow
+                label={t('settings.joinMode.label')}
+                description={t('settings.joinMode.description')}
+              >
                 <SegmentedControl
                   values={JOIN_MODE_DISPLAY}
-                  active={joinMode}
+                  active={settings.joinMode}
                   labelKeys={JOIN_MODE_LABEL_KEYS}
                   ariaLabel={t('settings.joinMode.aria')}
                   onChange={(value) => updateSettings({ joinMode: value })}
                 />
-              </div>
+              </SettingRow>
 
-              <div className="setting-row">
-                <div>
-                  <p className="text-sm font-medium text-[var(--text)]">
-                    {t('settings.openGameJoin.label')}
-                  </p>
-                  <p className="text-xs text-[var(--text-dim)] mt-[var(--space-0-5)]">
-                    {t('settings.openGameJoin.description')}
-                  </p>
-                </div>
+              <SettingRow
+                label={t('settings.openGameJoin.label')}
+                description={t('settings.openGameJoin.description')}
+              >
                 <SegmentedControl
                   values={OPEN_GAME_CHOICES}
-                  active={joinOpenGame ? vrchatOpenGameJoin : 'off'}
+                  active={settings.joinOpenGame ? settings.vrchatOpenGameJoin : 'off'}
                   labelKeys={OPEN_GAME_LABEL_KEYS}
                   ariaLabel={t('settings.openGameJoin.aria')}
                   onChange={(value) =>
@@ -1275,7 +926,7 @@ export default function SettingsView(): React.JSX.Element {
                     )
                   }
                 />
-              </div>
+              </SettingRow>
             </SettingCard>
           </section>
         )}
@@ -1289,63 +940,7 @@ export default function SettingsView(): React.JSX.Element {
 
             <DoNotDisturbCard />
 
-            {/* Every alert in one card (as in the welcome setup), so the page
-                switches below still fit the 900x670 window. Who alerts you
-                covers the three friend alerts right under it; the divider sets
-                off the alerts it never limits. Each switch stays independent.
-                The hot instance alert moved here from the Dashboard card
-                (owner, 2026-10-18); the Dashboard switch no longer gates it. */}
-            <FriendAlertsCard
-              scoped={
-                <>
-                  <SwitchRow
-                    label={t('settings.notifications.online.label')}
-                    description={t('settings.notifications.online.description')}
-                    ariaLabel={t('settings.notifications.online.aria')}
-                    checked={notifyFriendOnline}
-                    onChange={(checked) => updateSettings({ notifyFriendOnline: checked })}
-                  />
-                  <SwitchRow
-                    label={t('settings.notifications.inGame.label')}
-                    description={t('settings.notifications.inGame.description')}
-                    ariaLabel={t('settings.notifications.inGame.aria')}
-                    checked={notifyFriendInGame}
-                    onChange={(checked) => updateSettings({ notifyFriendInGame: checked })}
-                  />
-                  <SwitchRow
-                    label={t('settings.notifications.offline.label')}
-                    description={t('settings.notifications.offline.description')}
-                    ariaLabel={t('settings.notifications.offline.aria')}
-                    checked={notifyFriendOffline}
-                    onChange={(checked) => updateSettings({ notifyFriendOffline: checked })}
-                  />
-                </>
-              }
-            >
-              <SwitchRow
-                label={t('settings.notifications.hotInstance.label')}
-                description={t('settings.notifications.hotInstance.description')}
-                ariaLabel={t('settings.notifications.hotInstance.aria')}
-                checked={notifyHotInstance}
-                onChange={(checked) => updateSettings({ notifyHotInstance: checked })}
-              />
-              {/* Inbox alerts (owner, 2026-10-27): invites and invite requests
-                  share one switch; friend requests have their own. */}
-              <SwitchRow
-                label={t('settings.notifications.invites.label')}
-                description={t('settings.notifications.invites.description')}
-                ariaLabel={t('settings.notifications.invites.aria')}
-                checked={notifyInvites}
-                onChange={(checked) => updateSettings({ notifyInvites: checked })}
-              />
-              <SwitchRow
-                label={t('settings.notifications.friendRequests.label')}
-                description={t('settings.notifications.friendRequests.description')}
-                ariaLabel={t('settings.notifications.friendRequests.aria')}
-                checked={notifyFriendRequests}
-                onChange={(checked) => updateSettings({ notifyFriendRequests: checked })}
-              />
-            </FriendAlertsCard>
+            <AlertsCard />
 
             {/* Alerts in VR (owner, 2026-10-31): the alerts above, also in
                 the headset through XSOverlay. */}
@@ -1385,16 +980,13 @@ export default function SettingsView(): React.JSX.Element {
                 Main mirrors it to the operating system. When the computer
                 does not match what was picked, that takes the description's
                 place, so the card never grows past two lines. */}
-            <div className="setting-card setting-row">
-              <div>
-                <p className="text-sm font-medium text-[var(--text)]">
-                  {t('settings.startWithComputer.label')}
-                </p>
-                {loginItemProblem === null ? (
-                  <p className="text-xs text-[var(--text-dim)] mt-[var(--space-0-5)]">
-                    {t('settings.startWithComputer.description')}
-                  </p>
-                ) : null}
+            <SettingRow
+              card
+              label={t('settings.startWithComputer.label')}
+              description={
+                loginItemProblem === null ? t('settings.startWithComputer.description') : undefined
+              }
+              more={
                 <p
                   role="status"
                   data-login-item-problem={loginItemProblem ?? ''}
@@ -1402,44 +994,55 @@ export default function SettingsView(): React.JSX.Element {
                 >
                   {loginItemProblem !== null ? t(LOGIN_ITEM_PROBLEM_KEYS[loginItemProblem]) : null}
                 </p>
-              </div>
+              }
+            >
               <SegmentedControl
                 values={START_WITH_COMPUTER}
-                active={startWithComputer}
+                active={settings.startWithComputer}
                 labelKeys={START_WITH_COMPUTER_LABEL_KEYS}
                 ariaLabel={t('settings.startWithComputer.aria')}
                 onChange={(value) => updateSettings({ startWithComputer: value })}
               />
-            </div>
+            </SettingRow>
             {/* Welcome setup again (owner, 2026-10-20; moved here from
                 Appearance): the wizard replaces the shell until it is finished
                 or skipped; nothing else changes. */}
-            <div className="setting-card setting-row">
-              <div>
-                <p className="text-sm font-medium text-[var(--text)]">
-                  {t('settings.setup.label')}
-                </p>
-                <p className="text-xs text-[var(--text-dim)] mt-[var(--space-0-5)]">
-                  {t('settings.setup.description')}
-                </p>
-              </div>
+            <SettingRow
+              card
+              label={t('settings.setup.label')}
+              description={t('settings.setup.description')}
+            >
               <button
                 type="button"
                 onClick={() => updateSettings({ setupPending: true })}
-                className={[
-                  'shrink-0 px-[var(--space-3)] py-[var(--space-1)] rounded-[10px] text-[13px] font-medium',
-                  'border border-[var(--border)]',
-                  'bg-[var(--control-fill)] hover:bg-[var(--control-fill-hover)]',
-                  'text-[var(--text)]',
-                  'focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)]',
-                  'cursor-pointer'
-                ].join(' ')}
+                className={SETTINGS_BUTTON}
               >
                 {t('settings.setup.run')}
               </button>
-            </div>
-            <BugReportSettingsRow />
-            <LogsSettingsRow />
+            </SettingRow>
+            {/* Opens GitHub's bug report form in the browser (owner, 2026-10-28).
+                Main builds the link and fills in only the version, install type
+                and system; the renderer sends nothing. */}
+            <OpenRow
+              label={t('settings.bugReport.label')}
+              description={t('settings.bugReport.description')}
+              error={t('settings.bugReport.error')}
+              button={
+                <>
+                  {t('settings.bugReport.open')}
+                  <IconExternalLink />
+                </>
+              }
+              open={() => window.vrx?.openBugReport?.()}
+            />
+            {/* Main opens its own log folder; the path never crosses the bridge. */}
+            <OpenRow
+              label={t('settings.logs.label')}
+              description={t('settings.logs.description')}
+              error={t('settings.logs.error')}
+              button={t('settings.logs.open')}
+              open={() => window.vrx?.openLogsFolder?.()}
+            />
             <LegalSettingsRow />
             <PerformanceSettingsRow />
           </section>

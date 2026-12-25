@@ -13,7 +13,7 @@ import { useSettingsStore } from '../stores/settings'
 import { stepMenuFocus } from '../utils/menuFocus'
 import { IconBell } from './NavIcons'
 import SegmentedControl from './SegmentedControl'
-import Toggle from './Toggle'
+import { SettingRow, SwitchRow } from './SettingRow'
 
 const CHOICE_LABEL_KEYS: Record<DoNotDisturbChoice, string> = {
   off: 'settings.doNotDisturb.off',
@@ -72,15 +72,11 @@ export function DoNotDisturbCard(): React.JSX.Element {
 
   return (
     <div className="setting-card">
-      <div className="setting-row flex-wrap">
-        <div>
-          <p className="text-sm font-medium text-[var(--text)]">
-            {t('settings.doNotDisturb.label')}
-          </p>
-          <p id={noteId} className="mt-[var(--space-0-5)] text-xs text-[var(--text-dim)]">
-            {detail === '' ? t('settings.doNotDisturb.description') : detail}
-          </p>
-        </div>
+      <SettingRow
+        label={t('settings.doNotDisturb.label')}
+        description={detail === '' ? t('settings.doNotDisturb.description') : detail}
+        descriptionId={noteId}
+      >
         <SegmentedControl<DoNotDisturbChoice>
           values={DO_NOT_DISTURB_CHOICES}
           active={selected}
@@ -89,7 +85,7 @@ export function DoNotDisturbCard(): React.JSX.Element {
           ariaDescribedBy={noteId}
           onChange={(value) => updateSettings(startDoNotDisturb(value, Date.now()))}
         />
-      </div>
+      </SettingRow>
       <div className="setting-children">
         <SwitchRow
           label={t('settings.doNotDisturb.endOnGameStart.label')}
@@ -106,38 +102,6 @@ export function DoNotDisturbCard(): React.JSX.Element {
           onChange={(checked) => updateSettings({ doNotDisturbFollowStatus: checked })}
         />
       </div>
-    </div>
-  )
-}
-
-function SwitchRow({
-  label,
-  description,
-  ariaLabel,
-  checked,
-  onChange
-}: {
-  label: string
-  description: string
-  ariaLabel: string
-  checked: boolean
-  onChange: (checked: boolean) => void
-}): React.JSX.Element {
-  const descriptionId = useId()
-  return (
-    <div className="setting-row">
-      <div>
-        <p className="text-sm font-medium text-[var(--text)]">{label}</p>
-        <p id={descriptionId} className="mt-[var(--space-0-5)] text-xs text-[var(--text-dim)]">
-          {description}
-        </p>
-      </div>
-      <Toggle
-        checked={checked}
-        ariaLabel={ariaLabel}
-        ariaDescribedBy={descriptionId}
-        onChange={onChange}
-      />
     </div>
   )
 }

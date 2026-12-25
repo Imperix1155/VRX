@@ -22,6 +22,7 @@ import { useSettingsStore } from '../stores/settings'
 import LinkedDialog from './LinkedDialog'
 import NumberStepper from './NumberStepper'
 import SegmentedControl from './SegmentedControl'
+import { SETTINGS_BUTTON, SettingCard, SettingRow } from './SettingRow'
 import Toggle from './Toggle'
 
 const INTERVAL_LABEL_KEYS = {
@@ -44,16 +45,6 @@ const RESTORE_FAILURE_KEYS = {
   failed: 'settings.autoBackup.restoreFailed',
   'rate-limited': 'settings.autoBackup.tooMany'
 } as const satisfies Record<Extract<AutoBackupRestoreResult, { ok: false }>['reason'], string>
-
-const buttonClass = [
-  'inline-flex items-center gap-[var(--space-1)] whitespace-nowrap',
-  'px-[var(--space-3)] py-[var(--space-1)] rounded-[10px] text-[13px] font-medium',
-  'border border-[var(--border)]',
-  'bg-[var(--control-fill)] hover:bg-[var(--control-fill-hover)]',
-  'text-[var(--text)]',
-  'focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)]',
-  'cursor-pointer aria-disabled:cursor-default aria-disabled:opacity-60'
-].join(' ')
 
 function formatWhen(at: number, language: string): string {
   return new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(at)
@@ -98,10 +89,14 @@ function CopyRow({
         <div role="group" aria-label={question}>
           <p className="text-xs text-[var(--text)]">{question}</p>
           <div className="mt-[var(--space-2)] flex flex-wrap gap-[var(--space-2)]">
-            <button ref={cancelRef} type="button" className={buttonClass} onClick={onCancel}>
+            <button ref={cancelRef} type="button" className={SETTINGS_BUTTON} onClick={onCancel}>
               {t('settings.autoBackup.list.cancel')}
             </button>
-            <button type="button" className={`${buttonClass} font-semibold`} onClick={onConfirm}>
+            <button
+              type="button"
+              className={`${SETTINGS_BUTTON} font-semibold`}
+              onClick={onConfirm}
+            >
               {t('settings.autoBackup.list.confirm')}
             </button>
           </div>
@@ -124,7 +119,7 @@ function CopyRow({
               // be gone from the list when it ends.
               ref={busy ? undefined : askRef}
               type="button"
-              className={buttonClass}
+              className={SETTINGS_BUTTON}
               aria-disabled={busy}
               onClick={onAsk}
             >
@@ -252,6 +247,11 @@ export default function AutoBackupCard(): React.JSX.Element {
     )
   }
 
+  const question = t(
+    status?.copies.some((copy) => copy.beforeRestore)
+      ? 'settings.autoBackup.list.askAgain'
+      : 'settings.autoBackup.list.ask'
+  )
   const errorText =
     notice !== '' ? notice : status?.lastError ? t(ERROR_KEYS[status.lastError]) : ''
   // Blank until main has answered: naming VRX's own folder would be a guess.
@@ -260,110 +260,96 @@ export default function AutoBackupCard(): React.JSX.Element {
     : status?.folderName
 
   return (
-    <div className="setting-card" data-auto-backup="">
-      <div className="setting-row">
-        <div>
-          <p className="text-sm font-medium text-[var(--text)]">{t('settings.autoBackup.label')}</p>
-          <p className="mt-[var(--space-0-5)] text-xs text-[var(--text-dim)]">
-            {t('settings.autoBackup.description')}
-          </p>
-          <p className="mt-[var(--space-0-5)] text-xs text-[var(--text-dim)]">
-            {status?.lastBackupAt != null
-              ? t('settings.autoBackup.last', {
-                  time: formatWhen(status.lastBackupAt, i18n.language)
-                })
-              : t('settings.autoBackup.none')}
-          </p>
-          <p
-            role="status"
-            data-auto-backup-error={status?.lastError ?? ''}
-            className="mt-[var(--space-0-5)] text-xs text-[var(--error)] empty:hidden"
-          >
-            {errorText}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center justify-end gap-[var(--space-2)]">
-          <button
-            type="button"
-            className={buttonClass}
-            onClick={() => {
-              setRestoreMessage('')
-              setAskingId(null)
-              setOpen(true)
-            }}
-          >
-            {t('settings.autoBackup.restoreButton')}
-          </button>
-          <Toggle
-            checked={enabled}
-            ariaLabel={t('settings.autoBackup.aria')}
-            onChange={(checked) => updateSettings({ autoBackup: checked })}
-          />
-        </div>
-      </div>
-      <div
-        className="setting-disclosure"
-        data-expanded={enabled}
-        inert={!enabled}
-        aria-hidden={!enabled}
-      >
-        <div className="setting-disclosure-clip">
-          <div className="setting-children">
-            <div className="setting-row">
-              <p className="text-sm font-medium text-[var(--text)]">
-                {t('settings.autoBackup.interval.label')}
-              </p>
-              <SegmentedControl
-                values={AUTO_BACKUP_INTERVALS}
-                active={interval}
-                labelKeys={INTERVAL_LABEL_KEYS}
-                ariaLabel={t('settings.autoBackup.interval.aria')}
-                onChange={(value) => updateSettings({ autoBackupInterval: value })}
-              />
-            </div>
-            <div className="setting-row">
-              <p className="text-sm font-medium text-[var(--text)]">
-                {t('settings.autoBackup.keep.label')}
-              </p>
-              <NumberStepper
-                value={keep}
-                min={AUTO_BACKUP_KEEP_MIN}
-                max={AUTO_BACKUP_KEEP_MAX}
-                ariaLabel={t('settings.autoBackup.keep.aria')}
-                onChange={(next) => updateSettings({ autoBackupKeep: next })}
-              />
-            </div>
-            <div className="setting-row">
-              <div>
-                <p className="text-sm font-medium text-[var(--text)]">
-                  {t('settings.autoBackup.folder.label')}
+    <>
+      <SettingCard
+        expanded={enabled}
+        parent={
+          <SettingRow
+            label={t('settings.autoBackup.label')}
+            description={t('settings.autoBackup.description')}
+            more={
+              <>
+                <p className="mt-[var(--space-0-5)] text-xs text-[var(--text-dim)]">
+                  {status?.lastBackupAt != null
+                    ? t('settings.autoBackup.last', {
+                        time: formatWhen(status.lastBackupAt, i18n.language)
+                      })
+                    : t('settings.autoBackup.none')}
                 </p>
-                <p className="mt-[var(--space-0-5)] text-xs text-[var(--text)]">{folderText}</p>
-              </div>
-              <div className="flex flex-wrap items-center justify-end gap-[var(--space-2)]">
-                <button
-                  type="button"
-                  className={buttonClass}
-                  aria-disabled={busy}
-                  onClick={changeFolder}
+                <p
+                  role="status"
+                  className="mt-[var(--space-0-5)] text-xs text-[var(--error)] empty:hidden"
                 >
-                  {t('settings.autoBackup.folder.change')}
-                </button>
-                {status !== null && !status.usingDefaultFolder ? (
-                  <button
-                    type="button"
-                    className={buttonClass}
-                    aria-disabled={busy}
-                    onClick={resetFolder}
-                  >
-                    {t('settings.autoBackup.folder.useDefault')}
-                  </button>
-                ) : null}
-              </div>
+                  {errorText}
+                </p>
+              </>
+            }
+          >
+            <div className="flex flex-wrap items-center justify-end gap-[var(--space-2)]">
+              <button
+                type="button"
+                className={SETTINGS_BUTTON}
+                onClick={() => {
+                  setRestoreMessage('')
+                  setAskingId(null)
+                  setOpen(true)
+                }}
+              >
+                {t('settings.autoBackup.restoreButton')}
+              </button>
+              <Toggle
+                checked={enabled}
+                ariaLabel={t('settings.autoBackup.aria')}
+                onChange={(checked) => updateSettings({ autoBackup: checked })}
+              />
             </div>
+          </SettingRow>
+        }
+      >
+        <SettingRow label={t('settings.autoBackup.interval.label')}>
+          <SegmentedControl
+            values={AUTO_BACKUP_INTERVALS}
+            active={interval}
+            labelKeys={INTERVAL_LABEL_KEYS}
+            ariaLabel={t('settings.autoBackup.interval.aria')}
+            onChange={(value) => updateSettings({ autoBackupInterval: value })}
+          />
+        </SettingRow>
+        <SettingRow label={t('settings.autoBackup.keep.label')}>
+          <NumberStepper
+            value={keep}
+            min={AUTO_BACKUP_KEEP_MIN}
+            max={AUTO_BACKUP_KEEP_MAX}
+            ariaLabel={t('settings.autoBackup.keep.aria')}
+            onChange={(next) => updateSettings({ autoBackupKeep: next })}
+          />
+        </SettingRow>
+        <SettingRow
+          label={t('settings.autoBackup.folder.label')}
+          description={<span className="text-[var(--text)]">{folderText}</span>}
+        >
+          <div className="flex flex-wrap items-center justify-end gap-[var(--space-2)]">
+            <button
+              type="button"
+              className={SETTINGS_BUTTON}
+              aria-disabled={busy}
+              onClick={changeFolder}
+            >
+              {t('settings.autoBackup.folder.change')}
+            </button>
+            {status !== null && !status.usingDefaultFolder ? (
+              <button
+                type="button"
+                className={SETTINGS_BUTTON}
+                aria-disabled={busy}
+                onClick={resetFolder}
+              >
+                {t('settings.autoBackup.folder.useDefault')}
+              </button>
+            ) : null}
           </div>
-        </div>
-      </div>
+        </SettingRow>
+      </SettingCard>
       {open ? (
         <LinkedDialog
           title={t('settings.autoBackup.label')}
@@ -383,11 +369,7 @@ export default function AutoBackupCard(): React.JSX.Element {
                   key={copy.id}
                   copy={copy}
                   asking={askingId === copy.id}
-                  question={t(
-                    status.copies.some((other) => other.beforeRestore)
-                      ? 'settings.autoBackup.list.askAgain'
-                      : 'settings.autoBackup.list.ask'
-                  )}
+                  question={question}
                   busy={busy}
                   onAsk={() => {
                     if (busy) return
@@ -405,6 +387,6 @@ export default function AutoBackupCard(): React.JSX.Element {
           </p>
         </LinkedDialog>
       ) : null}
-    </div>
+    </>
   )
 }

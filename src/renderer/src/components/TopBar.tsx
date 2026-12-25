@@ -12,7 +12,7 @@ import { useWindowFocused } from '../hooks/useWindowFocused'
 import { useSignedOutByPlatform } from '../hooks/useSignedOutByPlatform'
 import SegmentedControl from './SegmentedControl'
 import { focusRadioSibling, segArrowTarget } from '../utils/segmented'
-import { VIEW_TITLE_KEYS } from '../utils/viewTitles'
+import { PAGE_TITLE_KEYS } from '../utils/pages'
 import { countOnlinePeople } from '../utils/projectLinkedFriends'
 import { useSettingsStore } from '../stores/settings'
 import TopBarCounts from './TopBarCounts'
@@ -308,7 +308,7 @@ export default function TopBar(): React.JSX.Element {
     >
       {/* View title */}
       <h1 className="canvas-text text-[25px] font-extrabold text-[var(--text)] shrink-0">
-        {t(VIEW_TITLE_KEYS[activeTab])}
+        {t(PAGE_TITLE_KEYS[activeTab])}
       </h1>
 
       {activeTab === 'settings' ? (

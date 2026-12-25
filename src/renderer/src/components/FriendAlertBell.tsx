@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import Glyph from './Glyph'
 import type { Friend } from '@shared/types'
 import type { Platform } from '@shared/types'
 import { useAlertPicks, useSetFriendAlert, type FriendAlertChange } from '../queries/alertPicks'
@@ -23,15 +24,10 @@ const PLATFORMS: readonly Platform[] = ['vrchat', 'chilloutvr']
  *  Off adds a slash, so the state never rests on color alone. */
 function BellGlyph({ on }: { on: boolean }): React.JSX.Element {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
+    <Glyph
       strokeLinecap="round"
       strokeLinejoin="round"
-      aria-hidden="true"
-      className="h-[18px] w-[18px] flex-none overflow-visible"
+      className="h-[18px] w-[18px] overflow-visible"
     >
       <g className="alert-bell-body">
         <path
@@ -49,7 +45,7 @@ function BellGlyph({ on }: { on: boolean }): React.JSX.Element {
       ) : (
         <path d="M4 4l16 16" />
       )}
-    </svg>
+    </Glyph>
   )
 }
 

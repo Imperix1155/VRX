@@ -1,7 +1,6 @@
 /**
- * Instance-pill constants (VRX-198) — kept in a plain util (not the component file)
- * so `InstancePill.tsx` exports ONLY its component (react-refresh rule, same reason
- * `viewTitles.ts` / `segmented.ts` are separate).
+ * Instance-pill constants (VRX-198), apart from `InstancePill.tsx` so that file
+ * exports only its component (the react-refresh rule).
  */
 import type { InstanceInfo, InstanceType, LabelScheme } from '@shared/types'
 import { LABEL_KEYS_BY_SCHEME } from './instanceTypeLabels'

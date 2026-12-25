@@ -205,7 +205,7 @@ close button hides the window to the tray instead of quitting.
 Sources: [`Sidebar.tsx`](../src/renderer/src/components/Sidebar.tsx),
 [`LoginScreen.tsx`](../src/renderer/src/components/LoginScreen.tsx),
 [`BootSplash.tsx`](../src/renderer/src/components/BootSplash.tsx),
-[`viewTitles.ts`](../src/renderer/src/utils/viewTitles.ts),
+[`pages.ts`](../src/renderer/src/utils/pages.ts),
 [`tray.ts`](../src/main/tray.ts).
 
 ## §2 Tokens and themes

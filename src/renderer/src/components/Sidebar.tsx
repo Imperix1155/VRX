@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { mergeShownOrder, type SidebarPage } from '@shared/types'
 import { useUiStore, type ActiveTab } from '../stores/ui'
 import { useSettingsStore } from '../stores/settings'
-import { isPageShown } from '../utils/pages'
+import { isPageShown, PAGE_TITLE_KEYS } from '../utils/pages'
 import { useFriendsStore, type PlatformFilter } from '../stores/friends'
 import { useUpdater } from '../hooks/useUpdater'
 import { IconDownload, IconSpinner, IconRestart } from './UpdaterIcons'
@@ -13,18 +13,7 @@ import { useDragReorder } from '../hooks/useDragReorder'
 import { useReorderEscape, useReorderMenu, useReorderMode } from '../hooks/useReorderMode'
 import { GripIcon, ReorderActions, ReorderMenu } from './ReorderControls'
 import { SidebarDoNotDisturb } from './DoNotDisturbCard'
-import {
-  IconActivity,
-  IconAvatars,
-  IconDashboard,
-  IconExplore,
-  IconFriends,
-  IconGroups,
-  IconHot,
-  IconInbox,
-  IconSearch,
-  IconSettings
-} from './NavIcons'
+import { PageIcon } from './NavIcons'
 
 function SidebarUpdateButton(): React.JSX.Element | null {
   const { t } = useTranslation()
@@ -136,45 +125,15 @@ function useNewInboxCount(): number {
   return countNewInboxItems(scopeInboxItems(data?.items ?? [], platformFilter), seenAt)
 }
 
-/** Every page's icon. The order comes from the `sidebarOrder` setting; Settings
- *  is not in it and always sits last (owner, 2026-11-15). */
-const NAV_ICONS: Record<ActiveTab, () => React.JSX.Element> = {
-  dashboard: IconDashboard,
-  friends: IconFriends,
-  hot: IconHot,
-  activity: IconActivity,
-  inbox: IconInbox,
-  explore: IconExplore,
-  search: IconSearch,
-  groups: IconGroups,
-  avatars: IconAvatars,
-  settings: IconSettings
-}
-
 export default function Sidebar(): React.JSX.Element {
   const { t } = useTranslation()
   const activeTab = useUiStore((s) => s.activeTab)
   const setActiveTab = useUiStore((s) => s.setActiveTab)
   const platformFilter = useFriendsStore((s) => s.platformFilter)
-  const showHotInstancesPage = useSettingsStore((s) => s.settings.showHotInstancesPage)
-  const showExplorePage = useSettingsStore((s) => s.settings.showExplorePage)
-  const showActivityPage = useSettingsStore((s) => s.settings.showActivityPage)
-  const showInboxPage = useSettingsStore((s) => s.settings.showInboxPage)
-  const showSearchPage = useSettingsStore((s) => s.settings.showSearchPage)
-  const showGroupsPage = useSettingsStore((s) => s.settings.showGroupsPage)
-  const showSidebarDoNotDisturb = useSettingsStore((s) => s.settings.showSidebarDoNotDisturb)
-  const sidebarOrder = useSettingsStore((s) => s.settings.sidebarOrder)
+  const settings = useSettingsStore((s) => s.settings)
+  const { sidebarOrder } = settings
   const updateSettings = useSettingsStore((s) => s.updateSettings)
-  const movablePages = sidebarOrder.filter((id) =>
-    isPageShown(id, {
-      showHotInstancesPage,
-      showExplorePage,
-      showActivityPage,
-      showInboxPage,
-      showSearchPage,
-      showGroupsPage
-    })
-  )
+  const movablePages = sidebarOrder.filter((id) => isPageShown(id, settings))
   const navItems: ActiveTab[] = [...movablePages, 'settings']
 
   // Quick reorder (owner, 2026-11-15): a right-click offers "Reorder"; while
@@ -192,7 +151,7 @@ export default function Sidebar(): React.JSX.Element {
       updateSettings({ sidebarOrder: mergeShownOrder(sidebarOrder, next) })
       setAnnouncement(
         t('reorder.moved', {
-          name: t(`shell.nav.${moved}`),
+          name: t(PAGE_TITLE_KEYS[moved]),
           position: index + 1,
           count: next.length
         })
@@ -220,7 +179,7 @@ export default function Sidebar(): React.JSX.Element {
           className="text-[11px] whitespace-nowrap text-[var(--text-faint)] tracking-[0.5px]"
           style={{ padding: '4px 6px 0' }}
         >
-          {showSidebarDoNotDisturb ? (
+          {settings.showSidebarDoNotDisturb ? (
             <SidebarDoNotDisturb subtitle={t('shell.subtitle')} />
           ) : (
             t('shell.subtitle')
@@ -239,7 +198,6 @@ export default function Sidebar(): React.JSX.Element {
         onContextMenu={menu.onContextMenu}
       >
         {navItems.map((id) => {
-          const Icon = NAV_ICONS[id]
           const isActive = activeTab === id
           const drag = id === 'settings' ? undefined : itemProps(id)
           return (
@@ -291,8 +249,8 @@ export default function Sidebar(): React.JSX.Element {
                   aria-hidden="true"
                 />
               )}
-              <Icon />
-              {t(`shell.nav.${id}`)}
+              <PageIcon page={id} />
+              {t(PAGE_TITLE_KEYS[id])}
               {id === 'inbox' && !isActive && newInboxCount > 0 ? (
                 <span
                   data-inbox-new=""
