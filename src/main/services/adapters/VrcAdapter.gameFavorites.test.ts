@@ -68,7 +68,7 @@ describe('VrcAdapter game favorites', () => {
       )
     vi.stubGlobal('fetch', fetchMock)
     const adapter = signedIn()
-    const read = await adapter.readGameFavorites(adapter.captureFavoritesLease())
+    const read = await adapter.readGameFavorites(adapter.captureLease()!)
 
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
       'https://api.vrchat.cloud/api/1/auth/user/favoritelimits',
@@ -108,7 +108,7 @@ describe('VrcAdapter game favorites', () => {
       current: [],
       groups: groupsFriend
     }
-    const after = await adapter.writeGameFavorite(change, adapter.captureFavoritesLease())
+    const after = await adapter.writeGameFavorite(change, adapter.captureLease()!)
     const [url, options] = fetchMock.mock.calls[0]!
     expect(url).toBe('https://api.vrchat.cloud/api/1/favorites')
     expect(options.method).toBe('POST')
@@ -119,9 +119,9 @@ describe('VrcAdapter game favorites', () => {
     })
     expect(after).toEqual([{ key: 'friend:group_1', entryId: ENTRY }])
 
-    await expect(
-      adapter.writeGameFavorite(change, adapter.captureFavoritesLease())
-    ).rejects.toBeInstanceOf(RateLimitError)
+    await expect(adapter.writeGameFavorite(change, adapter.captureLease()!)).rejects.toBeInstanceOf(
+      RateLimitError
+    )
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
@@ -138,7 +138,7 @@ describe('VrcAdapter game favorites', () => {
         current: [{ key: 'friend:group_0', entryId: ENTRY }],
         groups: groupsFriend
       },
-      adapter.captureFavoritesLease()
+      adapter.captureLease()!
     )
     expect(fetchMock.mock.calls[0]![0]).toBe(`https://api.vrchat.cloud/api/1/favorites/${ENTRY}`)
     expect(fetchMock.mock.calls[0]![1].method).toBe('DELETE')
@@ -161,7 +161,7 @@ describe('VrcAdapter game favorites', () => {
       }
     ]) {
       await expect(
-        adapter.writeGameFavorite(change, adapter.captureFavoritesLease())
+        adapter.writeGameFavorite(change, adapter.captureLease()!)
       ).rejects.toBeInstanceOf(GameFavoritesDataError)
     }
     expect(fetchMock).not.toHaveBeenCalled()

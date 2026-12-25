@@ -21,13 +21,8 @@ import {
   type GameFavoritesRead
 } from './adapters/GameFavoritesAdapter'
 import { CommunityDataError } from './adapters/CommunityAdapter'
-import {
-  AuthError,
-  RateLimitError,
-  RequestCancelledError,
-  RequestQueueFullError
-} from './adapters/errors'
-import type { RequestLease } from './adapters/RequestLease'
+import { commonFailure, RequestCancelledError } from './adapters/errors'
+import { assertRequestLease, type RequestLease } from './adapters/RequestLease'
 import type { AccountSession } from './accountSession'
 
 type GameFavoritesLog = (
@@ -120,13 +115,8 @@ export class GameFavoritesService {
     if (!this.options.isEnabled()) return { state: 'off' }
     const revision = this.revision(platform)
     const adapter = this.options.adapters.get(platform)
-    if (revision === null || !adapter) return { state: 'not-authenticated' }
-    let lease: RequestLease
-    try {
-      lease = adapter.captureFavoritesLease()
-    } catch {
-      return { state: 'not-authenticated' }
-    }
+    const lease = adapter?.captureLease()
+    if (revision === null || !adapter || !lease) return { state: 'not-authenticated' }
     const now = this.clock()
     const loaded = this.loaded.get(platform)
     const current =
@@ -175,11 +165,7 @@ export class GameFavoritesService {
     const loaded = this.loaded.get(platform)
     if (revision === null || !adapter || !loaded) return null
     if (loaded.accountId !== revision.platformAccountId) return null
-    try {
-      if (adapter.captureFavoritesLease().generation !== loaded.generation) return null
-    } catch {
-      return null
-    }
+    if (adapter.captureLease()?.generation !== loaded.generation) return null
     return this.view(adapter, loaded.read)
   }
 
@@ -201,13 +187,8 @@ export class GameFavoritesService {
       return { ok: false, reason: 'not-friend' }
     }
     const adapter = this.options.adapters.get(platform)
-    if (!adapter) return { ok: false, reason: 'not-authenticated' }
-    let lease: RequestLease
-    try {
-      lease = adapter.captureFavoritesLease()
-    } catch {
-      return { ok: false, reason: 'not-authenticated' }
-    }
+    const lease = adapter?.captureLease()
+    if (!adapter || !lease) return { ok: false, reason: 'not-authenticated' }
     // Decided from what VRX holds at that moment. It runs once now, for an
     // instant answer, and again when this press reaches the front of the write
     // queue: an earlier press for the same item may have changed its groups
@@ -407,7 +388,7 @@ export class GameFavoritesService {
       const last = this.lastWriteAt.get(platform)
       const wait = last === undefined ? 0 : last + GAME_FAVORITE_WRITE_SPACING_MS - this.clock()
       if (wait > 0) await this.sleep(wait)
-      if (!lease.isCurrent() || lease.signal.aborted) throw new RequestCancelledError()
+      assertRequestLease(lease)
       // The user may have turned game favorites off while this write waited.
       if (!this.options.isEnabled()) return { ok: false, reason: 'off' }
       try {
@@ -438,24 +419,15 @@ export class GameFavoritesService {
   }
 
   private readReason(error: unknown): Exclude<GameFavoritesUnavailable, 'off'> {
-    if (error instanceof AuthError || error instanceof RequestCancelledError) {
-      return 'not-authenticated'
-    }
-    if (error instanceof RateLimitError || error instanceof RequestQueueFullError) {
-      return 'rate-limited'
-    }
-    return 'unavailable'
+    if (error instanceof RequestCancelledError) return 'not-authenticated'
+    return commonFailure(error) ?? 'unavailable'
   }
 
   private writeReason(error: unknown): GameFavoriteWriteFailure {
     if (error instanceof RequestCancelledError) return 'stale'
-    if (error instanceof AuthError) return 'not-authenticated'
-    if (error instanceof RateLimitError || error instanceof RequestQueueFullError) {
-      return 'rate-limited'
-    }
     if (error instanceof GameFavoritesDataError || error instanceof CommunityDataError) {
       return 'invalid'
     }
-    return 'unavailable'
+    return commonFailure(error) ?? 'unavailable'
   }
 }

@@ -6,6 +6,7 @@ import { ApiAdmissionController } from './ApiAdmissionController'
 import { WorldRatingDataError, WorldRatingIdError } from './WorldRatingAdapter'
 import { AuthError, RateLimitError } from './errors'
 import { jsonResponse, markVrcSessionEstablished } from './__testutils__/adapterTestKit'
+import type { RequestLease } from './RequestLease'
 
 const USER = 'usr_12345678-1234-1234-1234-123456789abc'
 const WORLD = 'wrld_4cf554b4-430c-4f8f-b53e-1f294eed230b'
@@ -47,8 +48,7 @@ describe('VrcAdapter world rating', () => {
       .mockResolvedValue(new Response(null, { status: 429, headers: { 'Retry-After': '1' } }))
     vi.stubGlobal('fetch', fetchMock)
     const adapter = signedIn(admission)
-    const lease = (): ReturnType<VrcAdapter['captureWorldRatingLease']> =>
-      adapter.captureWorldRatingLease()
+    const lease = (): RequestLease => adapter.captureLease()!
 
     await expect(adapter.getWorldRating(WORLD, lease())).resolves.toBeNull()
     await expect(adapter.setWorldRating(WORLD, 'like', lease())).resolves.toBe('like')
@@ -92,14 +92,14 @@ describe('VrcAdapter world rating', () => {
     })
     const adapter = signedIn(admission)
     for (const bad of ['wrld_x/../../auth', USER, '']) {
-      await expect(
-        adapter.getWorldRating(bad, adapter.captureWorldRatingLease())
-      ).rejects.toBeInstanceOf(WorldRatingIdError)
+      await expect(adapter.getWorldRating(bad, adapter.captureLease()!)).rejects.toBeInstanceOf(
+        WorldRatingIdError
+      )
     }
     expect(fetchMock).not.toHaveBeenCalled()
-    await expect(
-      adapter.getWorldRating(WORLD, adapter.captureWorldRatingLease())
-    ).rejects.toBeInstanceOf(WorldRatingDataError)
+    await expect(adapter.getWorldRating(WORLD, adapter.captureLease()!)).rejects.toBeInstanceOf(
+      WorldRatingDataError
+    )
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
@@ -117,9 +117,9 @@ describe('VrcAdapter world rating', () => {
     )
     const events: string[] = []
     adapter.subscribe((event) => events.push(event.type))
-    await expect(
-      adapter.getWorldRating(WORLD, adapter.captureWorldRatingLease())
-    ).rejects.toBeInstanceOf(AuthError)
+    await expect(adapter.getWorldRating(WORLD, adapter.captureLease()!)).rejects.toBeInstanceOf(
+      AuthError
+    )
     expect(events).toContain('auth-invalidated')
   })
 
@@ -135,6 +135,6 @@ describe('VrcAdapter world rating', () => {
         random: () => 0
       })
     )
-    expect(() => adapter.captureWorldRatingLease()).toThrow()
+    expect(adapter.captureLease()).toBeNull()
   })
 })

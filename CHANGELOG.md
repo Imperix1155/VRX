@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   retry a live connection it has no account for.
 - A saved history file that another program holds open is left where it is.
   VRX used to set it aside as damaged and start an empty one.
+- When VRChat or ChilloutVR refuses one request while you are still signed in,
+  VRX says it couldn't load or save instead of asking you to sign in again. This
+  covers profiles, search, groups, avatars, notes and game favorites.
 - Settings → Accounts → Back up automatically:
   - A restore that fails no longer removes the safety copy from the restore
     before it.

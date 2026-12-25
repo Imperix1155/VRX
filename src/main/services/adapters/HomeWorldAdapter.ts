@@ -1,5 +1,4 @@
-import type { Platform } from '@shared/types'
-import type { RequestLease } from './RequestLease'
+import type { LeasedAdapter, RequestLease } from './RequestLease'
 
 /**
  * A narrow, main-only write capability: make one world the signed-in
@@ -8,10 +7,7 @@ import type { RequestLease } from './RequestLease'
  * service owns the lease and passes it in so a write never crosses an account
  * boundary.
  */
-export interface HomeWorldAdapter {
-  readonly platform: Platform
-  /** Throws when no durable signed-in session exists. */
-  captureHomeWorldLease(): RequestLease
+export interface HomeWorldAdapter extends LeasedAdapter {
   /** Send the one write. The service checks the world came from main first. */
   setHomeWorld(worldId: string, lease: RequestLease): Promise<void>
 }

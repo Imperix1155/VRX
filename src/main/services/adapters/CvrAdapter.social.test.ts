@@ -79,7 +79,7 @@ describe('CvrAdapter unfriend and block', () => {
     vi.stubGlobal('fetch', fetchMock)
     const adapter = signedIn()
 
-    await expect(adapter.getBlocked(FRIEND, adapter.captureSocialLease())).resolves.toBe(true)
+    await expect(adapter.getBlocked(FRIEND, adapter.captureLease()!)).resolves.toBe(true)
     expect(new URL(String((fetchMock.mock.calls[0] as unknown[])[0])).pathname).toBe(
       `/1/users/${FRIEND}`
     )
@@ -94,10 +94,10 @@ describe('CvrAdapter unfriend and block', () => {
         .mockResolvedValueOnce(jsonResponse({ message: 'ok', data: { id: ME, isBlocked: true } }))
     )
     const adapter = signedIn()
-    await expect(adapter.getBlocked(FRIEND, adapter.captureSocialLease())).resolves.toBeNull()
+    await expect(adapter.getBlocked(FRIEND, adapter.captureLease()!)).resolves.toBeNull()
     // A fresh session: the first answer would otherwise serve this read too.
     const next = signedIn()
-    await expect(next.getBlocked(FRIEND, next.captureSocialLease())).rejects.toBeInstanceOf(
+    await expect(next.getBlocked(FRIEND, next.captureLease()!)).rejects.toBeInstanceOf(
       SocialDataError
     )
   })
@@ -106,9 +106,9 @@ describe('CvrAdapter unfriend and block', () => {
     const { adapter, rig, stop } = await connected()
     const upper = FRIEND.toUpperCase()
 
-    await adapter.unfriend(upper, adapter.captureSocialLease())
-    await adapter.block(upper, adapter.captureSocialLease())
-    await adapter.unblock(upper, adapter.captureSocialLease())
+    await adapter.unfriend(upper, adapter.captureLease()!)
+    await adapter.block(upper, adapter.captureLease()!)
+    await adapter.unblock(upper, adapter.captureLease()!)
 
     expect(rig.sent).toEqual([
       { RequestType: 8, Data: { id: FRIEND } },
@@ -120,12 +120,12 @@ describe('CvrAdapter unfriend and block', () => {
 
   it('sends nothing and says so while the socket is closed', async () => {
     const adapter = signedIn()
-    await expect(adapter.block(FRIEND, adapter.captureSocialLease())).rejects.toBeInstanceOf(
+    await expect(adapter.block(FRIEND, adapter.captureLease()!)).rejects.toBeInstanceOf(
       SocialNotSentError
     )
     const { adapter: live, rig, stop } = await connected()
     rig.fire('close', 1006, Buffer.from(''))
-    await expect(live.unfriend(FRIEND, live.captureSocialLease())).rejects.toBeInstanceOf(
+    await expect(live.unfriend(FRIEND, live.captureLease()!)).rejects.toBeInstanceOf(
       SocialNotSentError
     )
     expect(rig.sent).toEqual([])
@@ -134,10 +134,10 @@ describe('CvrAdapter unfriend and block', () => {
 
   it('waits out a 429 cooldown and never names the signed-in user', async () => {
     const { adapter, rig, stop } = await connected()
-    await expect(
-      adapter.block(ME.toUpperCase(), adapter.captureSocialLease())
-    ).rejects.toBeInstanceOf(SocialDataError)
-    await expect(adapter.unfriend(ME, adapter.captureSocialLease())).rejects.toBeInstanceOf(
+    await expect(adapter.block(ME.toUpperCase(), adapter.captureLease()!)).rejects.toBeInstanceOf(
+      SocialDataError
+    )
+    await expect(adapter.unfriend(ME, adapter.captureLease()!)).rejects.toBeInstanceOf(
       SocialDataError
     )
     Object.defineProperty(
@@ -146,7 +146,7 @@ describe('CvrAdapter unfriend and block', () => {
       { get: () => 5_000 }
     )
     for (const action of ['unfriend', 'block', 'unblock'] as const) {
-      await expect(adapter[action](FRIEND, adapter.captureSocialLease())).rejects.toBeInstanceOf(
+      await expect(adapter[action](FRIEND, adapter.captureLease()!)).rejects.toBeInstanceOf(
         CVRRateLimitError
       )
     }
@@ -156,14 +156,14 @@ describe('CvrAdapter unfriend and block', () => {
 
   it('refuses an old account lease and a malformed ID without sending', async () => {
     const { adapter, rig, stop } = await connected()
-    const lease = adapter.captureSocialLease()
+    const lease = adapter.captureLease()!
     adapter.clearSession()
     await expect(adapter.block(FRIEND, lease)).rejects.toBeInstanceOf(RequestCancelledError)
     stop()
 
     const second = await connected()
     await expect(
-      second.adapter.block('../users/auth', second.adapter.captureSocialLease())
+      second.adapter.block('../users/auth', second.adapter.captureLease()!)
     ).rejects.toBeInstanceOf(SocialDataError)
     expect(rig.sent).toEqual([])
     expect(second.rig.sent).toEqual([])

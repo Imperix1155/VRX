@@ -873,7 +873,8 @@ export class ExploreService {
     if (!adapter || !admission || !state.session || !this.current(platform, state))
       throw new RequestCancelledError()
     if (admission.cooldownRemainingMs > 0) throw new RateLimitError(admission.cooldownRemainingMs)
-    const lease = adapter.captureExploreLease()
+    const lease = adapter.captureLease()
+    if (!lease) throw new AuthError()
     assertRequestLease(lease)
     const controller = new AbortController()
     const job: Job = {

@@ -6,8 +6,9 @@ import {
 } from '@shared/homeWorld'
 import type { Platform } from '@shared/types'
 import type { HomeWorldAdapter } from './adapters/HomeWorldAdapter'
-import { AuthError, RateLimitError, RequestQueueFullError } from './adapters/errors'
-import { assertRequestLease, type RequestLease } from './adapters/RequestLease'
+import { commonFailure } from './adapters/errors'
+import { assertRequestLease } from './adapters/RequestLease'
+import { SessionStates, type SessionState } from './sessionStates'
 
 type HomeWorldLog = (
   message: 'home world change denied',
@@ -22,8 +23,7 @@ export interface HomeWorldServiceOptions {
   log?: HomeWorldLog
 }
 
-interface PlatformState {
-  lease: RequestLease
+interface PlatformState extends SessionState {
   busy: boolean
   lastAttemptAt: number | null
 }
@@ -36,19 +36,24 @@ interface PlatformState {
  * belongs to one session lease, so a write never crosses an account boundary.
  */
 export class HomeWorldService {
-  private readonly states = new Map<Platform, PlatformState>()
+  private readonly sessions: SessionStates<HomeWorldAdapter, PlatformState>
   private readonly clock: () => number
   private readonly log: HomeWorldLog
 
   constructor(private readonly options: HomeWorldServiceOptions) {
+    this.sessions = new SessionStates(options.adapters, (lease) => ({
+      lease,
+      busy: false,
+      lastAttemptAt: null
+    }))
     this.clock = options.clock ?? (() => performance.now())
     this.log = options.log ?? (() => undefined)
   }
 
   async setHomeWorld(platform: Platform, worldRef: string): Promise<SetHomeWorldResult> {
-    const adapter = this.options.adapters.get(platform)
-    const state = adapter ? this.stateFor(adapter) : null
-    if (!adapter || !state) return this.denied(platform, 'not-authenticated')
+    const session = this.sessions.open(platform)
+    if (!session) return this.denied(platform, 'not-authenticated')
+    const { adapter, state } = session
     const worldId = this.options.resolveWorld(platform, worldRef)
     if (worldId === null || !isHomeWorldId(platform, worldId)) {
       return this.denied(platform, 'unknown-world')
@@ -65,7 +70,7 @@ export class HomeWorldService {
       assertRequestLease(state.lease)
       return { ok: true, platform, worldId }
     } catch (error) {
-      return this.denied(platform, failureOf(error))
+      return this.denied(platform, commonFailure(error) ?? 'failed')
     } finally {
       // A failed attempt waits out the cooldown too, so a retry never comes
       // sooner than a successful change would allow.
@@ -76,43 +81,11 @@ export class HomeWorldService {
 
   /** Forget a platform's state at a sign-out, account change, or dead session. */
   clearPlatform(platform: Platform): void {
-    this.states.delete(platform)
-  }
-
-  private stateFor(adapter: HomeWorldAdapter): PlatformState | null {
-    let lease: RequestLease
-    try {
-      lease = adapter.captureHomeWorldLease()
-    } catch {
-      this.states.delete(adapter.platform)
-      return null
-    }
-    const existing = this.states.get(adapter.platform)
-    if (
-      existing &&
-      existing.lease.generation === lease.generation &&
-      existing.lease.isCurrent() &&
-      !existing.lease.signal.aborted
-    ) {
-      return existing
-    }
-    const state: PlatformState = { lease, busy: false, lastAttemptAt: null }
-    this.states.set(adapter.platform, state)
-    return state
+    this.sessions.clear(platform)
   }
 
   private denied(platform: Platform, reason: SetHomeWorldFailure): SetHomeWorldResult {
     this.log('home world change denied', { platform, reason })
     return { ok: false, reason }
   }
-}
-
-function failureOf(error: unknown): SetHomeWorldFailure {
-  // A 403 can refuse one change while the session stays valid; only a 401
-  // means the user has to sign in again.
-  if (error instanceof AuthError && error.status !== 403) return 'not-authenticated'
-  if (error instanceof RateLimitError || error instanceof RequestQueueFullError) {
-    return 'rate-limited'
-  }
-  return 'failed'
 }

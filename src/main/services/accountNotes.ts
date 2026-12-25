@@ -14,13 +14,8 @@ import {
 import type { Platform } from '@shared/types'
 import type { AccountNoteAdapter } from './adapters/AccountNoteAdapter'
 import { CommunityDataError } from './adapters/CommunityAdapter'
-import {
-  AuthError,
-  RateLimitError,
-  RequestCancelledError,
-  RequestQueueFullError
-} from './adapters/errors'
-import type { RequestLease } from './adapters/RequestLease'
+import { commonFailure, RequestCancelledError } from './adapters/errors'
+import { assertRequestLease, type RequestLease } from './adapters/RequestLease'
 import type { AccountSession } from './accountSession'
 import type { NoteSyncData, NotesData, SocialStore } from './socialStore'
 
@@ -113,13 +108,8 @@ export class AccountNoteService {
     if (!this.options.isFriend(platform, friendId)) return { ok: false, reason: 'not-friend' }
 
     const adapter = this.options.adapters.get(platform)
-    if (!adapter) return { ok: false, reason: 'not-authenticated' }
-    let lease: RequestLease
-    try {
-      lease = adapter.captureNoteLease()
-    } catch {
-      return { ok: false, reason: 'not-authenticated' }
-    }
+    const lease = adapter?.captureLease()
+    if (!adapter || !lease) return { ok: false, reason: 'not-authenticated' }
 
     const context = { platform, platformAccountId, epoch }
     const seen = this.seen.get(key)
@@ -291,7 +281,7 @@ export class AccountNoteService {
       const last = this.lastWriteAt.get(platform)
       const wait = last === undefined ? 0 : last + ACCOUNT_NOTE_WRITE_SPACING_MS - this.clock()
       if (wait > 0) await this.sleep(wait)
-      if (!lease.isCurrent() || lease.signal.aborted) throw new RequestCancelledError()
+      assertRequestLease(lease)
       // The user may have turned account notes off while this write waited.
       if (!this.options.isEnabled()) return 'off' as const
       try {
@@ -320,11 +310,8 @@ export class AccountNoteService {
 
   private reason(error: unknown): AccountNoteSyncFailure {
     if (error instanceof RequestCancelledError) return 'stale'
-    if (error instanceof AuthError) return 'not-authenticated'
-    if (error instanceof RateLimitError || error instanceof RequestQueueFullError)
-      return 'rate-limited'
     if (error instanceof CommunityDataError) return 'invalid'
-    return 'unavailable'
+    return commonFailure(error) ?? 'unavailable'
   }
 
   private failure(

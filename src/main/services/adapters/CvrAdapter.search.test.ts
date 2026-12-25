@@ -30,9 +30,10 @@ describe('CvrAdapter search', () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ message: 'ok', data: [] }))
     vi.stubGlobal('fetch', fetchMock)
     const adapter = signedIn()
-    await expect(adapter.search('neko/cafe ...', adapter.captureCommunityLease())).resolves.toEqual(
-      { people: [], worlds: [] }
-    )
+    await expect(adapter.search('neko/cafe ...', adapter.captureLease()!)).resolves.toEqual({
+      people: [],
+      worlds: []
+    })
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(fetchMock.mock.calls[0]![0]).toBe(
       'https://api.abinteractive.net/1/search/neko%2Fcafe%20...'
@@ -43,7 +44,7 @@ describe('CvrAdapter search', () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ message: 'ok', data: [] }))
     vi.stubGlobal('fetch', fetchMock)
     const adapter = signedIn()
-    await expect(adapter.search(query, adapter.captureCommunityLease())).resolves.toEqual({
+    await expect(adapter.search(query, adapter.captureLease()!)).resolves.toEqual({
       people: [],
       worlds: []
     })

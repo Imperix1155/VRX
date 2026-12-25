@@ -1,5 +1,4 @@
-import type { Platform } from '@shared/types'
-import type { RequestLease } from './RequestLease'
+import type { LeasedAdapter, RequestLease } from './RequestLease'
 
 /**
  * A narrow, main-only capability for the profile's Unfriend, Block and
@@ -9,10 +8,7 @@ import type { RequestLease } from './RequestLease'
  * a write never crosses an account boundary. It does not extend
  * IPlatformAdapter.
  */
-export interface SocialActionAdapter {
-  readonly platform: Platform
-  /** Throws when no durable signed-in session exists. */
-  captureSocialLease(): RequestLease
+export interface SocialActionAdapter extends LeasedAdapter {
   /** Whether the signed-in user blocks them; null when the reply did not say. */
   getBlocked(userId: string, lease: RequestLease): Promise<boolean | null>
   unfriend(userId: string, lease: RequestLease): Promise<void>

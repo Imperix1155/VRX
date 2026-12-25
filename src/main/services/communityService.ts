@@ -24,8 +24,9 @@ import type {
   CommunitySearchPage
 } from './adapters/CommunityAdapter'
 import type { ExploreWorldEvidence } from './adapters/ExploreAdapter'
-import { AuthError, RateLimitError, RequestQueueFullError } from './adapters/errors'
-import { assertRequestLease, type RequestLease } from './adapters/RequestLease'
+import { commonFailure } from './adapters/errors'
+import { assertRequestLease } from './adapters/RequestLease'
+import { SessionStates, type SessionState } from './sessionStates'
 
 /** A Refresh press re-reads only an answer at least this old. */
 export const COMMUNITY_REFRESH_MIN_MS = 30_000
@@ -64,8 +65,7 @@ interface Cached<T> {
   at: number
 }
 
-interface PlatformState {
-  lease: RequestLease
+interface PlatformState extends SessionState {
   profiles: Map<string, Cached<PersonProfile | null>>
   profileWorlds: Map<string, Cached<CommunityList<CommunityWorld>>>
   profileGroups: Map<string, Cached<CommunityList<CommunityGroup>>>
@@ -90,12 +90,25 @@ interface PlatformState {
  * Searches are spaced COMMUNITY_SEARCH_COOLDOWN_MS apart per platform.
  */
 export class CommunityService {
-  private readonly states = new Map<Platform, PlatformState>()
+  private readonly sessions: SessionStates<CommunityAdapter, PlatformState>
   private readonly clock: () => number
   private readonly wallClock: () => number
   private readonly log: CommunityLog
 
   constructor(private readonly options: CommunityServiceOptions) {
+    this.sessions = new SessionStates(options.adapters, (lease) => ({
+      lease,
+      profiles: new Map(),
+      profileWorlds: new Map(),
+      profileGroups: new Map(),
+      searches: new Map(),
+      lists: new Map(),
+      myGroups: new Map(),
+      playersOnline: new Map(),
+      pending: new Map(),
+      known: new Set(),
+      lastSearchAt: null
+    }))
     this.clock = options.clock ?? (() => performance.now())
     this.wallClock = options.wallClock ?? Date.now
     this.log = options.log ?? (() => undefined)
@@ -164,7 +177,7 @@ export class CommunityService {
   async search(platform: Platform, text: string): Promise<CommunitySearchResult> {
     const query = normalizeCommunityQuery(text)
     if (query === null) return { ok: false, reason: 'invalid-query' }
-    const session = this.session(platform)
+    const session = this.sessions.open(platform)
     if (!session) return { ok: false, reason: 'not-authenticated' }
     const { adapter, state } = session
     const key = query.toLowerCase()
@@ -186,7 +199,7 @@ export class CommunityService {
         false,
         () => adapter.search(query, state.lease)
       )
-      if (this.states.get(platform) !== state) return { ok: false, reason: 'not-authenticated' }
+      if (!this.sessions.holds(platform, state)) return { ok: false, reason: 'not-authenticated' }
       for (const person of page.people) this.remember(state, person.userId)
       return {
         ok: true,
@@ -212,7 +225,7 @@ export class CommunityService {
     list: WorldList,
     refresh = false
   ): Promise<WorldListResult> {
-    const session = this.session(platform)
+    const session = this.sessions.open(platform)
     if (!session) return { ok: false, reason: 'not-authenticated' }
     const { adapter, state } = session
     try {
@@ -225,7 +238,7 @@ export class CommunityService {
         refresh,
         () => adapter.getWorldList(list, state.lease)
       )
-      if (this.states.get(platform) !== state) return { ok: false, reason: 'not-authenticated' }
+      if (!this.sessions.holds(platform, state)) return { ok: false, reason: 'not-authenticated' }
       return { ok: true, platform, list, worlds: this.options.adoptWorlds(platform, evidence) }
     } catch (error) {
       return { ok: false, reason: this.failure(platform, 'world-list', error) }
@@ -233,7 +246,7 @@ export class CommunityService {
   }
 
   async getPlayersOnline(platform: Platform): Promise<PlayersOnlineResult> {
-    const session = this.session(platform)
+    const session = this.sessions.open(platform)
     if (!session) return { ok: false, reason: 'not-authenticated' }
     const { adapter, state } = session
     try {
@@ -258,7 +271,7 @@ export class CommunityService {
   }
 
   async getMyGroups(platform: Platform, refresh = false): Promise<MyGroupsResult> {
-    const session = this.session(platform)
+    const session = this.sessions.open(platform)
     if (!session) return { ok: false, reason: 'not-authenticated' }
     const { adapter, state } = session
     try {
@@ -275,12 +288,12 @@ export class CommunityService {
   knowsPerson(platform: Platform, userId: string): boolean {
     if (!isCommunityUserId(platform, userId)) return false
     const id = platform === 'chilloutvr' ? userId.toLowerCase() : userId
-    return this.session(platform)?.state.known.has(id) ?? false
+    return this.sessions.open(platform)?.state.known.has(id) ?? false
   }
 
   /** Forget a platform's answers at a sign-out, account change, or dead session. */
   clearPlatform(platform: Platform): void {
-    this.states.delete(platform)
+    this.sessions.clear(platform)
   }
 
   private person(
@@ -291,7 +304,7 @@ export class CommunityService {
     | { ok: false; reason: 'not-authenticated' | 'unknown-person' } {
     if (!isCommunityUserId(platform, userId)) return { ok: false, reason: 'unknown-person' }
     const id = this.idOf(platform, userId)
-    const session = this.session(platform)
+    const session = this.sessions.open(platform)
     if (!session) return { ok: false, reason: 'not-authenticated' }
     if (!session.state.known.has(id) && !this.options.isFriend(platform, id)) {
       return { ok: false, reason: 'unknown-person' }
@@ -334,11 +347,9 @@ export class CommunityService {
     const started = (async () => {
       const value = await load()
       assertRequestLease(state.lease)
-      if (this.isCurrentState(state)) {
-        cache.delete(key)
-        cache.set(key, { value, at: this.clock() })
-        while (cache.size > max) cache.delete(cache.keys().next().value!)
-      }
+      cache.delete(key)
+      cache.set(key, { value, at: this.clock() })
+      while (cache.size > max) cache.delete(cache.keys().next().value!)
       return value
     })().finally(() => {
       if (state.pending.get(pendingKey) === started) state.pending.delete(pendingKey)
@@ -351,53 +362,8 @@ export class CommunityService {
     return cached !== undefined && this.clock() - cached.at < COMMUNITY_CACHE_MS
   }
 
-  private isCurrentState(state: PlatformState): boolean {
-    return [...this.states.values()].includes(state)
-  }
-
-  private session(platform: Platform): { adapter: CommunityAdapter; state: PlatformState } | null {
-    const adapter = this.options.adapters.get(platform)
-    if (!adapter) return null
-    let lease: RequestLease
-    try {
-      lease = adapter.captureCommunityLease()
-    } catch {
-      this.states.delete(platform)
-      return null
-    }
-    const existing = this.states.get(platform)
-    if (
-      existing &&
-      existing.lease.generation === lease.generation &&
-      existing.lease.isCurrent() &&
-      !existing.lease.signal.aborted
-    ) {
-      return { adapter, state: existing }
-    }
-    const state: PlatformState = {
-      lease,
-      profiles: new Map(),
-      profileWorlds: new Map(),
-      profileGroups: new Map(),
-      searches: new Map(),
-      lists: new Map(),
-      myGroups: new Map(),
-      playersOnline: new Map(),
-      pending: new Map(),
-      known: new Set(),
-      lastSearchAt: null
-    }
-    this.states.set(platform, state)
-    return { adapter, state }
-  }
-
   private failure(platform: Platform, kind: ReadKind, error: unknown): CommunityFailure {
-    const reason: CommunityFailure =
-      error instanceof AuthError
-        ? 'not-authenticated'
-        : error instanceof RateLimitError || error instanceof RequestQueueFullError
-          ? 'rate-limited'
-          : 'unavailable'
+    const reason = commonFailure(error) ?? 'unavailable'
     this.log('community request failed', { platform, kind, reason })
     return reason
   }

@@ -23,7 +23,7 @@ function store(): VrcCredentialStore {
 
 function context(adapter: VrcAdapter, beforeDispatch = (): void => {}): ExploreRequestContext {
   return {
-    lease: adapter.captureExploreLease(),
+    lease: adapter.captureLease()!,
     signal: new AbortController().signal,
     priority: 'background',
     beforeDispatch

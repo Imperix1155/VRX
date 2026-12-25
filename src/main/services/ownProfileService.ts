@@ -14,8 +14,9 @@ import {
 } from '@shared/ownProfile'
 import type { Platform } from '@shared/types'
 import type { OwnProfileAdapter } from './adapters/OwnProfileAdapter'
-import { AuthError, RateLimitError, RequestQueueFullError } from './adapters/errors'
-import { assertRequestLease, type RequestLease } from './adapters/RequestLease'
+import { commonFailure } from './adapters/errors'
+import { assertRequestLease } from './adapters/RequestLease'
+import { SessionStates, type SessionState } from './sessionStates'
 
 type OwnProfileLog = (
   message: 'own profile request failed' | 'own profile save denied',
@@ -28,8 +29,7 @@ export interface OwnProfileServiceOptions {
   log?: OwnProfileLog
 }
 
-interface PlatformState {
-  lease: RequestLease
+interface PlatformState extends SessionState {
   profile: OwnProfile | null
   readAt: number | null
   /** One read at a time; a second ask joins the first. */
@@ -47,19 +47,27 @@ interface PlatformState {
  * nothing crosses an account boundary. Nothing here runs on a timer.
  */
 export class OwnProfileService {
-  private readonly states = new Map<Platform, PlatformState>()
+  private readonly sessions: SessionStates<OwnProfileAdapter, PlatformState>
   private readonly clock: () => number
   private readonly log: OwnProfileLog
 
-  constructor(private readonly options: OwnProfileServiceOptions) {
+  constructor(options: OwnProfileServiceOptions) {
+    this.sessions = new SessionStates(options.adapters, (lease) => ({
+      lease,
+      profile: null,
+      readAt: null,
+      reading: null,
+      saving: false,
+      lastSaveAt: null
+    }))
     this.clock = options.clock ?? (() => performance.now())
     this.log = options.log ?? (() => undefined)
   }
 
   getOwnProfile(platform: Platform): Promise<OwnProfileResult> {
-    const adapter = this.options.adapters.get(platform)
-    const state = adapter ? this.stateFor(adapter) : null
-    if (!adapter || !state) return Promise.resolve({ ok: false, reason: 'not-authenticated' })
+    const session = this.sessions.open(platform)
+    if (!session) return Promise.resolve({ ok: false, reason: 'not-authenticated' })
+    const { adapter, state } = session
     if (
       state.profile !== null &&
       state.readAt !== null &&
@@ -71,9 +79,9 @@ export class OwnProfileService {
   }
 
   async saveOwnProfile(platform: Platform, raw: unknown): Promise<SaveOwnProfileResult> {
-    const adapter = this.options.adapters.get(platform)
-    const state = adapter ? this.stateFor(adapter) : null
-    if (!adapter || !state) return this.denied(platform, 'not-authenticated')
+    const session = this.sessions.open(platform)
+    if (!session) return this.denied(platform, 'not-authenticated')
+    const { adapter, state } = session
     const checked = checkChanges(platform, raw)
     if (checked === null) return this.denied(platform, 'invalid')
     if (
@@ -118,7 +126,7 @@ export class OwnProfileService {
 
   /** Forget a platform's profile at a sign-out, account change, or dead session. */
   clearPlatform(platform: Platform): void {
-    this.states.delete(platform)
+    this.sessions.clear(platform)
   }
 
   /** One read at a time per platform: an open and a Save share it. */
@@ -141,42 +149,8 @@ export class OwnProfileService {
     }
   }
 
-  private stateFor(adapter: OwnProfileAdapter): PlatformState | null {
-    let lease: RequestLease
-    try {
-      lease = adapter.captureOwnProfileLease()
-    } catch {
-      this.states.delete(adapter.platform)
-      return null
-    }
-    const existing = this.states.get(adapter.platform)
-    if (
-      existing &&
-      existing.lease.generation === lease.generation &&
-      existing.lease.isCurrent() &&
-      !existing.lease.signal.aborted
-    ) {
-      return existing
-    }
-    const state: PlatformState = {
-      lease,
-      profile: null,
-      readAt: null,
-      reading: null,
-      saving: false,
-      lastSaveAt: null
-    }
-    this.states.set(adapter.platform, state)
-    return state
-  }
-
   private failure(platform: Platform, error: unknown): OwnProfileFailure {
-    const reason: OwnProfileFailure =
-      error instanceof AuthError
-        ? 'not-authenticated'
-        : error instanceof RateLimitError || error instanceof RequestQueueFullError
-          ? 'rate-limited'
-          : 'unavailable'
+    const reason = commonFailure(error) ?? 'unavailable'
     this.log('own profile request failed', { platform, reason })
     return reason
   }

@@ -60,7 +60,7 @@ describe('CvrAdapter game favorites', () => {
       )
     vi.stubGlobal('fetch', fetchMock)
     const adapter = signedIn()
-    const read = await adapter.readGameFavorites(adapter.captureFavoritesLease())
+    const read = await adapter.readGameFavorites(adapter.captureLease()!)
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
       'https://api.abinteractive.net/1/categories',
       'https://api.chilloutvr.net/2/worlds/list/worlds_a?page=0&sort=Default&direction=Ascending'
@@ -92,7 +92,7 @@ describe('CvrAdapter game favorites', () => {
         current: [{ key: 'worlds_a', entryId: null }],
         groups: worldGroups
       },
-      adapter.captureFavoritesLease()
+      adapter.captureLease()!
     )
     expect(fetchMock.mock.calls[0]![0]).toBe(`https://api.chilloutvr.net/1/worlds/${WORLD}`)
     const [url, options] = fetchMock.mock.calls[1]!
@@ -126,7 +126,7 @@ describe('CvrAdapter game favorites', () => {
           current: [],
           groups: [{ key: 'friends_best', name: 'Best', capacity: null }]
         },
-        adapter.captureFavoritesLease()
+        adapter.captureLease()!
       )
     ).rejects.toBeInstanceOf(GameFavoritesDataError)
     expect(fetchMock).toHaveBeenCalledTimes(1)
@@ -152,7 +152,7 @@ describe('CvrAdapter game favorites', () => {
             current: [],
             groups: worldGroups
           },
-          adapter.captureFavoritesLease()
+          adapter.captureLease()!
         )
       ).rejects.toBeInstanceOf(GameFavoritesDataError)
     }

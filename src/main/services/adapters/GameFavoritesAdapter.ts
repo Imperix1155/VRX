@@ -8,7 +8,7 @@ import { isHomeWorldId } from '@shared/homeWorld'
 import type { Platform } from '@shared/types'
 import type { ExploreWorldEvidence } from './ExploreAdapter'
 import type { RequestPriority } from './ApiAdmissionController'
-import type { RequestLease } from './RequestLease'
+import type { LeasedAdapter, RequestLease } from './RequestLease'
 
 /** One group an item sits in. `entryId` is VRChat's favorite record id. */
 export interface GameFavoriteMembership {
@@ -49,10 +49,7 @@ export interface GameFavoriteChange {
  * apart from the read-only adapters because it writes. Every write follows a
  * press, waits in the platform's shared admission line, and is never resent.
  */
-export interface GameFavoritesAdapter {
-  readonly platform: Platform
-  /** Throws when no durable signed-in session exists. */
-  captureFavoritesLease(): RequestLease
+export interface GameFavoritesAdapter extends LeasedAdapter {
   /** Automatic reads wait behind the user's own presses (`background`). */
   readGameFavorites(lease: RequestLease, priority?: RequestPriority): Promise<GameFavoritesRead>
   /** Send the one write. Returns the item's groups after it. */

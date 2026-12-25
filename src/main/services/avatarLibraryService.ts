@@ -10,8 +10,9 @@ import {
 import type { Platform } from '@shared/types'
 import type { AvatarLibraryAdapter } from './adapters/AvatarLibraryAdapter'
 import { byNewestChange } from './adapters/avatarItemFields'
-import { AuthError, RateLimitError, RequestQueueFullError } from './adapters/errors'
-import { assertRequestLease, type RequestLease } from './adapters/RequestLease'
+import { commonFailure } from './adapters/errors'
+import { assertRequestLease } from './adapters/RequestLease'
+import { SessionStates, type SessionState } from './sessionStates'
 
 type AvatarLog = (
   message: 'avatar library request failed' | 'avatar switch denied',
@@ -24,8 +25,7 @@ export interface AvatarLibraryServiceOptions {
   log?: AvatarLog
 }
 
-interface PlatformState {
-  lease: RequestLease
+interface PlatformState extends SessionState {
   /** Avatars main listed for this session: the only ones a switch may name. */
   known: Map<string, AvatarItem>
   /** Fuller records read on demand (ChilloutVR lists carry no dates). */
@@ -49,26 +49,36 @@ interface PlatformState {
  * `AVATAR_SWITCH_COOLDOWN_MS`.
  */
 export class AvatarLibraryService {
-  private readonly states = new Map<Platform, PlatformState>()
+  private readonly sessions: SessionStates<AvatarLibraryAdapter, PlatformState>
   private readonly clock: () => number
   private readonly log: AvatarLog
 
-  constructor(private readonly options: AvatarLibraryServiceOptions) {
+  constructor(options: AvatarLibraryServiceOptions) {
+    this.sessions = new SessionStates(options.adapters, (lease) => ({
+      lease,
+      known: new Map(),
+      details: new Map(),
+      listing: null,
+      listed: false,
+      implicitRead: false,
+      switching: false,
+      lastSwitchAt: null
+    }))
     this.clock = options.clock ?? (() => performance.now())
     this.log = options.log ?? (() => undefined)
   }
 
   getLibrary(platform: Platform): Promise<AvatarLibraryResult> {
-    const adapter = this.options.adapters.get(platform)
-    const state = adapter ? this.stateFor(adapter) : null
-    if (!adapter || !state) return Promise.resolve({ ok: false, reason: 'not-authenticated' })
+    const session = this.sessions.open(platform)
+    if (!session) return Promise.resolve({ ok: false, reason: 'not-authenticated' })
+    const { adapter, state } = session
     return this.list(adapter, state)
   }
 
   async getDetails(platform: Platform, avatarId: string): Promise<AvatarDetailsResult> {
-    const adapter = this.options.adapters.get(platform)
-    const state = adapter ? this.stateFor(adapter) : null
-    if (!adapter || !state) return { ok: false, reason: 'not-authenticated' }
+    const session = this.sessions.open(platform)
+    if (!session) return { ok: false, reason: 'not-authenticated' }
+    const { adapter, state } = session
     const id = normalizeId(platform, avatarId)
     if (id !== null) await this.whenListed(adapter, state, id)
     const known = id === null ? undefined : state.known.get(id)
@@ -87,7 +97,7 @@ export class AvatarLibraryService {
         authorName: fetched.authorName ?? known.authorName,
         description: fetched.description ?? known.description
       }
-      if (this.states.get(platform) === state) state.details.set(id, avatar)
+      state.details.set(id, avatar)
       return { ok: true, avatar }
     } catch (error) {
       return { ok: false, reason: this.failure(platform, error) }
@@ -95,9 +105,9 @@ export class AvatarLibraryService {
   }
 
   async switchAvatar(platform: Platform, avatarId: string): Promise<AvatarSwitchResult> {
-    const adapter = this.options.adapters.get(platform)
-    const state = adapter ? this.stateFor(adapter) : null
-    if (!adapter || !state) return this.denied(platform, 'not-authenticated')
+    const session = this.sessions.open(platform)
+    if (!session) return this.denied(platform, 'not-authenticated')
+    const { adapter, state } = session
     const id = normalizeId(platform, avatarId)
     if (id !== null) await this.whenListed(adapter, state, id)
     if (id === null || !state.known.has(id)) return this.denied(platform, 'unknown-avatar')
@@ -130,7 +140,7 @@ export class AvatarLibraryService {
 
   /** Forget a platform's avatars at a sign-out, account change, or dead session. */
   clearPlatform(platform: Platform): void {
-    this.states.delete(platform)
+    this.sessions.clear(platform)
   }
 
   private list(adapter: AvatarLibraryAdapter, state: PlatformState): Promise<AvatarLibraryResult> {
@@ -186,7 +196,7 @@ export class AvatarLibraryService {
       } else {
         // The list is still useful without the worn avatar; a sign-in or
         // rate-limit failure is not, so those end the whole read.
-        if (isTerminal(currentResult.error)) throw currentResult.error
+        if (commonFailure(currentResult.error) !== null) throw currentResult.error
         this.log('avatar library request failed', { platform, reason: 'current-avatar' })
       }
       assertRequestLease(state.lease)
@@ -205,44 +215,8 @@ export class AvatarLibraryService {
     }
   }
 
-  private stateFor(adapter: AvatarLibraryAdapter): PlatformState | null {
-    let lease: RequestLease
-    try {
-      lease = adapter.captureAvatarLease()
-    } catch {
-      this.states.delete(adapter.platform)
-      return null
-    }
-    const existing = this.states.get(adapter.platform)
-    if (
-      existing &&
-      existing.lease.generation === lease.generation &&
-      existing.lease.isCurrent() &&
-      !existing.lease.signal.aborted
-    ) {
-      return existing
-    }
-    const state: PlatformState = {
-      lease,
-      known: new Map(),
-      details: new Map(),
-      listing: null,
-      listed: false,
-      implicitRead: false,
-      switching: false,
-      lastSwitchAt: null
-    }
-    this.states.set(adapter.platform, state)
-    return state
-  }
-
   private failure(platform: Platform, error: unknown): AvatarLibraryFailure {
-    const reason: AvatarLibraryFailure =
-      error instanceof AuthError
-        ? 'not-authenticated'
-        : error instanceof RateLimitError || error instanceof RequestQueueFullError
-          ? 'rate-limited'
-          : 'unavailable'
+    const reason = commonFailure(error) ?? 'unavailable'
     this.log('avatar library request failed', { platform, reason })
     return reason
   }
@@ -265,12 +239,4 @@ function normalizeId(platform: Platform, avatarId: string): string | null {
 
 function hasDetails(avatar: AvatarItem): boolean {
   return avatar.createdAt !== null || avatar.updatedAt !== null || avatar.visibility !== null
-}
-
-function isTerminal(error: unknown): boolean {
-  return (
-    error instanceof AuthError ||
-    error instanceof RateLimitError ||
-    error instanceof RequestQueueFullError
-  )
 }

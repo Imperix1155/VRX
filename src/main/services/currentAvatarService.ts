@@ -1,8 +1,8 @@
 import type { AvatarLibraryFailure, CurrentAvatarResult } from '@shared/avatarLibrary'
 import type { Platform } from '@shared/types'
 import type { AvatarLibraryAdapter } from './adapters/AvatarLibraryAdapter'
-import { AuthError, RateLimitError, RequestQueueFullError } from './adapters/errors'
-import { assertRequestLease, type RequestLease } from './adapters/RequestLease'
+import { commonFailure } from './adapters/errors'
+import { assertRequestLease, isLiveLease, type RequestLease } from './adapters/RequestLease'
 
 type CurrentAvatarLog = (
   message: 'current avatar request failed',
@@ -36,15 +36,10 @@ export class CurrentAvatarService {
 
   getCurrent(platform: Platform): Promise<CurrentAvatarResult> {
     const adapter = this.options.adapters.get(platform)
-    if (!adapter) return Promise.resolve({ ok: false, reason: 'not-authenticated' })
-    let lease: RequestLease
-    try {
-      lease = adapter.captureAvatarLease()
-    } catch {
-      return Promise.resolve({ ok: false, reason: 'not-authenticated' })
-    }
+    const lease = adapter?.captureLease()
+    if (!adapter || !lease) return Promise.resolve({ ok: false, reason: 'not-authenticated' })
     const existing = this.reading.get(platform)
-    if (existing && existing.lease.generation === lease.generation && isLive(existing.lease)) {
+    if (existing?.lease.generation === lease.generation && isLiveLease(existing.lease)) {
       return existing.promise
     }
     const promise = this.read(adapter, lease).finally(() => {
@@ -64,18 +59,9 @@ export class CurrentAvatarService {
       assertRequestLease(lease)
       return { ok: true, platform, current }
     } catch (error) {
-      const reason: AvatarLibraryFailure =
-        error instanceof AuthError
-          ? 'not-authenticated'
-          : error instanceof RateLimitError || error instanceof RequestQueueFullError
-            ? 'rate-limited'
-            : 'unavailable'
+      const reason = commonFailure(error) ?? 'unavailable'
       this.log('current avatar request failed', { platform, reason })
       return { ok: false, reason }
     }
   }
-}
-
-function isLive(lease: RequestLease): boolean {
-  return lease.isCurrent() && !lease.signal.aborted
 }

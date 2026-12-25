@@ -105,3 +105,16 @@ export class CVRNetworkError extends NetworkError {
 export function signInFailure(error: unknown): 'rate_limited' | 'network_error' {
   return error instanceof RateLimitError ? 'rate_limited' : 'network_error'
 }
+
+/**
+ * The two failures every feature reports the same way: sign in again, or wait.
+ * Null for any other. A 403 refuses one request while the session still works,
+ * so it never reads as signed out.
+ */
+export function commonFailure(error: unknown): 'not-authenticated' | 'rate-limited' | null {
+  if (error instanceof AuthError && error.status !== 403) return 'not-authenticated'
+  if (error instanceof RateLimitError || error instanceof RequestQueueFullError) {
+    return 'rate-limited'
+  }
+  return null
+}

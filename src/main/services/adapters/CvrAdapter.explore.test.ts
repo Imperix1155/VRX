@@ -23,7 +23,7 @@ function established(adapter: CvrAdapter): CvrAdapter {
 
 function context(adapter: CvrAdapter, beforeDispatch = (): void => {}): ExploreRequestContext {
   return {
-    lease: adapter.captureExploreLease(),
+    lease: adapter.captureLease()!,
     signal: new AbortController().signal,
     priority: 'background',
     beforeDispatch

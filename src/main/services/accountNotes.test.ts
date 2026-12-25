@@ -35,8 +35,8 @@ class FakeAdapter implements AccountNoteAdapter {
   current = true
   signedIn = true
 
-  captureNoteLease(): RequestLease {
-    if (!this.signedIn) throw new Error('no session')
+  captureLease(): RequestLease | null {
+    if (!this.signedIn) return null
     const controller = new AbortController()
     return {
       generation: this.generation,

@@ -23,8 +23,8 @@ class FakeAdapter implements HomeWorldAdapter {
 
   constructor(readonly platform: Platform) {}
 
-  captureHomeWorldLease(): RequestLease {
-    if (!this.signedIn) throw new AuthError()
+  captureLease(): RequestLease | null {
+    if (!this.signedIn) return null
     const generation = this.generation
     return {
       generation,

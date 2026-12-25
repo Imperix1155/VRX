@@ -638,8 +638,8 @@ export class CvrAdapter
     return this.captureSessionLease()
   }
 
-  captureExploreLease(): RequestLease {
-    return this.sessionRequestLease()
+  captureLease(): RequestLease | null {
+    return this.validated ? this.captureSessionLease() : null
   }
 
   async getExploreCandidates(context: ExploreRequestContext): Promise<ExploreWorldEvidence[]> {
@@ -743,10 +743,6 @@ export class CvrAdapter
 
   // ── Avatar library (user-initiated reads and one switch at a time) ──────────
 
-  captureAvatarLease(): RequestLease {
-    return this.sessionRequestLease()
-  }
-
   async getOwnAvatars(lease: RequestLease): Promise<OwnAvatarsPage> {
     const accountId = this.accountId
     if (accountId === null) throw new CVRAuthError()
@@ -808,10 +804,6 @@ export class CvrAdapter
   // `{ RequestType: 6 | 7 | 5, Data: { id } }`. The socket sends no reply, so a
   // sent frame is the success; the roster-changed push confirms an accept.
 
-  captureFriendActionLease(): RequestLease {
-    return this.sessionRequestLease()
-  }
-
   /** A press is refused at once while the live socket is closed, never held. */
   canSendFriendAction(): boolean {
     return this.pipeline?.isConnected() ?? false
@@ -870,10 +862,6 @@ export class CvrAdapter
 
   // ── Home world (one user-pressed write at a time) ───────────────────────────
 
-  captureHomeWorldLease(): RequestLease {
-    return this.sessionRequestLease()
-  }
-
   async setHomeWorld(worldId: string, lease: RequestLease): Promise<void> {
     if (!isHomeWorldId('chilloutvr', worldId)) {
       throw new HomeWorldIdError('Invalid ChilloutVR world id')
@@ -890,10 +878,6 @@ export class CvrAdapter
 
   // ── Community reads (profiles, search, lists, players online, groups) ───────
   // Read-only; each one follows a user action and waits in the shared line.
-
-  captureCommunityLease(): RequestLease {
-    return this.sessionRequestLease()
-  }
 
   async getProfile(userId: string, lease: RequestLease): Promise<PersonProfile | null> {
     const id = this.communityUserId(userId)
@@ -993,10 +977,6 @@ export class CvrAdapter
   // gives no reply, so "sent" is the most VRX can know; FRIEND_LIST_UPDATED
   // then refreshes the roster after an unfriend.
 
-  captureSocialLease(): RequestLease {
-    return this.sessionRequestLease()
-  }
-
   async getBlocked(userId: string, lease: RequestLease): Promise<boolean | null> {
     const id = this.socialUserId(userId)
     const raw = await this.readSharedUser(id, lease)
@@ -1058,10 +1038,6 @@ export class CvrAdapter
   // CVRX's requests: the categories once per sign-in, a category's worlds page
   // by page, and one assign with the item's whole list. VRX reads the item's
   // categories right before it writes, so one set in the game is never dropped.
-
-  captureFavoritesLease(): RequestLease {
-    return this.sessionRequestLease()
-  }
 
   /** The categories each friend has, from the roster and VRX's own writes. */
   friendFavoriteGroups(): ReadonlyMap<string, readonly string[]> {
@@ -1169,10 +1145,6 @@ export class CvrAdapter
   // ── Account notes (the user's private note on a friend) ─────────────────────
   // A read and a write each follow a user action; a write is never resent.
 
-  captureNoteLease(): RequestLease {
-    return this.sessionRequestLease()
-  }
-
   async readAccountNote(userId: string, lease: RequestLease): Promise<string | null> {
     const id = this.communityUserId(userId)
     // Always a new read, since a save must see what the account holds now; the
@@ -1204,10 +1176,6 @@ export class CvrAdapter
   }
 
   // ── Own profile (read when the editor opens, written on Save) ───────────────
-
-  captureOwnProfileLease(): RequestLease {
-    return this.sessionRequestLease()
-  }
 
   async getOwnProfile(lease: RequestLease): Promise<OwnProfile> {
     const accountId = this.accountId

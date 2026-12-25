@@ -79,8 +79,8 @@ class FakeAdapter implements CommunityAdapter {
 
   constructor(readonly platform: Platform) {}
 
-  captureCommunityLease(): RequestLease {
-    if (!this.signedIn) throw new AuthError()
+  captureLease(): RequestLease | null {
+    if (!this.signedIn) return null
     const generation = this.generation
     return {
       generation,
@@ -205,6 +205,12 @@ describe('CommunityService profiles', () => {
     expect(await service.getProfile('vrchat', FRIEND)).toEqual({
       ok: false,
       reason: 'not-authenticated'
+    })
+    // A 403 refuses one read; it never sends a signed-in user to sign in again.
+    vrc.error = new AuthError('no', 403)
+    expect(await service.getProfile('vrchat', FRIEND)).toEqual({
+      ok: false,
+      reason: 'unavailable'
     })
     expect(JSON.stringify(log.mock.calls)).not.toContain(FRIEND)
   })

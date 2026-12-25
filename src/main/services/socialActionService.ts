@@ -10,14 +10,9 @@ import {
 } from '@shared/socialActions'
 import type { Platform } from '@shared/types'
 import { SocialNotSentError, type SocialActionAdapter } from './adapters/SocialActionAdapter'
-import {
-  AuthError,
-  HttpStatusError,
-  RateLimitError,
-  RequestCancelledError,
-  RequestQueueFullError
-} from './adapters/errors'
-import { assertRequestLease, type RequestLease } from './adapters/RequestLease'
+import { commonFailure, HttpStatusError, RequestCancelledError } from './adapters/errors'
+import { assertRequestLease } from './adapters/RequestLease'
+import { SessionStates, type SessionState } from './sessionStates'
 
 /** Most people whose block answer one session remembers per platform. */
 const MAX_REMEMBERED = 100
@@ -49,8 +44,7 @@ interface Remembered {
   at: number
 }
 
-interface PlatformState {
-  lease: RequestLease
+interface PlatformState extends SessionState {
   people: Map<string, Remembered>
   pending: Map<string, Promise<boolean | null>>
   /** Count of changes VRX made per person, so an older read never replaces them. */
@@ -69,11 +63,19 @@ interface PlatformState {
  * arbitrary accounts. Each platform's memory belongs to one session lease.
  */
 export class SocialActionService {
-  private readonly states = new Map<Platform, PlatformState>()
+  private readonly sessions: SessionStates<SocialActionAdapter, PlatformState>
   private readonly clock: () => number
   private readonly log: SocialLog
 
   constructor(private readonly options: SocialActionServiceOptions) {
+    this.sessions = new SessionStates(options.adapters, (lease) => ({
+      lease,
+      people: new Map(),
+      pending: new Map(),
+      writes: new Map(),
+      busy: false,
+      lastActionAt: null
+    }))
     this.clock = options.clock ?? (() => performance.now())
     this.log = options.log ?? (() => undefined)
   }
@@ -152,13 +154,13 @@ export class SocialActionService {
     } finally {
       state.busy = false
       // The pause runs from when the platform answered, not from the press.
-      if (this.states.get(platform) === state) state.lastActionAt = this.clock()
+      state.lastActionAt = this.clock()
     }
   }
 
   /** Forget a platform at a sign-out, account change, or dead session. */
   clearPlatform(platform: Platform): void {
-    this.states.delete(platform)
+    this.sessions.clear(platform)
   }
 
   private relationship(platform: Platform, id: string, blocked: boolean | null): Relationship {
@@ -183,9 +185,7 @@ export class SocialActionService {
         const written = this.fresh(state.people.get(id))
         if (written) return written.blocked
       }
-      if (this.states.get(adapter.platform) === state) {
-        this.remember(state, id, { blocked, at: this.clock() })
-      }
+      this.remember(state, id, { blocked, at: this.clock() })
       return blocked
     })().finally(() => {
       if (state.pending.get(id) === started) state.pending.delete(id)
@@ -217,7 +217,7 @@ export class SocialActionService {
     if (!isCommunityUserId(platform, userId)) return { ok: false, reason: 'unknown-person' }
     // ChilloutVR GUIDs compare case-insensitively; VRChat IDs are kept as sent.
     const id = platform === 'chilloutvr' ? userId.toLowerCase() : userId
-    const session = this.session(platform)
+    const session = this.sessions.open(platform)
     if (!session) return { ok: false, reason: 'not-authenticated' }
     // Someone VRX already answered for this session (for example a friend who
     // was just unfriended) stays reachable so a block can follow.
@@ -231,63 +231,17 @@ export class SocialActionService {
     return { ok: true, ...session, id }
   }
 
-  private session(
-    platform: Platform
-  ): { adapter: SocialActionAdapter; state: PlatformState } | null {
-    const adapter = this.options.adapters.get(platform)
-    if (!adapter) return null
-    let lease: RequestLease
-    try {
-      lease = adapter.captureSocialLease()
-    } catch {
-      this.states.delete(platform)
-      return null
-    }
-    const existing = this.states.get(platform)
-    if (
-      existing &&
-      existing.lease.generation === lease.generation &&
-      existing.lease.isCurrent() &&
-      !existing.lease.signal.aborted
-    ) {
-      return { adapter, state: existing }
-    }
-    const state: PlatformState = {
-      lease,
-      people: new Map(),
-      pending: new Map(),
-      writes: new Map(),
-      busy: false,
-      lastActionAt: null
-    }
-    this.states.set(platform, state)
-    return { adapter, state }
-  }
-
   private failure(
     platform: Platform,
     kind: SocialAction | 'relationship',
     error: unknown
   ): SocialFailure {
-    const reason: SocialFailure = isSignedOut(error)
-      ? 'not-authenticated'
-      : error instanceof RateLimitError || error instanceof RequestQueueFullError
-        ? 'rate-limited'
-        : 'unavailable'
+    // A cancelled request belonged to a session that has ended.
+    const reason: SocialFailure =
+      error instanceof RequestCancelledError
+        ? 'not-authenticated'
+        : (commonFailure(error) ?? 'unavailable')
     this.log('social action failed', { platform, kind, reason })
     return reason
   }
-}
-
-/**
- * Whether a failure means the session is gone. A 403 is a refusal of this one
- * request from a session that still works (the platform said no, or a
- * permission is missing), so it is never shown as "signed out". When a 403
- * does come from a dead session, the adapter's own checks sign the account
- * out and the profile follows.
- */
-function isSignedOut(error: unknown): boolean {
-  if (error instanceof RequestCancelledError) return true
-  if (!(error instanceof AuthError)) return false
-  return error.status !== 403
 }

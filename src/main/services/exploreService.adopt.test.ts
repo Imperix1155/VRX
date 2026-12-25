@@ -57,7 +57,7 @@ class Adapter implements ExploreAdapter {
   holdRoom = new Map<string, Deferred<ExploreRoomEvidence | null>>()
   url: string | null = null
   constructor(readonly platform: Platform = 'vrchat') {}
-  captureExploreLease(): RequestLease {
+  captureLease(): RequestLease | null {
     this.captures++
     const controller = new AbortController()
     return { generation: this.captures, signal: controller.signal, isCurrent: () => true }

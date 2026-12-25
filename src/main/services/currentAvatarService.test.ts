@@ -41,8 +41,8 @@ class FakeAdapter implements AvatarLibraryAdapter {
 
   constructor(readonly platform: Platform) {}
 
-  captureAvatarLease(): RequestLease {
-    if (!this.signedIn) throw new AuthError()
+  captureLease(): RequestLease | null {
+    if (!this.signedIn) return null
     const generation = this.generation
     return {
       generation,

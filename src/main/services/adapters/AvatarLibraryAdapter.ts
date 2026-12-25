@@ -1,6 +1,5 @@
 import type { AvatarItem } from '@shared/avatarLibrary'
-import type { Platform } from '@shared/types'
-import type { RequestLease } from './RequestLease'
+import type { LeasedAdapter, RequestLease } from './RequestLease'
 
 export interface OwnAvatarsPage {
   avatars: AvatarItem[]
@@ -14,10 +13,7 @@ export interface OwnAvatarsPage {
  * platform's shared admission line. The service owns the lease and passes it
  * to each call so a reply never crosses an account boundary.
  */
-export interface AvatarLibraryAdapter {
-  readonly platform: Platform
-  /** Throws when no durable signed-in session exists. */
-  captureAvatarLease(): RequestLease
+export interface AvatarLibraryAdapter extends LeasedAdapter {
   getOwnAvatars(lease: RequestLease): Promise<OwnAvatarsPage>
   /** The worn avatar, or null when none is named. An unreadable reply throws. */
   getCurrentAvatar(lease: RequestLease): Promise<AvatarItem | null>

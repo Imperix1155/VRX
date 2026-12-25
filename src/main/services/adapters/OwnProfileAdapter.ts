@@ -1,6 +1,5 @@
 import type { OwnProfile, OwnProfileChanges } from '@shared/ownProfile'
-import type { Platform } from '@shared/types'
-import type { RequestLease } from './RequestLease'
+import type { LeasedAdapter, RequestLease } from './RequestLease'
 
 /**
  * A narrow, main-only capability for the signed-in user's own profile: read
@@ -10,10 +9,7 @@ import type { RequestLease } from './RequestLease'
  * never resent on its own. The service owns the lease and passes it to each
  * call so nothing crosses an account boundary.
  */
-export interface OwnProfileAdapter {
-  readonly platform: Platform
-  /** Throws when no durable signed-in session exists. */
-  captureOwnProfileLease(): RequestLease
+export interface OwnProfileAdapter extends LeasedAdapter {
   getOwnProfile(lease: RequestLease): Promise<OwnProfile>
   /**
    * Send only `changes` (already checked by the service). Resolves with the

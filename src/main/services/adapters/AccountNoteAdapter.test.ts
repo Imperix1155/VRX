@@ -68,7 +68,7 @@ describe('VrcAdapter account notes', () => {
     vi.stubGlobal('fetch', fetchMock)
     const adapter = vrcSignedIn()
 
-    await expect(adapter.readAccountNote(VRC_FRIEND, adapter.captureNoteLease())).resolves.toBe(
+    await expect(adapter.readAccountNote(VRC_FRIEND, adapter.captureLease()!)).resolves.toBe(
       'Met at a meetup'
     )
     const [url, options] = fetchMock.mock.calls[0]!
@@ -82,7 +82,7 @@ describe('VrcAdapter account notes', () => {
     const adapter = vrcSignedIn()
 
     await expect(
-      adapter.writeAccountNote(VRC_FRIEND, 'Plays drums', adapter.captureNoteLease())
+      adapter.writeAccountNote(VRC_FRIEND, 'Plays drums', adapter.captureLease()!)
     ).rejects.toThrow()
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, options] = fetchMock.mock.calls[0]!
@@ -103,10 +103,10 @@ describe('VrcAdapter account notes', () => {
     vi.stubGlobal('fetch', fetchMock)
     const adapter = vrcSignedIn()
     await expect(
-      adapter.writeAccountNote('usr_x/../auth', 'x', adapter.captureNoteLease())
+      adapter.writeAccountNote('usr_x/../auth', 'x', adapter.captureLease()!)
     ).rejects.toBeInstanceOf(CommunityDataError)
     await expect(
-      adapter.readAccountNote('../auth', adapter.captureNoteLease())
+      adapter.readAccountNote('../auth', adapter.captureLease()!)
     ).rejects.toBeInstanceOf(CommunityDataError)
     expect(fetchMock).not.toHaveBeenCalled()
   })
@@ -117,7 +117,7 @@ describe('VrcAdapter account notes', () => {
     const events: string[] = []
     adapter.subscribe((event) => events.push(event.type))
     await expect(
-      adapter.writeAccountNote(VRC_FRIEND, 'x', adapter.captureNoteLease())
+      adapter.writeAccountNote(VRC_FRIEND, 'x', adapter.captureLease()!)
     ).rejects.toBeInstanceOf(AuthError)
     expect(events).toContain('auth-invalidated')
   })
@@ -127,7 +127,7 @@ describe('VrcAdapter account notes', () => {
       { load: () => 'auth=synthetic', save: () => {}, delete: () => {} },
       instantAdmission()
     )
-    expect(() => adapter.captureNoteLease()).toThrow()
+    expect(adapter.captureLease()).toBeNull()
   })
 })
 
@@ -147,7 +147,7 @@ describe('CvrAdapter account notes', () => {
     const adapter = cvrSignedIn()
 
     await expect(
-      adapter.readAccountNote(CVR_FRIEND.toUpperCase(), adapter.captureNoteLease())
+      adapter.readAccountNote(CVR_FRIEND.toUpperCase(), adapter.captureLease()!)
     ).resolves.toBe('Builder')
     const [url, options] = fetchMock.mock.calls[0]!
     expect(url).toBe(`https://api.abinteractive.net/1/users/${CVR_FRIEND}`)
@@ -161,7 +161,7 @@ describe('CvrAdapter account notes', () => {
     vi.stubGlobal('fetch', fetchMock)
     const adapter = cvrSignedIn()
 
-    await adapter.writeAccountNote(CVR_FRIEND, 'Builder\nand artist', adapter.captureNoteLease())
+    await adapter.writeAccountNote(CVR_FRIEND, 'Builder\nand artist', adapter.captureLease()!)
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, options] = fetchMock.mock.calls[0]!
     expect(url).toBe(`https://api.abinteractive.net/1/users/${CVR_FRIEND}/note`)
@@ -174,7 +174,7 @@ describe('CvrAdapter account notes', () => {
     vi.stubGlobal('fetch', fetchMock)
     const adapter = cvrSignedIn()
     await expect(
-      adapter.writeAccountNote('not-a-guid', 'x', adapter.captureNoteLease())
+      adapter.writeAccountNote('not-a-guid', 'x', adapter.captureLease()!)
     ).rejects.toBeInstanceOf(CommunityDataError)
     expect(fetchMock).not.toHaveBeenCalled()
   })
@@ -193,12 +193,13 @@ describe("one read of a person's record for their details", () => {
     vi.stubGlobal('fetch', fetchMock)
     const adapter = vrcSignedIn()
 
-    await expect(adapter.readAccountNote(VRC_FRIEND, adapter.captureNoteLease())).resolves.toBe(
+    await expect(adapter.readAccountNote(VRC_FRIEND, adapter.captureLease()!)).resolves.toBe(
       'Met at a meetup'
     )
-    await expect(
-      adapter.getProfile(VRC_FRIEND, adapter.captureCommunityLease())
-    ).resolves.toMatchObject({ userId: VRC_FRIEND, displayName: 'Friend' })
+    await expect(adapter.getProfile(VRC_FRIEND, adapter.captureLease()!)).resolves.toMatchObject({
+      userId: VRC_FRIEND,
+      displayName: 'Friend'
+    })
     expect(fetchMock).toHaveBeenCalledOnce()
   })
 
@@ -212,13 +213,14 @@ describe("one read of a person's record for their details", () => {
     vi.stubGlobal('fetch', fetchMock)
     const adapter = cvrSignedIn()
 
-    await expect(adapter.readAccountNote(CVR_FRIEND, adapter.captureNoteLease())).resolves.toBe(
+    await expect(adapter.readAccountNote(CVR_FRIEND, adapter.captureLease()!)).resolves.toBe(
       'Builder'
     )
-    await expect(
-      adapter.getProfile(CVR_FRIEND, adapter.captureCommunityLease())
-    ).resolves.toMatchObject({ userId: CVR_FRIEND, displayName: 'Friend' })
-    await expect(adapter.getBlocked(CVR_FRIEND, adapter.captureSocialLease())).resolves.toBe(false)
+    await expect(adapter.getProfile(CVR_FRIEND, adapter.captureLease()!)).resolves.toMatchObject({
+      userId: CVR_FRIEND,
+      displayName: 'Friend'
+    })
+    await expect(adapter.getBlocked(CVR_FRIEND, adapter.captureLease()!)).resolves.toBe(false)
     expect(fetchMock).toHaveBeenCalledOnce()
   })
 
@@ -234,8 +236,8 @@ describe("one read of a person's record for their details", () => {
     vi.stubGlobal('fetch', fetchMock)
     const adapter = cvrSignedIn()
 
-    const note = adapter.readAccountNote(CVR_FRIEND, adapter.captureNoteLease())
-    const profile = adapter.getProfile(CVR_FRIEND, adapter.captureCommunityLease())
+    const note = adapter.readAccountNote(CVR_FRIEND, adapter.captureLease()!)
+    const profile = adapter.getProfile(CVR_FRIEND, adapter.captureLease()!)
     answer()
     await expect(note).resolves.toBe('')
     await expect(profile).resolves.toMatchObject({ userId: CVR_FRIEND })
@@ -249,9 +251,9 @@ describe("one read of a person's record for their details", () => {
     vi.stubGlobal('fetch', fetchMock)
     const adapter = vrcSignedIn()
 
-    await adapter.getProfile(VRC_FRIEND, adapter.captureCommunityLease())
-    await adapter.readAccountNote(VRC_FRIEND, adapter.captureNoteLease())
-    await adapter.readAccountNote(VRC_FRIEND, adapter.captureNoteLease())
+    await adapter.getProfile(VRC_FRIEND, adapter.captureLease()!)
+    await adapter.readAccountNote(VRC_FRIEND, adapter.captureLease()!)
+    await adapter.readAccountNote(VRC_FRIEND, adapter.captureLease()!)
     expect(fetchMock).toHaveBeenCalledTimes(3)
   })
 
@@ -263,12 +265,12 @@ describe("one read of a person's record for their details", () => {
     vi.stubGlobal('fetch', fetchMock)
     const adapter = cvrSignedIn()
 
-    await adapter.getProfile(CVR_FRIEND, adapter.captureCommunityLease())
+    await adapter.getProfile(CVR_FRIEND, adapter.captureLease()!)
     now.mockReturnValue(30_999)
-    await adapter.getBlocked(CVR_FRIEND, adapter.captureSocialLease())
+    await adapter.getBlocked(CVR_FRIEND, adapter.captureLease()!)
     expect(fetchMock).toHaveBeenCalledOnce()
     now.mockReturnValue(31_000)
-    await adapter.getBlocked(CVR_FRIEND, adapter.captureSocialLease())
+    await adapter.getBlocked(CVR_FRIEND, adapter.captureLease()!)
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
@@ -280,10 +282,10 @@ describe("one read of a person's record for their details", () => {
     vi.stubGlobal('fetch', fetchMock)
     const adapter = vrcSignedIn()
 
-    await expect(adapter.readAccountNote(VRC_FRIEND, adapter.captureNoteLease())).rejects.toThrow()
-    await expect(
-      adapter.getProfile(VRC_FRIEND, adapter.captureCommunityLease())
-    ).resolves.toMatchObject({ userId: VRC_FRIEND })
+    await expect(adapter.readAccountNote(VRC_FRIEND, adapter.captureLease()!)).rejects.toThrow()
+    await expect(adapter.getProfile(VRC_FRIEND, adapter.captureLease()!)).resolves.toMatchObject({
+      userId: VRC_FRIEND
+    })
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 })
@@ -297,18 +299,16 @@ describe('profile reads tell a missing person from an unreadable reply', () => {
   it('VRChat: a 404 is a missing person', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 404 })))
     const adapter = vrcSignedIn()
-    await expect(
-      adapter.getProfile(VRC_FRIEND, adapter.captureCommunityLease())
-    ).resolves.toBeNull()
+    await expect(adapter.getProfile(VRC_FRIEND, adapter.captureLease()!)).resolves.toBeNull()
   })
 
   it('VRChat: an unreadable or mismatched reply is a failed read', async () => {
     for (const reply of [{ weird: true }, { id: VRC_ME, displayName: 'Someone else' }]) {
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(reply)))
       const adapter = vrcSignedIn()
-      await expect(
-        adapter.getProfile(VRC_FRIEND, adapter.captureCommunityLease())
-      ).rejects.toBeInstanceOf(CommunityDataError)
+      await expect(adapter.getProfile(VRC_FRIEND, adapter.captureLease()!)).rejects.toBeInstanceOf(
+        CommunityDataError
+      )
     }
   })
 
@@ -319,11 +319,9 @@ describe('profile reads tell a missing person from an unreadable reply', () => {
       .mockResolvedValueOnce(jsonResponse({ message: 'ok', data: 'not-an-object' }))
     vi.stubGlobal('fetch', fetchMock)
     const adapter = cvrSignedIn()
-    await expect(
-      adapter.getProfile(CVR_FRIEND, adapter.captureCommunityLease())
-    ).resolves.toBeNull()
-    await expect(
-      adapter.getProfile(CVR_FRIEND, adapter.captureCommunityLease())
-    ).rejects.toBeInstanceOf(CommunityDataError)
+    await expect(adapter.getProfile(CVR_FRIEND, adapter.captureLease()!)).resolves.toBeNull()
+    await expect(adapter.getProfile(CVR_FRIEND, adapter.captureLease()!)).rejects.toBeInstanceOf(
+      CommunityDataError
+    )
   })
 })

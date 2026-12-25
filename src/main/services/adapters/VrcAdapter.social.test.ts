@@ -49,8 +49,8 @@ describe('VrcAdapter unfriend and block', () => {
     vi.stubGlobal('fetch', fetchMock)
     const adapter = signedIn()
 
-    await expect(adapter.getBlocked(FRIEND, adapter.captureSocialLease())).resolves.toBe(true)
-    await expect(adapter.getBlocked(OTHER, adapter.captureSocialLease())).resolves.toBe(false)
+    await expect(adapter.getBlocked(FRIEND, adapter.captureLease()!)).resolves.toBe(true)
+    await expect(adapter.getBlocked(OTHER, adapter.captureLease()!)).resolves.toBe(false)
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, options] = sent(fetchMock)
     // No filter: VRCX asks for the whole list, and the filtered form read as
@@ -64,8 +64,8 @@ describe('VrcAdapter unfriend and block', () => {
     const fetchMock = vi.fn(() => new Promise<Response>((resolve) => (answer = resolve)))
     vi.stubGlobal('fetch', fetchMock)
     const adapter = signedIn()
-    const first = adapter.getBlocked(FRIEND, adapter.captureSocialLease())
-    const second = adapter.getBlocked(ME, adapter.captureSocialLease())
+    const first = adapter.getBlocked(FRIEND, adapter.captureLease()!)
+    const second = adapter.getBlocked(ME, adapter.captureLease()!)
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
     answer(jsonResponse([{ type: 'block', targetUserId: FRIEND }]))
     await expect(first).resolves.toBe(true)
@@ -83,11 +83,11 @@ describe('VrcAdapter unfriend and block', () => {
     )
     vi.stubGlobal('fetch', fetchMock)
     const adapter = signedIn()
-    await expect(adapter.getBlocked(FRIEND, adapter.captureSocialLease())).resolves.toBe(false)
-    await adapter.block(FRIEND, adapter.captureSocialLease())
-    await expect(adapter.getBlocked(FRIEND, adapter.captureSocialLease())).resolves.toBe(true)
-    await adapter.unblock(FRIEND, adapter.captureSocialLease())
-    await expect(adapter.getBlocked(FRIEND, adapter.captureSocialLease())).resolves.toBe(false)
+    await expect(adapter.getBlocked(FRIEND, adapter.captureLease()!)).resolves.toBe(false)
+    await adapter.block(FRIEND, adapter.captureLease()!)
+    await expect(adapter.getBlocked(FRIEND, adapter.captureLease()!)).resolves.toBe(true)
+    await adapter.unblock(FRIEND, adapter.captureLease()!)
+    await expect(adapter.getBlocked(FRIEND, adapter.captureLease()!)).resolves.toBe(false)
     // One list read, then only the two writes.
     expect(fetchMock).toHaveBeenCalledTimes(3)
   })
@@ -98,12 +98,12 @@ describe('VrcAdapter unfriend and block', () => {
       const fetchMock = vi.fn(() => Promise.resolve(jsonResponse([])))
       vi.stubGlobal('fetch', fetchMock)
       const adapter = signedIn()
-      await adapter.getBlocked(FRIEND, adapter.captureSocialLease())
+      await adapter.getBlocked(FRIEND, adapter.captureLease()!)
       vi.setSystemTime(Date.now() + RELATIONSHIP_CACHE_MS - 1)
-      await adapter.getBlocked(FRIEND, adapter.captureSocialLease())
+      await adapter.getBlocked(FRIEND, adapter.captureLease()!)
       expect(fetchMock).toHaveBeenCalledTimes(1)
       vi.setSystemTime(Date.now() + 2)
-      await adapter.getBlocked(FRIEND, adapter.captureSocialLease())
+      await adapter.getBlocked(FRIEND, adapter.captureLease()!)
       expect(fetchMock).toHaveBeenCalledTimes(2)
     } finally {
       vi.useRealTimers()
@@ -113,7 +113,7 @@ describe('VrcAdapter unfriend and block', () => {
   it('treats an unreadable block reply as malformed, not as unblocked', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ error: 'nope' })))
     const adapter = signedIn()
-    await expect(adapter.getBlocked(FRIEND, adapter.captureSocialLease())).rejects.toBeInstanceOf(
+    await expect(adapter.getBlocked(FRIEND, adapter.captureLease()!)).rejects.toBeInstanceOf(
       SocialDataError
     )
   })
@@ -123,9 +123,9 @@ describe('VrcAdapter unfriend and block', () => {
     vi.stubGlobal('fetch', fetchMock)
     const adapter = signedIn()
 
-    await adapter.unfriend(FRIEND, adapter.captureSocialLease())
-    await adapter.block(FRIEND, adapter.captureSocialLease())
-    await adapter.unblock(FRIEND, adapter.captureSocialLease())
+    await adapter.unfriend(FRIEND, adapter.captureLease()!)
+    await adapter.block(FRIEND, adapter.captureLease()!)
+    await adapter.unblock(FRIEND, adapter.captureLease()!)
 
     expect(fetchMock).toHaveBeenCalledTimes(3)
     const [unfriendUrl, unfriend] = sent(fetchMock, 0)
@@ -152,7 +152,7 @@ describe('VrcAdapter unfriend and block', () => {
       .mockResolvedValue(new Response(null, { status: 429, headers: { 'Retry-After': '0' } }))
     vi.stubGlobal('fetch', fetchMock)
     const adapter = signedIn()
-    await expect(adapter.block(FRIEND, adapter.captureSocialLease())).rejects.toBeInstanceOf(
+    await expect(adapter.block(FRIEND, adapter.captureLease()!)).rejects.toBeInstanceOf(
       RateLimitError
     )
     expect(fetchMock).toHaveBeenCalledTimes(1)
@@ -189,10 +189,10 @@ describe('VrcAdapter unfriend and block', () => {
     vi.stubGlobal('fetch', fetchMock)
     const adapter = signedIn()
     for (const bad of ['usr_x/../../auth', '../auth/user', '']) {
-      await expect(adapter.unfriend(bad, adapter.captureSocialLease())).rejects.toBeInstanceOf(
+      await expect(adapter.unfriend(bad, adapter.captureLease()!)).rejects.toBeInstanceOf(
         SocialDataError
       )
-      await expect(adapter.block(bad, adapter.captureSocialLease())).rejects.toBeInstanceOf(
+      await expect(adapter.block(bad, adapter.captureLease()!)).rejects.toBeInstanceOf(
         SocialDataError
       )
     }
@@ -204,7 +204,7 @@ describe('VrcAdapter unfriend and block', () => {
     vi.stubGlobal('fetch', fetchMock)
     const adapter = signedIn()
     for (const action of ['unfriend', 'block', 'unblock'] as const) {
-      await expect(adapter[action](ME, adapter.captureSocialLease())).rejects.toBeInstanceOf(
+      await expect(adapter[action](ME, adapter.captureLease()!)).rejects.toBeInstanceOf(
         SocialDataError
       )
     }
@@ -216,7 +216,7 @@ describe('VrcAdapter unfriend and block', () => {
     const adapter = signedIn()
     const events: string[] = []
     adapter.subscribe((event) => events.push(event.type))
-    await expect(adapter.unfriend(FRIEND, adapter.captureSocialLease())).rejects.toBeInstanceOf(
+    await expect(adapter.unfriend(FRIEND, adapter.captureLease()!)).rejects.toBeInstanceOf(
       AuthError
     )
     expect(events).toContain('auth-invalidated')
@@ -224,6 +224,6 @@ describe('VrcAdapter unfriend and block', () => {
 
   it('needs a durable session to capture a lease', () => {
     const adapter = new VrcAdapter(store(), instantAdmission())
-    expect(() => adapter.captureSocialLease()).toThrow()
+    expect(adapter.captureLease()).toBeNull()
   })
 })

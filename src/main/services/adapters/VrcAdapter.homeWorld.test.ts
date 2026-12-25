@@ -38,7 +38,7 @@ describe('VrcAdapter home world', () => {
     vi.stubGlobal('fetch', fetchMock)
     const adapter = signedIn()
 
-    await adapter.setHomeWorld(WORLD, adapter.captureHomeWorldLease())
+    await adapter.setHomeWorld(WORLD, adapter.captureLease()!)
     const [url, options] = fetchMock.mock.calls[0]!
     expect(url).toBe(`https://api.vrchat.cloud/api/1/users/${USER}`)
     expect(options).toMatchObject({ method: 'PUT', redirect: 'error' })
@@ -48,9 +48,9 @@ describe('VrcAdapter home world', () => {
     })
     expect(JSON.parse(String(options.body))).toEqual({ homeLocation: WORLD })
 
-    await expect(
-      adapter.setHomeWorld(WORLD, adapter.captureHomeWorldLease())
-    ).rejects.toBeInstanceOf(RateLimitError)
+    await expect(adapter.setHomeWorld(WORLD, adapter.captureLease()!)).rejects.toBeInstanceOf(
+      RateLimitError
+    )
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
@@ -59,9 +59,9 @@ describe('VrcAdapter home world', () => {
     vi.stubGlobal('fetch', fetchMock)
     const adapter = signedIn()
     for (const bad of ['wrld_x/../../auth', USER, '']) {
-      await expect(
-        adapter.setHomeWorld(bad, adapter.captureHomeWorldLease())
-      ).rejects.toBeInstanceOf(HomeWorldIdError)
+      await expect(adapter.setHomeWorld(bad, adapter.captureLease()!)).rejects.toBeInstanceOf(
+        HomeWorldIdError
+      )
     }
     expect(fetchMock).not.toHaveBeenCalled()
   })
@@ -71,14 +71,14 @@ describe('VrcAdapter home world', () => {
     const adapter = signedIn()
     const events: string[] = []
     adapter.subscribe((event) => events.push(event.type))
-    await expect(
-      adapter.setHomeWorld(WORLD, adapter.captureHomeWorldLease())
-    ).rejects.toBeInstanceOf(AuthError)
+    await expect(adapter.setHomeWorld(WORLD, adapter.captureLease()!)).rejects.toBeInstanceOf(
+      AuthError
+    )
     expect(events).toContain('auth-invalidated')
   })
 
   it('needs a durable session to capture a lease', () => {
     const adapter = new VrcAdapter(store(), instantAdmission())
-    expect(() => adapter.captureHomeWorldLease()).toThrow()
+    expect(adapter.captureLease()).toBeNull()
   })
 })

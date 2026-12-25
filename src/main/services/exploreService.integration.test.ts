@@ -75,7 +75,7 @@ class FakeExploreAdapter implements ExploreAdapter {
   readonly lease = { generation: 9, signal: new AbortController().signal, isCurrent: () => true }
 
   constructor(readonly platform: Platform) {}
-  captureExploreLease(): typeof this.lease {
+  captureLease(): typeof this.lease {
     this.captureCount++
     return this.lease
   }

@@ -1025,8 +1025,8 @@ export class VrcAdapter
     return this.captureSessionLease(true)
   }
 
-  captureExploreLease(): RequestLease {
-    return this.sessionRequestLease()
+  captureLease(): RequestLease | null {
+    return this.isSessionConsumerReady() ? this.captureSessionLease(true) : null
   }
 
   async getExploreCandidates(context: ExploreRequestContext): Promise<ExploreWorldEvidence[]> {
@@ -1209,10 +1209,6 @@ export class VrcAdapter
 
   // ── Avatar library (user-initiated reads and one switch at a time) ──────────
 
-  captureAvatarLease(): RequestLease {
-    return this.sessionRequestLease()
-  }
-
   async getOwnAvatars(lease: RequestLease): Promise<OwnAvatarsPage> {
     const avatars: AvatarItem[] = []
     const seen = new Set<string>()
@@ -1284,10 +1280,6 @@ export class VrcAdapter
 
   // ── Friend actions (one press, one write, never resent) ─────────────────────
 
-  captureFriendActionLease(): RequestLease {
-    return this.sessionRequestLease()
-  }
-
   /** VRChat friend actions are REST requests; the admission line handles the rest. */
   canSendFriendAction(): boolean {
     return true
@@ -1347,10 +1339,6 @@ export class VrcAdapter
 
   // ── Home world (one user-pressed write at a time) ───────────────────────────
 
-  captureHomeWorldLease(): RequestLease {
-    return this.sessionRequestLease()
-  }
-
   async setHomeWorld(worldId: string, lease: RequestLease): Promise<void> {
     if (!isHomeWorldId('vrchat', worldId)) throw new HomeWorldIdError('Invalid VRChat world id')
     const accountId = this.accountId
@@ -1373,10 +1361,6 @@ export class VrcAdapter
   // ── World rating (the signed-in user's own like or dislike) ───────────────
   // A read follows a world sheet opening. A write follows one button press
   // and is never sent twice on its own.
-
-  captureWorldRatingLease(): RequestLease {
-    return this.sessionRequestLease()
-  }
 
   getWorldRating(worldId: string, lease: RequestLease): Promise<WorldRating> {
     return this.worldRating(worldId, lease, 'GET')
@@ -1415,10 +1399,6 @@ export class VrcAdapter
 
   // ── Community reads (profiles, search, lists, players online, groups) ───────
   // Read-only; each one follows a user action and waits in the shared line.
-
-  captureCommunityLease(): RequestLease {
-    return this.sessionRequestLease()
-  }
 
   async getProfile(userId: string, lease: RequestLease): Promise<PersonProfile | null> {
     if (!isCommunityUserId('vrchat', userId)) throw new CommunityDataError('Invalid VRChat user id')
@@ -1539,10 +1519,6 @@ export class VrcAdapter
 
   // ── Own profile (read when the editor opens, written on Save) ───────────────
 
-  captureOwnProfileLease(): RequestLease {
-    return this.sessionRequestLease()
-  }
-
   async getOwnProfile(lease: RequestLease): Promise<OwnProfile> {
     const accountId = this.accountId
     if (accountId === null) throw new AuthError()
@@ -1588,10 +1564,6 @@ export class VrcAdapter
   }
 
   // ── Unfriend, block and unblock (one confirmed write for one person) ─────────
-
-  captureSocialLease(): RequestLease {
-    return this.sessionRequestLease()
-  }
 
   async getBlocked(userId: string, lease: RequestLease): Promise<boolean | null> {
     const id = this.socialUserId(userId)
@@ -1706,10 +1678,6 @@ export class VrcAdapter
   // VRCX's requests: the limits, the groups and the favorites once per
   // sign-in; one POST to add and one DELETE to remove, never resent.
 
-  captureFavoritesLease(): RequestLease {
-    return this.sessionRequestLease()
-  }
-
   async readGameFavorites(
     lease: RequestLease,
     priority: RequestPriority = 'background'
@@ -1811,10 +1779,6 @@ export class VrcAdapter
 
   // ── Account notes (the user's private note on a friend) ─────────────────────
   // A read and a write each follow a user action; a write is never resent.
-
-  captureNoteLease(): RequestLease {
-    return this.sessionRequestLease()
-  }
 
   async readAccountNote(userId: string, lease: RequestLease): Promise<string | null> {
     if (!isCommunityUserId('vrchat', userId)) throw new CommunityDataError('Invalid VRChat user id')

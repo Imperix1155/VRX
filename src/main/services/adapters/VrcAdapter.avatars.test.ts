@@ -42,7 +42,7 @@ describe('VrcAdapter avatar library', () => {
     vi.stubGlobal('fetch', fetchMock)
     const adapter = signedIn()
 
-    const result = await adapter.getOwnAvatars(adapter.captureAvatarLease())
+    const result = await adapter.getOwnAvatars(adapter.captureLease()!)
 
     expect(fetchMock).toHaveBeenCalledTimes(2)
     const urls = fetchMock.mock.calls.map((call) => new URL(String((call as unknown[])[0])))
@@ -64,7 +64,7 @@ describe('VrcAdapter avatar library', () => {
     vi.stubGlobal('fetch', fetchMock)
     const adapter = signedIn()
 
-    const result = await adapter.getOwnAvatars(adapter.captureAvatarLease())
+    const result = await adapter.getOwnAvatars(adapter.captureLease()!)
 
     expect(fetchMock).toHaveBeenCalledTimes(5)
     expect(result.complete).toBe(false)
@@ -73,7 +73,7 @@ describe('VrcAdapter avatar library', () => {
   it('treats a non-array list reply as malformed', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ error: 'nope' })))
     const adapter = signedIn()
-    await expect(adapter.getOwnAvatars(adapter.captureAvatarLease())).rejects.toBeInstanceOf(
+    await expect(adapter.getOwnAvatars(adapter.captureLease()!)).rejects.toBeInstanceOf(
       AvatarDataError
     )
   })
@@ -83,7 +83,7 @@ describe('VrcAdapter avatar library', () => {
     vi.stubGlobal('fetch', fetchMock)
     const adapter = signedIn()
 
-    await expect(adapter.getCurrentAvatar(adapter.captureAvatarLease())).resolves.toMatchObject({
+    await expect(adapter.getCurrentAvatar(adapter.captureLease()!)).resolves.toMatchObject({
       avatarId: avatarId(7)
     })
     expect(fetchMock.mock.calls[0]![0]).toBe(
@@ -94,7 +94,7 @@ describe('VrcAdapter avatar library', () => {
   it('treats an unreadable worn-avatar reply as a failed read, not as nothing worn', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ weird: true })))
     const adapter = signedIn()
-    await expect(adapter.getCurrentAvatar(adapter.captureAvatarLease())).rejects.toBeInstanceOf(
+    await expect(adapter.getCurrentAvatar(adapter.captureLease()!)).rejects.toBeInstanceOf(
       AvatarDataError
     )
   })
@@ -107,16 +107,16 @@ describe('VrcAdapter avatar library', () => {
     vi.stubGlobal('fetch', fetchMock)
     const adapter = signedIn()
 
-    await expect(adapter.getOwnAvatars(adapter.captureAvatarLease())).rejects.toBeInstanceOf(
+    await expect(adapter.getOwnAvatars(adapter.captureLease()!)).rejects.toBeInstanceOf(
       RateLimitError
     )
     expect(fetchMock).toHaveBeenCalledTimes(1)
-    await expect(adapter.getCurrentAvatar(adapter.captureAvatarLease())).rejects.toBeInstanceOf(
+    await expect(adapter.getCurrentAvatar(adapter.captureLease()!)).rejects.toBeInstanceOf(
       RateLimitError
     )
     expect(fetchMock).toHaveBeenCalledTimes(2)
     await expect(
-      adapter.getAvatarDetails(avatarId(1), adapter.captureAvatarLease())
+      adapter.getAvatarDetails(avatarId(1), adapter.captureLease()!)
     ).rejects.toBeInstanceOf(RateLimitError)
     expect(fetchMock).toHaveBeenCalledTimes(3)
   })
@@ -133,7 +133,7 @@ describe('VrcAdapter avatar library', () => {
     vi.stubGlobal('fetch', fetchMock)
     const adapter = signedIn()
 
-    await expect(adapter.getOwnAvatars(adapter.captureAvatarLease())).rejects.toBeInstanceOf(
+    await expect(adapter.getOwnAvatars(adapter.captureLease()!)).rejects.toBeInstanceOf(
       RateLimitError
     )
     expect(fetchMock).toHaveBeenCalledTimes(2)
@@ -148,15 +148,15 @@ describe('VrcAdapter avatar library', () => {
     vi.stubGlobal('fetch', fetchMock)
     const adapter = signedIn()
 
-    await adapter.switchAvatar(avatarId(3), adapter.captureAvatarLease())
+    await adapter.switchAvatar(avatarId(3), adapter.captureLease()!)
     const [url, options] = fetchMock.mock.calls[0]!
     expect(url).toBe(`https://api.vrchat.cloud/api/1/avatars/${avatarId(3)}/select`)
     expect(options).toMatchObject({ method: 'PUT', redirect: 'error' })
     expect(options.headers).toMatchObject({ Cookie: 'auth=synthetic' })
 
-    await expect(
-      adapter.switchAvatar(avatarId(4), adapter.captureAvatarLease())
-    ).rejects.toBeInstanceOf(RateLimitError)
+    await expect(adapter.switchAvatar(avatarId(4), adapter.captureLease()!)).rejects.toBeInstanceOf(
+      RateLimitError
+    )
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
@@ -165,7 +165,7 @@ describe('VrcAdapter avatar library', () => {
     vi.stubGlobal('fetch', fetchMock)
     const adapter = signedIn()
     await expect(
-      adapter.switchAvatar('avtr_x/../../auth', adapter.captureAvatarLease())
+      adapter.switchAvatar('avtr_x/../../auth', adapter.captureLease()!)
     ).rejects.toBeInstanceOf(AvatarDataError)
     expect(fetchMock).not.toHaveBeenCalled()
   })
@@ -175,14 +175,12 @@ describe('VrcAdapter avatar library', () => {
     const adapter = signedIn()
     const events: string[] = []
     adapter.subscribe((event) => events.push(event.type))
-    await expect(adapter.getOwnAvatars(adapter.captureAvatarLease())).rejects.toBeInstanceOf(
-      AuthError
-    )
+    await expect(adapter.getOwnAvatars(adapter.captureLease()!)).rejects.toBeInstanceOf(AuthError)
     expect(events).toContain('auth-invalidated')
   })
 
   it('needs a durable session to capture a lease', () => {
     const adapter = new VrcAdapter(store(), instantAdmission())
-    expect(() => adapter.captureAvatarLease()).toThrow()
+    expect(adapter.captureLease()).toBeNull()
   })
 })

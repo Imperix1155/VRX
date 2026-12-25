@@ -72,7 +72,7 @@ class Adapter implements ExploreAdapter {
   holdRoom = new Map<string, ReturnType<typeof defer<ExploreRoomEvidence | null>>>()
   url: string | null = null
   constructor(readonly platform: Platform = 'vrchat') {}
-  captureExploreLease(): RequestLease {
+  captureLease(): RequestLease | null {
     this.captures++
     const controller = new AbortController()
     return { generation: this.captures, signal: controller.signal, isCurrent: () => true }
@@ -439,7 +439,7 @@ describe('ExploreService guard rails', () => {
   it('aborts all shared consumers when the original adapter lease expires', async () => {
     const { h, ref } = await sharedCvrRead()
     const controller = new AbortController()
-    vi.spyOn(h.adapter, 'captureExploreLease').mockReturnValue({
+    vi.spyOn(h.adapter, 'captureLease').mockReturnValue({
       generation: 8,
       signal: controller.signal,
       isCurrent: () => !controller.signal.aborted

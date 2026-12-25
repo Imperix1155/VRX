@@ -1,5 +1,4 @@
-import type { Platform } from '@shared/types'
-import type { RequestLease } from './RequestLease'
+import type { LeasedAdapter, RequestLease } from './RequestLease'
 
 /**
  * Main-only access to the private note the signed-in user keeps on a friend
@@ -8,10 +7,7 @@ import type { RequestLease } from './RequestLease'
  * drawer opening, a saved edit, or a choice), waits in the platform's shared
  * admission line at interactive priority, and is never sent twice on its own.
  */
-export interface AccountNoteAdapter {
-  readonly platform: Platform
-  /** Throws when no durable signed-in session exists. */
-  captureNoteLease(): RequestLease
+export interface AccountNoteAdapter extends LeasedAdapter {
   /**
    * The note on that person, `''` when there is none, or null when the reply
    * did not say (VRX then refuses to write, since it cannot tell what a write

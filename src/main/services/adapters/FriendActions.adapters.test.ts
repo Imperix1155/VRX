@@ -48,8 +48,8 @@ describe('VrcAdapter friend actions', () => {
     const adapter = vrcSignedIn()
     const record = { sourceId: NOTIFICATION, senderId: VRC_THEM }
 
-    await adapter.answerFriendRequest(record, 'accept', adapter.captureFriendActionLease())
-    await adapter.answerFriendRequest(record, 'decline', adapter.captureFriendActionLease())
+    await adapter.answerFriendRequest(record, 'accept', adapter.captureLease()!)
+    await adapter.answerFriendRequest(record, 'decline', adapter.captureLease()!)
 
     expect(request(fetchMock, 0).url).toBe(
       `https://api.vrchat.cloud/api/1/auth/user/notifications/${NOTIFICATION}/accept`
@@ -69,7 +69,7 @@ describe('VrcAdapter friend actions', () => {
     vi.stubGlobal('fetch', fetchMock)
     const adapter = vrcSignedIn()
 
-    await adapter.sendFriendRequest(VRC_THEM, adapter.captureFriendActionLease())
+    await adapter.sendFriendRequest(VRC_THEM, adapter.captureLease()!)
 
     expect(request(fetchMock).url).toBe(
       `https://api.vrchat.cloud/api/1/user/${VRC_THEM}/friendRequest`
@@ -86,7 +86,7 @@ describe('VrcAdapter friend actions', () => {
     vi.stubGlobal('fetch', fetchMock)
     const adapter = vrcSignedIn()
     await expect(
-      adapter.sendFriendRequest(VRC_THEM, adapter.captureFriendActionLease())
+      adapter.sendFriendRequest(VRC_THEM, adapter.captureLease()!)
     ).rejects.toBeInstanceOf(RateLimitError)
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
@@ -99,21 +99,21 @@ describe('VrcAdapter friend actions', () => {
       vi.fn(async () => new Response('{}', { status: 404 }))
     )
     await expect(
-      adapter.answerFriendRequest(record, 'accept', adapter.captureFriendActionLease())
+      adapter.answerFriendRequest(record, 'accept', adapter.captureLease()!)
     ).rejects.toBeInstanceOf(FriendActionRefusedError)
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => new Response('{}', { status: 500 }))
     )
     await expect(
-      adapter.answerFriendRequest(record, 'accept', adapter.captureFriendActionLease())
+      adapter.answerFriendRequest(record, 'accept', adapter.captureLease()!)
     ).rejects.toBeInstanceOf(NetworkError)
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => new Response('{}', { status: 401 }))
     )
     await expect(
-      adapter.answerFriendRequest(record, 'accept', adapter.captureFriendActionLease())
+      adapter.answerFriendRequest(record, 'accept', adapter.captureLease()!)
     ).rejects.toBeInstanceOf(AuthError)
   })
 
@@ -121,7 +121,7 @@ describe('VrcAdapter friend actions', () => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
     const adapter = vrcSignedIn()
-    const lease = adapter.captureFriendActionLease()
+    const lease = adapter.captureLease()!
     await expect(adapter.sendFriendRequest('../auth/user', lease)).rejects.toBeInstanceOf(
       FriendActionRefusedError
     )
@@ -171,9 +171,9 @@ describe('CvrAdapter friend actions', () => {
     const { adapter, pipeline } = cvrSignedIn()
     const record = { sourceId: CVR_THEM.toLowerCase(), senderId: CVR_THEM }
 
-    await adapter.answerFriendRequest(record, 'accept', adapter.captureFriendActionLease())
-    await adapter.answerFriendRequest(record, 'decline', adapter.captureFriendActionLease())
-    await adapter.sendFriendRequest(CVR_THEM, adapter.captureFriendActionLease())
+    await adapter.answerFriendRequest(record, 'accept', adapter.captureLease()!)
+    await adapter.answerFriendRequest(record, 'decline', adapter.captureLease()!)
+    await adapter.sendFriendRequest(CVR_THEM, adapter.captureLease()!)
 
     expect(pipeline.acceptFriendRequest).toHaveBeenCalledWith(CVR_THEM.toLowerCase())
     expect(pipeline.declineFriendRequest).toHaveBeenCalledWith(CVR_THEM.toLowerCase())
@@ -186,13 +186,13 @@ describe('CvrAdapter friend actions', () => {
     expect(adapter.canSendFriendAction()).toBe(false)
     expect(cvrSignedIn(true).adapter.canSendFriendAction()).toBe(true)
     await expect(
-      adapter.sendFriendRequest(CVR_THEM, adapter.captureFriendActionLease())
+      adapter.sendFriendRequest(CVR_THEM, adapter.captureLease()!)
     ).rejects.toBeInstanceOf(FriendActionUnavailableError)
   })
 
   it('honors a 429 cooldown before sending a frame', async () => {
     const { adapter, pipeline } = cvrSignedIn()
-    const lease = adapter.captureFriendActionLease()
+    const lease = adapter.captureLease()!
     Object.defineProperty(
       (adapter as unknown as { admission: object }).admission,
       'cooldownRemainingMs',
@@ -206,7 +206,7 @@ describe('CvrAdapter friend actions', () => {
 
   it('refuses a malformed ID or the signed-in user before sending', async () => {
     const { adapter, pipeline } = cvrSignedIn()
-    const lease = adapter.captureFriendActionLease()
+    const lease = adapter.captureLease()!
     await expect(adapter.sendFriendRequest('not-a-guid', lease)).rejects.toBeInstanceOf(
       FriendActionRefusedError
     )

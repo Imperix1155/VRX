@@ -1,6 +1,5 @@
 import type { WorldRating, WorldRatingValue } from '@shared/worldRating'
-import type { Platform } from '@shared/types'
-import type { RequestLease } from './RequestLease'
+import type { LeasedAdapter, RequestLease } from './RequestLease'
 
 /**
  * A narrow, main-only capability for the signed-in user's own world rating.
@@ -9,10 +8,7 @@ import type { RequestLease } from './RequestLease'
  * passes it in so a request never crosses an account boundary. Only VRChat
  * implements it.
  */
-export interface WorldRatingAdapter {
-  readonly platform: Platform
-  /** Throws when no durable signed-in session exists. */
-  captureWorldRatingLease(): RequestLease
+export interface WorldRatingAdapter extends LeasedAdapter {
   /** `GET /worlds/{worldId}/rating`. */
   getWorldRating(worldId: string, lease: RequestLease): Promise<WorldRating>
   /** `PUT /worlds/{worldId}/rating` with `{ value }`. Never retried. */

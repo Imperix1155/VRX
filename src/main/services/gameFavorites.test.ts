@@ -45,8 +45,8 @@ class FakeAdapter implements GameFavoritesAdapter {
   signedIn = true
   priorities: Array<string | undefined> = []
 
-  captureFavoritesLease(): RequestLease {
-    if (!this.signedIn) throw new Error('no session')
+  captureLease(): RequestLease | null {
+    if (!this.signedIn) return null
     return {
       generation: this.generation,
       signal: new AbortController().signal,

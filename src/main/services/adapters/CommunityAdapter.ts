@@ -5,9 +5,8 @@ import type {
   PersonSummary,
   WorldList
 } from '@shared/community'
-import type { Platform } from '@shared/types'
 import type { ExploreWorldEvidence } from './ExploreAdapter'
-import type { RequestLease } from './RequestLease'
+import type { LeasedAdapter, RequestLease } from './RequestLease'
 
 export interface CommunityList<T> {
   items: T[]
@@ -28,10 +27,7 @@ export interface CommunitySearchPage {
  * lease and passes it to each call so a reply never crosses an account
  * boundary.
  */
-export interface CommunityAdapter {
-  readonly platform: Platform
-  /** Throws when no durable signed-in session exists. */
-  captureCommunityLease(): RequestLease
+export interface CommunityAdapter extends LeasedAdapter {
   /** One person's profile, or null when the platform has no such person. */
   getProfile(userId: string, lease: RequestLease): Promise<PersonProfile | null>
   getProfileWorlds(userId: string, lease: RequestLease): Promise<CommunityList<CommunityWorld>>

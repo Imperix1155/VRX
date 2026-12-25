@@ -48,8 +48,8 @@ class FakeAdapter implements FriendActionsAdapter {
 
   constructor(readonly platform: Platform) {}
 
-  captureFriendActionLease(): RequestLease {
-    if (!this.signedIn) throw new AuthError()
+  captureLease(): RequestLease | null {
+    if (!this.signedIn) return null
     const generation = this.generation
     return {
       generation,
@@ -318,7 +318,7 @@ describe('FriendActionsService friend requests', () => {
           'vrchat',
           {
             platform: 'vrchat',
-            captureSocialLease: lease,
+            captureLease: lease,
             getBlocked: vi.fn(() => Promise.resolve(false)),
             unfriend: vi.fn(() => Promise.resolve()),
             block: vi.fn(() => Promise.resolve()),

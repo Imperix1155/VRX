@@ -62,7 +62,7 @@ describe('VrcAdapter own profile', () => {
     vi.stubGlobal('fetch', fetchMock)
     const adapter = vrcSignedIn()
 
-    await expect(adapter.getOwnProfile(adapter.captureOwnProfileLease())).resolves.toEqual({
+    await expect(adapter.getOwnProfile(adapter.captureLease()!)).resolves.toEqual({
       platform: 'vrchat',
       bio: 'Hello there',
       pronouns: 'they/them',
@@ -87,7 +87,7 @@ describe('VrcAdapter own profile', () => {
     )
     const adapter = vrcSignedIn()
     for (let i = 0; i < 2; i++) {
-      await expect(adapter.getOwnProfile(adapter.captureOwnProfileLease())).resolves.toMatchObject({
+      await expect(adapter.getOwnProfile(adapter.captureLease()!)).resolves.toMatchObject({
         bio: ''
       })
     }
@@ -106,7 +106,7 @@ describe('VrcAdapter own profile', () => {
     )
     const adapter = vrcSignedIn()
     for (let i = 0; i < 3; i++) {
-      await expect(adapter.getOwnProfile(adapter.captureOwnProfileLease())).rejects.toBeInstanceOf(
+      await expect(adapter.getOwnProfile(adapter.captureLease()!)).rejects.toBeInstanceOf(
         OwnProfileDataError
       )
     }
@@ -123,7 +123,7 @@ describe('VrcAdapter own profile', () => {
     const adapter = vrcSignedIn()
 
     await expect(
-      adapter.saveOwnProfile({ bio: 'New bio', status: 'dnd' }, adapter.captureOwnProfileLease())
+      adapter.saveOwnProfile({ bio: 'New bio', status: 'dnd' }, adapter.captureLease()!)
     ).resolves.toBeNull()
     expect(fetchMock).toHaveBeenCalledTimes(2)
     const me = encodeURIComponent(VRC_ME)
@@ -141,7 +141,7 @@ describe('VrcAdapter own profile', () => {
     expect(JSON.parse(String(profileOptions.body))).toEqual({ bio: 'New bio' })
 
     await expect(
-      adapter.saveOwnProfile({ statusText: 'x' }, adapter.captureOwnProfileLease())
+      adapter.saveOwnProfile({ statusText: 'x' }, adapter.captureLease()!)
     ).rejects.toBeInstanceOf(RateLimitError)
     expect(fetchMock).toHaveBeenCalledTimes(3)
   })
@@ -157,8 +157,8 @@ describe('VrcAdapter own profile', () => {
     )
     const adapter = vrcSignedIn()
     const me = encodeURIComponent(VRC_ME)
-    await adapter.saveOwnProfile({ bio: 'Only bio' }, adapter.captureOwnProfileLease())
-    await adapter.saveOwnProfile({ pronouns: 'she/her' }, adapter.captureOwnProfileLease())
+    await adapter.saveOwnProfile({ bio: 'Only bio' }, adapter.captureLease()!)
+    await adapter.saveOwnProfile({ pronouns: 'she/her' }, adapter.captureLease()!)
     expect(urls).toEqual([
       `https://api.vrchat.cloud/api/1/profile/${me}`,
       `https://api.vrchat.cloud/api/1/users/${me}`
@@ -176,7 +176,7 @@ describe('VrcAdapter own profile', () => {
     )
     const adapter = vrcSignedIn()
     for (const status of ['join-me', 'online', 'ask-me', 'dnd'] as const) {
-      await adapter.saveOwnProfile({ status }, adapter.captureOwnProfileLease())
+      await adapter.saveOwnProfile({ status }, adapter.captureLease()!)
     }
     expect(sent).toEqual(['join me', 'active', 'ask me', 'busy'])
   })
@@ -186,7 +186,7 @@ describe('VrcAdapter own profile', () => {
     const fetchMock = vi.fn(async (): Promise<Response> => jsonResponse(vrcUser))
     vi.stubGlobal('fetch', fetchMock)
     const adapter = vrcSignedIn(held)
-    const lease = adapter.captureOwnProfileLease()
+    const lease = adapter.captureLease()!
     await adapter.getOwnProfile(lease)
     expect(held.current()).toBe('ask-me')
 
@@ -218,7 +218,7 @@ describe('VrcAdapter own profile', () => {
     const events: string[] = []
     adapter.subscribe((event) => events.push(event.type))
     await expect(
-      adapter.saveOwnProfile({ bio: 'x' }, adapter.captureOwnProfileLease())
+      adapter.saveOwnProfile({ bio: 'x' }, adapter.captureLease()!)
     ).rejects.toBeInstanceOf(AuthError)
     expect(events).toContain('auth-invalidated')
   })
@@ -228,7 +228,7 @@ describe('VrcAdapter own profile', () => {
       { load: () => 'auth=synthetic', save: () => {}, delete: () => {} },
       instantAdmission()
     )
-    expect(() => adapter.captureOwnProfileLease()).toThrow()
+    expect(adapter.captureLease()).toBeNull()
   })
 })
 
@@ -253,7 +253,7 @@ describe('CvrAdapter own profile', () => {
     vi.stubGlobal('fetch', fetchMock)
     const adapter = cvrSignedIn()
 
-    await expect(adapter.getOwnProfile(adapter.captureOwnProfileLease())).resolves.toEqual({
+    await expect(adapter.getOwnProfile(adapter.captureLease()!)).resolves.toEqual({
       platform: 'chilloutvr',
       bio: 'Hi',
       pronouns: '',
@@ -274,7 +274,7 @@ describe('CvrAdapter own profile', () => {
     const adapter = cvrSignedIn()
 
     await expect(
-      adapter.saveOwnProfile({ bio: 'New', pronouns: 'she/her' }, adapter.captureOwnProfileLease())
+      adapter.saveOwnProfile({ bio: 'New', pronouns: 'she/her' }, adapter.captureLease()!)
     ).resolves.toBeNull()
     expect(fetchMock).toHaveBeenCalledTimes(2)
     const forms = fetchMock.mock.calls.map(([url, options]) => {
@@ -288,7 +288,7 @@ describe('CvrAdapter own profile', () => {
     expect(forms).toEqual([{ ProfileBio: 'New' }, { ProfilePronouns: 'she/her' }])
 
     await expect(
-      adapter.saveOwnProfile({ bio: 'Again' }, adapter.captureOwnProfileLease())
+      adapter.saveOwnProfile({ bio: 'Again' }, adapter.captureLease()!)
     ).rejects.toBeInstanceOf(CVRRateLimitError)
     expect(fetchMock).toHaveBeenCalledTimes(3)
   })
@@ -298,7 +298,7 @@ describe('CvrAdapter own profile', () => {
     vi.stubGlobal('fetch', fetchMock)
     const adapter = cvrSignedIn()
     await expect(
-      adapter.saveOwnProfile({ bio: 'New', pronouns: 'x' }, adapter.captureOwnProfileLease())
+      adapter.saveOwnProfile({ bio: 'New', pronouns: 'x' }, adapter.captureLease()!)
     ).rejects.toThrow()
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })

@@ -28,8 +28,8 @@ class FakeAdapter implements SocialActionAdapter {
 
   constructor(readonly platform: Platform) {}
 
-  captureSocialLease(): RequestLease {
-    if (!this.signedIn) throw new AuthError()
+  captureLease(): RequestLease | null {
+    if (!this.signedIn) return null
     const generation = this.generation
     return {
       generation,

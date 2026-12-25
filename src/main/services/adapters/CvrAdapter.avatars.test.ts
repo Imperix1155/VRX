@@ -50,7 +50,7 @@ describe('CvrAdapter avatar library', () => {
     vi.stubGlobal('fetch', fetchMock)
     const adapter = signedIn()
 
-    await expect(adapter.getOwnAvatars(adapter.captureAvatarLease())).resolves.toEqual({
+    await expect(adapter.getOwnAvatars(adapter.captureLease()!)).resolves.toEqual({
       avatars: [expect.objectContaining({ avatarId: A, authorName: 'Guide visitor' })],
       complete: true
     })
@@ -65,7 +65,7 @@ describe('CvrAdapter avatar library', () => {
       .mockResolvedValue(jsonResponse(envelope({ id: ME, avatar: { id: A, name: 'Worn' } })))
     vi.stubGlobal('fetch', fetchMock)
     const adapter = signedIn()
-    await expect(adapter.getCurrentAvatar(adapter.captureAvatarLease())).resolves.toMatchObject({
+    await expect(adapter.getCurrentAvatar(adapter.captureLease()!)).resolves.toMatchObject({
       avatarId: A,
       name: 'Worn'
     })
@@ -75,7 +75,7 @@ describe('CvrAdapter avatar library', () => {
   it('treats an unreadable worn-avatar reply as a failed read, not as nothing worn', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(envelope('not-an-object'))))
     const adapter = signedIn()
-    await expect(adapter.getCurrentAvatar(adapter.captureAvatarLease())).rejects.toBeInstanceOf(
+    await expect(adapter.getCurrentAvatar(adapter.captureLease()!)).rejects.toBeInstanceOf(
       AvatarDataError
     )
   })
@@ -88,15 +88,15 @@ describe('CvrAdapter avatar library', () => {
     vi.stubGlobal('fetch', fetchMock)
     const adapter = signedIn()
 
-    await expect(adapter.getOwnAvatars(adapter.captureAvatarLease())).rejects.toBeInstanceOf(
+    await expect(adapter.getOwnAvatars(adapter.captureLease()!)).rejects.toBeInstanceOf(
       CVRRateLimitError
     )
     expect(fetchMock).toHaveBeenCalledTimes(1)
-    await expect(adapter.getCurrentAvatar(adapter.captureAvatarLease())).rejects.toBeInstanceOf(
+    await expect(adapter.getCurrentAvatar(adapter.captureLease()!)).rejects.toBeInstanceOf(
       CVRRateLimitError
     )
     expect(fetchMock).toHaveBeenCalledTimes(2)
-    await expect(adapter.getAvatarDetails(A, adapter.captureAvatarLease())).rejects.toBeInstanceOf(
+    await expect(adapter.getAvatarDetails(A, adapter.captureLease()!)).rejects.toBeInstanceOf(
       CVRRateLimitError
     )
     expect(fetchMock).toHaveBeenCalledTimes(3)
@@ -111,11 +111,11 @@ describe('CvrAdapter avatar library', () => {
     vi.stubGlobal('fetch', fetchMock)
     const adapter = signedIn()
 
-    await adapter.switchAvatar(A, adapter.captureAvatarLease())
+    await adapter.switchAvatar(A, adapter.captureLease()!)
     expect(fetchMock.mock.calls[0]![0]).toBe(
       `https://api.abinteractive.net/1/avatars/${A}/switchAvatar`
     )
-    await expect(adapter.switchAvatar(A, adapter.captureAvatarLease())).rejects.toBeInstanceOf(
+    await expect(adapter.switchAvatar(A, adapter.captureLease()!)).rejects.toBeInstanceOf(
       CVRRateLimitError
     )
     expect(fetchMock).toHaveBeenCalledTimes(2)
@@ -132,11 +132,11 @@ describe('CvrAdapter avatar library', () => {
       )
     vi.stubGlobal('fetch', fetchMock)
     const adapter = signedIn()
-    await expect(adapter.getAvatarDetails(A, adapter.captureAvatarLease())).resolves.toMatchObject({
+    await expect(adapter.getAvatarDetails(A, adapter.captureLease()!)).resolves.toMatchObject({
       visibility: 'public',
       authorName: 'Me'
     })
-    await expect(adapter.getAvatarDetails(A, adapter.captureAvatarLease())).resolves.toBeNull()
+    await expect(adapter.getAvatarDetails(A, adapter.captureLease()!)).resolves.toBeNull()
   })
 
   it('refuses a malformed avatar ID before any request', async () => {
@@ -144,7 +144,7 @@ describe('CvrAdapter avatar library', () => {
     vi.stubGlobal('fetch', fetchMock)
     const adapter = signedIn()
     await expect(
-      adapter.switchAvatar('../users/auth', adapter.captureAvatarLease())
+      adapter.switchAvatar('../users/auth', adapter.captureLease()!)
     ).rejects.toBeInstanceOf(AvatarDataError)
     expect(fetchMock).not.toHaveBeenCalled()
   })

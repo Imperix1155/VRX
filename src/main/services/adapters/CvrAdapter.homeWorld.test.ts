@@ -38,15 +38,15 @@ describe('CvrAdapter home world', () => {
     vi.stubGlobal('fetch', fetchMock)
     const adapter = signedIn()
 
-    await adapter.setHomeWorld(WORLD, adapter.captureHomeWorldLease())
+    await adapter.setHomeWorld(WORLD, adapter.captureLease()!)
     const [url, options] = fetchMock.mock.calls[0]!
     expect(url).toBe(`https://api.abinteractive.net/1/worlds/${WORLD}/sethome`)
     expect(options).toMatchObject({ method: 'GET', redirect: 'error' })
     expect(options.headers).toMatchObject({ Username: 'cvr-user', AccessKey: 'cvr-access-key' })
 
-    await expect(
-      adapter.setHomeWorld(WORLD, adapter.captureHomeWorldLease())
-    ).rejects.toBeInstanceOf(CVRRateLimitError)
+    await expect(adapter.setHomeWorld(WORLD, adapter.captureLease()!)).rejects.toBeInstanceOf(
+      CVRRateLimitError
+    )
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
@@ -55,9 +55,9 @@ describe('CvrAdapter home world', () => {
     vi.stubGlobal('fetch', fetchMock)
     const adapter = signedIn()
     for (const bad of [`${WORLD}/../avatars`, `wrld_${WORLD}`, '']) {
-      await expect(
-        adapter.setHomeWorld(bad, adapter.captureHomeWorldLease())
-      ).rejects.toBeInstanceOf(HomeWorldIdError)
+      await expect(adapter.setHomeWorld(bad, adapter.captureLease()!)).rejects.toBeInstanceOf(
+        HomeWorldIdError
+      )
     }
     expect(fetchMock).not.toHaveBeenCalled()
   })

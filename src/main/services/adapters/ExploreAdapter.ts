@@ -4,9 +4,8 @@ import type {
   ExploreWorld,
   ExploreWorldAbout
 } from '@shared/explore'
-import type { Platform } from '@shared/types'
 import type { RequestPriority } from './BaseAdapter'
-import type { RequestLease } from './RequestLease'
+import type { LeasedAdapter, RequestLease } from './RequestLease'
 
 /** Discovery evidence has no renderer-visible action or selection reference. */
 export type ExploreWorldEvidence = Omit<ExploreWorld, 'worldRef'>
@@ -33,9 +32,7 @@ export interface ExploreRequestContext {
 }
 
 /** A deliberately narrow, main-only read capability; it does not extend IPlatformAdapter. */
-export interface ExploreAdapter {
-  readonly platform: Platform
-  captureExploreLease(): RequestLease
+export interface ExploreAdapter extends LeasedAdapter {
   getExploreCandidates(context: ExploreRequestContext): Promise<ExploreWorldEvidence[]>
   getExploreWorld(
     worldId: string,

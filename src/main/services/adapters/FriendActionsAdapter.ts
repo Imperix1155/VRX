@@ -1,6 +1,5 @@
 import type { FriendRequestAnswer } from '@shared/friendActions'
-import type { Platform } from '@shared/types'
-import type { RequestLease } from './RequestLease'
+import type { LeasedAdapter, RequestLease } from './RequestLease'
 
 /** The inbox record a friend request answer names. */
 export interface FriendRequestRecord {
@@ -16,10 +15,7 @@ export interface FriendRequestRecord {
  * never sent twice on its own. The service owns the lease and passes it to
  * each call so a write never lands on a different account.
  */
-export interface FriendActionsAdapter {
-  readonly platform: Platform
-  /** Throws when no durable signed-in session exists. */
-  captureFriendActionLease(): RequestLease
+export interface FriendActionsAdapter extends LeasedAdapter {
   /** False when an action could not leave right now (ChilloutVR: the live
    *  socket is closed), so the service refuses it instead of letting it wait. */
   canSendFriendAction(): boolean
