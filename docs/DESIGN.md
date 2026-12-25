@@ -1273,12 +1273,13 @@ reaches Hot Instances.
 - **Compact** on Hot Instances or Popular now shows **bar cards**. Off shows
   **picture cards**. The choice is per section and is not the section order.
   Hiding an empty section does not change the other one's cards.
-- Count (Locked rule 7): a bar-card section shows two cards. A picture-card
-  section that fills the row shows one row of however many bounded columns
-  fit (two until the pane's width is known). A picture-card section that
-  does not fill the row shows at most two as well. "See all" opens the rest.
-- Hot Instances picks one instance per platform first, so both platforms
-  appear when both have one.
+- Count (Locked rule 7): one row of however many cards fit at 320 px or more
+  each, which is one at the minimum window (two until the pane's width is
+  known). Bar cards, and a section that shares its row, stop at two. "See all"
+  opens the rest.
+- Hot Instances with room for two picks one instance per platform first, so
+  both platforms appear when both have one. With room for one it is the
+  fullest on either.
 - The Hot Instances heading line holds "See all 4" (when the Hot Instances
   page is on), the label "Min. friends", a number stepper from 1 to 10
   (default 2) and a "?" help button.
@@ -1305,8 +1306,8 @@ name is the button for keyboard users and is named "{world} hot instance
 details". When that button has keyboard focus the card shows a 2 px
 `--text-dim` ring.
 
-**Bar card** (112 px tall at the minimum window; one column under 620 px of
-content width, two above; a lone card fills the row):
+**Bar card** (112 px tall at the minimum window; two side by side once the
+section is 656 px wide; a lone card fills the row):
 
 - Top left: the world name, 25 px / 700, one line.
 - Top right: the instance pill. When a friend there can be joined it is the

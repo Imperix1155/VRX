@@ -78,7 +78,7 @@ export interface ExploreDashboardPreviewProps {
   platformSnapshots: readonly ExplorePlatformSnapshot[]
   images?: Readonly<Record<string, string | undefined>>
   onOpenWorld: (world: ExploreWorld, opener: HTMLElement) => void
-  /** `bar` when Popular now is the second Dashboard section. */
+  /** `bar` while Compact is on for Popular now. */
   cardLayout?: CardLayout
 }
 

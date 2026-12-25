@@ -339,7 +339,7 @@ export const DashboardStep = forwardRef<HTMLHeadingElement>(function DashboardSt
               labelKeys={ORDER_LABEL_KEYS}
               // Named with the question it shows, so voice control can say it.
               ariaLabel={t('setup.dashboard.order.label')}
-              // The full section list owns the order; swap the two in it too.
+              // The Dashboard layout owns the order; swap the two in it.
               onChange={(value) =>
                 update(dashboardLayoutPatch(withDashboardLayoutOrder(layout, value)))
               }
