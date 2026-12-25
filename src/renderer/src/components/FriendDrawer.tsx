@@ -22,6 +22,7 @@ import IdentitiesDialog from './IdentitiesDialog'
 import JoinButton from './JoinButton'
 import LinkedDestinationChooser from './LinkedDestinationChooser'
 import LinkedWorlds from './LinkedWorlds'
+import SmallHeading from './SmallHeading'
 
 /** What a status means, beside its word. Active on the website has none.
  *  Quoted literals keep the locale parity scan aware of these keys. */
@@ -254,10 +255,8 @@ function Details({
         </div>
 
         {accounts.some(({ presence }) => presence.state === 'in-game') && (
-          <div className="flex flex-col gap-[var(--space-2)]">
-            <h3 className="text-[10.5px] font-semibold tracking-widest text-[var(--text-dim)] uppercase">
-              {t('drawer.where')}
-            </h3>
+          <div>
+            <SmallHeading>{t('drawer.where')}</SmallHeading>
             <LinkedWorlds accounts={accounts} variant="drawer" />
           </div>
         )}

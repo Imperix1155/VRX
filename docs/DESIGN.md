@@ -691,8 +691,7 @@ Measured sizes (computed styles at 900 x 670; the same at every width):
 | Instance, platform and policy pills  | 12 px / 600            | 28 px tall (§6.1)                                                                                    |
 | Friend row platform tab              | 10.5 px / 600          | Vertical, 0.09em letter spacing                                                                      |
 | Picture badge ("VRC", "CVR")         | 10 px / 700            |                                                                                                      |
-| Small heading in sheets and profiles | 10.5 px / 600          | Uppercase, 1.4 px letter spacing, `--text-dim`                                                       |
-| Small heading in friend details      | 10.5 px / 600          | Uppercase, 0.1em letter spacing (1.05 px)                                                            |
+| Small heading over part of something | 10.5 px / 600          | `SmallHeading`: uppercase, 1.4 px letter spacing, `--text-dim`                                       |
 | Friends section header               | 12 px / 600            | Uppercase, 0.1em letter spacing                                                                      |
 | Segmented option                     | 12.5 px / 600          | The platform filter alone is 700, uppercase, 0.025em                                                 |
 | Small button ("Refresh", "Retry")    | 12 px / 400            |                                                                                                      |
@@ -1855,8 +1854,8 @@ is forgotten when VRX closes.
   right. The "?" opens a `.glass.glass-layer` help panel: "Accept or Decline
   answers a friend request on its platform. Join on an invite opens the game
   in that instance, and tells the sender nothing…"
-- **Sections.** "INVITES" and "FRIEND REQUESTS", each a 12 px / 600
-  uppercase heading as plain text on the back panel.
+- **Sections.** "INVITES" and "FRIEND REQUESTS", each under a small heading
+  (`SmallHeading`) as plain text on the back panel.
 - **Row.** A `.platform-row` for its platform, 16 px by 12 px padding, 6 px
   between rows: a 36 px avatar; the name (14 px / 600) with the platform
   pill; under it the action and age in 12 px `--text-dim` ("Invited you to
@@ -1898,8 +1897,8 @@ people and worlds by name on both platforms.
   `.glass-layer` "Search" button. The hint under it reads "Press Enter to
   search people and worlds by name." Search runs on Enter or the button, not
   while typing. Fewer than two letters gives "Type at least 2 letters."
-- Results come in two sections, "PEOPLE" and "WORLDS", each with a small
-  uppercase heading (10.5 px / 600, 1.4 px letter spacing).
+- Results come in two sections, "PEOPLE" and "WORLDS", each under a small
+  heading (`SmallHeading`).
 - **People** are tiles (`CommunityTile`, shape `square`): a 52 px picture
   beside the name, a "VRC" or "CVR" badge, and "Friend" when they are one. A
   tile opens the person sheet.
@@ -2869,8 +2868,8 @@ platform words (the sign-in tabs). Never draw a second kind of switch.
   </h2>
 </div>
 
-// Small heading inside a sheet or profile
-<h3 className="mb-[var(--space-2)] text-[10.5px] font-semibold uppercase tracking-[1.4px] text-[var(--text-dim)]">…</h3>
+// Small heading over one part of a page, sheet, panel or dialog
+<SmallHeading>{t('profile.badges')}</SmallHeading>
 
 // Notice line above a page (RecoveryNotices.tsx)
 <div role="status" className="glass glass-layer mb-[var(--space-2)] flex items-center gap-[var(--space-3)] px-[var(--space-3)] py-[var(--space-2)] text-xs leading-snug text-[var(--text-dim)]">

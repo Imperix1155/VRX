@@ -24,11 +24,12 @@ import { PLATFORM_NAMES } from '@shared/types'
 import type { RecoverWorlds } from '../hooks/useExploreWorldSelection'
 import { personCopyLink } from '../utils/copyLinks'
 import BottomSheet from './BottomSheet'
-import { CommunityHeading, CommunityNotices, CommunityTile, TileGrid } from './CommunityParts'
+import { CommunityNotices, CommunityTile, TileGrid } from './CommunityParts'
 import PlatformPill from './PlatformPill'
 import ProfileDetails from './ProfileDetails'
 import SheetBanner from './SheetBanner'
 import { SheetFacts } from './SheetFacts'
+import SmallHeading from './SmallHeading'
 import WorldResults from './WorldResults'
 
 export default function SearchView(): React.JSX.Element {
@@ -209,7 +210,7 @@ function SearchResults({
     <div className="flex flex-col gap-[var(--space-6)]">
       {showPeople ? (
         <section aria-label={t('search.people')}>
-          <CommunityHeading>{t('search.people')}</CommunityHeading>
+          <SmallHeading as="h2">{t('search.people')}</SmallHeading>
           {people.length === 0 ? (
             <p className="text-sm text-[var(--text-dim)]">{t('search.noPeople')}</p>
           ) : (
@@ -234,7 +235,7 @@ function SearchResults({
       ) : null}
       {showWorlds ? (
         <section aria-label={t('search.worlds')}>
-          <CommunityHeading>{t('search.worlds')}</CommunityHeading>
+          <SmallHeading as="h2">{t('search.worlds')}</SmallHeading>
           {worlds.length === 0 ? (
             <p className="text-sm text-[var(--text-dim)]">{t('search.noWorlds')}</p>
           ) : (

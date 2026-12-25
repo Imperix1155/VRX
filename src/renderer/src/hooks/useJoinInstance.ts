@@ -9,6 +9,7 @@ import type { Friend, JoinHandoff, JoinMode, JoinModePreference, Platform } from
 import { appStatusQueryKey, type ConnectionHealthByPlatform } from '../queries/appStatus'
 import { friendsQueryKey } from '../queries/friends'
 import { useSettingsStore } from '../stores/settings'
+import { compareNames } from '../utils/compareNames'
 import { friendKey } from '../utils/friendKey'
 
 /** A Join through a friend, into the instance the user saw them in. */
@@ -139,7 +140,7 @@ export function isWith(friend: Friend, other: JoinableFriend): boolean {
 }
 
 export function byName(a: Friend, b: Friend): number {
-  return a.displayName.localeCompare(b.displayName)
+  return compareNames(a.displayName, b.displayName)
 }
 
 /**

@@ -5,6 +5,7 @@ import { PLATFORM_NAMES, PLATFORMS, type Friend, type Platform } from '@shared/t
 import { saveAlertPick, useAlertPicks } from '../queries/alertPicks'
 import { useSignedInAccount } from '../queries/auth'
 import { friendsQueryKey } from '../queries/friends'
+import { compareNames } from '../utils/compareNames'
 import { platformBadgeStyle } from '../utils/platformBadge'
 import Button from './Button'
 import Dialog from './Dialog'
@@ -83,7 +84,7 @@ function namedPicks(
     if (name === undefined) missing.push(id)
     else known.push({ id, name })
   }
-  known.sort((a, b) => a.name.localeCompare(b.name))
+  known.sort((a, b) => compareNames(a.name, b.name))
   return { known, missing }
 }
 

@@ -33,6 +33,7 @@ import { initialOf } from '../utils/initialOf'
 import EmptyCard from './EmptyCard'
 import LoadFailed from './LoadFailed'
 import NotConnectedCard from './NotConnectedCard'
+import SmallHeading from './SmallHeading'
 
 /** Ages refresh once a minute while the page is open; no data is read. */
 const AGE_TICK_MS = 60_000
@@ -219,9 +220,9 @@ export default function InboxView(): React.JSX.Element {
     if (rows.length === 0) return null
     return (
       <section aria-label={t(headingKey)} className="flex flex-col gap-[var(--space-2)]">
-        <h2 className="px-[var(--space-1)] text-xs font-semibold uppercase tracking-[0.08em] text-[var(--text-dim)]">
+        <SmallHeading as="h2" className="px-[var(--space-1)]">
           {t(headingKey)}
-        </h2>
+        </SmallHeading>
         <ul className="flex flex-col gap-[6px]">
           {rows.map((item) => {
             const name = nameOf(item)

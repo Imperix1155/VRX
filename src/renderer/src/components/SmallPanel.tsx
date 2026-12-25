@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useOverlay } from '../hooks/useOverlay'
 import { reveal } from '../utils/reveal'
+import SmallHeading from './SmallHeading'
 
 /** Where it opens. `above` in line with the button's right edge; `below` under
  *  the whole row the button is in, which must be positioned. */
@@ -74,9 +75,7 @@ export default function SmallPanel({
           {icon ? (
             <div className="flex items-center gap-[var(--space-2)]">
               {icon}
-              <h3 className="text-[10.5px] font-semibold tracking-widest text-[var(--text-dim)] uppercase">
-                {label}
-              </h3>
+              <SmallHeading className="">{label}</SmallHeading>
             </div>
           ) : null}
           {children}

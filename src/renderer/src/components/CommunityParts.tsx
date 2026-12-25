@@ -124,14 +124,6 @@ export function CommunityNotices({
   )
 }
 
-export function CommunityHeading({ children }: { children: React.ReactNode }): React.JSX.Element {
-  return (
-    <h2 className="mb-[var(--space-2)] text-[10.5px] font-semibold uppercase tracking-[1.4px] text-[var(--text-dim)]">
-      {children}
-    </h2>
-  )
-}
-
 interface CommunityTileProps {
   platform: Platform
   title: string

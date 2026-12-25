@@ -9,7 +9,7 @@
  * drawer's written status band are the non-color signifiers now). The
  * `drawer` variant is 64px with NO badge (owner spec, VRX-69). The `small`
  * variant (24px, VRX-250 sheet chips) scales the ring and badge proportionally.
- * Offline stays badge-less (`ring.glyph === null`).
+ * Offline stays badge-less.
  */
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -89,7 +89,7 @@ export function Avatar({
           </span>
         )}
         {presenceRing}
-        {!isDrawer && ring.glyph && (
+        {!isDrawer && friend.presence.state !== 'offline' && (
           <span
             className={`status-badge absolute -right-px -bottom-px grid ${badgeSize} place-items-center rounded-full border-2 border-[var(--bg-base)]`}
             style={{ background: `var(${ring.colorVar})` }}
@@ -166,7 +166,7 @@ export function Avatar({
         {mergedFaceElement(chilloutvrFace, 'chilloutvr')}
       </span>
       {presenceRing}
-      {!isDrawer && ring.glyph && (
+      {!isDrawer && friend.presence.state !== 'offline' && (
         <span
           className={`status-badge absolute -right-px -bottom-px grid ${badgeSize} place-items-center rounded-full border-2 border-[var(--bg-base)]`}
           style={{ background: `var(${ring.colorVar})` }}

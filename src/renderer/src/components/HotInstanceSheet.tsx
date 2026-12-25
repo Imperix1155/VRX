@@ -15,7 +15,8 @@ import JoinButton from './JoinButton'
 import PlatformPill from './PlatformPill'
 import PolicySpacePill from './PolicySpacePill'
 import SheetBanner from './SheetBanner'
-import { SheetFacts, SheetHeading, type SheetFact } from './SheetFacts'
+import { SheetFacts, type SheetFact } from './SheetFacts'
+import SmallHeading from './SmallHeading'
 
 /**
  * The sheet of a hot instance (VRX-250; owner-ratified "Banner" design,
@@ -130,7 +131,7 @@ function HotInstanceDetails({
           <div className="mb-[var(--space-1)]" data-testid="hot-sheet-policy-space">
             <PolicySpacePill space={policySpace} />
           </div>
-          <SheetHeading>{t('hotSheet.friendsHereHeading', { count: members.length })}</SheetHeading>
+          <SmallHeading>{t('hotSheet.friendsHereHeading', { count: members.length })}</SmallHeading>
           <div className="flex flex-wrap gap-[var(--space-2)]">
             {members.map((friend) => (
               <div

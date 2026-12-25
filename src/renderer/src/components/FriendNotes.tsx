@@ -7,6 +7,7 @@ import { isOverNoteLimit } from '../hooks/useNoteEditor'
 import { usePersonNote } from '../hooks/usePersonNote'
 import AccountNoteStatus from './AccountNoteStatus'
 import Button from './Button'
+import SmallHeading from './SmallHeading'
 
 /** The user's private note about one friend, and the copy on their own account. */
 export function FriendNote({
@@ -80,9 +81,9 @@ function Note({
   const isTooLong = !note.loadFailed && isOverNoteLimit(note.value)
   return (
     <div className="flex flex-col gap-[var(--space-1)]">
-      <h3 className="text-[10.5px] font-semibold tracking-widest text-[var(--text-dim)] uppercase">
+      <SmallHeading className="">
         <label htmlFor="friend-notes">{label}</label>
-      </h3>
+      </SmallHeading>
       <textarea
         ref={field}
         id="friend-notes"

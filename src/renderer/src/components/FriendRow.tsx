@@ -2,6 +2,7 @@ import { memo, useCallback, useRef } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent, RefCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PLATFORM_NAMES, PLATFORM_SHORT_NAMES, type Friend } from '@shared/types'
+import { isWorldHidden } from '@shared/hotInstanceKey'
 import { isFriendJoinable } from '@shared/joinability'
 import { useSettingsStore } from '../stores/settings'
 import { targetOf, type LinkedRow, type ProfileTarget } from '../utils/projectLinkedFriends'
@@ -10,7 +11,6 @@ import LinkedWorlds from './LinkedWorlds'
 import InstancePill from './InstancePill'
 import { Avatar } from './Avatar'
 import { instancePillFor, type PillTier } from '../utils/instancePill'
-import { isWorldHidden } from '../utils/statusRing'
 import { splitByMatch } from '../utils/splitByMatch'
 import { useJoinInstance, JOIN_TEXT } from '../hooks/useJoinInstance'
 
@@ -19,15 +19,6 @@ import { useJoinInstance, JOIN_TEXT } from '../hooks/useJoinInstance'
  * name, world line, instance pill and Join. `FriendsList` owns the virtual
  * list, focus and ordering; this file owns what a single row shows.
  */
-
-// ─── Status ring (DESIGN.md §9.1) ─────────────────────────────────────────────
-// The avatar's status-color ring + badge REPLACE the old presence-dot + status-
-// pill (§5/R6/R10 carve-out): the ring carries the hue and the avatar's
-// aria-label exposes the status TEXT (so status is never color-only) — the
-// drawer's written status band is the long-form signifier (VRX-69; the badge's
-// svg glyph was retired the same round). The two §5 axes stay distinct — STATUS
-// drives the ring; PRESENCE (in a world or not) drives the world subline.
-// Ring model + fold live in `utils/statusRing.ts`, shared with FriendDrawer.
 
 /**
  * Platform tab — the row's platform signal, color AND non-color (VRX-206; owner-

@@ -6,6 +6,7 @@
  */
 import type { DashboardSection, Friend, InstanceInfo, Platform } from '@shared/types'
 import { hotInstanceKey, isHotInstanceMember } from '@shared/hotInstanceKey'
+import { compareNames } from './compareNames'
 import { policySpaceFor, type PolicySpace } from './instancePolicySpace'
 
 // ─── Hot instances ────────────────────────────────────────────────────────────
@@ -78,7 +79,7 @@ export function getHotInstances(friends: readonly Friend[], threshold: number): 
         policySpace: spaces.size === 1 ? [...spaces][0]! : 'unknown',
         members: group
           .map(({ friend }) => friend)
-          .sort((a, b) => a.displayName.localeCompare(b.displayName))
+          .sort((a, b) => compareNames(a.displayName, b.displayName))
       }
     })
     .sort(

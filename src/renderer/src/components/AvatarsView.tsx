@@ -17,10 +17,11 @@ import type { Platform } from '@shared/types'
 import { useAvatarLibrary } from '../queries/avatarLibrary'
 import { useFriendsStore, shownPlatforms } from '../stores/friends'
 import { usePageSources } from '../hooks/usePageSources'
-import { CommunityHeading, CommunityNotices } from './CommunityParts'
+import { CommunityNotices } from './CommunityParts'
 import RefreshButton from './RefreshButton'
 import AvatarCard from './AvatarCard'
 import AvatarSheet from './AvatarSheet'
+import SmallHeading from './SmallHeading'
 
 /** Quoted literals keep the locale parity scan aware of these keys. */
 const NO_CURRENT_KEYS: Record<Platform, string> = {
@@ -100,7 +101,7 @@ export default function AvatarsView(): React.JSX.Element {
       {ready.length > 0 ? (
         <div className="flex flex-col gap-[var(--space-6)]">
           <section aria-label={t('avatars.wearingNow')}>
-            <CommunityHeading>{t('avatars.wearingNow')}</CommunityHeading>
+            <SmallHeading as="h2">{t('avatars.wearingNow')}</SmallHeading>
             {worn.length > 0 ? (
               <div style={WORN_GRID}>
                 {worn.map((avatar) => (
@@ -127,12 +128,12 @@ export default function AvatarsView(): React.JSX.Element {
           </section>
           {showUploads ? (
             <section aria-label={t('avatars.yourUploads')}>
-              <CommunityHeading>
+              <SmallHeading as="h2">
                 {t('avatars.yourUploads')}
                 <span className="ml-[var(--space-2)] normal-case tracking-normal text-[var(--text-dim)]">
                   {t('avatars.uploadCount', { count: uploads.length })}
                 </span>
-              </CommunityHeading>
+              </SmallHeading>
               {uploads.length === 0 ? (
                 <p className="text-sm text-[var(--text-dim)]">{t('avatars.empty')}</p>
               ) : (

@@ -40,7 +40,7 @@ import CopyLinkButton from './CopyLinkButton'
 import GoToAccountsButton from './GoToAccountsButton'
 import RetryButton from './RetryButton'
 import ProfileActions from './ProfileActions'
-import { SheetHeading } from './SheetFacts'
+import SmallHeading from './SmallHeading'
 
 type ProfileFailure = Extract<ProfileResult, { ok: false }>['reason']
 const PROFILE_ERROR_KEYS: Record<ProfileFailure, string> = {
@@ -276,13 +276,13 @@ function ProfileBody({
         ) : null}
       </dl>
       <div>
-        <SheetHeading>{t('profile.bio')}</SheetHeading>
+        <SmallHeading>{t('profile.bio')}</SmallHeading>
         <p className="whitespace-pre-line break-words text-[13px] leading-relaxed text-[var(--text)]">
           {profile.bio ?? t('profile.noBio')}
         </p>
       </div>
       <div>
-        <SheetHeading>{t('profile.badges')}</SheetHeading>
+        <SmallHeading>{t('profile.badges')}</SmallHeading>
         {profile.badges.length === 0 ? (
           <p className="text-[13px] text-[var(--text-dim)]">{t('profile.noBadges')}</p>
         ) : (
@@ -525,7 +525,7 @@ function ProfileLists({
       <div ref={worldsRef} id={worldsId} hidden={!worldsOpen} tabIndex={-1}>
         {worldsOpen ? (
           <>
-            <SheetHeading>{t('profile.worlds')}</SheetHeading>
+            <SmallHeading>{t('profile.worlds')}</SmallHeading>
             <ProfileWorldsList platform={platform} userId={userId} landing={worldsRef} />
           </>
         ) : null}
@@ -533,7 +533,7 @@ function ProfileLists({
       <div ref={groupsRef} id={groupsId} hidden={!groupsOpen} tabIndex={-1}>
         {groupsOpen ? (
           <>
-            <SheetHeading>{t('profile.groups')}</SheetHeading>
+            <SmallHeading>{t('profile.groups')}</SmallHeading>
             <ProfileGroupsList platform={platform} userId={userId} landing={groupsRef} />
           </>
         ) : null}

@@ -57,7 +57,7 @@ const HotInstancesHeader = forwardRef<HTMLElement, HotInstancesHeaderProps>(
               aria-expanded={helpOpen}
               aria-controls={helpId}
               onClick={() => setHelpOpen((open) => !open)}
-              className="hot-header-help glass grid h-[var(--space-8)] w-[var(--space-8)] shrink-0 place-items-center rounded-full text-sm font-semibold text-[var(--text-dim)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)]"
+              className="glass grid h-[var(--space-8)] w-[var(--space-8)] shrink-0 place-items-center rounded-full text-sm font-semibold text-[var(--text-dim)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)]"
             >
               <span aria-hidden="true">?</span>
             </button>

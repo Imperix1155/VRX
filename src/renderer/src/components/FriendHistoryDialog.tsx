@@ -22,6 +22,7 @@ import Button from './Button'
 import Dialog from './Dialog'
 import HistoryListBody from './HistoryListBody'
 import PlatformPill from './PlatformPill'
+import SmallHeading from './SmallHeading'
 
 const DAY_MS = 86_400_000
 /** Earlier names shown before "Show all". */
@@ -203,9 +204,7 @@ export default function FriendHistoryDialog({
         </section>
       )}
       <section aria-label={t('shell.nav.activity')}>
-        <h3 className="mb-[var(--space-2)] text-[10.5px] font-semibold tracking-widest text-[var(--text-dim)] uppercase">
-          {t('shell.nav.activity')}
-        </h3>
+        <SmallHeading>{t('shell.nav.activity')}</SmallHeading>
         <div className="max-h-[min(360px,50vh)] overflow-y-auto pr-[var(--space-1)]">
           <HistoryListBody
             list={list}

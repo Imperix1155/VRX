@@ -1,11 +1,10 @@
 import type { ActivityEntry } from '@shared/activity'
 import type { FriendSort, OpennessTier } from '@shared/types'
 import { isFriendJoinable } from '@shared/joinability'
-import { hotInstanceKey } from '@shared/hotInstanceKey'
+import { hotInstanceKey, isWorldHidden } from '@shared/hotInstanceKey'
 import { compareNames } from './compareNames'
 import { friendKey } from './friendKey'
 import { sectionRank, type LinkedRow } from './projectLinkedFriends'
-import { isWorldHidden } from './statusRing'
 
 /**
  * Friends list order inside each group (owner, 2026-11-02). Every choice keeps

@@ -13,11 +13,12 @@ import { useMyGroups, useRefreshMyGroups } from '../queries/community'
 import { useFriendsStore, shownPlatforms } from '../stores/friends'
 import { usePageSources } from '../hooks/usePageSources'
 import BottomSheet from './BottomSheet'
-import { CommunityHeading, CommunityNotices, CommunityTile, TileGrid } from './CommunityParts'
+import { CommunityNotices, CommunityTile, TileGrid } from './CommunityParts'
 import PlatformPill from './PlatformPill'
 import RefreshButton from './RefreshButton'
 import SheetBanner from './SheetBanner'
 import { SheetAbout, SheetFacts } from './SheetFacts'
+import SmallHeading from './SmallHeading'
 
 const ROLE_KEYS: Record<NonNullable<CommunityGroup['role']>, string> = {
   owner: 'groups.role.owner',
@@ -80,12 +81,12 @@ export default function GroupsView(): React.JSX.Element {
 
       {showList ? (
         <section aria-label={t('groups.heading')}>
-          <CommunityHeading>
+          <SmallHeading as="h2">
             {t('groups.heading')}
             <span className="ml-[var(--space-2)] normal-case tracking-normal text-[var(--text-dim)]">
               {t('groups.count', { count: groups.length })}
             </span>
-          </CommunityHeading>
+          </SmallHeading>
           {groups.length === 0 ? (
             <p className="text-sm text-[var(--text-dim)]">{t('groups.empty')}</p>
           ) : (

@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import type { CopyLink } from '../utils/copyLinks'
 import CopyLinkButton from './CopyLinkButton'
+import SmallHeading from './SmallHeading'
 
 export interface SheetFact {
   label: string
@@ -11,15 +12,6 @@ export interface SheetFact {
   multiline?: boolean
   /** A link to what this ID names, for the clipboard. */
   copyLink?: CopyLink
-}
-
-/** The small heading over one part of a sheet. */
-export function SheetHeading({ children }: { children: React.ReactNode }): React.JSX.Element {
-  return (
-    <h3 className="mb-[var(--space-2)] text-[10.5px] font-semibold uppercase tracking-[1.4px] text-[var(--text-dim)]">
-      {children}
-    </h3>
-  )
 }
 
 /**
@@ -79,7 +71,7 @@ export function SheetFacts({
       data-sheet-more=""
       className="sheet-more shrink-0 border-t border-[var(--border)] pt-[var(--space-4)]"
     >
-      <SheetHeading>{heading}</SheetHeading>
+      <SmallHeading>{heading}</SmallHeading>
       <FactList facts={facts} />
     </section>
   )
@@ -107,7 +99,7 @@ export function SheetAbout({
   return (
     <div className="flex flex-col gap-[var(--space-4)] sm:flex-row sm:justify-between">
       <div className="min-w-0 flex-1">
-        <SheetHeading>{t('sheet.description')}</SheetHeading>
+        <SmallHeading>{t('sheet.description')}</SmallHeading>
         <p
           className={`whitespace-pre-line break-words text-[13px] leading-relaxed text-[var(--text)] ${
             isShort ? 'line-clamp-4' : ''
@@ -120,7 +112,7 @@ export function SheetAbout({
         ) : null}
       </div>
       <div className="shrink-0 sm:w-[240px]">
-        <SheetHeading>{t('sheet.details')}</SheetHeading>
+        <SmallHeading>{t('sheet.details')}</SmallHeading>
         <FactList facts={facts} truncate={isShort} />
         {note ? (
           <p className="mt-[var(--space-2)] text-[12px] text-[var(--text-dim)]">{note}</p>

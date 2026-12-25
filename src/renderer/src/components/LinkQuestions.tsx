@@ -4,13 +4,13 @@ import type { LinkedProfile } from '@shared/linkedProfiles'
 import { PLATFORM_NAMES, PLATFORMS, type Friend, type Platform } from '@shared/types'
 import { usePersonNote } from '../hooks/usePersonNote'
 import Button from './Button'
+import SmallHeading from './SmallHeading'
 
 const BOX = 'rounded-control border p-[var(--space-3)] text-[13px] text-[var(--text-dim)]'
 const WARNING_STYLE = {
   borderColor: 'color-mix(in srgb, var(--error) var(--pill-edge-strong), transparent)',
   background: 'color-mix(in srgb, var(--error) 10%, transparent)'
 }
-const SMALL_HEADING = 'text-[11px] font-semibold uppercase tracking-wide text-[var(--text-dim)]'
 
 interface QuestionProps {
   /** The name of a linked person's account on that platform. */
@@ -83,7 +83,7 @@ export function LinkQuestion({
         aria-label={t('linking.confirm.replace.newPairLabel')}
         className="rounded-control border border-[var(--border)] p-[var(--space-3)]"
       >
-        <p className={SMALL_HEADING}>{t('linking.confirm.replace.newPairLabel')}</p>
+        <SmallHeading className="">{t('linking.confirm.replace.newPairLabel')}</SmallHeading>
         <p className="mt-[var(--space-1)] text-[13px]">
           <PairNames first={pair.vrchat.displayName} second={pair.chilloutvr.displayName} />
         </p>
@@ -130,7 +130,7 @@ export function LinkQuestion({
         </div>
       </fieldset>
       <div>
-        <p className={SMALL_HEADING}>{t('linking.confirm.combinedName')}</p>
+        <SmallHeading className="">{t('linking.confirm.combinedName')}</SmallHeading>
         <strong className="text-[14px] text-[var(--text)]">{pair[preferred].displayName}</strong>
         <p className="mt-[var(--space-1)] text-[12px] text-[var(--text-dim)]">
           {t('linking.confirm.combinedHelp')}
