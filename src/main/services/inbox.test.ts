@@ -300,6 +300,19 @@ describe('InboxService', () => {
     expect(notify).toHaveBeenCalledWith(expect.objectContaining({ kind: 'friend-request' }))
   })
 
+  it('counts no alert that a mute kept from showing', () => {
+    const r = rig({ invite: true })
+    r.notify.mockReturnValue(false)
+    for (let i = 0; i < INBOX_ALERT_LIMIT; i++) {
+      r.inbox.consume(add('vrchat', entry({ sourceId: `muted_${i}`, senderId: `usr_${i}` })))
+    }
+    r.notify.mockReset()
+
+    // The mute ended: the same friend invites again within the minute.
+    r.inbox.consume(add('vrchat', entry({ sourceId: 'not_after', senderId: 'usr_0' })))
+    expect(r.notify).toHaveBeenCalledTimes(1)
+  })
+
   it('rate limits alerts per platform and per sender', () => {
     const r = rig({ invite: true })
     for (let i = 0; i < INBOX_ALERT_LIMIT + 2; i++) {

@@ -401,8 +401,6 @@ async function readFromSnapshot<T>(
 
   try {
     const sourceDirectory = dirname(sourcePath)
-    const sourceDirectoryParent = dirname(sourceDirectory)
-    const beforeDirectoryParent = await sourceDirectoryVersion(sourceDirectoryParent)
     const beforeDirectory = await sourceDirectoryVersion(sourceDirectory)
     const source = await openSourceFile(sourcePath)
     sourceHandle = source.handle
@@ -429,7 +427,6 @@ async function readFromSnapshot<T>(
     const afterShm = await sourceFileVersion(`${sourcePath}-shm`, true)
     const afterJournal = await sourceFileVersion(`${sourcePath}-journal`, true)
     const afterDirectory = await sourceDirectoryVersion(sourceDirectory)
-    const afterDirectoryParent = await sourceDirectoryVersion(sourceDirectoryParent)
     if (
       afterMain === null ||
       (afterShm !== null && afterShm.size > 0n) ||
@@ -439,8 +436,7 @@ async function readFromSnapshot<T>(
       !sameSourceVersion(beforeWal, afterWal) ||
       !sameSourceVersion(beforeShm, afterShm) ||
       !sameSourceVersion(beforeJournal, afterJournal) ||
-      !sameSourceVersion(beforeDirectory, afterDirectory) ||
-      !sameSourceVersion(beforeDirectoryParent, afterDirectoryParent)
+      !sameSourceVersion(beforeDirectory, afterDirectory)
     ) {
       throw new TransientSnapshotError()
     }

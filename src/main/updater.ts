@@ -235,6 +235,8 @@ export class UpdaterService {
   private downloadToken: CancellationToken | null = null
   private downloadCompletion: Promise<void> = Promise.resolve()
   private channelChange: Promise<void> = Promise.resolve()
+  /** The latest check, settled or not. */
+  private running: Promise<void> = Promise.resolve()
 
   constructor(private readonly deps: UpdaterServiceDeps) {
     this.state = initialSnapshot(deps.app)
@@ -557,6 +559,11 @@ export class UpdaterService {
     this.checkOrigin = this.state.state
     this.beginOperationErrorTracking()
     this.setState({ state: 'checking', failure: null })
+    this.running = this.runCheck()
+    await this.running
+  }
+
+  private async runCheck(): Promise<void> {
     try {
       await this.deps.autoUpdater.checkForUpdates()
       // 'update-not-available' / 'update-available' / 'error' events drive the
@@ -612,6 +619,8 @@ export class UpdaterService {
   }
 
   private async applyChannelChange(): Promise<void> {
+    // A check already running asked the old channel's feed.
+    await this.running
     if (this.disposed) return
     // `downloadInFlight` is cleared as soon as a disallowed file event arrives,
     // while electron-updater may still be holding that download promise.
@@ -624,7 +633,7 @@ export class UpdaterService {
         this.state.state === 'downloaded' || this.state.state === 'downloading'
       )
     }
-    const blocked = ['unsupported', 'downloading', 'downloaded', 'checking']
+    const blocked = ['unsupported', 'downloading', 'downloaded']
     if (!blocked.includes(this.state.state)) await this.check()
   }
 

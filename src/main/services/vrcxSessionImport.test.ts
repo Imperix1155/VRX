@@ -691,6 +691,19 @@ describe('VRCX session import', () => {
     await expectRetryThenNull()
   })
 
+  it('ignores other programs that save files beside the VRCX folder', async () => {
+    await createDatabase()
+    mocks.copyOpenFile.mockImplementation(async (source, destination, sourceBytes) => {
+      return copySnapshotThen(source, destination, sourceBytes, async () => {
+        await writeFile(join(appDataPath, 'other-program.tmp'), 'x')
+        await rename(join(appDataPath, 'other-program.tmp'), join(appDataPath, 'other-program'))
+      })
+    })
+
+    await expect(importVrcxSession()).resolves.toMatch(/^auth=/)
+    expect(mocks.copyOpenFile).toHaveBeenCalledTimes(1)
+  })
+
   it('retries once after a transient sharing failure', async () => {
     await createDatabase()
     const busy = Object.assign(new Error('busy'), { code: 'EBUSY' })

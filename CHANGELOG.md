@@ -133,6 +133,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bringing in VRCX history says so when it could not save, instead of reporting
   that nothing was new. A room whose end VRCX never saw now lasts until you left
   it, not until the last other person was seen.
+- An invite or friend request that a mute kept quiet no longer counts toward
+  the limit on alerts, so the next one after the mute shows.
+- "Use my sign-in from VRCX" and "Bring in from VRCX" no longer fail because
+  another program saved something beside VRCX's folder.
+- Dashboard: in a window with room for one column, reordering no longer offers
+  edges to drag on blocks that are always as wide as the page.
+- Changing the update channel while VRX is checking for updates now checks the
+  new channel as well. It used to wait for the next check, hours later.
 - VRX no longer rewrites an unchanged settings file each time it starts, and
   no longer says changes are unsaved when that file is read-only.
 - VRX no longer warns about a newer settings file just because a game start

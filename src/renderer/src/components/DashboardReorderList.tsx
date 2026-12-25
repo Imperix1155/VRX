@@ -324,7 +324,7 @@ export default function DashboardReorderList(): React.JSX.Element {
           session.edge === 'start'
             ? session.blockRight - ev.clientX
             : ev.clientX - session.blockLeft
-        const span = narrow ? 6 : spanFromGridX(Math.max(0, width), 0, grid.width)
+        const span = spanFromGridX(Math.max(0, width), 0, grid.width)
         setLiveSpan(span)
         setLiveWidth(Math.max(48, width))
         const next = session.origin.map((cell) =>
@@ -363,7 +363,7 @@ export default function DashboardReorderList(): React.JSX.Element {
           session.edge === 'start'
             ? session.blockRight - ev.clientX
             : ev.clientX - session.blockLeft
-        const span = narrow ? 6 : spanFromGridX(Math.max(0, width), 0, box.width)
+        const span = spanFromGridX(Math.max(0, width), 0, box.width)
         next = session.origin.map((cell) =>
           cell.section === session.section ? { ...cell, span } : cell
         )
@@ -479,23 +479,28 @@ export default function DashboardReorderList(): React.JSX.Element {
                     isResizing ? 'z-[2] outline outline-2 outline-[var(--text)]' : ''
                   ].join(' ')}
                 >
-                  {/* As wide as the padding, so it never lies over the grip. */}
-                  <span
-                    data-resize-handle="start"
-                    aria-hidden="true"
-                    className="absolute inset-y-0 left-0 z-20 w-[var(--space-4)] cursor-ew-resize"
-                    onPointerDown={(event) => begin('resize', cell.section, event, 'start')}
-                  >
-                    <span className="absolute inset-y-2 left-[6px] w-[3px] rounded-full bg-[var(--text-faint)]" />
-                  </span>
-                  <span
-                    data-resize-handle="end"
-                    aria-hidden="true"
-                    className="absolute inset-y-0 right-0 z-20 w-8 cursor-ew-resize"
-                    onPointerDown={(event) => begin('resize', cell.section, event, 'end')}
-                  >
-                    <span className="absolute inset-y-2 right-[6px] w-[3px] rounded-full bg-[var(--text-faint)]" />
-                  </span>
+                  {/* As wide as the padding, so it never lies over the grip. One
+                      column shows every block at full width: nothing to resize. */}
+                  {narrow ? null : (
+                    <>
+                      <span
+                        data-resize-handle="start"
+                        aria-hidden="true"
+                        className="absolute inset-y-0 left-0 z-20 w-[var(--space-4)] cursor-ew-resize"
+                        onPointerDown={(event) => begin('resize', cell.section, event, 'start')}
+                      >
+                        <span className="absolute inset-y-2 left-[6px] w-[3px] rounded-full bg-[var(--text-faint)]" />
+                      </span>
+                      <span
+                        data-resize-handle="end"
+                        aria-hidden="true"
+                        className="absolute inset-y-0 right-0 z-20 w-8 cursor-ew-resize"
+                        onPointerDown={(event) => begin('resize', cell.section, event, 'end')}
+                      >
+                        <span className="absolute inset-y-2 right-[6px] w-[3px] rounded-full bg-[var(--text-faint)]" />
+                      </span>
+                    </>
+                  )}
                   <span
                     data-reorder-header=""
                     className="flex min-w-0 items-center gap-[var(--space-1)] overflow-visible"

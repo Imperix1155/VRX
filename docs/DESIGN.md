@@ -1211,7 +1211,8 @@ otherwise share a row. Over its own place there is no bar, and letting go change
 nothing. The left edge's grab area is as wide as the block's padding, so the
 grip beside it always moves the block. Dragging either edge
 follows the pointer, with a translucent box of the snapped width (a third, a
-half, two thirds or full) and the chip updating as it snaps. Up and down
+half, two thirds or full) and the chip updating as it snaps. In one column,
+where every block is as wide as the page, there are no edges to drag. Up and down
 move a block; left and right change its width. Escape cancels a drag. Done
 returns to the dashboard,
 which fills short rows. The sections stay mounted but hidden, so leaving the

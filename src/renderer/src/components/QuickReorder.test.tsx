@@ -34,6 +34,12 @@ vi.mock('../hooks/useUpdater', () => ({
   })
 }))
 
+const layout = vi.hoisted(() => ({ narrow: false }))
+vi.mock('../hooks/usePictureColumns', async (original) => ({
+  ...(await original<typeof import('../hooks/usePictureColumns')>()),
+  useDashboardNarrow: () => layout.narrow
+}))
+
 const settings = (): Settings => useSettingsStore.getState().settings
 
 function withSettings(patch: Partial<Settings>): void {
@@ -64,6 +70,7 @@ function pickFromMenu(): void {
 
 afterEach(() => {
   cleanup()
+  layout.narrow = false
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS })
   useUiStore.setState({ activeTab: 'dashboard', reorderMode: false })
 })
@@ -311,6 +318,13 @@ describe('Dashboard reorder list', () => {
         t('reorder.moved', { name: t('settings.dashboard.hot.label'), position: 4, count: 6 })
       )
     ).toBeTruthy()
+  })
+
+  it('offers no resize edges in one column, where every block is full width', () => {
+    layout.narrow = true
+    render(<DashboardReorderList />)
+    expect(document.querySelector('[data-reorder-item]')).toBeTruthy()
+    expect(document.querySelector('[data-resize-handle]')).toBeNull()
   })
 
   it('widens from the right edge without moving the section', () => {

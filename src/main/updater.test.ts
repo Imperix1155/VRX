@@ -625,6 +625,39 @@ describe('UpdaterService', () => {
     expect(autoUpdater.autoInstallOnAppQuit).toBe(false)
   })
 
+  it('checks the new channel after a check that was running at the switch', async () => {
+    const { service, autoUpdater, checkForUpdates, settings } = createService()
+    let finish = (): void => undefined
+    checkForUpdates.mockImplementationOnce(
+      () =>
+        new Promise<null>((resolve) => {
+          finish = () => {
+            autoUpdater.emit('update-not-available')
+            resolve(null)
+          }
+        })
+    )
+    checkForUpdates.mockImplementation(() => {
+      autoUpdater.emit('update-available', { version: '1.2.0-beta.1' } as UpdateInfo)
+      return Promise.resolve(null)
+    })
+
+    const running = service.check()
+    settings.updateChannel = 'beta'
+    service.applySettings(settings)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(checkForUpdates).toHaveBeenCalledOnce()
+
+    finish()
+    await running
+    await vi.advanceTimersByTimeAsync(0)
+    expect(checkForUpdates).toHaveBeenCalledTimes(2)
+    expect(service.snapshot()).toMatchObject({
+      state: 'update-available',
+      availableVersion: '1.2.0-beta.1'
+    })
+  })
+
   it('cancels an in-flight beta download before checking stable', async () => {
     const { service, autoUpdater, downloadUpdate, checkForUpdates, quitAndInstall, log, settings } =
       createService({

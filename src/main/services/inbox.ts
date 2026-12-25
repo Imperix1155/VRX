@@ -45,7 +45,8 @@ export interface InboxServiceOptions {
   clock: () => number
   /** Rows changed; main tells the renderer to read again. */
   onChanged: () => void
-  notify: (item: InboxItem) => void
+  /** False when nothing was shown, so the alert does not count toward the limits. */
+  notify: (item: InboxItem) => unknown
   isAlertEnabled: (kind: InboxKind) => boolean
 }
 
@@ -343,9 +344,8 @@ export class InboxService {
     const key = `${item.kind}:${item.senderId}`
     if (inbox.recentAlerts.length >= INBOX_ALERT_LIMIT) return
     if (inbox.recentAlerts.some((entry) => entry.key === key)) return
-    inbox.recentAlerts.push({ at: now, key })
     try {
-      this.options.notify({ ...item })
+      if (this.options.notify({ ...item }) !== false) inbox.recentAlerts.push({ at: now, key })
     } catch {
       // A failing notifier never blocks the inbox; the notifier logs itself.
     }
