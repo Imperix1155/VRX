@@ -660,7 +660,7 @@ describe('dashboard card size', () => {
         }
         const seeAll = section?.querySelector('.hot-header-see-all') ?? null
         const stepper = section?.querySelector('.hot-header-stepper') ?? null
-        const help = section?.querySelector('.hot-header-help') ?? null
+        const help = section?.querySelector('button[aria-label="About Hot Instances"]') ?? null
         const header = section?.querySelector('.dashboard-section-header') ?? null
         const sectionBox = box(section)
         const controls = { seeAll: box(seeAll), stepper: box(stepper), help: box(help) }

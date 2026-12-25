@@ -1539,6 +1539,7 @@ body::after {
     padding-inline: 4px;
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .hot-header-see-all-full {
     display: none;
