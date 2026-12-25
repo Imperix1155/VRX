@@ -146,12 +146,6 @@ const searchField = (): HTMLElement =>
 const joined = (world: string): string => msg('activity.joined', { world })
 
 beforeEach(() => {
-  HTMLDialogElement.prototype.showModal = function (): void {
-    this.setAttribute('open', '')
-  }
-  HTMLDialogElement.prototype.close = function (): void {
-    this.removeAttribute('open')
-  }
   useFriendsMock.mockImplementation((platform: string) => ({
     data: platform === 'vrchat' ? [alice] : [kai],
     isPending: false

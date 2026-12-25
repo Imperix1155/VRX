@@ -1467,8 +1467,10 @@ Source: [`FriendDrawer.tsx`](../src/renderer/src/components/FriendDrawer.tsx),
 #### Join confirmation
 
 Joining a friend's instance asks first, unless "Confirm before joining" is
-off in Settings. The dialog is the one true modal in the shell
+off in Settings
 ([`JoinConfirmDialog.tsx`](../src/renderer/src/components/JoinConfirmDialog.tsx)).
+It shares its frame with Unfriend, Block and Unblock
+([`ConfirmDialog.tsx`](../src/renderer/src/components/ConfirmDialog.tsx)).
 
 - **Material.** A `--scrim-soft` scrim over the whole window, and a centered
   `.glass.glass-frosted-heavy.glass-information` panel, 400 px wide, 24 px
@@ -1494,7 +1496,7 @@ off in Settings. The dialog is the one true modal in the shell
 Behavior:
 
 - Focus starts on "Cancel" and is kept inside the dialog. Escape and a press
-  on the scrim cancel.
+  on the scrim cancel. Focus then returns to the button that opened it.
 - While the join is being sent, "Join" reads "Joining…", both buttons are
   held and Escape does nothing.
 - If the friend moves while the dialog is open, it does not join the old
@@ -2191,7 +2193,7 @@ it is saved.
   and says nothing was changed ("Save failed. Existing links and notes are
   unchanged. Try again or cancel.").
 
-**Shared dialog frame** ([`LinkedDialog.tsx`](../src/renderer/src/components/LinkedDialog.tsx)).
+**Shared dialog frame** ([`Dialog.tsx`](../src/renderer/src/components/Dialog.tsx)).
 Identities, Choose a destination, Picked friends, Edit profile, a friend's
 History and the Activity page's dialogs use one frame:
 
@@ -2750,7 +2752,7 @@ Also in the stylesheet, and described in §3: the hover rules for
 
 // Opaque: a menu or popover, then a confirmation
 <div role="tooltip" className="glass glass-information absolute right-0 top-full z-50 mt-[10px] w-[272px] p-[12px_14px] text-left text-[12.5px] leading-[1.45]">…</div>
-<div role="dialog" aria-modal="true" className="glass glass-frosted-heavy glass-information relative flex w-[400px] max-w-full flex-col gap-[var(--space-3)] overflow-hidden p-[var(--space-6)]">…</div>
+<ConfirmDialog title={title} platform={platform} busy={sending} action={…} onCancel={close}>…</ConfirmDialog>
 ```
 
 Rules for stacking:

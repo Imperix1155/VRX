@@ -9,7 +9,7 @@ import type { Friend, InstanceInfo, Platform } from '@shared/types'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import '../i18n'
 import { useSettingsStore } from '../stores/settings'
-import { invalidatePending } from '../hooks/useJoinInstance'
+import { dropJoin } from '../hooks/useJoinInstance'
 import HotInstanceSheet from './HotInstanceSheet'
 import { getHotInstances, type HotInstance } from '../utils/dashboardAggregations'
 import { render } from '../test-utils/render'
@@ -487,7 +487,7 @@ describe('HotInstanceSheet', () => {
       expect(join.getAttribute('aria-disabled')).toBeNull()
       expect(document.activeElement).toBe(join)
     } finally {
-      invalidatePending()
+      dropJoin()
     }
   })
 })

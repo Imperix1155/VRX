@@ -47,12 +47,6 @@ function dialog(
   )
 }
 beforeEach(() => {
-  HTMLDialogElement.prototype.showModal = function (): void {
-    this.setAttribute('open', '')
-  }
-  HTMLDialogElement.prototype.close = function (): void {
-    this.removeAttribute('open')
-  }
   snapshot = { lease: 'lease', storeRevision: 1, profiles: [], accountIds: {} }
   client = emptyClient()
   client.setQueryData(linkedProfilesKey, snapshot)

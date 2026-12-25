@@ -5,7 +5,7 @@ import type { JoinableFriend } from '@shared/joinability'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import type { Friend, InstanceInfo } from '@shared/types'
 import '../i18n'
-import { invalidatePending } from '../hooks/useJoinInstance'
+import { dropJoin } from '../hooks/useJoinInstance'
 import { useSettingsStore } from '../stores/settings'
 import { render } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
@@ -54,12 +54,6 @@ const chooser = (accounts: Friend[], onClose = vi.fn()): React.JSX.Element => (
 )
 
 beforeEach(() => {
-  HTMLDialogElement.prototype.showModal = function (): void {
-    this.setAttribute('open', '')
-  }
-  HTMLDialogElement.prototype.close = function (): void {
-    this.removeAttribute('open')
-  }
   joinInstance.mockClear()
   window.vrx = stubBridge({ joinInstance })
   useSettingsStore.setState({
@@ -69,7 +63,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
-  invalidatePending()
+  dropJoin()
 })
 
 it('offers each place that can be joined, and closes before it joins the chosen one', () => {

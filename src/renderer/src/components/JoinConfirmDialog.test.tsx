@@ -122,6 +122,8 @@ const friendsAre = (...friends: Friend[]): void => {
 const dialog = (): HTMLElement => screen.getByRole('dialog', { name: /^Join this / })
 const noDialog = (): HTMLElement | null => screen.queryByRole('dialog', { name: /^Join this / })
 const button = (name: string | RegExp): HTMLButtonElement => screen.getByRole('button', { name })
+const isHeld = (name: string | RegExp): boolean =>
+  button(name).getAttribute('aria-disabled') === 'true'
 const press = (name: string | RegExp): Promise<void> =>
   act(async () => {
     fireEvent.click(button(name))
@@ -224,8 +226,10 @@ describe('asking first', () => {
     join.focus()
     fireEvent.click(join)
 
-    fireEvent.pointerDown(within(dialog()).getByRole('button', { name: 'More info' }))
-    fireEvent.keyDown(document, { key: 'Escape' })
+    const question = dialog()
+    fireEvent.pointerDown(within(question).getByRole('button', { name: 'More info' }))
+    fireEvent.keyDown(within(question).getByRole('button', { name: 'Cancel' }), { key: 'Escape' })
+    fireEvent(question, new Event('close'))
     expect(noDialog()).toBeNull()
     expect(details.isConnected).toBe(true)
     expect(document.activeElement).toBe(join)
@@ -435,11 +439,11 @@ describe('VR or desktop', () => {
       // The line keeps its place, so nothing jumps.
       expect(picker()).toBeNull()
       expect(picker(true)).not.toBeNull()
-      expect(button('Join').disabled).toBe(true)
-      expect(button(/^Don't ask again/).disabled).toBe(true)
+      expect(isHeld('Join')).toBe(true)
+      expect(isHeld(/^Don't ask again/)).toBe(true)
 
       answer(handoff)
-      await waitFor(() => expect(button('Join').disabled).toBe(false))
+      await waitFor(() => expect(isHeld('Join')).toBe(false))
       expect(picker() !== null).toBe(handoff === 'launch')
       if (handoff === 'launch') fireEvent.click(screen.getByRole('radio', { name: 'VR' }))
       await press('Join')
@@ -476,7 +480,7 @@ describe('a friend who does not stay put', () => {
     ask()
     friendsAre({ ...alex, instance: { ...pug, worldName: 'The Greater Pug' } })
     expect(await screen.findByText('Alex is in The Greater Pug')).toBeTruthy()
-    expect(button('Join').disabled).toBe(false)
+    expect(isHeld('Join')).toBe(false)
   })
 
   it('after a move, Join waits until the user has seen where, and keeps the picked mode', async () => {
@@ -486,7 +490,7 @@ describe('a friend who does not stay put', () => {
     expect(
       await screen.findByText('Mika moved to a different instance — review before joining')
     ).toBeTruthy()
-    expect(button('Join').disabled).toBe(true)
+    expect(isHeld('Join')).toBe(true)
     expect(screen.queryByRole('button', { name: /^Don't ask again/ })).toBeNull()
 
     fireEvent.click(button('Review updated location'))
@@ -510,8 +514,8 @@ describe('a friend who does not stay put', () => {
       ask()
       friendsAre(...now)
       expect(await screen.findByText(goneText)).toBeTruthy()
-      expect(button('Join').disabled).toBe(true)
-      expect(button(/^Don't ask again/).disabled).toBe(true)
+      expect(isHeld('Join')).toBe(true)
+      expect(isHeld(/^Don't ask again/)).toBe(true)
       expect(screen.queryByText(/Attic/)).toBeNull()
       expect(dialog().querySelector('[data-policy-space-pill]')).toBeNull()
       fireEvent.click(button('Cancel'))
@@ -527,7 +531,7 @@ describe('a friend who does not stay put', () => {
     await act(() => client.refetchQueries({ queryKey: friendsQueryKey('vrchat') }))
     expect(await screen.findByText(goneText, undefined, { timeout: 3_000 })).toBeTruthy()
     expect(screen.queryByText(movedText)).toBeNull()
-    expect(button('Join').disabled).toBe(true)
+    expect(isHeld('Join')).toBe(true)
   })
 
   it.each([
@@ -543,13 +547,13 @@ describe('a friend who does not stay put', () => {
       ask()
       await press('Join')
       expect(screen.getByText('Waiting for updated location…')).toBeTruthy()
-      expect(button('Join').disabled).toBe(true)
-      expect(button('Cancel').disabled).toBe(false)
+      expect(isHeld('Join')).toBe(true)
+      expect(isHeld('Cancel')).toBe(false)
 
       await act(async () => read(now))
       await waitFor(() => expect(screen.queryByText('Waiting for updated location…')).toBeNull())
       if (text !== null) expect(screen.getByText(text)).toBeTruthy()
-      expect(button('Join').disabled).toBe(text !== null)
+      expect(isHeld('Join')).toBe(text !== null)
       expect(getFriends).toHaveBeenCalledOnce()
       expect(joinInstance).toHaveBeenCalledOnce()
     }
@@ -606,102 +610,38 @@ describe('a friend who does not stay put', () => {
 })
 
 describe('the dialog itself', () => {
-  const scrim = (): HTMLElement => screen.getByTestId('join-confirm-scrim')
-
-  it('Cancel, Escape and a press on the scrim close it and send nothing', () => {
+  it('closes on Cancel, sends nothing and gives focus back', () => {
     ask()
     fireEvent.click(button('Cancel'))
     expect(noDialog()).toBeNull()
-
-    fireEvent.click(button('open'))
-    fireEvent.keyDown(document, { key: 'Escape' })
-    expect(noDialog()).toBeNull()
-
-    const behind = vi.fn()
-    document.addEventListener('pointerdown', behind)
-    fireEvent.click(button('open'))
-    fireEvent.pointerDown(scrim(), { pointerType: 'mouse' })
-    document.removeEventListener('pointerdown', behind)
-    expect(noDialog()).toBeNull()
-    expect(behind).not.toHaveBeenCalled()
     expect(joinInstance).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(button('open'))
   })
 
-  it('a tap on the scrim closes it on its click, which would otherwise land behind', () => {
-    ask()
-    fireEvent.pointerDown(scrim(), { pointerType: 'touch' })
-    expect(noDialog()).not.toBeNull()
-    fireEvent.click(scrim())
-    expect(noDialog()).toBeNull()
-  })
-
-  it('keeps Tab inside, also when focus got out', () => {
-    ask()
-    const last = button(/^Don't ask again/)
-    last.focus()
-    fireEvent.keyDown(document, { key: 'Tab' })
-    expect(document.activeElement).toBe(button('More info'))
-    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true })
-    expect(document.activeElement).toBe(last)
-    button('open').focus()
-    fireEvent.keyDown(document, { key: 'Tab' })
-    expect(dialog().contains(document.activeElement)).toBe(true)
-  })
-
-  it('while the Join is sent, it says so and nothing closes it', async () => {
+  it('while the Join is sent, it says so, keeps focus, and nothing closes it', async () => {
     let answer!: (result: object) => void
     joinInstance.mockReturnValue(new Promise((resolve) => (answer = resolve)))
     ask()
+    button('Join').focus()
     await press('Join')
-    expect(button('Joining…').disabled).toBe(true)
-    expect(button('Cancel').disabled).toBe(true)
-    expect(document.activeElement).toBe(dialog())
-    fireEvent.keyDown(document, { key: 'Tab' })
-    expect(document.activeElement).toBe(dialog())
-    fireEvent.keyDown(document, { key: 'Escape' })
-    fireEvent.pointerDown(scrim(), { pointerType: 'mouse' })
+    expect(isHeld('Joining…')).toBe(true)
+    expect(isHeld('Cancel')).toBe(true)
+    expect(isHeld(/^Don't ask again/)).toBe(true)
+    expect(document.activeElement).toBe(button('Joining…'))
+    await press('Cancel')
+    await press('Joining…')
+    expect(dialog().getAttribute('closedby')).toBe('none')
     expect(noDialog()).not.toBeNull()
+    expect(joinInstance).toHaveBeenCalledOnce()
     await act(async () => answer({ ok: true }))
     expect(noDialog()).toBeNull()
+    expect(document.activeElement).toBe(button('open'))
   })
 
   it('only one is open at a time', () => {
     ask()
     fireEvent.click(button('open'))
     expect(screen.getAllByRole('dialog')).toHaveLength(1)
-  })
-})
-
-describe('where focus goes afterwards', () => {
-  it('back to the button that opened it, or to the page once that is gone', () => {
-    ask()
-    fireEvent.click(button('Cancel'))
-    expect(document.activeElement).toBe(button('open'))
-
-    fireEvent.click(button('open'))
-    button('open').remove()
-    fireEvent.click(button('Cancel'))
-    expect(document.activeElement).toBe(screen.getByRole('main'))
-  })
-
-  it('after a Join, to the page', async () => {
-    ask()
-    await press('Join')
-    expect(document.activeElement).toBe(screen.getByRole('main'))
-  })
-
-  it('stays in the world sheet a Join was pressed in', async () => {
-    joinExploreRoom.mockResolvedValue({ ok: false, reason: 'launch-failed' })
-    render(
-      <div role="dialog" aria-label="World sheet">
-        <Page open={({ joinExplore }) => joinExplore(world, room)} />
-      </div>,
-      client
-    )
-    button('open').focus()
-    fireEvent.click(button('open'))
-    await press('Join')
-    expect(document.activeElement).toBe(button('open'))
   })
 })
 

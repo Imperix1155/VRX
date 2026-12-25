@@ -48,7 +48,7 @@ export default function WorldResults({
     platformFilter,
     recover
   )
-  const { isJoining, joinExplore, joinExploreFailureFor, pendingConfirm } = useJoinInstance()
+  const { isJoining, joinExplore, joinExploreFailureFor } = useJoinInstance()
   const [focusFallback, setFocusFallback] = useState<HTMLDivElement | null>(null)
   return (
     <div ref={setFocusFallback} tabIndex={-1} className="focus:outline-none">
@@ -69,7 +69,6 @@ export default function WorldResults({
         onJoin={(room) => {
           if (sheet !== null) void joinExplore(sheet.world, room)
         }}
-        dismissable={pendingConfirm === null}
         joining={isJoining}
         joinFailureFor={(room) =>
           sheet !== null ? joinExploreFailureFor(sheet.world, room) : null

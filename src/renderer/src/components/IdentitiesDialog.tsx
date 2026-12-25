@@ -21,7 +21,7 @@ import { splitByMatch } from '../utils/splitByMatch'
 import { inPlatformOrder } from '../utils/platformOrder'
 import { Avatar } from './Avatar'
 import PlatformPill from './PlatformPill'
-import LinkedDialog from './LinkedDialog'
+import Dialog from './Dialog'
 import LinkConfirmDialog, { type LinkReview } from './LinkConfirmDialog'
 
 type Identity = { ref: FriendRef & { platformAccountId?: string }; name: string }
@@ -263,7 +263,7 @@ export default function IdentitiesDialog({
           : t('linking.identities')
 
   return (
-    <LinkedDialog title={title} busy={busy} onClose={onClose}>
+    <Dialog title={title} busy={busy} onClose={onClose}>
       <LinkedProfilesLoadError query={query} />
       {flow.kind === 'review' ? (
         <LinkConfirmDialog
@@ -536,7 +536,7 @@ export default function IdentitiesDialog({
           )}
         </>
       )}
-    </LinkedDialog>
+    </Dialog>
   )
 }
 

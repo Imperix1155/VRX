@@ -47,12 +47,6 @@ const copyOf = (given: Partial<AutoBackupCopy> = {}): AutoBackupCopy => ({
 })
 
 beforeEach(() => {
-  HTMLDialogElement.prototype.showModal = function (): void {
-    this.setAttribute('open', '')
-  }
-  HTMLDialogElement.prototype.close = function (): void {
-    this.removeAttribute('open')
-  }
   getAutoBackup = vi.fn<() => Promise<AutoBackupStatus>>(async () => idle())
   restoreAutoBackup = vi.fn<(req: { id: string }) => Promise<AutoBackupRestoreResult>>(
     async () => ({

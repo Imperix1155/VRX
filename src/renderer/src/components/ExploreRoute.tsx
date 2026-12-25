@@ -146,7 +146,7 @@ export default function ExploreRoute(): React.JSX.Element {
     refresh: refreshSheet
   } = useExploreWorldSelection(platformFilter)
   const [focusFallback, setFocusFallback] = useState<HTMLDivElement | null>(null)
-  const { isJoining, joinExplore, joinExploreFailureFor, pendingConfirm } = useJoinInstance()
+  const { isJoining, joinExplore, joinExploreFailureFor } = useJoinInstance()
 
   const [tab, setTab] = useState<ExploreTab>('popular')
   // Like Groups and Avatars: Refresh reads "Refreshing…" and stays off until
@@ -240,7 +240,6 @@ export default function ExploreRoute(): React.JSX.Element {
               onOpen={openWorld}
             />
           )}
-          sheetDismissable={pendingConfirm === null}
           isJoining={isJoining}
           onRefreshSheet={refreshSheet}
           joinFailureFor={(room) =>
@@ -306,7 +305,7 @@ export function ExploreDashboardPreviewRoute({
         : columns,
     listSeeds: EXPLORE_SESSION_SEEDS
   })
-  const { isJoining, joinExplore, joinExploreFailureFor, pendingConfirm } = useJoinInstance()
+  const { isJoining, joinExplore, joinExploreFailureFor } = useJoinInstance()
   const {
     selected,
     sheet,
@@ -370,7 +369,6 @@ export function ExploreDashboardPreviewRoute({
         onJoin={(room) => {
           if (sheet !== null) void joinExplore(sheet.world, room)
         }}
-        dismissable={pendingConfirm === null}
         joining={isJoining}
         joinFailureFor={(room) =>
           sheet !== null ? joinExploreFailureFor(sheet.world, room) : null

@@ -5,25 +5,18 @@
  * actions that apply. Every action opens a true modal that names the person
  * and the platform, focuses Cancel, and sends one change for one person. Both
  * platforms show the same layout, words and order.
- *
- * The modal is portaled to the body so a drawer's or sheet's transform cannot
- * trap it, and it stops its own pointer and key events so the drawer or sheet
- * behind it does not close while it is open.
  */
 import { useEffect, useId, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { RelationshipResult, SocialAction, SocialActionResult } from '@shared/socialActions'
 import { PLATFORM_NAMES, type Platform } from '@shared/types'
-import { useScrimDismiss } from '../hooks/useScrimDismiss'
 import { useSignedInAccount } from '../queries/auth'
 import { useRelationship, useSocialAction } from '../queries/community'
-import { keepTabInModal } from '../utils/modalTab'
 import { onSessionEnd } from '../utils/onSessionEnd'
 import { reveal } from '../utils/reveal'
+import ConfirmDialog from './ConfirmDialog'
 import GoToAccountsButton from './GoToAccountsButton'
 import RetryButton from './RetryButton'
-import PlatformPill from './PlatformPill'
 
 type ActionFailure = Extract<SocialActionResult, { ok: false }>['reason'] | 'unknown'
 
@@ -95,7 +88,6 @@ export default function ProfileActions({
   // (friends again, say) starts without it.
   if (done !== null && !panelOpen) setDone(null)
   const panelId = useId()
-  const toggleRef = useRef<HTMLButtonElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
   const relationship = useRelationship(platform, userId, open)
   const signedIn = useSignedInAccount(platform) !== null
@@ -180,7 +172,6 @@ export default function ProfileActions({
       <div>
         <button
           type="button"
-          ref={toggleRef}
           aria-expanded={open}
           aria-controls={panelId}
           onClick={() => setOpen((value) => !value)}
@@ -224,7 +215,6 @@ export default function ProfileActions({
           userId={userId}
           name={name}
           action={confirming}
-          fallbackFocus={toggleRef}
           onClose={() => setConfirming(null)}
           onDone={(action) => {
             setConfirming(null)
@@ -241,7 +231,6 @@ function SocialConfirmDialog({
   userId,
   name,
   action,
-  fallbackFocus,
   onClose,
   onDone
 }: {
@@ -249,7 +238,6 @@ function SocialConfirmDialog({
   userId: string
   name: string
   action: SocialAction
-  fallbackFocus: React.RefObject<HTMLButtonElement | null>
   onClose: () => void
   onDone: (action: SocialAction) => void
 }): React.JSX.Element {
@@ -260,28 +248,8 @@ function SocialConfirmDialog({
   // False once the dialog has closed. Only an account change or the friend
   // details around it closing can close it while it sends.
   const openRef = useRef(true)
-  const panelRef = useRef<HTMLDivElement>(null)
-  const cancelRef = useRef<HTMLButtonElement>(null)
-  const titleId = useId()
   const bodyId = useId()
   const platformName = PLATFORM_NAMES[platform]
-  const { onPointerDown: onScrimPointerDown, onClick: onScrimClick } = useScrimDismiss(
-    !pending,
-    onClose
-  )
-
-  // Focus starts on Cancel and goes back to the button that opened the
-  // dialog, or to the toggle when that button changed (Block became Unblock).
-  useEffect(() => {
-    const opener = document.activeElement
-    // The toggle stays mounted for the dialog's whole life.
-    const fallback = fallbackFocus.current
-    cancelRef.current?.focus()
-    return () => {
-      const target = opener instanceof HTMLElement && opener.isConnected ? opener : fallback
-      target?.focus({ preventScroll: true })
-    }
-  }, [fallbackFocus])
 
   useEffect(() => {
     openRef.current = true
@@ -321,103 +289,42 @@ function SocialConfirmDialog({
     setPending(false)
   }
 
-  const onKeyDown = (event: React.KeyboardEvent): void => {
-    // The drawer or sheet behind listens on the document; this dialog owns
-    // every key while it is open.
-    event.stopPropagation()
-    if (event.key === 'Escape') {
-      if (!pending) onClose()
-      return
-    }
-    if (event.key !== 'Tab') return
-    const panel = panelRef.current
-    if (panel === null) return
-    // The dimmed buttons stay in the loop while it sends (aria-disabled).
-    const buttons = Array.from(panel.querySelectorAll<HTMLElement>('button'))
-    keepTabInModal(
-      event,
-      panel,
-      buttons.filter((element) => !element.hasAttribute('disabled'))
-    )
-  }
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-[var(--space-6)]"
-      onPointerDown={(event) => event.stopPropagation()}
-      onKeyDown={onKeyDown}
+  return (
+    <ConfirmDialog
+      title={t(TITLE_KEYS[action], { name })}
+      platform={platform}
+      alert
+      describedBy={bodyId}
+      busy={pending}
+      onCancel={onClose}
+      action={
+        <button
+          type="button"
+          aria-disabled={pending || undefined}
+          onClick={() => void confirm()}
+          className="rounded-control border px-[var(--space-4)] py-[var(--space-2)] text-sm font-semibold hover:brightness-110 active:brightness-95 focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] motion-safe:transition-[filter] aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:brightness-100 aria-disabled:active:brightness-100"
+          style={
+            action === 'unblock'
+              ? {
+                  borderColor: 'var(--border)',
+                  background: 'var(--control-fill)',
+                  color: 'var(--text)'
+                }
+              : DESTRUCTIVE_STYLE
+          }
+        >
+          {pending ? t('common.sending') : t(ACTION_KEYS[action])}
+        </button>
+      }
     >
-      <div
-        data-testid="social-confirm-scrim"
-        aria-hidden="true"
-        onPointerDown={onScrimPointerDown}
-        onClick={onScrimClick}
-        className="absolute inset-0 bg-[var(--scrim)]"
-      />
-      <div
-        ref={panelRef}
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={bodyId}
-        tabIndex={-1}
-        data-social-confirm={action}
-        className="glass glass-frosted-heavy glass-information relative flex w-[400px] max-w-full flex-col gap-[var(--space-3)] overflow-hidden p-[var(--space-6)] focus:outline-none"
-      >
-        <div className="flex items-start justify-between gap-[var(--space-3)]">
-          <h2
-            id={titleId}
-            className="min-w-0 break-words text-base font-semibold text-[var(--text)]"
-          >
-            {t(TITLE_KEYS[action], { name })}
-          </h2>
-          <PlatformPill platform={platform} className="shrink-0" />
-        </div>
-        <p id={bodyId} className="text-sm text-[var(--text-dim)]">
-          {t(BODY_KEYS[action], { platform: platformName })}
+      <p id={bodyId} className="text-sm text-[var(--text-dim)]">
+        {t(BODY_KEYS[action], { platform: platformName })}
+      </p>
+      {failure !== null ? (
+        <p role="alert" className="text-[13px] text-[var(--error)]">
+          {t(ERROR_KEYS[failure], { platform: platformName })}
         </p>
-        {failure !== null ? (
-          <p role="alert" className="text-[13px] text-[var(--error)]">
-            {t(ERROR_KEYS[failure], { platform: platformName })}
-          </p>
-        ) : null}
-        <div className="mt-[var(--space-1)] flex flex-wrap items-center justify-end gap-[var(--space-2)]">
-          {/* While it sends, both buttons keep keyboard focus (aria-disabled):
-              a disabled one would drop it to the page behind the dialog. They
-              keep pointer events too, so another press lands on the button,
-              whose click does nothing then, and not on the panel under it. */}
-          <button
-            ref={cancelRef}
-            type="button"
-            aria-disabled={pending || undefined}
-            onClick={() => {
-              if (!pending) onClose()
-            }}
-            className="rounded-control border border-[var(--border)] bg-[var(--control-fill)] px-[var(--space-4)] py-[var(--space-2)] text-sm font-medium text-[var(--text)] hover:bg-[var(--control-fill-hover)] focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] motion-safe:transition-colors aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:bg-[var(--control-fill)]"
-          >
-            {t('common.cancel')}
-          </button>
-          <button
-            type="button"
-            aria-disabled={pending || undefined}
-            data-social-confirm-submit=""
-            onClick={() => void confirm()}
-            className="rounded-control border px-[var(--space-4)] py-[var(--space-2)] text-sm font-semibold hover:brightness-110 active:brightness-95 focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] motion-safe:transition-[filter] aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:brightness-100 aria-disabled:active:brightness-100"
-            style={
-              action === 'unblock'
-                ? {
-                    borderColor: 'var(--border)',
-                    background: 'var(--control-fill)',
-                    color: 'var(--text)'
-                  }
-                : DESTRUCTIVE_STYLE
-            }
-          >
-            {pending ? t('common.sending') : t(ACTION_KEYS[action])}
-          </button>
-        </div>
-      </div>
-    </div>,
-    document.body
+      ) : null}
+    </ConfirmDialog>
   )
 }

@@ -142,8 +142,8 @@ or launch authority.
   Use the shared `isWorldHidden`, `isHotInstanceMember`, `hotInstanceKey`, and
   `isFriendJoinable`; no local copies.
 - Reuse overlay primitives. Sheets are non-modal and restore their opener;
-  confirmation dialogs are modal and trap focus; segmented controls keep
-  radiogroup keyboard behavior. Every workflow stays reachable at 900x670.
+  every modal is a `Dialog` or a `ConfirmDialog`, on the browser's own
+  `<dialog>`; segmented controls keep radiogroup keyboard behavior. Every workflow stays reachable at 900x670.
   Virtualized friend rows keep stable section identity, recover focus when a
   focused row disappears, and keep TanStack Virtual's default `useFlushSync`.
   The scrollport is `clientHeight`; jsdom tests that render rows stub it.

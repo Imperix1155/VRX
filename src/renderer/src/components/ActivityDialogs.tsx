@@ -8,8 +8,8 @@ import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ACTIVITY_KEEP_FOR, deletesSavedHistory, type ActivityKeepFor } from '@shared/activity'
 import { ACTIVITY_KEEP_LABEL_KEYS } from '../utils/activityText'
+import Dialog from './Dialog'
 import HistoryTransfer from './HistoryTransfer'
-import LinkedDialog from './LinkedDialog'
 
 const buttonClass =
   'rounded-control border border-[var(--border)] px-[var(--space-3)] py-[var(--space-2)] text-[12px] text-[var(--text)] hover:bg-[var(--surface-hover)] focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--text-dim)] motion-safe:transition-colors'
@@ -44,7 +44,7 @@ export function ActivityKeepDialog({
     if (option !== value) onChange(option)
   }
   return (
-    <LinkedDialog title={t('activity.keep.title')} onClose={onClose}>
+    <Dialog title={t('activity.keep.title')} onClose={onClose}>
       <p id={noteId} className="text-[13px] text-[var(--text-dim)]">
         {t('activity.keep.note')}
       </p>
@@ -109,7 +109,7 @@ export function ActivityKeepDialog({
           {t('common.done')}
         </button>
       </div>
-    </LinkedDialog>
+    </Dialog>
   )
 }
 
@@ -126,7 +126,7 @@ export function ActivityClearDialog({
 }): React.JSX.Element {
   const { t } = useTranslation()
   return (
-    <LinkedDialog title={t('activity.clearConfirm.title')} onClose={onClose}>
+    <Dialog title={t('activity.clearConfirm.title')} onClose={onClose}>
       <p className="text-[13px] text-[var(--text-dim)]">
         {body ?? t('activity.clearConfirm.body')}
       </p>
@@ -145,6 +145,6 @@ export function ActivityClearDialog({
           {t('activity.clearConfirm.confirm')}
         </button>
       </div>
-    </LinkedDialog>
+    </Dialog>
   )
 }

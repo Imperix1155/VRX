@@ -19,8 +19,8 @@ import {
 } from '../utils/activityText'
 import { stripInstanceSuffix } from '../utils/worldName'
 import { inPlatformOrder } from '../utils/platformOrder'
+import Dialog from './Dialog'
 import HistoryListBody from './HistoryListBody'
-import LinkedDialog from './LinkedDialog'
 import PlatformPill from './PlatformPill'
 
 const DAY_MS = 86_400_000
@@ -180,7 +180,7 @@ export default function FriendHistoryDialog({
   const translate = asTranslate(t)
 
   return (
-    <LinkedDialog title={t('history.title', { name })} onClose={onClose}>
+    <Dialog title={t('history.title', { name })} onClose={onClose}>
       {/* One platform: its name once, here. Two: each row carries its own. */}
       {!showsPlatform && platforms[0] && (
         <div className="mb-[var(--space-3)] flex">
@@ -255,6 +255,6 @@ export default function FriendHistoryDialog({
           </HistoryListBody>
         </div>
       </section>
-    </LinkedDialog>
+    </Dialog>
   )
 }

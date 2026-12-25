@@ -21,6 +21,9 @@ if (typeof window !== 'undefined') {
     matchMedia: () => ({ matches: false, addEventListener: nothing, removeEventListener: nothing })
   })
   Element.prototype.scrollIntoView = nothing
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true
+  }
   beforeEach(() => {
     window.vrx = stubBridge()
   })

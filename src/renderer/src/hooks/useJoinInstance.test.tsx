@@ -20,7 +20,7 @@ import {
   JOIN_TEXT,
   ROOM_JOIN_TEXT,
   STALE_JOIN_REREAD_MIN_MS,
-  invalidatePending,
+  dropJoin,
   useJoinInstance
 } from './useJoinInstance'
 
@@ -100,7 +100,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
-  invalidatePending()
+  dropJoin()
 })
 
 describe('one Join at a time', () => {
@@ -251,9 +251,9 @@ describe('an account that goes', () => {
       const answerOld = held()
       const buttons = page()
       act(() => void buttons.current.join(alex))
-      act(() => invalidatePending('chilloutvr'))
+      act(() => dropJoin('chilloutvr'))
       expect(buttons.current.isJoining).toBe(true)
-      act(() => invalidatePending('vrchat'))
+      act(() => dropJoin('vrchat'))
       expect(buttons.current.isJoining).toBe(false)
 
       const answerNew = held()
@@ -270,9 +270,9 @@ describe('an account that goes', () => {
     joinInstance.mockResolvedValue({ ok: false, reason: 'cooldown' })
     const buttons = page()
     await act(() => buttons.current.join(alex))
-    act(() => invalidatePending('chilloutvr'))
+    act(() => dropJoin('chilloutvr'))
     expect(buttons.current.joinFailureFor(alex)).toBe('cooldown')
-    act(() => invalidatePending('vrchat'))
+    act(() => dropJoin('vrchat'))
     expect(buttons.current.joinFailureFor(alex)).toBeNull()
   })
 })

@@ -295,26 +295,6 @@ describe('Inbox: Join on an invite, with the confirmation on', () => {
     )
   })
 
-  it('keeps the VR or desktop picker to one Tab stop inside the dialog', async () => {
-    settings({ confirmJoin: true, joinMode: 'ask' })
-    renderInbox()
-    await screen.findByText('Bob')
-    fireEvent.click(joinButton('Bob'))
-    const dialog = screen.getByRole('dialog', { name: 'Cafe' })
-    const radios = await within(dialog).findAllByRole('radio')
-    const stops = radios.filter((radio) => radio.getAttribute('tabindex') !== '-1')
-    expect(radios.length).toBe(2)
-    expect(stops.length).toBe(1)
-    // Tab from the last control wraps to the picker's one stop, never to the other option.
-    const last = within(dialog).getByRole('button', { name: msg('joinConfirm.dontAskAgain') })
-    last.focus()
-    fireEvent.keyDown(document, { key: 'Tab' })
-    expect(document.activeElement).toBe(stops[0])
-    // And backward from the first stop to the last control.
-    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true })
-    expect(document.activeElement).toBe(last)
-  })
-
   it('stops the Join when the invite leaves while the dialog is open', async () => {
     renderInbox()
     await screen.findByText('Alice')
@@ -326,7 +306,7 @@ describe('Inbox: Join on an invite, with the confirmation on', () => {
     })
     await waitFor(() => expect(within(dialog).getByText(msg('inbox.join.gone'))).toBeTruthy())
     const confirm = within(dialog).getByRole('button', { name: msg('joinConfirm.confirm') })
-    expect((confirm as HTMLButtonElement).disabled).toBe(true)
+    expect(confirm.getAttribute('aria-disabled')).toBe('true')
     fireEvent.click(confirm)
     expect(joinInvite).not.toHaveBeenCalled()
   })

@@ -37,8 +37,6 @@ export interface ExploreWorldSheetProps {
   focusFallback: HTMLElement | null
   onClose: () => void
   onJoin: (room: ExploreRoom) => void
-  /** A true Join modal owns Escape/outside while the contained sheet remains visible beneath it. */
-  dismissable?: boolean
   joining?: boolean
   onRefresh?: () => void
   joinFailureFor?: (room: ExploreRoom) => JoinFeedback | null
@@ -172,7 +170,6 @@ export default function ExploreWorldSheet({
   focusFallback,
   onClose,
   onJoin,
-  dismissable = true,
   joining = false,
   onRefresh,
   joinFailureFor,
@@ -244,15 +241,15 @@ export default function ExploreWorldSheet({
   // so Escape and a press outside start working in the commit that shows it,
   // not a task later.
   useLayoutEffect(() => {
-    if (!open || !dismissable) return
+    if (!open) return
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') onClose()
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [onClose, open, dismissable])
+  }, [onClose, open])
   useLayoutEffect(() => {
-    if (!open || !dismissable) return
+    if (!open) return
     const onPointerDown = (event: PointerEvent): void => {
       const target = event.target
       if (!(target instanceof Element) || panelRef.current?.contains(target)) return
@@ -261,7 +258,7 @@ export default function ExploreWorldSheet({
     }
     document.addEventListener('pointerdown', onPointerDown)
     return () => document.removeEventListener('pointerdown', onPointerDown)
-  }, [onClose, open, dismissable])
+  }, [onClose, open])
 
   if (shown === null) return <div inert aria-hidden />
   const { world } = shown

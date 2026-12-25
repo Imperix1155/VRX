@@ -13,7 +13,7 @@ import {
 import { PLATFORM_NAMES, type Platform } from '@shared/types'
 import { saveOwnProfile, useOwnProfile } from '../queries/ownProfile'
 import { ACCOUNT_CARD_CONFIG } from '../utils/accountCard'
-import LinkedDialog from './LinkedDialog'
+import Dialog from './Dialog'
 
 /** The same dot and word the friends list and drawer use for each status. */
 const STATUS_LOOK: Record<OwnStatus, { colorVar: string; labelKey: string }> = {
@@ -359,7 +359,7 @@ export default function OwnProfileDialog({
   const result = query.data
 
   return (
-    <LinkedDialog
+    <Dialog
       title={t('settings.accounts.profile.title', { platform: label })}
       busy={saving}
       dismissible={!(result?.ok === true && dirty)}
@@ -403,6 +403,6 @@ export default function OwnProfileDialog({
           </div>
         </div>
       )}
-    </LinkedDialog>
+    </Dialog>
   )
 }

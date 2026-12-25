@@ -65,7 +65,7 @@ export default function HotInstanceSheet({
     collapsed: { minHeight: '360px', maxHeight: '34vh' }
   })
 
-  const { isJoining, joinFailureFor, join, pendingConfirm } = useJoinInstance()
+  const { isJoining, joinFailureFor, join } = useJoinInstance()
   const joinTarget = shown?.members.find(isFriendJoinable) ?? null
   // Through any member (see HotInstanceCard).
   const joinFailure = joinFailureFor(...(shown?.members ?? []))
@@ -90,8 +90,7 @@ export default function HotInstanceSheet({
     shown.instance.groupId !== null &&
     shown.instance.groupName !== null
 
-  // Initial focus lands on the ✕ button — keyed on `open` ONLY, so the join
-  // confirmation dialog (a modal sibling) does not steal focus back here.
+  // Initial focus lands on the ✕ button, once per opening.
   useEffect(() => {
     if (!open) return
     closeButtonRef.current?.focus()
@@ -105,13 +104,11 @@ export default function HotInstanceSheet({
   useEffect(() => {
     if (!open) return
     function onKeyDown(event: KeyboardEvent): void {
-      // While the modal join dialog is parked, Esc belongs to it.
-      if (pendingConfirm !== null) return
       if (event.key === 'Escape') onClose()
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [open, onClose, pendingConfirm])
+  }, [open, onClose])
 
   // Outside pointerdown closes — except on a [data-hot-sheet-opener] card, which
   // switches the sheet in place. pointerdown (not click) so a drag that starts
@@ -119,8 +116,6 @@ export default function HotInstanceSheet({
   useEffect(() => {
     if (!open) return
     function onPointerDown(event: PointerEvent): void {
-      // While the modal join dialog is open, keep the sheet behind it stable.
-      if (pendingConfirm !== null) return
       const target = event.target
       if (!(target instanceof Element)) return
       if (panelRef.current?.contains(target)) return
@@ -129,7 +124,7 @@ export default function HotInstanceSheet({
     }
     document.addEventListener('pointerdown', onPointerDown)
     return () => document.removeEventListener('pointerdown', onPointerDown)
-  }, [open, onClose, pendingConfirm])
+  }, [open, onClose])
 
   if (shown === null) {
     return <div inert aria-hidden />

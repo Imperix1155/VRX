@@ -19,7 +19,7 @@ import {
 import { useQuestionFocus } from '../hooks/useQuestionFocus'
 import { useAutoBackupStatus } from '../queries/autoBackup'
 import { useSettingsStore } from '../stores/settings'
-import LinkedDialog from './LinkedDialog'
+import Dialog from './Dialog'
 import NumberStepper from './NumberStepper'
 import SegmentedControl from './SegmentedControl'
 import { SETTINGS_BUTTON, SettingCard, SettingRow } from './SettingRow'
@@ -281,7 +281,7 @@ export default function AutoBackupCard(): React.JSX.Element {
         </SettingRow>
       </SettingCard>
       {open ? (
-        <LinkedDialog
+        <Dialog
           title={t('settings.autoBackup.label')}
           busy={busy}
           onClose={() => {
@@ -315,7 +315,7 @@ export default function AutoBackupCard(): React.JSX.Element {
           <p role="status" className="mt-[var(--space-2)] text-xs text-[var(--text)] empty:hidden">
             {restoreMessage}
           </p>
-        </LinkedDialog>
+        </Dialog>
       ) : null}
     </>
   )

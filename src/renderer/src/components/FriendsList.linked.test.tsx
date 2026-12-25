@@ -84,12 +84,6 @@ function roster(friends: Friend[]): void {
 }
 beforeEach(() => {
   mocks.accounts = { vrchat: 'vrchat-owner', chilloutvr: 'chilloutvr-owner' }
-  HTMLDialogElement.prototype.showModal = function () {
-    this.open = true
-  }
-  HTMLDialogElement.prototype.close = function () {
-    this.open = false
-  }
   useFriendsStore.setState({ search: '', platformFilter: 'all' })
   useProfileSelection.getState().select(null)
   useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, collapsedFriendSections: [] } })

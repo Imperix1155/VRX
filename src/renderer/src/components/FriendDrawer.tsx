@@ -150,7 +150,7 @@ export default function FriendDrawer({
   const navigationFocusRef = useRef<'back' | Platform | null>(null)
 
   // Shared join flow — the SAME implementation as the row pill (VRX-166).
-  const { isJoining, joinFailureFor, join, pendingConfirm } = useJoinInstance()
+  const { isJoining, joinFailureFor, join } = useJoinInstance()
   const failureAccounts =
     combined && selection.profile
       ? selection.profile.members
@@ -159,10 +159,7 @@ export default function FriendDrawer({
       : shownAccounts
   const joinFailure = joinFailureFor(...failureAccounts)
 
-  // Initial focus lands on the ✕ button — keyed on `open` ONLY. Never fold
-  // this into the listener effect below: `pendingConfirm` changes (the join
-  // dialog opening/closing) would re-run it and steal focus back to ✕,
-  // overriding the dialog's own focus restoration (VRX-210 regression pin).
+  // Initial focus lands on the ✕ button, once per opening.
   useEffect(() => {
     if (!open) return
     closeButtonRef.current?.focus()
@@ -199,15 +196,11 @@ export default function FriendDrawer({
   useEffect(() => {
     if (!open) return
     function onKeyDown(event: KeyboardEvent): void {
-      // VRX-210: while the join confirmation dialog is parked, Esc belongs to
-      // IT — the dialog is a TRUE modal sibling (AppShell), not inside this
-      // panel, so without the guard every dialog Esc would also close the drawer.
-      if (pendingConfirm !== null) return
       if (event.key === 'Escape') onClose()
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [open, onClose, pendingConfirm])
+  }, [open, onClose])
 
   // Outside pointerdown closes (VRX-225) — except on a `[data-drawer-opener]`
   // (an avatar button; the whole row in 'card' mode, VRX-228): those SWITCH
@@ -222,11 +215,6 @@ export default function FriendDrawer({
   useEffect(() => {
     if (!open) return
     function onPointerDown(event: PointerEvent): void {
-      // VRX-210: while the modal join dialog is open, NO pointerdown reaches
-      // this outside-close — the dialog is not inside panelRef, so clicking
-      // Cancel/Join/More info/radios/the footnote would otherwise dismiss the
-      // drawer out from under the modal.
-      if (pendingConfirm !== null) return
       const target = event.target
       if (!(target instanceof Element)) return
       if (panelRef.current?.contains(target)) return
@@ -236,7 +224,7 @@ export default function FriendDrawer({
     }
     document.addEventListener('pointerdown', onPointerDown)
     return () => document.removeEventListener('pointerdown', onPointerDown)
-  }, [open, onClose, pendingConfirm])
+  }, [open, onClose])
 
   // ── Derived content (mirrors the row's logic — single source in utils) ────
   const ring = shown ? ringFor(shown) : null

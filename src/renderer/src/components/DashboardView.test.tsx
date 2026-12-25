@@ -29,7 +29,7 @@ import { translate as msg } from '../i18n/translate'
 import { useSettingsStore } from '../stores/settings'
 import { useFriendsStore } from '../stores/friends'
 import { useUiStore } from '../stores/ui'
-import { useJoinInstance, cancelPending, invalidatePending } from '../hooks/useJoinInstance'
+import { dropJoin, useJoinInstance } from '../hooks/useJoinInstance'
 import { queryClient } from '../queries/queryClient'
 import { exploreQueryKey } from '../queries/explore'
 import { instancePillFor } from '../utils/instancePill'
@@ -151,7 +151,7 @@ function PendingProbe(): React.JSX.Element {
           ? pendingConfirm.friend.displayName
           : 'none'}
       </span>
-      <button type="button" data-testid="cancel" onClick={cancelPending} />
+      <button type="button" data-testid="cancel" onClick={() => dropJoin()} />
     </div>
   )
 }
@@ -781,7 +781,7 @@ describe('HotInstanceCard Join (VRX-237)', () => {
         expect(status.parentElement?.contains(within(card).getByText('Fish Pyramid'))).toBe(true)
         if (layout === 'bar') expect(status.className).toContain('col-span-full')
       } finally {
-        act(() => invalidatePending())
+        act(() => dropJoin())
       }
     }
   )
@@ -1516,43 +1516,6 @@ describe('HotInstanceSheet live truth + presentation (VRX-250 review)', () => {
     } finally {
       useSettingsStore.setState({ settings: DEFAULT_SETTINGS })
     }
-  })
-
-  it('Esc and outside pointerdown do NOT close the sheet while a join confirm is parked', () => {
-    stubQueries(
-      { data: [publicWorld('usr_a', 'Amy'), publicWorld('usr_b', 'Bo')], isPending: false },
-      { data: [], isPending: false }
-    )
-    render(
-      <>
-        <DashboardView />
-        <PendingProbe />
-      </>
-    )
-
-    fireEvent.click(screen.getByRole('button', { name: /SunDown hot instance details/ }))
-    const sheet = screen.getByRole('dialog', { name: 'SunDown' })
-
-    fireEvent.click(
-      within(sheet).getByRole('button', {
-        name: msg('friends.joinAria', { name: 'Amy', world: 'SunDown' })
-      })
-    )
-    expect(screen.getByTestId('pending').textContent).toBe('Amy')
-
-    fireEvent.keyDown(document, { key: 'Escape' })
-    expect(screen.queryByRole('dialog', { name: 'SunDown' })).not.toBeNull()
-
-    fireEvent.pointerDown(screen.getByTestId('hot-sheet-scrim'))
-    expect(screen.queryByRole('dialog', { name: 'SunDown' })).not.toBeNull()
-
-    act(() => {
-      screen.getByTestId('cancel').click()
-    })
-    expect(screen.getByTestId('pending').textContent).toBe('none')
-
-    fireEvent.keyDown(document, { key: 'Escape' })
-    expect(screen.queryByRole('dialog', { name: 'SunDown' })).toBeNull()
   })
 
   it('pins the current raw CVR world name (incl. (#instanceNumber)) in the sheet', () => {

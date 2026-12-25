@@ -172,28 +172,6 @@ describe('ProfileActions', () => {
     expect(bridge.socialAction).not.toHaveBeenCalled()
   })
 
-  it('keeps Escape and outside presses from reaching the drawer or sheet behind it', async () => {
-    const documentKeys = vi.fn()
-    const documentPointers = vi.fn()
-    document.addEventListener('keydown', documentKeys)
-    document.addEventListener('pointerdown', documentPointers)
-    try {
-      renderActions()
-      await openOptions()
-      fireEvent.click(screen.getByRole('button', { name: msg('profile.actions.block') }))
-      const dialog = screen.getByRole('alertdialog')
-      fireEvent.pointerDown(dialog)
-      fireEvent.keyDown(dialog, { key: 'Escape' })
-      expect(screen.queryByRole('alertdialog')).toBeNull()
-      expect(documentKeys).not.toHaveBeenCalled()
-      expect(documentPointers).not.toHaveBeenCalled()
-      expect(bridge.socialAction).not.toHaveBeenCalled()
-    } finally {
-      document.removeEventListener('keydown', documentKeys)
-      document.removeEventListener('pointerdown', documentPointers)
-    }
-  })
-
   it('sends one change for one person and then shows the new state', async () => {
     renderActions('chilloutvr')
     await openOptions()
@@ -369,39 +347,6 @@ describe('ProfileActions', () => {
     expect(screen.queryByText(msg('profile.actions.done.block', { platform: 'VRChat' }))).toBeNull()
     expect(bridge.socialAction).toHaveBeenCalledTimes(1)
   })
-
-  it('keeps Tab in the dialog when focus is on the dialog itself, as after a press on its text', async () => {
-    renderActions()
-    await openOptions()
-    fireEvent.click(screen.getByRole('button', { name: msg('profile.actions.unfriend') }))
-    const dialog = screen.getByRole('alertdialog')
-    const cancel = within(dialog).getByRole('button', {
-      name: msg('common.cancel')
-    })
-    for (const shiftKey of [true, false]) {
-      dialog.focus()
-      expect(fireEvent.keyDown(dialog, { key: 'Tab', shiftKey })).toBe(false)
-      expect(document.activeElement).toBe(cancel)
-    }
-  })
-
-  it.each(['touch', 'pen'])(
-    'closes on a %s tap’s click, not its press, so the tap stays on the scrim',
-    async (pointerType) => {
-      renderActions()
-      await openOptions()
-      fireEvent.click(screen.getByRole('button', { name: msg('profile.actions.unfriend') }))
-      const scrim = screen.getByTestId('social-confirm-scrim')
-      fireEvent.pointerDown(scrim, { pointerType })
-      // Still there for the tap's click, which would otherwise land behind it.
-      expect(screen.getByRole('alertdialog')).toBeTruthy()
-      fireEvent.pointerUp(scrim, { pointerType })
-      fireEvent.click(scrim)
-
-      expect(screen.queryByRole('alertdialog')).toBeNull()
-      expect(bridge.socialAction).not.toHaveBeenCalled()
-    }
-  )
 
   it('offers Retry when the check fails', async () => {
     bridge.getRelationship.mockResolvedValueOnce({ ok: false, reason: 'unavailable' })

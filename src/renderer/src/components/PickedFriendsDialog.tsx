@@ -6,7 +6,7 @@ import { saveAlertPick, useAlertPicks } from '../queries/alertPicks'
 import { useSignedInAccount } from '../queries/auth'
 import { friendsQueryKey } from '../queries/friends'
 import { platformBadgeStyle } from '../utils/platformBadge'
-import LinkedDialog from './LinkedDialog'
+import Dialog from './Dialog'
 
 const REMOVE_CLASS =
   'shrink-0 rounded-pill px-[var(--space-2)] text-[12px] font-semibold text-[var(--text)] hover:bg-[var(--surface-hover)] focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] disabled:opacity-50'
@@ -212,7 +212,7 @@ export default function PickedFriendsDialog({
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   return (
-    <LinkedDialog title={t('settings.notifications.picked.title')} busy={busy} onClose={onClose}>
+    <Dialog title={t('settings.notifications.picked.title')} busy={busy} onClose={onClose}>
       <div className="flex flex-col gap-[var(--space-3)]">
         {PLATFORMS.map((platform) => (
           <PlatformPicks
@@ -230,6 +230,6 @@ export default function PickedFriendsDialog({
           {failed ? t('common.saveFailed') : ''}
         </p>
       </div>
-    </LinkedDialog>
+    </Dialog>
   )
 }

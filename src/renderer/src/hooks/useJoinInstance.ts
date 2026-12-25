@@ -252,15 +252,11 @@ export function reviewMove(friend: JoinableFriend): void {
   if (pending?.source === 'friend') useJoinStore.setState({ pending: { ...pending, friend } })
 }
 
-/** Closes the dialog. Once Join was pressed, the Join decides when it closes. */
-export function cancelPending(): void {
-  if (useJoinStore.getState().joining !== null) return
-  run += 1
-  useJoinStore.setState({ pending: null })
-}
-
-/** Forgets every Join of an account that is gone (of both platforms without one). */
-export function invalidatePending(platform?: Platform): void {
+/**
+ * Calls off the Join on screen or on its way, and drops what the last one
+ * said; with a platform, only that platform's, as when its account is gone.
+ */
+export function dropJoin(platform?: Platform): void {
   const { joining, pending, line } = useJoinStore.getState()
   if (platform && ![joining, pending?.platform, line?.platform].includes(platform)) return
   run += 1

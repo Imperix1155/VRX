@@ -10,7 +10,7 @@
  * who is there, how the game starts, then the buttons. "More info" and "Don't
  * ask again" stay quiet. Focus starts on Cancel, the safe answer.
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { JoinHandoff, JoinMode, JoinModePreference, Platform } from '@shared/types'
 import { isFriendJoinable } from '@shared/joinability'
@@ -18,9 +18,8 @@ import { useFriends } from '../queries/friends'
 import { useInbox } from '../queries/inbox'
 import {
   byName,
-  cancelPending,
+  dropJoin,
   friendForPending,
-  invalidatePending,
   isWith,
   reviewMove,
   useJoinInstance,
@@ -28,16 +27,14 @@ import {
   type PendingConfirm
 } from '../hooks/useJoinInstance'
 import { useJoinHandoff } from '../hooks/useJoinHandoff'
-import { useScrimDismiss } from '../hooks/useScrimDismiss'
-import { keepTabInModal } from '../utils/modalTab'
 import { onSessionEnd } from '../utils/onSessionEnd'
 import { useSettingsStore } from '../stores/settings'
 import { policySpaceFor, type PolicySpace } from '../utils/instancePolicySpace'
 import { instancePillFor } from '../utils/instancePill'
 import { Avatar } from './Avatar'
+import ConfirmDialog from './ConfirmDialog'
 import InstancePill from './InstancePill'
 import JoinButton from './JoinButton'
-import PlatformPill from './PlatformPill'
 import PolicySpacePill from './PolicySpacePill'
 import SegmentedControl from './SegmentedControl'
 
@@ -93,10 +90,10 @@ export default function JoinConfirmDialog(): React.JSX.Element | null {
   // A Join and what it said belong to one signed-in account, also with the
   // dialog closed, so this stays mounted.
   useEffect(() => {
-    const unsubscribe = onSessionEnd(invalidatePending)
+    const unsubscribe = onSessionEnd(dropJoin)
     return () => {
       unsubscribe()
-      invalidatePending()
+      dropJoin()
     }
   }, [])
 
@@ -112,8 +109,8 @@ export default function JoinConfirmDialog(): React.JSX.Element | null {
 }
 
 /**
- * The modal every join confirmation wears: header, launch line, buttons, focus
- * and keys. Mounted for exactly one open. `children` is what the join is for.
+ * What every join confirmation has besides what it is for: how the game starts,
+ * Join, and "Don't ask again". Mounted for exactly one opening.
  */
 function JoinDialogFrame({
   join,
@@ -136,241 +133,100 @@ function JoinDialogFrame({
   const { t } = useTranslation()
   const { platform, requestId } = join
   const { isJoining, confirmPending } = useJoinInstance()
-  const { onPointerDown: onScrimPointerDown, onClick: onScrimClick } = useScrimDismiss(
-    !isJoining,
-    cancelPending
-  )
   const joinMode = useSettingsStore((s) => s.settings.joinMode)
   const updateSettings = useSettingsStore((s) => s.updateSettings)
   const [mode, setMode] = useState<JoinMode>('desktop')
   const handoff = useJoinHandoff(platform, requestId)
-  const panelRef = useRef<HTMLDivElement>(null)
-  const cancelRef = useRef<HTMLButtonElement>(null)
-  const launchedRef = useRef(false)
-
-  // Focus Cancel on open; on close go back to whatever opened the dialog, or
-  // after a launch to the page (or the sheet the opener sits in), not to the
-  // control the user already acted on.
-  useEffect(() => {
-    const opener = document.activeElement
-    cancelRef.current?.focus()
-    return () => {
-      if (launchedRef.current) focusAfterLaunch(opener)
-      else focusOpener(opener)
-    }
-  }, [])
-
-  // The trap stays active during a launch: the modal is inert, but focus must
-  // not escape to the background. Escape is ignored then, like Cancel.
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent): void {
-      if (event.key === 'Escape') {
-        if (!isJoining) cancelPending()
-        return
-      }
-      const panel = panelRef.current
-      if (event.key === 'Tab' && panel !== null) keepTabInModal(event, panel, getFocusables(panel))
-    }
-    document.addEventListener('keydown', onKeyDown)
-    return () => document.removeEventListener('keydown', onKeyDown)
-  }, [isJoining])
-
-  // While a launch is in flight every control is disabled. Keep focus on a
-  // valid anchor (the panel itself) so Tab can never walk the background.
-  useEffect(() => {
-    if (!isJoining) return
-    launchedRef.current = true
-    const panel = panelRef.current
-    if (panel === null) return
-    const focusables = getFocusables(panel)
-    if (!focusables.some((element) => element === document.activeElement))
-      (focusables[0] ?? panel).focus({ preventScroll: true })
-  }, [isJoining])
 
   // A game that is already open ignores VR or desktop, so it gets a note
   // instead. ChilloutVR takes the choice; VRChat has its own setting for it.
   const openGame = openGameKey(platform, handoff)
   const checkingGame = handoff === 'pending'
   const asksMode = platform === 'chilloutvr' && joinMode === 'ask' && openGame === null
-  // Join waits for the check rather than guess a mode while the answer is out.
-  const awaitingChoice = checkingGame && asksMode
   const launchMode = asksMode ? mode : wireMode(platform, joinMode)
+  // Join waits for the check rather than guess a mode while the answer is out.
+  const held = isJoining || blocked || (checkingGame && asksMode)
 
   async function joinAndNeverAskAgain(): Promise<void> {
     // Only after a Join that went through, never after one that was called off.
     if (await confirmPending(join, launchMode))
       updateSettings({ confirmJoin: false, ...(asksMode ? { joinMode: mode } : {}) })
   }
+  const footnote = onReview ?? (held ? undefined : () => void joinAndNeverAskAgain())
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-[var(--space-6)]">
-      {/* Soft scrim (owner-ruled, the VRX-225 pattern) — pure depth; a press
-          or tap on it closes only this dialog (useScrimDismiss), but not while
-          the launch is in flight (the modal is inert then). */}
-      <div
-        data-testid="join-confirm-scrim"
-        aria-hidden="true"
-        onPointerDown={onScrimPointerDown}
-        onClick={onScrimClick}
-        className="absolute inset-0 bg-[var(--scrim-soft)]"
-      />
-      <div
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="join-confirm-title"
-        tabIndex={-1}
-        className="glass glass-frosted-heavy glass-information relative flex w-[400px] max-w-full flex-col gap-[var(--space-3)] overflow-hidden p-[var(--space-6)] focus:outline-none"
-      >
-        <div className="flex items-start justify-between gap-[var(--space-3)]">
-          <h2
-            id="join-confirm-title"
-            className="min-w-0 text-base font-semibold text-[var(--text)] break-words"
-          >
-            {title}
-          </h2>
-          <div className="flex shrink-0 flex-col items-end gap-[var(--space-1)]">
-            <PlatformPill platform={platform} />
-            {pill !== null && <InstancePill label={t(pill.labelKey)} tier={pill.tier} />}
-          </div>
-        </div>
-
-        {children}
-
-        {openGame !== null ? (
-          <p className="text-xs text-[var(--text-dim)]">{t(openGame)}</p>
-        ) : (
-          // While VRX checks, the line keeps its place, so the picker never shows
-          // up only to turn into the note.
-          <div style={{ visibility: checkingGame ? 'hidden' : undefined }}>
-            {platform === 'vrchat' ? (
-              <p className="text-xs text-[var(--text-dim)]">{t('joinConfirm.vrchatModeNote')}</p>
-            ) : joinMode === 'ask' ? (
-              <SegmentedControl
-                values={MODE_VALUES}
-                active={mode}
-                labelKeys={MODE_LABEL_KEYS}
-                ariaLabel={t('joinConfirm.mode.aria')}
-                disabled={isJoining || blocked}
-                onChange={setMode}
-              />
-            ) : (
-              // CVR with an explicit preference: no picker, but the dialog
-              // still says what confirming will do.
-              <p className="text-xs text-[var(--text-dim)]">{t(WILL_LAUNCH_KEYS[joinMode])}</p>
-            )}
-          </div>
-        )}
-
-        <div className="mt-[var(--space-1)] flex items-center justify-end gap-[var(--space-2)]">
-          <button
-            ref={cancelRef}
-            type="button"
-            onClick={cancelPending}
-            disabled={isJoining}
-            className="rounded-control border border-[var(--border)] bg-[var(--control-fill)] px-[var(--space-4)] py-[var(--space-2)] text-sm font-medium text-[var(--text)] hover:bg-[var(--control-fill-hover)] focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] motion-safe:transition-colors disabled:pointer-events-none disabled:opacity-50"
-          >
-            {t('common.cancel')}
-          </button>
-          <JoinButton
-            onClick={() => void confirmPending(join, launchMode)}
-            disabled={isJoining || blocked || awaitingChoice}
-          >
-            {isJoining ? t('explore.joinDenied.busy') : t('joinConfirm.confirm')}
-          </JoinButton>
-        </div>
-
-        {/* The never-show-again FOOTNOTE is deliberately not a peer of the buttons. */}
+    <ConfirmDialog
+      title={title}
+      platform={platform}
+      pill={pill && <InstancePill label={t(pill.labelKey)} tier={pill.tier} />}
+      busy={isJoining}
+      onCancel={() => dropJoin()}
+      action={
+        <JoinButton
+          aria-disabled={held || undefined}
+          onClick={held ? undefined : () => void confirmPending(join, launchMode)}
+        >
+          {isJoining ? t('explore.joinDenied.busy') : t('joinConfirm.confirm')}
+        </JoinButton>
+      }
+      footnote={
+        // Deliberately not a peer of the buttons.
         <button
           type="button"
-          onClick={onReview ?? (() => void joinAndNeverAskAgain())}
-          disabled={isJoining || (onReview === undefined && (blocked || awaitingChoice))}
-          className="self-center text-[11px] text-[var(--text-dim)] hover:text-[var(--text)] hover:underline underline-offset-2 focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] motion-safe:transition-colors disabled:pointer-events-none disabled:opacity-50"
+          aria-disabled={footnote === undefined || undefined}
+          onClick={footnote}
+          className="self-center text-[11px] text-[var(--text-dim)] underline-offset-2 hover:text-[var(--text)] hover:underline focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] motion-safe:transition-colors aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:text-[var(--text-dim)] aria-disabled:hover:no-underline"
         >
           {t(onReview ? 'joinConfirm.review' : 'joinConfirm.dontAskAgain')}
         </button>
-      </div>
-    </div>
+      }
+    >
+      {children}
+      {openGame !== null ? (
+        <p className="text-xs text-[var(--text-dim)]">{t(openGame)}</p>
+      ) : (
+        // While VRX checks, the line keeps its place, so the picker never shows
+        // up only to turn into the note.
+        <div style={{ visibility: checkingGame ? 'hidden' : undefined }}>
+          {platform === 'vrchat' ? (
+            <p className="text-xs text-[var(--text-dim)]">{t('joinConfirm.vrchatModeNote')}</p>
+          ) : joinMode === 'ask' ? (
+            <SegmentedControl
+              values={MODE_VALUES}
+              active={mode}
+              labelKeys={MODE_LABEL_KEYS}
+              ariaLabel={t('joinConfirm.mode.aria')}
+              disabled={isJoining}
+              onChange={setMode}
+            />
+          ) : (
+            // CVR with an explicit preference: no picker, but the dialog
+            // still says what confirming will do.
+            <p className="text-xs text-[var(--text-dim)]">{t(WILL_LAUNCH_KEYS[joinMode])}</p>
+          )}
+        </div>
+      )}
+    </ConfirmDialog>
   )
 }
 
 /** Quiet progressive disclosure — an inline expander, not a modal. */
 function MoreInfo({ text }: { text: string }): React.JSX.Element {
   const { t } = useTranslation()
-  const { isJoining } = useJoinInstance()
   const [open, setOpen] = useState(false)
   return (
     <div>
       <button
         type="button"
         aria-expanded={open}
-        disabled={isJoining}
         onClick={() => setOpen((shown) => !shown)}
-        className="text-xs text-[var(--text-dim)] underline decoration-dotted underline-offset-2 hover:text-[var(--text)] focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] motion-safe:transition-colors disabled:pointer-events-none disabled:opacity-50"
+        className="text-xs text-[var(--text-dim)] underline decoration-dotted underline-offset-2 hover:text-[var(--text)] focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] motion-safe:transition-colors"
       >
         {t('joinConfirm.moreToggle')}
       </button>
       {open && <p className="mt-[var(--space-1)] text-xs text-[var(--text-dim)]">{text}</p>}
     </div>
   )
-}
-
-/** Focusable descendants of the panel, excluding disabled, aria-disabled, and
- *  hidden controls so the trap never land on an inert element. */
-function getFocusables(panel: HTMLElement): HTMLElement[] {
-  return Array.from(
-    panel.querySelectorAll<HTMLElement>(
-      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-    )
-  ).filter(
-    (el) =>
-      !el.hasAttribute('disabled') &&
-      el.getAttribute('aria-disabled') !== 'true' &&
-      !el.hasAttribute('hidden') &&
-      // The unchosen option of a picker is reached with the arrow keys, not Tab.
-      el.getAttribute('tabindex') !== '-1'
-  )
-}
-
-/**
- * Where focus goes after a launch. The control that opened the dialog may be
- * busy or gone, so focus normally returns to the page. When that control sits
- * in a sheet that is still open (a world sheet's or a drawer's Join), focus
- * stays in that sheet instead, next to any failure message, and not on the
- * page behind it.
- */
-function focusAfterLaunch(opener: Element | null): void {
-  const sheet =
-    opener instanceof HTMLElement && opener.isConnected
-      ? opener.closest<HTMLElement>('[role="dialog"]')
-      : null
-  if (sheet !== null && sheet.closest('[inert]') === null) {
-    const usable = !(opener instanceof HTMLButtonElement && opener.disabled)
-    const target = usable && opener instanceof HTMLElement ? opener : getFocusables(sheet)[0]
-    if (target !== undefined) {
-      target.focus({ preventScroll: true })
-      return
-    }
-  }
-  focusMain()
-}
-
-/** Back to the control that opened the dialog, unless it is gone or disabled. */
-function focusOpener(opener: Element | null): void {
-  if (
-    opener instanceof HTMLElement &&
-    opener.isConnected &&
-    !(opener instanceof HTMLButtonElement && opener.disabled)
-  ) {
-    opener.focus({ preventScroll: true })
-  } else {
-    focusMain()
-  }
-}
-
-/** The main landmark (tabIndex -1 in AppShell makes it focusable). */
-function focusMain(): void {
-  document.querySelector<HTMLElement>('main')?.focus({ preventScroll: true })
 }
 
 /** A public room of an Explore world. */

@@ -811,7 +811,7 @@ export default function Guide(): React.JSX.Element {
             name="linked"
             title="Linked identities"
             note="Interactive fixture. Open the linked Nyx profile to inspect its account labels, shared note, Where cards, and Identities controls."
-            source="FriendDrawer.tsx · LinkedDialog.tsx · LinkedWorlds.tsx"
+            source="FriendDrawer.tsx · Dialog.tsx · LinkedWorlds.tsx"
           />
         </Section>
 

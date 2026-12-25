@@ -73,13 +73,37 @@ describe('VRX smoke test', () => {
     await page.getByText('Cass Nova').first().waitFor()
   })
 
-  it('opens friend details', async () => {
+  it('opens friend details, and asks above them before a Join', async () => {
     const { page } = vrx
     await openPage('Friends')
     await page.getByText('Aria Vale').first().click()
-    const close = page.locator('[data-drawer-close]')
-    await close.waitFor()
-    await close.click()
+    const details = page.getByRole('dialog', { name: 'Aria Vale' })
+    const join = details.getByRole('button', { name: 'Join', exact: true })
+    const question = page.getByRole('dialog', { name: /^Join this/ })
+    const cancel = question.getByRole('button', { name: 'Cancel', exact: true })
+    const hasFocus = (button) => button.evaluate((element) => element === document.activeElement)
+
+    await join.click()
+    await expect.poll(() => hasFocus(cancel)).toBe(true)
+    // The browser itself keeps Tab in a modal: "Join", "Don't ask again" and
+    // "More info", then "Cancel" again.
+    for (const back of [false, false, false, true]) {
+      await page.keyboard.press('Tab')
+      expect(await question.evaluate((box) => box.contains(document.activeElement))).toBe(true)
+      expect(await hasFocus(cancel)).toBe(back)
+    }
+    // Escape closes only the question, also after a press on its text.
+    await question.getByText('Aria Vale is in').click()
+    await page.keyboard.press('Escape')
+    await question.waitFor({ state: 'detached' })
+    expect(await hasFocus(join)).toBe(true)
+    // So does a press outside it.
+    await join.click()
+    await cancel.waitFor()
+    await page.mouse.click(5, 5)
+    await question.waitFor({ state: 'detached' })
+    await details.getByRole('button', { name: 'Close', exact: true }).click()
+    await details.waitFor({ state: 'detached' })
   })
 
   it.each(PAGES)('opens the %s page', async (name, proof) => {

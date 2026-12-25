@@ -104,12 +104,6 @@ async function openInstances(): Promise<void> {
 }
 
 beforeEach(() => {
-  HTMLDialogElement.prototype.showModal = function (): void {
-    this.setAttribute('open', '')
-  }
-  HTMLDialogElement.prototype.close = function (): void {
-    this.removeAttribute('open')
-  }
   savedVisits = visits
   savedActivity = []
   window.vrx = stubBridge({

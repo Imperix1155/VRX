@@ -29,7 +29,6 @@ export interface ExploreViewProps {
   onJoinRoom: (room: ExploreRoom) => void
   /** Production may wrap cards for viewport-owned image resolution. */
   renderWorld?: (world: ExploreWorld) => ReactNode
-  sheetDismissable?: boolean
   isJoining?: boolean
   onRefreshSheet?: () => void
   joinFailureFor?: (room: ExploreRoom) => JoinFeedback | null
@@ -49,7 +48,6 @@ export default function ExploreView({
   onCloseSheet,
   onJoinRoom,
   renderWorld,
-  sheetDismissable,
   isJoining,
   onRefreshSheet,
   joinFailureFor
@@ -130,7 +128,6 @@ export default function ExploreView({
         focusFallback={focusFallback}
         onClose={onCloseSheet}
         onJoin={onJoinRoom}
-        dismissable={sheetDismissable}
         joining={isJoining}
         onRefresh={onRefreshSheet}
         joinFailureFor={joinFailureFor}

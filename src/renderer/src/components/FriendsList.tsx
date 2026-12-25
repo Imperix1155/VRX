@@ -31,7 +31,6 @@ import { useProfileSelection } from '../stores/profileSelection'
 import { useStableLinkedRows } from '../hooks/useStableLinkedRows'
 import LinkedDestinationChooser from './LinkedDestinationChooser'
 import FriendDrawer from './FriendDrawer'
-import { useJoinInstance } from '../hooks/useJoinInstance'
 import { readPixelDesignToken, RENDERER_PIXEL_TOKENS } from '../utils/designTokens'
 import { splitFavoritesByGroup, type FavoriteSubgroup } from '../utils/favoriteGroups'
 import { latestActivityByFriend, sortFriendRows } from '../utils/friendSort'
@@ -137,7 +136,6 @@ export default function FriendsList(): React.JSX.Element {
   }
   const pointerIntent = useRef<string | null>(null)
   // VRX-210: the modal join dialog suppresses the `/` search shortcut.
-  const { pendingConfirm } = useJoinInstance()
   const openerRef = useRef<HTMLElement | null>(null)
   const openerIdentityRef = useRef<string | null>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
@@ -215,10 +213,6 @@ export default function FriendsList(): React.JSX.Element {
   useEffect(() => {
     function focusSearch(event: KeyboardEvent): void {
       if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return
-      // The join confirmation dialog (VRX-210) IS modal — `/` must not yank
-      // focus out from under it. (The NON-modal drawer needs no such
-      // suppression; its old one served the retired focus trap.)
-      if (pendingConfirm !== null) return
       // The drawer is NON-MODAL since VRX-225 — the list (and its shortcuts)
       // stay live while the card is open, so `/` works everywhere except
       // inside editable controls (the guard below covers the notes textarea).
@@ -239,7 +233,7 @@ export default function FriendsList(): React.JSX.Element {
 
     document.addEventListener('keydown', focusSearch)
     return () => document.removeEventListener('keydown', focusSearch)
-  }, [pendingConfirm])
+  }, [])
 
   const collapsedSections = useSettingsStore((s) => s.settings.collapsedFriendSections)
   const updateSettings = useSettingsStore((s) => s.updateSettings)

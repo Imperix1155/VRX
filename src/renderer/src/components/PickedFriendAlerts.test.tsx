@@ -79,12 +79,6 @@ const setAlertPick = vi.fn<(request: SetRequest) => Promise<AccountSaveResult>>(
 const getAlertPicks = vi.fn<(account: AccountRef) => Promise<AlertPicks | null>>()
 
 beforeEach(() => {
-  HTMLDialogElement.prototype.showModal = function (): void {
-    this.setAttribute('open', '')
-  }
-  HTMLDialogElement.prototype.close = function (): void {
-    this.removeAttribute('open')
-  }
   stored = {
     vrchat: { picked: ['usr_alex', 'usr_gone'], bypass: [], off: {} },
     chilloutvr: { picked: ['cvr_mika'], bypass: [], off: {} }

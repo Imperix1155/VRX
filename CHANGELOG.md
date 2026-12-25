@@ -192,6 +192,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   them there any more.
 - Choosing where to join a linked friend: a place they left and came back to can
   be chosen again without opening the list anew.
+- Escape no longer closes friend details while a dialog above them is saving.
+- Dialogs like Identities, History and Edit profile show their whole soft
+  shadow. It was cut off in square corners.
 
 ## [1.6.0-dev.17] - 2026-12-24
 

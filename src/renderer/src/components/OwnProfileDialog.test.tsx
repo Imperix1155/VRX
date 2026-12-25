@@ -50,14 +50,7 @@ async function openEditor(): Promise<HTMLElement> {
   return dialog
 }
 
-beforeEach(() => {
-  HTMLDialogElement.prototype.showModal = function (): void {
-    this.setAttribute('open', '')
-  }
-  HTMLDialogElement.prototype.close = function (): void {
-    this.removeAttribute('open')
-  }
-})
+beforeEach(() => {})
 
 afterEach(() => {
   cleanup()
@@ -119,7 +112,7 @@ describe.each(['vrchat', 'chilloutvr'] as const)('Edit profile — %s', (platfor
     const bio = within(dialog).getByLabelText(msg('settings.accounts.profile.bio'))
     fireEvent.change(bio, { target: { value: 'A long bio I spent a while writing' } })
     fireEvent.pointerDown(dialog)
-    fireEvent(dialog, new Event('cancel', { cancelable: true }))
+    expect(dialog.getAttribute('closedby')).toBe('none')
     expect(screen.getByRole('dialog')).toBe(dialog)
     expect((bio as HTMLTextAreaElement).value).toBe('A long bio I spent a while writing')
     expect(saveOwnProfile).not.toHaveBeenCalled()

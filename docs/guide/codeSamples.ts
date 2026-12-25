@@ -68,7 +68,7 @@ export const JSX_SAMPLES = {
 </section>
 
 {/* Menus and dialogs stay opaque */}
-<div role="dialog" className="glass glass-frosted-heavy glass-information p-[var(--space-6)]">…</div>`,
+<ConfirmDialog title={title} platform={platform} busy={sending} action={…} onCancel={close}>…</ConfirmDialog>`,
   pills: `const pill = instancePillFor(friend.instance, labelScheme)
 <InstancePill label={t(pill.labelKey)} tier={pill.tier} />
 <PlatformPill platform="chilloutvr" />

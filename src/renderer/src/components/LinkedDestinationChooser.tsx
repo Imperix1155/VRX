@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { isFriendJoinable } from '@shared/joinability'
 import { PLATFORM_NAMES, type Friend } from '@shared/types'
@@ -10,7 +9,7 @@ import { inPlatformOrder } from '../utils/platformOrder'
 import { policySpaceFor } from '../utils/instancePolicySpace'
 import InstancePill from './InstancePill'
 import JoinButton from './JoinButton'
-import LinkedDialog from './LinkedDialog'
+import Dialog from './Dialog'
 import PolicySpacePill from './PolicySpacePill'
 
 /** Which account of a linked person to join. */
@@ -34,7 +33,7 @@ export default function LinkedDestinationChooser({
   }, [accounts.length, onClose])
 
   return (
-    <LinkedDialog title={t('linking.chooseDestination')} busy={busy} onClose={onClose}>
+    <Dialog title={t('linking.chooseDestination')} busy={busy} onClose={onClose}>
       <div className="space-y-[var(--space-3)]">
         {choices.length === 0 ? (
           <p className="text-sm text-[var(--text-dim)]">{t('linking.chooser.none')}</p>
@@ -74,9 +73,7 @@ export default function LinkedDestinationChooser({
                 className="mt-[var(--space-3)] w-full"
                 disabled={busy || !allowJoinInstances || !here}
                 onClick={() => {
-                  // Closed first, so focus is back on the button that opened
-                  // this when the join confirmation takes it over.
-                  flushSync(onClose)
+                  onClose()
                   void join(friend)
                 }}
               >
@@ -96,6 +93,6 @@ export default function LinkedDestinationChooser({
           </button>
         </div>
       </div>
-    </LinkedDialog>
+    </Dialog>
   )
 }
