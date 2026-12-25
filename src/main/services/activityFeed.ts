@@ -244,8 +244,8 @@ export class ActivityFeed {
     this.flush()
   }
 
-  /** A shorter Keep activity for: what it deleted leaves the list too, or a
-   *  later choice to save again would write it back. */
+  /** What Keep activity for deleted leaves the list too, or a later choice to
+   *  save again would write it back. */
   forgetBefore(at: number): void {
     for (const platformEntries of this.entries.values()) {
       const kept = platformEntries.filter((entry) => entry.at >= at)

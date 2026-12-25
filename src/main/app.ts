@@ -800,17 +800,6 @@ app
       onChanged: pushActivityChanged,
       keepCutoff: () => activityHistory.cutoff()
     })
-    // Apply the Keep activity for setting at launch and a few times a day.
-    const pruneHistory = (): void => {
-      activityHistory.prune()
-      friendHistory.prune()
-      instanceLog.prune()
-    }
-    pruneHistory()
-    const historyPruneTimer = setInterval(pruneHistory, ACTIVITY_PRUNE_INTERVAL_MS)
-    historyPruneTimer.unref()
-    let appliedActivityKeepFor = getSettingsSnapshot().activityKeepFor
-
     // The Activity page's list (activityFeed.ts): fed by the same events as
     // the alerts, no requests, saved per account through activityHistory.
     const activityFeed = new ActivityFeed({
@@ -822,6 +811,20 @@ app
         platform === 'chilloutvr' ? cvrAdapter.resolveFriendName(platformUserId) : null,
       onChanged: pushActivityChanged
     })
+    // Apply the Keep activity for setting at launch, a few times a day and when
+    // it changes. What is deleted leaves the list in memory too, except with
+    // "until VRX closes": that list stays for as long as VRX runs.
+    const pruneHistory = (): void => {
+      activityHistory.prune()
+      friendHistory.prune()
+      instanceLog.prune()
+      const cutoff = activityHistory.cutoff()
+      if (cutoff !== null && keepFor() !== 'session') activityFeed.forgetBefore(cutoff)
+    }
+    pruneHistory()
+    const historyPruneTimer = setInterval(pruneHistory, ACTIVITY_PRUNE_INTERVAL_MS)
+    historyPruneTimer.unref()
+    let appliedActivityKeepFor = getSettingsSnapshot().activityKeepFor
     activityBoundary.current = activityFeed
     // An account restored before this point brings its saved activity now.
     activityFeed.hydrate('vrchat')
@@ -1351,11 +1354,6 @@ app
             friendLog.saveAll()
           }
           pruneHistory()
-          const cutoff = activityHistory.cutoff()
-          // Until VRX closes: the list stays for as long as VRX runs.
-          if (cutoff !== null && saved.activityKeepFor !== 'session') {
-            activityFeed.forgetBefore(cutoff)
-          }
           if (wasSaving !== (appliedActivityKeepFor !== 'session')) {
             if (wasSaving) instanceLog.clearAll()
             restartInstanceSources()
