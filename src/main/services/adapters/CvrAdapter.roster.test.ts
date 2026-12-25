@@ -10,6 +10,7 @@ import {
   creds,
   markSessionEstablishedForTest
 } from './__testutils__/cvrAdapterTestKit'
+import { FakeSocket } from './__testutils__/fakeSocket'
 
 describe('CvrAdapter', () => {
   afterEach(() => {
@@ -215,7 +216,7 @@ describe('CvrAdapter', () => {
       const adapter = new CvrAdapter(
         fakeStore({ username: 'account-a', accessKey: 'key-a' }),
         instantAdmission(),
-        { socketFactory: () => ({ on: () => {}, close: () => {} }) }
+        { socketFactory: () => new FakeSocket() }
       )
       markSessionEstablishedForTest(adapter)
       const roster = adapter.getFriends()
@@ -360,7 +361,7 @@ describe('CvrAdapter', () => {
         fakeStore({ username: 'u', accessKey: 'k' }),
         instantAdmission(),
         {
-          socketFactory: () => ({ on: () => {}, close: () => {} })
+          socketFactory: () => new FakeSocket()
         }
       )
       markSessionEstablishedForTest(adapter)
@@ -396,7 +397,7 @@ describe('CvrAdapter', () => {
         const events: AdapterEvent[] = []
         const store = fakeStore({ username: 'trinity', accessKey: 'key-1' })
         const adapter = new CvrAdapter(store, instantAdmission(), {
-          socketFactory: () => ({ on: () => {}, close: () => {} })
+          socketFactory: () => new FakeSocket()
         })
         markSessionEstablishedForTest(adapter)
         adapter.subscribe((e) => events.push(e))
@@ -500,7 +501,7 @@ describe('CvrAdapter', () => {
         const identities: Array<string | null> = []
         const store = fakeStore({ username: 'trinity', accessKey: 'key-1' })
         const adapter = new CvrAdapter(store, instantAdmission(), {
-          socketFactory: () => ({ on: () => {}, close: () => {} }),
+          socketFactory: () => new FakeSocket(),
           onIdentity: (id) => identities.push(id)
         })
         markSessionEstablishedForTest(adapter)
@@ -536,7 +537,7 @@ describe('CvrAdapter', () => {
         fakeStore({ username: 'u', accessKey: 'k' }),
         instantAdmission(),
         {
-          socketFactory: () => ({ on: () => {}, close: () => {} })
+          socketFactory: () => new FakeSocket()
         }
       )
       markSessionEstablishedForTest(adapter)
@@ -561,7 +562,7 @@ describe('CvrAdapter', () => {
         {
           socketFactory: () => {
             dials++
-            return { on: () => {}, close: () => {} }
+            return new FakeSocket()
           }
         }
       )
@@ -581,14 +582,13 @@ describe('CvrAdapter', () => {
     it('subscribe starts ONE shared pipeline and stops it when the last handler leaves', async () => {
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(envelope(authPayload()))))
       let dials = 0
-      const fakeSocket = { on: () => {}, close: () => {} }
       const adapter = new CvrAdapter(
         fakeStore({ username: 'u', accessKey: 'k' }),
         instantAdmission(),
         {
           socketFactory: () => {
             dials++
-            return fakeSocket
+            return new FakeSocket()
           }
         }
       )
@@ -611,7 +611,7 @@ describe('CvrAdapter', () => {
       const adapter = new CvrAdapter(fakeStore(), instantAdmission(), {
         socketFactory: () => {
           dials++
-          return { on: () => {}, close: () => {} }
+          return new FakeSocket()
         }
       })
       const events: AdapterEvent[] = []
@@ -631,7 +631,7 @@ describe('CvrAdapter', () => {
         {
           socketFactory: () => {
             dials++
-            return { on: () => {}, close: () => {} }
+            return new FakeSocket()
           }
         }
       )

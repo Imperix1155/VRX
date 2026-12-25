@@ -9,6 +9,7 @@ import {
 } from './__testutils__/adapterTestKit'
 import { fakeStore, creds, lastCall, headerOf } from './__testutils__/vrcAdapterTestKit'
 import type { CredentialStore } from './BaseAdapter'
+import { FakeSocket } from './__testutils__/fakeSocket'
 
 describe('VrcAdapter', () => {
   afterEach(() => {
@@ -35,7 +36,7 @@ describe('VrcAdapter', () => {
       const adapter = new VrcAdapter(fakeStore('auth=restored'), instantAdmission(), {
         socketFactory: () => {
           dials += 1
-          return { on: () => {}, close: () => {} }
+          return new FakeSocket()
         }
       })
 
@@ -62,7 +63,7 @@ describe('VrcAdapter', () => {
       const adapter = new VrcAdapter(store, instantAdmission(), {
         socketFactory: () => {
           dials += 1
-          return { on: () => {}, close: () => {} }
+          return new FakeSocket()
         }
       })
       const unsubscribe = adapter.subscribe(() => {})
@@ -99,7 +100,7 @@ describe('VrcAdapter', () => {
         onIdentity,
         socketFactory: () => {
           dials += 1
-          return { on: () => {}, close: () => {} }
+          return new FakeSocket()
         }
       })
       const unsubscribe = adapter.subscribe(() => {})

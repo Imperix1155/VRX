@@ -10,21 +10,9 @@ import {
   markVrcSessionEstablished
 } from './services/adapters/__testutils__/adapterTestKit'
 import { isFriendAlertEnabled, notificationPresenter } from './friendNotifications'
+import { FakeSocket } from './services/adapters/__testutils__/fakeSocket'
 
 vi.mock('electron', () => ({ Notification: class {} }))
-
-class Socket {
-  listeners = new Map<string, Array<(...args: unknown[]) => void>>()
-  on(event: string, listener: (...args: unknown[]) => void): void {
-    this.listeners.set(event, [...(this.listeners.get(event) ?? []), listener])
-  }
-  close(): void {
-    this.fire('close')
-  }
-  fire(event: string, ...args: unknown[]): void {
-    for (const listener of this.listeners.get(event) ?? []) listener(...args)
-  }
-}
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -43,7 +31,8 @@ describe('live pipeline notification privacy', () => {
         resolveName: () => null,
         notify: (alert) => alerts.push(alert)
       })
-      const socket = new Socket()
+      const socket = new FakeSocket()
+      const dial = vi.fn(() => socket)
       const fetchMock = vi.fn((url: string) => {
         if (url.endsWith('/auth'))
           return Promise.resolve(jsonResponse({ token: 'synthetic-token' }))
@@ -55,14 +44,12 @@ describe('live pipeline notification privacy', () => {
       const adapter = new VrcAdapter(
         { load: () => 'auth=synthetic', save: () => {}, delete: () => {} },
         instantAdmission(),
-        {
-          socketFactory: () => socket
-        }
+        { socketFactory: dial }
       )
       markVrcSessionEstablished(adapter)
       const unsubscribe = adapter.subscribe((event) => engine.consume(event))
       try {
-        await vi.waitFor(() => expect(socket.listeners.has('message')).toBe(true))
+        await vi.waitFor(() => expect(dial).toHaveBeenCalled())
         socket.fire('open')
         const resolver = (adapter as unknown as { worldResolver: MetadataResolver<WorldMeta> })
           .worldResolver

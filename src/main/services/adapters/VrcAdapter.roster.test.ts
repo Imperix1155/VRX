@@ -12,13 +12,8 @@ import { OwnAlertStatus } from '../../ownAlertStatus'
 import { applyFriendEvent } from '../../../renderer/src/utils/applyFriendEvent'
 import type { MetadataResolver } from './MetadataResolver'
 import type { WorldMeta } from './vrchat/WorldResolver'
-import {
-  fakeStore,
-  creds,
-  DrivableVrcSocket,
-  pipelineFrame,
-  pipelineUser
-} from './__testutils__/vrcAdapterTestKit'
+import { fakeStore, creds, pipelineFrame, pipelineUser } from './__testutils__/vrcAdapterTestKit'
+import { FakeSocket } from './__testutils__/fakeSocket'
 
 async function runDeferredWorldMetadataRace(liveMutation: 'offline' | 'location'): Promise<{
   cache: Friend[]
@@ -41,7 +36,7 @@ async function runDeferredWorldMetadataRace(liveMutation: 'offline' | 'location'
     releaseWorld = resolve
   })
   let worldRequested = false
-  const sockets: DrivableVrcSocket[] = []
+  const sockets: FakeSocket[] = []
   const wireFriend = (
     id: string,
     displayName: string,
@@ -93,7 +88,7 @@ async function runDeferredWorldMetadataRace(liveMutation: 'offline' | 'location'
   const events: AdapterEvent[] = []
   const adapter = new VrcAdapter(fakeStore('auth=x'), instantAdmission(), {
     socketFactory: () => {
-      const socket = new DrivableVrcSocket()
+      const socket = new FakeSocket()
       sockets.push(socket)
       return socket
     }
@@ -612,7 +607,7 @@ describe('VrcAdapter', () => {
       vi.stubGlobal('fetch', fetchMock)
       const events: AdapterEvent[] = []
       const adapter = new VrcAdapter(fakeStore('auth=account-a'), instantAdmission(), {
-        socketFactory: () => ({ on: () => {}, close: () => {} })
+        socketFactory: () => new FakeSocket()
       })
       markSessionEstablished(adapter)
       const roster = adapter.getFriends()
@@ -647,7 +642,7 @@ describe('VrcAdapter', () => {
       // not silently degrade to an empty roster. The buckets probe is /auth/user.
       const events: AdapterEvent[] = []
       const adapter = new VrcAdapter(fakeStore('auth=x'), instantAdmission(), {
-        socketFactory: () => ({ on: () => {}, close: () => {} })
+        socketFactory: () => new FakeSocket()
       })
       markSessionEstablished(adapter)
       adapter.subscribe((e) => events.push(e))
@@ -666,7 +661,7 @@ describe('VrcAdapter', () => {
       const identities: Array<string | null> = []
       const events: AdapterEvent[] = []
       const adapter = new VrcAdapter(fakeStore('auth=x'), instantAdmission(), {
-        socketFactory: () => ({ on: () => {}, close: () => {} }),
+        socketFactory: () => new FakeSocket(),
         onIdentity: (accountId) => identities.push(accountId)
       })
       vi.stubGlobal(
@@ -703,7 +698,7 @@ describe('VrcAdapter', () => {
       // as AuthError too, but a 403 must never read as a dead session.
       const events: AdapterEvent[] = []
       const adapter = new VrcAdapter(fakeStore('auth=x'), instantAdmission(), {
-        socketFactory: () => ({ on: () => {}, close: () => {} })
+        socketFactory: () => new FakeSocket()
       })
       markSessionEstablished(adapter)
       adapter.subscribe((e) => events.push(e))
@@ -719,7 +714,7 @@ describe('VrcAdapter', () => {
     it('a 5xx on the buckets probe does NOT emit auth-invalidated (session still valid)', async () => {
       const events: AdapterEvent[] = []
       const adapter = new VrcAdapter(fakeStore('auth=x'), instantAdmission(), {
-        socketFactory: () => ({ on: () => {}, close: () => {} })
+        socketFactory: () => new FakeSocket()
       })
       markSessionEstablished(adapter)
       adapter.subscribe((e) => events.push(e))
@@ -966,7 +961,7 @@ describe('VrcAdapter', () => {
       vi.stubGlobal('fetch', fetchMock)
       const events: AdapterEvent[] = []
       const adapter = new VrcAdapter(fakeStore('auth=x'), instantAdmission(), {
-        socketFactory: () => ({ on: () => {}, close: () => {} })
+        socketFactory: () => new FakeSocket()
       })
       markSessionEstablished(adapter)
       const unsubscribe = adapter.subscribe((event) => events.push(event))
@@ -1064,7 +1059,7 @@ describe('VrcAdapter', () => {
       vi.stubGlobal('fetch', fetchMock)
       const events: AdapterEvent[] = []
       const adapter = new VrcAdapter(fakeStore('auth=x'), instantAdmission(), {
-        socketFactory: () => ({ on: () => {}, close: () => {} })
+        socketFactory: () => new FakeSocket()
       })
       markSessionEstablished(adapter)
       const unsubscribe = adapter.subscribe((event) => events.push(event))
@@ -1135,7 +1130,7 @@ describe('VrcAdapter', () => {
       })
       vi.stubGlobal('fetch', fetchMock)
       const adapter = new VrcAdapter(fakeStore('auth=x'), instantAdmission(), {
-        socketFactory: () => ({ on: () => {}, close: () => {} })
+        socketFactory: () => new FakeSocket()
       })
       markSessionEstablished(adapter)
       adapter.subscribe((e) => events.push(e))
@@ -1333,7 +1328,7 @@ describe('VrcAdapter', () => {
       vi.stubGlobal('fetch', fetchMock)
       const events: AdapterEvent[] = []
       const adapter = new VrcAdapter(fakeStore('auth=x'), instantAdmission(), {
-        socketFactory: () => ({ on: () => {}, close: () => {} })
+        socketFactory: () => new FakeSocket()
       })
       markSessionEstablished(adapter)
       const unsubscribe = adapter.subscribe((event) => events.push(event))

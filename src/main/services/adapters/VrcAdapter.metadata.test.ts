@@ -4,6 +4,7 @@ import type { VrcMetadataPersistence } from './VrcAdapter'
 import { VRC_METADATA_SAVE_DELAY_MS, VrcAdapter } from './VrcAdapter'
 import { instantAdmission, jsonResponse } from './__testutils__/adapterTestKit'
 import type { CredentialStore } from './BaseAdapter'
+import { FakeSocket } from './__testutils__/fakeSocket'
 
 const WORLD_ID = 'wrld_00000000-0000-0000-0000-000000000001'
 const THE_GRID = {
@@ -66,7 +67,7 @@ function worldRequests(fetchMock: ReturnType<typeof vi.fn>): number {
 
 function adapterWith(store: VrcMetadataPersistence): VrcAdapter {
   return new VrcAdapter(credentialStore(), instantAdmission(), {
-    socketFactory: () => ({ on: () => {}, close: () => {} }),
+    socketFactory: () => new FakeSocket(),
     metadataStore: store
   })
 }

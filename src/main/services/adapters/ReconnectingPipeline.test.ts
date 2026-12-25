@@ -1,21 +1,12 @@
-import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiAdmissionController, MAX_ADMISSION_SLEEP_MS } from './ApiAdmissionController'
 import { VrcPipeline } from './vrchat/VrcPipeline'
 import { CvrPipeline } from './cvr/CvrPipeline'
-
-class Socket extends EventEmitter {
-  close = vi.fn(() => {
-    this.emit('close')
-  })
-  terminate = vi.fn(() => {
-    this.emit('close')
-  })
-}
+import { FakeSocket } from './__testutils__/fakeSocket'
 
 function rig(platform: 'vrchat' | 'chilloutvr'): {
   pipeline: VrcPipeline | CvrPipeline
-  sockets: Socket[]
+  sockets: FakeSocket[]
   admission: ApiAdmissionController
   provider: ReturnType<typeof vi.fn>
   rateLimited: ReturnType<typeof vi.fn>
@@ -24,7 +15,7 @@ function rig(platform: 'vrchat' | 'chilloutvr'): {
   refused: ReturnType<typeof vi.fn>
 } {
   const admission = new ApiAdmissionController()
-  const sockets: Socket[] = []
+  const sockets: FakeSocket[] = []
   const onEvent = vi.fn()
   const log = vi.fn()
   const provider = vi
@@ -39,7 +30,7 @@ function rig(platform: 'vrchat' | 'chilloutvr'): {
     onUpgradeRefused: refused,
     cooldownRemainingMs: () => admission.cooldownRemainingMs,
     socketFactory: () => {
-      const socket = new Socket()
+      const socket = new FakeSocket()
       sockets.push(socket)
       return socket
     }
@@ -68,7 +59,7 @@ describe.each(['vrchat', 'chilloutvr'] as const)('%s reconnect admission', (plat
     await vi.advanceTimersByTimeAsync(0)
     for (const delay of [1_000, 2_000, 4_000]) {
       const count = r.sockets.length
-      r.sockets.at(-1)!.emit('upgrade-rejected', { statusCode: 429, retryAfter: null })
+      r.sockets.at(-1)!.fire('upgrade-rejected', { statusCode: 429, retryAfter: null })
       await expect(r.admission.acquire({ rejectOnCooldown: true })).rejects.toThrow()
       await vi.advanceTimersByTimeAsync(delay - 1)
       expect(r.sockets).toHaveLength(count)
@@ -110,17 +101,17 @@ describe.each(['vrchat', 'chilloutvr'] as const)('%s reconnect admission', (plat
     await vi.advanceTimersByTimeAsync(0)
     for (const delay of [1_000, 2_000, 4_000, 8_000, 16_000, 32_000, 60_000, 60_000]) {
       const count = r.sockets.length
-      r.sockets.at(-1)!.emit('open')
-      r.sockets.at(-1)!.emit('close')
+      r.sockets.at(-1)!.fire('open')
+      r.sockets.at(-1)!.fire('close')
       await vi.advanceTimersByTimeAsync(delay - 1)
       expect(r.sockets).toHaveLength(count)
       await vi.advanceTimersByTimeAsync(1)
       expect(r.sockets).toHaveLength(count + 1)
     }
-    r.sockets.at(-1)!.emit('open')
+    r.sockets.at(-1)!.fire('open')
     await vi.advanceTimersByTimeAsync(60_000)
     const count = r.sockets.length
-    r.sockets.at(-1)!.emit('close')
+    r.sockets.at(-1)!.fire('close')
     await vi.advanceTimersByTimeAsync(1_000)
     expect(r.sockets).toHaveLength(count + 1)
     r.pipeline.stop()
@@ -138,10 +129,10 @@ describe.each(['vrchat', 'chilloutvr'] as const)('%s reconnect admission', (plat
       r.pipeline.start()
       await vi.advanceTimersByTimeAsync(0)
       const socket = r.sockets[0]!
-      socket.emit('upgrade-rejected', { statusCode: 429, retryAfter })
-      socket.emit('error', new Error('fixture-secret-not-for-logs'))
-      socket.emit('close')
-      socket.emit('upgrade-rejected', { statusCode: 429, retryAfter })
+      socket.fire('upgrade-rejected', { statusCode: 429, retryAfter })
+      socket.fire('error', new Error('fixture-secret-not-for-logs'))
+      socket.fire('close')
+      socket.fire('upgrade-rejected', { statusCode: 429, retryAfter })
       await vi.advanceTimersByTimeAsync(delay - 1)
       expect(r.sockets).toHaveLength(1)
       expect(r.provider).toHaveBeenCalledOnce()
@@ -158,7 +149,7 @@ describe.each(['vrchat', 'chilloutvr'] as const)('%s reconnect admission', (plat
     const r = rig(platform)
     r.pipeline.start()
     await vi.advanceTimersByTimeAsync(0)
-    r.sockets[0]!.emit('upgrade-rejected', { statusCode: 401, retryAfter: null })
+    r.sockets[0]!.fire('upgrade-rejected', { statusCode: 401, retryAfter: null })
     expect(r.refused).toHaveBeenCalledExactlyOnceWith(401)
     expect(r.rateLimited).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1_000)
@@ -168,13 +159,13 @@ describe.each(['vrchat', 'chilloutvr'] as const)('%s reconnect admission', (plat
     r.refused.mockImplementationOnce(() => {
       throw new Error('owner check failed')
     })
-    r.sockets[1]!.emit('upgrade-rejected', { statusCode: 403, retryAfter: null })
+    r.sockets[1]!.fire('upgrade-rejected', { statusCode: 403, retryAfter: null })
     expect(r.refused).toHaveBeenLastCalledWith(403)
     await vi.advanceTimersByTimeAsync(2_000)
     expect(r.sockets).toHaveLength(3)
 
     // Other refusals are not about the session.
-    r.sockets[2]!.emit('upgrade-rejected', { statusCode: 500, retryAfter: null })
+    r.sockets[2]!.fire('upgrade-rejected', { statusCode: 500, retryAfter: null })
     expect(r.refused).toHaveBeenCalledTimes(2)
     r.pipeline.stop()
   })
@@ -183,8 +174,8 @@ describe.each(['vrchat', 'chilloutvr'] as const)('%s reconnect admission', (plat
     const r = rig(platform)
     r.pipeline.start()
     await vi.advanceTimersByTimeAsync(0)
-    r.sockets[0]!.emit('upgrade-rejected', { statusCode: 429, retryAfter: '3000000' })
-    r.sockets[0]!.emit('close')
+    r.sockets[0]!.fire('upgrade-rejected', { statusCode: 429, retryAfter: '3000000' })
+    r.sockets[0]!.fire('close')
     await vi.advanceTimersByTimeAsync(MAX_ADMISSION_SLEEP_MS)
     expect(r.sockets).toHaveLength(1)
     r.admission.rateLimited(String(Math.ceil((MAX_ADMISSION_SLEEP_MS * 2) / 1_000)))
@@ -216,7 +207,7 @@ describe.each(['vrchat', 'chilloutvr'] as const)('%s reconnect admission', (plat
     r.pipeline.start()
     await vi.advanceTimersByTimeAsync(0)
     const socket = r.sockets[0]!
-    socket.emit('open')
+    socket.fire('open')
     // A laptop slept for an hour: the socket still looks open.
     await vi.advanceTimersByTimeAsync(3_600_000)
     r.pipeline.reconnectNow()
@@ -241,7 +232,7 @@ describe.each(['vrchat', 'chilloutvr'] as const)('%s reconnect admission', (plat
     const r = rig(platform)
     r.pipeline.start()
     await vi.advanceTimersByTimeAsync(0)
-    r.sockets[0]!.emit('open')
+    r.sockets[0]!.fire('open')
     await vi.advanceTimersByTimeAsync(60_000)
     r.admission.rateLimited('30')
     r.pipeline.reconnectNow()
@@ -264,7 +255,7 @@ describe.each(['vrchat', 'chilloutvr'] as const)('%s reconnect admission', (plat
 
     // No session: the loop waits locally and reconnectNow adds no attempt.
     r.provider.mockResolvedValue(null)
-    r.sockets[0]!.emit('close')
+    r.sockets[0]!.fire('close')
     await vi.advanceTimersByTimeAsync(1_000)
     expect(r.provider).toHaveBeenCalledTimes(2)
     r.pipeline.reconnectNow()

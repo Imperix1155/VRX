@@ -13,25 +13,6 @@ export const fakeStore = (initial?: string): FakeStore<string> =>
 
 export const creds = { username: 'neo', password: 'redpill' }
 
-type SocketListener = (...args: unknown[]) => void
-export class DrivableVrcSocket {
-  private readonly listeners = new Map<string, SocketListener[]>()
-  closed = false
-
-  on(event: string, listener: SocketListener): void {
-    this.listeners.set(event, [...(this.listeners.get(event) ?? []), listener])
-  }
-
-  close(): void {
-    this.closed = true
-    this.fire('close')
-  }
-
-  fire(event: string, ...args: unknown[]): void {
-    for (const listener of this.listeners.get(event) ?? []) listener(...args)
-  }
-}
-
 export const pipelineFrame = (type: string, content: unknown): string =>
   JSON.stringify({ type, content: JSON.stringify(content) })
 

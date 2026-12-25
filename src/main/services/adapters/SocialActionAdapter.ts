@@ -23,11 +23,3 @@ export class SocialDataError extends Error {
     this.name = 'SocialDataError'
   }
 }
-
-/** ChilloutVR's live connection was closed, so the message was not sent. */
-export class SocialNotSentError extends Error {
-  constructor() {
-    super('Live connection closed; nothing was sent')
-    this.name = 'SocialNotSentError'
-  }
-}

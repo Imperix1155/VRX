@@ -10,13 +10,8 @@ import { FriendAlerts, type FriendAlert } from '../friendAlerts'
 import { AppStatusService } from '../appStatus'
 import type { MetadataResolver } from './MetadataResolver'
 import type { WorldMeta } from './vrchat/WorldResolver'
-import {
-  fakeStore,
-  creds,
-  DrivableVrcSocket,
-  pipelineFrame,
-  pipelineUser
-} from './__testutils__/vrcAdapterTestKit'
+import { fakeStore, creds, pipelineFrame, pipelineUser } from './__testutils__/vrcAdapterTestKit'
+import { FakeSocket } from './__testutils__/fakeSocket'
 
 describe('VrcAdapter', () => {
   afterEach(() => {
@@ -26,14 +21,10 @@ describe('VrcAdapter', () => {
   describe('Pipeline subscription', () => {
     it('subscribe starts ONE shared pipeline and stops it when the last handler leaves (VRX-146)', async () => {
       let dials = 0
-      const fakeSocket = (): { on: () => void; close: () => void } => ({
-        on: () => {},
-        close: () => {}
-      })
       const adapter = new VrcAdapter(fakeStore('auth=authcookie_x'), instantAdmission(), {
         socketFactory: () => {
           dials++
-          return fakeSocket()
+          return new FakeSocket()
         }
       })
       markSessionEstablished(adapter)
@@ -56,10 +47,10 @@ describe('VrcAdapter', () => {
     })
 
     it('signing out reports the live connection down, so the app status drops its "live"', async () => {
-      const sockets: DrivableVrcSocket[] = []
+      const sockets: FakeSocket[] = []
       const adapter = new VrcAdapter(fakeStore('auth=authcookie_x'), instantAdmission(), {
         socketFactory: () => {
-          const socket = new DrivableVrcSocket()
+          const socket = new FakeSocket()
           sockets.push(socket)
           return socket
         }
@@ -82,7 +73,7 @@ describe('VrcAdapter', () => {
 
       adapter.clearSession()
 
-      expect(sockets[0]!.closed).toBe(true)
+      expect(sockets[0]!.close).toHaveBeenCalled()
       expect(events).toEqual([
         { type: 'connection', platform: 'vrchat', health: 'down' },
         { type: 'auth-invalidated', platform: 'vrchat' }
@@ -99,7 +90,7 @@ describe('VrcAdapter', () => {
         {
           socketFactory: (url) => {
             dialed.push(url)
-            return { on: () => {}, close: () => {} }
+            return new FakeSocket()
           }
         }
       )
@@ -128,7 +119,7 @@ describe('VrcAdapter', () => {
         {
           socketFactory: (url) => {
             dialed2.push(url)
-            return { on: () => {}, close: () => {} }
+            return new FakeSocket()
           }
         }
       )
@@ -148,7 +139,7 @@ describe('VrcAdapter', () => {
         {
           socketFactory: (url) => {
             dialed3.push(url)
-            return { on: () => {}, close: () => {} }
+            return new FakeSocket()
           }
         }
       )
@@ -177,7 +168,7 @@ describe('VrcAdapter', () => {
         {
           socketFactory: (url) => {
             dialed.push(url)
-            return { on: () => {}, close: () => {} }
+            return new FakeSocket()
           }
         }
       )
@@ -213,10 +204,10 @@ describe('VrcAdapter', () => {
         'fetch',
         vi.fn(() => Promise.resolve(jsonResponse({ token: 'authcookie_x' })))
       )
-      const sockets: DrivableVrcSocket[] = []
+      const sockets: FakeSocket[] = []
       const adapter = new VrcAdapter(fakeStore('auth=authcookie_x'), instantAdmission(), {
         socketFactory: () => {
-          const socket = new DrivableVrcSocket()
+          const socket = new FakeSocket()
           sockets.push(socket)
           return socket
         }
@@ -232,7 +223,7 @@ describe('VrcAdapter', () => {
       sockets[0]!.fire('open')
 
       adapter.reconnectNow()
-      expect(sockets[0]!.closed).toBe(true)
+      expect(sockets[0]!.terminate).toHaveBeenCalledOnce()
       await vi.waitFor(() => expect(health.at(-1)).toBe('reconnecting'))
       unsub()
     })
@@ -246,7 +237,7 @@ describe('VrcAdapter', () => {
       const adapter = new VrcAdapter(fakeStore('auth=authcookie_raw'), instantAdmission(), {
         socketFactory: (url) => {
           dialed.push(url)
-          return { on: () => {}, close: () => {} }
+          return new FakeSocket()
         }
       })
       markSessionEstablished(adapter)
@@ -262,15 +253,9 @@ describe('VrcAdapter', () => {
       const received: string[] = []
       const adapter = new VrcAdapter(fakeStore('auth=authcookie_x'), instantAdmission(), {
         socketFactory: () => {
-          const listeners: Record<string, (arg: unknown) => void> = {}
-          const s = {
-            on: (ev: string, cb: (arg: unknown) => void) => {
-              listeners[ev] = cb
-            },
-            close: () => {}
-          }
-          queueMicrotask(() => listeners['open']?.(undefined))
-          return s
+          const socket = new FakeSocket()
+          queueMicrotask(() => socket.fire('open'))
+          return socket
         }
       })
       markSessionEstablished(adapter)
@@ -295,7 +280,7 @@ describe('VrcAdapter', () => {
       const adapter = new VrcAdapter(fakeStore(), instantAdmission(), {
         socketFactory: () => {
           dials++
-          return { on: () => {}, close: () => {} }
+          return new FakeSocket()
         }
       })
       vi.stubGlobal('fetch', vi.fn())
@@ -306,7 +291,7 @@ describe('VrcAdapter', () => {
     })
 
     it('401 auth invalidation fences two late old-socket events out of subscribers and alert state', async () => {
-      const sockets: DrivableVrcSocket[] = []
+      const sockets: FakeSocket[] = []
       const alerts: FriendAlert[] = []
       const engine = new FriendAlerts({
         notify: (alert) => alerts.push(alert),
@@ -317,7 +302,7 @@ describe('VrcAdapter', () => {
       const events: AdapterEvent[] = []
       const adapter = new VrcAdapter(fakeStore('auth=account-a'), instantAdmission(), {
         socketFactory: () => {
-          const socket = new DrivableVrcSocket()
+          const socket = new FakeSocket()
           sockets.push(socket)
           return socket
         }
@@ -364,7 +349,7 @@ describe('VrcAdapter', () => {
       )
 
       expect(events).toEqual(invalidated)
-      expect(oldSocket.closed).toBe(true)
+      expect(oldSocket.close).toHaveBeenCalled()
       expect(alerts).toEqual([])
       const state = engine as unknown as { presence: Map<string, Map<string, unknown>> }
       expect(state.presence.get('vrchat')?.size ?? 0).toBe(0)
@@ -372,7 +357,7 @@ describe('VrcAdapter', () => {
     })
 
     it('successful 2FA bumps the generation and starts a retained subscriber after persistence', async () => {
-      const sockets: DrivableVrcSocket[] = []
+      const sockets: FakeSocket[] = []
       let authUserCalls = 0
       vi.stubGlobal(
         'fetch',
@@ -404,7 +389,7 @@ describe('VrcAdapter', () => {
       const appStatus = new AppStatusService()
       const adapter = new VrcAdapter(fakeStore(), instantAdmission(), {
         socketFactory: () => {
-          const socket = new DrivableVrcSocket()
+          const socket = new FakeSocket()
           sockets.push(socket)
           return socket
         },
@@ -474,7 +459,7 @@ describe('live pipeline world enrichment (VRX-254)', () => {
       capacity: 10,
       shortName: null
     }
-    const sockets: DrivableVrcSocket[] = []
+    const sockets: FakeSocket[] = []
     const fetchMock = vi.fn((url: string) => {
       if (url.endsWith('/auth')) return Promise.resolve(jsonResponse({ token: 'tok' }))
       if (url.includes(`/worlds/${worldId}`)) return Promise.resolve(jsonResponse(worldMeta))
@@ -484,7 +469,7 @@ describe('live pipeline world enrichment (VRX-254)', () => {
     const events: AdapterEvent[] = []
     const adapter = new VrcAdapter(fakeStore('auth=x'), instantAdmission(), {
       socketFactory: () => {
-        const socket = new DrivableVrcSocket()
+        const socket = new FakeSocket()
         sockets.push(socket)
         return socket
       }
@@ -526,7 +511,7 @@ describe('live pipeline world enrichment (VRX-254)', () => {
     const heldWorld = new Promise<Response>((resolve) => {
       releaseWorld = resolve
     })
-    const sockets: DrivableVrcSocket[] = []
+    const sockets: FakeSocket[] = []
     const fetchMock = vi.fn((url: string) => {
       if (url.endsWith('/auth')) return Promise.resolve(jsonResponse({ token: 'tok' }))
       if (url.includes(`/worlds/${worldId}`)) {
@@ -539,7 +524,7 @@ describe('live pipeline world enrichment (VRX-254)', () => {
     const events: AdapterEvent[] = []
     const adapter = new VrcAdapter(fakeStore('auth=x'), instantAdmission(), {
       socketFactory: () => {
-        const socket = new DrivableVrcSocket()
+        const socket = new FakeSocket()
         sockets.push(socket)
         return socket
       }
@@ -583,7 +568,7 @@ describe('live pipeline world enrichment (VRX-254)', () => {
   it('a burst of location changes looks up a bounded number of worlds, newest first', async () => {
     const requested: string[] = []
     const releases: Array<() => void> = []
-    const sockets: DrivableVrcSocket[] = []
+    const sockets: FakeSocket[] = []
     const fetchMock = vi.fn((url: string) => {
       if (url.endsWith('/auth')) return Promise.resolve(jsonResponse({ token: 'tok' }))
       const world = /\/worlds\/(wrld_burst_\d+)$/.exec(url)?.[1]
@@ -601,7 +586,7 @@ describe('live pipeline world enrichment (VRX-254)', () => {
     const log = vi.fn()
     const adapter = new VrcAdapter(fakeStore('auth=x'), instantAdmission(), {
       socketFactory: () => {
-        const socket = new DrivableVrcSocket()
+        const socket = new FakeSocket()
         sockets.push(socket)
         return socket
       },
@@ -645,7 +630,7 @@ describe('live pipeline world enrichment (VRX-254)', () => {
     const worldId = 'wrld_fail'
     let worldRequests = 0
     let now = 0
-    const sockets: DrivableVrcSocket[] = []
+    const sockets: FakeSocket[] = []
     const fetchMock = vi.fn((url: string) => {
       if (url.endsWith('/auth')) return Promise.resolve(jsonResponse({ token: 'tok' }))
       if (url.includes(`/worlds/${worldId}`)) {
@@ -658,7 +643,7 @@ describe('live pipeline world enrichment (VRX-254)', () => {
     const events: AdapterEvent[] = []
     const adapter = new VrcAdapter(fakeStore('auth=x'), instantAdmission(), {
       socketFactory: () => {
-        const socket = new DrivableVrcSocket()
+        const socket = new FakeSocket()
         sockets.push(socket)
         return socket
       }
@@ -701,7 +686,7 @@ describe('live pipeline world enrichment (VRX-254)', () => {
     const heldWorld = new Promise<Response>((resolve) => {
       releaseWorld = resolve
     })
-    const sockets: DrivableVrcSocket[] = []
+    const sockets: FakeSocket[] = []
     const fetchMock = vi.fn((url: RequestInfo | URL, options?: RequestInit) => {
       const href = typeof url === 'string' ? url : url instanceof URL ? url.href : url.url
       const headers = (options?.headers ?? {}) as Record<string, string>
@@ -718,7 +703,7 @@ describe('live pipeline world enrichment (VRX-254)', () => {
     const events: AdapterEvent[] = []
     const adapter = new VrcAdapter(fakeStore('auth=old'), instantAdmission(), {
       socketFactory: () => {
-        const socket = new DrivableVrcSocket()
+        const socket = new FakeSocket()
         sockets.push(socket)
         return socket
       }
@@ -729,7 +714,7 @@ describe('live pipeline world enrichment (VRX-254)', () => {
     sockets[0]!.fire('open')
 
     sockets[0]!.fire('message', onlineFrame(worldId, 'a'))
-    await vi.waitFor(() => expect(sockets[0]!.closed).toBe(false))
+    await vi.waitFor(() => expect(sockets[0]!.close).not.toHaveBeenCalled())
 
     // Bump the session generation before the held resolution lands.
     await adapter.login({ username: 'new', password: 'pw' })
@@ -805,7 +790,7 @@ describe('live pipeline world enrichment (VRX-254)', () => {
     const worldId = 'wrld_unconditional'
     let worldFetches = 0
     const pendingWorlds: Array<(response: Response) => void> = []
-    const sockets: DrivableVrcSocket[] = []
+    const sockets: FakeSocket[] = []
     const fetchMock = vi.fn((url: RequestInfo | URL, options?: RequestInit) => {
       const href =
         typeof url === 'string' ? url : url instanceof URL ? url.href : (url as { url: string }).url
@@ -828,7 +813,7 @@ describe('live pipeline world enrichment (VRX-254)', () => {
     const events: AdapterEvent[] = []
     const adapter = new VrcAdapter(fakeStore('auth=old'), instantAdmission(), {
       socketFactory: () => {
-        const socket = new DrivableVrcSocket()
+        const socket = new FakeSocket()
         sockets.push(socket)
         return socket
       }
@@ -860,7 +845,7 @@ describe('live pipeline world enrichment (VRX-254)', () => {
     // The 401 stopped the old pipeline without a restart, so this is the second.
     await vi.waitFor(() => expect(sockets).toHaveLength(2))
     const newSocket = sockets[1]!
-    expect(newSocket.closed).toBe(false)
+    expect(newSocket.close).not.toHaveBeenCalled()
     newSocket.fire('open')
 
     events.length = 0
@@ -896,7 +881,7 @@ describe('live pipeline world enrichment (VRX-254)', () => {
       capacity: 10,
       shortName: null
     }
-    const sockets: DrivableVrcSocket[] = []
+    const sockets: FakeSocket[] = []
     const fetchMock = vi.fn((url: string) => {
       if (url.endsWith('/auth')) return Promise.resolve(jsonResponse({ token: 'tok' }))
       if (url.includes(`/worlds/${worldId}`)) return Promise.resolve(jsonResponse(worldMeta))
@@ -906,7 +891,7 @@ describe('live pipeline world enrichment (VRX-254)', () => {
     const events: AdapterEvent[] = []
     const adapter = new VrcAdapter(fakeStore('auth=x'), instantAdmission(), {
       socketFactory: () => {
-        const socket = new DrivableVrcSocket()
+        const socket = new FakeSocket()
         sockets.push(socket)
         return socket
       }
@@ -942,7 +927,7 @@ describe('live pipeline world enrichment (VRX-254)', () => {
   it('a 403 on a live-event world fetch is negative-cached, so the next event does not re-fetch', async () => {
     const worldId = 'wrld_403live'
     let worldRequests = 0
-    const sockets: DrivableVrcSocket[] = []
+    const sockets: FakeSocket[] = []
     const fetchMock = vi.fn((url: string) => {
       if (url.endsWith('/auth')) return Promise.resolve(jsonResponse({ token: 'tok' }))
       if (url.includes(`/worlds/${worldId}`)) {
@@ -955,7 +940,7 @@ describe('live pipeline world enrichment (VRX-254)', () => {
     const events: AdapterEvent[] = []
     const adapter = new VrcAdapter(fakeStore('auth=x'), instantAdmission(), {
       socketFactory: () => {
-        const socket = new DrivableVrcSocket()
+        const socket = new FakeSocket()
         sockets.push(socket)
         return socket
       }
@@ -987,7 +972,7 @@ describe('live pipeline world enrichment (VRX-254)', () => {
   it('three live-event 403 failures open the shared circuit for unrelated adapter calls', async () => {
     const worldIds = ['wrld_403a', 'wrld_403b', 'wrld_403c']
     let worldRequests = 0
-    const sockets: DrivableVrcSocket[] = []
+    const sockets: FakeSocket[] = []
     const fetchMock = vi.fn((url: string) => {
       if (url.endsWith('/auth')) return Promise.resolve(jsonResponse({ token: 'tok' }))
       if (url.includes('/worlds/')) {
@@ -999,7 +984,7 @@ describe('live pipeline world enrichment (VRX-254)', () => {
     vi.stubGlobal('fetch', fetchMock)
     const adapter = new VrcAdapter(fakeStore('auth=x'), instantAdmission(), {
       socketFactory: () => {
-        const socket = new DrivableVrcSocket()
+        const socket = new FakeSocket()
         sockets.push(socket)
         return socket
       }
@@ -1030,7 +1015,7 @@ describe('live pipeline world enrichment (VRX-254)', () => {
     }
     let worldRequests = 0
     let inviteRequests = 0
-    const sockets: DrivableVrcSocket[] = []
+    const sockets: FakeSocket[] = []
     const fetchMock = vi.fn((url: string) => {
       if (url.endsWith('/auth')) return Promise.resolve(jsonResponse({ token: 'tok' }))
       const worldId = /\/worlds\/([^/?]+)/.exec(url)?.[1]
@@ -1047,7 +1032,7 @@ describe('live pipeline world enrichment (VRX-254)', () => {
     vi.stubGlobal('fetch', fetchMock)
     const adapter = new VrcAdapter(fakeStore('auth=x'), instantAdmission(), {
       socketFactory: () => {
-        const socket = new DrivableVrcSocket()
+        const socket = new FakeSocket()
         sockets.push(socket)
         return socket
       }
@@ -1107,7 +1092,7 @@ describe('live pipeline world enrichment (VRX-254)', () => {
     })
     vi.stubGlobal('fetch', fetchMock)
     const adapter = new VrcAdapter(fakeStore('auth=x'), instantAdmission(), {
-      socketFactory: () => ({ on: () => {}, close: () => {} })
+      socketFactory: () => new FakeSocket()
     })
     expect((await adapter.getAuthStatus()).state).toBe('authenticated')
     expect((await adapter.getFriends()).friends).toHaveLength(3)

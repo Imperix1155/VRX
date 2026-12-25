@@ -51,6 +51,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   language. They were always in English.
 - ChilloutVR: while you are signed out, VRX no longer wakes up every minute to
   retry a live connection it has no account for.
+- ChilloutVR: a friend request, Unfriend or Block pressed just as the live
+  connection closes says it was not sent. VRX used to say it was.
+- ChilloutVR: when VRX cannot read the list of who is online that comes with a
+  new connection, it asks for it again. The next change used to show everyone
+  else as offline.
 - A saved history file that another program holds open is left where it is.
   VRX used to set it aside as damaged and start an empty one.
 - Setting your computer's clock back no longer holds up everything VRX loads

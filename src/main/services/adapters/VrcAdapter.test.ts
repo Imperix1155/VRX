@@ -9,7 +9,8 @@ import {
   markVrcSessionEstablished as markSessionEstablished,
   instantAdmission
 } from './__testutils__/adapterTestKit'
-import { fakeStore, creds, DrivableVrcSocket } from './__testutils__/vrcAdapterTestKit'
+import { fakeStore, creds } from './__testutils__/vrcAdapterTestKit'
+import { FakeSocket } from './__testutils__/fakeSocket'
 
 describe('VRChat dispatch cancellation', () => {
   afterEach(() => {
@@ -581,7 +582,7 @@ describe('VrcAdapter', () => {
     })
 
     it('stops the live pipeline when an established session needs 2FA again (#367)', async () => {
-      const sockets: DrivableVrcSocket[] = []
+      const sockets: FakeSocket[] = []
       const fetchMock = vi.fn((url: RequestInfo | URL) => {
         const href = typeof url === 'string' ? url : url instanceof URL ? url.href : url.url
         if (href.endsWith('/auth'))
@@ -591,7 +592,7 @@ describe('VrcAdapter', () => {
       vi.stubGlobal('fetch', fetchMock)
       const adapter = new VrcAdapter(fakeStore('auth=x'), instantAdmission(), {
         socketFactory: () => {
-          const socket = new DrivableVrcSocket()
+          const socket = new FakeSocket()
           sockets.push(socket)
           return socket
         }
@@ -603,7 +604,7 @@ describe('VrcAdapter', () => {
         sockets[0]!.fire('open')
 
         await expect(adapter.getAuthStatus()).resolves.toMatchObject({ state: 'needs-2fa' })
-        expect(sockets[0]!.closed).toBe(true)
+        expect(sockets[0]!.close).toHaveBeenCalled()
         // No replacement pipeline starts while the reprompt is pending.
         await new Promise((resolve) => setTimeout(resolve, 0))
         expect(sockets).toHaveLength(1)
@@ -711,7 +712,7 @@ describe('VrcAdapter', () => {
       })
       vi.stubGlobal('fetch', fetchMock)
       const adapter = new VrcAdapter(store, instantAdmission(), {
-        socketFactory: () => ({ on: () => {}, close: () => {} })
+        socketFactory: () => new FakeSocket()
       })
       markSessionEstablished(adapter)
       const generationBefore = (adapter as unknown as { sessionGeneration: number })
@@ -739,7 +740,7 @@ describe('VrcAdapter', () => {
       })
       vi.stubGlobal('fetch', fetchMock)
       const adapter = new VrcAdapter(fakeStore('auth=tok'), instantAdmission(), {
-        socketFactory: () => ({ on: () => {}, close: () => {} })
+        socketFactory: () => new FakeSocket()
       })
       markSessionEstablished(adapter)
       const generationBefore = (adapter as unknown as { sessionGeneration: number })
@@ -770,7 +771,7 @@ describe('VrcAdapter', () => {
       })
       vi.stubGlobal('fetch', fetchMock)
       const adapter = new VrcAdapter(fakeStore('auth=tok'), instantAdmission(), {
-        socketFactory: () => ({ on: () => {}, close: () => {} })
+        socketFactory: () => new FakeSocket()
       })
       markSessionEstablished(adapter)
 

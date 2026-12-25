@@ -11,6 +11,7 @@ import {
   creds,
   markSessionEstablishedForTest
 } from './__testutils__/cvrAdapterTestKit'
+import { FakeSocket } from './__testutils__/fakeSocket'
 
 describe('CvrAdapter', () => {
   afterEach(() => {
@@ -20,27 +21,6 @@ describe('CvrAdapter', () => {
   })
 
   describe('instance enrichment (VRX-59)', () => {
-    // Minimal drivable socket (CvrPipeline.test pattern).
-    type Listener = (...args: unknown[]) => void
-    function drivableSocket(): {
-      socket: { on: (e: string, l: Listener) => void; close: () => void; send: () => void }
-      fire: (event: string, ...args: unknown[]) => void
-    } {
-      const listeners = new Map<string, Listener[]>()
-      return {
-        socket: {
-          on: (event: string, listener: Listener) => {
-            listeners.set(event, [...(listeners.get(event) ?? []), listener])
-          },
-          close: () => {},
-          send: () => {}
-        },
-        fire: (event: string, ...args: unknown[]) => {
-          for (const l of listeners.get(event) ?? []) l(...args)
-        }
-      }
-    }
-
     // Instance tag via interpolation (design-token raw-color guard).
     const taggedName = `SunDown (#${816332})`
     const instanceDetail = {
@@ -205,12 +185,12 @@ describe('CvrAdapter', () => {
         'fetch',
         vi.fn(() => Promise.resolve(jsonResponse(envelope(instanceDetail))))
       )
-      const rig = drivableSocket()
+      const socket = new FakeSocket()
       const adapter = new CvrAdapter(
         fakeStore({ username: 'u', accessKey: 'k' }),
         instantAdmission(),
         {
-          socketFactory: () => rig.socket
+          socketFactory: () => socket
         }
       )
       markSessionEstablishedForTest(adapter)
@@ -219,8 +199,8 @@ describe('CvrAdapter', () => {
         if (e.type === 'presence-snapshot') snapshots.push(e)
       })
       await new Promise((r) => setImmediate(r))
-      rig.fire('open')
-      rig.fire(
+      socket.fire('open')
+      socket.fire(
         'message',
         JSON.stringify({
           ResponseType: 10,
@@ -266,12 +246,12 @@ describe('CvrAdapter', () => {
         'fetch',
         vi.fn(() => Promise.resolve(jsonResponse(envelope(groupInstanceDetail))))
       )
-      const rig = drivableSocket()
+      const socket = new FakeSocket()
       const adapter = new CvrAdapter(
         fakeStore({ username: 'u', accessKey: 'k' }),
         instantAdmission(),
         {
-          socketFactory: () => rig.socket
+          socketFactory: () => socket
         }
       )
       markSessionEstablishedForTest(adapter)
@@ -280,8 +260,8 @@ describe('CvrAdapter', () => {
         if (e.type === 'presence-snapshot') snapshots.push(e)
       })
       await new Promise((r) => setImmediate(r))
-      rig.fire('open')
-      rig.fire(
+      socket.fire('open')
+      socket.fire(
         'message',
         JSON.stringify({
           ResponseType: 10,
@@ -422,12 +402,12 @@ describe('CvrAdapter', () => {
         'fetch',
         vi.fn(() => Promise.resolve(jsonResponse(envelope(instanceDetail))))
       )
-      const rig = drivableSocket()
+      const socket = new FakeSocket()
       const adapter = new CvrAdapter(
         fakeStore({ username: 'u', accessKey: 'k' }),
         instantAdmission(),
         {
-          socketFactory: () => rig.socket
+          socketFactory: () => socket
         }
       )
       markSessionEstablishedForTest(adapter)
@@ -436,8 +416,8 @@ describe('CvrAdapter', () => {
         if (e.type === 'presence-snapshot') snapshots.push(e)
       })
       await new Promise((r) => setImmediate(r))
-      rig.fire('open')
-      rig.fire(
+      socket.fire('open')
+      socket.fire(
         'message',
         JSON.stringify({
           ResponseType: 10,
@@ -487,12 +467,12 @@ describe('CvrAdapter', () => {
             : held
         })
       )
-      const rig = drivableSocket()
+      const socket = new FakeSocket()
       const adapter = new CvrAdapter(
         fakeStore({ username: 'u', accessKey: 'k' }),
         instantAdmission(),
         {
-          socketFactory: () => rig.socket
+          socketFactory: () => socket
         }
       )
       markSessionEstablishedForTest(adapter)
@@ -501,7 +481,7 @@ describe('CvrAdapter', () => {
         if (e.type === 'presence-snapshot') snapshots.push(e)
       })
       await new Promise((r) => setImmediate(r))
-      rig.fire('open')
+      socket.fire('open')
       const wsFrame = (): string =>
         JSON.stringify({
           ResponseType: 10,
@@ -515,9 +495,9 @@ describe('CvrAdapter', () => {
           ]
         })
       // THREE rapid snapshots while the same instance resolution is held open.
-      rig.fire('message', wsFrame())
-      rig.fire('message', wsFrame())
-      rig.fire('message', wsFrame())
+      socket.fire('message', wsFrame())
+      socket.fire('message', wsFrame())
+      socket.fire('message', wsFrame())
       expect(snapshots).toHaveLength(3) // pass-through emits, one per frame
 
       releaseResolution(jsonResponse(envelope(instanceDetail)))
@@ -544,7 +524,7 @@ describe('CvrAdapter', () => {
         fakeStore({ username: 'u', accessKey: 'k' }),
         instantAdmission(),
         {
-          socketFactory: () => ({ on: () => {}, close: () => {} })
+          socketFactory: () => new FakeSocket()
         }
       )
       const alerts: FriendAlert[] = []
@@ -631,12 +611,12 @@ describe('CvrAdapter', () => {
         'fetch',
         vi.fn(() => Promise.resolve(jsonResponse({ message: 'nope' }, { status: 404 })))
       )
-      const rig = drivableSocket()
+      const socket = new FakeSocket()
       const adapter = new CvrAdapter(
         fakeStore({ username: 'u', accessKey: 'k' }),
         instantAdmission(),
         {
-          socketFactory: () => rig.socket
+          socketFactory: () => socket
         }
       )
       markSessionEstablishedForTest(adapter)
@@ -645,8 +625,8 @@ describe('CvrAdapter', () => {
         if (e.type === 'presence-snapshot') snapshots.push(e)
       })
       await new Promise((r) => setImmediate(r))
-      rig.fire('open')
-      rig.fire(
+      socket.fire('open')
+      socket.fire(
         'message',
         JSON.stringify({
           ResponseType: 10,
@@ -678,7 +658,7 @@ describe('CvrAdapter', () => {
       )
       const store = fakeStore({ username: 'u', accessKey: 'expired' })
       const adapter = new CvrAdapter(store, instantAdmission(), {
-        socketFactory: () => ({ on: () => {}, close: () => {} })
+        socketFactory: () => new FakeSocket()
       })
       markSessionEstablishedForTest(adapter)
       const events: AdapterEvent[] = []
@@ -740,7 +720,7 @@ describe('CvrAdapter', () => {
         fakeStore({ username: 'u', accessKey: 'k' }),
         instantAdmission(),
         {
-          socketFactory: () => ({ on: () => {}, close: () => {} })
+          socketFactory: () => new FakeSocket()
         }
       )
       const alerts: FriendAlert[] = []
@@ -822,20 +802,20 @@ describe('CvrAdapter', () => {
           return Promise.resolve(jsonResponse({ message: 'denied' }, { status: 401 }))
         })
       )
-      const rig = drivableSocket()
+      const socket = new FakeSocket()
       const adapter = new CvrAdapter(
         fakeStore({ username: 'u', accessKey: 'k' }),
         instantAdmission(),
         {
-          socketFactory: () => rig.socket
+          socketFactory: () => socket
         }
       )
       markSessionEstablishedForTest(adapter)
       const events: AdapterEvent[] = []
       const unsub = adapter.subscribe((e) => events.push(e))
       await new Promise((r) => setImmediate(r))
-      rig.fire('open')
-      rig.fire(
+      socket.fire('open')
+      socket.fire(
         'message',
         JSON.stringify({
           ResponseType: 10,
@@ -881,7 +861,7 @@ describe('CvrAdapter', () => {
       })
       vi.stubGlobal('fetch', fetchMock)
 
-      const rigs = [drivableSocket(), drivableSocket()]
+      const sockets = [new FakeSocket(), new FakeSocket()]
       let dial = 0
       const alerts: FriendAlert[] = []
       const friendAlerts = new FriendAlerts({
@@ -895,7 +875,7 @@ describe('CvrAdapter', () => {
         fakeStore({ username: 'account-a', accessKey: 'key-a' }),
         instantAdmission(),
         {
-          socketFactory: () => rigs[dial++]!.socket,
+          socketFactory: () => sockets[dial++]!,
           onIdentity: (accountId) => {
             if (accountId === null) friendAlerts.clearPlatform('chilloutvr')
           }
@@ -907,8 +887,8 @@ describe('CvrAdapter', () => {
         friendAlerts.consume(event)
       })
       await vi.waitFor(() => expect(dial).toBe(1))
-      rigs[0]!.fire('open')
-      rigs[0]!.fire(
+      sockets[0]!.fire('open')
+      sockets[0]!.fire(
         'message',
         JSON.stringify({
           ResponseType: 10,
@@ -935,7 +915,7 @@ describe('CvrAdapter', () => {
       await vi.waitFor(() => expect(dial).toBe(2))
 
       releaseAccountAResolution(jsonResponse(envelope(instanceDetail)))
-      rigs[0]!.fire(
+      sockets[0]!.fire(
         'message',
         JSON.stringify({
           ResponseType: 10,

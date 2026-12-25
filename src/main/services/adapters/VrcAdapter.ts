@@ -33,7 +33,8 @@ import {
   signInFailure
 } from './errors'
 import { VRC_USER_AGENT, VrcApiClient } from './VrcApiClient'
-import { VrcPipeline, type PipelineSocket } from './vrchat/VrcPipeline'
+import type { PipelineSocket } from './ReconnectingPipeline'
+import { VrcPipeline } from './vrchat/VrcPipeline'
 import { fetchFriends } from './vrchat/fetchFriends'
 import { toBucketSets, type VrcCurrentUserBucketSets } from './vrchat/parsePresence'
 import { MetadataResolver, resolveAll, type MetadataSnapshotEntry } from './MetadataResolver'

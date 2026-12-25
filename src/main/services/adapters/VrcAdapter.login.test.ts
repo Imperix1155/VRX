@@ -7,13 +7,13 @@ import { AccountSession } from '../accountSession'
 import {
   fakeStore,
   creds,
-  DrivableVrcSocket,
   pipelineFrame,
   pipelineUser,
   lastCall,
   headerOf
 } from './__testutils__/vrcAdapterTestKit'
 import type { CredentialStore } from './BaseAdapter'
+import { FakeSocket } from './__testutils__/fakeSocket'
 
 describe('VrcAdapter', () => {
   afterEach(() => {
@@ -75,7 +75,7 @@ describe('VrcAdapter', () => {
     })
 
     it('rejects an account-changing login that does not issue a replacement auth cookie', async () => {
-      const sockets: DrivableVrcSocket[] = []
+      const sockets: FakeSocket[] = []
       const fetchMock = vi.fn((url: RequestInfo | URL, options?: RequestInit) => {
         const href = typeof url === 'string' ? url : url instanceof URL ? url.href : url.url
         const headers = (options?.headers ?? {}) as Record<string, string>
@@ -96,7 +96,7 @@ describe('VrcAdapter', () => {
       const adapter = new VrcAdapter(store, instantAdmission(), {
         onIdentity: (accountId) => identities.push(accountId),
         socketFactory: () => {
-          const socket = new DrivableVrcSocket()
+          const socket = new FakeSocket()
           sockets.push(socket)
           return socket
         }
@@ -115,7 +115,7 @@ describe('VrcAdapter', () => {
       createPipeline.mockClear()
 
       const result = await adapter.login({ username: 'account-b', password: 'pw-b' })
-      const oldSocketClosed = sockets[0]!.closed
+      const oldSocketClosed = sockets[0]!.readyState === 3
       const replacementCount = createPipeline.mock.calls.length
       unsubscribe()
 
@@ -223,7 +223,7 @@ describe('VrcAdapter', () => {
 
     it('keeps a subscribed pipeline stopped when direct-login persistence fails', async () => {
       let loginCalls = 0
-      const sockets: DrivableVrcSocket[] = []
+      const sockets: FakeSocket[] = []
       vi.stubGlobal(
         'fetch',
         vi.fn((url: RequestInfo | URL, options?: RequestInit) => {
@@ -250,7 +250,7 @@ describe('VrcAdapter', () => {
       const store = fakeStore()
       const adapter = new VrcAdapter(store, instantAdmission(), {
         socketFactory: () => {
-          const socket = new DrivableVrcSocket()
+          const socket = new FakeSocket()
           sockets.push(socket)
           return socket
         }
@@ -268,7 +268,7 @@ describe('VrcAdapter', () => {
       const result = await adapter.login(creds)
       const replacementPipelineCount = createPipeline.mock.calls.length
       const socketCount = sockets.length
-      const oldSocketClosed = sockets[0]!.closed
+      const oldSocketClosed = sockets[0]!.readyState === 3
       unsubscribe()
 
       expect(result).toEqual({
@@ -441,7 +441,7 @@ describe('VrcAdapter', () => {
         bodyStarted = true
         return heldBody
       })
-      const sockets: DrivableVrcSocket[] = []
+      const sockets: FakeSocket[] = []
       vi.stubGlobal(
         'fetch',
         vi.fn((url: RequestInfo | URL, options?: RequestInit) => {
@@ -456,7 +456,7 @@ describe('VrcAdapter', () => {
       store.failNextSave()
       const adapter = new VrcAdapter(store, instantAdmission(), {
         socketFactory: () => {
-          const socket = new DrivableVrcSocket()
+          const socket = new FakeSocket()
           sockets.push(socket)
           return socket
         }
@@ -537,7 +537,7 @@ describe('VrcAdapter', () => {
         return heldFirstBody
       })
       let directLoginCalls = 0
-      const sockets: DrivableVrcSocket[] = []
+      const sockets: FakeSocket[] = []
       vi.stubGlobal(
         'fetch',
         vi.fn((url: RequestInfo | URL, options?: RequestInit) => {
@@ -561,7 +561,7 @@ describe('VrcAdapter', () => {
       const store = fakeStore()
       const adapter = new VrcAdapter(store, instantAdmission(), {
         socketFactory: () => {
-          const socket = new DrivableVrcSocket()
+          const socket = new FakeSocket()
           sockets.push(socket)
           return socket
         }
@@ -1041,7 +1041,7 @@ describe('VrcAdapter', () => {
 
     it('keeps a subscribed pipeline stopped when completed 2FA cannot persist', async () => {
       let directLoginCalls = 0
-      const sockets: DrivableVrcSocket[] = []
+      const sockets: FakeSocket[] = []
       vi.stubGlobal(
         'fetch',
         vi.fn((url: RequestInfo | URL, options?: RequestInit) => {
@@ -1078,7 +1078,7 @@ describe('VrcAdapter', () => {
       const store = fakeStore()
       const adapter = new VrcAdapter(store, instantAdmission(), {
         socketFactory: () => {
-          const socket = new DrivableVrcSocket()
+          const socket = new FakeSocket()
           sockets.push(socket)
           return socket
         }
@@ -1101,7 +1101,7 @@ describe('VrcAdapter', () => {
       const result = await adapter.verify2fa('123456')
       const replacementPipelineCount = createPipeline.mock.calls.length
       const socketCount = sockets.length
-      const oldSocketClosed = sockets[0]!.closed
+      const oldSocketClosed = sockets[0]!.readyState === 3
       unsubscribe()
 
       expect(result).toEqual({
@@ -1186,7 +1186,7 @@ describe('VrcAdapter', () => {
         refreshBodyStarted = true
         return heldRefreshBody
       })
-      const sockets: DrivableVrcSocket[] = []
+      const sockets: FakeSocket[] = []
       vi.stubGlobal(
         'fetch',
         vi.fn((url: RequestInfo | URL, options?: RequestInit) => {
@@ -1210,7 +1210,7 @@ describe('VrcAdapter', () => {
       const store = fakeStore()
       const adapter = new VrcAdapter(store, instantAdmission(), {
         socketFactory: () => {
-          const socket = new DrivableVrcSocket()
+          const socket = new FakeSocket()
           sockets.push(socket)
           return socket
         }
@@ -1273,7 +1273,7 @@ describe('VrcAdapter', () => {
     })
 
     it('fences the old account on first-leg cookie replacement and clears its cached display name', async () => {
-      const sockets: DrivableVrcSocket[] = []
+      const sockets: FakeSocket[] = []
       const fetchMock = vi.fn((url: RequestInfo | URL, options?: RequestInit) => {
         const href = typeof url === 'string' ? url : url instanceof URL ? url.href : url.url
         const headers = (options?.headers ?? {}) as Record<string, string>
@@ -1307,7 +1307,7 @@ describe('VrcAdapter', () => {
       const identities: Array<string | null> = []
       const adapter = new VrcAdapter(fakeStore('auth=account-a'), instantAdmission(), {
         socketFactory: () => {
-          const socket = new DrivableVrcSocket()
+          const socket = new FakeSocket()
           sockets.push(socket)
           return socket
         },
@@ -1338,7 +1338,7 @@ describe('VrcAdapter', () => {
         generationBeforeLogin + 1
       )
       expect(identities.at(-1)).toBeNull()
-      expect(oldSocket.closed).toBe(true)
+      expect(oldSocket.close).toHaveBeenCalled()
 
       oldSocket.fire(
         'message',

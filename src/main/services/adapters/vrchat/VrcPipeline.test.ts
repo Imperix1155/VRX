@@ -7,32 +7,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { OwnStatus } from '@shared/ownProfile'
 import type { AdapterEvent } from '@shared/types'
-import type { PipelineSocket } from './VrcPipeline'
 import { VRC_REMOVED_FRIEND_GRACE_MS, VrcPipeline } from './VrcPipeline'
+import { FakeSocket } from '../__testutils__/fakeSocket'
 
 // ─── Harness ──────────────────────────────────────────────────────────────────
-
-type Listener = (...args: unknown[]) => void
-
-class FakeSocket implements PipelineSocket {
-  listeners = new Map<string, Listener[]>()
-  closeCalls = 0
-
-  on(event: string, listener: Listener): void {
-    const list = this.listeners.get(event) ?? []
-    list.push(listener)
-    this.listeners.set(event, list)
-  }
-
-  close(): void {
-    this.closeCalls++
-    this.fire('close')
-  }
-
-  fire(event: string, ...args: unknown[]): void {
-    for (const fn of this.listeners.get(event) ?? []) fn(...args)
-  }
-}
 
 /** Let pending microtask/immediate chains settle. */
 const tick = (): Promise<void> => new Promise((r) => setImmediate(r))
@@ -653,7 +631,7 @@ describe('VrcPipeline', () => {
     await tick()
     await tick()
 
-    expect(r.sockets[0]!.closeCalls).toBe(1)
+    expect(r.sockets[0]!.close).toHaveBeenCalledOnce()
     expect(r.sockets).toHaveLength(1) // no new dial after stop
     const healths = r.events.filter((e) => e.type === 'connection').map((e) => e.health)
     expect(healths).toEqual(healthsBeforeStop) // stop is silent, not a reconnect

@@ -45,20 +45,20 @@ request transport, and published adapter events.
   deltas into the running set (`isOnline: false` evicts) and always emit the
   complete merged `presence-snapshot`. A reconnect clears the set. A malformed
   full-set entry with a readable ID keeps only its earlier online state, never
-  its old instance. A full set with no usable entry is never authoritative; it
-  triggers at most `MAX_UNUSABLE_FULL_SET_RESYNCS` reconnects.
+  its old instance. A full set that is no list, or has no usable entry, is
+  never authoritative; it triggers at most `MAX_UNUSABLE_FULL_SET_RESYNCS`
+  reconnects.
 - `FRIEND_LIST_UPDATED` maps to the trigger-only `roster-changed`.
   `INVITES`, `REQUEST_INVITES` and `FRIEND_REQUESTS` become add-only `inbox`
   events through `parseInbox.ts` (🟡 shapes unconfirmed live; read both
   casings, cap records per frame, skip bad records). Other notification types
   stay unrouted. No application keepalive. Reconnect waits
   honor the shared 429 cooldown and cancel on stop or session replacement.
-- The socket sends friend requests and their answers (`sendFriendFrame`), and
-  `unfriend`, `block` and `unblock` for the profile's confirmed actions
-  (`sendSocial`), each for one press. All drop, never queue, while
-  disconnected, and go only on the lease's own account socket. Adding another
-  is a social action under the root etiquette rules: no mass or automated
-  actions.
+- The socket sends friend requests and their answers, and `unfriend`, `block`
+  and `unblock` for the profile's confirmed actions (`CvrPipeline.send`), each
+  for one press. All drop, never queue, unless the socket is open, and go only
+  on the lease's own account socket. Adding another is a social action under
+  the root etiquette rules: no mass or automated actions.
 - `CvrAdapter` auth failures: a data-path 401 signs out at once. A 403 signs
   out only when one confirming reauth with the same key is also rejected; at
   most one confirming reauth runs per session. Network and 5xx errors keep the

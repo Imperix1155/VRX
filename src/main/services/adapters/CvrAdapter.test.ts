@@ -11,6 +11,7 @@ import {
   creds,
   markSessionEstablishedForTest
 } from './__testutils__/cvrAdapterTestKit'
+import { FakeSocket } from './__testutils__/fakeSocket'
 
 describe('CvrAdapter', () => {
   it('coalesces simultaneous CVR name warming and renderer roster reads', async () => {
@@ -285,31 +286,13 @@ describe('CvrAdapter.reconnectNow (wake from sleep)', () => {
     vi.unstubAllGlobals()
   })
 
-  function liveSocket(): {
-    on: (event: string, listener: (...args: unknown[]) => void) => void
-    close: () => void
-    terminate: ReturnType<typeof vi.fn<() => void>>
-    fire: (event: string) => void
-  } {
-    const listeners = new Map<string, Array<(...args: unknown[]) => void>>()
-    const fire = (event: string): void => {
-      for (const listener of listeners.get(event) ?? []) listener()
-    }
-    return {
-      on: (event, listener) => listeners.set(event, [...(listeners.get(event) ?? []), listener]),
-      close: () => {},
-      terminate: vi.fn<() => void>(() => fire('close')),
-      fire
-    }
-  }
-
   it('drops the open socket so the pipeline reconnects', async () => {
     vi.stubGlobal('fetch', vi.fn())
-    const sockets: Array<ReturnType<typeof liveSocket>> = []
+    const sockets: FakeSocket[] = []
     const adapter = markSessionEstablishedForTest(
       new CvrAdapter(fakeStore({ username: 'trinity', accessKey: 'key-1' }), instantAdmission(), {
         socketFactory: () => {
-          const socket = liveSocket()
+          const socket = new FakeSocket()
           sockets.push(socket)
           return socket
         }
@@ -330,7 +313,7 @@ describe('CvrAdapter.reconnectNow (wake from sleep)', () => {
 
   it('does nothing without a session', () => {
     const adapter = new CvrAdapter(fakeStore(), instantAdmission(), {
-      socketFactory: () => liveSocket()
+      socketFactory: () => new FakeSocket()
     })
     expect(() => adapter.reconnectNow()).not.toThrow()
     const unsubscribe = adapter.subscribe(() => {})

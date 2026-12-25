@@ -22,60 +22,48 @@ import {
   type InboxKind,
   type InboxLocation
 } from '@shared/inbox'
+import { isRecord } from '@shared/isRecord'
 import { cvrUserId, isCvrInstanceId, isWorldId } from '@shared/platformIds'
-
-type WireRecord = Record<string, unknown>
-
-function isRecord(value: unknown): value is WireRecord {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-/** Read `Pascal` or `camel`, own properties only. */
-function field(record: WireRecord, pascal: string): unknown {
-  const camel = pascal.charAt(0).toLowerCase() + pascal.slice(1)
-  if (Object.hasOwn(record, pascal)) return record[pascal]
-  if (Object.hasOwn(record, camel)) return record[camel]
-  return undefined
-}
+import { wireField } from './wireField'
 
 /** `World (#123)` → `World`, matching how instance names show elsewhere. */
 const INSTANCE_SUFFIX = /\s*\(#[^)]*\)\s*$/
 
-function parseRecord(kind: InboxKind, record: WireRecord): InboxEntry | null {
+function parseRecord(kind: InboxKind, record: Record<string, unknown>): InboxEntry | null {
   if (kind === 'friend-request') {
-    const senderId = cvrUserId(field(record, 'Id'))
+    const senderId = cvrUserId(wireField(record, 'Id'))
     if (senderId === null) return null
     return {
       sourceId: senderId,
       kind,
       senderId,
-      senderName: boundedInboxText(field(record, 'Name'), INBOX_NAME_MAX_LENGTH),
+      senderName: boundedInboxText(wireField(record, 'Name'), INBOX_NAME_MAX_LENGTH),
       worldName: null
     }
   }
 
-  const sourceId = field(record, 'Id')
-  const sender = field(record, kind === 'invite' ? 'User' : 'Sender')
+  const sourceId = wireField(record, 'Id')
+  const sender = wireField(record, kind === 'invite' ? 'User' : 'Sender')
   if (!isInboxId(sourceId) || !isRecord(sender)) return null
-  const senderId = cvrUserId(field(sender, 'Id'))
+  const senderId = cvrUserId(wireField(sender, 'Id'))
   if (senderId === null) return null
 
   let worldName: string | null = null
   let location: InboxLocation | null = null
   if (kind === 'invite') {
-    const world = field(record, 'World')
-    const instanceId = field(record, 'InstanceId')
+    const world = wireField(record, 'World')
+    const instanceId = wireField(record, 'InstanceId')
     if (isCvrInstanceId(instanceId)) {
-      const worldId = isRecord(world) ? field(world, 'Id') : null
+      const worldId = isRecord(world) ? wireField(world, 'Id') : null
       location = {
         worldId: isWorldId('chilloutvr', worldId) ? worldId : '',
         instanceId
       }
     }
-    const instanceName = field(record, 'InstanceName')
+    const instanceName = wireField(record, 'InstanceName')
     worldName =
       boundedInboxText(
-        isRecord(world) ? field(world, 'Name') : null,
+        isRecord(world) ? wireField(world, 'Name') : null,
         INBOX_WORLD_NAME_MAX_LENGTH
       ) ??
       boundedInboxText(
@@ -87,7 +75,7 @@ function parseRecord(kind: InboxKind, record: WireRecord): InboxEntry | null {
     sourceId,
     kind,
     senderId,
-    senderName: boundedInboxText(field(sender, 'Name'), INBOX_NAME_MAX_LENGTH),
+    senderName: boundedInboxText(wireField(sender, 'Name'), INBOX_NAME_MAX_LENGTH),
     worldName,
     ...(kind === 'invite' ? { location } : {})
   }

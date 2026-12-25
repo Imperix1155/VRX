@@ -6,35 +6,8 @@
  */
 import { describe, expect, it, vi } from 'vitest'
 import type { AdapterEvent } from '@shared/types'
-import type { PipelineSocket } from '../ReconnectingPipeline'
 import { MAX_UNUSABLE_FULL_SET_RESYNCS, CvrPipeline } from './CvrPipeline'
-
-type Listener = (...args: unknown[]) => void
-
-class FakeSocket implements PipelineSocket {
-  listeners = new Map<string, Listener[]>()
-  sent: string[] = []
-  closeCalls = 0
-
-  on(event: string, listener: Listener): void {
-    const list = this.listeners.get(event) ?? []
-    list.push(listener)
-    this.listeners.set(event, list)
-  }
-
-  close(): void {
-    this.closeCalls++
-    this.fire('close')
-  }
-
-  send(data: string): void {
-    this.sent.push(data)
-  }
-
-  fire(event: string, ...args: unknown[]): void {
-    for (const fn of this.listeners.get(event) ?? []) fn(...args)
-  }
-}
+import { FakeSocket } from '../__testutils__/fakeSocket'
 
 const tick = (): Promise<void> => new Promise((r) => setImmediate(r))
 
@@ -315,6 +288,7 @@ describe('CvrPipeline', () => {
     r.pipeline.start()
     await tick()
     r.sockets[0]!.fire('open')
+    r.sockets[0]!.fire('message', frame({ ResponseType: 10, Data: [] })) // the full set: nobody online
     const baseline = r.events.length
 
     r.sockets[0]!.fire('message', frame({ ResponseType: 0, Data: { popup: true } })) // MENU_POPUP: recognized-unrouted, must not crash on falsy 0
@@ -332,15 +306,17 @@ describe('CvrPipeline', () => {
     await tick()
 
     // Socket constructed but 'open' not yet fired — ws would throw here.
-    expect(r.pipeline.sendFriendRequest('cvr_pre')).toBe(false)
+    expect(r.pipeline.send('friend-request', 'cvr_pre')).toBe(false)
     expect(r.sockets[0]!.sent).toHaveLength(0)
 
     r.sockets[0]!.fire('open')
-    expect(r.pipeline.sendFriendRequest('cvr_mid')).toBe(true)
+    expect(r.pipeline.send('friend-request', 'cvr_mid')).toBe(true)
 
-    // After close (the ws CLOSING/CLOSED window silently drops frames).
+    // While closing, ws takes a frame and drops it without a word.
+    r.sockets[0]!.readyState = 2
+    expect(r.pipeline.send('block', 'cvr_closing')).toBe(false)
     r.sockets[0]!.fire('close')
-    expect(r.pipeline.sendFriendRequest('cvr_post')).toBe(false)
+    expect(r.pipeline.send('friend-request', 'cvr_post')).toBe(false)
     expect(r.sockets[0]!.sent).toHaveLength(1) // only the mid-window send
     r.pipeline.stop()
   })
@@ -385,7 +361,7 @@ describe('CvrPipeline', () => {
     r.sockets[0]!.fire('message', frame({ ResponseType: 10, Data: [{ nope: true }] }))
     expect(r.events.at(-1)).toBe(ok)
     // A malformed delta never triggers a resync reconnect.
-    expect(r.sockets[0]!.closeCalls).toBe(0)
+    expect(r.sockets[0]!.close).not.toHaveBeenCalled()
     r.pipeline.stop()
   })
 
@@ -400,7 +376,7 @@ describe('CvrPipeline', () => {
       socket.fire('open')
       socket.fire('message', garbage)
       expect(r.events.some((e) => e.type === 'presence-snapshot')).toBe(false)
-      expect(socket.closeCalls).toBe(1)
+      expect(socket.close).toHaveBeenCalledOnce()
       await tick()
       await tick()
       expect(r.sockets.at(-1)).not.toBe(socket)
@@ -410,7 +386,7 @@ describe('CvrPipeline', () => {
     const last = r.sockets.at(-1)!
     last.fire('open')
     last.fire('message', garbage)
-    expect(last.closeCalls).toBe(0)
+    expect(last.close).not.toHaveBeenCalled()
     expect(r.events.some((e) => e.type === 'presence-snapshot')).toBe(false)
 
     // A later valid frame still applies.
@@ -420,6 +396,46 @@ describe('CvrPipeline', () => {
     expect(e.entries.map((x) => x.platformUserId)).toEqual([G1])
     r.pipeline.stop()
   })
+
+  it.each([{ Data: { Id: G1, IsOnline: true } }, { Data: null }, {}])(
+    'never takes a change for the full set after an unreadable one (%j)',
+    async (unreadable) => {
+      const r = rig()
+      r.pipeline.start()
+      await tick()
+      const socket = r.sockets[0]!
+      // As `ws` does it: closing takes a moment, and frames still arrive in it.
+      socket.close.mockImplementation(() => {
+        socket.readyState = 2
+      })
+      socket.fire('open')
+      socket.fire('message', frame({ ResponseType: 10, ...unreadable }))
+      expect(socket.close).toHaveBeenCalledOnce()
+      socket.fire('message', frame({ ResponseType: 10, Data: [{ Id: G1, IsOnline: true }] }))
+      expect(r.events.some((e) => e.type === 'presence-snapshot')).toBe(false)
+
+      socket.fire('close')
+      await tick()
+      await tick()
+      const fresh = r.sockets.at(-1)!
+      expect(fresh).not.toBe(socket)
+      fresh.fire('open')
+      fresh.fire(
+        'message',
+        frame({
+          ResponseType: 10,
+          Data: [
+            { Id: G1, IsOnline: true },
+            { Id: G2, IsOnline: true }
+          ]
+        })
+      )
+      const full = r.events.at(-1)
+      if (full?.type !== 'presence-snapshot') throw new Error('expected presence-snapshot')
+      expect(full.entries.map((x) => x.platformUserId)).toEqual([G1, G2])
+      r.pipeline.stop()
+    }
+  )
 
   it('resets the resync budget after a usable full set', async () => {
     const r = rig()
@@ -440,7 +456,7 @@ describe('CvrPipeline', () => {
       const socket = r.sockets.at(-1)!
       socket.fire('open')
       socket.fire('message', garbage)
-      expect(socket.closeCalls).toBe(1)
+      expect(socket.close).toHaveBeenCalledOnce()
       await tick()
       await tick()
     }
@@ -538,7 +554,7 @@ describe('CvrPipeline', () => {
     const before = r.events.length
     s1.fire('open')
     s1.fire('message', frame({ ResponseType: 10, Data: [{ x: 1 }] }))
-    expect(s1.closeCalls).toBe(1)
+    expect(s1.close).toHaveBeenCalledOnce()
     expect(r.events.slice(before).some((e) => e.type === 'presence-snapshot')).toBe(false)
     await tick()
     await tick()
@@ -550,7 +566,7 @@ describe('CvrPipeline', () => {
     const e = r.events.at(-1)
     if (e?.type !== 'presence-snapshot') throw new Error('expected presence-snapshot')
     expect(e.entries.map((x) => x.platformUserId)).toEqual([G1])
-    expect(s2.closeCalls).toBe(0)
+    expect(s2.close).not.toHaveBeenCalled()
     r.pipeline.stop()
   })
 
@@ -707,19 +723,20 @@ describe('CvrPipeline', () => {
     r.sockets[0]!.fire('open')
     const sock = r.sockets[0]!
 
-    expect(r.pipeline.sendFriendRequest('cvr_9')).toBe(true)
-    expect(r.pipeline.block('cvr_9')).toBe(true)
+    const actions = ['friend-request', 'accept', 'decline', 'unfriend', 'block', 'unblock'] as const
+    for (const action of actions) expect(r.pipeline.send(action, 'cvr_9')).toBe(true)
 
-    expect(JSON.parse(sock.sent[0]!)).toEqual({ RequestType: 5, Data: { id: 'cvr_9' } })
-    expect(JSON.parse(sock.sent[1]!)).toEqual({ RequestType: 30, Data: { id: 'cvr_9' } })
+    expect(sock.sent).toEqual(
+      [5, 6, 7, 8, 30, 31].map((RequestType) => ({ RequestType, Data: { id: 'cvr_9' } }))
+    )
     r.pipeline.stop()
   })
 
   it('send while disconnected returns false and never throws (no queueing)', () => {
     const r = rig()
     // never started — no socket
-    expect(r.pipeline.sendFriendRequest('cvr_9')).toBe(false)
-    expect(r.pipeline.unblock('cvr_9')).toBe(false)
+    expect(r.pipeline.send('friend-request', 'cvr_9')).toBe(false)
+    expect(r.pipeline.send('unblock', 'cvr_9')).toBe(false)
   })
 
   it('waits without dialing when headers are unavailable (no session)', async () => {

@@ -1,8 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 import { RELATIONSHIP_CACHE_MS, SOCIAL_ACTION_COOLDOWN_MS } from '@shared/socialActions'
 import type { Platform } from '@shared/types'
-import { SocialNotSentError, type SocialActionAdapter } from './adapters/SocialActionAdapter'
-import { AuthError, HttpStatusError, NetworkError, RateLimitError } from './adapters/errors'
+import type { SocialActionAdapter } from './adapters/SocialActionAdapter'
+import {
+  AuthError,
+  HttpStatusError,
+  NetworkError,
+  RateLimitError,
+  SocketClosedError
+} from './adapters/errors'
 import type { RequestLease } from './adapters/RequestLease'
 import { SocialActionService } from './socialActionService'
 
@@ -253,7 +259,7 @@ describe('SocialActionService', () => {
       reason: 'not-authenticated'
     })
     advance(SOCIAL_ACTION_COOLDOWN_MS)
-    cvr.error = new SocialNotSentError()
+    cvr.error = new SocketClosedError()
     await expect(service.act('chilloutvr', CVR_FRIEND, 'unfriend')).resolves.toEqual({
       ok: false,
       reason: 'not-connected'
@@ -357,7 +363,7 @@ describe('SocialActionService', () => {
     advance(SOCIAL_ACTION_COOLDOWN_MS)
     vrc.error = new NetworkError('offline')
     await service.act('vrchat', FRIEND, 'unfriend')
-    cvr.error = new SocialNotSentError()
+    cvr.error = new SocketClosedError()
     await service.act('chilloutvr', CVR_FRIEND, 'unfriend')
     expect(unfriended).not.toHaveBeenCalled()
     expect(friends.has(FRIEND)).toBe(true)

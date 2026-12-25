@@ -3,6 +3,7 @@ import { CvrAdapter } from './CvrAdapter'
 import { ApiAdmissionController } from './ApiAdmissionController'
 import { jsonResponse, instantAdmission } from './__testutils__/adapterTestKit'
 import { fakeStore, authPayload, envelope, creds } from './__testutils__/cvrAdapterTestKit'
+import { FakeSocket } from './__testutils__/fakeSocket'
 
 describe('CvrAdapter', () => {
   afterEach(() => {
@@ -105,7 +106,7 @@ describe('CvrAdapter', () => {
         onIdentity: (accountId) => identities.push(accountId),
         socketFactory: () => {
           socketCalls += 1
-          return { on: () => {}, close: () => {} }
+          return new FakeSocket()
         }
       })
       const unsubscribe = adapter.subscribe(() => {})

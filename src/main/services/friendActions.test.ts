@@ -7,13 +7,12 @@ import {
 import type { AdapterEvent, Platform } from '@shared/types'
 import {
   FriendActionRefusedError,
-  FriendActionUnavailableError,
   type FriendActionsAdapter,
   type FriendRequestRecord
 } from './adapters/FriendActionsAdapter'
 import { SOCIAL_ACTION_COOLDOWN_MS } from '@shared/socialActions'
 import type { SocialActionAdapter } from './adapters/SocialActionAdapter'
-import { AuthError, NetworkError, RateLimitError } from './adapters/errors'
+import { AuthError, NetworkError, RateLimitError, SocketClosedError } from './adapters/errors'
 import type { RequestLease } from './adapters/RequestLease'
 import { FriendActionsService, MAX_SENT_FRIEND_REQUESTS } from './friendActions'
 import { InboxService } from './inbox'
@@ -144,7 +143,7 @@ describe('FriendActionsService answers', () => {
       ok: false,
       reason: 'unavailable'
     })
-    vrc.error = new FriendActionUnavailableError('socket closed')
+    vrc.error = new SocketClosedError()
     await expect(service.answer('vrchat', ROW, 'decline')).resolves.toEqual({
       ok: false,
       reason: 'unavailable'

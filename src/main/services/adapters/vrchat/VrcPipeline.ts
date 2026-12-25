@@ -5,7 +5,7 @@
  * sanctioned real-time source for friend/notification events — presence comes
  * from HERE, never from REST polling (docs/api-policy.md, No presence polling).
  *
- * Lifecycle (reconnect/backoff/generation discipline) lives in the shared
+ * Lifecycle (reconnect and backoff) lives in the shared
  * `ReconnectingPipeline` base; this class owns the VRChat wire specifics:
  * - RECEIVE-ONLY. Nothing is ever sent over the socket.
  * - Wire format: every message is `{ type, content }` where `content` is a
@@ -34,8 +34,7 @@ import { VRC_PIPELINE_URL } from '@shared/constants'
 import type { AdapterEvent } from '@shared/types'
 import {
   ReconnectingPipeline,
-  type PipelineLog,
-  type PipelineReconnectOptions,
+  type PipelineDeps,
   type PipelineSocket
 } from '../ReconnectingPipeline'
 import { normalize, rawFriendSchema } from './fetchFriends'
@@ -45,23 +44,17 @@ import type { OwnStatus } from '@shared/ownProfile'
 import { parseLocation } from './parseLocation'
 import { toBucketSets } from './parsePresence'
 
-export type { PipelineSocket } from '../ReconnectingPipeline'
-
-export interface VrcPipelineDeps extends PipelineReconnectOptions {
+export interface VrcPipelineDeps extends PipelineDeps {
   /**
    * Yields the Pipeline auth token for the NEXT connection attempt (the
    * `authcookie_…` value — via the GET /auth exchange or the raw cookie), or
    * null when there is no session (the pipeline waits and retries).
    */
   tokenProvider: () => Promise<string | null>
-  onEvent: (event: AdapterEvent) => void
   /** Known status on a `user-update`. The event itself stays unrouted. */
   onOwnStatus?: (status: OwnStatus) => void
   /** Opens a socket. Injected so tests never touch the network. */
   socketFactory: (url: string) => PipelineSocket
-  sleepFn?: (ms: number, signal?: AbortSignal) => Promise<void>
-  /** Logging is injected — this module stays electron-free (directory contract). */
-  log?: PipelineLog
 }
 
 // ─── Wire schemas ─────────────────────────────────────────────────────────────
@@ -147,26 +140,13 @@ export class VrcPipeline extends ReconnectingPipeline<string> {
     return this.socketFactory(`${VRC_PIPELINE_URL}?authToken=${encodeURIComponent(token)}`)
   }
 
-  /** Decode one wire message. NEVER throws — malformed data is logged and dropped. */
-  protected handleMessage(data: unknown): void {
-    let outer: z.infer<typeof envelopeSchema>
-    try {
-      const text =
-        typeof data === 'string'
-          ? data
-          : Buffer.isBuffer(data)
-            ? data.toString('utf8')
-            : String(data)
-      const parsed = envelopeSchema.safeParse(JSON.parse(text))
-      if (!parsed.success) {
-        this.log('debug', 'pipeline: non-envelope message dropped')
-        return
-      }
-      outer = parsed.data
-    } catch {
-      this.log('debug', 'pipeline: unparseable frame dropped')
-      return
+  protected readFrame(frame: unknown): AdapterEvent | null {
+    const parsed = envelopeSchema.safeParse(frame)
+    if (!parsed.success) {
+      this.log('debug', 'pipeline: non-envelope message dropped')
+      return null
     }
+    const outer = parsed.data
 
     // Double-encoded content: the inner payload is itself a JSON string —
     // parse it. If the server ever sends a decoded object, use it directly.
@@ -179,7 +159,7 @@ export class VrcPipeline extends ReconnectingPipeline<string> {
         // clear-all may carry nothing at all.
         if (!BARE_CONTENT_TYPES.has(outer.type)) {
           this.log('debug', 'pipeline: undecodable content dropped', { type: outer.type })
-          return
+          return null
         }
         content = outer.content
       }
@@ -187,8 +167,7 @@ export class VrcPipeline extends ReconnectingPipeline<string> {
       content = outer.content
     }
 
-    const event = this.mapEvent(outer.type, content)
-    if (event) this.emit(event)
+    return this.mapEvent(outer.type, content)
   }
 
   /**

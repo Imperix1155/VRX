@@ -11,25 +11,7 @@ import type { MetadataResolver } from './MetadataResolver'
 import { createGroupResolver, type GroupMeta } from './vrchat/GroupResolver'
 import { RequestCancelledError } from './errors'
 import { fakeStore } from './__testutils__/vrcAdapterTestKit'
-
-type SocketListener = (...args: unknown[]) => void
-class DrivableVrcSocket {
-  private readonly listeners = new Map<string, SocketListener[]>()
-  closed = false
-
-  on(event: string, listener: SocketListener): void {
-    this.listeners.set(event, [...(this.listeners.get(event) ?? []), listener])
-  }
-
-  close(): void {
-    this.closed = true
-    this.fire('close')
-  }
-
-  fire(event: string, ...args: unknown[]): void {
-    for (const listener of this.listeners.get(event) ?? []) listener(...args)
-  }
-}
+import { FakeSocket } from './__testutils__/fakeSocket'
 
 const pipelineFrame = (type: string, content: unknown): string =>
   JSON.stringify({ type, content: JSON.stringify(content) })
@@ -465,7 +447,7 @@ describe('live pipeline group enrichment (VRX-260)', () => {
     const groupId = 'grp_cached_live'
     const worldId = 'wrld_cached_live'
     const groupMeta = { name: 'Cached Live Group', iconUrl: 'https://example.com/group-cached.jpg' }
-    const sockets: DrivableVrcSocket[] = []
+    const sockets: FakeSocket[] = []
     const fetchMock = vi.fn((url: string) => {
       if (url.endsWith('/auth')) return Promise.resolve(jsonResponse({ token: 'tok' }))
       if (url.includes(`/groups/${groupId}`)) return Promise.resolve(jsonResponse(groupMeta))
@@ -475,7 +457,7 @@ describe('live pipeline group enrichment (VRX-260)', () => {
     const events: AdapterEvent[] = []
     const adapter = new VrcAdapter(fakeStore('auth=x'), instantAdmission(), {
       socketFactory: () => {
-        const socket = new DrivableVrcSocket()
+        const socket = new FakeSocket()
         sockets.push(socket)
         return socket
       }
@@ -518,7 +500,7 @@ describe('live pipeline group enrichment (VRX-260)', () => {
     const heldGroup = new Promise<Response>((resolve) => {
       releaseGroup = resolve
     })
-    const sockets: DrivableVrcSocket[] = []
+    const sockets: FakeSocket[] = []
     const fetchMock = vi.fn((url: string) => {
       if (url.endsWith('/auth')) return Promise.resolve(jsonResponse({ token: 'tok' }))
       if (url.includes(`/groups/${groupId}`)) {
@@ -531,7 +513,7 @@ describe('live pipeline group enrichment (VRX-260)', () => {
     const events: AdapterEvent[] = []
     const adapter = new VrcAdapter(fakeStore('auth=x'), instantAdmission(), {
       socketFactory: () => {
-        const socket = new DrivableVrcSocket()
+        const socket = new FakeSocket()
         sockets.push(socket)
         return socket
       }
@@ -570,7 +552,7 @@ describe('live pipeline group enrichment (VRX-260)', () => {
     const worldId = 'wrld_fail'
     let groupRequests = 0
     let now = 0
-    const sockets: DrivableVrcSocket[] = []
+    const sockets: FakeSocket[] = []
     const fetchMock = vi.fn((url: string) => {
       if (url.endsWith('/auth')) return Promise.resolve(jsonResponse({ token: 'tok' }))
       if (url.includes(`/groups/${groupId}`)) {
@@ -583,7 +565,7 @@ describe('live pipeline group enrichment (VRX-260)', () => {
     const events: AdapterEvent[] = []
     const adapter = new VrcAdapter(fakeStore('auth=x'), instantAdmission(), {
       socketFactory: () => {
-        const socket = new DrivableVrcSocket()
+        const socket = new FakeSocket()
         sockets.push(socket)
         return socket
       }
@@ -631,7 +613,7 @@ describe('live pipeline group enrichment (VRX-260)', () => {
     const heldGroup = new Promise<Response>((resolve) => {
       releaseGroup = resolve
     })
-    const sockets: DrivableVrcSocket[] = []
+    const sockets: FakeSocket[] = []
     const fetchMock = vi.fn((url: RequestInfo | URL, options?: RequestInit) => {
       const href = typeof url === 'string' ? url : url instanceof URL ? url.href : url.url
       const headers = (options?.headers ?? {}) as Record<string, string>
@@ -648,7 +630,7 @@ describe('live pipeline group enrichment (VRX-260)', () => {
     const events: AdapterEvent[] = []
     const adapter = new VrcAdapter(fakeStore('auth=old'), instantAdmission(), {
       socketFactory: () => {
-        const socket = new DrivableVrcSocket()
+        const socket = new FakeSocket()
         sockets.push(socket)
         return socket
       }
@@ -659,7 +641,7 @@ describe('live pipeline group enrichment (VRX-260)', () => {
     sockets[0]!.fire('open')
 
     sockets[0]!.fire('message', onlineFrame(worldId, 'a', groupId))
-    await vi.waitFor(() => expect(sockets[0]!.closed).toBe(false))
+    await vi.waitFor(() => expect(sockets[0]!.close).not.toHaveBeenCalled())
 
     await adapter.login({ username: 'new', password: 'pw' })
     events.length = 0
@@ -737,7 +719,7 @@ describe('live pipeline group enrichment (VRX-260)', () => {
     const worldId = 'wrld_unconditional'
     let groupFetches = 0
     const pendingGroups: Array<(response: Response) => void> = []
-    const sockets: DrivableVrcSocket[] = []
+    const sockets: FakeSocket[] = []
     const fetchMock = vi.fn((url: RequestInfo | URL, options?: RequestInit) => {
       const href =
         typeof url === 'string' ? url : url instanceof URL ? url.href : (url as { url: string }).url
@@ -760,7 +742,7 @@ describe('live pipeline group enrichment (VRX-260)', () => {
     const events: AdapterEvent[] = []
     const adapter = new VrcAdapter(fakeStore('auth=old'), instantAdmission(), {
       socketFactory: () => {
-        const socket = new DrivableVrcSocket()
+        const socket = new FakeSocket()
         sockets.push(socket)
         return socket
       }
@@ -788,7 +770,7 @@ describe('live pipeline group enrichment (VRX-260)', () => {
     // The 401 stopped the old pipeline without a restart, so this is the second.
     await vi.waitFor(() => expect(sockets).toHaveLength(2))
     const newSocket = sockets[1]!
-    expect(newSocket.closed).toBe(false)
+    expect(newSocket.close).not.toHaveBeenCalled()
     newSocket.fire('open')
 
     events.length = 0
@@ -816,7 +798,7 @@ describe('live pipeline group enrichment (VRX-260)', () => {
       name: 'Manual Reconcile Group',
       iconUrl: 'https://example.com/manual-group.jpg'
     }
-    const sockets: DrivableVrcSocket[] = []
+    const sockets: FakeSocket[] = []
     const fetchMock = vi.fn((url: string) => {
       if (url.endsWith('/auth')) return Promise.resolve(jsonResponse({ token: 'tok' }))
       if (url.includes(`/groups/${groupId}`)) return Promise.resolve(jsonResponse(groupMeta))
@@ -826,7 +808,7 @@ describe('live pipeline group enrichment (VRX-260)', () => {
     const events: AdapterEvent[] = []
     const adapter = new VrcAdapter(fakeStore('auth=x'), instantAdmission(), {
       socketFactory: () => {
-        const socket = new DrivableVrcSocket()
+        const socket = new FakeSocket()
         sockets.push(socket)
         return socket
       }
@@ -864,7 +846,7 @@ describe('live pipeline group enrichment (VRX-260)', () => {
     const groupId = 'grp_403live'
     const worldId = 'wrld_403live'
     let groupRequests = 0
-    const sockets: DrivableVrcSocket[] = []
+    const sockets: FakeSocket[] = []
     const fetchMock = vi.fn((url: string) => {
       if (url.endsWith('/auth')) return Promise.resolve(jsonResponse({ token: 'tok' }))
       if (url.includes(`/groups/${groupId}`)) {
@@ -877,7 +859,7 @@ describe('live pipeline group enrichment (VRX-260)', () => {
     const events: AdapterEvent[] = []
     const adapter = new VrcAdapter(fakeStore('auth=x'), instantAdmission(), {
       socketFactory: () => {
-        const socket = new DrivableVrcSocket()
+        const socket = new FakeSocket()
         sockets.push(socket)
         return socket
       }
@@ -908,7 +890,7 @@ describe('live pipeline group enrichment (VRX-260)', () => {
     const groupIds = ['grp_403a', 'grp_403b', 'grp_403c']
     const worldId = 'wrld_403circuit'
     let groupRequests = 0
-    const sockets: DrivableVrcSocket[] = []
+    const sockets: FakeSocket[] = []
     const fetchMock = vi.fn((url: string) => {
       if (url.endsWith('/auth')) return Promise.resolve(jsonResponse({ token: 'tok' }))
       if (url.includes('/groups/')) {
@@ -920,7 +902,7 @@ describe('live pipeline group enrichment (VRX-260)', () => {
     vi.stubGlobal('fetch', fetchMock)
     const adapter = new VrcAdapter(fakeStore('auth=x'), instantAdmission(), {
       socketFactory: () => {
-        const socket = new DrivableVrcSocket()
+        const socket = new FakeSocket()
         sockets.push(socket)
         return socket
       }
@@ -952,7 +934,7 @@ describe('live pipeline group enrichment (VRX-260)', () => {
     const worldId = 'wrld_groupcircuit'
     let groupRequests = 0
     let inviteRequests = 0
-    const sockets: DrivableVrcSocket[] = []
+    const sockets: FakeSocket[] = []
     const fetchMock = vi.fn((url: string) => {
       if (url.endsWith('/auth')) return Promise.resolve(jsonResponse({ token: 'tok' }))
       // A successful lookup would reset the breaker count, so the world misses too.
@@ -973,7 +955,7 @@ describe('live pipeline group enrichment (VRX-260)', () => {
     vi.stubGlobal('fetch', fetchMock)
     const adapter = new VrcAdapter(fakeStore('auth=x'), instantAdmission(), {
       socketFactory: () => {
-        const socket = new DrivableVrcSocket()
+        const socket = new FakeSocket()
         sockets.push(socket)
         return socket
       }

@@ -3,6 +3,7 @@ import { VrcAdapter, type VrcLiveWiring } from './VrcAdapter'
 import { ApiAdmissionController } from './ApiAdmissionController'
 import { jsonResponse } from './__testutils__/adapterTestKit'
 import { fakeStore } from './__testutils__/vrcAdapterTestKit'
+import { FakeSocket } from './__testutils__/fakeSocket'
 
 const buckets = { onlineFriends: ['friend'], activeFriends: [], offlineFriends: [] }
 const user = { id: 'owner', displayName: 'Synthetic owner', ...buckets }
@@ -235,18 +236,12 @@ describe('VRChat synthetic cold-start milestones', () => {
   it.each(['before', 'after'] as const)(
     'invalidates evidence on a Pipeline event %s status completion',
     async (when) => {
-      const listeners = new Map<string, (...args: unknown[]) => void>()
-      const { adapter, fetch } = setup(user, {
-        socketFactory: () => ({
-          on: (event, listener) => {
-            listeners.set(event, listener)
-          },
-          close: () => {}
-        })
-      })
+      const socket = new FakeSocket()
+      const { adapter, fetch } = setup(user, { socketFactory: () => socket })
       await settle(adapter.getAuthStatus())
       const unsubscribe = adapter.subscribe(() => {})
       await vi.runAllTimersAsync()
+      socket.fire('open')
       let release!: (response: Response) => void
       fetch.mockImplementationOnce(
         () =>
@@ -257,7 +252,8 @@ describe('VRChat synthetic cold-start milestones', () => {
       const status = adapter.getAuthStatus()
       await vi.advanceTimersByTimeAsync(1000)
       const event = (): void => {
-        listeners.get('message')?.(
+        socket.fire(
+          'message',
           JSON.stringify({
             type: 'friend-offline',
             content: JSON.stringify({ userId: 'friend' })

@@ -8,8 +8,13 @@ import {
   type SocialFailure
 } from '@shared/socialActions'
 import type { Platform } from '@shared/types'
-import { SocialNotSentError, type SocialActionAdapter } from './adapters/SocialActionAdapter'
-import { commonFailure, HttpStatusError, RequestCancelledError } from './adapters/errors'
+import type { SocialActionAdapter } from './adapters/SocialActionAdapter'
+import {
+  commonFailure,
+  HttpStatusError,
+  RequestCancelledError,
+  SocketClosedError
+} from './adapters/errors'
 import { assertRequestLease } from './adapters/RequestLease'
 import { SessionStates, type SessionState } from './sessionStates'
 import { WriteGate } from './writePacing'
@@ -124,7 +129,7 @@ export class SocialActionService {
         relationship: this.relationship(platform, id, remembered.blocked)
       }
     } catch (error) {
-      if (error instanceof SocialNotSentError) {
+      if (error instanceof SocketClosedError) {
         this.log('social action failed', { platform, kind: action, reason: 'not-connected' })
         return { ok: false, reason: 'not-connected' }
       }

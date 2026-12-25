@@ -101,9 +101,9 @@ const PRIVACY_MAP_NUMERIC: Record<number, CvrInstanceAccess> = {
   7: PRIVACY_MAP['grouppublic']!
 }
 
-export function parseCvrPrivacy(privacy: string | number | null | undefined): CvrInstanceAccess {
-  if (privacy == null) return UNKNOWN_ACCESS
+export function parseCvrPrivacy(privacy: unknown): CvrInstanceAccess {
   if (typeof privacy === 'number') return PRIVACY_MAP_NUMERIC[privacy] ?? UNKNOWN_ACCESS
+  if (typeof privacy !== 'string') return UNKNOWN_ACCESS
   // Case/punctuation-insensitive: wire captures show PascalCase ("FriendsOfFriends");
   // normalize so casing drift can't silently unknown-ify a verified value.
   // Digits stay significant — a future "Friends2" must NOT alias to 'friends'

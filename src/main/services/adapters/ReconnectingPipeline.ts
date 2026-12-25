@@ -1,53 +1,50 @@
 /**
  * Shared reconnecting-WebSocket machinery for the platform pipelines
- * (VRX-146 VRChat / VRX-147 ChilloutVR — extracted when the second consumer
- * arrived, preserving the reviewed VRX-146 loop exactly).
+ * (VRX-146 VRChat, VRX-147 ChilloutVR).
  *
- * The base owns the hard-won lifecycle discipline:
+ * The base owns the lifecycle:
  * - One long-lived loop per start(): prepare → connect → await close →
  *   backoff → repeat. Exponential backoff resets only after a sustained open.
- * - A `generation` counter kills stale loops on stop()/start() — every await
- *   is followed by a stopped/generation recheck BEFORE side effects.
- * - `settle()` guards socket identity so a rapid stop→start can't null (and
- *   thereby leak) a newer socket.
- * - Consumer exceptions are isolated in emit() — a throwing handler never
- *   kills the socket loop.
+ * - Each loop has its own abort signal, checked after every await and before
+ *   every side effect, so a loop that stop() ended never acts again.
+ * - Frames are decoded only while the socket is open, and an exception in a
+ *   decoder or a consumer never ends the loop.
  *
  * Subclasses supply the platform specifics:
- * - `prepareConnection()` — auth material for the NEXT attempt (VRChat: the
+ * - `prepareConnection()`: auth material for the NEXT attempt (VRChat: the
  *   pipeline token; CVR: the auth headers), or null when there is no session
- *   (the loop waits with backoff and retries — a fresh login is picked up
- *   automatically).
- * - `openSocket(prep)` — dial via the injected factory.
- * - `handleMessage(data)` — decode one wire frame; must NEVER throw.
+ *   (the loop waits with backoff and tries again).
+ * - `openSocket(prep)`: dial via the injected factory.
+ * - `readFrame(frame)`: one parsed wire frame → the event it means, or null.
  */
 import { PIPELINE_BACKOFF_BASE_MS, PIPELINE_BACKOFF_CAP_MS } from '@shared/constants'
 import type { AdapterEvent, Platform } from '@shared/types'
 import { MAX_ADMISSION_SLEEP_MS } from './ApiAdmissionController'
 
-/** The slice of a WebSocket the pipelines use — `ws` satisfies it; tests fake it. */
+/** The slice of a `ws` WebSocket the pipelines use; tests fake it. */
 export interface PipelineSocket {
+  readonly readyState: number
   on(
     event: 'open' | 'message' | 'close' | 'error' | 'upgrade-rejected',
     listener: (...args: unknown[]) => void
   ): void
+  send(data: string): void
   close(): void
-  /** Drops the connection at once, without a closing handshake (`ws` has it). */
-  terminate?(): void
-  /** Present on bidirectional sockets (CVR); VRChat's pipeline never sends. */
-  send?(data: string): void
+  /** Drops the connection at once, without a closing handshake. */
+  terminate(): void
 }
 
-export type PipelineLog = (
-  level: 'info' | 'warn' | 'debug',
-  message: string,
-  meta?: unknown
-) => void
+/** `readyState` values, as in `ws`. */
+const CONNECTING = 0
+const OPEN = 1
 
-const jitter = (): number => Math.floor(Math.random() * 250)
-export interface PipelineReconnectOptions {
+export interface PipelineDeps {
+  onEvent: (event: AdapterEvent) => void
+  /** Logging is injected: this directory stays free of electron. */
+  log?: (level: 'info' | 'warn' | 'debug', message: string, meta?: unknown) => void
   /** Only ever moves forward; it measures how long something lasted. */
   now?: () => number
+  sleepFn?: (ms: number, signal: AbortSignal) => Promise<void>
   /** The server refused the upgrade with a 429. */
   onUpgradeRateLimited?: (retryAfter: string | null) => void
   /** The server refused the upgrade as unauthorized (401 or 403). The loop
@@ -57,50 +54,35 @@ export interface PipelineReconnectOptions {
   cooldownRemainingMs?: () => number
 }
 
+const jitter = (): number => Math.floor(Math.random() * 250)
+
+/** Resolves after `ms`, or as soon as the loop is stopped. */
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const done = (): void => {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', done)
+      resolve()
+    }
+    const timer = setTimeout(done, ms)
+    signal.addEventListener('abort', done)
+    if (signal.aborted) done()
+  })
+}
+
 export abstract class ReconnectingPipeline<Prep> {
   protected abstract readonly platform: Platform
 
-  private readonly onEvent: (event: AdapterEvent) => void
-  private readonly sleepFn?: (ms: number, signal?: AbortSignal) => Promise<void>
   protected readonly now: () => number
-  private readonly onUpgradeRateLimited?: (retryAfter: string | null) => void
-  private readonly onUpgradeRefused?: (statusCode: 401 | 403) => void
-  private readonly cooldownRemainingMs?: () => number
-  private loopAbort = new AbortController()
-  private readonly logFn?: PipelineLog
-
-  protected socket: PipelineSocket | null = null
-  /**
-   * True only between a socket's 'open' and its settle/close. Bidirectional
-   * subclasses gate send() on THIS, not on `socket` being non-null: the field
-   * is assigned pre-open (send would throw) and ws silently drops frames in
-   * the CLOSING window (send would false-report success).
-   */
-  protected isOpen = false
-
-  /** True while a socket is open and settled: frames sent now leave at once. */
-  isConnected(): boolean {
-    return this.isOpen
-  }
-  private stopped = true
+  private readonly sleep: NonNullable<PipelineDeps['sleepFn']>
+  /** Ends the running loop; null while stopped. */
+  private run: AbortController | null = null
+  private socket: PipelineSocket | null = null
   private consecutiveFailures = 0
-  /** Increments per start(); stale async loops from a previous run see it changed and exit. */
-  private generation = 0
 
-  protected constructor(
-    deps: PipelineReconnectOptions & {
-      onEvent: (event: AdapterEvent) => void
-      sleepFn?: (ms: number, signal?: AbortSignal) => Promise<void>
-      log?: PipelineLog
-    }
-  ) {
-    this.onEvent = deps.onEvent
-    this.sleepFn = deps.sleepFn
-    this.logFn = deps.log
+  protected constructor(private readonly deps: PipelineDeps) {
     this.now = deps.now ?? (() => performance.now())
-    this.onUpgradeRateLimited = deps.onUpgradeRateLimited
-    this.onUpgradeRefused = deps.onUpgradeRefused
-    this.cooldownRemainingMs = deps.cooldownRemainingMs
+    this.sleep = deps.sleepFn ?? sleep
   }
 
   // ── Subclass surface ────────────────────────────────────────────────────────
@@ -109,27 +91,54 @@ export abstract class ReconnectingPipeline<Prep> {
   protected abstract prepareConnection(): Promise<Prep | null>
   /** Dial the socket (via the injected factory). May throw — treated as a failed attempt. */
   protected abstract openSocket(prep: Prep): PipelineSocket
-  /** Decode one wire frame. MUST never throw on wire data. */
-  protected abstract handleMessage(data: unknown): void
+  /** What one wire frame means, or null when it is unknown, unusable or not routed. */
+  protected abstract readFrame(frame: unknown): AdapterEvent | null
 
   // ── Public lifecycle ────────────────────────────────────────────────────────
 
   /** Begin the connect/reconnect loop. Idempotent while running. */
   start(): void {
-    if (!this.stopped) return
-    this.stopped = false
-    this.loopAbort = new AbortController()
-    this.generation++
-    void this.runLoop(this.generation)
+    if (this.run) return
+    this.run = new AbortController()
+    void this.runLoop(this.run.signal)
   }
 
   /** Close the socket and stop reconnecting. Safe to call repeatedly. */
   stop(): void {
-    if (this.stopped) return
-    this.stopped = true
-    this.loopAbort.abort()
-    this.generation++
-    this.closeSocket()
+    this.run?.abort()
+    this.run = null
+    this.socket?.close()
+    this.socket = null
+  }
+
+  /**
+   * True while the socket is open. Read from the socket itself: before it is
+   * open `send` would throw, and while it is closing `ws` drops a frame without
+   * a word.
+   */
+  isConnected(): boolean {
+    return this.socket?.readyState === OPEN
+  }
+
+  /**
+   * Drop a socket that may have died unnoticed (after sleep or a network
+   * change) so the loop reconnects through its normal backoff and 429 cooldown.
+   * No-op while stopped, still connecting, or waiting for a session.
+   */
+  reconnectNow(): void {
+    if (this.socket === null || this.socket.readyState === CONNECTING) return
+    this.log('info', 'pipeline: reconnecting on request')
+    // A dead peer never answers a closing handshake, so close() would wait.
+    this.socket.terminate()
+  }
+
+  // ── Shared internals ────────────────────────────────────────────────────────
+
+  /** Sends one frame; false, and nothing kept for later, unless the socket is open. */
+  protected sendFrame(frame: unknown): boolean {
+    if (!this.isConnected()) return false
+    this.socket!.send(JSON.stringify(frame))
+    return true
   }
 
   /**
@@ -138,151 +147,82 @@ export abstract class ReconnectingPipeline<Prep> {
    * grows). Callers must bound how often they ask. No-op when not connected.
    */
   protected requestReconnect(): void {
-    try {
-      this.socket?.close()
-    } catch {
-      /* already closing/closed */
-    }
+    this.socket?.close()
   }
-
-  /**
-   * Drop an open socket that may have died unnoticed (after sleep or a network
-   * change) so the loop reconnects through its normal backoff and 429 cooldown.
-   * No-op while stopped, still connecting, or waiting for a session.
-   */
-  reconnectNow(): void {
-    if (this.stopped || !this.isOpen || this.socket === null) return
-    this.log('info', 'pipeline: reconnecting on request')
-    const socket = this.socket
-    try {
-      // A dead peer never answers a closing handshake, so close() would wait.
-      if (socket.terminate) socket.terminate()
-      else socket.close()
-    } catch {
-      /* already closing/closed */
-    }
-  }
-
-  // ── Shared internals ────────────────────────────────────────────────────────
 
   protected log(level: 'info' | 'warn' | 'debug', message: string, meta?: unknown): void {
-    this.logFn?.(level, message, meta)
+    this.deps.log?.(level, message, meta)
   }
 
-  private sleep(ms: number): Promise<void> {
-    const signal = this.loopAbort.signal
-    if (signal.aborted) return Promise.resolve()
-    return new Promise((resolve) => {
-      let timer: ReturnType<typeof setTimeout> | undefined
-      const finish = (): void => {
-        if (timer !== undefined) clearTimeout(timer)
-        signal.removeEventListener('abort', finish)
-        resolve()
-      }
-      signal.addEventListener('abort', finish, { once: true })
-      if (this.sleepFn) void this.sleepFn(ms, signal).then(finish, finish)
-      else timer = setTimeout(finish, ms)
-    })
-  }
-
-  private async waitForCooldown(generation: number): Promise<void> {
-    while (!this.stopped && generation === this.generation) {
-      const remaining = this.cooldownRemainingMs?.() ?? 0
+  private async waitForCooldown(signal: AbortSignal): Promise<void> {
+    while (!signal.aborted) {
+      const remaining = this.deps.cooldownRemainingMs?.() ?? 0
       if (remaining <= 0) return
-      await this.sleep(Math.min(remaining, MAX_ADMISSION_SLEEP_MS))
+      await this.sleep(Math.min(remaining, MAX_ADMISSION_SLEEP_MS), signal)
     }
   }
 
-  private closeSocket(): void {
-    try {
-      this.socket?.close()
-    } catch {
-      /* already closing/closed */
-    }
-    this.socket = null
-    this.isOpen = false
+  private async backOff(signal: AbortSignal): Promise<void> {
+    const delay = PIPELINE_BACKOFF_BASE_MS * 2 ** this.consecutiveFailures
+    this.consecutiveFailures++
+    await this.sleep(Math.min(delay, PIPELINE_BACKOFF_CAP_MS) + jitter(), signal)
   }
 
-  private backoffDelay(): number {
-    const exp = Math.min(
-      PIPELINE_BACKOFF_BASE_MS * 2 ** this.consecutiveFailures,
-      PIPELINE_BACKOFF_CAP_MS
-    )
-    return exp + jitter()
-  }
-
-  private async runLoop(generation: number): Promise<void> {
+  private async runLoop(signal: AbortSignal): Promise<void> {
     // A loop that was just started is trying to connect. Saying so at once keeps
     // the top bar from reading "Down" for the seconds the first attempt takes
     // (the VRChat token read waits its turn behind the launch friends read).
     // `down` below is kept for "there is no session to connect with".
-    this.emit({ type: 'connection', platform: this.platform, health: 'reconnecting' })
-    // True until something else is emitted, so the first dial does not say it twice.
-    let saidConnecting = true
-    while (!this.stopped && generation === this.generation) {
-      await this.waitForCooldown(generation)
-      if (this.stopped || generation !== this.generation) return
-      let prep: Prep | null
+    let health: 'reconnecting' | 'down' = 'reconnecting'
+    this.emit({ type: 'connection', platform: this.platform, health })
+    while (!signal.aborted) {
+      await this.waitForCooldown(signal)
+      if (signal.aborted) return
+      let prep: Prep | null = null
       try {
         prep = await this.prepareConnection()
       } catch {
-        prep = null
+        /* no session to connect with yet */
       }
-      if (this.stopped || generation !== this.generation) return
+      if (signal.aborted) return
 
       if (prep === null) {
         // No session yet (or re-auth in progress). Local wait — no network hit.
-        this.emit({ type: 'connection', platform: this.platform, health: 'down' })
-        saidConnecting = false
-        const delay = this.backoffDelay()
-        this.consecutiveFailures++
-        await this.sleep(delay)
+        health = 'down'
+        this.emit({ type: 'connection', platform: this.platform, health })
+        await this.backOff(signal)
         continue
       }
 
       // A REST/image response may extend cooldown while credentials are prepared.
-      await this.waitForCooldown(generation)
-      if (this.stopped || generation !== this.generation) return
-      if (!saidConnecting) {
-        this.emit({ type: 'connection', platform: this.platform, health: 'reconnecting' })
+      await this.waitForCooldown(signal)
+      if (signal.aborted) return
+      if (health === 'down') {
+        health = 'reconnecting'
+        this.emit({ type: 'connection', platform: this.platform, health })
       }
-      saidConnecting = false
-      const closed = await this.connectOnce(prep, generation)
-      if (this.stopped || generation !== this.generation) return
+      const openMs = await this.connectOnce(prep, signal)
+      if (signal.aborted) return
 
-      if (closed.healthy) this.consecutiveFailures = 0
-      this.emit({ type: 'connection', platform: this.platform, health: 'reconnecting' })
-      const delay = this.backoffDelay()
-      this.consecutiveFailures++
-      this.log('info', 'pipeline: reconnecting after close', { cleanOpen: closed.opened })
-      await this.sleep(delay)
+      if (openMs >= PIPELINE_BACKOFF_CAP_MS) this.consecutiveFailures = 0
+      this.emit({ type: 'connection', platform: this.platform, health })
+      this.log('info', 'pipeline: reconnecting after close', { openMs: Math.round(openMs) })
+      await this.backOff(signal)
     }
   }
 
-  /** Connect and resolve when the socket closes (however it closes). */
-  private connectOnce(
-    prep: Prep,
-    generation: number
-  ): Promise<{ opened: boolean; healthy: boolean }> {
+  /** Connect; resolves when the socket closes, with how long it was open. */
+  private connectOnce(prep: Prep, signal: AbortSignal): Promise<number> {
     return new Promise((resolve) => {
-      let opened = false
       let openedAt: number | null = null
       let settled = false
       let socket: PipelineSocket | null = null
       const settle = (): void => {
         if (settled) return
         settled = true
-        // Only null the field if it still points at THIS socket — a rapid
-        // stop()→start() may have already installed a newer one, and nulling
-        // that would leak it.
-        if (this.socket === socket) {
-          this.socket = null
-          this.isOpen = false
-        }
-        resolve({
-          opened,
-          healthy: openedAt !== null && this.now() - openedAt >= PIPELINE_BACKOFF_CAP_MS
-        })
+        // A rapid stop() → start() may have put a newer socket here already.
+        if (this.socket === socket) this.socket = null
+        resolve(openedAt === null ? 0 : this.now() - openedAt)
       }
 
       try {
@@ -300,10 +240,8 @@ export abstract class ReconnectingPipeline<Prep> {
       this.socket = socket
 
       socket.on('open', () => {
-        if (settled || this.stopped || generation !== this.generation) return
-        opened = true
+        if (settled || signal.aborted) return
         openedAt = this.now()
-        this.isOpen = true
         this.log('info', 'pipeline: connected')
         // The consumer's reconcile trigger: refetch over REST so anything
         // missed while disconnected is caught.
@@ -311,24 +249,28 @@ export abstract class ReconnectingPipeline<Prep> {
       })
 
       socket.on('message', (data: unknown) => {
-        if (settled || this.stopped || generation !== this.generation) return
+        // A socket that is closing may still deliver what was already on its way.
+        if (settled || signal.aborted || !this.isConnected()) return
+        let event: AdapterEvent | null
         try {
-          this.handleMessage(data)
-        } catch {
-          // Subclass decoders are never-throw by contract, but a regression
-          // there must degrade to a dropped frame, not a dead pipeline.
-          this.log('warn', 'pipeline: message handler threw (frame dropped)')
+          event = this.readFrame(JSON.parse(String(data)))
+        } catch (err) {
+          this.log('warn', 'pipeline: unreadable frame dropped', {
+            errorName: err instanceof Error ? err.name : typeof err
+          })
+          return
         }
+        if (event) this.emit(event)
       })
 
       socket.on('upgrade-rejected', (value: unknown) => {
-        if (settled || this.stopped || generation !== this.generation) return
+        if (settled || signal.aborted) return
         const { statusCode, retryAfter } = (value ?? {}) as Record<string, unknown>
         try {
           if (statusCode === 429) {
-            this.onUpgradeRateLimited?.(typeof retryAfter === 'string' ? retryAfter : null)
+            this.deps.onUpgradeRateLimited?.(typeof retryAfter === 'string' ? retryAfter : null)
           } else if (statusCode === 401 || statusCode === 403) {
-            this.onUpgradeRefused?.(statusCode)
+            this.deps.onUpgradeRefused?.(statusCode)
           }
         } catch {
           /* what the owner does with it is best effort; the loop still backs off */
@@ -343,13 +285,13 @@ export abstract class ReconnectingPipeline<Prep> {
         })
       })
 
-      socket.on('close', () => settle())
+      socket.on('close', settle)
     })
   }
 
-  protected emit(event: AdapterEvent): void {
+  private emit(event: AdapterEvent): void {
     try {
-      this.onEvent(event)
+      this.deps.onEvent(event)
     } catch {
       // A consumer throwing must never kill the socket loop.
       this.log('warn', 'pipeline: event handler threw')

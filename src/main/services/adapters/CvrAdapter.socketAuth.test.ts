@@ -1,4 +1,3 @@
-import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AdapterEvent } from '@shared/types'
 import { CvrAdapter } from './CvrAdapter'
@@ -9,12 +8,7 @@ import {
   envelope,
   markSessionEstablishedForTest
 } from './__testutils__/cvrAdapterTestKit'
-
-class Socket extends EventEmitter {
-  close = vi.fn(() => {
-    this.emit('close')
-  })
-}
+import { FakeSocket } from './__testutils__/fakeSocket'
 
 /** /users/auth answers from the queue; any other request fails the test. */
 function routed(authResponses: Array<() => Promise<Response>>): ReturnType<typeof vi.fn> {
@@ -33,14 +27,14 @@ function setup(): {
   adapter: CvrAdapter
   store: ReturnType<typeof fakeStore>
   events: AdapterEvent[]
-  sockets: Socket[]
+  sockets: FakeSocket[]
 } {
-  const sockets: Socket[] = []
+  const sockets: FakeSocket[] = []
   const events: AdapterEvent[] = []
   const store = fakeStore({ username: 'trinity', accessKey: 'key-1' })
   const adapter = new CvrAdapter(store, instantAdmission(), {
     socketFactory: () => {
-      const socket = new Socket()
+      const socket = new FakeSocket()
       sockets.push(socket)
       return socket
     }
@@ -50,9 +44,9 @@ function setup(): {
   return { adapter, store, events, sockets }
 }
 
-const refuse = (socket: Socket, statusCode: number): void => {
-  socket.emit('upgrade-rejected', { statusCode, retryAfter: null })
-  socket.emit('close')
+const refuse = (socket: FakeSocket, statusCode: number): void => {
+  socket.fire('upgrade-rejected', { statusCode, retryAfter: null })
+  socket.fire('close')
 }
 
 describe('CvrAdapter live socket refused as unauthorized', () => {
@@ -128,7 +122,7 @@ describe('CvrAdapter live socket refused as unauthorized', () => {
     routed([])
     const { adapter, events, sockets } = setup()
     await vi.advanceTimersByTimeAsync(0)
-    sockets[0]!.emit('open')
+    sockets[0]!.fire('open')
     expect(events.at(-1)).toEqual({ type: 'connection', platform: 'chilloutvr', health: 'live' })
     events.length = 0
 

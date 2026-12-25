@@ -31,14 +31,10 @@ import {
   CVRRateLimitError,
   isNotFoundStatus,
   NetworkError,
-  signInFailure
+  signInFailure,
+  SocketClosedError
 } from './errors'
-import {
-  FriendActionRefusedError,
-  FriendActionUnavailableError,
-  type FriendActionsAdapter,
-  type FriendRequestRecord
-} from './FriendActionsAdapter'
+import type { FriendActionsAdapter, FriendRequestRecord } from './FriendActionsAdapter'
 import type { FriendRequestAnswer } from '@shared/friendActions'
 import { buildCvrJoinUrl } from './cvr/buildCvrJoinUrl'
 import type { OwnProfile, OwnProfileChanges } from '@shared/ownProfile'
@@ -61,11 +57,7 @@ import {
 } from './cvr/parseExplore'
 import type { AdapterRequestOptions, CredentialStore } from './BaseAdapter'
 import { assertRequestLease } from './RequestLease'
-import {
-  SocialDataError,
-  SocialNotSentError,
-  type SocialActionAdapter
-} from './SocialActionAdapter'
+import { SocialDataError, type SocialActionAdapter } from './SocialActionAdapter'
 import { AVATAR_LIBRARY_MAX_ITEMS, type AvatarItem } from '@shared/avatarLibrary'
 import {
   AvatarDataError,
@@ -709,10 +701,10 @@ export class CvrAdapter
     )
   }
 
-  // ── Friend actions (one press, one socket frame, never resent) ──────────────
-  // ChilloutVR takes friend actions over `/users/ws`, as CVRX sends them:
-  // `{ RequestType: 6 | 7 | 5, Data: { id } }`. The socket sends no reply, so a
-  // sent frame is the success; the roster-changed push confirms an accept.
+  // ── Friend actions, unfriend and block (one press, one socket frame) ────────
+  // ChilloutVR takes these over `/users/ws`, as CVRX sends them. The socket
+  // sends no reply, so a sent frame is the most VRX can know; the
+  // roster-changed push then confirms an accept or an unfriend.
 
   /** A press is refused at once while the live socket is closed, never held. */
   canSendFriendAction(): boolean {
@@ -724,50 +716,52 @@ export class CvrAdapter
     answer: FriendRequestAnswer,
     lease: RequestLease
   ): Promise<void> {
-    return this.sendFriendFrame(lease, record.senderId, (pipeline, id) =>
-      answer === 'accept' ? pipeline.acceptFriendRequest(id) : pipeline.declineFriendRequest(id)
-    )
+    return this.sendAction(answer, record.senderId, lease)
   }
 
   sendFriendRequest(userId: string, lease: RequestLease): Promise<void> {
-    return this.sendFriendFrame(lease, userId, (pipeline, id) => pipeline.sendFriendRequest(id))
+    return this.sendAction('friend-request', userId, lease)
   }
 
-  private sendFriendFrame(
-    lease: RequestLease,
+  unfriend(userId: string, lease: RequestLease): Promise<void> {
+    return this.sendAction('unfriend', userId, lease)
+  }
+
+  block(userId: string, lease: RequestLease): Promise<void> {
+    return this.sendAction('block', userId, lease)
+  }
+
+  unblock(userId: string, lease: RequestLease): Promise<void> {
+    return this.sendAction('unblock', userId, lease)
+  }
+
+  // eslint-disable-next-line @typescript-eslint/require-await -- a refusal is a rejection
+  private async sendAction(
+    action: Parameters<CvrPipeline['send']>[0],
     userId: string,
-    send: (pipeline: CvrPipeline, id: string) => boolean
+    lease: RequestLease
   ): Promise<void> {
-    try {
-      this.sendFriendFrameNow(lease, userId, send)
-      return Promise.resolve()
-    } catch (error) {
-      return Promise.reject(error instanceof Error ? error : new Error(String(error)))
-    }
-  }
-
-  private sendFriendFrameNow(
-    lease: RequestLease,
-    userId: string,
-    send: (pipeline: CvrPipeline, id: string) => boolean
-  ): void {
-    if (!isUserId('chilloutvr', userId)) {
-      throw new FriendActionRefusedError('Invalid ChilloutVR user id')
-    }
-    const id = userId.toLowerCase()
+    const id = this.communityUserId(userId)
     if (id === this.accountId?.toLowerCase()) {
-      throw new FriendActionRefusedError('A friend action cannot name the signed-in user')
+      throw new CommunityDataError('Not available for the signed-in user')
     }
     assertRequestLease(lease)
     // A socket frame takes no admission slot, but it still honors a 429 cooldown.
     const cooldown = this.admission.cooldownRemainingMs
     if (cooldown > 0) throw new CVRRateLimitError(cooldown)
-    // The pipeline is replaced at every session boundary, so a current lease
-    // means this socket belongs to the same account.
-    const pipeline = this.pipeline
-    if (pipeline === null || !send(pipeline, id)) {
-      throw new FriendActionUnavailableError('ChilloutVR live connection is not open')
+    // Every session boundary stops or replaces the pipeline, so with a current
+    // lease this socket belongs to the same account.
+    if (!this.pipeline?.send(action, id)) throw new SocketClosedError()
+  }
+
+  async getBlocked(userId: string, lease: RequestLease): Promise<boolean | null> {
+    const id = this.communityUserId(userId)
+    const raw = await this.readSharedUser(id, lease)
+    const record = recordValue(raw)
+    if (!record || typeof record.id !== 'string' || record.id.toLowerCase() !== id) {
+      throw new SocialDataError('ChilloutVR user response was malformed')
     }
+    return typeof record.isBlocked === 'boolean' ? record.isBlocked : null
   }
 
   // ── Home world (one user-pressed write at a time) ───────────────────────────
@@ -880,68 +874,6 @@ export class CvrAdapter
     const parsed = parseCvrGroups(raw, true, COMMUNITY_MY_GROUPS_MAX)
     if (!parsed) throw new CommunityDataError('ChilloutVR group list response was malformed')
     return parsed
-  }
-
-  // ── Unfriend, block and unblock (one confirmed message for one person) ──────
-  // The writes go over /users/ws like CVRX's (RequestType 8, 30, 31). The socket
-  // gives no reply, so "sent" is the most VRX can know; FRIEND_LIST_UPDATED
-  // then refreshes the roster after an unfriend.
-
-  async getBlocked(userId: string, lease: RequestLease): Promise<boolean | null> {
-    const id = this.socialUserId(userId)
-    const raw = await this.readSharedUser(id, lease)
-    const record = recordValue(raw)
-    if (!record || typeof record.id !== 'string' || record.id.toLowerCase() !== id) {
-      throw new SocialDataError('ChilloutVR user response was malformed')
-    }
-    return typeof record.isBlocked === 'boolean' ? record.isBlocked : null
-  }
-
-  unfriend(userId: string, lease: RequestLease): Promise<void> {
-    return this.sendSocial(lease, userId, (pipeline, id) => pipeline.unfriend(id))
-  }
-
-  block(userId: string, lease: RequestLease): Promise<void> {
-    return this.sendSocial(lease, userId, (pipeline, id) => pipeline.block(id))
-  }
-
-  unblock(userId: string, lease: RequestLease): Promise<void> {
-    return this.sendSocial(lease, userId, (pipeline, id) => pipeline.unblock(id))
-  }
-
-  /**
-   * Send on the current account's socket only; a closed socket sends nothing.
-   * Like a friend action's frame, it names someone other than the signed-in
-   * user and waits out a 429 cooldown rather than going out during one.
-   */
-  private sendSocial(
-    lease: RequestLease,
-    userId: string,
-    send: (pipeline: CvrPipeline, id: string) => boolean
-  ): Promise<void> {
-    try {
-      const id = this.socialUserId(userId)
-      if (id === this.accountId?.toLowerCase()) {
-        throw new SocialDataError('Not available for the signed-in user')
-      }
-      assertRequestLease(lease)
-      const cooldown = this.admission.cooldownRemainingMs
-      if (cooldown > 0) throw new CVRRateLimitError(cooldown)
-      // Every session boundary stops or replaces the pipeline, so the one here
-      // belongs to the lease's account.
-      const pipeline = lease.generation === this.sessionGeneration ? this.pipeline : null
-      if (pipeline === null || !send(pipeline, id)) throw new SocialNotSentError()
-      return Promise.resolve()
-    } catch (error) {
-      return Promise.reject(error instanceof Error ? error : new Error(String(error)))
-    }
-  }
-
-  private socialUserId(userId: string): string {
-    if (!isUserId('chilloutvr', userId)) {
-      throw new SocialDataError('Invalid ChilloutVR user id')
-    }
-    return userId.toLowerCase()
   }
 
   // ── Game favorites (the user's own ChilloutVR categories) ───────────────────

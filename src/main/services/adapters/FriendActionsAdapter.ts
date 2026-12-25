@@ -35,11 +35,3 @@ export class FriendActionRefusedError extends Error {
     this.name = 'FriendActionRefusedError'
   }
 }
-
-/** The write could not leave VRX (ChilloutVR: the live socket is not connected). */
-export class FriendActionUnavailableError extends Error {
-  constructor(message: string) {
-    super(message)
-    this.name = 'FriendActionUnavailableError'
-  }
-}

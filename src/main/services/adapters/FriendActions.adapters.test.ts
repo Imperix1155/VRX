@@ -2,8 +2,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CVRCredentials } from './CvrApiClient'
 import { CvrAdapter } from './CvrAdapter'
 import { VrcAdapter } from './VrcAdapter'
-import { FriendActionRefusedError, FriendActionUnavailableError } from './FriendActionsAdapter'
-import { AuthError, CVRRateLimitError, NetworkError, RateLimitError } from './errors'
+import { CommunityDataError } from './CommunityAdapter'
+import { FriendActionRefusedError } from './FriendActionsAdapter'
+import {
+  AuthError,
+  CVRRateLimitError,
+  NetworkError,
+  RateLimitError,
+  SocketClosedError
+} from './errors'
 import {
   instantAdmission,
   jsonResponse,
@@ -138,9 +145,7 @@ describe('VrcAdapter friend actions', () => {
 
 interface FakePipeline {
   isConnected: () => boolean
-  acceptFriendRequest: ReturnType<typeof vi.fn>
-  declineFriendRequest: ReturnType<typeof vi.fn>
-  sendFriendRequest: ReturnType<typeof vi.fn>
+  send: ReturnType<typeof vi.fn>
 }
 
 function cvrSignedIn(open = true): { adapter: CvrAdapter; pipeline: FakePipeline } {
@@ -151,12 +156,7 @@ function cvrSignedIn(open = true): { adapter: CvrAdapter; pipeline: FakePipeline
     delete: () => {}
   }
   const adapter = new CvrAdapter(store, instantAdmission())
-  const pipeline: FakePipeline = {
-    isConnected: () => open,
-    acceptFriendRequest: vi.fn(() => open),
-    declineFriendRequest: vi.fn(() => open),
-    sendFriendRequest: vi.fn(() => open)
-  }
+  const pipeline: FakePipeline = { isConnected: () => open, send: vi.fn(() => open) }
   Object.assign(
     adapter as unknown as { validated: boolean; accountId: string; pipeline: unknown },
     { validated: true, accountId: CVR_ME, pipeline }
@@ -180,9 +180,11 @@ describe('CvrAdapter friend actions', () => {
     await adapter.answerFriendRequest(record, 'decline', adapter.captureLease()!)
     await adapter.sendFriendRequest(CVR_THEM, adapter.captureLease()!)
 
-    expect(pipeline.acceptFriendRequest).toHaveBeenCalledWith(CVR_THEM.toLowerCase())
-    expect(pipeline.declineFriendRequest).toHaveBeenCalledWith(CVR_THEM.toLowerCase())
-    expect(pipeline.sendFriendRequest).toHaveBeenCalledWith(CVR_THEM.toLowerCase())
+    expect(pipeline.send.mock.calls).toEqual([
+      ['accept', CVR_THEM.toLowerCase()],
+      ['decline', CVR_THEM.toLowerCase()],
+      ['friend-request', CVR_THEM.toLowerCase()]
+    ])
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
@@ -192,7 +194,7 @@ describe('CvrAdapter friend actions', () => {
     expect(cvrSignedIn(true).adapter.canSendFriendAction()).toBe(true)
     await expect(
       adapter.sendFriendRequest(CVR_THEM, adapter.captureLease()!)
-    ).rejects.toBeInstanceOf(FriendActionUnavailableError)
+    ).rejects.toBeInstanceOf(SocketClosedError)
   })
 
   it('honors a 429 cooldown before sending a frame', async () => {
@@ -206,18 +208,18 @@ describe('CvrAdapter friend actions', () => {
     await expect(adapter.sendFriendRequest(CVR_THEM, lease)).rejects.toBeInstanceOf(
       CVRRateLimitError
     )
-    expect(pipeline.sendFriendRequest).not.toHaveBeenCalled()
+    expect(pipeline.send).not.toHaveBeenCalled()
   })
 
   it('refuses a malformed ID or the signed-in user before sending', async () => {
     const { adapter, pipeline } = cvrSignedIn()
     const lease = adapter.captureLease()!
     await expect(adapter.sendFriendRequest('not-a-guid', lease)).rejects.toBeInstanceOf(
-      FriendActionRefusedError
+      CommunityDataError
     )
     await expect(adapter.sendFriendRequest(CVR_ME.toUpperCase(), lease)).rejects.toBeInstanceOf(
-      FriendActionRefusedError
+      CommunityDataError
     )
-    expect(pipeline.sendFriendRequest).not.toHaveBeenCalled()
+    expect(pipeline.send).not.toHaveBeenCalled()
   })
 })

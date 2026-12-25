@@ -76,6 +76,14 @@ export class RequestQueueFullError extends Error {
   }
 }
 
+/** ChilloutVR's live connection is not open, so nothing was sent or kept to send. */
+export class SocketClosedError extends Error {
+  constructor() {
+    super('Live connection closed; nothing was sent')
+    this.name = 'SocketClosedError'
+  }
+}
+
 export class CVRAuthError extends AuthError {
   constructor(message = 'ChilloutVR authentication required', status?: number) {
     super(message, status)
