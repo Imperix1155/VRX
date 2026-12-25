@@ -19,7 +19,7 @@ import { PLATFORM_NAMES, PLATFORMS, type Friend, type Platform } from '@shared/t
 import { asTranslate } from '../i18n/translate'
 import { useInbox, dismissInboxItem, clearInbox } from '../queries/inbox'
 import { useAnswerFriendRequest } from '../queries/friendActions'
-import { FRIEND_ACTION_ERROR_KEYS, FRIEND_ACTION_BUTTON } from '../utils/friendActions'
+import { FRIEND_ACTION_ERROR_KEYS } from '../utils/friendActions'
 import { useFriends } from '../queries/friends'
 import { useNotConnectedGate } from '../hooks/useNotConnectedGate'
 import { useJoinInstance, INVITE_JOIN_TEXT } from '../hooks/useJoinInstance'
@@ -27,6 +27,7 @@ import { useAvatar } from '../hooks/useAvatar'
 import { useFriendsStore } from '../stores/friends'
 import { useUiStore } from '../stores/ui'
 import { inboxActionText, relativeInboxTime, scopeInboxItems } from '../utils/inbox'
+import Button from './Button'
 import PlatformPill from './PlatformPill'
 import { initialOf } from '../utils/initialOf'
 import EmptyCard from './EmptyCard'
@@ -72,14 +73,6 @@ export function InboxAvatar({
     </span>
   )
 }
-
-const QUIET_BUTTON = [
-  'shrink-0 rounded-control px-[var(--space-3)] py-[var(--space-1)] text-xs font-medium',
-  'text-[var(--text-dim)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)]',
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)]',
-  'disabled:cursor-default disabled:opacity-50 aria-disabled:cursor-default aria-disabled:opacity-50',
-  'motion-safe:transition-colors cursor-pointer'
-].join(' ')
 
 export default function InboxView(): React.JSX.Element {
   const { t, i18n } = useTranslation()
@@ -272,64 +265,64 @@ export default function InboxView(): React.JSX.Element {
                 </div>
                 {canJoin ? (
                   // Not `disabled` while a Join runs, so keyboard focus stays.
-                  <button
-                    type="button"
+                  <Button
                     data-inbox-join=""
                     onClick={() => {
                       if (!isJoining) void joinInvite(item, name)
                     }}
                     aria-disabled={isJoining}
                     aria-label={t('inbox.join.aria', { name })}
-                    className={FRIEND_ACTION_BUTTON}
+                    look="confirm"
+                    size="small"
                   >
                     {t('inbox.join.button')}
-                  </button>
+                  </Button>
                 ) : null}
                 {item.kind === 'friend-request' ? (
                   <div className="flex shrink-0 items-center gap-[var(--space-1)]">
                     {/* Not `disabled` while answering: a disabled button
                         drops keyboard focus, and a failed answer would leave
                         it on the page. */}
-                    <button
-                      type="button"
+                    <Button
                       onClick={() => {
                         if (sending === undefined) void answer(item, 'accept')
                       }}
                       aria-disabled={sending !== undefined}
                       aria-label={t('friendActions.acceptAria', { name })}
-                      className={FRIEND_ACTION_BUTTON}
+                      look="confirm"
+                      size="small"
                     >
                       {sending === 'accept'
                         ? t('friendActions.accepting')
                         : t('friendActions.accept')}
-                    </button>
-                    <button
-                      type="button"
+                    </Button>
+                    <Button
                       onClick={() => {
                         if (sending === undefined) void answer(item, 'decline')
                       }}
                       aria-disabled={sending !== undefined}
                       aria-label={t('friendActions.declineAria', { name })}
-                      className={QUIET_BUTTON}
+                      look="plain"
+                      size="small"
                     >
                       {sending === 'decline'
                         ? t('friendActions.declining')
                         : t('friendActions.decline')}
-                    </button>
+                    </Button>
                   </div>
                 ) : null}
-                <button
-                  type="button"
+                <Button
                   data-inbox-hide=""
                   onClick={() => {
                     if (sending === undefined) void hide(item)
                   }}
                   aria-disabled={sending !== undefined}
                   aria-label={t(HIDE_ARIA_KEYS[item.kind], { name })}
-                  className={QUIET_BUTTON}
+                  look="plain"
+                  size="small"
                 >
                   {t('inbox.hide')}
-                </button>
+                </Button>
               </li>
             )
           })}
@@ -346,13 +339,9 @@ export default function InboxView(): React.JSX.Element {
         </p>
         <div className="flex shrink-0 items-center gap-[var(--space-2)]">
           {items.length > 0 ? (
-            <button
-              type="button"
-              onClick={() => void hideAll()}
-              className="shrink-0 rounded-control bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-1)] text-xs font-medium text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)] motion-safe:transition-colors cursor-pointer"
-            >
+            <Button onClick={() => void hideAll()} look="quiet" size="small">
               {t('inbox.hideAll')}
-            </button>
+            </Button>
           ) : null}
           <button
             ref={helpButtonRef}

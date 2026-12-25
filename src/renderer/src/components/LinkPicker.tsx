@@ -8,7 +8,7 @@ import { friendKey } from '../utils/friendKey'
 import { matches } from '../utils/splitByMatch'
 import { Avatar } from './Avatar'
 import PlatformPill from './PlatformPill'
-import SmallButton from './SmallButton'
+import Button from './Button'
 
 /** The friends on one platform, to choose the one who is the same person. */
 export default function LinkPicker({
@@ -76,7 +76,7 @@ export default function LinkPicker({
                 className="absolute left-0 top-0 w-full"
                 style={{ transform: `translateY(${start}px)` }}
               >
-                <SmallButton
+                <Button
                   className="flex w-full items-center gap-[var(--space-2)] text-left"
                   onClick={() => onPick(friend)}
                 >
@@ -92,7 +92,7 @@ export default function LinkPicker({
                     )}
                   </span>
                   <PlatformPill platform={platform} />
-                </SmallButton>
+                </Button>
               </li>
             )
           })}
@@ -101,7 +101,7 @@ export default function LinkPicker({
       {found.length === 0 && (
         <p className="text-[13px] text-[var(--text-dim)]">{t('linking.manage.noMatches')}</p>
       )}
-      <SmallButton onClick={onBack}>{t('linking.manage.back')}</SmallButton>
+      <Button onClick={onBack}>{t('linking.manage.back')}</Button>
     </div>
   )
 }

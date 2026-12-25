@@ -32,8 +32,9 @@ import {
 import { sendFriendRequest, useAnswerFriendRequest } from '../queries/friendActions'
 import { useInbox } from '../queries/inbox'
 import { personCopyLink } from '../utils/copyLinks'
-import { FRIEND_ACTION_BUTTON, FRIEND_ACTION_ERROR_KEYS } from '../utils/friendActions'
+import { FRIEND_ACTION_ERROR_KEYS } from '../utils/friendActions'
 import { TRUST_RANK_KEY } from '../utils/trustRank'
+import Button from './Button'
 import { CommunityTile, TileGrid } from './CommunityParts'
 import CopyLinkButton from './CopyLinkButton'
 import GoToAccountsButton from './GoToAccountsButton'
@@ -382,41 +383,41 @@ function FriendAction({
   if (state.kind !== 'done' && request) {
     buttons = (
       <>
-        <button
-          type="button"
+        <Button
           onClick={() =>
             void run('accept', () => answerFriendRequest(platform, request.id, 'accept'))
           }
           aria-disabled={sending !== null}
           aria-label={t('friendActions.acceptAria', { name })}
-          className={FRIEND_ACTION_BUTTON}
+          look="confirm"
+          size="small"
         >
           {sending === 'accept' ? t('friendActions.accepting') : t('friendActions.accept')}
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
           onClick={() =>
             void run('decline', () => answerFriendRequest(platform, request.id, 'decline'))
           }
           aria-disabled={sending !== null}
           aria-label={t('friendActions.declineAria', { name })}
-          className="shrink-0 rounded-control px-[var(--space-3)] py-[var(--space-1)] text-xs font-medium text-[var(--text-dim)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)] aria-disabled:cursor-default aria-disabled:opacity-50 motion-safe:transition-colors cursor-pointer"
+          look="plain"
+          size="small"
         >
           {sending === 'decline' ? t('friendActions.declining') : t('friendActions.decline')}
-        </button>
+        </Button>
       </>
     )
   } else if (state.kind !== 'done') {
     buttons = (
-      <button
-        type="button"
+      <Button
         onClick={() => void run('add', () => sendFriendRequest(platform, userId))}
         aria-disabled={sending !== null}
         aria-label={t('friendActions.addAria', { name, platform: PLATFORM_NAMES[platform] })}
-        className={FRIEND_ACTION_BUTTON}
+        look="confirm"
+        size="small"
       >
         {sending === 'add' ? t('common.sending') : t('friendActions.add')}
-      </button>
+      </Button>
     )
   }
 
@@ -499,15 +500,9 @@ function ProfileLists({
     show: string,
     hide: string
   ): React.JSX.Element => (
-    <button
-      type="button"
-      aria-expanded={open}
-      aria-controls={controls}
-      onClick={toggle}
-      className="rounded-control px-[var(--space-3)] py-[var(--space-2)] text-[12px] font-semibold text-[var(--text)] bg-[var(--control-fill)] hover:bg-[var(--control-fill-hover)] focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] motion-safe:transition-colors"
-    >
+    <Button aria-expanded={open} aria-controls={controls} onClick={toggle} look="strong">
       {t(open ? hide : show)}
-    </button>
+    </Button>
   )
   return (
     <div className="flex flex-col gap-[var(--space-3)]">

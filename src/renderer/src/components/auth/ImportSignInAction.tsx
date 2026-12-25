@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import type { Platform } from '@shared/types'
 import type { AuthFlow } from '../../hooks/useAuthFlow'
+import Button from '../Button'
 
 const KEYS: Record<Platform, { label: string; hint: string }> = {
   vrchat: { label: 'login.import.vrchat', hint: 'login.import.vrchatHint' },
@@ -25,16 +26,16 @@ export default function ImportSignInAction({
   const { t } = useTranslation()
   return (
     <div className="flex flex-col gap-[var(--space-1)]">
-      <button
-        type="button"
+      <Button
         // aria-disabled, not disabled: disabling the pressed button drops
         // keyboard focus to the page, and a failed attempt leaves it there.
         onClick={busy === null ? onImport : undefined}
         aria-disabled={busy !== null || undefined}
-        className="self-start rounded-control border border-[var(--border)] px-[var(--space-3)] py-[var(--space-1)] text-xs font-medium text-[var(--text)] hover:bg-[var(--surface-hover)] aria-disabled:opacity-50 motion-safe:transition-colors"
+        size="small"
+        className="self-start"
       >
         {t(busy === 'import' ? 'login.import.looking' : KEYS[platform].label)}
-      </button>
+      </Button>
       <p className="text-xs text-[var(--text-dim)]">{t(KEYS[platform].hint)}</p>
     </div>
   )

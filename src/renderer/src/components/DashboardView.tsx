@@ -43,6 +43,7 @@ import { useGlance } from '../hooks/useGlance'
 import { isSignedIn, useAuthStatus } from '../queries/auth'
 import { useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
+import Button from './Button'
 import FriendsSourceNotice from './FriendsSourceNotice'
 import HotInstanceSheet from './HotInstanceSheet'
 import HotInstanceCard from './HotInstanceCard'
@@ -284,11 +285,11 @@ function DashboardContent(): React.JSX.Element {
               heading={<SectionHeading labelKey="shell.nav.hot" id="dashboard-hot-heading" />}
               extra={
                 allHotCount > 0 && showHotInstancesPage ? (
-                  <button
-                    type="button"
+                  <Button
                     aria-label={t('dashboard.seeAllAria', { count: allHotCount })}
                     onClick={() => useUiStore.getState().setActiveTab('hot')}
-                    className="hot-header-see-all shrink-0 whitespace-nowrap rounded-control bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-2)] text-xs text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)]"
+                    look="quiet"
+                    className="hot-header-see-all"
                   >
                     <span className="hot-header-see-all-full">
                       {t('dashboard.seeAll', { count: allHotCount })}
@@ -296,7 +297,7 @@ function DashboardContent(): React.JSX.Element {
                     <span className="hot-header-see-all-short">
                       {t('dashboard.seeAllShort', { count: allHotCount })}
                     </span>
-                  </button>
+                  </Button>
                 ) : null
               }
             />
@@ -448,13 +449,9 @@ export default function DashboardView(): React.JSX.Element {
         </div>
         {reorderOn ? <DashboardReorderList /> : null}
         <div className="mt-[var(--space-4)] flex justify-end">
-          <button
-            type="button"
-            className="rounded-control bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-2)] text-xs text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)]"
-            onClick={() => useUiStore.getState().openSettings('dashboard')}
-          >
+          <Button look="quiet" onClick={() => useUiStore.getState().openSettings('dashboard')}>
             {t('shell.nav.settings')}
-          </button>
+          </Button>
         </div>
       </div>
       {menu === null ? null : menu.section === null ? (

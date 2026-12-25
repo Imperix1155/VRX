@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import Button from './Button'
 import Glyph from './Glyph'
 import type { FriendAlertKind } from '@shared/alertPicks'
 import type { Friend } from '@shared/types'
@@ -181,13 +182,14 @@ export default function FriendAlertBell({
           disabled={!isReady}
           onChange={(next) => set('bypass', next)}
         />
-        <button
-          type="button"
+        <Button
+          look="word"
+          size="inline"
+          className="self-start"
           onClick={() => useUiStore.getState().openSettings('notifications')}
-          className="self-start rounded-pill px-[var(--space-1)] text-[12px] font-semibold text-[var(--text)] hover:bg-[var(--surface-hover)] focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--text-dim)]"
         >
           {t('drawer.alerts.settings')} <span aria-hidden="true">→</span>
-        </button>
+        </Button>
       </div>
     </SmallPanel>
   )

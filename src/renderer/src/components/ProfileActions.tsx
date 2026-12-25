@@ -14,6 +14,7 @@ import { useSignedInAccount } from '../queries/auth'
 import { useRelationship, useSocialAction } from '../queries/community'
 import { onSessionEnd } from '../utils/onSessionEnd'
 import { reveal } from '../utils/reveal'
+import Button from './Button'
 import ConfirmDialog from './ConfirmDialog'
 import GoToAccountsButton from './GoToAccountsButton'
 import RetryButton from './RetryButton'
@@ -50,15 +51,6 @@ const ERROR_KEYS: Record<ActionFailure, string> = {
   busy: 'profile.actions.error.busy',
   'not-connected': 'profile.actions.error.not-connected',
   unknown: 'profile.actions.error.unknown'
-}
-
-const QUIET_BUTTON =
-  'rounded-control px-[var(--space-3)] py-[var(--space-2)] text-[12px] font-semibold text-[var(--text)] bg-[var(--control-fill)] hover:bg-[var(--control-fill-hover)] focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] motion-safe:transition-colors disabled:pointer-events-none disabled:opacity-50'
-/** Unfriend and Block change something the user may not get back alone. */
-const DESTRUCTIVE_STYLE: React.CSSProperties = {
-  borderColor: 'color-mix(in srgb, var(--error) var(--pill-edge-strong), transparent)',
-  background: 'color-mix(in srgb, var(--error) var(--pill-tint), transparent)',
-  color: 'var(--error)'
 }
 
 export default function ProfileActions({
@@ -135,19 +127,17 @@ export default function ProfileActions({
         <>
           <div className="flex flex-wrap gap-[var(--space-2)]">
             {actions.map((action) => (
-              <button
+              <Button
                 key={action}
-                type="button"
+                look={action === 'unblock' ? 'confirm' : 'danger'}
                 data-social-action={action}
                 onClick={() => {
                   setDone(null)
                   setConfirming(action)
                 }}
-                className={`${QUIET_BUTTON} border`}
-                style={action === 'unblock' ? { borderColor: 'var(--border)' } : DESTRUCTIVE_STYLE}
               >
                 {t(ACTION_KEYS[action])}
-              </button>
+              </Button>
             ))}
           </div>
           {blocked === null ? (
@@ -161,12 +151,11 @@ export default function ProfileActions({
   return (
     <div className="flex flex-col gap-[var(--space-2)] border-t border-[var(--border)] pt-[var(--space-3)]">
       <div>
-        <button
-          type="button"
+        <Button
+          look="strong"
           aria-expanded={open}
           aria-controls={panelId}
           onClick={() => setOpen((value) => !value)}
-          className={QUIET_BUTTON}
         >
           {t(
             notFriend
@@ -177,7 +166,7 @@ export default function ProfileActions({
                 ? 'profile.actions.hide'
                 : 'profile.actions.show'
           )}
-        </button>
+        </Button>
       </div>
       <div
         id={panelId}
@@ -289,23 +278,14 @@ function SocialConfirmDialog({
       busy={pending}
       onCancel={onClose}
       action={
-        <button
-          type="button"
+        <Button
+          look={action === 'unblock' ? 'confirm' : 'danger'}
+          size="large"
           aria-disabled={pending || undefined}
           onClick={() => void confirm()}
-          className="rounded-control border px-[var(--space-4)] py-[var(--space-2)] text-sm font-semibold hover:brightness-110 active:brightness-95 focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] motion-safe:transition-[filter] aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:brightness-100 aria-disabled:active:brightness-100"
-          style={
-            action === 'unblock'
-              ? {
-                  borderColor: 'var(--border)',
-                  background: 'var(--control-fill)',
-                  color: 'var(--text)'
-                }
-              : DESTRUCTIVE_STYLE
-          }
         >
           {pending ? t('common.sending') : t(ACTION_KEYS[action])}
-        </button>
+        </Button>
       }
     >
       <p id={bodyId} className="text-sm text-[var(--text-dim)]">

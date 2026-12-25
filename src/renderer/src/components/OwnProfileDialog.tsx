@@ -13,6 +13,7 @@ import {
 import { PLATFORM_NAMES, type Platform } from '@shared/types'
 import { saveOwnProfile, useOwnProfile } from '../queries/ownProfile'
 import { ACCOUNT_CARD_CONFIG } from '../utils/accountCard'
+import Button from './Button'
 import Dialog from './Dialog'
 
 /** The same dot and word the friends list and drawer use for each status. */
@@ -32,9 +33,6 @@ const FAILURE_KEY: Record<SaveFailure, string> = {
   invalid: 'settings.accounts.profile.error.invalid',
   unavailable: 'settings.accounts.profile.error.unavailable'
 }
-
-const NEUTRAL_BUTTON =
-  'rounded-control border border-[var(--border)] px-[var(--space-4)] py-[var(--space-2)] text-sm text-[var(--text)] hover:bg-[var(--surface-hover)] disabled:opacity-50 motion-safe:transition-colors'
 
 interface Draft {
   bio: string
@@ -319,16 +317,18 @@ function ProfileForm({
           ) : null}
         </p>
         <div className="flex shrink-0 gap-[var(--space-3)]">
-          <button type="button" onClick={onCancel} disabled={saving} className={NEUTRAL_BUTTON}>
+          <Button onClick={onCancel} disabled={saving} size="large">
             {t('common.cancel')}
-          </button>
-          <button
+          </Button>
+          <Button
             type="submit"
+            look="tinted"
+            size="large"
             disabled={!canSave}
-            className={`rounded-control border px-[var(--space-4)] py-[var(--space-2)] text-sm font-semibold hover:opacity-90 disabled:opacity-50 motion-safe:transition-opacity ${config.actionClass}`}
+            className={config.actionClass}
           >
             {t('settings.accounts.profile.save')}
-          </button>
+          </Button>
         </div>
       </div>
     </form>
@@ -394,12 +394,12 @@ export default function OwnProfileDialog({
             )}
           </p>
           <div className="flex justify-end gap-[var(--space-3)]">
-            <button type="button" onClick={onClose} className={NEUTRAL_BUTTON}>
+            <Button onClick={onClose} size="large">
               {t('common.cancel')}
-            </button>
-            <button type="button" onClick={() => void query.refetch()} className={NEUTRAL_BUTTON}>
+            </Button>
+            <Button onClick={() => void query.refetch()} size="large">
               {t('common.retry')}
-            </button>
+            </Button>
           </div>
         </div>
       )}

@@ -19,6 +19,7 @@ import { useAvatar } from '../hooks/useAvatar'
 import type { Glance } from '../hooks/useGlance'
 import { useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
+import Button from './Button'
 import GoToAccountsButton from './GoToAccountsButton'
 import RetryButton from './RetryButton'
 import { inboxActionText, relativeInboxTime } from '../utils/inbox'
@@ -43,9 +44,6 @@ const NO_CURRENT_KEYS: Record<Platform, string> = {
 const ROW =
   'flex min-h-[76px] w-full min-w-0 items-center gap-[var(--space-3)] px-[var(--space-4)] py-[var(--space-3)]'
 const ROW_BUTTON = `${ROW} text-left hover:bg-[var(--surface-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--text-dim)] motion-safe:transition-colors`
-const HEADER_BUTTON =
-  'shrink-0 whitespace-nowrap rounded-control bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)]'
-
 /** One section as its own cell on the dashboard's column grid. */
 export default function DashboardGlance({
   section,
@@ -115,14 +113,14 @@ function WornAvatars({
         id={headingId}
         label={t('avatars.wearingNow')}
         action={
-          <button
-            type="button"
+          <Button
             onClick={openAvatars}
             aria-label={t('dashboard.glance.openAvatarsAria')}
-            className={HEADER_BUTTON}
+            look="quiet"
+            size="small"
           >
             {t('shell.nav.avatars')}
-          </button>
+          </Button>
         }
       />
       <div className="glance-rows">
@@ -289,14 +287,14 @@ function LatestInvites({
         label={t('dashboard.glance.invites')}
         action={
           showInboxPage && total > 0 ? (
-            <button
-              type="button"
+            <Button
               onClick={openInbox}
               aria-label={t('dashboard.glance.seeAllInvitesAria', { count: total })}
-              className={HEADER_BUTTON}
+              look="quiet"
+              size="small"
             >
               {t('dashboard.seeAll', { count: total })}
-            </button>
+            </Button>
           ) : null
         }
       />

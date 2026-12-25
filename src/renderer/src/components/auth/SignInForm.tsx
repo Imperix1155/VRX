@@ -10,6 +10,7 @@ import type { AuthFlow } from '../../hooks/useAuthFlow'
 import { ACCOUNT_CARD_CONFIG } from '../../utils/accountCard'
 import ErrorBanner from './ErrorBanner'
 import ImportSignInAction from './ImportSignInAction'
+import Button from '../Button'
 
 interface SignInFormProps {
   platform: Platform
@@ -38,9 +39,6 @@ const NAME_KEYS: Record<Platform, string> = {
   vrchat: 'login.username',
   chilloutvr: 'login.email'
 }
-const SUBMIT =
-  'rounded-control border px-[var(--space-4)] py-[var(--space-2)] text-sm font-semibold hover:opacity-90 disabled:opacity-50 motion-safe:transition-opacity'
-
 /** A field's id, unique per platform: both account cards can be on one page. */
 function fieldId(platform: Platform, field: string): string {
   return `login-${platform}-${field}`
@@ -113,13 +111,15 @@ function PasswordForm({
           placeholder={t('login.passwordPlaceholder')}
         />
         <ErrorBanner errorKey={flow.errorKey} />
-        <button
+        <Button
           type="submit"
+          look="tinted"
+          size="large"
           disabled={blocked || !flow.username || !flow.password}
-          className={`mt-[var(--space-1)] ${SUBMIT} ${submitClass}`}
+          className={`mt-[var(--space-1)] ${submitClass}`}
         >
           {t(flow.busy === 'typed' ? sendingKey : submitKey)}
-        </button>
+        </Button>
         <ImportSignInAction platform={platform} busy={flow.busy} onImport={flow.importSignIn} />
       </div>
     </form>
@@ -169,21 +169,18 @@ function CodeForm({
           placeholder={t('login.twoFactor.placeholder')}
         />
         <ErrorBanner errorKey={flow.errorKey} />
-        <button
+        <Button
           type="submit"
+          look="tinted"
+          size="large"
           disabled={blocked || !flow.code.trim()}
-          className={`${SUBMIT} ${submitClass}`}
+          className={submitClass}
         >
           {t(flow.busy === null ? 'login.twoFactor.verify' : sendingKey)}
-        </button>
-        <button
-          type="button"
-          onClick={flow.back}
-          disabled={blocked}
-          className="rounded-control px-[var(--space-4)] py-[var(--space-2)] text-sm text-[var(--text-dim)] hover:bg-[var(--surface-hover)] disabled:opacity-50 motion-safe:transition-colors"
-        >
+        </Button>
+        <Button look="plain" size="large" onClick={flow.back} disabled={blocked}>
           {t('common.back')}
-        </button>
+        </Button>
       </div>
     </form>
   )

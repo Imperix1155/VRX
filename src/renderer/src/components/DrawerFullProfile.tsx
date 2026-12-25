@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { PLATFORM_NAMES, type Friend } from '@shared/types'
 import { friendKey } from '../utils/friendKey'
 import { inPlatformOrder } from '../utils/platformOrder'
+import Button from './Button'
 import PlatformPill from './PlatformPill'
 import ProfileDetails from './ProfileDetails'
 
@@ -28,15 +29,15 @@ export default function DrawerFullProfile({
   const isPair = sections.length > 1
   return (
     <div className="flex flex-col gap-[var(--space-3)]">
-      <button
-        type="button"
+      <Button
         aria-expanded={open}
         data-drawer-full-profile=""
         onClick={() => setOpenedWith(open ? null : accounts)}
-        className="self-start rounded-control px-[var(--space-3)] py-[var(--space-2)] text-[12px] font-semibold text-[var(--text)] bg-[var(--control-fill)] hover:bg-[var(--control-fill-hover)] focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] motion-safe:transition-colors"
+        look="strong"
+        className="self-start"
       >
         {t(open ? 'drawer.fullProfile.hide' : 'drawer.fullProfile.show')}
-      </button>
+      </Button>
       {sections.map(({ platform, platformUserId, trustRank }) => (
         <div
           key={friendKey({ platform, platformUserId })}

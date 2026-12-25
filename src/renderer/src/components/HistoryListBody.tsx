@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { OpenHistoryList } from '../queries/history'
+import Button from './Button'
 import LoadFailed from './LoadFailed'
 
 /** A list of saved history: its rows with Show older under them, or why there
@@ -33,13 +34,9 @@ export default function HistoryListBody({
       {children}
       {list.hasMore && (
         <div className="mt-[var(--space-3)] flex justify-center">
-          <button
-            type="button"
-            onClick={list.showOlder}
-            className="rounded-control bg-[var(--control-fill)] px-[var(--space-4)] py-[var(--space-2)] text-xs font-medium text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] hover:text-[var(--text)] motion-safe:transition-colors"
-          >
+          <Button onClick={list.showOlder} look="quiet">
             {t('activity.showOlder')}
-          </button>
+          </Button>
         </div>
       )}
     </>

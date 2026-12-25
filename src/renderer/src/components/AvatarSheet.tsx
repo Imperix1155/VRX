@@ -6,6 +6,7 @@ import { useSignedInAccount } from '../queries/auth'
 import { useAvatarDetails, useSwitchAvatar } from '../queries/avatarLibrary'
 import { failureOf } from '../queries/queryClient'
 import BottomSheet from './BottomSheet'
+import Button from './Button'
 import PlatformPill from './PlatformPill'
 import SheetBanner from './SheetBanner'
 import { SheetAbout } from './SheetFacts'
@@ -104,18 +105,18 @@ function AvatarDetails({
               {t('avatars.sheet.wornNow')}
             </span>
           ) : (
-            <button
-              type="button"
+            <Button
               onClick={() => {
                 if (accountId !== null && !wear.isPending) wear.mutate({ avatar, accountId })
               }}
               // Not `disabled`, which would drop keyboard focus while it works.
               aria-disabled={wear.isPending || accountId === null}
               aria-label={t('avatars.sheet.wearAria', { name: shown.name, platform })}
-              className="rounded-control border border-[var(--control-active-border)] bg-[var(--control-fill-hover)] px-[var(--space-4)] py-[var(--space-2)] text-sm font-semibold text-[var(--text)] hover:brightness-110 active:brightness-95 focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] aria-disabled:cursor-default aria-disabled:opacity-60 motion-safe:transition-[filter]"
+              look="confirm"
+              size="large"
             >
               {wear.isPending ? t('avatars.sheet.switching') : t('avatars.sheet.wear')}
-            </button>
+            </Button>
           )
         }
         status={

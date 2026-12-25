@@ -10,7 +10,7 @@ import { ACTIVITY_KEEP_FOR, deletesSavedHistory, type ActivityKeepFor } from '@s
 import { ACTIVITY_KEEP_LABEL_KEYS } from '../utils/activityText'
 import Dialog from './Dialog'
 import HistoryTransfer from './HistoryTransfer'
-import SmallButton from './SmallButton'
+import Button from './Button'
 
 /**
  * Pick how long activity is kept. A longer choice applies at once, like every
@@ -86,8 +86,8 @@ export function ActivityKeepDialog({
               : t('activity.keep.askShorter', { choice: t(ACTIVITY_KEEP_LABEL_KEYS[asking]) })}
           </p>
           <div className="mt-[var(--space-2)] flex flex-wrap gap-[var(--space-2)]">
-            <SmallButton onClick={() => setAsking(null)}>{t('common.cancel')}</SmallButton>
-            <SmallButton
+            <Button onClick={() => setAsking(null)}>{t('common.cancel')}</Button>
+            <Button
               className="font-semibold"
               onClick={() => {
                 setAsking(null)
@@ -95,12 +95,12 @@ export function ActivityKeepDialog({
               }}
             >
               {t('activity.keep.askConfirm')}
-            </SmallButton>
+            </Button>
           </div>
         </div>
       )}
       <div className="mt-[var(--space-4)] flex justify-end">
-        <SmallButton onClick={onClose}>{t('common.done')}</SmallButton>
+        <Button onClick={onClose}>{t('common.done')}</Button>
       </div>
     </Dialog>
   )
@@ -124,8 +124,8 @@ export function ActivityClearDialog({
         {body ?? t('activity.clearConfirm.body')}
       </p>
       <div className="mt-[var(--space-4)] flex justify-end gap-[var(--space-2)]">
-        <SmallButton onClick={onClose}>{t('common.cancel')}</SmallButton>
-        <SmallButton
+        <Button onClick={onClose}>{t('common.cancel')}</Button>
+        <Button
           className="font-semibold"
           onClick={() => {
             onConfirm()
@@ -133,7 +133,7 @@ export function ActivityClearDialog({
           }}
         >
           {t('activity.clearConfirm.confirm')}
-        </SmallButton>
+        </Button>
       </div>
     </Dialog>
   )

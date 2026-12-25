@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import type { ExplorePlatformSnapshot } from '@shared/explore'
 import { PLATFORM_NAMES, type Platform } from '@shared/types'
+import Button from './Button'
 
 /** Shared initial loading and named failures for Explore and Dashboard. */
 export default function ExploreSourceState({
@@ -51,13 +52,9 @@ export default function ExploreSourceState({
           >
             {retry ? <span>{t(key, { platform })}</span> : t(key, { platform })}
             {retry ? (
-              <button
-                type="button"
-                onClick={() => onRetry(source.platform)}
-                className="shrink-0 rounded-control border border-[var(--border)] px-[var(--space-2)] py-[var(--space-1)] text-xs text-[var(--text)] hover:bg-[var(--surface-hover)] motion-safe:transition-colors"
-              >
+              <Button onClick={() => onRetry(source.platform)} size="small">
                 {t('friends.sourceState.retry', { platform })}
-              </button>
+              </Button>
             ) : null}
           </li>
         )

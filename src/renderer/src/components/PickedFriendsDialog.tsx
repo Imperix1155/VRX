@@ -6,10 +6,8 @@ import { saveAlertPick, useAlertPicks } from '../queries/alertPicks'
 import { useSignedInAccount } from '../queries/auth'
 import { friendsQueryKey } from '../queries/friends'
 import { platformBadgeStyle } from '../utils/platformBadge'
+import Button from './Button'
 import Dialog from './Dialog'
-
-const REMOVE_CLASS =
-  'shrink-0 rounded-pill px-[var(--space-2)] text-[12px] font-semibold text-[var(--text)] hover:bg-[var(--surface-hover)] focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] disabled:opacity-50'
 
 function PlatformHeading({ platform }: { platform: Platform }): React.JSX.Element {
   return (
@@ -48,16 +46,16 @@ function PickRow({
       >
         {label}
       </span>
-      <button
-        type="button"
+      <Button
         data-picked-remove=""
         disabled={disabled}
         aria-label={removeLabel}
-        className={REMOVE_CLASS}
+        look="word"
+        size="inline"
         onClick={onRemove}
       >
         {t('settings.notifications.picked.remove')}
-      </button>
+      </Button>
     </li>
   )
 }

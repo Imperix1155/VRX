@@ -18,7 +18,7 @@ import LinkedProfilesLoadError from './LinkedProfilesLoadError'
 import LinkPicker from './LinkPicker'
 import { LinkQuestion, UnlinkQuestion } from './LinkQuestions'
 import PlatformPill from './PlatformPill'
-import SmallButton from './SmallButton'
+import Button from './Button'
 
 const FAILURE_TEXT: Record<LinkFailure, string> = {
   unavailable: 'linking.manage.linkNeedsBoth',
@@ -141,19 +141,16 @@ export default function IdentitiesDialog({
             <Account key={platform} platform={platform} friend={friend}>
               {/* The details show this account already: View would only close. */}
               {(combined || platform !== header.platform) && (
-                <SmallButton
-                  disabled={!friend || busy}
-                  onClick={() => friend && show(friend, true)}
-                >
+                <Button disabled={!friend || busy} onClick={() => friend && show(friend, true)}>
                   {t('linking.manage.view', { platform: PLATFORM_NAMES[platform] })}
-                </SmallButton>
+                </Button>
               )}
-              <SmallButton
+              <Button
                 disabled={!canChoose(platform) || !accountOn(OTHER[platform]) || busy}
                 onClick={() => goTo({ on: platform })}
               >
                 {t('linking.manage.replace')}
-              </SmallButton>
+              </Button>
             </Account>
           )
         })}
@@ -166,16 +163,12 @@ export default function IdentitiesDialog({
           }
         />
         <div className="flex flex-wrap justify-end gap-[var(--space-2)]">
-          <SmallButton
-            className="text-[var(--error)]!"
-            disabled={busy}
-            onClick={() => goTo({ unlink: true })}
-          >
+          <Button look="danger" disabled={busy} onClick={() => goTo({ unlink: true })}>
             {t('linking.manage.unlink')}
-          </SmallButton>
-          <SmallButton disabled={busy} onClick={onClose}>
+          </Button>
+          <Button disabled={busy} onClick={onClose}>
             {t('common.done')}
-          </SmallButton>
+          </Button>
         </div>
       </div>
     )
@@ -191,15 +184,15 @@ export default function IdentitiesDialog({
           </p>
         )}
         <div className="flex flex-wrap justify-end gap-[var(--space-2)]">
-          <SmallButton
+          <Button
             // Not before the links are known: the question says what it replaces.
             disabled={!canChoose(other) || !links.data}
             aria-describedby={canChoose(other) ? undefined : 'identities-link-needs-both'}
             onClick={() => goTo({ on: other })}
           >
             {t('linking.manage.link')}
-          </SmallButton>
-          <SmallButton onClick={onClose}>{t('drawer.close')}</SmallButton>
+          </Button>
+          <Button onClick={onClose}>{t('drawer.close')}</Button>
         </div>
       </div>
     )
@@ -277,12 +270,12 @@ function PersonSettings({
         />
       </label>
       <div className="flex gap-[var(--space-2)]">
-        <SmallButton disabled={busy || !shown.trim()} onClick={() => saveName(shown.trim())}>
+        <Button disabled={busy || !shown.trim()} onClick={() => saveName(shown.trim())}>
           {t('linking.manage.saveName')}
-        </SmallButton>
-        <SmallButton disabled={busy} onClick={() => saveName(null)}>
+        </Button>
+        <Button disabled={busy} onClick={() => saveName(null)}>
           {t('linking.manage.platformName')}
-        </SmallButton>
+        </Button>
       </div>
       <p className="text-[12px] text-[var(--text-dim)]">{t('linking.manage.localName')}</p>
       <label className="text-[12px] text-[var(--text-dim)]">

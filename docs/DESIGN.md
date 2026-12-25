@@ -967,22 +967,28 @@ hover; at a limit the sign turns `--text-faint`. The value is the one Tab
 stop (`role="spinbutton"`): arrow keys change it, Home and End jump to the
 limits.
 
-**Buttons.** See Appendix B.4 for the classes.
+**Buttons.** A button with a word on it is a
+[`Button`](../src/renderer/src/components/Button.tsx) with a look and a size
+(Appendix B.4).
 
 | Kind              | Look                                                                                                       | Used for                                             |
 | ----------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| Quiet             | `--control-fill` fill, no border, `--text-dim` word, 12 px, radius 12 px                                   | "Refresh", "Avatars", "See all 3", "Copy link"       |
-| Bordered          | 1 px `--border`, `--control-fill` or no fill, `--text` word                                                | "Cancel", "Retry", "Sign out", settings actions      |
-| Confirm (neutral) | `--control-fill-hover` fill, `--control-active-border` border, 600                                         | "Accept", "Add friend"                               |
+| Quiet             | `--control-fill` fill, no border, `--text-dim` word                                                        | "Refresh", "See all 3", "Copy link"                  |
+| Strong            | The same fill, `--text` word, 600                                                                          | "Show full profile", "Go to Accounts"                |
+| Bordered          | 1 px `--border`, no fill, `--text` word                                                                    | "Cancel", "Sign out", "Retry" in a notice, dialogs   |
+| Plain             | Only a `--text-dim` word, `--surface-hover` on hover                                                       | "Retry" beside a line, "Decline", "History"          |
+| Word              | Only a `--text` word, 600, inside a line of small text                                                     | "Settings →", "Remove", "Retry" under a note         |
+| Confirm (neutral) | `--control-fill-hover` fill, `--control-active-border` border, 600                                         | "Accept", "Add friend", "Wear"                       |
+| Destructive       | `--error` word on a faint `--error` tint, 600                                                              | "Unfriend", "Block", "Unlink accounts"               |
 | Join              | `--op-public` word on a 16% tint with a 45% edge                                                           | "Join" everywhere                                    |
 | Platform          | 1 px `--vrc` or `--cvr` border, 16% fill of the same color, word in `--plat-vrc-word` or `--plat-cvr-word` | "Connect" on an account card, "Save" in Edit profile |
 | Platform, solid   | Solid `--vrc` or `--cvr` with `--text-on-vrc` or `--text-on-cvr`                                           | "Sign in" and "Verify" on the sign-in screen only    |
+| Settings          | 1 px `--border`, `--control-fill` fill, 13 px / 500, radius 10 px                                          | Settings actions                                     |
 | Setup primary     | Solid `--text` fill with `--bg-base` word                                                                  | "Get started", "Continue", "Open VRX"                |
-| Destructive       | `--error` word on a faint `--error` tint                                                                   | "Unfriend", "Block", "Unlink"                        |
 | Round icon        | 32 px `.glass` circle                                                                                      | "?", favorite star, alerts bell                      |
 | Close             | 28 px, radius 9 px, "✕" in `--text-dim`, `--surface-hover` on hover                                        | Sheets, friend details, dialogs                      |
 
-Disabled buttons drop to 40 to 60% opacity. A button that is busy keeps its
+Disabled buttons drop to 50% opacity. A button that is busy keeps its
 place and changes its word ("Refreshing…", "Joining…", "Signing in…").
 
 **Text fields.** Radius 12 px, 1 px `--border`, `--control-fill` fill, 14 px
@@ -2224,7 +2230,6 @@ Source: [`FriendRow.tsx`](../src/renderer/src/components/FriendRow.tsx),
 [`LinkedWorlds.tsx`](../src/renderer/src/components/LinkedWorlds.tsx),
 [`LinkedDestinationChooser.tsx`](../src/renderer/src/components/LinkedDestinationChooser.tsx),
 [`LinkPicker.tsx`](../src/renderer/src/components/LinkPicker.tsx),
-[`SmallButton.tsx`](../src/renderer/src/components/SmallButton.tsx),
 [`LinkedProfilesLoadError.tsx`](../src/renderer/src/components/LinkedProfilesLoadError.tsx),
 [`projectLinkedFriends.ts`](../src/renderer/src/utils/projectLinkedFriends.ts).
 
@@ -2807,31 +2812,22 @@ neutral.
 ### B.4 Buttons
 
 ```tsx
-// Quiet (Refresh, See all, Settings)
-"rounded-control bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)] aria-disabled:opacity-50 motion-safe:transition-colors"
+// look: quiet, strong, bordered (the default), plain, word, confirm, danger, tinted
+// size: inline, small, medium (the default), large
+<Button look="quiet" size="small" onClick={openInbox}>{t('dashboard.seeAll', { count })}</Button>
+<Button onClick={onClose}>{t('common.cancel')}</Button>
+<Button look="danger" onClick={ask}>{t('linking.manage.unlink')}</Button>
 
-// Neutral confirm (Accept, Add friend): FRIEND_ACTION_BUTTON in utils/friendActions.ts
-"shrink-0 rounded-control border border-[var(--control-active-border)] bg-[var(--control-fill-hover)] px-[var(--space-3)] py-[var(--space-1)] text-xs font-semibold text-[var(--text)] hover:brightness-110 active:brightness-95 …"
-
-// Join (friend details, sheets, the join confirmation): JoinButton.tsx.
-// Its colors are JOIN_STYLE in utils/instancePill.ts
+// Join (friend details, sheets, the join confirmation)
 <JoinButton aria-disabled={isJoining} onClick={…}>{t('friends.join')}</JoinButton>
 
 // A platform's own action (Connect, Save): actionClass in utils/accountCard.ts
-"rounded-control border px-[var(--space-4)] py-[var(--space-2)] text-sm font-semibold hover:opacity-90 disabled:opacity-50 border-[var(--vrc)] bg-[color-mix(in_srgb,var(--vrc)_16%,transparent)] text-[var(--plat-vrc-word)]"
+<Button look="tinted" size="large" className={config.actionClass}>…</Button>
 
-// Sign in, on the sign-in screen only
-"rounded-control border px-[var(--space-4)] py-[var(--space-2)] text-sm font-semibold hover:opacity-90 disabled:opacity-50 border-[var(--vrc)] bg-[var(--vrc)] text-[var(--text-on-vrc)]"
-
-// Destructive (Unfriend, Block): the quiet shape with this style
-style={{
-  borderColor: 'color-mix(in srgb, var(--error) var(--pill-edge-strong), transparent)',
-  background: 'color-mix(in srgb, var(--error) var(--pill-tint), transparent)',
-  color: 'var(--error)'
-}}
-
-// Close
-"absolute top-[var(--space-3)] right-[var(--space-3)] z-10 grid h-[28px] w-[28px] place-items-center rounded-[9px] text-base leading-none text-[var(--text-dim)] hover:bg-[var(--surface-hover)] focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)]"
+// The usual ones have their own component
+<RetryButton onRetry={list.retry} />
+<RefreshButton busy={query.isFetching} onRefresh={…} />
+<CloseButton onClick={onClose} />
 ```
 
 - Use `aria-disabled` rather than `disabled` on a button that stays on
@@ -2881,7 +2877,7 @@ platform words (the sign-in tabs). Never draw a second kind of switch.
 // Notice line above a page (RecoveryNotices.tsx)
 <div role="status" className="glass glass-layer mb-[var(--space-2)] flex items-center gap-[var(--space-3)] px-[var(--space-3)] py-[var(--space-2)] text-xs leading-snug text-[var(--text-dim)]">
   <span className="min-w-0 flex-1">{message}</span>
-  <button className="shrink-0 rounded-control border border-[var(--border)] px-[var(--space-3)] py-[var(--space-1)] text-xs …">{t('common.retry')}</button>
+  <Button size="small">{t('common.retry')}</Button>
 </div>
 ```
 

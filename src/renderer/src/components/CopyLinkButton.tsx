@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { useCopy } from '../hooks/useCopy'
+import Button from './Button'
 
 interface CopyLinkButtonProps {
   link: string
@@ -23,8 +24,7 @@ function CopyButton({ link, ariaLabel }: CopyLinkButtonProps): React.JSX.Element
         : t('copyLink.copy')
   return (
     <>
-      <button
-        type="button"
+      <Button
         data-copy-link=""
         data-copy-state={state}
         aria-label={state === 'idle' ? ariaLabel : undefined}
@@ -33,11 +33,12 @@ function CopyButton({ link, ariaLabel }: CopyLinkButtonProps): React.JSX.Element
           event.stopPropagation()
           copy(link)
         }}
-        className="shrink-0 whitespace-nowrap rounded-control bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)] motion-safe:transition-colors"
+        look="quiet"
+        size="small"
       >
         {state === 'copied' ? <span aria-hidden="true">✓ </span> : null}
         {word}
-      </button>
+      </Button>
       <span role="status" className="sr-only">
         {state === 'idle' ? '' : word}
       </span>

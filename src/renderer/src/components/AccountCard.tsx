@@ -9,10 +9,8 @@ import { ACCOUNT_CARD_CONFIG } from '../utils/accountCard'
 import { useAuthFlow } from '../hooks/useAuthFlow'
 import ErrorBanner from './auth/ErrorBanner'
 import SignInForm from './auth/SignInForm'
+import Button from './Button'
 import OwnProfileDialog from './OwnProfileDialog'
-
-const ACCOUNT_BUTTON =
-  'rounded-control border border-[var(--border)] px-[var(--space-4)] py-[var(--space-2)] text-sm text-[var(--text)] hover:bg-[var(--surface-hover)] disabled:opacity-50 aria-disabled:opacity-50 motion-safe:transition-colors'
 
 /**
  * Sign out asks once, in place, starting on Cancel: it ends the session, and
@@ -53,27 +51,25 @@ function SignOutQuestion({
       <p className="min-w-0 flex-1 basis-[10rem] text-sm text-[var(--text)]">{question}</p>
       <div className="flex shrink-0 gap-[var(--space-2)]">
         {/* Not `disabled`: a disabled button drops keyboard focus. */}
-        <button
-          type="button"
+        <Button
           onClick={() => {
             if (!busy && !held) onConfirm()
           }}
           aria-disabled={busy || held || undefined}
-          className={ACCOUNT_BUTTON}
+          size="large"
         >
           {busy ? t('settings.accounts.disconnecting') : t('settings.accounts.signOut')}
-        </button>
-        <button
+        </Button>
+        <Button
           ref={cancelRef}
-          type="button"
           onClick={() => {
             if (!busy) onCancel()
           }}
           aria-disabled={busy || undefined}
-          className={ACCOUNT_BUTTON}
+          size="large"
         >
           {t('common.cancel')}
-        </button>
+        </Button>
       </div>
     </div>
   )
@@ -167,15 +163,14 @@ export default function AccountCard({
       }}
     />
   ) : (
-    <button
+    <Button
       ref={signOutRef}
-      type="button"
       onClick={() => setConfirmingSignOut(true)}
       disabled={held}
-      className={ACCOUNT_BUTTON}
+      size="large"
     >
       {t('settings.accounts.signOut')}
-    </button>
+    </Button>
   )
 
   const isConnected = !isError && authStatus?.state === 'authenticated'
@@ -222,16 +217,15 @@ export default function AccountCard({
                 Sign out's question takes the row's place until it is answered. */}
             {profileEditing && !confirmingSignOut ? (
               <div className="flex basis-full flex-wrap gap-[var(--space-2)] *:flex-auto *:whitespace-nowrap">
-                <button
-                  type="button"
+                <Button
                   onClick={() => {
                     setProfileSaved(false)
                     setEditingProfile(true)
                   }}
-                  className={ACCOUNT_BUTTON}
+                  size="large"
                 >
                   {t('settings.accounts.profile.edit')}
-                </button>
+                </Button>
                 {signOut}
               </div>
             ) : (
@@ -271,14 +265,9 @@ export default function AccountCard({
           </p>
           <div className="mt-[var(--space-3)] flex items-center gap-[var(--space-3)]">
             {confirmingSignOut ? null : (
-              <button
-                type="button"
-                onClick={() => void handleRetry()}
-                disabled={isRetrying}
-                className={ACCOUNT_BUTTON}
-              >
+              <Button onClick={() => void handleRetry()} disabled={isRetrying} size="large">
                 {t(isRetrying ? 'settings.accounts.retrying' : 'common.retry')}
-              </button>
+              </Button>
             )}
             {signOut}
           </div>

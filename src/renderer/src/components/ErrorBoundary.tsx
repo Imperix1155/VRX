@@ -1,6 +1,7 @@
 import { Component } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useCopy } from '../hooks/useCopy'
+import Button from './Button'
 import Wordmark from './Wordmark'
 
 type FallbackVariant = 'app' | 'panel'
@@ -56,20 +57,12 @@ function ErrorFallback({ error, variant = 'app' }: FallbackProps): React.JSX.Ele
           <p className="mb-[var(--space-6)] text-xs text-[var(--text-dim)]">{t('error.hint')}</p>
 
           <div className="flex flex-col gap-[var(--space-2)]">
-            <button
-              type="button"
-              onClick={() => location.reload()}
-              className="rounded-control border border-[var(--border)] bg-[var(--control-fill)] px-[var(--space-4)] py-[var(--space-2)] text-sm text-[var(--text)] hover:bg-[var(--control-fill-hover)] motion-safe:transition-colors"
-            >
+            <Button size="large" onClick={() => location.reload()}>
               {t('error.reload')}
-            </button>
-            <button
-              type="button"
-              onClick={() => copy(diagnostics)}
-              className="rounded-control border border-[var(--border)] bg-[var(--control-fill)] px-[var(--space-4)] py-[var(--space-2)] text-xs text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] motion-safe:transition-colors"
-            >
+            </Button>
+            <Button look="quiet" onClick={() => copy(diagnostics)}>
               {t(state === 'copied' ? 'error.copied' : 'error.copyDiagnostics')}
-            </button>
+            </Button>
             {/* Screen readers hear the result; a failure also shows under the button. */}
             <p
               role="status"

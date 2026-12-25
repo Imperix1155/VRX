@@ -82,14 +82,14 @@ export const JSX_SAMPLES = {
 />
 <Toggle checked={on} onChange={setOn} ariaLabel={t('explore.popularNow')} />
 <NumberStepper value={threshold} min={1} max={10} onChange={setThreshold} ariaLabel={t('dashboard.hotThresholdAria')} />`,
-  buttons: `// Quiet (most buttons)
-<button className="rounded-control bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-2)] text-[12px] font-semibold text-[var(--text)] hover:bg-[var(--control-fill-hover)] focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)]">
+  buttons: `// What a page or list offers on the side
+<Button look="quiet" size="small">{t('common.refresh')}</Button>
 // A row's one filled action (Accept, Add friend)
-<button className={FRIEND_ACTION_BUTTON}>
+<Button look="confirm" size="small">{t('friendActions.accept')}</Button>
 // Setup's secondary action
 <button className={SECONDARY_BUTTON}>
 // Busy or finished: stays focusable
-<button aria-disabled={busy || undefined} onClick={() => { if (!busy) run() }}>`,
+<Button aria-disabled={busy || undefined} onClick={() => { if (!busy) run() }}>`,
   heading: `<h1 className="canvas-text text-[25px] font-extrabold text-[var(--text)]">Dashboard</h1>
 <h2 className="dashboard-section-heading text-[var(--text-dim)]">
   Hot Instances

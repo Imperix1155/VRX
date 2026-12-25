@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { LinkedProfile } from '@shared/linkedProfiles'
 import type { UseQueryResult } from '@tanstack/react-query'
-import SmallButton from './SmallButton'
+import Button from './Button'
 
 /** Retry only the local read, coalescing with an already active read. */
 export default function LinkedProfilesLoadError({
@@ -21,7 +21,7 @@ export default function LinkedProfilesLoadError({
   return (
     <div className="my-[var(--space-3)] text-[13px] text-[var(--text-dim)]">
       <p role="alert">{t('linking.loadFailed')}</p>
-      <SmallButton
+      <Button
         // Not `disabled` while it reads: keyboard focus stays on Retry, and is
         // still there if the read fails again.
         aria-disabled={busy || undefined}
@@ -33,7 +33,7 @@ export default function LinkedProfilesLoadError({
         }}
       >
         {t('linking.retryLoad')}
-      </SmallButton>
+      </Button>
     </div>
   )
 }

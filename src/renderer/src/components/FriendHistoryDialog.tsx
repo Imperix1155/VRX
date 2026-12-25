@@ -18,6 +18,7 @@ import {
   formatStay
 } from '../utils/activityText'
 import { stripInstanceSuffix } from '../utils/worldName'
+import Button from './Button'
 import Dialog from './Dialog'
 import HistoryListBody from './HistoryListBody'
 import PlatformPill from './PlatformPill'
@@ -135,13 +136,14 @@ function FriendFacts({
                 ))}
               </ul>
               {!allNames && facts.previousNames.length > NAMES_SHOWN && (
-                <button
-                  type="button"
+                <Button
                   onClick={() => setAllNames(true)}
-                  className="mt-[var(--space-1)] rounded-control px-[var(--space-2)] py-[2px] text-xs text-[var(--text-dim)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)] motion-safe:transition-colors"
+                  look="plain"
+                  size="small"
+                  className="mt-[var(--space-1)]"
                 >
                   {t('history.showAllNames', { count: facts.previousNames.length })}
-                </button>
+                </Button>
               )}
             </dd>
           </div>

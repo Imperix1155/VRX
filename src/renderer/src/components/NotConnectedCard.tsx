@@ -38,7 +38,7 @@ export default function NotConnectedCard({
       <p className="text-sm font-semibold text-[var(--text-dim)]">
         {t(MESSAGE_KEYS[page][platform])}
       </p>
-      <GoToAccountsButton className="px-[var(--space-3)] py-[var(--space-2)] text-sm" />
+      <GoToAccountsButton size="large" />
     </div>
   )
 }

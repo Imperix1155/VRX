@@ -14,9 +14,7 @@ import { useTranslation } from 'react-i18next'
 import { FRIEND_NOTE_MAX_LENGTH, VRCHAT_ACCOUNT_NOTE_MAX_LENGTH } from '@shared/accountNotes'
 import { PLATFORM_NAMES, type Platform } from '@shared/types'
 import type { AccountNoteSync } from '../hooks/useAccountNote'
-
-const ACTION =
-  'shrink-0 rounded-pill px-[var(--space-1)] font-semibold text-[var(--text)] hover:bg-[var(--surface-hover)] focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--text-dim)]'
+import Button from './Button'
 
 export default function AccountNoteStatus({
   platform,
@@ -67,13 +65,13 @@ export default function AccountNoteStatus({
         )}
         <div className="flex flex-wrap justify-end gap-[var(--space-1)]">
           {theirsFits && (
-            <button type="button" onClick={press(account.useAccountCopy)} className={ACTION}>
+            <Button onClick={press(account.useAccountCopy)} look="word" size="inline">
               {t('drawer.notes.account.useTheirs', { platform: name })}
-            </button>
+            </Button>
           )}
-          <button type="button" onClick={press(account.keepMine)} className={ACTION}>
+          <Button onClick={press(account.keepMine)} look="word" size="inline">
             {t('drawer.notes.account.keepMine')}
-          </button>
+          </Button>
         </div>
       </div>
     )
@@ -139,9 +137,9 @@ export default function AccountNoteStatus({
       </span>
       <span className="min-w-0">{text}</span>
       {action && (
-        <button type="button" onClick={press(action.onClick)} className={ACTION}>
+        <Button onClick={press(action.onClick)} look="word" size="inline">
           {action.label}
-        </button>
+        </Button>
       )}
     </p>
   )

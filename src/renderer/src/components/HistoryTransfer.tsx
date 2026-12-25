@@ -12,6 +12,7 @@ import type {
   VrcxHistoryImportResult
 } from '@shared/historyTransfer'
 import { useQuestionFocus } from '../hooks/useQuestionFocus'
+import Button from './Button'
 
 type Action = 'import' | 'backup' | 'restore'
 
@@ -50,9 +51,6 @@ const WORKING_KEYS = {
   backup: 'activity.transfer.working.backup',
   restore: 'activity.transfer.working.restore'
 } as const satisfies Record<Action, string>
-
-const buttonClass =
-  'rounded-control border border-[var(--border)] px-[var(--space-3)] py-[var(--space-1)] text-[12px] text-[var(--text)] hover:bg-[var(--surface-hover)] focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--text-dim)] motion-safe:transition-colors cursor-pointer aria-disabled:cursor-default aria-disabled:opacity-60 aria-disabled:hover:bg-transparent'
 
 export default function HistoryTransfer({
   saving
@@ -140,45 +138,25 @@ export default function HistoryTransfer({
         >
           <p className="text-[12px] text-[var(--text)]">{t('activity.transfer.restoreAsk')}</p>
           <div className="mt-[var(--space-2)] flex flex-wrap gap-[var(--space-2)]">
-            <button
-              ref={cancelRef}
-              type="button"
-              className={buttonClass}
-              onClick={() => setAsking(false)}
-            >
+            <Button ref={cancelRef} size="small" onClick={() => setAsking(false)}>
               {t('common.cancel')}
-            </button>
-            <button
-              type="button"
-              className={`${buttonClass} font-semibold`}
-              onClick={() => void restore()}
-            >
+            </Button>
+            <Button size="small" className="font-semibold" onClick={() => void restore()}>
               {t('activity.transfer.restoreConfirm')}
-            </button>
+            </Button>
           </div>
         </div>
       ) : (
         <div className="mt-[var(--space-2)] flex flex-wrap gap-[var(--space-2)]">
-          <button
-            type="button"
-            className={buttonClass}
-            aria-disabled={disabled}
-            onClick={() => void importVrcx()}
-          >
+          <Button size="small" aria-disabled={disabled} onClick={() => void importVrcx()}>
             {t('activity.transfer.importVrcx')}
-          </button>
-          <button
-            type="button"
-            className={buttonClass}
-            aria-disabled={disabled}
-            onClick={() => void backUp()}
-          >
+          </Button>
+          <Button size="small" aria-disabled={disabled} onClick={() => void backUp()}>
             {t('activity.transfer.backup')}
-          </button>
-          <button
+          </Button>
+          <Button
             ref={askRef}
-            type="button"
-            className={buttonClass}
+            size="small"
             aria-disabled={disabled}
             onClick={() => {
               if (disabled) return
@@ -187,7 +165,7 @@ export default function HistoryTransfer({
             }}
           >
             {t('activity.transfer.restore')}
-          </button>
+          </Button>
         </div>
       )}
       <p

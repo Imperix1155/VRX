@@ -6,13 +6,12 @@ import { useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
 import { isAuthCheckFailing, useAuthStatus } from '../queries/auth'
 import { useSignedOutByPlatform } from '../hooks/useSignedOutByPlatform'
+import Button from './Button'
 
 // A compact one-row strip: text and its action share the row, so a notice
 // costs Settings (no scrolling at the default size, DESIGN.md §8) as little
 // height as possible. A busy Retry is aria-disabled, not disabled, so keyboard
 // focus stays on it and is still there if the retry fails.
-const buttonClass =
-  'shrink-0 rounded-control border border-[var(--border)] px-[var(--space-3)] py-[var(--space-1)] text-xs text-[var(--text)] hover:bg-[var(--control-fill-hover)] disabled:opacity-50 aria-disabled:cursor-default aria-disabled:opacity-50'
 const noticeClass =
   'glass glass-layer mb-[var(--space-2)] flex items-center gap-[var(--space-3)] px-[var(--space-3)] py-[var(--space-2)] text-xs leading-snug text-[var(--text-dim)]'
 
@@ -35,16 +34,15 @@ function AuthNotice({ platform }: { platform: Platform }): React.JSX.Element | n
           platform: PLATFORM_NAMES[platform]
         })}
       </span>
-      <button
-        type="button"
-        className={buttonClass}
+      <Button
+        size="small"
         aria-disabled={isFetching || undefined}
         onClick={() => {
           if (!isFetching) void refetch()
         }}
       >
         {t(isFetching ? 'settings.accounts.retrying' : 'common.retry')}
-      </button>
+      </Button>
     </div>
   )
 }
@@ -68,13 +66,9 @@ function TwoFactorNotice({ platform }: { platform: Platform }): React.JSX.Elemen
           platform: PLATFORM_NAMES[platform]
         })}
       </span>
-      <button
-        type="button"
-        className={buttonClass}
-        onClick={() => useUiStore.getState().openSettings('accounts')}
-      >
+      <Button size="small" onClick={() => useUiStore.getState().openSettings('accounts')}>
         {t('common.goToAccounts')}
-      </button>
+      </Button>
     </div>
   )
 }
@@ -104,19 +98,17 @@ function SignedOutNotice({ platform }: { platform: Platform }): React.JSX.Elemen
       <span className="min-w-0 flex-1">
         {t('settings.accounts.signedOutByPlatform', { platform: name })}
       </span>
-      <button
-        type="button"
-        className={buttonClass}
+      <Button
+        size="small"
         onClick={() => {
           useUiStore.getState().openSettings('accounts')
           focusPage()
         }}
       >
         {t('common.goToAccounts')}
-      </button>
-      <button
-        type="button"
-        className={buttonClass}
+      </Button>
+      <Button
+        size="small"
         aria-label={t('settings.accounts.hideSignedOut', { platform: name })}
         onClick={() => {
           setHidden(platform, true)
@@ -124,7 +116,7 @@ function SignedOutNotice({ platform }: { platform: Platform }): React.JSX.Elemen
         }}
       >
         {t('settings.accounts.hideNotice')}
-      </button>
+      </Button>
     </div>
   )
 }
@@ -190,16 +182,15 @@ export function SettingsPersistenceNotice(): React.JSX.Element | null {
       </span>
       {/* A newer build's file is kept on purpose, so a Retry could never work. */}
       {failed && !newerFile && (
-        <button
-          type="button"
-          className={buttonClass}
+        <Button
+          size="small"
           aria-disabled={saving || undefined}
           onClick={() => {
             if (!saving) retrySave()
           }}
         >
           {t(saving ? 'common.saving' : 'settings.persistence.retry')}
-        </button>
+        </Button>
       )}
     </div>
   )
@@ -221,9 +212,8 @@ function SettingsResetNotice(): React.JSX.Element | null {
         ⚠
       </span>
       <span className="min-w-0 flex-1">{t('settings.persistence.reset')}</span>
-      <button
-        type="button"
-        className={buttonClass}
+      <Button
+        size="small"
         aria-label={t('settings.persistence.hideReset')}
         onClick={() => {
           useSettingsStore.setState({ resetNotice: false })
@@ -231,7 +221,7 @@ function SettingsResetNotice(): React.JSX.Element | null {
         }}
       >
         {t('settings.accounts.hideNotice')}
-      </button>
+      </Button>
     </div>
   )
 }

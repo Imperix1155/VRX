@@ -36,6 +36,7 @@ import { splitFavoritesByGroup, type FavoriteSubgroup } from '../utils/favoriteG
 import { latestActivityByFriend, sortFriendRows } from '../utils/friendSort'
 import { useActivityForFriendsOrder } from '../queries/history'
 import NotConnectedCard from './NotConnectedCard'
+import RefreshButton from './RefreshButton'
 import SearchBox from './SearchBox'
 import SegmentedControl from './SegmentedControl'
 import { FriendRow } from './FriendRow'
@@ -692,18 +693,7 @@ export default function FriendsList(): React.JSX.Element {
             {t('common.people', { count: personCount })}
           </span>
         ) : null}
-        <button
-          type="button"
-          // aria-disabled keeps keyboard focus here through a refresh.
-          onClick={() => {
-            if (!isFetching) void refetch()
-          }}
-          aria-disabled={isFetching || undefined}
-          aria-label={t('common.refresh')}
-          className="rounded-control bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)] aria-disabled:opacity-50 motion-safe:transition-colors"
-        >
-          {t('common.refresh')}
-        </button>
+        <RefreshButton busy={isFetching} onRefresh={() => void refetch()} />
       </div>
       <LinkedProfilesLoadError query={links} />
       {!isAuthStatusPending && !notConnected ? (

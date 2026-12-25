@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useReorderMode } from '../hooks/useReorderMode'
 import type { MenuPoint } from '../utils/menu'
+import Button from './Button'
 import { ContextMenu, MenuItem } from './ContextMenu'
 
 /** Six dots: the "you can drag this" mark. Decorative; the hint says it in words. */
@@ -59,29 +60,19 @@ export function ReorderMenu({
   )
 }
 
-const ACTION_CLASS =
-  'rounded-control bg-[var(--control-fill)] px-[var(--space-2)] py-[var(--space-2)] text-xs whitespace-nowrap ' +
-  'hover:bg-[var(--control-fill-hover)] hover:text-[var(--text)] cursor-pointer ' +
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)] ' +
-  'motion-safe:transition-colors'
-
-/**
- * "Reset order" and "Done", shown wherever reorder mode is on. Reset stays
- * focusable when there is nothing to reset (`aria-disabled`), so a press never
- * drops keyboard focus. `fill` makes the two share the whole row.
- */
-export function ReorderActions({ fill = false }: { fill?: boolean }): React.JSX.Element {
+/** "Reset order". It stays focusable when there is nothing to reset
+ *  (`aria-disabled`), so a press never drops keyboard focus. */
+export function ResetOrderButton({ className }: { className?: string }): React.JSX.Element {
   const { t } = useTranslation()
-  const { stop, reset, isDefault } = useReorderMode()
+  const { reset, isDefault } = useReorderMode()
   const [announcement, setAnnouncement] = useState('')
-  const grow = fill ? 'flex-auto' : 'px-[var(--space-3)]'
   return (
-    <div className="flex shrink-0 items-center gap-[var(--space-2)]" data-reorder-actions="">
-      <button
-        type="button"
+    <>
+      <Button
+        look="quiet"
+        className={className}
         title={t('reorder.resetNote')}
         aria-disabled={isDefault || undefined}
-        className={`${ACTION_CLASS} ${grow} ${isDefault ? 'text-[var(--text-faint)]' : 'text-[var(--text-dim)]'}`}
         onClick={() => {
           if (isDefault) return
           reset()
@@ -89,17 +80,26 @@ export function ReorderActions({ fill = false }: { fill?: boolean }): React.JSX.
         }}
       >
         {t('reorder.reset')}
-      </button>
-      <button
-        type="button"
-        className={`${ACTION_CLASS} ${grow} font-semibold text-[var(--text)]`}
-        onClick={stop}
-      >
-        {t('common.done')}
-      </button>
-      <p aria-live="polite" className="sr-only">
+      </Button>
+      <span aria-live="polite" className="sr-only">
         {announcement}
-      </p>
+      </span>
+    </>
+  )
+}
+
+/** "Reset order" and "Done", shown wherever reorder mode is on. `fill` makes
+ *  the two share the whole row. */
+export function ReorderActions({ fill = false }: { fill?: boolean }): React.JSX.Element {
+  const { t } = useTranslation()
+  const { stop } = useReorderMode()
+  const grow = fill ? 'flex-auto' : ''
+  return (
+    <div className="flex shrink-0 items-center gap-[var(--space-2)]" data-reorder-actions="">
+      <ResetOrderButton className={grow} />
+      <Button look="strong" className={grow} onClick={stop}>
+        {t('common.done')}
+      </Button>
     </div>
   )
 }

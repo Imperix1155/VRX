@@ -10,6 +10,7 @@ import {
   type GameFavoritesState
 } from '../queries/gameFavorites'
 import { useUiStore } from '../stores/ui'
+import Button from './Button'
 import { FavoriteStarButton, StarGlyph } from './FavoriteStar'
 import SmallPanel, { type PanelPlacement } from './SmallPanel'
 
@@ -146,26 +147,28 @@ function GameSection({
     body = (
       <>
         <Note>{t('favorites.menu.offNote')}</Note>
-        <button
-          type="button"
+        <Button
+          look="word"
+          size="inline"
+          className="self-start"
           onClick={() => useUiStore.getState().openSettings('behavior')}
-          className="self-start rounded-pill px-[var(--space-1)] text-[12px] font-semibold text-[var(--text)] hover:bg-[var(--surface-hover)] focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--text-dim)]"
         >
           {t('shell.nav.settings')} <span aria-hidden="true">→</span>
-        </button>
+        </Button>
       </>
     )
   } else if (!favorites) {
     body = (
       <>
         <Note>{t('favorites.menu.loadFailed', { platform: platformName })}</Note>
-        <button
-          type="button"
+        <Button
+          look="word"
+          size="inline"
+          className="self-start"
           onClick={() => void state.refresh()}
-          className="self-start rounded-pill px-[var(--space-1)] text-[12px] font-semibold text-[var(--text)] hover:bg-[var(--surface-hover)] focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--text-dim)]"
         >
           {t('common.retry')}
-        </button>
+        </Button>
       </>
     )
   } else {

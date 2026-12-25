@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { LinkedProfile } from '@shared/linkedProfiles'
 import { PLATFORM_NAMES, PLATFORMS, type Friend, type Platform } from '@shared/types'
 import { usePersonNote } from '../hooks/usePersonNote'
-import SmallButton from './SmallButton'
+import Button from './Button'
 
 const BOX = 'rounded-control border p-[var(--space-3)] text-[13px] text-[var(--text-dim)]'
 const WARNING_STYLE = {
@@ -201,19 +201,19 @@ function Question({
         </label>
       )}
       <div className="flex justify-end gap-[var(--space-2)]">
-        <SmallButton disabled={busy} onClick={onBack}>
+        <Button disabled={busy} onClick={onBack}>
           {t('common.back')}
-        </SmallButton>
-        <SmallButton disabled={busy} onClick={onClose}>
+        </Button>
+        <Button disabled={busy} onClick={onClose}>
           {t('common.cancel')}
-        </SmallButton>
-        <SmallButton
+        </Button>
+        <Button
           className="font-semibold"
           disabled={busy || (consent !== undefined && !agreed)}
           onClick={onSubmit}
         >
           {busy ? t('common.saving') : action}
-        </SmallButton>
+        </Button>
       </div>
     </div>
   )

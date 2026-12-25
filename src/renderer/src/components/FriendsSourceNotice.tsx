@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import type { FriendSourceFailure } from '../queries/friends'
 import { PLATFORM_NAMES } from '@shared/types'
+import Button from './Button'
 
 const SOURCE_STATE_KEY = {
   list: {
@@ -51,20 +52,19 @@ export default function FriendsSourceNotice({
               className={`flex items-center justify-between gap-[var(--space-2)] ${SOURCE_STATE_COLOR[failure.kind]}`}
             >
               <span>{t(SOURCE_STATE_KEY[wording][failure.kind], { platform })}</span>
-              <button
-                type="button"
+              <Button
                 // aria-disabled keeps keyboard focus on Retry while it runs.
                 aria-disabled={failure.isFetching || undefined}
                 onClick={() => {
                   if (!failure.isFetching) failure.retry()
                 }}
-                className="shrink-0 rounded-control border border-[var(--border)] px-[var(--space-2)] py-[var(--space-1)] text-xs text-[var(--text)] hover:bg-[var(--surface-hover)] aria-disabled:opacity-50 motion-safe:transition-colors"
+                size="small"
               >
                 {t(
                   failure.isFetching ? 'friends.sourceState.retrying' : 'friends.sourceState.retry',
                   { platform }
                 )}
-              </button>
+              </Button>
             </li>
           )
         })}

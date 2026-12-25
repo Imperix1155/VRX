@@ -20,7 +20,7 @@ import FinePrint from '@renderer/components/FinePrint'
 import { FavoriteStarButton } from '@renderer/components/FavoriteStar'
 import TopBar from '@renderer/components/TopBar'
 import { instancePillFor } from '@renderer/utils/instancePill'
-import { FRIEND_ACTION_BUTTON } from '@renderer/utils/friendActions'
+import Button from '@renderer/components/Button'
 import { SECONDARY_BUTTON } from '@renderer/components/setup/setupModel'
 import {
   backgroundPicture,
@@ -352,25 +352,29 @@ function ControlsScene(): React.JSX.Element {
             onClick={() => setStarred((value) => !value)}
           />
         </span>
-        <span className="fixture-control-name">Quiet button</span>
-        <span>
-          <button
-            type="button"
-            className="rounded-control bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-2)] text-[12px] font-semibold text-[var(--text)] hover:bg-[var(--control-fill-hover)] focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] motion-safe:transition-colors"
-          >
+        <span className="fixture-control-name">Button</span>
+        <span className="flex flex-wrap items-center gap-[var(--space-2)]">
+          <Button look="quiet" size="small">
+            {t('common.refresh')}
+          </Button>
+          <Button look="strong">{t('drawer.fullProfile.show')}</Button>
+          <Button>{t('common.cancel')}</Button>
+          <Button look="plain">{t('history.button')}</Button>
+          <Button look="word" size="inline">
             {t('common.retry')}
-          </button>
+          </Button>
+          <Button look="danger">{t('linking.manage.unlink')}</Button>
         </span>
-        <span className="fixture-control-name">FRIEND_ACTION_BUTTON</span>
+        <span className="fixture-control-name">Button, busy</span>
         <span className="flex items-center gap-[var(--space-2)]">
-          <button
-            type="button"
-            className={FRIEND_ACTION_BUTTON}
+          <Button
+            look="confirm"
+            size="small"
             aria-disabled={busy || undefined}
             onClick={() => setBusy((value) => !value)}
           >
             {t(busy ? 'friendActions.accepting' : 'friendActions.accept')}
-          </button>
+          </Button>
           <span className="text-[11.5px] text-[var(--text-dim)]">
             Press: aria-disabled while busy, focus stays.
           </span>

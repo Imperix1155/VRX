@@ -10,7 +10,7 @@ import InstancePill from './InstancePill'
 import JoinButton from './JoinButton'
 import Dialog from './Dialog'
 import PolicySpacePill from './PolicySpacePill'
-import SmallButton from './SmallButton'
+import Button from './Button'
 
 /** Which account of a linked person to join. */
 export default function LinkedDestinationChooser({
@@ -83,9 +83,9 @@ export default function LinkedDestinationChooser({
           )
         })}
         <div className="flex justify-end">
-          <SmallButton onClick={onClose} disabled={busy}>
+          <Button onClick={onClose} disabled={busy}>
             {t('common.cancel')}
-          </SmallButton>
+          </Button>
         </div>
       </div>
     </Dialog>

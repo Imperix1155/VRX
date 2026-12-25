@@ -40,6 +40,7 @@ import {
 } from '../utils/activityText'
 import { ActivityClearDialog, ActivityKeepDialog } from './ActivityDialogs'
 import { Avatar } from './Avatar'
+import Button from './Button'
 import EmptyCard from './EmptyCard'
 import HistoryListBody from './HistoryListBody'
 import InstanceVisitList from './InstanceVisitList'
@@ -252,18 +253,17 @@ export default function ActivityView(): React.JSX.Element {
           <div className="flex items-center gap-[var(--space-1)]">
             {/* How long activity stays saved: the choice in words, and the
               button that changes it (owner, 2026-11-15). */}
-            <button
-              type="button"
+            <Button
               onClick={() => setKeepOpen(true)}
               aria-label={t('activity.keep.buttonAria', {
                 choice: t(ACTIVITY_KEEP_LABEL_KEYS[keepFor])
               })}
-              className="rounded-control bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] hover:text-[var(--text)] motion-safe:transition-colors"
+              look="quiet"
+              size="small"
             >
               {t('activity.keep.button', { choice: t(ACTIVITY_KEEP_LABEL_KEYS[keepFor]) })}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
               // Not `disabled`: once the list it cleared is empty, a disabled
               // button would drop keyboard focus to the page.
               aria-disabled={clearIsOff}
@@ -279,10 +279,11 @@ export default function ActivityView(): React.JSX.Element {
                 if (keepFor === 'session') clearShown()
                 else setClearOpen(true)
               }}
-              className="rounded-control bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-1)] text-xs text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] hover:text-[var(--text)] aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:bg-transparent motion-safe:transition-colors"
+              look="quiet"
+              size="small"
             >
               {t('activity.clear')}
-            </button>
+            </Button>
           </div>
         </div>
         <SearchBox

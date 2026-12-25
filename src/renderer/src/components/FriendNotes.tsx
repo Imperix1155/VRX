@@ -6,6 +6,7 @@ import { useFriendNote, type NoteField } from '../hooks/useFriendNote'
 import { isOverNoteLimit } from '../hooks/useNoteEditor'
 import { usePersonNote } from '../hooks/usePersonNote'
 import AccountNoteStatus from './AccountNoteStatus'
+import Button from './Button'
 
 /** The user's private note about one friend, and the copy on their own account. */
 export function FriendNote({
@@ -117,18 +118,18 @@ function Note({
           <p className="min-w-0 flex-1">
             {t(note.loadFailed ? 'drawer.notes.loadFailed' : 'drawer.notes.saveFailed')}
           </p>
-          <button
-            type="button"
+          <Button
             onClick={() => {
               // The button goes once it worked: focus waits in the field.
               field.current?.focus()
               if (note.loadFailed) note.retryLoad()
               else note.retry()
             }}
-            className="shrink-0 rounded-pill px-[var(--space-1)] font-semibold text-[var(--text)] hover:bg-[var(--surface-hover)] focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)]"
+            look="word"
+            size="inline"
           >
             {t('common.retry')}
-          </button>
+          </Button>
         </div>
       )}
       {isTooLong && (

@@ -11,6 +11,7 @@ import { targetOf, type ProfileTarget, type ResolvedProfile } from '../utils/pro
 import { ringFor } from '../utils/statusRing'
 import { TRUST_RANK_KEY } from '../utils/trustRank'
 import { Avatar } from './Avatar'
+import Button from './Button'
 import CloseButton from './CloseButton'
 import DrawerFullProfile from './DrawerFullProfile'
 import FriendAlertBell from './FriendAlertBell'
@@ -316,14 +317,14 @@ function Details({
             {t('linking.identities')}
           </span>
         </button>
-        <button
-          type="button"
+        <Button
           data-drawer-history=""
-          className="rounded-control px-[var(--space-3)] py-[var(--space-2)] text-[12px] font-semibold text-[var(--text-dim)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)] focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--text-dim)] motion-safe:transition-colors"
+          look="plain"
+          className="font-semibold"
           onClick={() => setDialog('history')}
         >
           {t('history.button')}
-        </button>
+        </Button>
         <div className="ml-auto flex items-center gap-[var(--space-2)]">
           <FriendFavoriteStar accounts={accounts} name={name} />
           <FriendAlertBell accounts={accounts} name={name} />

@@ -12,13 +12,8 @@ import type { DashboardSection } from '@shared/types'
 import { useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
 import { SECTION_SETTINGS } from '../utils/dashboardSections'
+import Button from './Button'
 import Toggle from './Toggle'
-
-const REORDER_BUTTON =
-  'shrink-0 cursor-pointer rounded-control bg-[var(--control-fill)] px-[var(--space-3)] py-[3px] text-xs text-[var(--text-dim)] ' +
-  'hover:bg-[var(--control-fill-hover)] hover:text-[var(--text)] ' +
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)] ' +
-  'motion-safe:transition-colors'
 
 export default function DashboardSectionsCard(): React.JSX.Element {
   const { t } = useTranslation()
@@ -42,16 +37,16 @@ export default function DashboardSectionsCard(): React.JSX.Element {
             {t('settings.dashboard.sections.description')}
           </p>
         </div>
-        <button
-          type="button"
-          className={REORDER_BUTTON}
+        <Button
+          look="quiet"
+          size="small"
           onClick={() => {
             useUiStore.getState().setReorderMode(true)
             useUiStore.getState().setActiveTab('dashboard')
           }}
         >
           {t('reorder.start')}
-        </button>
+        </Button>
       </div>
       {/* Five rows: a tighter gap than other child lists keeps the whole
           page inside the 900x670 window. */}

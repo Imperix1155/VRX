@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Platform } from '@shared/types'
+import Button from './Button'
 import Modal from './Modal'
 import PlatformPill from './PlatformPill'
 
@@ -55,15 +56,14 @@ export default function ConfirmDialog({
       </div>
       {children}
       <div className="mt-[var(--space-1)] flex flex-wrap items-center justify-end gap-[var(--space-2)]">
-        <button
+        <Button
           data-focus-first=""
-          type="button"
+          size="large"
           aria-disabled={busy || undefined}
           onClick={busy ? undefined : onCancel}
-          className="rounded-control border border-[var(--border)] bg-[var(--control-fill)] px-[var(--space-4)] py-[var(--space-2)] text-sm font-medium text-[var(--text)] hover:bg-[var(--control-fill-hover)] focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] motion-safe:transition-colors aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:bg-[var(--control-fill)]"
         >
           {t('common.cancel')}
-        </button>
+        </Button>
         {action}
       </div>
       {footnote}
