@@ -263,8 +263,8 @@ describe('HistoryDatabase', () => {
       db.pruneActivity(olderThan, 1_000)
       db.pruneInstanceLog(olderThan, 1_000, [])
     }
-    // Everything else goes on: the list can be read, only no copy is made.
-    expect(db.recentActivity(VRC, 10)).toHaveLength(3)
+    // Everything else goes on: what stays can be read, only no copy is made.
+    expect(db.recentActivity(VRC, 10).map((entry) => entry.id)).toEqual([3])
     expect(db.job(() => true).backupTo(join(dir, 'copy.sqlite3'))).toBe('failed')
     expect(db.job(() => true).restoreFrom(path)).toBe('failed')
     holder.exec('ROLLBACK')

@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
 import type { ActivityEntry, ActivityFilter, ActivityKeepFor } from '@shared/activity'
 import type { AdapterEvent, Platform, VrcFriend } from '@shared/types'
@@ -56,14 +60,14 @@ interface World {
   feed: () => ActivityFeed
 }
 
-function setup(keepFor: ActivityKeepFor = '90d'): World {
+function setup(keepFor: ActivityKeepFor = '90d', path: string | null = null): World {
   let keep = keepFor
   let now = 100 * DAY_MS
   const accounts: Partial<Record<Platform, string>> = {
     vrchat: 'vrchat:usr_me',
     chilloutvr: 'chilloutvr:me-1'
   }
-  const database = new HistoryDatabase({ path: null })
+  const database = new HistoryDatabase({ path })
   const history = new ActivityHistory({
     database,
     accountKeyFor: (platform) => accounts[platform] ?? null,
@@ -122,6 +126,39 @@ describe('ActivityHistory', () => {
     setKeepFor('forever')
     list.saveAll()
     expect(history.recent('vrchat', 10).map((item) => item.id)).toEqual([2])
+  })
+
+  it('does not read back what a shorter choice still has to delete from a locked file', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'vrx-activity-lock-'))
+    const path = join(dir, 'history.sqlite3')
+    const { database, history, feed, setKeepFor } = setup('90d', path)
+    try {
+      history.append(entry(1, { at: 55 * DAY_MS }))
+      history.append(entry(2, { at: 95 * DAY_MS }))
+      const list = feed()
+      list.hydrate('vrchat')
+      const other = new DatabaseSync(path)
+      other.exec('BEGIN IMMEDIATE')
+      setKeepFor('30d')
+      history.prune()
+      list.forgetBefore(history.cutoff() ?? 0)
+      // The friends list comes in again while the file is still locked.
+      list.hydrate('vrchat')
+      expect(list.list().map((item) => item.id)).toEqual([2])
+      const page = list.page({ scope: [{ platform: 'vrchat', beforeId: null }], filter: 'all' })
+      expect(page.entries.map((item) => item.id)).toEqual([2])
+      other.exec('ROLLBACK')
+      other.close()
+
+      setKeepFor('session')
+      history.prune()
+      setKeepFor('forever')
+      list.saveAll()
+      expect(history.recent('vrchat', 10).map((item) => item.id)).toEqual([2])
+    } finally {
+      database.close()
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   it('saves under the signed-in account and reads only that account back', () => {

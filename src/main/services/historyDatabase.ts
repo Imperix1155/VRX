@@ -267,6 +267,9 @@ interface OwedDeletion {
   run: (saved: HistoryDatabase) => void
   /** Until it ran, every step answers nothing. */
   hides: boolean
+  /** Activity from before this moment is on its way out: until it ran, only
+   *  those rows are left out of what is read. Null takes none out by age. */
+  activityBefore: number | null
 }
 
 export class HistoryDatabase {
@@ -430,9 +433,15 @@ export class HistoryDatabase {
             pattern
           )
         }
-        if (typeof query.from === 'number') {
+        // Rows a shorter Keep for choice still has to delete are not read back:
+        // the list in memory would save them again once a longer one follows.
+        const from = Math.max(
+          query.from ?? -Infinity,
+          ...this.owed.map(({ activityBefore }) => activityBefore ?? -Infinity)
+        )
+        if (from > -Infinity) {
           where.push('at >= ?')
-          params.push(query.from)
+          params.push(from)
         }
         if (typeof query.to === 'number') {
           where.push('at <= ?')
@@ -488,7 +497,7 @@ export class HistoryDatabase {
          )`
         )
         .run(maxRows)
-    })
+    }, olderThan)
   }
 
   // ── Friends list history ──────────────────────────────────────────────────
@@ -1332,7 +1341,7 @@ export class HistoryDatabase {
    * answers nothing until it could, so the rows are neither shown nor added to.
    */
   private forget(run: OwedDeletion['run']): void {
-    this.owe({ run, hides: true })
+    this.owe({ run, hides: true, activityBefore: null })
   }
 
   /**
@@ -1341,8 +1350,8 @@ export class HistoryDatabase {
    * written. What stays is fine to show and to add to, so nothing waits for it
    * but a backup and a restore.
    */
-  private prune(run: OwedDeletion['run']): void {
-    this.owe({ run, hides: false })
+  private prune(run: OwedDeletion['run'], activityBefore: number | null = null): void {
+    this.owe({ run, hides: false, activityBefore })
   }
 
   private owe(deletion: OwedDeletion): void {
