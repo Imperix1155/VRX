@@ -91,15 +91,20 @@ in-app "What's new" screen.
 - **AppImage**: delete the file.
 
 Updating or uninstalling keeps your settings, saved sign-ins and saved
-history, so they come back if you install VRX again. To remove saved sign-ins, sign out of each platform in
-Settings → Accounts before you uninstall. To remove everything VRX keeps,
-delete these folders after uninstalling:
+history, so they come back if you install VRX again. To remove saved sign-ins,
+sign out of each platform in Settings → Accounts before you uninstall. To
+remove everything VRX keeps, delete these folders after uninstalling:
 
-- **Windows**: `%APPDATA%\vrx` (settings, sign-ins, saved history, cached
-  pictures and logs) and `%LOCALAPPDATA%\vrx-updater` (downloaded updates).
-- **Linux**: `~/.config/vrx` (settings, sign-ins, saved history and cached
-  pictures),
-  `~/.config/VRX` (logs) and `~/.cache/vrx-updater` (downloaded updates).
+- **Windows**: `%APPDATA%\vrx` (settings, sign-ins, saved history, automatic
+  backups, cached pictures and logs) and `%LOCALAPPDATA%\vrx-updater`
+  (downloaded updates).
+- **Linux**: `~/.config/vrx` (settings, sign-ins, saved history, automatic
+  backups and cached pictures), `~/.config/VRX` (logs) and
+  `~/.cache/vrx-updater` (downloaded updates).
+
+If you picked another folder in Settings → Accounts → Back up automatically,
+also delete the `vrx-backup-…` and `vrx-safety-…` folders in it, and any backup
+file you saved yourself.
 
 ## Report a problem
 
