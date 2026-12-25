@@ -225,15 +225,6 @@ describe('ExploreView', () => {
     expect(screen.queryByText('No public worlds are available right now.')).toBeNull()
   })
 
-  it('removes failed injected card images without consulting a fallback source', () => {
-    const selected = world('vrchat', 'image', 'Image World')
-    setup({ worlds: [selected], images: { [selected.worldRef]: 'synthetic://broken' } })
-    const image = document.querySelector('img')
-    expect(image?.getAttribute('src')).toBe('synthetic://broken')
-    fireEvent.error(image!)
-    expect(document.querySelector('img')).toBeNull()
-  })
-
   it('keeps CVR full public rooms enabled when main supplied an available action', () => {
     const selected = world('chilloutvr', 'cvr', 'CVR World')
     const snapshot: ExploreWorldSnapshot = {
@@ -603,27 +594,7 @@ describe('ExploreView', () => {
     expect(screen.getByRole('status').textContent).toBe(copy)
   })
 
-  it('removes failed injected sheet images to the neutral image layer', () => {
-    const selected = world('vrchat', 'vrc', 'VRC World')
-    const snapshot: ExploreWorldSnapshot = {
-      ...source('vrchat', [selected]),
-      world: selected,
-      rooms: [],
-      roomsComplete: true
-    }
-    render(
-      <ExploreWorldSheet
-        snapshot={snapshot}
-        image="synthetic://broken-sheet"
-        onClose={vi.fn()}
-        onJoin={vi.fn()}
-      />
-    )
-    fireEvent.error(document.querySelector('img')!)
-    expect(document.querySelector('img')).toBeNull()
-  })
-
-  it('holds the picture’s place before it arrives and after it fails', () => {
+  it('holds the picture’s place before it arrives', () => {
     const selected = world('chilloutvr', 'cvr', 'CVR World')
     const props: React.ComponentProps<typeof ExploreWorldSheet> = {
       snapshot: {
@@ -646,9 +617,6 @@ describe('ExploreView', () => {
     expect(slot.querySelector('img')?.getAttribute('src')).toBe('synthetic://late-picture')
     fireEvent.click(screen.getByRole('button', { name: 'Show more' }))
     expect(slot.className).toContain('h-[220px]')
-    fireEvent.error(slot.querySelector('img')!)
-    expect(slot.querySelector('img')).toBeNull()
-    expect(screen.getByTestId('explore-sheet-picture').className).toContain('h-[220px]')
   })
 
   it('the grab bar expands the world sheet into world details on both platforms', () => {

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isHotInstanceMember } from '@shared/hotInstanceKey'
 import { PLATFORM_SHORT_NAMES, type Friend, type Platform } from '@shared/types'
@@ -86,8 +86,6 @@ function WorldLayer({ friend, split }: { friend: Friend; split: boolean }): Reac
   const visible = isHotInstanceMember(friend)
   const source = visible ? (friend.instance?.thumbnailUrl ?? null) : null
   const image = useAvatar(source, ref)
-  const imageKey = JSON.stringify([friend.platform, friend.platformUserId, source, image])
-  const [failedKey, setFailedKey] = useState<string | null>(null)
   const lower = split && friend.platform === 'chilloutvr'
   const clip = split
     ? friend.platform === 'vrchat'
@@ -106,9 +104,7 @@ function WorldLayer({ friend, split }: { friend: Friend; split: boolean }): Reac
         className="linked-world-image"
         style={{ clipPath: clip }}
       >
-        {visible && image && failedKey !== imageKey && (
-          <img src={image} alt="" onError={() => setFailedKey(imageKey)} />
-        )}
+        {image ? <img src={image} alt="" /> : null}
       </div>
       <div
         data-linked-world-position={lower ? 'cvr-lower-left' : split ? 'vrc-upper-right' : 'single'}

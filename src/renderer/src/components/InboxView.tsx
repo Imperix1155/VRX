@@ -23,13 +23,12 @@ import { FRIEND_ACTION_ERROR_KEYS } from '../utils/friendActions'
 import { useFriends } from '../queries/friends'
 import { useNotConnectedGate } from '../hooks/useNotConnectedGate'
 import { useJoinInstance, INVITE_JOIN_TEXT } from '../hooks/useJoinInstance'
-import { useAvatar } from '../hooks/useAvatar'
 import { useFriendsStore } from '../stores/friends'
 import { useUiStore } from '../stores/ui'
 import { inboxActionText, relativeInboxTime, scopeInboxItems } from '../utils/inbox'
+import { Face } from './Avatar'
 import Button from './Button'
 import PlatformPill from './PlatformPill'
-import { initialOf } from '../utils/initialOf'
 import EmptyCard from './EmptyCard'
 import LoadFailed from './LoadFailed'
 import NotConnectedCard from './NotConnectedCard'
@@ -42,37 +41,6 @@ const HIDE_ARIA_KEYS: Record<InboxKind, string> = {
   invite: 'inbox.hideInviteAria',
   'invite-request': 'inbox.hideInviteRequestAria',
   'friend-request': 'inbox.hideFriendRequestAria'
-}
-
-/** A friend's own picture when the sender is one, else their initial. No
- *  presence ring: the inbox is about the message, not where they are. The
- *  Dashboard's latest-invite rows use it too. */
-export function InboxAvatar({
-  name,
-  friend
-}: {
-  name: string
-  friend: Friend | undefined
-}): React.JSX.Element {
-  const ref = useRef<HTMLSpanElement>(null)
-  const dataUrl = useAvatar(friend?.avatarUrl ?? null, ref, 'avatar')
-  const [failed, setFailed] = useState<string | null>(null)
-  return (
-    <span ref={ref} aria-hidden="true" className="block h-[36px] w-[36px] shrink-0">
-      {dataUrl && dataUrl !== failed ? (
-        <img
-          src={dataUrl}
-          alt=""
-          onError={() => setFailed(dataUrl)}
-          className="h-[36px] w-[36px] rounded-full object-cover"
-        />
-      ) : (
-        <span className="grid h-[36px] w-[36px] place-items-center rounded-full text-sm font-semibold text-[var(--text-dim)] bg-[color-mix(in_srgb,var(--text)_10%,transparent)]">
-          {initialOf(name)}
-        </span>
-      )}
-    </span>
-  )
 }
 
 export default function InboxView(): React.JSX.Element {
@@ -237,7 +205,11 @@ export default function InboxView(): React.JSX.Element {
                 key={`${item.platform}:${item.kind}:${item.senderId}`}
                 className={`platform-row platform-row--${item.platform} flex items-center gap-[var(--space-3)] px-[var(--space-4)] py-[var(--space-3)]`}
               >
-                <InboxAvatar name={name} friend={friendsById[item.platform].get(item.senderId)} />
+                <Face
+                  name={name}
+                  url={friendsById[item.platform].get(item.senderId)?.avatarUrl ?? null}
+                  className="h-[36px] w-[36px] text-sm"
+                />
                 <div className="min-w-0 flex-1">
                   <div className="flex min-w-0 items-center gap-[var(--space-2)]">
                     <span

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isFriendJoinable } from '@shared/joinability'
 import { shareLink } from '@shared/shareLinks'
@@ -186,8 +186,6 @@ function GroupCard({
   const { t } = useTranslation()
   const card = useRef<HTMLDivElement>(null)
   const image = useAvatar(imageUrl, card)
-  const [broken, setBroken] = useState<string | null>(null)
-  const shows = image !== null && image !== broken
   return (
     <div
       ref={card}
@@ -196,12 +194,12 @@ function GroupCard({
       aria-label={t('hotSheet.hostedBy', { group: name })}
       className="relative h-[80px] w-[200px] overflow-hidden rounded-control"
       style={{
-        background: shows
+        background: image
           ? undefined
           : 'linear-gradient(135deg, color-mix(in srgb, var(--text) 14%, transparent), color-mix(in srgb, var(--text) 5%, transparent))'
       }}
     >
-      {shows ? (
+      {image ? (
         <>
           <img
             src={image}
@@ -209,7 +207,6 @@ function GroupCard({
             aria-hidden="true"
             className="h-full w-full object-cover"
             style={{ filter: 'var(--hot-sheet-group-image-filter)' }}
-            onError={() => setBroken(image)}
           />
           <div
             aria-hidden="true"

@@ -39,7 +39,7 @@ import {
   formatActivityTime
 } from '../utils/activityText'
 import { ActivityClearDialog, ActivityKeepDialog } from './ActivityDialogs'
-import { Avatar } from './Avatar'
+import { Avatar, Face } from './Avatar'
 import Button from './Button'
 import EmptyCard from './EmptyCard'
 import HistoryListBody from './HistoryListBody'
@@ -49,7 +49,6 @@ import PlatformPill from './PlatformPill'
 import SearchBox from './SearchBox'
 import SegmentedControl from './SegmentedControl'
 import { friendKey } from '../utils/friendKey'
-import { initialOf } from '../utils/initialOf'
 import { targetOf } from '../utils/projectLinkedFriends'
 import {
   ACTIVITY_DATE_PRESETS,
@@ -97,9 +96,7 @@ function ActivityRow({
     <>
       <span aria-hidden="true" className="shrink-0">
         {friend === undefined ? (
-          <span className="grid h-[24px] w-[24px] place-items-center rounded-full text-[10px] font-semibold text-[var(--text-dim)] bg-[color-mix(in_srgb,var(--text)_10%,transparent)]">
-            {initialOf(entry.displayName)}
-          </span>
+          <Face name={entry.displayName} url={null} className="h-[24px] w-[24px] text-[10px]" />
         ) : (
           <Avatar friend={friend} variant="small" />
         )}

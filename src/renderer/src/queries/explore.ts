@@ -6,6 +6,7 @@ import type {
   ExploreRefreshReason
 } from '@shared/explore'
 import type { Platform } from '@shared/types'
+import { canDraw } from '../utils/canDraw'
 import { queryClient } from './queryClient'
 
 const FRESH_FOR_MS = 60_000
@@ -264,7 +265,8 @@ function requestExploreImageResult(
   if (pending !== undefined) return pending
   const generation = generations[platform]
   const request = (async () => {
-    const response = await window.vrx.getExploreImage({ platform, worldRef })
+    let response = await window.vrx.getExploreImage({ platform, worldRef })
+    if (response?.ok && !(await canDraw(response.dataUrl))) response = null
     if (generations[platform] === generation) {
       if (response === null) cacheImage(platform, worldRef, null)
       else if (response.ok) cacheImage(platform, worldRef, response.dataUrl)

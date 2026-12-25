@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Friend, InstanceInfo } from '@shared/types'
 import { DEFAULT_SETTINGS } from '@shared/settings'
@@ -51,7 +51,7 @@ function friend(platform: Friend['platform'], id: string, world = instance): Fri
 }
 beforeEach(() => {
   avatar.mockReset()
-  avatar.mockReturnValue('data:image/png;base64,fixture')
+  avatar.mockImplementation((url) => (url === null ? null : 'data:image/png;base64,fixture'))
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS, unsaved: null })
 })
 afterEach(cleanup)
@@ -111,8 +111,6 @@ describe('LinkedWorlds', () => {
     expect(container.querySelector('img')?.getAttribute('src')).toBe(
       'data:image/png;base64,fixture'
     )
-    fireEvent.error(container.querySelector('img')!)
-    expect(container.querySelectorAll('img')).toHaveLength(1)
   })
 
   it('names each platform on a split card, not only by color, and keeps the whole world in a tooltip', () => {
@@ -168,24 +166,13 @@ describe('LinkedWorlds', () => {
     expect(container.querySelector('[data-linked-world-layer="vrchat"] img')).toBeNull()
     expect(container.querySelectorAll('[data-instance-pill]')).toHaveLength(1)
   })
-  it('recovers after an image source changes and preserves honest unknown labels in every scheme', () => {
+  it('says Unknown for a place whose openness is not known, in every scheme', () => {
     const account = friend('chilloutvr', 'cvr', {
       ...instance,
       type: 'owner-must-invite',
       opennessUnknown: true
     })
     const view = render(<LinkedWorlds variant="drawer" accounts={[account]} />)
-    fireEvent.error(view.container.querySelector('img')!)
-    expect(view.container.querySelector('img')).toBeNull()
-    view.rerender(
-      <LinkedWorlds
-        variant="drawer"
-        accounts={[
-          { ...account, instance: { ...account.instance!, thumbnailUrl: 'https://new-fixture' } }
-        ]}
-      />
-    )
-    expect(view.container.querySelector('img')).not.toBeNull()
     expect(screen.getByText('Unknown')).toBeTruthy()
     useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, labelScheme: 'platform-native' } })
     view.rerender(<LinkedWorlds variant="drawer" accounts={[account]} />)

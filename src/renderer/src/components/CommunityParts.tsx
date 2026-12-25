@@ -4,7 +4,7 @@
  * heading. VRChat and ChilloutVR use the exact same pieces; only the platform
  * tint and label differ.
  */
-import { memo, useId, useRef, useState } from 'react'
+import { memo, useId, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PLATFORM_NAMES, type Platform } from '@shared/types'
 import { useAvatar, useAvatarImage } from '../hooks/useAvatar'
@@ -172,32 +172,20 @@ export const CommunityTile = memo(function CommunityTile({
     pending,
     instant
   } = useAvatarImage(imageUrl, pictureRef, shape === 'wide' ? 'picture' : 'original')
-  const [failedImage, setFailedImage] = useState<string | null>(null)
   // A picture that arrives after the page is up fades in instead of popping;
   // one already loaded this session shows at once.
   const arrive = instant ? '' : ' picture-arrive'
-  // The banner is asked for only once the icon has an answer (shown, failed
-  // to download or draw, or there is none), so a page of groups fills in with
-  // icons first and the banners follow, instead of every tile waiting on two
-  // pictures at once.
-  const bannerWanted =
-    shape === 'icon' && (imageUrl === null || image !== null || failedImage !== null || !pending)
+  // The banner is asked for only once the icon has an answer, so a page of groups
+  // fills in with icons first and the banners follow, instead of every tile waiting
+  // on two pictures at once.
+  const bannerWanted = shape === 'icon' && !pending
   const bannerRef = useRef<HTMLDivElement>(null)
   // Banners show wide: the sharp, card-sized copy, shared with the group sheet.
   const banner = useAvatar(bannerWanted ? bannerUrl : null, bannerRef, 'picture')
-  const [failedBanner, setFailedBanner] = useState<string | null>(null)
-  const bannerShown = banner !== null && failedBanner !== banner ? banner : null
   const isVrc = platform === 'vrchat'
-  const picture =
-    image && failedImage !== image ? (
-      <img
-        src={image}
-        alt=""
-        decoding="async"
-        className={`h-full w-full object-cover${arrive}`}
-        onError={() => setFailedImage(image)}
-      />
-    ) : null
+  const picture = image ? (
+    <img src={image} alt="" decoding="async" className={`h-full w-full object-cover${arrive}`} />
+  ) : null
   const name = (
     <span
       className="block truncate text-[14px] font-bold leading-[1.35] text-[var(--text)]"
@@ -206,12 +194,10 @@ export const CommunityTile = memo(function CommunityTile({
       {title}
     </span>
   )
-  const shown = image && failedImage !== image ? image : null
   // While a picture is still on its way the box breathes softly instead of
   // showing the "no picture" letter, so a page of tiles fills in calmly.
-  const waiting = shown === null && pending
-  const pictureState = shown ? 'image' : waiting ? 'loading' : 'initial'
-  const waitingClass = waiting ? ' picture-waiting' : ''
+  const pictureState = image ? 'image' : pending ? 'loading' : 'initial'
+  const waitingClass = pending ? ' picture-waiting' : ''
   // People: a small square picture beside the name, so a page of them stays
   // scannable; with no picture, the name's first letter, as friend pictures
   // have. Worlds: the picture on top, like Explore. The Groups page: the
@@ -230,21 +216,20 @@ export const CommunityTile = memo(function CommunityTile({
           <div
             ref={bannerRef}
             aria-hidden="true"
-            data-community-tile-banner={bannerShown ? 'image' : 'none'}
+            data-community-tile-banner={banner ? 'image' : 'none'}
             className="absolute inset-0"
           >
-            {bannerShown ? (
+            {banner ? (
               <img
-                src={bannerShown}
+                src={banner}
                 alt=""
                 aria-hidden="true"
                 decoding="async"
                 className="group-banner-in h-full w-full object-cover"
-                onError={() => setFailedBanner(bannerShown)}
               />
-            ) : shown ? (
+            ) : image ? (
               <img
-                src={shown}
+                src={image}
                 alt=""
                 aria-hidden="true"
                 decoding="async"
@@ -272,19 +257,12 @@ export const CommunityTile = memo(function CommunityTile({
               color: isVrc ? 'var(--plat-vrc-rail-text)' : 'var(--plat-cvr-rail-text)'
             }}
           >
-            {shown ? (
-              <img
-                src={shown}
-                alt=""
-                decoding="async"
-                className={`h-full w-full object-cover${arrive}`}
-                onError={() => setFailedImage(shown)}
-              />
-            ) : waiting ? null : (
-              <span aria-hidden="true" className="text-[24px] font-bold leading-none">
-                {initialOf(title)}
-              </span>
-            )}
+            {picture ??
+              (pending ? null : (
+                <span aria-hidden="true" className="text-[24px] font-bold leading-none">
+                  {initialOf(title)}
+                </span>
+              ))}
           </div>
         </div>
         <div className="flex min-w-0 flex-1 flex-col justify-center gap-[var(--space-1)] px-[var(--space-3)] py-[var(--space-2)]">
@@ -308,7 +286,7 @@ export const CommunityTile = memo(function CommunityTile({
             className={`relative flex h-[52px] w-[52px] shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-[var(--surface-hover)]${waitingClass}`}
           >
             {picture ??
-              (waiting ? null : (
+              (pending ? null : (
                 <span aria-hidden="true" className="text-lg font-semibold text-[var(--text-dim)]">
                   {initialOf(title)}
                 </span>

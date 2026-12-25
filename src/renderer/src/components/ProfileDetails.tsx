@@ -453,20 +453,14 @@ function FriendAction({
 function BadgeChip({ badge }: { badge: ProfileBadge }): React.JSX.Element {
   const ref = useRef<HTMLLIElement>(null)
   const image = useAvatar(badge.imageUrl, ref)
-  const [failed, setFailed] = useState<string | null>(null)
   return (
     <li
       ref={ref}
       className="flex max-w-full items-center gap-[var(--space-1)] rounded-pill border px-[var(--space-2)] py-[var(--space-0-5)] text-[12px] text-[var(--text)]"
       style={{ borderColor: 'var(--border)', background: 'var(--control-fill)' }}
     >
-      {image && failed !== image ? (
-        <img
-          src={image}
-          alt=""
-          className="h-[16px] w-[16px] shrink-0 rounded-[4px] object-cover"
-          onError={() => setFailed(image)}
-        />
+      {image ? (
+        <img src={image} alt="" className="h-[16px] w-[16px] shrink-0 rounded-[4px] object-cover" />
       ) : null}
       <span className="truncate" title={badge.name}>
         {badge.name}

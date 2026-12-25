@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react'
-import { useAvatarImage, type AvatarRendition } from '../hooks/useAvatar'
+import { useRef } from 'react'
+import { useAvatar, useAvatarImage, type AvatarRendition } from '../hooks/useAvatar'
 import { PILL_BASE } from '../utils/instancePill'
 import { PictureBackedPill } from './CardPictureBackdrop'
 
@@ -26,7 +26,7 @@ export default function SheetBanner({
   status = ''
 }: {
   picture: BannerPicture
-  /** Shown once the picture turned out missing or broken. */
+  /** Shown once there turned out to be no picture. */
   fallback?: BannerPicture
   /** Pictures of people and avatars frame a face in the upper third. */
   hasFace?: boolean
@@ -40,18 +40,15 @@ export default function SheetBanner({
   status?: string
 }): React.JSX.Element {
   const banner = useRef<HTMLDivElement>(null)
-  const [broken, setBroken] = useState<readonly string[]>([])
   const first = useAvatarImage(picture.url, banner, picture.rendition)
-  const firstShows = first.dataUrl !== null && !broken.includes(first.dataUrl)
   // Not before the picture has an answer, or the fallback downloads for nothing.
-  const second = useAvatarImage(
-    !first.pending && !firstShows ? (fallback?.url ?? null) : null,
+  const wantsSecond = !first.pending && first.dataUrl === null
+  const second = useAvatar(
+    wantsSecond ? (fallback?.url ?? null) : null,
     banner,
     fallback?.rendition
   )
-  const image = [first.dataUrl, second.dataUrl].find(
-    (dataUrl) => dataUrl !== null && !broken.includes(dataUrl)
-  )
+  const image = first.dataUrl ?? second
   return (
     <div
       ref={banner}
@@ -74,7 +71,6 @@ export default function SheetBanner({
               filter: 'var(--hot-sheet-banner-image-filter)',
               objectPosition: hasFace ? 'center 30%' : undefined
             }}
-            onError={() => setBroken((urls) => [...urls, image])}
           />
           <div
             aria-hidden="true"
@@ -97,7 +93,7 @@ export default function SheetBanner({
             style={{ textShadow: 'var(--hot-sheet-banner-subtitle-shadow)' }}
           >
             {pills.map((pill, index) => (
-              <PictureBackedPill key={index} backed={image !== undefined}>
+              <PictureBackedPill key={index} backed={image !== null}>
                 {typeof pill === 'string' ? (
                   <span
                     className={`${PILL_BASE} border-[var(--border)] bg-[var(--control-fill)] text-[var(--text)]`}
@@ -113,7 +109,7 @@ export default function SheetBanner({
         </div>
         {action ? (
           <span className="flex max-w-[16rem] shrink-0 flex-col items-end">
-            <PictureBackedPill backed={image !== undefined} className="rounded-control!">
+            <PictureBackedPill backed={image !== null} className="rounded-control!">
               {action}
             </PictureBackedPill>
             <span

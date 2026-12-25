@@ -436,21 +436,6 @@ describe('SearchView', () => {
     expect(picture?.textContent).toBe('E')
   })
 
-  it('shows the first letter when a person’s picture fails to load', async () => {
-    avatarPicture.current = 'data:image/png;base64,AAAA'
-    renderWith(<SearchView />)
-    search('lumen')
-    const tile = await screen.findByRole('button', {
-      name: msg('search.openPersonAria', { name: 'Lumen', platform: 'VRChat' })
-    })
-    const picture = (): Element | null => tile.querySelector('[data-community-tile-picture]')
-    expect(picture()?.getAttribute('data-community-tile-picture')).toBe('image')
-    expect(picture()?.textContent).toBe('')
-    fireEvent.error(picture()!.querySelector('img')!)
-    expect(picture()?.getAttribute('data-community-tile-picture')).toBe('initial')
-    expect(picture()?.textContent).toBe('L')
-  })
-
   it('says nothing was found only once every shown platform has answered', async () => {
     const vrchat = deferred<CommunitySearchResult>()
     const answer = ({
@@ -558,30 +543,6 @@ describe('GroupsView', () => {
     expect(within(sheet).getByText('1,200')).toBeTruthy()
   })
 
-  it('shows the first letter when a group picture fails to load', async () => {
-    const broken = { ...group('vrchat', 'Broken', 'member'), imageUrl: 'https://x/broken.png' }
-    const answer = (platform: Platform): Promise<MyGroupsResult> =>
-      Promise.resolve({
-        ok: true,
-        platform,
-        groups: platform === 'vrchat' ? [broken] : [],
-        complete: true
-      })
-    bridge.getMyGroups
-      .mockImplementationOnce(({ platform }: { platform: Platform }) => answer(platform))
-      .mockImplementationOnce(({ platform }: { platform: Platform }) => answer(platform))
-    avatarPicture.current = 'data:image/png;base64,AAAA'
-    renderWith(<GroupsView />)
-    const region = await screen.findByRole('region', { name: msg('groups.heading') })
-    const tile = within(region).getByRole('button')
-    const picture = (): Element | null => tile.querySelector('[data-community-tile-picture]')
-    expect(picture()?.getAttribute('data-community-tile-picture')).toBe('image')
-    expect(picture()?.textContent).toBe('')
-    fireEvent.error(picture()!.querySelector('img:not([aria-hidden])')!)
-    expect(picture()?.getAttribute('data-community-tile-picture')).toBe('initial')
-    expect(picture()?.textContent).toBe('B')
-  })
-
   it('shows the group banner above the name with the icon in its corner', async () => {
     const bannered = {
       ...group('vrchat', 'Banner', 'member'),
@@ -608,14 +569,6 @@ describe('GroupsView', () => {
     // The banner is the card-sized copy; the icon keeps its own.
     expect(avatarCalls).toContainEqual({ url: 'https://x/banner.png', rendition: 'picture' })
     expect(avatarCalls).toContainEqual({ url: 'https://x/icon.png', rendition: 'original' })
-    // A banner that fails to draw falls back to the icon's soft copy.
-    fireEvent.error(banner()!.querySelector('img')!)
-    expect(banner()?.getAttribute('data-community-tile-banner')).toBe('none')
-    expect(
-      tile
-        .querySelector('[data-community-tile-picture]')
-        ?.getAttribute('data-community-tile-picture')
-    ).toBe('image')
   })
 
   it('asks for a group banner only once its icon has shown', async () => {

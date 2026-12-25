@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import type { ExploreCount, ExploreWorld } from '@shared/explore'
 import InstancePill from './InstancePill'
@@ -53,14 +53,12 @@ export default function ExploreWorldCard({
   layout = 'card'
 }: ExploreWorldCardProps): React.JSX.Element {
   const { t } = useTranslation()
-  const [failedImage, setFailedImage] = useState<string | null>(null)
   const isVrc = world.platform === 'vrchat'
   const platformLabel = PLATFORM_NAMES[world.platform]
   // The button's name is the world and platform; the People line is its description.
   const peopleId = useId()
 
   if (layout === 'bar') {
-    const barImage = image && failedImage !== image ? image : null
     return (
       <button
         type="button"
@@ -71,11 +69,7 @@ export default function ExploreWorldCard({
         aria-describedby={peopleId}
         className={`glass glass-layer ${isVrc ? 'tint-vrc' : 'tint-cvr'} glass-hover relative block w-full min-w-0 p-0 text-left focus:outline-none focus:ring-2 focus:ring-[var(--text-dim)]`}
       >
-        <CardPictureBackdrop
-          image={barImage}
-          platform={world.platform}
-          onError={() => setFailedImage(image ?? null)}
-        />
+        <CardPictureBackdrop image={image ?? null} platform={world.platform} />
         <div
           className="relative p-[14px_16px]"
           style={{
@@ -94,7 +88,7 @@ export default function ExploreWorldCard({
             {world.name}
           </h3>
           <PictureBackedPill
-            backed={barImage !== null}
+            backed={image !== undefined}
             className="col-start-2 row-start-1 self-center"
           >
             <InstancePill label={t('explore.viewRooms')} tier={null} className="w-full" />
@@ -109,7 +103,7 @@ export default function ExploreWorldCard({
             />
           </span>
           <PictureBackedPill
-            backed={barImage !== null}
+            backed={image !== undefined}
             className="col-start-2 row-start-2 self-end"
           >
             <PlatformPill platform={world.platform} className="w-full" />
@@ -129,14 +123,7 @@ export default function ExploreWorldCard({
       className={`glass glass-layer ${isVrc ? 'tint-vrc' : 'tint-cvr'} glass-hover group relative flex w-full min-w-0 flex-col p-0 text-left focus:outline-none focus:ring-2 focus:ring-[var(--text-dim)]`}
     >
       <div className="dashboard-picture glass-clip-top relative aspect-[16/7] overflow-hidden bg-[var(--surface-hover)]">
-        {image && failedImage !== image ? (
-          <img
-            src={image}
-            alt=""
-            className="h-full w-full object-cover"
-            onError={() => setFailedImage(image)}
-          />
-        ) : null}
+        {image ? <img src={image} alt="" className="h-full w-full object-cover" /> : null}
         <PictureBadge platform={world.platform} />
       </div>
       <div className="picture-card-body">

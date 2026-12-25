@@ -1,4 +1,5 @@
 import { useEffect, useState, type RefObject } from 'react'
+import { canDraw } from '../utils/canDraw'
 import { apiImageQueue, DROPPED, isApiImageUrl, type QueuedResult } from './apiImageQueue'
 
 const AVATAR_RENDERER_CACHE_MAX_ENTRIES = 200
@@ -92,35 +93,34 @@ function askMain(
 }
 
 /**
- * One shared request per picture. A VRChat API-host picture is first looked up
- * among the copies main keeps; only a real download waits in `apiImageQueue`,
- * which may drop it (`DROPPED`) once no tile wants it.
+ * Reads one picture into `avatarData`. A VRChat API-host one is first looked up among
+ * the copies main keeps; only a real download waits in `apiImageQueue`, which may drop
+ * it (`DROPPED`) once no tile wants it. One that can't be drawn counts as none.
  */
+async function readAvatar(
+  key: string,
+  url: string,
+  rendition: AvatarRendition
+): Promise<QueuedResult> {
+  const result = isApiImageUrl(url)
+    ? ((await askMain('getKeptAvatar', url, rendition)) ??
+      (await apiImageQueue.enqueue(key, () => askMain('getAvatar', url, rendition))))
+    : await askMain('getAvatar', url, rendition)
+  if (typeof result !== 'string') return result
+  if (!(await canDraw(result))) return null
+  avatarData.set(key, result)
+  return result
+}
+
+/** One shared request per picture. */
 function requestAvatar(url: string, rendition: AvatarRendition): Promise<QueuedResult> {
   const key = cacheKey(url, rendition)
-  const cached = avatarData.get(key)
-  if (cached) return Promise.resolve(cached)
-
+  const kept = avatarData.get(key)
+  if (kept !== undefined) return Promise.resolve(kept)
   const pending = avatarRequests.get(key)
-  if (pending) return pending
-
-  const request: Promise<QueuedResult> = (
-    isApiImageUrl(url)
-      ? askMain('getKeptAvatar', url, rendition).then(
-          (kept): Promise<QueuedResult> | QueuedResult =>
-            kept ?? apiImageQueue.enqueue(key, () => askMain('getAvatar', url, rendition))
-        )
-      : askMain('getAvatar', url, rendition)
-  )
-    .then((result) => {
-      if (typeof result === 'string') avatarData.set(key, result)
-      return result
-    })
-    .catch(() => null)
+  if (pending !== undefined) return pending
+  const request = readAvatar(key, url, rendition).finally(() => avatarRequests.delete(key))
   avatarRequests.set(key, request)
-  void request.finally(() => {
-    if (avatarRequests.get(key) === request) avatarRequests.delete(key)
-  })
   return request
 }
 
@@ -135,97 +135,78 @@ export interface AvatarImage {
 
 /**
  * Load a picture only when its observed element nears the viewport. A picture
- * already loaded this session shows on the first render. VRChat API-host
- * pictures wait in `apiImageQueue`, which serves on-screen tiles first.
+ * already loaded this session shows on the first render, and one on screen stays when
+ * the shared memory lets it go. VRChat API-host pictures wait in `apiImageQueue`,
+ * which serves on-screen tiles first.
  */
 export function useAvatarImage(
   url: string | null,
   targetRef: RefObject<Element | null>,
   rendition: AvatarRendition = 'original'
 ): AvatarImage {
+  // An empty address is none.
   const key = url ? cacheKey(url, rendition) : null
-  const [loaded, setLoaded] = useState<{ key: string; dataUrl: string | null } | null>(null)
-  const kept = key === null ? undefined : avatarData.peek(key)
-  // Remember what this element first showed from memory, so a picture evicted
-  // from the shared memory copy while it is still on screen does not blink
-  // out, and one shown on the first render is marked instant (no fade).
-  const [shown, setShown] = useState<{ key: string; dataUrl: string; instant: boolean } | null>(
-    null
-  )
-  const keptShown =
-    key === null
-      ? null
-      : shown?.key === key
-        ? shown
-        : kept === undefined
-          ? null
-          : { key, dataUrl: kept, instant: loaded?.key !== key }
-  if (keptShown !== null && keptShown !== shown) setShown(keptShown)
-  const answered = key !== null && loaded?.key === key
+  const [answer, setAnswer] = useState<Omit<AvatarImage, 'pending'> & { key: string }>()
+  let current = answer?.key === key ? answer : undefined
+  if (current === undefined && key !== null) {
+    const kept = avatarData.peek(key)
+    if (kept !== undefined) setAnswer((current = { key, dataUrl: kept, instant: true }))
+  }
+  const dataUrl = current?.dataUrl ?? null
+  const wanted = dataUrl === null ? url : null
 
   useEffect(() => {
     const target = targetRef.current
-    if (!url || !target) return
-    const key = cacheKey(url, rendition)
-    if (avatarData.peek(key) !== undefined) return
-
-    const queued = isApiImageUrl(url)
+    if (!wanted || target === null) return
+    const key = cacheKey(wanted, rendition)
+    const queued = isApiImageUrl(wanted)
     const watcher = ++nextWatcher
-    let active = true
-    let requested = false
+    let isNear = false
+    let asked = false
     let retries = 0
     let retryTimer: ReturnType<typeof setTimeout> | undefined
-    const run = (): void => {
-      requested = true
-      void requestAvatar(url, rendition).then((result) => {
-        if (!active) return
-        // Another tile's wait for this picture was dropped as it left; ask again.
-        if (result === DROPPED) {
-          run()
-          return
-        }
-        observer.disconnect()
-        if (queued) apiImageQueue.release(key, watcher)
-        setLoaded({ key, dataUrl: result })
-        // A transient failure (network, rate limit, negative cache) resolves to
-        // null. Re-arm visibility after the negative-cache window so an avatar
-        // that is still on screen gets another chance; off-screen rows wait
-        // until they intersect again.
+    let gone = false
+    const ask = (): void => {
+      if (!isNear || asked) return
+      asked = true
+      void requestAvatar(wanted, rendition).then((result) => {
+        if (gone) return
+        // Another tile's wait for this picture was dropped as it left.
+        if (result === DROPPED) return again()
+        setAnswer({ key, dataUrl: result, instant: false })
+        // A failure may pass (network, rate limit); main remembers it for a while.
         if (result === null && retries < AVATAR_MAX_RETRIES) {
           retries += 1
-          retryTimer = setTimeout(() => {
-            if (!active) return
-            requested = false
-            observer.observe(target)
-          }, AVATAR_RETRY_DELAY_MS)
+          retryTimer = setTimeout(again, AVATAR_RETRY_DELAY_MS)
         }
       })
     }
+    const again = (): void => {
+      asked = false
+      ask()
+    }
     const observer = new IntersectionObserver(
       (entries) => {
-        const visible = entries.some((entry) => entry.isIntersecting)
+        isNear = entries.at(-1)!.isIntersecting
         // Queued pictures follow their tile: on screen first, scrolled away wait.
-        if (queued) apiImageQueue.watch(key, watcher, visible)
-        if (visible && !requested) run()
+        if (queued) apiImageQueue.watch(key, watcher, isNear)
+        ask()
       },
       { rootMargin: '200px' }
     )
     observer.observe(target)
-
     return () => {
-      active = false
-      if (retryTimer !== undefined) clearTimeout(retryTimer)
+      gone = true
+      clearTimeout(retryTimer)
       observer.disconnect()
       if (queued) apiImageQueue.release(key, watcher)
     }
-  }, [rendition, targetRef, url])
+  }, [rendition, targetRef, wanted])
 
-  if (key === null) return { dataUrl: null, pending: false, instant: false }
-  const dataUrl = kept ?? (answered ? loaded.dataUrl : null) ?? keptShown?.dataUrl ?? null
   return {
     dataUrl,
-    pending: dataUrl === null && !answered,
-    instant: dataUrl !== null && keptShown?.instant === true
+    pending: key !== null && current === undefined,
+    instant: current?.instant === true
   }
 }
 

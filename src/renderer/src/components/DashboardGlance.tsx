@@ -23,7 +23,7 @@ import Button from './Button'
 import GoToAccountsButton from './GoToAccountsButton'
 import RetryButton from './RetryButton'
 import { inboxActionText, relativeInboxTime } from '../utils/inbox'
-import { InboxAvatar } from './InboxView'
+import { Face } from './Avatar'
 import PlatformPill from './PlatformPill'
 
 /** Ages refresh once a minute while the section shows; no data is read. */
@@ -219,21 +219,13 @@ function WornPicture({ url }: { url: string | null }): React.JSX.Element {
   const ref = useRef<HTMLSpanElement>(null)
   // The same copy the Avatars page shows, so the worn avatar costs one request.
   const image = useAvatar(url, ref, 'picture')
-  const [failed, setFailed] = useState<string | null>(null)
   return (
     <span
       ref={ref}
       aria-hidden="true"
       className="block h-[45px] w-[60px] shrink-0 overflow-hidden rounded-[8px] bg-[var(--surface-hover)]"
     >
-      {image && image !== failed ? (
-        <img
-          src={image}
-          alt=""
-          onError={() => setFailed(image)}
-          className="h-full w-full object-cover"
-        />
-      ) : null}
+      {image ? <img src={image} alt="" className="h-full w-full object-cover" /> : null}
     </span>
   )
 }
@@ -309,7 +301,11 @@ function LatestInvites({
                 relativeInboxTime(item.receivedAt, now, i18n.language) ?? t('inbox.justNow')
               const body = (
                 <>
-                  <InboxAvatar name={name} friend={friend} />
+                  <Face
+                    name={name}
+                    url={friend?.avatarUrl ?? null}
+                    className="h-[36px] w-[36px] text-sm"
+                  />
                   <span className="flex min-w-0 flex-1 flex-col gap-[var(--space-0-5)]">
                     <span className="flex min-w-0 items-center gap-[var(--space-2)]">
                       <span

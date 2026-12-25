@@ -59,7 +59,7 @@ describe('SheetBanner', () => {
     return screen.getByTestId('sheet-banner')
   }
 
-  it('shows the fallback for a picture that does not draw, and none once that fails too', async () => {
+  it('asks for the fallback only once there turned out to be no picture', async () => {
     pictures = {
       'https://files.example/a-banner.png': 'data:image/png;base64,YmFubmVy',
       'https://files.example/a-icon.png': 'data:image/png;base64,aWNvbg=='
@@ -67,10 +67,6 @@ describe('SheetBanner', () => {
     const banner = show('a', 'https://files.example/a-banner.png')
     await waitFor(() => expect(image(banner)?.src).toBe('data:image/png;base64,YmFubmVy'))
     expect(getAvatar).not.toHaveBeenCalledWith('https://files.example/a-icon.png')
-    fireEvent.error(image(banner)!)
-    await waitFor(() => expect(image(banner)?.src).toBe('data:image/png;base64,aWNvbg=='))
-    fireEvent.error(image(banner)!)
-    expect(image(banner)).toBeNull()
     expect(within(banner).getByRole('heading', { name: 'a' })).toBeTruthy()
   })
 

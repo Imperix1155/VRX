@@ -205,10 +205,13 @@ describe('Explore renderer requests', () => {
     expect(getExploreImage).toHaveBeenCalledTimes(14)
   })
 
-  it('retains a denial sentinel only until its platform boundary', async () => {
+  it.each([
+    ['main has none', null],
+    ['it cannot be drawn', { ok: true as const, dataUrl: 'data:image/png;base64,broken' }]
+  ])('remembers until the platform boundary that %s', async (_, answer) => {
     const getExploreImage = vi
       .fn()
-      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(answer)
       .mockResolvedValueOnce({ ok: true as const, dataUrl: 'data:image/png;base64,fresh-account' })
     window.vrx = stubBridge({ getExploreImage })
 

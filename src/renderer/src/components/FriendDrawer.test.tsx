@@ -1054,61 +1054,6 @@ describe('FriendDrawer (VRX-69)', () => {
       expect(next.queryByTestId('friend-drawer-instance-id')).toBeNull()
       expect(next.queryByTestId('friend-drawer-policy-space')).toBeNull()
     })
-
-    it('image failure keeps a neutral composite and resets when the friend changes', async () => {
-      // Use a fresh URL so the module-level avatar cache from earlier tests
-      // doesn't satisfy the request without calling getAvatar.
-      const thumbnailUrl = 'https://example.com/world-fail-251.png'
-      const getAvatar = vi.fn().mockImplementation((url: string) => {
-        if (url !== thumbnailUrl) return Promise.resolve({ ok: true, dataUrl: null })
-        return Promise.resolve({ ok: true, dataUrl: 'data:image/png;base64,thumb' })
-      })
-      window.vrx = { ...window.vrx, getAvatar }
-      const { trigger } = stubIntersectionObserver()
-
-      const bea: Friend = {
-        ...joinableFriend,
-        platformUserId: 'usr_bea',
-        displayName: 'Bea',
-        instance: { ...publicInstance, thumbnailUrl }
-      }
-      mockFriends([{ ...joinableFriend, instance: { ...publicInstance, thumbnailUrl } }, bea])
-      render(<FriendsList />)
-      openDrawerFor('Alex')
-
-      act(() => trigger())
-      await waitFor(() => expect(getAvatar).toHaveBeenCalledWith(thumbnailUrl))
-
-      const scoped = within(dialog())
-      const img = await waitFor(() => {
-        const image = dialog().querySelector('[data-linked-world-layer] img')
-        expect(image).not.toBeNull()
-        return image!
-      })
-      expect(img.getAttribute('src')).toBe('data:image/png;base64,thumb')
-      // The wrapper exists BEFORE the error — without this, the null-after
-      // assertion would pass vacuously on a missing testid.
-      expect(dialog().querySelector('[data-linked-worlds]')).not.toBeNull()
-
-      fireEvent.error(img)
-
-      // Keep the approved composite geometry while removing the failed image.
-      expect(dialog().querySelector('[data-linked-worlds]')).not.toBeNull()
-      expect(dialog().querySelector('[data-linked-world-layer] img')).toBeNull()
-      expect(scoped.queryByText(publicInstance.instanceId)).toBeNull()
-
-      // Switch to a different friend with the SAME thumbnail — the failure key
-      // must include the user id so the flag resets and the slot renders again.
-      openDrawerFor('Bea')
-      act(() => trigger())
-
-      const beaImg = await waitFor(() => {
-        const image = dialog().querySelector('[data-linked-world-layer] img')
-        expect(image).not.toBeNull()
-        return image!
-      })
-      expect(beaImg.getAttribute('src')).toBe('data:image/png;base64,thumb')
-    })
   })
 })
 

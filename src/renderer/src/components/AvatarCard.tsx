@@ -1,4 +1,4 @@
-import { memo, useId, useRef, useState } from 'react'
+import { memo, useId, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AvatarItem } from '@shared/avatarLibrary'
 import { useAvatar } from '../hooks/useAvatar'
@@ -28,7 +28,6 @@ function AvatarCard({ avatar, worn, onOpen, layout = 'card' }: AvatarCardProps):
   const { t } = useTranslation()
   const pictureRef = useRef<HTMLDivElement>(null)
   const image = useAvatar(avatar.imageUrl, pictureRef, 'picture')
-  const [failedImage, setFailedImage] = useState<string | null>(null)
   const wornId = useId()
   const isVrc = avatar.platform === 'vrchat'
   const platformLabel = PLATFORM_NAMES[avatar.platform]
@@ -52,14 +51,8 @@ function AvatarCard({ avatar, worn, onOpen, layout = 'card' }: AvatarCardProps):
           ref={pictureRef}
           className={`relative aspect-[4/3] shrink-0 overflow-hidden bg-[var(--surface-hover)] ${bar ? 'glass-clip-left w-[128px]' : 'glass-clip-top'}`}
         >
-          {image && failedImage !== image ? (
-            <img
-              src={image}
-              alt=""
-              decoding="async"
-              className="h-full w-full object-cover"
-              onError={() => setFailedImage(image)}
-            />
+          {image ? (
+            <img src={image} alt="" decoding="async" className="h-full w-full object-cover" />
           ) : null}
           <PictureBadge platform={avatar.platform} />
         </div>

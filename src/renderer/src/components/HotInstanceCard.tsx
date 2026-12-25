@@ -21,7 +21,7 @@
  * friend rows. The hero pill's Join is its OWN sibling control — a card click
  * never joins, and no control sits inside another.
  */
-import { useId, useRef, useState } from 'react'
+import { useId, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isFriendJoinable } from '@shared/joinability'
 import { useJoinInstance, JOIN_TEXT } from '../hooks/useJoinInstance'
@@ -66,14 +66,7 @@ export default function HotInstanceCard({
   const nameRef = useRef<HTMLButtonElement>(null)
   const descriptionId = useId()
 
-  // World thumbnail through the shared main-issued image pipeline (the same
-  // one the detail sheet's banner uses). A failed image falls back to the plain
-  // card rather than a broken picture.
-  const imageDataUrl = useAvatar(instance.thumbnailUrl, cardRef, 'picture')
-  const [failedImageKey, setFailedImageKey] = useState<string | null>(null)
-  const imageKey = imageDataUrl ? `${instance.thumbnailUrl ?? ''}\u0000${imageDataUrl}` : null
-  const image = imageKey !== null && imageKey !== failedImageKey ? imageDataUrl : null
-  const markImageFailed = (): void => setFailedImageKey(imageKey)
+  const image = useAvatar(instance.thumbnailUrl, cardRef, 'picture')
 
   const resolvedPill = instancePillFor(instance, labelScheme)
   const opennessLabel = t(resolvedPill.labelKey)
@@ -254,14 +247,7 @@ export default function HotInstanceCard({
         {description}
         {/* Picture area — same frame, placeholder and badge as ExploreWorldCard. */}
         <div className="dashboard-picture glass-clip-top relative aspect-[16/7] overflow-hidden bg-[var(--surface-hover)]">
-          {image !== null ? (
-            <img
-              src={image}
-              alt=""
-              className="h-full w-full object-cover"
-              onError={markImageFailed}
-            />
-          ) : null}
+          {image ? <img src={image} alt="" className="h-full w-full object-cover" /> : null}
           <PictureBadge platform={platform} />
           <span className="sr-only">{platformName}</span>
         </div>
@@ -287,7 +273,7 @@ export default function HotInstanceCard({
       className={`glass glass-layer ${tintClass} glass-hover relative cursor-pointer ${focusRing}`}
     >
       {description}
-      <CardPictureBackdrop image={image} platform={platform} onError={markImageFailed} />
+      <CardPictureBackdrop image={image} platform={platform} />
 
       <div
         className="relative p-[14px_16px]"

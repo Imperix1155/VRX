@@ -7,20 +7,16 @@
  * right) → the card's platform tint gradient again. Re-applying the tint above
  * the picture keeps blue/orange readable at a glance, and the scrim keeps text
  * contrast independent of the picture (DESIGN.md §2: background color must not
- * alter information-bearing cards). The picture is decorative: no alt text,
- * and a missing or failed image renders nothing, leaving today's plain bar.
+ * alter information-bearing cards). The picture is decorative: no alt text.
  */
 import type { Platform } from '@shared/types'
 
 export function CardPictureBackdrop({
   image,
-  platform,
-  onError
+  platform
 }: {
-  /** A main-issued `data:` URL, or null while unknown/failed. */
   image: string | null
   platform: Platform
-  onError: () => void
 }): React.JSX.Element | null {
   if (image === null) return null
   const backing = (pct: number): string =>
@@ -30,12 +26,7 @@ export function CardPictureBackdrop({
       aria-hidden="true"
       className="glass-clip-all pointer-events-none absolute inset-0 overflow-hidden"
     >
-      <img
-        src={image}
-        alt=""
-        className="absolute inset-0 h-full w-full object-cover"
-        onError={onError}
-      />
+      <img src={image} alt="" className="absolute inset-0 h-full w-full object-cover" />
       <div
         className="absolute inset-0"
         style={{

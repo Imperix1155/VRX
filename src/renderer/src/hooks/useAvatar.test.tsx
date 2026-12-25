@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useRef } from 'react'
 import {
   AVATAR_MAX_RETRIES,
@@ -79,6 +79,12 @@ describe('useAvatar', () => {
     expect(getAvatar).toHaveBeenCalledTimes(1)
   })
 
+  it('counts an empty address as no picture', () => {
+    render(<StatusHarness url="" />)
+    expect(screen.getByText('none')).toBeTruthy()
+    expect(observers).toHaveLength(0)
+  })
+
   it('asks for the small avatar copy separately from the full picture', async () => {
     const getAvatar = vi.fn((_url: string, rendition?: 'avatar') =>
       Promise.resolve({
@@ -148,64 +154,75 @@ describe('useAvatar', () => {
     expect(getAvatar).toHaveBeenCalledTimes(urls.length + 1)
   })
 
-  it('re-arms a visible avatar after a transient failure, a bounded number of times', async () => {
-    vi.useFakeTimers()
-    try {
+  it('counts a picture that cannot be drawn as none, and does not keep it', async () => {
+    const getAvatar = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, dataUrl: 'data:image/png;base64,broken' })
+      .mockResolvedValueOnce({ ok: true, dataUrl: 'data:image/png;base64,d2hvbGU=' })
+    window.vrx = stubBridge({ getAvatar })
+    const url = 'https://files.vrchat.cloud/avatar/damaged.png'
+
+    const first = render(<StatusHarness url={url} />)
+    observers.at(-1)?.intersect(true)
+    await screen.findByText('none')
+    first.unmount()
+
+    render(<StatusHarness url={url} />)
+    observers.at(-1)?.intersect(true)
+    await screen.findByText('data:image/png;base64,d2hvbGU=')
+  })
+
+  describe('after a failure that may pass', () => {
+    beforeEach(() => void vi.useFakeTimers())
+    afterEach(() => void vi.useRealTimers())
+    const later = (ms: number): Promise<void> =>
+      act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+
+    it('asks again while the picture is near the screen, a bounded number of times', async () => {
       const getAvatar = vi.fn().mockResolvedValue(null)
       window.vrx = stubBridge({ getAvatar })
       const url = 'https://files.vrchat.cloud/avatar/retry-test.png'
       const view = render(<Harness url={url} />)
-      const observer = observers[0]!
-
-      for (let attempt = 0; attempt <= AVATAR_MAX_RETRIES; attempt++) {
-        expect(observer.observe).toHaveBeenCalledTimes(attempt + 1)
-        await act(async () => {
-          observer.intersect(true)
-          await Promise.resolve()
-        })
-        expect(getAvatar).toHaveBeenCalledTimes(attempt + 1)
-        await act(async () => {
-          vi.advanceTimersByTime(AVATAR_RETRY_DELAY_MS - 1)
-        })
-        expect(observer.observe).toHaveBeenCalledTimes(attempt + 1)
-        await act(async () => {
-          vi.advanceTimersByTime(1)
-        })
+      observers[0]!.intersect(true)
+      for (let asked = 1; asked <= AVATAR_MAX_RETRIES + 1; asked++) {
+        await later(AVATAR_RETRY_DELAY_MS - 1)
+        expect(getAvatar).toHaveBeenCalledTimes(asked)
+        await later(1)
       }
-      // Budget exhausted: no further re-arm.
-      expect(observer.observe).toHaveBeenCalledTimes(AVATAR_MAX_RETRIES + 1)
+      expect(getAvatar).toHaveBeenCalledTimes(AVATAR_MAX_RETRIES + 1)
 
-      // Recovery after a retry shows the image.
       getAvatar.mockResolvedValue({ ok: true, dataUrl: 'data:image/png;base64,b2s=' })
       view.unmount()
       render(<Harness url={url} />)
-      await act(async () => {
-        observers.at(-1)!.intersect(true)
-        await Promise.resolve()
-      })
+      observers.at(-1)!.intersect(true)
+      await later(0)
       expect(screen.getByTestId('target').textContent).toContain('data:image')
-    } finally {
-      vi.useRealTimers()
-    }
-  })
+    })
 
-  it('cancels a pending retry on unmount', async () => {
-    vi.useFakeTimers()
-    try {
+    it('waits for a picture that scrolled away to come back', async () => {
+      const getAvatar = vi.fn().mockResolvedValue(null)
+      window.vrx = stubBridge({ getAvatar })
+      render(<Harness url="https://files.vrchat.cloud/avatar/scrolled.png" />)
+      observers[0]!.intersect(true)
+      await later(0)
+      observers[0]!.intersect(false)
+      await later(AVATAR_RETRY_DELAY_MS)
+      expect(getAvatar).toHaveBeenCalledTimes(1)
+      observers[0]!.intersect(true)
+      await later(0)
+      expect(getAvatar).toHaveBeenCalledTimes(2)
+    })
+
+    it('forgets the next try once the picture is gone', async () => {
       const getAvatar = vi.fn().mockResolvedValue(null)
       window.vrx = stubBridge({ getAvatar })
       const view = render(<Harness url="https://files.vrchat.cloud/avatar/unmount.png" />)
-      const observer = observers[0]!
-      await act(async () => {
-        observer.intersect(true)
-        await Promise.resolve()
-      })
+      observers[0]!.intersect(true)
+      await later(0)
       view.unmount()
-      vi.advanceTimersByTime(AVATAR_RETRY_DELAY_MS)
-      expect(observer.observe).toHaveBeenCalledTimes(1)
-    } finally {
-      vi.useRealTimers()
-    }
+      await later(AVATAR_RETRY_DELAY_MS)
+      expect(getAvatar).toHaveBeenCalledTimes(1)
+    })
   })
 })
 

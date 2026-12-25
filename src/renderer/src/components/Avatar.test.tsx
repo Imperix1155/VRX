@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Friend } from '@shared/types'
 import '../i18n'
@@ -153,7 +153,7 @@ describe('status badge (VRX-69 — empty colored dot, glyph retired)', () => {
 })
 
 describe('Avatar', () => {
-  it('swaps the initial placeholder for a rounded image and falls back on image error', () => {
+  it('shows the first letter until there is a picture', () => {
     const view = render(<Avatar friend={friend} />)
     expect(screen.getByText('A')).toBeTruthy()
     expect(screen.queryByRole('img', { hidden: true })?.tagName).toBe('SPAN')
@@ -164,10 +164,6 @@ describe('Avatar', () => {
     expect(image?.getAttribute('src')).toBe('data:image/png;base64,YXZhdGFy')
     expect(image?.className).toContain('object-cover')
     expect(screen.queryByText('A')).toBeNull()
-
-    if (image) fireEvent.error(image)
-    expect(screen.getByText('A')).toBeTruthy()
-    expect(view.container.querySelector('img')).toBeNull()
   })
 
   it('clips opposite-platform pictures into fixed VRChat and ChilloutVR triangles', () => {
@@ -191,39 +187,6 @@ describe('Avatar', () => {
       'data:image/png;base64,Q1ZS'
     )
     expect(container.querySelectorAll('[style*="box-shadow"]')).toHaveLength(1)
-  })
-
-  it('keeps the other half visible after an error and recovers for new data or source', () => {
-    avatarData.byUrl.set(friend.avatarUrl!, 'data:image/png;base64,VlJD')
-    avatarData.byUrl.set(mergedFriend.avatarUrl!, 'data:image/png;base64,Q1ZS')
-    const view = render(<Avatar friend={friend} mergedWith={mergedFriend} />)
-    const vrchatImage = view.container.querySelector<HTMLImageElement>(
-      '[data-avatar-platform="vrchat"] img'
-    )
-    if (vrchatImage) fireEvent.error(vrchatImage)
-
-    expect(view.container.querySelector('[data-avatar-platform="vrchat"] img')).toBeNull()
-    expect(view.container.querySelector('[data-avatar-platform="chilloutvr"] img')).not.toBeNull()
-    expect(screen.getByText('A')).toBeTruthy()
-
-    avatarData.byUrl.set(friend.avatarUrl!, 'data:image/png;base64,UkVGUkVTSA==')
-    view.rerender(<Avatar friend={{ ...friend }} mergedWith={mergedFriend} />)
-    const refreshedImage = view.container.querySelector<HTMLImageElement>(
-      '[data-avatar-platform="vrchat"] img'
-    )
-    expect(refreshedImage?.getAttribute('src')).toBe('data:image/png;base64,UkVGUkVTSA==')
-    if (refreshedImage) fireEvent.error(refreshedImage)
-
-    const updatedFriend = {
-      ...friend,
-      avatarUrl: 'https://files.vrchat.cloud/avatar/alice-new.png'
-    }
-    avatarData.byUrl.set(updatedFriend.avatarUrl, 'data:image/png;base64,TkVX')
-    view.rerender(<Avatar friend={updatedFriend} mergedWith={mergedFriend} />)
-
-    expect(
-      view.container.querySelector('[data-avatar-platform="vrchat"] img')?.getAttribute('src')
-    ).toBe('data:image/png;base64,TkVX')
   })
 
   it('renders an initial fallback independently in a missing merged half', () => {

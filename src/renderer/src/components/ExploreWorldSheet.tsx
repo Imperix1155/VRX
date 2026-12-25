@@ -193,7 +193,6 @@ function WorldDetails({
 } & WorldActions): React.JSX.Element {
   const { t } = useTranslation()
   const { world, rooms, status, updatedAt } = snapshot
-  const [failedImage, setFailedImage] = useState<string | null>(null)
   // The rooms turn into saved results by themselves, even with nothing new.
   const [expired, setExpired] = useState<number | null>(null)
   useEffect(() => {
@@ -240,14 +239,7 @@ function WorldDetails({
           expanded ? 'h-[220px]' : 'h-[120px]'
         }`}
       >
-        {image && failedImage !== image ? (
-          <img
-            src={image}
-            alt=""
-            className="h-full w-full object-cover"
-            onError={() => setFailedImage(image)}
-          />
-        ) : null}
+        {image ? <img src={image} alt="" className="h-full w-full object-cover" /> : null}
       </div>
       {/* The star follows the name (favorites, owner 2026-11-01); its panel
           lines up under the whole title row. */}
