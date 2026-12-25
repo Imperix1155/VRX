@@ -182,7 +182,9 @@ export class FriendAlertPicks {
     if (sameIds(cached.ids, ids)) return { ok: true }
     if (ids.size > ALERT_PICKS_MAX) return { ok: false, reason: 'full' }
 
-    const failure = this.persist(platform, current, ids)
+    const failure = this.writeNamespace(platform, current, 'socialPrefs', {
+      followedFriendIds: [...ids]
+    })
     if (failure !== null) return { ok: false, reason: failure }
     cached.ids = ids
     return { ok: true }
@@ -208,27 +210,6 @@ export class FriendAlertPicks {
     return this.writeType(platform, current, cached, friendIds, change.type, change.enabled)
   }
 
-  /** Writes the picks, keeping the namespace's other fields. */
-  private persist(
-    platform: Platform,
-    current: AlertPicksRevision,
-    ids: ReadonlySet<string>
-  ): 'stale' | 'invalid' | null {
-    const prefs: SocialPrefsData =
-      this.socialStore.read(platform, current.platformAccountId, 'socialPrefs')?.data ?? {}
-    try {
-      this.socialStore.write(
-        { platform, platformAccountId: current.platformAccountId, epoch: current.epoch },
-        'socialPrefs',
-        { ...prefs, followedFriendIds: [...ids] }
-      )
-      return null
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      return message.includes('stale account epoch') ? 'stale' : 'invalid'
-    }
-  }
-
   private revisionFor(platform: Platform): AlertPicksRevision | undefined {
     const resolution = this.accountSession.resolve(platform)
     if ('status' in resolution) return undefined
@@ -244,18 +225,8 @@ export class FriendAlertPicks {
     friendIds: readonly string[],
     enabled: boolean
   ): AlertPickWriteResult {
-    const next = new Set(cached.bypassIds)
-    let changed = false
-    for (const friendId of friendIds) {
-      if (enabled && !next.has(friendId)) {
-        next.add(friendId)
-        changed = true
-      } else if (!enabled && next.has(friendId)) {
-        next.delete(friendId)
-        changed = true
-      }
-    }
-    if (!changed) return { ok: true }
+    const next = applyPicks(cached.bypassIds, friendIds, enabled)
+    if (sameIds(cached.bypassIds, next)) return { ok: true }
     if (next.size > ALERT_PICKS_MAX) return { ok: false, reason: 'full' }
     const data: DoNotDisturbBypassData = {}
     for (const friendId of next) data[friendId] = true
@@ -301,8 +272,8 @@ export class FriendAlertPicks {
   private writeNamespace(
     platform: Platform,
     current: AlertPicksRevision,
-    namespace: 'perFriendOptOuts' | 'doNotDisturbBypass',
-    data: PerFriendOptOutsData | DoNotDisturbBypassData
+    namespace: 'socialPrefs' | 'perFriendOptOuts' | 'doNotDisturbBypass',
+    data: SocialPrefsData | PerFriendOptOutsData | DoNotDisturbBypassData
   ): 'stale' | 'invalid' | null {
     try {
       this.socialStore.write(

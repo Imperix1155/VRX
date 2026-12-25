@@ -122,17 +122,15 @@ expires after 24 hours.
 Each namespace is an `AccountScoped<T>` envelope (`schemaVersion`, `platform`,
 `platformAccountId`, `data`) validated by a bounded Zod schema.
 
-| Namespace                            | Bound                                        | Used today     |
-| ------------------------------------ | -------------------------------------------- | -------------- |
-| `notes`                              | 5,000 friends, 10,000 characters each        | Yes            |
-| `noteSync`                           | 5,000 friends, 10,000 characters each        | Yes            |
-| `favorites`                          | 5,000 friends                                | Yes            |
-| `favoriteWorlds`                     | 100 worlds (name, picture address, added at) | Yes            |
-| `tags`                               | 5,000 friends, 25 tags of 64 characters each | No             |
-| `socialPrefs`                        | Notification flags and followed friend ids   | Followed ids   |
-| `perFriendOptOuts`                   | 5,000 friends                                | Yes            |
-| `doNotDisturbBypass`                 | 5,000 friends                                | Yes            |
-| `instanceHistory`, `activityHistory` | 200-entry ring type                          | Writes refused |
+| Namespace            | Bound                                        | Used today |
+| -------------------- | -------------------------------------------- | ---------- |
+| `notes`              | 5,000 friends, 10,000 characters each        | Yes        |
+| `noteSync`           | 5,000 friends, 10,000 characters each        | Yes        |
+| `favorites`          | 5,000 friends                                | Yes        |
+| `favoriteWorlds`     | 100 worlds (name, picture address, added at) | Yes        |
+| `socialPrefs`        | Followed friend ids                          | Yes        |
+| `perFriendOptOuts`   | 5,000 friends                                | Yes        |
+| `doNotDisturbBypass` | 5,000 friends                                | Yes        |
 
 Friend notes, note sync, favorites and alert picks are wired. The notes IPC
 limits a note to 500 characters. `noteSync` holds the last note text VRX and
@@ -144,8 +142,7 @@ held only in memory by `GameFavoritesService`. Alert picks live in
 `socialPrefs.followedFriendIds`. `perFriendOptOuts` holds the alert types a
 friend turned off (a missing friend still has every type on). `doNotDisturbBypass`
 holds the friends whose enabled alerts still go out during Do not disturb.
-The notification flags in `socialPrefs` stay unused. A
-read that fails validation or names a different account returns nothing.
+A read that fails validation or names a different account returns nothing.
 
 A file this build cannot read (damaged JSON or the wrong shape) is renamed to
 `social.corrupt-<time>.json`, never deleted, and the store starts empty, as
@@ -228,8 +225,7 @@ another account does not change settings.
 - Per-account credential slots.
 - Per-account settings. `socialPrefs.followedFriendIds` (alert picks),
   `perFriendOptOuts` and `doNotDisturbBypass` are the per-friend alert choices.
-  The notification flags in `socialPrefs` are still unused.
-- Tags and history.
+- Tags for friends.
 - Account removal, data wipe, and a recovery path for an unreadable store.
 
 ## Rules for contributors

@@ -11,10 +11,7 @@ export const SOCIAL_STORE_FORMAT_VERSION = 1
 export const SOCIAL_NAMESPACE_SCHEMA_VERSION = 1
 export const FAVORITES_MAX = 5_000
 export const NOTES_MAX = 5_000
-export const TAGGED_FRIENDS_MAX = 5_000
-export const TAGS_PER_FRIEND_MAX = 25
 export const PER_FRIEND_OPT_OUTS_MAX = 5_000
-export const HISTORY_RING_CAPACITY = 200
 
 const FRIEND_ID_PATTERN = /^[A-Za-z0-9_-]+$/
 const SERIALIZED_FORMAT_VERSION_PATTERN = /["']storeFormatVersion["']\s*:\s*(\d+)/
@@ -44,18 +41,8 @@ const favoriteWorldsSchema = cappedRecordSchema(
 )
 const notesSchema = cappedRecordSchema(z.string().max(10_000), NOTES_MAX)
 const noteSyncSchema = cappedRecordSchema(z.string().max(10_000), NOTES_MAX)
-const tagsSchema = cappedRecordSchema(
-  z.array(z.string().min(1).max(64)).max(TAGS_PER_FRIEND_MAX),
-  TAGGED_FRIENDS_MAX
-)
 const socialPrefsSchema = z
-  .object({
-    notifyFriendOnline: z.boolean().optional(),
-    notifyFriendInGame: z.boolean().optional(),
-    notifyFriendOffline: z.boolean().optional(),
-    notifyHotInstance: z.boolean().optional(),
-    followedFriendIds: z.array(friendIdSchema).max(FAVORITES_MAX).optional()
-  })
+  .object({ followedFriendIds: z.array(friendIdSchema).max(FAVORITES_MAX).optional() })
   .strict()
 const alertTypeSchema = z.enum(['online', 'in-game', 'offline', 'hot-instance'])
 const perFriendOptOutsSchema = cappedRecordSchema(
@@ -75,12 +62,7 @@ export type FavoriteWorldsData = Record<string, FavoriteWorldRecord>
 export type NotesData = Record<string, string>
 /** Per friend: the last note text VRX's copy and the account copy agreed on. */
 export type NoteSyncData = Record<string, string>
-export type TagsData = Record<string, string[]>
 export interface SocialPrefsData {
-  notifyFriendOnline?: boolean
-  notifyFriendInGame?: boolean
-  notifyFriendOffline?: boolean
-  notifyHotInstance?: boolean
   followedFriendIds?: string[]
 }
 export type PerFriendOptOutsData = Record<
@@ -90,26 +72,17 @@ export type PerFriendOptOutsData = Record<
 /** Friend id → true. An id that is absent does not bypass Do not disturb. */
 export type DoNotDisturbBypassData = Record<string, true>
 
-export interface BoundedHistoryRing<T> {
-  capacity: typeof HISTORY_RING_CAPACITY
-  entries: T[]
-}
-
 export interface SocialNamespaceDataMap {
   favorites: FavoritesData
   favoriteWorlds: FavoriteWorldsData
   notes: NotesData
   noteSync: NoteSyncData
-  tags: TagsData
   socialPrefs: SocialPrefsData
   perFriendOptOuts: PerFriendOptOutsData
   doNotDisturbBypass: DoNotDisturbBypassData
-  instanceHistory: BoundedHistoryRing<Record<string, unknown>>
-  activityHistory: BoundedHistoryRing<Record<string, unknown>>
 }
 
 export type SocialNamespace = keyof SocialNamespaceDataMap
-export type SmallSocialNamespace = Exclude<SocialNamespace, 'instanceHistory' | 'activityHistory'>
 
 export interface AccountWriteContext {
   platform: Platform
@@ -130,17 +103,6 @@ export interface SocialStoreStorage {
    * starts a fresh one. Throws when the file could not be moved.
    */
   setAside?(): void
-}
-
-const namespaceSchemas: Record<SmallSocialNamespace, z.ZodType> = {
-  favorites: favoritesSchema,
-  favoriteWorlds: favoriteWorldsSchema,
-  notes: notesSchema,
-  noteSync: noteSyncSchema,
-  tags: tagsSchema,
-  socialPrefs: socialPrefsSchema,
-  perFriendOptOuts: perFriendOptOutsSchema,
-  doNotDisturbBypass: doNotDisturbBypassSchema
 }
 
 function createEnvelopeSchema<T extends z.ZodType>(
@@ -164,11 +126,10 @@ const envelopeSchemas = {
   favoriteWorlds: createEnvelopeSchema(favoriteWorldsSchema),
   notes: createEnvelopeSchema(notesSchema),
   noteSync: createEnvelopeSchema(noteSyncSchema),
-  tags: createEnvelopeSchema(tagsSchema),
   socialPrefs: createEnvelopeSchema(socialPrefsSchema),
   perFriendOptOuts: createEnvelopeSchema(perFriendOptOutsSchema),
   doNotDisturbBypass: createEnvelopeSchema(doNotDisturbBypassSchema)
-} satisfies Record<SmallSocialNamespace, z.ZodType>
+} satisfies Record<SocialNamespace, z.ZodType>
 
 const rootSchema = z
   .object({
@@ -335,7 +296,7 @@ export class SocialStore {
     }
   }
 
-  read<N extends SmallSocialNamespace>(
+  read<N extends SocialNamespace>(
     platform: Platform,
     platformAccountId: string,
     namespace: N
@@ -371,9 +332,6 @@ export class SocialStore {
     ) {
       throw new Error('social store: stale account epoch')
     }
-    if (namespace === 'instanceHistory' || namespace === 'activityHistory') {
-      throw new Error('social store: history writes are not supported in this milestone')
-    }
     if (this.file.storeFormatVersion > SOCIAL_STORE_FORMAT_VERSION) {
       throw new Error('social store: refusing to overwrite social data written by a newer version')
     }
@@ -381,19 +339,18 @@ export class SocialStore {
       throw new Error('social store: storage could not be loaded; explicit recovery/reset required')
     }
 
-    const smallNamespace: SmallSocialNamespace = namespace
-    const parsed = namespaceSchemas[smallNamespace].safeParse(data)
-    if (!parsed.success) throw new Error(`social store: invalid ${namespace} data`)
-
-    const envelope = {
+    const parsed = envelopeSchemas[namespace].safeParse({
       schemaVersion: SOCIAL_NAMESPACE_SCHEMA_VERSION,
       platform: context.platform,
       platformAccountId: context.platformAccountId,
-      data: parsed.data
-    } as AccountScoped<SocialNamespaceDataMap[N]>
+      data
+    })
+    if (!parsed.success) throw new Error(`social store: invalid ${namespace} data`)
+
+    const envelope = parsed.data as AccountScoped<SocialNamespaceDataMap[N]>
     const existing = this.file.accounts[key]
     const account = isRecord(existing) ? { ...existing } : {}
-    account[smallNamespace] = envelope
+    account[namespace] = envelope
     const next: SocialStoreFile = {
       storeFormatVersion: SOCIAL_STORE_FORMAT_VERSION,
       accounts: { ...this.file.accounts, [key]: account }

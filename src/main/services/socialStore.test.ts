@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AccountSession } from './accountSession'
 import {
   FAVORITES_MAX,
-  HISTORY_RING_CAPACITY,
   NOTES_MAX,
   SOCIAL_STORE_FORMAT_VERSION,
   SocialStore,
@@ -157,16 +156,15 @@ describe('SocialStore', () => {
     ).toThrow('invalid notes data')
   })
 
-  it('runtime-validates tags, social preferences, and per-friend opt-outs', () => {
+  it('runtime-validates social preferences and per-friend opt-outs', () => {
     const context = {
       platform: 'vrchat' as const,
       platformAccountId: 'usr_a',
       epoch: currentEpoch()
     }
 
-    expect(() => store.write(context, 'tags', { friend_a: [''] })).toThrow('invalid tags data')
     expect(() =>
-      store.write(context, 'socialPrefs', { notifyFriendOnline: 'yes' } as never)
+      store.write(context, 'socialPrefs', { followedFriendIds: 'usr_a' } as never)
     ).toThrow('invalid socialPrefs data')
     expect(() =>
       store.write(context, 'perFriendOptOuts', { friend_a: ['unknown'] } as never)
@@ -329,18 +327,4 @@ describe('SocialStore', () => {
 
     expect(store.read('vrchat', 'usr_a', 'favorites')).toBeNull()
   })
-
-  it.each(['instanceHistory', 'activityHistory'] as const)(
-    'refuses %s writes while exposing the bounded-ring contract',
-    (namespace) => {
-      expect(HISTORY_RING_CAPACITY).toBe(200)
-      expect(() =>
-        store.write(
-          { platform: 'vrchat', platformAccountId: 'usr_a', epoch: currentEpoch() },
-          namespace,
-          { capacity: HISTORY_RING_CAPACITY, entries: [] }
-        )
-      ).toThrow('history writes are not supported')
-    }
-  )
 })
