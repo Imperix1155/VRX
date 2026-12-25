@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CONCURRENCY_LIMIT } from '@shared/constants'
 import type { AdapterEvent } from '@shared/types'
-import { VrcAdapter, type VrcCredentialStore } from './VrcAdapter'
+import { VrcAdapter } from './VrcAdapter'
 import {
   jsonResponse,
   markVrcSessionEstablished as markSessionEstablished,
@@ -10,25 +10,7 @@ import {
 import type { MetadataResolver } from './MetadataResolver'
 import { createGroupResolver, type GroupMeta } from './vrchat/GroupResolver'
 import { RequestCancelledError } from './errors'
-
-function fakeStore(initial?: string): VrcCredentialStore & { saved: string[]; deleted: number } {
-  let value = initial
-  const store = {
-    saved: [] as string[],
-    deleted: 0,
-    load: () => value,
-    save: (cookie: string, accountId: string | null) => {
-      void accountId
-      value = cookie
-      store.saved.push(cookie)
-    },
-    delete: () => {
-      value = undefined
-      store.deleted++
-    }
-  }
-  return store
-}
+import { fakeStore } from './__testutils__/vrcAdapterTestKit'
 
 type SocketListener = (...args: unknown[]) => void
 class DrivableVrcSocket {

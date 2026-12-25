@@ -1,29 +1,15 @@
 import type { vi } from 'vitest'
-import type { VrcCredentialStore } from '../VrcAdapter'
+import { fakeCredentialStore, type FakeStore } from './adapterTestKit'
 
 // Shared fixtures for the VrcAdapter*.test.ts suites.
 
-/** In-memory credential store that records persisted values + delete calls for assertions. */
-export function fakeStore(
-  initial?: string
-): VrcCredentialStore & { saved: string[]; deleted: number } {
-  let value = initial
-  const store = {
-    saved: [] as string[],
-    deleted: 0,
-    load: () => value,
-    save: (cookie: string, accountId: string | null) => {
-      void accountId
-      value = cookie
-      store.saved.push(cookie)
-    },
-    delete: () => {
-      value = undefined
-      store.deleted++
-    }
-  }
-  return store
-}
+/** A credential store in memory; VRChat's session is its cookie. */
+export const fakeStore = (initial?: string): FakeStore<string> =>
+  fakeCredentialStore(
+    initial,
+    (cookie) => cookie,
+    (cookie) => cookie
+  )
 
 export const creds = { username: 'neo', password: 'redpill' }
 

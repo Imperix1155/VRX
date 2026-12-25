@@ -7,12 +7,18 @@ import { JsonFile } from './jsonFile'
 import { StoredJson } from './storedJson'
 
 const userData = vi.hoisted(() => ({ dir: '' }))
-vi.mock('electron', () => {
-  const electron = {
-    app: { getPath: () => userData.dir, getVersion: () => '1.0.0' },
-    ipcMain: { on: () => undefined }
+vi.mock('electron', () => ({ app: { getPath: () => userData.dir } }))
+
+/** The code the step that puts a new file in the old one's place fails with. */
+const replacing = vi.hoisted(() => ({ fails: '' }))
+vi.mock('atomically', async (original) => {
+  const { writeFileSync } = await original<typeof import('atomically')>()
+  return {
+    writeFileSync: (...args: Parameters<typeof writeFileSync>) => {
+      if (replacing.fails) throw Object.assign(new Error('refused'), { code: replacing.fails })
+      writeFileSync(...args)
+    }
   }
-  return { ...electron, default: electron }
 })
 
 const schema = z.object({
@@ -26,6 +32,7 @@ const path = (): string => join(userData.dir, 'names.json')
 describe('StoredJson', () => {
   beforeEach(() => {
     userData.dir = mkdtempSync(join(tmpdir(), 'vrx-stored-json-'))
+    replacing.fails = ''
   })
   afterEach(() => {
     rmSync(userData.dir, { recursive: true, force: true })
@@ -59,6 +66,35 @@ describe('StoredJson', () => {
       '{"storeFormatVersion":1,"names":{"a":'
     )
     expect(open().read().names).toEqual({ b: 'Bo' })
+  })
+
+  it('knows a damaged file was set aside, also by an earlier run', () => {
+    expect(new StoredJson('names').wasSetAside()).toBe(false)
+    writeFileSync(path(), 'damaged')
+    new StoredJson('names').setAside()
+    expect(new StoredJson('names').wasSetAside()).toBe(true)
+    expect(new StoredJson('other').wasSetAside()).toBe(false)
+  })
+
+  it('tells no file, no JSON and a byte order mark apart', () => {
+    const file = new StoredJson('names')
+    expect(file.read()).toBeUndefined()
+    writeFileSync(path(), 'not JSON')
+    expect(file.read()).toBe('not JSON')
+    writeFileSync(path(), '\uFEFF{"a":1}')
+    expect(file.read()).toEqual({ a: 1 })
+  })
+
+  it('writes into the file itself only in a folder that cannot replace one', () => {
+    const file = new StoredJson('names')
+    file.write({ a: 1 })
+    replacing.fails = 'EXDEV'
+    file.write({ a: 2 })
+    expect(file.read()).toEqual({ a: 2 })
+
+    replacing.fails = 'ENOSPC'
+    expect(() => file.write({ a: 3 })).toThrow('refused')
+    expect(file.read()).toEqual({ a: 2 })
   })
 
   it('leaves the text of a newer, cut-short file alone', () => {

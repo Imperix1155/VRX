@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { VrcCredentialStore } from './VrcAdapter'
 import { VrcAdapter } from './VrcAdapter'
 import type { ExploreRequestContext } from './ExploreAdapter'
 import { ExploreDataError } from './ExploreAdapter'
@@ -14,10 +13,11 @@ import {
   jsonResponse,
   markVrcSessionEstablished
 } from './__testutils__/adapterTestKit'
+import type { CredentialStore } from './BaseAdapter'
 
 const worldId = 'wrld_12345678-1234-1234-1234-123456789abc'
 
-function store(): VrcCredentialStore {
+function store(): CredentialStore {
   return { load: () => 'auth=synthetic', save: () => {}, delete: () => {} }
 }
 

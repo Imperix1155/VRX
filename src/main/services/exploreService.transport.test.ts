@@ -1,17 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AccountSession } from './accountSession'
 import { ApiAdmissionController } from './adapters/ApiAdmissionController'
-import { VrcAdapter, type VrcCredentialStore } from './adapters/VrcAdapter'
+import { VrcAdapter } from './adapters/VrcAdapter'
 import { markVrcSessionEstablished } from './adapters/__testutils__/adapterTestKit'
 import { AvatarCache } from './avatarCache'
 import { ExploreService } from './exploreService'
 import { JoinCoordinator } from './joinCoordinator'
+import type { CredentialStore } from './adapters/BaseAdapter'
 
 const worldId = (index: number): string =>
   `wrld_00000000-0000-0000-0000-${String(index).padStart(12, '0')}`
 const imageUrl = (index: number): string =>
   `https://api.vrchat.cloud/api/1/image/file_${index}/1/256`
-const store: VrcCredentialStore = {
+const store: CredentialStore = {
   load: () => 'auth=synthetic',
   save: () => undefined,
   delete: () => undefined

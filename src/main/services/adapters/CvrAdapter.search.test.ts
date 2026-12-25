@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CVRCredentials } from './CvrApiClient'
-import type { CvrCredentialStore } from './CvrAdapter'
 import { CvrAdapter } from './CvrAdapter'
 import { instantAdmission, jsonResponse } from './__testutils__/adapterTestKit'
+import type { CredentialStore } from './BaseAdapter'
 
 const ME = '3a1661f1-3eeb-426e-92ec-1b2f08e609b5'
 
-function store(): CvrCredentialStore {
+function store(): CredentialStore {
   const credentials: CVRCredentials = { username: 'cvr-user', accessKey: 'cvr-access-key' }
-  return { load: () => credentials, save: () => {}, delete: () => {} }
+  return { load: () => JSON.stringify(credentials), save: () => {}, delete: () => {} }
 }
 
 function signedIn(): CvrAdapter {

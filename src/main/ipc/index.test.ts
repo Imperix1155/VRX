@@ -382,10 +382,6 @@ describe('registerIpcHandlers rate limiting', () => {
   })
 
   it('registers only the enumerated VRX channels after main IPC wiring', () => {
-    // electron-store registers this renderer bootstrap listener from its
-    // constructor even though VRX never calls ElectronStore.initRenderer().
-    electron.ipcMain.on('electron-store-get-data', () => undefined)
-
     registerIpcHandlers(new Map<Platform, IPlatformAdapter>(), options())
 
     expect([...electron.invokeHandlers.keys()].sort()).toEqual(EXPECTED_INVOKE_CHANNELS)

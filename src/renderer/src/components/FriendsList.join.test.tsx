@@ -73,7 +73,10 @@ beforeEach(() => {
   useProfileSelection.getState().select(null)
   // The one-click join flow these tests pin is the `confirmJoin: false` path
   // (VRX-210); the confirmation dialog is covered by JoinConfirmDialog.test.tsx.
-  useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, confirmJoin: false }, dirty: false })
+  useSettingsStore.setState({
+    settings: { ...DEFAULT_SETTINGS, confirmJoin: false },
+    unsaved: null
+  })
   mockFriends([joinableFriend])
 })
 

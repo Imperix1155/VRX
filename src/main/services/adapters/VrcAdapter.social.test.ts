@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { VrcCredentialStore } from './VrcAdapter'
 import { VrcAdapter } from './VrcAdapter'
 import { SocialDataError } from './SocialActionAdapter'
 import { AuthError, RateLimitError } from './errors'
@@ -9,12 +8,13 @@ import {
   jsonResponse,
   markVrcSessionEstablished
 } from './__testutils__/adapterTestKit'
+import type { CredentialStore } from './BaseAdapter'
 
 const ME = 'usr_12345678-1234-1234-1234-123456789abc'
 const FRIEND = 'usr_5a3c1e2d-0000-4000-8000-000000000001'
 const BASE = 'https://api.vrchat.cloud/api/1'
 
-function store(): VrcCredentialStore {
+function store(): CredentialStore {
   return { load: () => 'auth=synthetic', save: () => {}, delete: () => {} }
 }
 

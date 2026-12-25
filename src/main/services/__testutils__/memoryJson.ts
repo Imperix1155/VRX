@@ -8,7 +8,7 @@ export class MemoryJson implements JsonFileStorage {
   readError: Error | null = null
   writeError: Error | null = null
 
-  constructor(public value: unknown = {}) {}
+  constructor(public value?: unknown) {}
 
   read(): unknown {
     if (this.readError) throw this.readError
@@ -23,6 +23,10 @@ export class MemoryJson implements JsonFileStorage {
 
   setAside(): void {
     this.aside.push(this.value)
-    this.value = {}
+    this.value = undefined
+  }
+
+  wasSetAside(): boolean {
+    return this.aside.length > 0
   }
 }

@@ -14,7 +14,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, render, screen, cleanup, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { DEFAULT_SETTINGS, type Settings } from '@shared/settings'
+import { DEFAULT_SETTINGS } from '@shared/settings'
 import type { AuthStatus, Platform } from '@shared/types'
 import i18n from './i18n'
 import App from './App'
@@ -22,6 +22,8 @@ import { useSettingsStore } from './stores/settings'
 import { useFriendsStore } from './stores/friends'
 import { useUiStore } from './stores/ui'
 import { stubBridge } from './test-utils/stubBridge'
+import { loadedSettings } from './test-utils/loadedSettings'
+import type { LoadedSettings } from '@shared/ipc'
 
 const useAuthStatusMock = vi.hoisted(() => vi.fn())
 vi.mock('./queries/auth', () => ({
@@ -76,17 +78,8 @@ function renderApp(): void {
   )
 }
 
-/** A promise with its resolver exposed, for hand-driven async ordering. */
-function deferred<T>(): { promise: Promise<T>; resolve: (v: T) => void } {
-  let resolve!: (v: T) => void
-  const promise = new Promise<T>((r) => {
-    resolve = r
-  })
-  return { promise, resolve }
-}
-
 function stubSettingsLoad(
-  promise: Promise<Settings>,
+  promise: Promise<LoadedSettings>,
   notifyRendererHydrated: () => void = () => undefined
 ): void {
   window.vrx = stubBridge({ getSettings: () => promise, notifyRendererHydrated })
@@ -122,7 +115,7 @@ afterEach(() => {
   cleanup()
   useAuthStatusMock.mockReset()
   useUiStore.setState({ activeTab: 'dashboard', hotOpenedFromAlert: false })
-  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, dirty: false, hydrated: false })
+  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, unsaved: null, hydrated: false })
 })
 
 describe('App auth gate (VRX-173, platform parity)', () => {
@@ -290,7 +283,7 @@ describe('App auth gate (VRX-173, platform parity)', () => {
 
 describe('App settings hydration gate (VRX-212)', () => {
   it('renders the boot splash while settings load, even when auth would show the shell', async () => {
-    const load = deferred<Settings>()
+    const load = Promise.withResolvers<LoadedSettings>()
     stubSettingsLoad(load.promise)
     mockAuthStatuses(
       { platform: 'vrchat', state: 'authenticated', accountId: 'usr_neo', displayName: 'Neo' },
@@ -303,12 +296,12 @@ describe('App settings hydration gate (VRX-212)', () => {
     expect(screen.queryByLabelText(msg('login.username'))).toBeNull()
     expect(screen.getByRole('status').textContent).toBe('Connecting…')
 
-    act(() => load.resolve({ ...DEFAULT_SETTINGS }))
+    act(() => load.resolve(loadedSettings()))
     await waitFor(() => expect(screen.getByTestId('app-shell')).toBeTruthy())
   })
 
   it('applies persisted theme/glow attributes before the shell is visible (no flash)', async () => {
-    const load = deferred<Settings>()
+    const load = Promise.withResolvers<LoadedSettings>()
     stubSettingsLoad(load.promise)
     mockAuthStatuses(
       { platform: 'vrchat', state: 'authenticated', accountId: 'usr_neo', displayName: 'Neo' },
@@ -324,7 +317,7 @@ describe('App settings hydration gate (VRX-212)', () => {
     // Async act: the store update rides the promise-resolution microtask — a
     // sync act would assert against pre-hydration DOM (driver fix).
     await act(async () => {
-      load.resolve({ ...DEFAULT_SETTINGS, theme: 'light', backgroundGlow: 'muted' })
+      load.resolve(loadedSettings({ theme: 'light', backgroundGlow: 'muted' }))
     })
 
     // The attributes must land before (in the same commit as) the shell reveal.
@@ -334,7 +327,7 @@ describe('App settings hydration gate (VRX-212)', () => {
   })
 
   it('notifies main exactly once after hydration and the attribute effects', async () => {
-    const load = deferred<Settings>()
+    const load = Promise.withResolvers<LoadedSettings>()
     const notifyRendererHydrated = vi.fn(() => {
       expect(document.documentElement.getAttribute('data-theme')).toBe('light')
       expect(document.documentElement.getAttribute('data-glow')).toBe('muted')
@@ -348,21 +341,21 @@ describe('App settings hydration gate (VRX-212)', () => {
 
     expect(notifyRendererHydrated).not.toHaveBeenCalled()
     await act(async () => {
-      load.resolve({ ...DEFAULT_SETTINGS, theme: 'light', backgroundGlow: 'muted' })
+      load.resolve(loadedSettings({ theme: 'light', backgroundGlow: 'muted' }))
     })
     expect(notifyRendererHydrated).toHaveBeenCalledTimes(1)
 
     act(() => {
       useSettingsStore.setState({
         settings: { ...useSettingsStore.getState().settings, backgroundGlow: 'vivid' },
-        dirty: false
+        unsaved: null
       })
     })
     expect(notifyRendererHydrated).toHaveBeenCalledTimes(1)
   })
 
   it('renders the shell on the first tick when getSettings resolves immediately with defaults', async () => {
-    stubSettingsLoad(Promise.resolve({ ...DEFAULT_SETTINGS }))
+    stubSettingsLoad(Promise.resolve(loadedSettings()))
     mockAuthStatuses(
       { platform: 'vrchat', state: 'authenticated', accountId: 'usr_neo', displayName: 'Neo' },
       cvrUnauthenticated
@@ -376,7 +369,7 @@ describe('App settings hydration gate (VRX-212)', () => {
 
 describe('App welcome setup gate (owner, 2026-10-20)', () => {
   it('shows the welcome setup before the shell or login while setup is pending', async () => {
-    stubSettingsLoad(Promise.resolve({ ...DEFAULT_SETTINGS, setupPending: true }))
+    stubSettingsLoad(Promise.resolve(loadedSettings({ setupPending: true })))
     mockAuthStatuses(
       { platform: 'vrchat', state: 'authenticated', accountId: 'usr_neo', displayName: 'Neo' },
       cvrUnauthenticated
@@ -392,7 +385,7 @@ describe('App welcome setup gate (owner, 2026-10-20)', () => {
   })
 
   it('shows the welcome setup to a signed-out new install instead of the login screen', async () => {
-    stubSettingsLoad(Promise.resolve({ ...DEFAULT_SETTINGS, setupPending: true }))
+    stubSettingsLoad(Promise.resolve(loadedSettings({ setupPending: true })))
     mockAuthStatuses(vrcUnauthenticated, cvrUnauthenticated)
     renderApp()
 

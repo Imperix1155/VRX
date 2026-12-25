@@ -14,6 +14,7 @@ import App from './App'
 import i18n from './i18n'
 import { useSettingsStore } from './stores/settings'
 import { stubBridge } from './test-utils/stubBridge'
+import { loadedSettings } from './test-utils/loadedSettings'
 
 vi.mock('./components/AppShell', async () => {
   const { default: RecoveryNotices } = await import('./components/RecoveryNotices')
@@ -41,7 +42,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
-  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, dirty: false, hydrated: false })
+  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, unsaved: null, hydrated: false })
 })
 
 it('keeps the shell, the account notice and focus on Retry while a failed check runs again, with one platform signed in', async () => {
@@ -54,7 +55,7 @@ it('keeps the shell, the account notice and focus on Retry while a failed check 
     displayName: null
   }
   window.vrx = stubBridge({
-    getSettings: () => Promise.resolve({ ...DEFAULT_SETTINGS, setupPending: false }),
+    getSettings: () => Promise.resolve(loadedSettings()),
     getAuthStatus: ({ platform }: { platform: Platform }) => {
       if (platform === 'chilloutvr') return Promise.resolve(signedOut)
       vrchatChecks++

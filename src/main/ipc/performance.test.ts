@@ -37,7 +37,7 @@ vi.mock('./security', () => ({
 }))
 
 vi.mock('../services/settings', () => ({
-  getSettingsSnapshot: () => ({ updateChannel: 'beta' })
+  settingsStore: { current: () => ({ updateChannel: 'beta' }) }
 }))
 
 vi.mock('../services/startupTiming', () => ({

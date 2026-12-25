@@ -1,529 +1,216 @@
 /**
- * loadSettings "never throws" contract (2026-07 audit W7 review, finding M1).
- *
- * conf's `store` getter RETHROWS on a corrupted settings.json (only ENOENT is
- * swallowed). With the throw escaping loadSettings, the W7 bootstrap .catch
- * would exit-loop the app on every launch until the user hand-deleted the file.
- * Pins: a throwing store read falls back to in-memory defaults.
+ * What VRX runs on, and `settings.json` behind it. The settings themselves,
+ * their defaults and their migrations are tested with `@shared/settings`.
  */
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_SETTINGS } from '@shared/settings'
-import { FriendAlerts } from './friendAlerts'
+import { DEFAULT_SETTINGS, SETTINGS_VERSION, type Settings } from '@shared/settings'
+import { MemoryJson } from './__testutils__/memoryJson'
+import { SettingsStore } from './settings'
 
-const storeState = vi.hoisted(
-  (): {
-    throwOnRead: boolean
-    readError: Error | null
-    throwOnWrite: boolean
-    reads: number
-    data: Record<string, unknown>
-    written: Record<string, unknown>[]
-  } => ({
-    throwOnRead: false,
-    readError: null,
-    throwOnWrite: false,
-    reads: 0,
-    data: {},
-    written: []
-  })
-)
+vi.mock('electron', () => ({ app: {} }))
+vi.mock('../logger', () => ({ default: { warn: vi.fn() } }))
 
-vi.mock('electron-store', () => ({
-  default: class {
-    get store(): Record<string, unknown> {
-      storeState.reads += 1
-      if (storeState.throwOnRead) {
-        throw storeState.readError ?? new SyntaxError('Unexpected token in JSON at position 0')
-      }
-      // Like conf: the object it answers with has no prototype.
-      return Object.assign(Object.create(null), storeState.data) as Record<string, unknown>
-    }
-    set store(value: Record<string, unknown>) {
-      if (storeState.throwOnWrite) throw new Error('disk full')
-      storeState.written.push(value)
-    }
-  }
-}))
+/** Defaults standing in for lost choices: no saved history is deleted for its age. */
+const STAND_IN: Settings = { ...DEFAULT_SETTINGS, activityKeepFor: 'forever' }
 
-vi.mock('../logger', () => ({ default: { warn: vi.fn(), info: vi.fn(), error: vi.fn() } }))
-
-const userData = vi.hoisted(() => ({ dir: '' }))
-vi.mock('electron', () => ({ app: { getPath: () => userData.dir } }))
-
-import {
-  flushPendingSettingsSave,
-  isSettingsFileNewer,
-  getSettingsSnapshot,
-  hasPendingSettingsSave,
-  loadSettings,
-  isSettingsFallback,
-  saveSettings,
-  wasSettingsFileReset
-} from './settings'
-
-/** What VRX runs on while the user's own choices cannot be read: the defaults,
- *  but no saved history is deleted for its age. */
-const STAND_IN = { ...DEFAULT_SETTINGS, activityKeepFor: 'forever' }
-
-/** Current version, missing one field, so loading must normalize and write it. */
-const incomplete: Record<string, unknown> = Object.fromEntries(
-  Object.entries(DEFAULT_SETTINGS).filter(([key]) => key !== 'drawerOpener')
-)
+/** Waits out the moment between a change and its write. */
+const written = (): Promise<unknown> => vi.advanceTimersByTimeAsync(250)
 
 beforeEach(() => {
-  storeState.throwOnRead = false
-  storeState.readError = null
-  storeState.throwOnWrite = false
-  storeState.data = {}
-  flushPendingSettingsSave()
-  storeState.reads = 0
-  storeState.data = {}
-  storeState.written = []
+  vi.useFakeTimers()
+})
+afterEach(() => {
+  vi.useRealTimers()
 })
 
-afterEach(() => vi.useRealTimers())
-
-describe('loadSettings (W7 M1)', () => {
-  it('falls back to defaults instead of throwing when the store read throws (corrupted file)', () => {
-    storeState.throwOnRead = true
-    expect(() => loadSettings()).not.toThrow()
-    expect(loadSettings()).toEqual(STAND_IN)
+describe('reading the file', () => {
+  it('starts a new install with the welcome setup waiting', () => {
+    const file = new MemoryJson()
+    const settings = new SettingsStore(file).current()
+    expect(settings).toEqual({ ...DEFAULT_SETTINGS, setupPending: true })
+    // The setup still waits at the next launch.
+    expect(file.value).toEqual(settings)
   })
 
-  it('moves a corrupt settings file aside so later saves can succeed', async () => {
-    userData.dir = mkdtempSync(join(tmpdir(), 'vrx-settings-'))
-    try {
-      writeFileSync(join(userData.dir, 'settings.json'), '{"theme": "light",')
-      storeState.throwOnRead = true
-      expect(wasSettingsFileReset()).toBe(false)
-
-      expect(loadSettings()).toEqual(STAND_IN)
-      // The shell is told, so the reset is never silent.
-      expect(wasSettingsFileReset()).toBe(true)
-
-      const files = readdirSync(userData.dir)
-      expect(files).not.toContain('settings.json')
-      const kept = files.find((name) => /^settings\.corrupt-\d+\.json$/.test(name))
-      expect(kept).toBeDefined()
-      expect(readFileSync(join(userData.dir, kept!), 'utf8')).toBe('{"theme": "light",')
-
-      // The fresh store reads no file (conf returns an empty object for ENOENT),
-      // but this is not a new install, so the welcome setup stays off.
-      storeState.throwOnRead = false
-      expect(loadSettings().setupPending).toBe(false)
-      // This is what the new file starts from, so the next launch reads it too.
-      expect(storeState.written.at(-1)).toMatchObject({ activityKeepFor: 'forever' })
-      const saved = saveSettings({ theme: 'light' })
-      flushPendingSettingsSave()
-      await expect(saved).resolves.toMatchObject({ theme: 'light' })
-    } finally {
-      rmSync(userData.dir, { recursive: true, force: true })
-      userData.dir = ''
-    }
+  it('takes any file for an earlier run, also one with nothing in it', () => {
+    expect(new SettingsStore(new MemoryJson({})).current()).toEqual(DEFAULT_SETTINGS)
   })
 
-  it('treats a file that holds no settings as damaged, not as a new install', () => {
-    userData.dir = mkdtempSync(join(tmpdir(), 'vrx-settings-'))
-    try {
-      // conf reads this as an empty store, the same as no file at all.
-      writeFileSync(join(userData.dir, 'settings.json'), 'null')
-      expect(loadSettings()).toEqual(STAND_IN)
-      expect(readdirSync(userData.dir)).toEqual([
-        expect.stringMatching(/^settings\.corrupt-\d+\.json$/)
-      ])
-    } finally {
-      rmSync(userData.dir, { recursive: true, force: true })
-      userData.dir = ''
-    }
+  it('brings an older file up to date once', () => {
+    const file = new MemoryJson({ version: 14, theme: 'light', reconcileInterval: '10m' })
+    const settings = new SettingsStore(file).current()
+    expect(settings).toMatchObject({
+      version: SETTINGS_VERSION,
+      theme: 'light',
+      reconcileInterval: '10m'
+    })
+    expect(file.value).toEqual(settings)
+
+    // The next launch finds nothing to change, so it writes nothing.
+    expect(new SettingsStore(file).current()).toEqual(settings)
+    expect(file.writes).toBe(1)
   })
 
-  it('leaves the settings file in place when the read fails for another reason', () => {
-    userData.dir = mkdtempSync(join(tmpdir(), 'vrx-settings-'))
-    try {
-      writeFileSync(join(userData.dir, 'settings.json'), '{}')
-      storeState.throwOnRead = true
-      storeState.readError = new Error('EACCES: permission denied')
-
-      expect(loadSettings()).toEqual(STAND_IN)
-      expect(readdirSync(userData.dir)).toEqual(['settings.json'])
-    } finally {
-      rmSync(userData.dir, { recursive: true, force: true })
-      userData.dir = ''
-    }
-  })
-
-  it('parses a valid persisted file', () => {
-    storeState.data = { ...DEFAULT_SETTINGS, theme: 'light' }
-    expect(loadSettings().theme).toBe('light')
+  it('reads it once, then answers from memory', () => {
+    const file = new MemoryJson({ ...DEFAULT_SETTINGS })
+    const read = vi.spyOn(file, 'read')
+    const store = new SettingsStore(file)
+    store.current()
+    store.current()
+    store.forWindow()
+    expect(read).toHaveBeenCalledOnce()
   })
 
   it.each([
-    // A current-version file that still needs normalizing (one field missing);
-    // an already-normalized file is never rewritten at launch.
-    ['current', { ...incomplete, theme: 'light', allowJoinInstances: false }],
-    ['legacy', { theme: 'light', allowJoinInstances: false }]
-  ])(
-    'preserves %s settings when normalization cannot be written, with an explicit flush retry',
-    (_label, raw) => {
-      vi.useFakeTimers()
-      storeState.data = raw
-      storeState.throwOnWrite = true
-
-      const loaded = loadSettings()
-
-      expect(loaded).toMatchObject({ theme: 'light', allowJoinInstances: false })
-      expect(getSettingsSnapshot()).toEqual(loaded)
-      expect(hasPendingSettingsSave()).toBe(true)
-      expect(storeState.written).toEqual([])
-      expect(vi.getTimerCount()).toBe(0)
-      const readsAfterLoad = storeState.reads
-      expect(loadSettings()).toEqual(loaded)
-      expect(storeState.reads).toBe(readsAfterLoad)
-
-      storeState.throwOnWrite = false
-      flushPendingSettingsSave()
-
-      expect(storeState.written).toEqual([loaded])
-      expect(hasPendingSettingsSave()).toBe(false)
-    }
-  )
-
-  it('preserves loaded preferences when a later unrelated edit retries failed normalization', async () => {
-    storeState.data = { ...incomplete, theme: 'light', allowJoinInstances: false }
-    storeState.throwOnWrite = true
-    loadSettings()
-    storeState.throwOnWrite = false
-    expect(hasPendingSettingsSave()).toBe(true)
-
-    const pending = saveSettings({ drawerOpener: 'avatar' })
-    flushPendingSettingsSave()
-
-    await expect(pending).resolves.toMatchObject({
-      theme: 'light',
-      allowJoinInstances: false,
-      drawerOpener: 'avatar'
+    ['cut-short text', '{"theme": "light",'],
+    ['a list', []],
+    ['nothing at all', null]
+  ])('keeps a damaged file (%s) aside and starts over', (_label, damaged) => {
+    const file = new MemoryJson(damaged)
+    const store = new SettingsStore(file)
+    expect(store.forWindow()).toEqual({
+      settings: STAND_IN,
+      unsaved: false,
+      fallback: false,
+      reset: true
     })
-    expect(storeState.written).toEqual([
-      expect.objectContaining({ theme: 'light', allowJoinInstances: false, drawerOpener: 'avatar' })
-    ])
-    expect(hasPendingSettingsSave()).toBe(false)
+    expect(file.aside).toEqual([damaged])
+    expect(file.value).toEqual(STAND_IN)
+    // The notice belongs to the run that found it.
+    expect(new SettingsStore(file).forWindow()).toMatchObject({ settings: STAND_IN, reset: false })
   })
 
-  it('does not let a failed normalization retry overwrite a newer-version file', () => {
-    storeState.data = { ...incomplete, theme: 'light' }
-    storeState.throwOnWrite = true
-    loadSettings()
-    storeState.throwOnWrite = false
-    storeState.data = { ...DEFAULT_SETTINGS, version: 9999, futureField: 'keep-me' }
+  it('takes a missing file next to a damaged one for no new install', () => {
+    const file = new MemoryJson()
+    file.aside.push('{"theme": "light",')
+    expect(new SettingsStore(file).current()).toEqual(STAND_IN)
+  })
+})
 
-    flushPendingSettingsSave()
+describe('a file that cannot be read', () => {
+  const locked = (): { file: MemoryJson; store: SettingsStore } => {
+    const file = new MemoryJson({ ...DEFAULT_SETTINGS, theme: 'light' })
+    file.readError = new Error('EBUSY')
+    return { file, store: new SettingsStore(file) }
+  }
 
-    expect(storeState.written).toEqual([])
-    expect(hasPendingSettingsSave()).toBe(true)
-    expect(getSettingsSnapshot().theme).toBe('light')
+  it('stays as it is while defaults stand in for it', () => {
+    const { file, store } = locked()
+    expect(store.current()).toEqual(STAND_IN)
+    expect(store.isStandIn()).toBe(true)
+    expect(store.forWindow()).toMatchObject({ fallback: true, unsaved: false, reset: false })
+    expect(file).toMatchObject({ aside: [], writes: 0 })
   })
 
-  it('queues the welcome setup only when no settings file exists yet', () => {
-    // An empty store is electron-store's view of a missing settings.json.
-    const fresh = loadSettings()
-
-    expect(fresh).toEqual({ ...DEFAULT_SETTINGS, setupPending: true })
-    expect(storeState.written).toEqual([fresh])
-
-    // The next launch reads that written file and keeps the queued setup until
-    // the wizard clears it; an existing default-only file never starts it.
-    storeState.data = { ...DEFAULT_SETTINGS }
-    expect(loadSettings().setupPending).toBe(false)
-    storeState.data = { theme: 'light' }
-    expect(loadSettings().setupPending).toBe(false)
+  it('takes a change once it can be read, on top of what it holds', async () => {
+    const { file, store } = locked()
+    store.current()
+    file.readError = null
+    const saved = store.save({ notifyFriendOffline: true })
+    await written()
+    await expect(saved).resolves.toMatchObject({ theme: 'light', notifyFriendOffline: true })
+    expect(file.value).toEqual(store.current())
+    expect(store.isStandIn()).toBe(false)
   })
 
-  it('does not queue setup when the settings file cannot be read', () => {
-    storeState.throwOnRead = true
-    expect(loadSettings().setupPending).toBe(false)
+  it('refuses a change it cannot keep, and still runs on it', async () => {
+    const { file, store } = locked()
+    await expect(store.save({ notifyFriendOffline: true })).rejects.toThrow('cannot be read')
+    expect(store.current().notifyFriendOffline).toBe(true)
+    await written()
+    expect(file.writes).toBe(0)
   })
 
-  it('persists the normalized form back for a legacy (version-less) file', () => {
-    // Raw legacy shape: no version field → readVersion 0 ≤ SETTINGS_VERSION →
-    // loadSettings writes the migrated+validated form back to disk.
-    storeState.data = { theme: 'light' }
-
-    const settings = loadSettings()
-
-    expect(settings.theme).toBe('light')
-    expect(storeState.written).toHaveLength(1)
-    expect(storeState.written[0]).toEqual(settings)
+  it('is tried again when the window loads its settings again', () => {
+    const { file, store } = locked()
+    expect(store.forWindow().fallback).toBe(true)
+    file.readError = null
+    expect(store.forWindow()).toMatchObject({ settings: { theme: 'light' }, fallback: false })
   })
+})
 
-  it('does not rewrite a file that is already in normalized form', () => {
-    storeState.data = { theme: 'light' }
-    const normalized = loadSettings()
-    expect(storeState.written).toHaveLength(1)
+describe('saving', () => {
+  const opened = (raw: object = DEFAULT_SETTINGS): { file: MemoryJson; store: SettingsStore } => {
+    const file = new MemoryJson(raw)
+    const store = new SettingsStore(file)
+    store.current()
+    return { file, store }
+  }
 
-    storeState.data = structuredClone(normalized)
-    storeState.written = []
-    expect(loadSettings()).toEqual(normalized)
-    expect(storeState.written).toHaveLength(0)
-  })
+  it('applies a change at once and turns quick ones into one write', async () => {
+    const { file, store } = opened()
+    const first = store.save({ theme: 'light' })
+    const second = store.save({ drawerOpener: 'avatar' })
+    expect(store.current()).toMatchObject({ theme: 'light', drawerOpener: 'avatar' })
+    expect(store.forWindow().unsaved).toBe(true)
 
-  it('does NOT overwrite a file written by a newer build (forward fields preserved)', () => {
-    storeState.data = { ...DEFAULT_SETTINGS, version: 9999, futureField: 'keep-me' }
-
-    const settings = loadSettings()
-
-    // Persisting would strip futureField and lose data on a rollback.
-    expect(storeState.written).toHaveLength(0)
-    // And the in-memory view keeps the file's original version (not down-leveled)
-    // — the other half of parseSettings's newer-build contract.
-    expect(settings.version).toBe(9999)
-    expect(isSettingsFileNewer()).toBe(true)
-    storeState.data = { ...DEFAULT_SETTINGS }
-    expect(isSettingsFileNewer()).toBe(false)
-  })
-
-  it('serves alert decisions from the in-memory snapshot without a store read per event', () => {
-    storeState.data = { ...DEFAULT_SETTINGS, notifyFriendOnline: true }
-    loadSettings()
-    const readsAfterStartup = storeState.reads
-    const engine = new FriendAlerts({
-      notify: vi.fn(),
-      clock: () => 0,
-      isEnabled: () => getSettingsSnapshot().notifyFriendOnline,
-      resolveName: () => 'Friend Name'
-    })
-    const baseFriend = {
-      platformUserId: 'usr_friend',
-      platform: 'vrchat' as const,
-      displayName: 'Friend Name',
-      avatarUrl: null,
-      instance: null,
-      status: 'online' as const,
-      statusDescription: null,
-      trustRank: null
-    }
-
-    engine.consume({
-      type: 'friend-presence',
-      platform: 'vrchat',
-      friend: { ...baseFriend, presence: { state: 'offline' } }
-    })
-    engine.consume({
-      type: 'friend-presence',
-      platform: 'vrchat',
-      friend: { ...baseFriend, presence: { state: 'active' } }
-    })
-
-    expect(storeState.reads).toBe(readsAfterStartup)
-  })
-
-  it('updates the in-memory snapshot synchronously when settings are saved', async () => {
-    vi.useFakeTimers()
-    storeState.data = { ...DEFAULT_SETTINGS, notifyFriendOffline: false }
-    loadSettings()
-
-    const pending = saveSettings({ notifyFriendOffline: true })
-
-    expect(getSettingsSnapshot().notifyFriendOffline).toBe(true)
-    flushPendingSettingsSave()
-    await pending
-    vi.useRealTimers()
-  })
-
-  it('keeps the validated in-memory snapshot when persistence fails, while rejecting', async () => {
-    vi.useFakeTimers()
-    storeState.data = { ...DEFAULT_SETTINGS, notifyFriendOnline: false }
-    loadSettings()
-    storeState.throwOnWrite = true
-
-    const pending = saveSettings({ notifyFriendOnline: true })
-    expect(getSettingsSnapshot().notifyFriendOnline).toBe(true)
-    const rejection = expect(pending).rejects.toThrow('disk full')
-    flushPendingSettingsSave()
-    await rejection
-    vi.useRealTimers()
-  })
-
-  it('applies the patch in memory even when the settings file cannot be read', () => {
-    storeState.data = { ...DEFAULT_SETTINGS, notifyFriendOnline: true }
-    loadSettings()
-    storeState.written = []
-    storeState.throwOnRead = true
-
-    expect(() => saveSettings({ notifyFriendOnline: false })).toThrow('Unexpected token')
-    // Native policy (e.g. notifications) must follow the UI, not the unreadable file.
-    expect(getSettingsSnapshot().notifyFriendOnline).toBe(false)
-    expect(storeState.written).toHaveLength(0)
-    expect(hasPendingSettingsSave()).toBe(false)
-  })
-
-  it('re-reads the file before saving after a transient read failure at startup', async () => {
-    vi.useFakeTimers()
-    storeState.data = { ...DEFAULT_SETTINGS, theme: 'light', notifyFriendOnline: true }
-    storeState.throwOnRead = true
-    storeState.readError = new Error('EBUSY: resource busy or locked')
-    expect(loadSettings()).toEqual(STAND_IN)
-
-    // The lock clears; the next save must merge over the user's file, not defaults.
-    storeState.throwOnRead = false
-    const saved = saveSettings({ notifyFriendOffline: true })
-    flushPendingSettingsSave()
-
-    await expect(saved).resolves.toMatchObject({
-      theme: 'light',
-      notifyFriendOnline: true,
-      notifyFriendOffline: true
-    })
-    expect(storeState.written.at(-1)).toMatchObject({
-      theme: 'light',
-      notifyFriendOnline: true,
-      notifyFriendOffline: true
-    })
-  })
-
-  it('does not persist when the file is still unreadable at save time', () => {
-    storeState.data = { ...DEFAULT_SETTINGS, theme: 'light' }
-    storeState.throwOnRead = true
-    storeState.readError = new Error('EPERM: operation not permitted')
-    loadSettings()
-
-    expect(() => saveSettings({ notifyFriendOffline: true })).toThrow(
-      'settings file cannot be read'
-    )
-    expect(getSettingsSnapshot().notifyFriendOffline).toBe(true)
-    expect(storeState.written).toHaveLength(0)
-    expect(hasPendingSettingsSave()).toBe(false)
-
-    expect(isSettingsFallback()).toBe(true)
-
-    // A later readable load ends the fallback.
-    storeState.throwOnRead = false
-    expect(loadSettings().theme).toBe('light')
-    expect(isSettingsFallback()).toBe(false)
-  })
-
-  it('keeps native policy aligned with the UI when a newer-version file refuses persistence', () => {
-    storeState.data = {
-      ...DEFAULT_SETTINGS,
-      version: 9999,
-      notifyFriendInGame: false,
-      futureField: 'keep-me'
-    }
-    loadSettings()
-
-    expect(() => saveSettings({ notifyFriendInGame: true })).toThrow(
-      'refusing to overwrite settings written by a newer version'
-    )
-    expect(getSettingsSnapshot().notifyFriendInGame).toBe(true)
-    expect(getSettingsSnapshot().version).toBe(9999)
-    expect(storeState.written).toHaveLength(0)
-  })
-
-  it('coalesces rapid snapshots into one delayed disk write owned by main', async () => {
-    vi.useFakeTimers()
-    storeState.data = { ...DEFAULT_SETTINGS }
-    loadSettings()
-    storeState.written = []
-
-    const first = saveSettings({ theme: 'light' })
-    const second = saveSettings({ drawerOpener: 'avatar' })
-
-    expect(storeState.written).toHaveLength(0)
     await vi.advanceTimersByTimeAsync(249)
-    expect(storeState.written).toHaveLength(0)
+    expect(file.writes).toBe(0)
     await vi.advanceTimersByTimeAsync(1)
-
-    await expect(first).resolves.toMatchObject({ theme: 'light', drawerOpener: 'avatar' })
-    await expect(second).resolves.toMatchObject({ theme: 'light', drawerOpener: 'avatar' })
-    expect(storeState.written).toEqual([
-      expect.objectContaining({ theme: 'light', drawerOpener: 'avatar' })
-    ])
-    vi.useRealTimers()
+    expect(file.writes).toBe(1)
+    expect(file.value).toEqual(store.current())
+    expect(await first).toEqual(store.current())
+    expect(await second).toEqual(store.current())
+    expect(store.forWindow().unsaved).toBe(false)
   })
 
-  it('serves a pending save during reload and keeps snapshot aligned after flush', async () => {
-    vi.useFakeTimers()
-    storeState.data = { ...DEFAULT_SETTINGS, notifyFriendOnline: false }
-    loadSettings()
-    storeState.written = []
-
-    const pending = saveSettings({ notifyFriendOnline: true })
-    const readsAfterSave = storeState.reads
-
-    expect(loadSettings().notifyFriendOnline).toBe(true)
-    expect(storeState.reads).toBe(readsAfterSave)
-    expect(storeState.written).toHaveLength(0)
-
-    await vi.advanceTimersByTimeAsync(250)
-    await expect(pending).resolves.toMatchObject({ notifyFriendOnline: true })
-    expect(getSettingsSnapshot()).toEqual(storeState.written[0])
-    expect(storeState.written[0]).toMatchObject({ notifyFriendOnline: true })
-    vi.useRealTimers()
+  it('writes what still waits when VRX quits', async () => {
+    const { file, store } = opened()
+    const saved = store.save({ theme: 'light' })
+    store.flush()
+    expect(file.value).toMatchObject({ theme: 'light' })
+    await expect(saved).resolves.toMatchObject({ theme: 'light' })
+    await written()
+    expect(file.writes).toBe(1)
   })
 
-  it('flushes the pending settings write synchronously for the before-quit path', async () => {
-    vi.useFakeTimers()
-    storeState.data = { ...DEFAULT_SETTINGS }
-    loadSettings()
-    storeState.written = []
-    const pending = saveSettings({ theme: 'light' })
-    flushPendingSettingsSave()
+  it('keeps a change it could not write, for the next one or the quit', async () => {
+    const { file, store } = opened()
+    file.writeError = new Error('disk full')
+    const failed = expect(store.save({ theme: 'light' })).rejects.toThrow('disk full')
+    await written()
+    await failed
+    expect(store.current().theme).toBe('light')
+    expect(store.forWindow().unsaved).toBe(true)
 
-    await expect(pending).resolves.toMatchObject({ theme: 'light' })
-    expect(storeState.written).toEqual([expect.objectContaining({ theme: 'light' })])
-    await vi.advanceTimersByTimeAsync(250)
-    expect(storeState.written).toHaveLength(1)
-    vi.useRealTimers()
+    const again = expect(store.save({ drawerOpener: 'avatar' })).rejects.toThrow('disk full')
+    await written()
+    await again
+
+    file.writeError = null
+    store.flush()
+    expect(file.value).toMatchObject({ theme: 'light', drawerOpener: 'avatar' })
+    expect(store.forWindow().unsaved).toBe(false)
   })
 
-  it('does not let a delayed write overwrite a newer-version file', async () => {
-    vi.useFakeTimers()
-    storeState.data = { ...DEFAULT_SETTINGS }
-    loadSettings()
-    storeState.written = []
-    const pending = saveSettings({ theme: 'light' })
-    const rejection = expect(pending).rejects.toThrow(
-      'refusing to overwrite settings written by a newer version'
-    )
+  it('says so when an older file could not be brought up to date, until it is', async () => {
+    const file = new MemoryJson({ theme: 'light' })
+    file.writeError = new Error('disk full')
+    const store = new SettingsStore(file)
+    expect(store.forWindow()).toMatchObject({ settings: { theme: 'light' }, unsaved: true })
+    expect(file.value).toEqual({ theme: 'light' })
 
-    storeState.data = { ...DEFAULT_SETTINGS, version: 9999, futureField: 'keep-me' }
-    flushPendingSettingsSave()
-
-    await rejection
-    expect(storeState.written).toHaveLength(0)
-    vi.useRealTimers()
+    // The window asks for the write without a change of its own.
+    file.writeError = null
+    const saved = store.save({})
+    await written()
+    await expect(saved).resolves.toEqual(file.value)
+    expect(store.forWindow().unsaved).toBe(false)
   })
-})
 
-it('retains a failed snapshot for explicit flush retry', async () => {
-  loadSettings()
-  storeState.throwOnWrite = true
-  const failed = saveSettings({ theme: 'light' })
-  const rejection = expect(failed).rejects.toThrow('disk full')
-  flushPendingSettingsSave()
-  await rejection
-  expect(loadSettings().theme).toBe('light')
-  storeState.throwOnWrite = false
-  storeState.written = []
-  flushPendingSettingsSave()
-  expect(storeState.written).toEqual([expect.objectContaining({ theme: 'light' })])
-})
-
-it('replaces a failed pending snapshot with the latest edit before retrying disk', async () => {
-  loadSettings()
-  storeState.throwOnWrite = true
-  const first = saveSettings({ theme: 'light' })
-  const rejection = expect(first).rejects.toThrow('disk full')
-  flushPendingSettingsSave()
-  await rejection
-  const latest = saveSettings({ theme: 'dark', drawerOpener: 'avatar' })
-  storeState.throwOnWrite = false
-  storeState.written = []
-  flushPendingSettingsSave()
-  await expect(latest).resolves.toMatchObject({ theme: 'dark', drawerOpener: 'avatar' })
-  expect(storeState.written).toEqual([
-    expect.objectContaining({ theme: 'dark', drawerOpener: 'avatar' })
-  ])
+  it.each([
+    ['at launch', true],
+    ['while this one runs', false]
+  ])('never writes over the file of a newer VRX that is there %s', async (_label, atLaunch) => {
+    const newer = { ...DEFAULT_SETTINGS, version: SETTINGS_VERSION + 1, futureSetting: 'kept' }
+    const { file, store } = opened(atLaunch ? newer : DEFAULT_SETTINGS)
+    file.value = newer
+    const refused = expect(store.save({ theme: 'light' })).rejects.toThrow('newer VRX')
+    await written()
+    await refused
+    expect(file).toMatchObject({ value: newer, writes: 0 })
+    // What VRX does still matches what the window shows.
+    expect(store.current().theme).toBe('light')
+    if (atLaunch) expect(store.current().version).toBe(newer.version)
+  })
 })

@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { WORLD_CACHE_TTL_MS } from '@shared/constants'
-import type { VrcCredentialStore, VrcMetadataPersistence } from './VrcAdapter'
+import type { VrcMetadataPersistence } from './VrcAdapter'
 import { VRC_METADATA_SAVE_DELAY_MS, VrcAdapter } from './VrcAdapter'
 import { instantAdmission, jsonResponse } from './__testutils__/adapterTestKit'
+import type { CredentialStore } from './BaseAdapter'
 
 const WORLD_ID = 'wrld_00000000-0000-0000-0000-000000000001'
 const THE_GRID = {
@@ -10,7 +11,7 @@ const THE_GRID = {
   thumbnailUrl: 'https://api.vrchat.cloud/api/1/image/file_grid/1/256'
 }
 
-function credentialStore(): VrcCredentialStore {
+function credentialStore(): CredentialStore {
   let value: string | undefined = 'auth=synthetic'
   return {
     load: () => value,

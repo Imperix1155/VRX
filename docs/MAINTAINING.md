@@ -87,7 +87,7 @@ check named in [What catches what](#what-catches-what) fails.
 4. Add the control to `src/renderer/src/components/SettingsView.tsx` and its
    text to both translation files. A new alert or automatic action defaults
    to off.
-5. If main must act on it, read it with `getSettingsSnapshot()` at the moment
+5. If main must act on it, read it with `settingsStore.current()` at the moment
    it matters, not once at startup.
 6. Update the settings row in `docs/internal-api/7-shared.md` and add a
    changelog line.

@@ -20,7 +20,7 @@ import type {
 } from '@shared/types'
 import type { FriendRoster, Unsubscribe } from './IPlatformAdapter'
 import type { AdapterEvent } from '@shared/types'
-import type { AdapterRequestOptions } from './BaseAdapter'
+import type { AdapterRequestOptions, CredentialStore } from './BaseAdapter'
 import { assertRequestLease, type RequestLease, type AvatarRequestLease } from './RequestLease'
 import {
   AuthError,
@@ -139,18 +139,6 @@ import {
   parseVrcProfile,
   parseVrcProfileWorlds
 } from './vrchat/parseCommunity'
-
-/**
- * Persistence for the VRChat session cookie (safeStorage-backed in production —
- * VRX-34). INJECTED so `VrcAdapter` stays electron-free and unit-testable; the
- * real store is wired at the call site when the adapter is registered.
- */
-export interface VrcCredentialStore {
-  load(): string | undefined
-  save(cookie: string, accountId: string | null): void
-  /** Remove the persisted session so an expired cookie can't survive a restart. */
-  delete(): void
-}
 
 export interface VrcLiveWiring {
   /** Captures main's location fence when a physical roster read begins. */
@@ -451,7 +439,7 @@ export class VrcAdapter
   private pipelineExchangeRejected = false
 
   constructor(
-    private readonly credentials: VrcCredentialStore,
+    private readonly credentials: CredentialStore,
     admission?: ApiAdmissionController,
     /**
      * Live-pipeline wiring (VRX-146), injected at the call site so this file
@@ -461,12 +449,12 @@ export class VrcAdapter
     private readonly live?: VrcLiveWiring
   ) {
     super(admission)
-    // Session restore — take up any persisted cookie; tolerate a missing/locked store.
+    // Take up the saved cookie. A locked or damaged store means signed out.
     try {
       const stored = this.credentials.load()
       if (stored && isValidVrcSessionCookie(stored)) this.setCookie(stored)
     } catch {
-      /* no usable persisted session */
+      this.live?.log?.('warn', 'vrc adapter: saved session unreadable')
     }
   }
 
@@ -2670,7 +2658,7 @@ export class VrcAdapter
   private persist(): boolean {
     if (!this.cookie) return false
     try {
-      this.credentials.save(this.cookie, this.accountId)
+      this.credentials.save(this.cookie)
       this.sessionPersistenceEstablished = true
       return true
     } catch {

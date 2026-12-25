@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { SETTINGS_VERSION } from '@shared/settings'
 import { PLATFORM_NAMES, type Platform } from '@shared/types'
 import { useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
@@ -144,28 +145,28 @@ export const SETTINGS_PENDING_NOTICE_DELAY_MS = 2_000
  */
 export function SettingsPersistenceNotice(): React.JSX.Element | null {
   const { t } = useTranslation()
-  const dirty = useSettingsStore((s) => s.dirty)
+  const unsaved = useSettingsStore((s) => s.unsaved)
   const saveError = useSettingsStore((s) => s.saveError)
   const loadFallback = useSettingsStore((s) => s.loadFallback)
-  const newerFile = useSettingsStore((s) => s.newerFile)
+  // Main keeps a file a newer VRX wrote as it is, so its version stays too.
+  const newerFile = useSettingsStore((s) => s.settings.version > SETTINGS_VERSION)
   const saving = useSettingsStore((s) => s.saving)
-  const settings = useSettingsStore((s) => s.settings)
   const retrySave = useSettingsStore((s) => s.retrySave)
   const [pendingSince, setPendingSince] = useState<object | null>(null)
 
-  const waiting = dirty && !saveError
+  const waiting = unsaved !== null && !saveError
   useEffect(() => {
     if (!waiting) return
     // Restart the delay on every change so active editing never shows the notice.
     const timer = window.setTimeout(
-      () => setPendingSince(settings),
+      () => setPendingSince(unsaved),
       SETTINGS_PENDING_NOTICE_DELAY_MS
     )
     return () => window.clearTimeout(timer)
-  }, [waiting, settings])
+  }, [waiting, unsaved])
 
-  const pendingTooLong = waiting && pendingSince === settings
-  const failed = dirty && saveError
+  const pendingTooLong = waiting && pendingSince === unsaved
+  const failed = unsaved !== null && saveError
   // Failures first: a failed save, then settings that could not be read.
   const warning = failed || loadFallback
   if (!warning && !pendingTooLong) return null

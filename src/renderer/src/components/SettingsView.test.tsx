@@ -86,7 +86,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
-  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, dirty: false })
+  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, unsaved: null })
   useUiStore.setState({ settingsCategory: 'appearance' })
 })
 
@@ -169,7 +169,7 @@ describe('SettingsView — category mini-pages (VRX-186)', () => {
 
     fireEvent.click(radios[1]!)
     expect(useSettingsStore.getState().settings.drawerOpener).toBe('avatar')
-    expect(useSettingsStore.getState().dirty).toBe(true)
+    expect(useSettingsStore.getState().unsaved).not.toBeNull()
   })
 
   it('renders NO in-panel category selector — the TopBar slot is the only one (owner rule)', () => {
@@ -215,7 +215,7 @@ describe('SettingsView — category mini-pages (VRX-186)', () => {
     expect(muted).toBeTruthy()
     fireEvent.click(muted!)
     expect(useSettingsStore.getState().settings.backgroundGlow).toBe('muted')
-    expect(useSettingsStore.getState().dirty).toBe(true)
+    expect(useSettingsStore.getState().unsaved).not.toBeNull()
   })
 
   it('turns the background glow off through updateSettings', () => {
@@ -299,7 +299,7 @@ describe('SettingsView — category mini-pages (VRX-186)', () => {
     expect(manual).toBeTruthy()
     fireEvent.click(manual!)
     expect(useSettingsStore.getState().settings.reconcileInterval).toBe('manual')
-    expect(useSettingsStore.getState().dirty).toBe(true)
+    expect(useSettingsStore.getState().unsaved).not.toBeNull()
   })
 })
 
@@ -363,7 +363,7 @@ describe('SettingsView — Behavior section (VRX-78/231)', () => {
     const [increase] = screen.getAllByRole('button', { name: msg('stepper.increase') })
     fireEvent.click(increase!)
     expect(useSettingsStore.getState().settings.hotInstanceThreshold).toBe(3)
-    expect(useSettingsStore.getState().dirty).toBe(true)
+    expect(useSettingsStore.getState().unsaved).not.toBeNull()
   })
 
   it('renders joining enabled by default and persists the disabled choice (VRX-39)', () => {
@@ -376,7 +376,7 @@ describe('SettingsView — Behavior section (VRX-78/231)', () => {
 
     fireEvent.click(toggle.querySelector('[aria-checked="false"]')!)
     expect(useSettingsStore.getState().settings.allowJoinInstances).toBe(false)
-    expect(useSettingsStore.getState().dirty).toBe(true)
+    expect(useSettingsStore.getState().unsaved).not.toBeNull()
   })
 
   it('keeps both open-game choices in one row and Off keeps the VRChat choice', () => {
@@ -418,7 +418,7 @@ describe('SettingsView — Behavior section (VRX-78/231)', () => {
 
     fireEvent.click(radios[1]!)
     expect(useSettingsStore.getState().settings.confirmJoin).toBe(false)
-    expect(useSettingsStore.getState().dirty).toBe(true)
+    expect(useSettingsStore.getState().unsaved).not.toBeNull()
   })
 
   it('renders the join-mode row in VR | Always ask | Desktop order (center-neutral) and writes joinMode (VRX-210)', () => {
@@ -438,7 +438,7 @@ describe('SettingsView — Behavior section (VRX-78/231)', () => {
 
     fireEvent.click(radios[0]!)
     expect(useSettingsStore.getState().settings.joinMode).toBe('vr')
-    expect(useSettingsStore.getState().dirty).toBe(true)
+    expect(useSettingsStore.getState().unsaved).not.toBeNull()
   })
 })
 
@@ -472,7 +472,7 @@ describe('SettingsView — Notifications section (VRX-84/85)', () => {
     expect(useSettingsStore.getState().settings.notifyFriendOffline).toBe(true)
     fireEvent.click(within(hotAlert).getByRole('radio', { name: msg('common.on') }))
     expect(useSettingsStore.getState().settings.notifyHotInstance).toBe(true)
-    expect(useSettingsStore.getState().dirty).toBe(true)
+    expect(useSettingsStore.getState().unsaved).not.toBeNull()
   })
 
   it('mutes every alert for a chosen duration and turns the optional switches on', () => {
@@ -667,7 +667,7 @@ describe('SettingsView — Automatic updates row (VRX-113)', () => {
 
     fireEvent.click(toggle.querySelector('[aria-checked="false"]')!)
     expect(useSettingsStore.getState().settings.autoUpdate).toBe(true)
-    expect(useSettingsStore.getState().dirty).toBe(true)
+    expect(useSettingsStore.getState().unsaved).not.toBeNull()
   })
 
   it('keeps the channel switch in the automatic updates card beside the toggle', () => {
@@ -892,7 +892,7 @@ describe('SettingsView — Automatic updates row (VRX-113)', () => {
     fireEvent.click(on)
     expect(useSettingsStore.getState().settings.updateChannel).toBe('stable')
     expect(useSettingsStore.getState().settings.autoUpdate).toBe(false)
-    expect(useSettingsStore.getState().dirty).toBe(false)
+    expect(useSettingsStore.getState().unsaved).toBeNull()
   })
 })
 
@@ -1108,7 +1108,7 @@ describe('SettingsView — optional pages and welcome setup (owner, 2026-10-20)'
         doNotDisturb: 'until-off',
         doNotDisturbUntil: 1_700_000_000_000
       },
-      dirty: false
+      unsaved: null
     })
     renderSettings()
     const group = screen.getByRole('radiogroup', { name: msg('settings.pages.doNotDisturb.label') })

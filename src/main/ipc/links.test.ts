@@ -152,7 +152,7 @@ describe('scoped linked profile IPC', () => {
     trusted.mockReturnValue(false)
     expect(() => invoke('get-linked-profiles')).toThrow('Untrusted IPC sender')
     expect(() => invoke('change-linked-profile', {})).toThrow('Untrusted IPC sender')
-    expect(storage.read()).toEqual({})
+    expect(storage.writes).toBe(0)
   })
   it('rejects an old lease after logout and relogin to the same account', () => {
     const { session, storage } = setup()
@@ -236,12 +236,12 @@ describe('scoped linked profile IPC', () => {
         }
       })
     ).toEqual({ ok: false, reason: 'invalid' })
-    expect(storage.read()).toEqual({})
+    expect(storage.writes).toBe(0)
   })
   it('does not create links with a missing platform login', () => {
     const { session, storage } = setup()
     session.setIdentity('chilloutvr', null)
     expect(create()).toEqual({ ok: false, reason: 'unavailable' })
-    expect(storage.read()).toEqual({})
+    expect(storage.writes).toBe(0)
   })
 })

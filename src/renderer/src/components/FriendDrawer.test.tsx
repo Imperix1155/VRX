@@ -134,7 +134,10 @@ beforeEach(() => {
   useProfileSelection.getState().select(null)
   // Drawer/row interactions here exercise the one-click join flow — the
   // VRX-210 confirmation gate (default ON) is covered by JoinConfirmDialog.test.tsx.
-  useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, confirmJoin: false }, dirty: false })
+  useSettingsStore.setState({
+    settings: { ...DEFAULT_SETTINGS, confirmJoin: false },
+    unsaved: null
+  })
   mockFriends([joinableFriend])
 })
 
@@ -474,7 +477,7 @@ describe('FriendDrawer (VRX-69)', () => {
     // The Offline section is collapsed by default — expand it to reach the row.
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, collapsedFriendSections: [] },
-      dirty: false
+      unsaved: null
     })
     mockFriends([
       { ...joinableFriend, status: null, presence: { state: 'offline' }, instance: null }
@@ -745,7 +748,7 @@ describe('FriendDrawer (VRX-69)', () => {
     // friend with a cached ask-me/dnd status has no world to hide.
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, collapsedFriendSections: [] },
-      dirty: false
+      unsaved: null
     })
     mockFriends([
       { ...joinableFriend, status: 'ask-me', presence: { state: 'offline' }, instance: null }
@@ -1032,7 +1035,7 @@ describe('FriendDrawer (VRX-69)', () => {
       (status) => {
         useSettingsStore.setState({
           settings: { ...DEFAULT_SETTINGS, collapsedFriendSections: [] },
-          dirty: false
+          unsaved: null
         })
         mockFriends([
           {
@@ -1263,7 +1266,7 @@ describe('VRX-228 whole-card drawer opener (default) + avatar-only setting', () 
   it('avatar mode pins the VRX-225 behavior: the row body is inert, only the avatar opens', () => {
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, drawerOpener: 'avatar' },
-      dirty: false
+      unsaved: null
     })
     render(<FriendsList />)
     const li = rowLi('Alex')

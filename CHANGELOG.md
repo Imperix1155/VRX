@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sign-in screen does.
 - The sign-in screen stays on the ChilloutVR tab while you use it, also when
   VRChat asks for a code in the meantime.
+- On Linux, only your own user account can read VRX's settings and sign-in
+  files.
 
 ### Fixed
 

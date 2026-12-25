@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { VrcAdapter, type VrcLiveWiring } from './VrcAdapter'
 import { ApiAdmissionController } from './ApiAdmissionController'
-import { jsonResponse, ownerBindingHarness } from './__testutils__/adapterTestKit'
+import { jsonResponse } from './__testutils__/adapterTestKit'
+import { fakeStore } from './__testutils__/vrcAdapterTestKit'
 
 const buckets = { onlineFriends: ['friend'], activeFriends: [], offlineFriends: [] }
 const user = { id: 'owner', displayName: 'Synthetic owner', ...buckets }
@@ -18,7 +19,7 @@ function setup(
   live?: VrcLiveWiring
 ): {
   adapter: VrcAdapter
-  binding: ReturnType<typeof ownerBindingHarness<string>>
+  store: ReturnType<typeof fakeStore>
   requests: Array<{ path: string; at: number }>
   fetch: Mock<(input: RequestInfo | URL) => Promise<Response>>
   admission: ApiAdmissionController
@@ -34,10 +35,10 @@ function setup(
     )
   })
   vi.stubGlobal('fetch', fetch)
-  const binding = ownerBindingHarness('auth=synthetic')
+  const store = fakeStore('auth=synthetic')
   const admission = new ApiAdmissionController({ random: () => 0 })
-  const adapter = new VrcAdapter(binding.store, admission, live)
-  return { adapter, binding, requests, fetch, admission }
+  const adapter = new VrcAdapter(store, admission, live)
+  return { adapter, store, requests, fetch, admission }
 }
 
 async function settle<T>(promise: Promise<T>): Promise<T> {
@@ -53,9 +54,11 @@ afterEach(() => {
 
 describe('VRChat synthetic cold-start milestones', () => {
   it('reuses owner-validated auth buckets once and preserves one-second admission', async () => {
-    const { adapter, binding, requests } = setup()
-    expect((await settle(adapter.getAuthStatus())).state).toBe('authenticated')
-    expect(binding.getOwner()).toBe('owner')
+    const { adapter, requests } = setup()
+    expect(await settle(adapter.getAuthStatus())).toMatchObject({
+      state: 'authenticated',
+      accountId: 'owner'
+    })
     const authReadyAt = Date.now()
     const roster = await settle(adapter.getFriends())
     expect(roster.friends[0]?.presence.state).toBe('in-game')
@@ -104,14 +107,16 @@ describe('VRChat synthetic cold-start milestones', () => {
   ])(
     'rejects a roster without invalidating identity when fallback evidence is unavailable',
     async (body) => {
-      const { adapter, binding, requests } = setup(body)
+      const { adapter, requests } = setup(body)
       expect((await settle(adapter.getAuthStatus())).state).toBe('authenticated')
 
       const failure = expect(adapter.getFriends()).rejects.toThrow('presence=degraded')
       await settle(failure)
       expect(requests.map((request) => request.path)).toEqual(['/auth/user', '/auth/user'])
-      expect(binding.getOwner()).toBe('owner')
-      expect((await settle(adapter.getAuthStatus())).state).toBe('authenticated')
+      expect(await settle(adapter.getAuthStatus())).toMatchObject({
+        state: 'authenticated',
+        accountId: 'owner'
+      })
     }
   )
 
@@ -279,11 +284,11 @@ describe('VRChat synthetic cold-start milestones', () => {
   })
 
   it('does not expose a roster when restored-owner persistence fails', async () => {
-    const { adapter, binding, requests } = setup()
-    binding.failNextSave()
+    const { adapter, store, requests } = setup()
+    store.failNextSave()
     expect((await settle(adapter.getAuthStatus())).state).toBe('unauthenticated')
     await expect(adapter.getFriends()).rejects.toThrow()
     expect(requests).toHaveLength(1)
-    expect(binding.getOwner()).toBeNull()
+    expect(adapter.captureLease()).toBeNull()
   })
 })

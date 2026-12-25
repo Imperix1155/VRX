@@ -60,7 +60,7 @@ import {
   parseCvrExploreRoom,
   parseCvrExploreWorld
 } from './cvr/parseExplore'
-import type { AdapterRequestOptions } from './BaseAdapter'
+import type { AdapterRequestOptions, CredentialStore } from './BaseAdapter'
 import { assertRequestLease } from './RequestLease'
 import {
   SocialDataError,
@@ -185,20 +185,8 @@ export interface CvrLiveWiring {
   onIdentity?: (accountId: string | null) => void
 }
 
-/**
- * Persistence for the CVR session (username + accessKey), safeStorage-backed in
- * production. INJECTED so `CvrAdapter` stays electron-free and unit-testable —
- * the real store is wired at the call site (mirrors `VrcCredentialStore`, VRX-157).
- */
-export interface CvrCredentialStore {
-  load(): CVRCredentials | undefined
-  save(credentials: CVRCredentials, accountId: string | null): void
-  /** Remove the persisted session so a dead accessKey can't survive a restart. */
-  delete(): void
-  /** Explicit sign-out: remove the session and remember the choice, so the next
-   *  launch does not import an external session. Falls back to delete(). */
-  signOut?(): void
-}
+/** The saved session: one JSON value, so both parts are stored or neither. */
+const savedSessionSchema = z.object({ username: z.string(), accessKey: z.string() })
 
 /**
  * Concrete ChilloutVR adapter (VRX-37) — direct login + session persistence and
@@ -308,19 +296,22 @@ export class CvrAdapter
   private rosterWarmStarted = false
 
   constructor(
-    private readonly store: CvrCredentialStore,
+    private readonly store: CredentialStore,
     admission?: ApiAdmissionController,
     private readonly live?: CvrLiveWiring
   ) {
     super(admission)
-    // Session restore (VRX-174) — take up any persisted session; tolerate a
-    // missing/locked store. Validation is lazy: the first getAuthStatus()
-    // reauthenticates server-side before 'authenticated' is ever reported.
+    // Take up the saved session (VRX-174). A locked or damaged store means signed
+    // out. The first getAuthStatus() signs in with it before 'authenticated' is
+    // ever reported.
     try {
       const stored = this.store.load()
-      if (stored && isValidCvrSession(stored.username, stored.accessKey)) this.setSession(stored)
+      const session = stored && savedSessionSchema.parse(JSON.parse(stored))
+      if (session && isValidCvrSession(session.username, session.accessKey)) {
+        this.setSession(session)
+      }
     } catch {
-      /* no usable persisted session */
+      this.live?.log?.('warn', 'cvr adapter: saved session unreadable')
     }
   }
 
@@ -1516,7 +1507,7 @@ export class CvrAdapter
     this.displayName = username
     this.accountId = userId
     try {
-      this.store.save({ username, accessKey }, userId)
+      this.store.save(JSON.stringify({ username, accessKey }))
     } catch {
       this.clearSessionState()
       try {
@@ -1534,8 +1525,7 @@ export class CvrAdapter
   }
 
   clearSession(): void {
-    if (this.store.signOut) this.store.signOut()
-    else this.store.delete()
+    this.store.delete()
     this.sessionEndedByPlatform = false
     this.loginOperationGeneration += 1
     this.loginAbort.abort()

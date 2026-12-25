@@ -62,7 +62,7 @@ function friend(
 
 beforeEach(() => {
   useJoinInstance.mockReturnValue({ join, isJoining: false, pendingConfirm: null })
-  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, dirty: false })
+  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, unsaved: null })
 })
 afterEach(() => {
   cleanup()
@@ -73,7 +73,7 @@ describe('LinkedDestinationChooser', () => {
   it('says why Join is unavailable when joining is turned off in Settings', () => {
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, allowJoinInstances: false },
-      dirty: false
+      unsaved: null
     })
     render(
       <LinkedDestinationChooser accounts={[friend('vrchat', 'usr_a', 'Amy')]} onClose={() => {}} />

@@ -171,13 +171,10 @@ profiles.
 `credentials.json` has one slot per platform: `vrchat:primary` and
 `chilloutvr:primary`. Signing in with a different account replaces that slot.
 
-- `saveCredential` writes a non-secret invalidation marker before any step that
-  can fail, then the new ciphertext. A failed save can never restore the old
-  account.
-- An explicit ChilloutVR sign-out writes a signed-out marker (older builds read
-  it to skip their startup import). A VRChat sign-out deletes the slot. An
-  imported sign-in replaces the slot only after the adapter validates its
-  owner, like a password login.
+- Saving a session removes the old one first, then writes the new one, so a
+  failed save can never restore the old account. A sign-out deletes the slot.
+- An imported sign-in replaces the slot only after the platform accepted it,
+  like a password login.
 - Before a VRChat replacement account's two-factor prompt is shown, the old
   slot is deleted. A failed delete fails the sign-in.
 - **No owner is stored.** The adapter learns the owner from the platform during
@@ -185,9 +182,6 @@ profiles.
   identity. A restored session is validated and saved again before
   authenticated REST or the socket can use it, and on VRChat before API-host
   images can.
-- The old credential-owner sidecar (`credential-owners.json`) was write-only
-  and has been removed. `removeLegacyCredentialOwnerStore` deletes any leftover
-  file at startup.
 
 ### Saved history
 

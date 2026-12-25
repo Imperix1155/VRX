@@ -2,67 +2,48 @@ import { create } from 'zustand'
 import { DEFAULT_SETTINGS, type Settings } from '@shared/settings'
 
 /**
- * App settings store (VRX-21). Seeds from `DEFAULT_SETTINGS`; the schema and
- * migration runner live in `@shared/settings` (VRX-23).
- *
- * Persisted (VRX-184): `hooks/useSettingsPersistence` (mounted in App.tsx)
- * loads via `get-settings` into `setSettings` on startup and saves on the
- * `dirty` flag over `save-settings`.
- *
- * Hydration (VRX-212): `hydrated` starts false so the first paint cannot flash
- * a persisted non-default theme/glow. It flips true once the initial
- * `getSettings()` load settles (success or failure).
+ * The window's copy of the settings (VRX-21). Main holds them and their file;
+ * `hooks/useSettingsPersistence` loads this copy and sends every edit back.
  */
 interface SettingsState {
   settings: Settings
-  /** True when in-memory settings differ from the last loaded/persisted state. */
-  dirty: boolean
-  /** True once the initial persisted-settings load has resolved. */
+  /** Edits the file does not have yet, or null when it has them all. An empty
+   *  one asks main to write what it still holds. */
+  unsaved: Partial<Settings> | null
+  /** The settings are loaded. Nothing is shown before (VRX-212), so a saved theme
+   *  never replaces the default one on screen. */
   hydrated: boolean
-  /** The last save failed. It stays set across later edits until one succeeds. */
-  saveError: boolean
-  /** True while main answered the load with defaults because the settings file
-   *  could not be read; cleared once a save reaches the real file. */
-  loadFallback: boolean
-  /** True when the settings file came from a newer VRX, so main keeps it
-   *  untouched and no save can succeed until VRX is updated. */
-  newerFile: boolean
-  /** True when main found a damaged settings file this run and started from
-   *  defaults; cleared when the user hides the notice. */
-  resetNotice: boolean
+  /** An edit is on its way to the file. */
   saving: boolean
-  saveAttempt: number
-  retrySave: () => void
-  /** Replace settings wholesale (e.g. after loading persisted state); clears dirty. */
-  setSettings: (settings: Settings) => void
-  /** Merge a partial update; marks dirty only when a value actually changes. */
+  /** The last save failed. Stays set across later edits until one succeeds. */
+  saveError: boolean
+  /** VRX runs on defaults because main could not read the file. Ends with a save. */
+  loadFallback: boolean
+  /** Main found a damaged file this run and started over. Ends when the user hides the notice. */
+  resetNotice: boolean
   updateSettings: (patch: Partial<Settings>) => void
-  /** The current settings are saved. */
-  markSaved: () => void
-  /** Mark the store hydrated so the UI may reveal itself. */
-  hydrate: () => void
+  /** Sends the unsaved edits again. */
+  retrySave: () => void
 }
 
 export const useSettingsStore = create<SettingsState>((set) => ({
   settings: DEFAULT_SETTINGS,
-  dirty: false,
+  unsaved: null,
   hydrated: false,
+  saving: false,
   saveError: false,
   loadFallback: false,
-  newerFile: false,
   resetNotice: false,
-  saving: false,
-  saveAttempt: 0,
-  retrySave: () => set((state) => ({ saveAttempt: state.saveAttempt + 1 })),
-  setSettings: (settings) => set({ settings, dirty: false, saveError: false, saving: false }),
   updateSettings: (patch) =>
     set((state) => {
-      const next = { ...state.settings, ...patch }
       const changed = (Object.keys(patch) as (keyof Settings)[]).some(
-        (key) => state.settings[key] !== next[key]
+        (key) => patch[key] !== state.settings[key]
       )
-      return { settings: next, dirty: state.dirty || changed }
+      if (!changed) return state
+      return {
+        settings: { ...state.settings, ...patch },
+        unsaved: { ...state.unsaved, ...patch }
+      }
     }),
-  markSaved: () => set({ dirty: false, saveError: false, saving: false }),
-  hydrate: () => set({ hydrated: true })
+  retrySave: () => set(({ unsaved }) => ({ unsaved: { ...unsaved } }))
 }))

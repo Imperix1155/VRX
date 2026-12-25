@@ -7,11 +7,14 @@ export type JsonFileLog = (message: string, detail?: string) => void
 export interface JsonFileStorage {
   /** The file's name without `.json`, for the log. */
   readonly name: string
-  /** The parsed file, `{}` when there is none, or its text when it is not JSON. */
+  /** The parsed file, `undefined` when there is none, or its text when it is not JSON. */
   read(): unknown
+  /** Replaces the whole file. When it throws, the old one is still there. */
   write(value: object): void
   /** Renames a damaged file, never deletes it. Throws when it could not be moved. */
   setAside(): void
+  /** Whether a damaged file was set aside, now or in an earlier run. */
+  wasSetAside(): boolean
 }
 
 /** The format version a file claims, also when its JSON is cut short. */
@@ -72,7 +75,7 @@ export class JsonFile<T extends { storeFormatVersion: number }> {
 
   private load(): T {
     const raw = this.storage.read()
-    if (typeof raw === 'object' && raw !== null && Object.keys(raw).length === 0) return this.empty
+    if (raw === undefined) return this.empty
     const parsed = this.schema.safeParse(raw)
     if (parsed.success) return parsed.data
     if (claimedVersion(raw) > this.empty.storeFormatVersion) {

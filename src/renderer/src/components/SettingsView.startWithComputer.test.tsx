@@ -45,7 +45,7 @@ let getLoginItem: ReturnType<typeof vi.fn<() => Promise<LoginItemStatus>>>
 function renderAbout(choice: StartWithComputer = 'off'): void {
   useSettingsStore.setState({
     settings: { ...DEFAULT_SETTINGS, startWithComputer: choice },
-    dirty: false,
+    unsaved: null,
     saving: false
   })
   useUiStore.setState({ settingsCategory: 'about' })
@@ -71,7 +71,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   ;(window as unknown as { vrx?: unknown }).vrx = undefined
-  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, dirty: false, saving: false })
+  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, unsaved: null, saving: false })
   useUiStore.setState({ settingsCategory: 'appearance' })
 })
 
@@ -94,7 +94,7 @@ describe('Settings → About: Start with your computer', () => {
       within(group()).getByRole('radio', { name: msg('settings.startWithComputer.tray') })
     )
     expect(useSettingsStore.getState().settings.startWithComputer).toBe('tray')
-    expect(useSettingsStore.getState().dirty).toBe(true)
+    expect(useSettingsStore.getState().unsaved).not.toBeNull()
     fireEvent.click(within(group()).getByRole('radio', { name: msg('common.on') }))
     expect(useSettingsStore.getState().settings.startWithComputer).toBe('window')
     fireEvent.click(within(group()).getByRole('radio', { name: msg('common.off') }))
@@ -142,7 +142,7 @@ describe('Settings → About: Start with your computer', () => {
     expect(getLoginItem).toHaveBeenCalledTimes(1)
     expect(problem()).toBe('')
     getLoginItem.mockResolvedValue('on')
-    act(() => useSettingsStore.getState().markSaved())
+    act(() => useSettingsStore.setState({ unsaved: null }))
     await waitFor(() => expect(getLoginItem).toHaveBeenCalledTimes(2))
     await act(async () => {})
     expect(problem()).toBe('')
@@ -154,7 +154,7 @@ describe('Settings → About: Start with your computer', () => {
     fireEvent.click(
       within(group()).getByRole('radio', { name: msg('settings.startWithComputer.tray') })
     )
-    act(() => useSettingsStore.getState().markSaved())
+    act(() => useSettingsStore.setState({ unsaved: null }))
     await waitFor(() => expect(problem()).toBe(msg('settings.startWithComputer.notApplied')))
   })
 

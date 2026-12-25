@@ -180,7 +180,7 @@ afterEach(() => {
   authState.value = 'authenticated'
   authState.pending = false
   useFriendsStore.setState({ platformFilter: 'all' })
-  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, dirty: false, saveError: false })
+  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, unsaved: null, saveError: false })
   useUiStore.setState({ activeTab: 'activity' })
   useProfileSelection.setState({ target: null })
 })

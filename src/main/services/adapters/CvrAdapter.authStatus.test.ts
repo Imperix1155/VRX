@@ -1,15 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { CvrCredentialStore } from './CvrAdapter'
 import { CvrAdapter } from './CvrAdapter'
-import { AuthSessionPendingError, CVRAuthError } from './errors'
-import { jsonResponse, instantAdmission, ownerBindingHarness } from './__testutils__/adapterTestKit'
-import {
-  fakeStore,
-  authPayload,
-  envelope,
-  creds,
-  markSessionEstablishedForTest
-} from './__testutils__/cvrAdapterTestKit'
+import { AuthSessionPendingError } from './errors'
+import { jsonResponse, instantAdmission } from './__testutils__/adapterTestKit'
+import { fakeStore, authPayload, envelope, creds } from './__testutils__/cvrAdapterTestKit'
+import type { CredentialStore } from './BaseAdapter'
 
 describe('CvrAdapter', () => {
   afterEach(() => {
@@ -43,27 +37,15 @@ describe('CvrAdapter', () => {
       expect(fetchMock).not.toHaveBeenCalled()
     })
 
-    it('backfills the owner for the restored credential after validation', async () => {
-      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(envelope(authPayload()))))
-      const restored = { username: 'trinity', accessKey: 'key-1' }
-      const binding = ownerBindingHarness(restored)
-      const adapter = new CvrAdapter(binding.store, instantAdmission())
-
-      await expect(adapter.getAuthStatus()).resolves.toMatchObject({ state: 'authenticated' })
-
-      expect(binding.getCredential()).toEqual(restored)
-      expect(binding.getOwner()).toBe('a1b2c3d4-0000-0000-0000-000000000001')
-    })
-
-    it('fails closed when an unchanged restored session cannot persist its owner binding', async () => {
+    it('signs out when a checked session cannot be saved again', async () => {
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(envelope(authPayload()))))
       const saveCredential = vi.fn(() => {
         throw new Error('credential write failed')
       })
       const deleteCredential = vi.fn()
       const identities: Array<string | null> = []
-      const store: CvrCredentialStore = {
-        load: () => ({ username: 'trinity', accessKey: 'key-1' }),
+      const store: CredentialStore = {
+        load: () => JSON.stringify({ username: 'trinity', accessKey: 'key-1' }),
         save: saveCredential,
         delete: deleteCredential
       }
@@ -92,8 +74,8 @@ describe('CvrAdapter', () => {
       const deleteCredential = vi.fn(() => {
         throw new Error('credential deletion failed')
       })
-      const store: CvrCredentialStore = {
-        load: () => ({ username: 'trinity', accessKey: 'old-key' }),
+      const store: CredentialStore = {
+        load: () => JSON.stringify({ username: 'trinity', accessKey: 'old-key' }),
         save: () => {
           throw new Error('credential write failed')
         },
@@ -235,7 +217,7 @@ describe('CvrAdapter', () => {
       const status = await adapter.getAuthStatus()
       expect(status.state).toBe('error')
       expect(store.deleted).toBe(0)
-      expect(store.load()).toEqual({ username: 'trinity', accessKey: 'key-1' })
+      expect(store.held()).toEqual({ username: 'trinity', accessKey: 'key-1' })
     })
 
     it('no persisted session → unauthenticated without touching the network', async () => {
@@ -247,7 +229,7 @@ describe('CvrAdapter', () => {
     })
 
     it('a throwing store is tolerated at construction and fails login closed', async () => {
-      const throwingStore: CvrCredentialStore = {
+      const throwingStore: CredentialStore = {
         load: () => {
           throw new Error('locked')
         },
@@ -273,8 +255,8 @@ describe('CvrAdapter', () => {
     })
 
     it('keeps automatic 401 deletion best-effort when the credential store is unavailable', async () => {
-      const store: CvrCredentialStore = {
-        load: () => ({ username: 'trinity', accessKey: 'expired' }),
+      const store: CredentialStore = {
+        load: () => JSON.stringify({ username: 'trinity', accessKey: 'expired' }),
         save: () => {},
         delete: () => {
           throw new Error('safeStorage unavailable')
@@ -290,31 +272,9 @@ describe('CvrAdapter', () => {
       await expect(adapter.getAuthStatus()).resolves.toMatchObject({ state: 'unauthenticated' })
     })
 
-    it('records an explicit logout as a sign-out but a dead key as a plain delete', async () => {
-      const calls: string[] = []
-      const store: CvrCredentialStore = {
-        load: () => ({ username: 'trinity', accessKey: 'key-1' }),
-        save: () => {},
-        delete: () => calls.push('delete'),
-        signOut: () => calls.push('signOut')
-      }
-      const adapter = markSessionEstablishedForTest(new CvrAdapter(store, instantAdmission()))
-      adapter.clearSession()
-      expect(calls).toEqual(['signOut'])
-
-      calls.length = 0
-      const restored = markSessionEstablishedForTest(new CvrAdapter(store, instantAdmission()))
-      vi.stubGlobal(
-        'fetch',
-        vi.fn().mockResolvedValue(jsonResponse({ message: 'denied' }, { status: 401 }))
-      )
-      await expect(restored.getFriends()).rejects.toBeInstanceOf(CVRAuthError)
-      expect(calls).toEqual(['delete'])
-    })
-
     it('propagates explicit logout deletion failure without clearing the live session', async () => {
-      const store: CvrCredentialStore = {
-        load: () => ({ username: 'trinity', accessKey: 'key-1' }),
+      const store: CredentialStore = {
+        load: () => JSON.stringify({ username: 'trinity', accessKey: 'key-1' }),
         save: () => {},
         delete: () => {
           throw new Error('credential deletion failed')

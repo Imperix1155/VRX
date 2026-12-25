@@ -9,14 +9,12 @@ export function useDoNotDisturbSync(): void {
   useEffect(
     () =>
       window.vrx.onDoNotDisturbChanged((event) => {
-        // Main has applied this already, so it is no edit to save. An edit that is
-        // still on its way to main carries it.
-        useSettingsStore.setState((state) =>
-          state.settings.doNotDisturb === event.doNotDisturb &&
-          state.settings.doNotDisturbUntil === event.doNotDisturbUntil
-            ? state
-            : { settings: { ...state.settings, ...event } }
-        )
+        // Main has saved this already, so it is no edit of its own. Edits still on
+        // their way carry it, or they would turn it back.
+        useSettingsStore.setState(({ settings, unsaved }) => ({
+          settings: { ...settings, ...event },
+          unsaved: unsaved && { ...unsaved, ...event }
+        }))
       }),
     []
   )

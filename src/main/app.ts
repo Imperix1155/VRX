@@ -38,24 +38,10 @@ import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import log, { initLogger } from './logger'
 import { applyUpdaterSettings, initAutoUpdater, STARTUP_CHECK_DELAY_MS } from './updater'
-import {
-  flushPendingSettingsSave,
-  getSettingsSnapshot,
-  isSettingsFallback,
-  loadSettings,
-  saveSettings
-} from './services/settings'
-import {
-  CREDENTIAL_KEYS,
-  clearCredential,
-  loadCredential,
-  removeLegacyCredentialOwnerStore,
-  saveCredential,
-  signOutCredential
-} from './services/credentials'
-import { VrcAdapter, type VrcCredentialStore } from './services/adapters/VrcAdapter'
-import { CvrAdapter, type CvrCredentialStore } from './services/adapters/CvrAdapter'
-import type { CVRCredentials } from './services/adapters/CvrApiClient'
+import { settingsStore } from './services/settings'
+import { credentialStore } from './services/credentials'
+import { VrcAdapter } from './services/adapters/VrcAdapter'
+import { CvrAdapter } from './services/adapters/CvrAdapter'
 import type { RosterCompleteness } from './services/adapters/IPlatformAdapter'
 import { PLATFORMS, type Friend, type Platform } from '@shared/types'
 import { INSTANCE_LOG_MAX_SAVED_VISITS } from '@shared/constants'
@@ -432,7 +418,7 @@ app
     // Load persisted settings (migrate + validate on read; normalizes the on-disk
     // file to the current schema). The renderer fetches them over 'get-settings'
     // once it boots (VRX-184); this early load tidies the file and logs the state.
-    const settings = loadSettings()
+    const settings = settingsStore.current()
     log.info('settings loaded', { version: settings.version, theme: settings.theme })
     // Native chrome (title bar, menus, window background) follows the Theme
     // setting, including OS switches while it is System.
@@ -475,7 +461,7 @@ app
     })
     // Defaults standing in for an unreadable settings file say nothing about
     // what the user chose, so they never remove the entry.
-    if (!isSettingsFallback()) loginItem.sync(settings.startWithComputer !== 'off')
+    if (!settingsStore.isStandIn()) loginItem.sync(settings.startWithComputer !== 'off')
     startInTray = settings.startWithComputer === 'tray' && loginItem.wasLaunchedAtLogin()
 
     // Default open or close DevTools by F12 in development
@@ -492,17 +478,6 @@ app
     // carries those editing commands.
     if (process.platform !== 'darwin') Menu.setApplicationMenu(null)
 
-    // The write-only credential-owner sidecar was removed (#371); delete any
-    // file an older build left behind. Best-effort and never throws.
-    removeLegacyCredentialOwnerStore(app.getPath('userData'))
-
-    // The VRChat session cookie uses OS-first credential storage (VRX-34/282); it is
-    // injected so VrcAdapter stays electron-free + unit-testable (VRX-157).
-    const vrcCredentials: VrcCredentialStore = {
-      load: () => loadCredential(CREDENTIAL_KEYS.VRCHAT_PRIMARY),
-      save: (cookie) => saveCredential(CREDENTIAL_KEYS.VRCHAT_PRIMARY, cookie),
-      delete: () => clearCredential(CREDENTIAL_KEYS.VRCHAT_PRIMARY)
-    }
     // Live-pipeline wiring (VRX-146): the real socket carries the required
     // User-Agent (same policy as REST — VRX-129); logs route through the
     // redaction hook. The adapter itself stays electron-free.
@@ -530,7 +505,8 @@ app
     // The signed-in VRChat status alerts may follow. The adapter reports it
     // from live updates, reads and saves. ChilloutVR has no status.
     const ownAlertStatus = new OwnAlertStatus()
-    const vrcAdapter = new VrcAdapter(vrcCredentials, vrcAdmission, {
+    const credentials = new StoredJson('credentials')
+    const vrcAdapter = new VrcAdapter(credentialStore(credentials, 'vrchat'), vrcAdmission, {
       metadataStore: vrcMetadataStore,
       captureRosterRevision: () => locationAuthority.captureSeedRevision('vrchat'),
       // handshakeTimeout bounds a black-holed connect so the reconnect backoff
@@ -541,47 +517,10 @@ app
       ownStatusTicket: () => ownAlertStatus.ticket(),
       onIdentity: (accountId) => accountBoundary.identity('vrchat', accountId)
     })
-    // CVR session = { username, accessKey } persisted as ONE encrypted credential
-    // (VRX-37/174/56). Startup only restores VRX's own stored session; it never
-    // looks for game profiles or CVRX. Those are read only when the user presses
-    // "Use my sign-in from this PC" (sessionImport.ts), and CvrAdapter validates
-    // the imported key and its owner before persisting it.
-    const loadStoredCvrCredentials = (): CVRCredentials | undefined => {
-      const raw = loadCredential(CREDENTIAL_KEYS.CHILLOUTVR_PRIMARY)
-      if (!raw) return undefined
-      try {
-        const parsed: unknown = JSON.parse(raw)
-        if (
-          typeof parsed === 'object' &&
-          parsed !== null &&
-          typeof (parsed as CVRCredentials).username === 'string' &&
-          typeof (parsed as CVRCredentials).accessKey === 'string'
-        ) {
-          return parsed as CVRCredentials
-        }
-      } catch {
-        /* fall through — malformed blob */
-      }
-      return undefined
-    }
-    let initialCvrCredentials: CVRCredentials | undefined
-    try {
-      initialCvrCredentials = loadStoredCvrCredentials()
-    } catch {
-      // A locked keychain must not block app boot; the slot stays untouched.
-      log.warn('CVR stored session unreadable')
-    }
-    const cvrCredentials: CvrCredentialStore = {
-      load: () => initialCvrCredentials,
-      save: (credentials) =>
-        saveCredential(CREDENTIAL_KEYS.CHILLOUTVR_PRIMARY, JSON.stringify(credentials)),
-      delete: () => clearCredential(CREDENTIAL_KEYS.CHILLOUTVR_PRIMARY),
-      signOut: () => signOutCredential(CREDENTIAL_KEYS.CHILLOUTVR_PRIMARY)
-    }
     // CVR live pipeline (VRX-58): credentials ride in the upgrade HEADERS
     // (Username/AccessKey/User-Agent/Platform — same as REST, VRX-129), so the
     // socketFactory forwards them verbatim; logs route through the redaction hook.
-    const cvrAdapter = new CvrAdapter(cvrCredentials, cvrAdmission, {
+    const cvrAdapter = new CvrAdapter(credentialStore(credentials, 'chilloutvr'), cvrAdmission, {
       captureRosterRevision: () => locationAuthority.captureSeedRevision('chilloutvr'),
       // Same black-hole guard as the VRChat pipeline (audit OP-A4).
       socketFactory: createCvrSocket,
@@ -607,7 +546,7 @@ app
     // that on (vrOverlayAlerts.ts). Loopback only; the icon is made once.
     let vrAlertIcon: string | null | undefined
     const vrOverlayAlerts = createVrOverlayAlerts({
-      getSettings: getSettingsSnapshot,
+      getSettings: () => settingsStore.current(),
       iconBase64: () => {
         if (vrAlertIcon === undefined) {
           const image = nativeImage
@@ -622,7 +561,7 @@ app
     // One gate for desktop notifications and XSOverlay. The Settings test
     // button calls vrOverlayAlerts.test and stays available.
     const showAlert = createShowAlert({
-      getSettings: getSettingsSnapshot,
+      getSettings: () => settingsStore.current(),
       ownStatus: () => ownAlertStatus.current(),
       now: () => Date.now(),
       picks: alertPicks,
@@ -639,12 +578,12 @@ app
       notify: showAlert,
       // Monotonic time keeps limiter windows correct across wall-clock adjustments.
       clock: () => performance.now(),
-      isEnabled: (type) => isFriendAlertEnabled(type, getSettingsSnapshot()),
+      isEnabled: (type) => isFriendAlertEnabled(type, settingsStore.current()),
       isFriendIncluded: (platform, platformUserId) =>
-        isFriendAlertIncluded(getSettingsSnapshot(), () =>
+        isFriendAlertIncluded(settingsStore.current(), () =>
           alertPicks.isPicked(platform, platformUserId)
         ),
-      hotInstanceThreshold: () => getSettingsSnapshot().hotInstanceThreshold,
+      hotInstanceThreshold: () => settingsStore.current().hotInstanceThreshold,
       resolveName: friendName
     })
 
@@ -652,21 +591,17 @@ app
       accountSession.resolve(platform)?.platformAccountId ?? null
     const runningGames = new RunningGames(processNameListerFor(process.platform))
     const endDoNotDisturb = (): void => {
-      const current = getSettingsSnapshot()
+      const current = settingsStore.current()
       if (current.doNotDisturb === 'off' && current.doNotDisturbUntil === null) return
       const patch = { doNotDisturb: 'off' as const, doNotDisturbUntil: null }
-      // It ends in memory at once, even when the save is refused or fails.
-      try {
-        void saveSettings(patch).catch(() => undefined)
-      } catch {
-        // An unreadable or newer settings file: the save throws, not rejects.
-      }
+      // It ends in memory at once, also when the file cannot take it.
+      void settingsStore.save(patch).catch(() => undefined)
       sendToWindows('do-not-disturb-changed', patch)
     }
     const doNotDisturbWatch = new DoNotDisturbGameWatch({
-      choice: () => getSettingsSnapshot().doNotDisturb,
-      until: () => getSettingsSnapshot().doNotDisturbUntil,
-      endOnGameStart: () => getSettingsSnapshot().doNotDisturbEndOnGameStart,
+      choice: () => settingsStore.current().doNotDisturb,
+      until: () => settingsStore.current().doNotDisturbUntil,
+      endOnGameStart: () => settingsStore.current().doNotDisturbEndOnGameStart,
       now: () => Date.now(),
       runningPlatforms: (fresh) => runningGames.runningPlatforms({ fresh }),
       end: endDoNotDisturb
@@ -681,8 +616,8 @@ app
         log: warn
       }),
       accountId: signedInId,
-      settings: getSettingsSnapshot,
-      isSettingsFallback,
+      settings: () => settingsStore.current(),
+      isSettingsFallback: () => settingsStore.isStandIn(),
       friendName,
       cvrRoomMembers: (instanceId) => cvrAdapter.instanceMembers(instanceId),
       vrchatLogDirectories: vrchatLogDirectories(process.platform, app.getPath('home')),
@@ -704,7 +639,7 @@ app
       historyId: () => history.database.fileId,
       keepsHistory: () => history.isKept(),
       settings: () => {
-        const saved = getSettingsSnapshot()
+        const saved = settingsStore.current()
         return {
           autoBackup: saved.autoBackup,
           autoBackupInterval: saved.autoBackupInterval,
@@ -720,7 +655,7 @@ app
       restoreHistory: (sourcePath, beforeReplace) =>
         restoreHistory(historyTransfer, sourcePath, beforeReplace),
       inTurn: inHistoryTurn,
-      beforeCopy: () => flushPendingSettingsSave(),
+      beforeCopy: () => settingsStore.flush(),
       log: (message) => log.info(message),
       onChanged: () => sendToWindows('auto-backup-changed')
     })
@@ -731,7 +666,7 @@ app
       clock: () => performance.now(),
       onChanged: () => sendToWindows('inbox-changed'),
       notify: (item) => showAlert({ type: 'inbox', item }),
-      isAlertEnabled: (kind) => isInboxAlertEnabled(kind, getSettingsSnapshot())
+      isAlertEnabled: (kind) => isInboxAlertEnabled(kind, settingsStore.current())
     })
 
     // VRX-202: the avatar fetcher needs the live VRChat auth cookie (the image
@@ -763,7 +698,7 @@ app
     const gameHandoff = new GameHandoff({
       hostPlatform: process.platform,
       isRunning: (platform: Platform) => runningGames.isRunning(platform),
-      settings: () => getSettingsSnapshot(),
+      settings: () => settingsStore.current(),
       openExternal: (url) => shell.openExternal(url)
     })
     // Quick launch: start a game through Steam without joining anyone. On
@@ -786,7 +721,7 @@ app
         ['chilloutvr', cvrAdmission]
       ]),
       joinCoordinator,
-      isJoinAllowed: () => getSettingsSnapshot().allowJoinInstances,
+      isJoinAllowed: () => settingsStore.current().allowJoinInstances,
       getImage: (url) => avatarCache.getPicture(url),
       peekImage: (url) => avatarCache.peekKeptPicture(url),
       openExternal: (url) => shell.openExternal(url),
@@ -832,7 +767,7 @@ app
       socialStore,
       accountSession,
       isFriend: (platform, userId) => locationAuthority.hasFriend(platform, userId),
-      isEnabled: () => getSettingsSnapshot().saveNotesToAccounts,
+      isEnabled: () => settingsStore.current().saveNotesToAccounts,
       log: warn
     })
     // Favorites in the user's own accounts, beside VRX's stars: one read per
@@ -841,7 +776,7 @@ app
       adapters,
       accountSession,
       isFriend: (platform, userId) => locationAuthority.hasFriend(platform, userId),
-      isEnabled: () => getSettingsSnapshot().useGameFavorites,
+      isEnabled: () => settingsStore.current().useGameFavorites,
       log: warn
     })
     // "Set as home world" from a world sheet: one write, by Explore reference.
@@ -970,7 +905,7 @@ app
           favoriteWorlds: (platform) => favorites.listWorlds(platform).worlds,
           notes: (platform, accountId) => socialStore.read(platform, accountId, 'notes'),
           gameFavorites: (platform) => {
-            if (!getSettingsSnapshot().useGameFavorites) return 'off'
+            if (!settingsStore.current().useGameFavorites) return 'off'
             const view = gameFavorites.peek(platform)
             return view === null ? 'unavailable' : { ...view, worldNames: view.worldEvidence }
           },
@@ -982,7 +917,7 @@ app
         // The same once-per-sign-in read the Friends page starts; an answer
         // already in memory returns at once, and nothing is ever refreshed.
         prepare: async () => {
-          if (!getSettingsSnapshot().useGameFavorites) return
+          if (!settingsStore.current().useGameFavorites) return
           let timer: ReturnType<typeof setTimeout> | undefined
           const reads = PLATFORMS.map((platform) =>
             gameFavorites.get(platform).catch(() => undefined)
@@ -1090,7 +1025,7 @@ app
         joinCoordinator,
         gameHandoff,
         inbox,
-        isJoinAllowed: () => getSettingsSnapshot().allowJoinInstances,
+        isJoinAllowed: () => settingsStore.current().allowJoinInstances,
         clock: () => performance.now(),
         log: (_level, message, meta) => warn(message, meta)
       }
@@ -1130,7 +1065,7 @@ app
       explore.dispose()
       // Renderer changes are handed to main immediately; force the latest
       // coalesced snapshot to disk before window teardown can discard it.
-      flushPendingSettingsSave()
+      settingsStore.flush()
       // Close both sockets and halt the reconnect loops so quit is clean.
       // Wrapped: a throwing teardown must never skip the quitting flag.
       try {

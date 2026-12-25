@@ -1,29 +1,16 @@
 import type { CVRCredentials } from '../CvrApiClient'
-import type { CvrAdapter, CvrCredentialStore } from '../CvrAdapter'
+import type { CvrAdapter } from '../CvrAdapter'
+import { fakeCredentialStore, type FakeStore } from './adapterTestKit'
 
 // Shared fixtures for the CvrAdapter*.test.ts suites.
 
-/** In-memory credential store recording persisted sessions + delete calls. */
-export function fakeStore(
-  initial?: CVRCredentials
-): CvrCredentialStore & { saved: CVRCredentials[]; deleted: number } {
-  let value = initial
-  const store = {
-    saved: [] as CVRCredentials[],
-    deleted: 0,
-    load: () => value,
-    save: (credentials: CVRCredentials, accountId: string | null) => {
-      void accountId
-      value = credentials
-      store.saved.push(credentials)
-    },
-    delete: () => {
-      value = undefined
-      store.deleted++
-    }
-  }
-  return store
-}
+/** A credential store in memory; ChilloutVR's session is a name and an access key. */
+export const fakeStore = (initial?: CVRCredentials): FakeStore<CVRCredentials> =>
+  fakeCredentialStore(
+    initial,
+    (session) => JSON.stringify(session),
+    (text) => JSON.parse(text) as CVRCredentials
+  )
 
 /** A full CVR auth payload (the schema reads only username, accessKey and userId). */
 export function authPayload(

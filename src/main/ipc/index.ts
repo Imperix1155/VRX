@@ -132,12 +132,6 @@ export function registerIpcHandlers(
   adapters: Map<Platform, IPlatformAdapter>,
   options: IpcHandlerOptions
 ): void {
-  // electron-store's constructor unconditionally installs this renderer-only
-  // bootstrap listener from node_modules/electron-store/index.js. VRX never
-  // initializes electron-store in the renderer, so remove the unreachable
-  // third-party channel before exposing the enumerated VRX IPC surface.
-  ipcMain.removeAllListeners('electron-store-get-data')
-
   const clock = options.rateLimit?.clock ?? (() => performance.now())
   const warn =
     options.rateLimit?.warn ??

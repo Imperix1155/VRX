@@ -14,6 +14,7 @@ import i18n from './i18n'
 import { authStatusQueryKey } from './queries/auth'
 import { useSettingsStore } from './stores/settings'
 import { stubBridge } from './test-utils/stubBridge'
+import { loadedSettings } from './test-utils/loadedSettings'
 
 vi.mock('./components/AppShell', () => ({
   default: () => <div data-testid="app-shell" />
@@ -68,7 +69,7 @@ function renderAppWithResult(
     chilloutvr: cvrUnauthenticated
   }
   window.vrx = stubBridge({
-    getSettings: () => Promise.resolve({ ...DEFAULT_SETTINGS }),
+    getSettings: () => Promise.resolve(loadedSettings()),
     getAuthStatus: ({ platform }: { platform: Platform }) => Promise.resolve(statuses[platform]),
     login,
     verify2fa
@@ -96,7 +97,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
-  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, dirty: false, hydrated: false })
+  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, unsaved: null, hydrated: false })
 })
 
 describe('App terminal auth reconciliation', () => {

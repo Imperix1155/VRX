@@ -1,15 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import type { VrcCredentialStore } from './VrcAdapter'
 import { VrcAdapter } from './VrcAdapter'
 import { AuthSessionPendingError, CircuitOpenError } from './errors'
 import {
   jsonResponse,
   instantAdmission,
-  markVrcSessionEstablished,
-  ownerBindingHarness
+  markVrcSessionEstablished
 } from './__testutils__/adapterTestKit'
 import { fakeStore, creds, lastCall, headerOf } from './__testutils__/vrcAdapterTestKit'
+import type { CredentialStore } from './BaseAdapter'
 
 describe('VrcAdapter', () => {
   afterEach(() => {
@@ -53,14 +52,14 @@ describe('VrcAdapter', () => {
       unsubscribe()
     })
 
-    it('backfills the owner for the restored ciphertext after validation', async () => {
+    it('opens a saved session to its readers only once VRChat has checked it', async () => {
       const fetchMock = vi
         .fn()
         .mockResolvedValue(jsonResponse({ id: 'ACCOUNT001', displayName: 'Account A' }))
       vi.stubGlobal('fetch', fetchMock)
-      const binding = ownerBindingHarness('auth=restored')
+      const store = fakeStore('auth=restored')
       let dials = 0
-      const adapter = new VrcAdapter(binding.store, instantAdmission(), {
+      const adapter = new VrcAdapter(store, instantAdmission(), {
         socketFactory: () => {
           dials += 1
           return { on: () => {}, close: () => {} }
@@ -72,16 +71,18 @@ describe('VrcAdapter', () => {
       expect(dials).toBe(0)
       expect(adapter.getAuthCookieHeader()).toBeNull()
 
-      await expect(adapter.getAuthStatus()).resolves.toMatchObject({ state: 'authenticated' })
+      await expect(adapter.getAuthStatus()).resolves.toMatchObject({
+        state: 'authenticated',
+        accountId: 'ACCOUNT001'
+      })
 
-      expect(binding.getCredential()).toBe('auth=restored')
-      expect(binding.getOwner()).toBe('ACCOUNT001')
+      expect(store.saved).toEqual(['auth=restored'])
       expect(adapter.getAuthCookieHeader()).toBe('auth=restored')
       await vi.waitFor(() => expect(dials).toBe(1))
       unsubscribe()
     })
 
-    it('fails closed when a validated restored session cannot persist its owner binding', async () => {
+    it('signs out when a checked session cannot be saved again', async () => {
       const fetchMock = vi
         .fn()
         .mockResolvedValue(jsonResponse({ id: 'ACCOUNT001', displayName: 'Account A' }))
@@ -259,9 +260,9 @@ describe('VrcAdapter', () => {
           return Promise.reject(new Error('Unexpected auth request'))
         })
       )
-      const binding = ownerBindingHarness<string>('auth=account-a')
+      const store = fakeStore('auth=account-a')
       const identities: Array<string | null> = []
-      const adapter = new VrcAdapter(binding.store, instantAdmission(), {
+      const adapter = new VrcAdapter(store, instantAdmission(), {
         onIdentity: (accountId) => identities.push(accountId)
       })
 
@@ -280,9 +281,7 @@ describe('VrcAdapter', () => {
       )
 
       await expect(login).resolves.toEqual({ ok: true })
-      expect(binding.getCredential()).toBe('auth=account-b')
-      expect(binding.getOwner()).toBe('ACCOUNT002')
-      expect(binding.getAttemptedAccountIds()).toEqual(['ACCOUNT002'])
+      expect(store.saved).toEqual(['auth=account-b'])
       expect(identities.at(-1)).toBe('ACCOUNT002')
     })
 
@@ -808,7 +807,7 @@ describe('VrcAdapter', () => {
     })
 
     it('keeps automatic 401 deletion best-effort when the credential store is unavailable', async () => {
-      const store: VrcCredentialStore = {
+      const store: CredentialStore = {
         load: () => 'auth=expired',
         save: () => {},
         delete: () => {
@@ -826,7 +825,7 @@ describe('VrcAdapter', () => {
     })
 
     it('propagates explicit logout deletion failure without clearing the live session', async () => {
-      const store: VrcCredentialStore = {
+      const store: CredentialStore = {
         load: () => 'auth=current',
         save: () => {},
         delete: () => {

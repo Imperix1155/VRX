@@ -1,17 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CVRCredentials } from './CvrApiClient'
-import type { CvrCredentialStore } from './CvrAdapter'
 import { CvrAdapter } from './CvrAdapter'
 import { GameFavoritesDataError } from './GameFavoritesAdapter'
 import { instantAdmission, jsonResponse } from './__testutils__/adapterTestKit'
+import type { CredentialStore } from './BaseAdapter'
 
 const ME = '3a1661f1-3eeb-426e-92ec-1b2f08e609b5'
 const FRIEND = '7b2c3d4e-5f60-4718-8a9b-0c1d2e3f4a5b'
 const WORLD = 'c4a1d0f2-6b8e-4c1d-9a7e-2f3b4c5d6e7f'
 
-function store(): CvrCredentialStore {
+function store(): CredentialStore {
   const credentials: CVRCredentials = { username: 'cvr-user', accessKey: 'cvr-access-key' }
-  return { load: () => credentials, save: () => {}, delete: () => {} }
+  return { load: () => JSON.stringify(credentials), save: () => {}, delete: () => {} }
 }
 
 function signedIn(): CvrAdapter {

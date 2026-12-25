@@ -9,7 +9,6 @@ import { stubBridge } from '../test-utils/stubBridge'
 
 type Ended = Pick<Settings, 'doNotDisturb' | 'doNotDisturbUntil'>
 
-const muted: Settings = { ...DEFAULT_SETTINGS, doNotDisturb: 'until-off' }
 const ended: Ended = { doNotDisturb: 'off', doNotDisturbUntil: null }
 let push: (event: Ended) => void
 
@@ -20,29 +19,29 @@ beforeEach(() => {
       return () => undefined
     }
   })
-  useSettingsStore.getState().setSettings(muted)
+  useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, doNotDisturb: 'until-off' } })
 })
 
 afterEach(() => {
   cleanup()
-  useSettingsStore.getState().setSettings(DEFAULT_SETTINGS)
+  useSettingsStore.setState(useSettingsStore.getInitialState(), true)
 })
 
 describe('useDoNotDisturbSync', () => {
   it('shows what main applied without asking main to save it again', () => {
     renderHook(() => useDoNotDisturbSync())
     act(() => push(ended))
-    const state = useSettingsStore.getState()
-    expect(state.settings.doNotDisturb).toBe('off')
-    expect(state.dirty).toBe(false)
+    const { settings, unsaved } = useSettingsStore.getState()
+    expect(settings.doNotDisturb).toBe('off')
+    expect(unsaved).toBeNull()
   })
 
-  it('keeps an edit that is still being saved', () => {
+  it('adds it to an edit still on its way, which would turn it back otherwise', () => {
     renderHook(() => useDoNotDisturbSync())
-    act(() => useSettingsStore.getState().updateSettings({ drawerOpener: 'avatar' }))
+    act(() => useSettingsStore.getState().updateSettings({ doNotDisturb: '1h', theme: 'light' }))
     act(() => push(ended))
-    const state = useSettingsStore.getState()
-    expect(state.settings).toMatchObject({ drawerOpener: 'avatar', doNotDisturb: 'off' })
-    expect(state.dirty).toBe(true)
+    const { settings, unsaved } = useSettingsStore.getState()
+    expect(settings).toMatchObject({ theme: 'light', ...ended })
+    expect(unsaved).toEqual({ theme: 'light', ...ended })
   })
 })

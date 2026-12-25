@@ -24,7 +24,9 @@ vi.mock('electron-updater', () => {
   return { default: { autoUpdater } }
 })
 vi.mock('./logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
-vi.mock('./services/settings', () => ({ getSettingsSnapshot: () => ({ autoUpdate: true }) }))
+vi.mock('./services/settings', () => ({
+  settingsStore: { current: () => ({ autoUpdate: true }) }
+}))
 
 import { getUpdaterService, getUpdaterSnapshot, initAutoUpdater } from './updater'
 

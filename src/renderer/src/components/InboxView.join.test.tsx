@@ -81,7 +81,7 @@ function renderInbox(): void {
 }
 
 const settings = (overrides: Partial<typeof DEFAULT_SETTINGS>): void =>
-  useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, ...overrides }, dirty: false })
+  useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, ...overrides }, unsaved: null })
 
 const joinButton = (name: string): HTMLElement =>
   screen.getByRole('button', { name: msg('inbox.join.aria', { name }) })
@@ -109,7 +109,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
   useFriendsStore.setState({ platformFilter: 'all' })
   useUiStore.setState({ inboxSeenAt: { vrchat: 0, chilloutvr: 0 } })
-  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, dirty: false })
+  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, unsaved: null })
 })
 
 describe('Inbox: Join on an invite', () => {

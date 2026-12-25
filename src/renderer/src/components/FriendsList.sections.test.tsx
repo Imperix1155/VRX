@@ -55,7 +55,7 @@ afterEach(() => {
   queryClient.clear()
   useFriendsMock.mockReset()
   useFriendsStore.setState({ platformFilter: 'all' })
-  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, dirty: false })
+  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, unsaved: null })
 })
 
 describe('FriendsList presence sections — interaction (VRX-67)', () => {
@@ -73,7 +73,7 @@ describe('FriendsList presence sections — interaction (VRX-67)', () => {
     })
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, collapsedFriendSections: [] },
-      dirty: false
+      unsaved: null
     })
     useFriendsMock.mockImplementation((platform: string) =>
       platform === 'vrchat'
@@ -159,7 +159,7 @@ describe('FriendsList presence sections — interaction (VRX-67)', () => {
     })
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, collapsedFriendSections: [], useGameFavorites: true },
-      dirty: false
+      unsaved: null
     })
     useFriendsMock.mockImplementation((platform: string) =>
       platform === 'vrchat'
@@ -324,7 +324,7 @@ describe('FriendsList presence sections — interaction (VRX-67)', () => {
   it('drops Recent while the Activity page is off and orders by name', () => {
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, showActivityPage: false, friendSort: 'recent' },
-      dirty: false
+      unsaved: null
     })
     useFriendsMock.mockImplementation(() => ({
       data: [],
@@ -386,7 +386,7 @@ describe('FriendsList presence sections — interaction (VRX-67)', () => {
     // The toggle rides the existing settings store — persistence to disk is
     // `useSettingsPersistence`'s job (mounted in App.tsx), not this component's.
     expect(useSettingsStore.getState().settings.collapsedFriendSections).toEqual([])
-    expect(useSettingsStore.getState().dirty).toBe(true)
+    expect(useSettingsStore.getState().unsaved).not.toBeNull()
   })
 
   it('clicking an expanded section collapses it and hides its rows again', () => {

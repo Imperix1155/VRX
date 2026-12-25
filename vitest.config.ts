@@ -32,14 +32,6 @@ export default defineConfig({
     // about 2 s here and has gone past the default 5 s there. CI gets room;
     // a local run keeps 5 s, so a slow test is still noticed while writing it.
     testTimeout: process.env.CI ? 15_000 : 5_000,
-    // electron-store is loaded for real by the settings-file migration test.
-    // Inline it so its `electron` import hits the test mock instead of the
-    // unpacked Electron binary.
-    server: {
-      deps: {
-        inline: ['electron-store']
-      }
-    },
     include: [
       'src/**/*.{test,spec}.{ts,tsx}',
       'scripts/**/*.{test,spec}.{ts,mjs}',

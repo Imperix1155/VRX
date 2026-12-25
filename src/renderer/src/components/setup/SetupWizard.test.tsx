@@ -71,8 +71,11 @@ async function goToLook(): Promise<void> {
 const PICTURE = 'data:image/jpeg;base64,AAAA'
 
 beforeEach(() => {
-  useSettingsStore.getState().setSettings({ ...DEFAULT_SETTINGS, setupPending: true })
-  useSettingsStore.getState().hydrate()
+  useSettingsStore.setState({
+    settings: { ...DEFAULT_SETTINGS, setupPending: true },
+    unsaved: null,
+    hydrated: true
+  })
   useUiStore.getState().setActiveTab('settings')
 })
 
@@ -425,10 +428,10 @@ describe('SetupWizard', () => {
     renderWizard(signedOut)
     expect(screen.queryByRole('alert')).toBeNull()
 
-    act(() => useSettingsStore.setState({ dirty: true, saveError: true }))
+    act(() => useSettingsStore.setState({ unsaved: {}, saveError: true }))
     expect(screen.getByRole('alert').textContent).toContain(msg('settings.persistence.error'))
-    const attempts = useSettingsStore.getState().saveAttempt
+    const { unsaved } = useSettingsStore.getState()
     fireEvent.click(button('settings.persistence.retry'))
-    expect(useSettingsStore.getState().saveAttempt).toBe(attempts + 1)
+    expect(useSettingsStore.getState().unsaved).not.toBe(unsaved)
   })
 })

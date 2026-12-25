@@ -165,7 +165,7 @@ beforeEach(() => {
   }))
   useFriendsStore.setState({ search: '', platformFilter: 'all' })
   useProfileSelection.getState().select(null)
-  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, dirty: false })
+  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, unsaved: null })
 
   vi.stubGlobal('ResizeObserver', ResizeObserverStub)
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (

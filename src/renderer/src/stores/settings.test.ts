@@ -3,75 +3,47 @@ import { DEFAULT_SETTINGS } from '@shared/settings'
 import { useSettingsStore } from './settings'
 
 describe('useSettingsStore', () => {
-  beforeEach(() => {
-    useSettingsStore.setState({
+  beforeEach(() => useSettingsStore.setState(useSettingsStore.getInitialState(), true))
+
+  it('starts with the defaults, nothing loaded and nothing to save', () => {
+    expect(useSettingsStore.getState()).toMatchObject({
       settings: DEFAULT_SETTINGS,
-      dirty: false,
-      hydrated: false,
-      saveError: false
+      unsaved: null,
+      hydrated: false
     })
   })
 
-  it('seeds from DEFAULT_SETTINGS and starts clean and unhydrated', () => {
-    const state = useSettingsStore.getState()
-    expect(state.settings).toEqual(DEFAULT_SETTINGS)
-    expect(state.dirty).toBe(false)
-    expect(state.hydrated).toBe(false)
-  })
-
-  it('hydrate marks the store hydrated without changing settings or dirty', () => {
-    useSettingsStore.getState().updateSettings({ theme: 'light' })
-    useSettingsStore.getState().hydrate()
-    const state = useSettingsStore.getState()
-    expect(state.hydrated).toBe(true)
-    expect(state.settings.theme).toBe('light')
-    expect(state.dirty).toBe(true)
-  })
-
-  it('updateSettings merges a patch and marks dirty', () => {
+  it('shows an edit at once and collects edits until they are saved', () => {
     useSettingsStore.getState().updateSettings({ theme: 'dark' })
-    const state = useSettingsStore.getState()
-    expect(state.settings.theme).toBe('dark')
-    // other fields untouched
-    expect(state.settings.labelScheme).toBe(DEFAULT_SETTINGS.labelScheme)
-    expect(state.dirty).toBe(true)
-  })
-
-  it('updateSettings does not mark dirty for a no-op patch', () => {
-    const { theme } = useSettingsStore.getState().settings
-    useSettingsStore.getState().updateSettings({ theme })
-    expect(useSettingsStore.getState().dirty).toBe(false)
-  })
-
-  it('updateSettings preserves an existing dirty flag on a later no-op patch', () => {
-    useSettingsStore.getState().updateSettings({ theme: 'dark' })
-    expect(useSettingsStore.getState().dirty).toBe(true)
-    const { drawerOpener } = useSettingsStore.getState().settings
-    useSettingsStore.getState().updateSettings({ drawerOpener })
-    expect(useSettingsStore.getState().dirty).toBe(true)
-  })
-
-  it('markSaved clears the dirty flag without changing settings', () => {
     useSettingsStore.getState().updateSettings({ drawerOpener: 'avatar' })
-    expect(useSettingsStore.getState().dirty).toBe(true)
-    useSettingsStore.getState().markSaved()
-    const state = useSettingsStore.getState()
-    expect(state.dirty).toBe(false)
-    expect(state.settings.drawerOpener).toBe('avatar')
+    const { settings, unsaved } = useSettingsStore.getState()
+    expect(settings).toEqual({ ...DEFAULT_SETTINGS, theme: 'dark', drawerOpener: 'avatar' })
+    expect(unsaved).toEqual({ theme: 'dark', drawerOpener: 'avatar' })
   })
 
-  it('setSettings replaces wholesale and clears dirty', () => {
+  it('has nothing to save when nothing changes', () => {
+    const { settings, updateSettings } = useSettingsStore.getState()
+    updateSettings({ theme: settings.theme })
+    expect(useSettingsStore.getState().unsaved).toBeNull()
+
+    // An edit still waiting keeps waiting.
+    updateSettings({ theme: 'dark' })
+    updateSettings({ drawerOpener: settings.drawerOpener })
+    expect(useSettingsStore.getState().unsaved).toEqual({ theme: 'dark' })
+  })
+
+  it('sends a value that was changed back: main may have the first change already', () => {
+    const { theme } = DEFAULT_SETTINGS
     useSettingsStore.getState().updateSettings({ theme: 'light' })
-    const replacement = { ...DEFAULT_SETTINGS, confirmJoin: false }
-    useSettingsStore.getState().setSettings(replacement)
-    const state = useSettingsStore.getState()
-    expect(state.settings).toEqual(replacement)
-    expect(state.dirty).toBe(false)
+    useSettingsStore.getState().updateSettings({ theme })
+    expect(useSettingsStore.getState().unsaved).toEqual({ theme })
   })
 
-  it('setSettings preserves the hydrated flag', () => {
-    useSettingsStore.getState().hydrate()
-    useSettingsStore.getState().setSettings({ ...DEFAULT_SETTINGS, theme: 'light' })
-    expect(useSettingsStore.getState().hydrated).toBe(true)
+  it('retries with the same edits', () => {
+    useSettingsStore.getState().updateSettings({ theme: 'dark' })
+    const { unsaved, retrySave } = useSettingsStore.getState()
+    retrySave()
+    expect(useSettingsStore.getState().unsaved).toEqual(unsaved)
+    expect(useSettingsStore.getState().unsaved).not.toBe(unsaved)
   })
 })

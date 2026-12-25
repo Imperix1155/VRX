@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { CVRCredentials } from './CvrApiClient'
 import { CvrAdapter } from './CvrAdapter'
 import { ApiAdmissionController } from './ApiAdmissionController'
-import { jsonResponse, instantAdmission, ownerBindingHarness } from './__testutils__/adapterTestKit'
+import { jsonResponse, instantAdmission } from './__testutils__/adapterTestKit'
 import { fakeStore, authPayload, envelope, creds } from './__testutils__/cvrAdapterTestKit'
 
 describe('CvrAdapter', () => {
@@ -13,17 +12,7 @@ describe('CvrAdapter', () => {
   })
 
   describe('login (password leg — raw, breaker-free)', () => {
-    it('binds the owner on first login into an empty credential slot', async () => {
-      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(envelope(authPayload()))))
-      const binding = ownerBindingHarness<CVRCredentials>()
-      const adapter = new CvrAdapter(binding.store, instantAdmission())
-
-      await expect(adapter.login(creds)).resolves.toEqual({ ok: true })
-
-      expect(binding.getOwner()).toBe('a1b2c3d4-0000-0000-0000-000000000001')
-    })
-
-    it('rebinds an A-to-B replacement to B after the new credential is persisted', async () => {
+    it('replaces a signed-in account with the next one', async () => {
       const fetchMock = vi
         .fn()
         .mockResolvedValueOnce(jsonResponse(envelope(authPayload())))
@@ -39,13 +28,16 @@ describe('CvrAdapter', () => {
           )
         )
       vi.stubGlobal('fetch', fetchMock)
-      const binding = ownerBindingHarness<CVRCredentials>()
-      const adapter = new CvrAdapter(binding.store, instantAdmission())
+      const store = fakeStore()
+      const adapter = new CvrAdapter(store, instantAdmission())
 
       await adapter.login(creds)
       await expect(adapter.login(creds)).resolves.toEqual({ ok: true })
 
-      expect(binding.getOwner()).toBe('a1b2c3d4-0000-0000-0000-000000000002')
+      expect(store.held()).toEqual({ username: 'morpheus', accessKey: 'key-2' })
+      await expect(adapter.getAuthStatus()).resolves.toMatchObject({
+        accountId: 'a1b2c3d4-0000-0000-0000-000000000002'
+      })
     })
 
     it('keeps the last-started direct login when an older response lands later', async () => {
@@ -76,9 +68,9 @@ describe('CvrAdapter', () => {
           )
         })
       )
-      const binding = ownerBindingHarness<CVRCredentials>()
+      const store = fakeStore()
       const identities: Array<string | null> = []
-      const adapter = new CvrAdapter(binding.store, instantAdmission(), {
+      const adapter = new CvrAdapter(store, instantAdmission(), {
         onIdentity: (accountId) => identities.push(accountId)
       })
 
@@ -89,9 +81,7 @@ describe('CvrAdapter', () => {
       releaseAccountA(jsonResponse(envelope(authPayload())))
 
       await expect(accountALogin).resolves.toMatchObject({ ok: false, needs2fa: false })
-      expect(binding.getCredential()).toEqual({ username: 'morpheus', accessKey: 'key-b' })
-      expect(binding.getOwner()).toBe('a1b2c3d4-0000-0000-0000-000000000002')
-      expect(binding.getAttemptedAccountIds()).toEqual(['a1b2c3d4-0000-0000-0000-000000000002'])
+      expect(store.saved).toEqual([{ username: 'morpheus', accessKey: 'key-b' }])
       expect(identities.at(-1)).toBe('a1b2c3d4-0000-0000-0000-000000000002')
     })
 
@@ -151,13 +141,13 @@ describe('CvrAdapter', () => {
           )
         )
       vi.stubGlobal('fetch', fetchMock)
-      const binding = ownerBindingHarness<CVRCredentials>()
+      const store = fakeStore()
       const identities: Array<string | null> = []
-      const adapter = new CvrAdapter(binding.store, instantAdmission(), {
+      const adapter = new CvrAdapter(store, instantAdmission(), {
         onIdentity: (accountId) => identities.push(accountId)
       })
       let deleteCalls = 0
-      binding.store.delete = () => {
+      store.delete = () => {
         deleteCalls++
         throw new Error('credential deletion failed')
       }
@@ -168,7 +158,7 @@ describe('CvrAdapter', () => {
 
       await adapter.login(creds)
       restartPipeline.mockClear()
-      binding.failNextSave()
+      store.failNextSave()
       await expect(adapter.login(creds)).resolves.toEqual({
         ok: false,
         needs2fa: false,
@@ -177,9 +167,7 @@ describe('CvrAdapter', () => {
       })
 
       expect(await adapter.getAuthStatus()).toMatchObject({ state: 'unauthenticated' })
-      expect(binding.getCredential()).toEqual({ username: 'trinity', accessKey: 'key-1' })
-      expect(binding.getOwner()).toBeNull()
-      expect(binding.getAttemptedAccountIds().at(-1)).toBe('a1b2c3d4-0000-0000-0000-000000000002')
+      expect(store.saved.at(-1)).toEqual({ username: 'morpheus', accessKey: 'key-2' })
       expect(deleteCalls).toBe(1)
       expect(identities).not.toContain('a1b2c3d4-0000-0000-0000-000000000002')
       expect(restartPipeline).not.toHaveBeenCalled()

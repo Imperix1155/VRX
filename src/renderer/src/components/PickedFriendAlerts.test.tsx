@@ -103,7 +103,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
-  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, dirty: false })
+  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, unsaved: null })
   useUiStore.setState({ settingsCategory: 'appearance', activeTab: 'dashboard' })
 })
 
@@ -140,7 +140,7 @@ describe('Settings → Notifications: who alerts you', () => {
   it('counts both platforms and lists picks with a Remove for each', async () => {
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, friendAlertScope: 'picked' },
-      dirty: false
+      unsaved: null
     })
     useUiStore.setState({ settingsCategory: 'notifications' })
     withClient(<SettingsView />)
@@ -182,7 +182,7 @@ describe('Settings → Notifications: who alerts you', () => {
   it('moves keyboard focus to the next Remove after one, not to ✕', async () => {
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, friendAlertScope: 'picked' },
-      dirty: false
+      unsaved: null
     })
     useUiStore.setState({ settingsCategory: 'notifications' })
     withClient(<SettingsView />)
@@ -222,7 +222,7 @@ describe('Picked friends: a Remove that fails', () => {
   it('puts keyboard focus back on that friend, not on the next one', async () => {
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, friendAlertScope: 'picked' },
-      dirty: false
+      unsaved: null
     })
     useUiStore.setState({ settingsCategory: 'notifications' })
     withClient(<SettingsView />)
@@ -259,7 +259,7 @@ describe('Picked friends list before the roster loads', () => {
   it('shows a count and no Remove instead of calling every pick missing', async () => {
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, friendAlertScope: 'picked' },
-      dirty: false
+      unsaved: null
     })
     useUiStore.setState({ settingsCategory: 'notifications' })
     const queryClient = withClient(<SettingsView />)
@@ -420,7 +420,7 @@ describe('FriendDrawer alerts bell', () => {
           notifyFriendOnline: alertsOn,
           notifyFriendInGame: alertsOn
         },
-        dirty: false
+        unsaved: null
       })
     )
 

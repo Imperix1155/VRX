@@ -145,7 +145,7 @@ describe('HotInstanceSheet', () => {
     window.vrx = stubBridge({
       getAvatar: vi.fn().mockResolvedValue({ ok: true, dataUrl: 'data:image/png;base64,group' })
     })
-    useSettingsStore.setState({ settings: DEFAULT_SETTINGS, dirty: false })
+    useSettingsStore.setState({ settings: DEFAULT_SETTINGS, unsaved: null })
   })
 
   afterEach(() => {
@@ -498,7 +498,7 @@ describe('HotInstanceSheet', () => {
     stubIntersectionObserver()
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, confirmJoin: false },
-      dirty: false
+      unsaved: null
     })
     let finish!: (result: { ok: true }) => void
     const joinInstance = vi.fn(

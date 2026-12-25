@@ -21,7 +21,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AdapterEvent, Friend, InstanceInfo, Platform } from '@shared/types'
 import type { ExploreRoom, ExploreWorld } from '@shared/explore'
-import { DEFAULT_SETTINGS } from '@shared/settings'
+import { DEFAULT_SETTINGS, type Settings } from '@shared/settings'
 import { render } from '../test-utils/render'
 import i18n from '../i18n'
 import { useProfileSelection } from '../stores/profileSelection'
@@ -34,6 +34,7 @@ import { friendsQueryKey } from '../queries/friends'
 import FriendsList from './FriendsList'
 import JoinConfirmDialog from './JoinConfirmDialog'
 import { stubBridge } from '../test-utils/stubBridge'
+import { loadedSettings } from '../test-utils/loadedSettings'
 
 const useFriendsMock = vi.hoisted(() => vi.fn())
 vi.mock('../queries/friends', async (importOriginal) => ({
@@ -232,7 +233,7 @@ function ExploreTestSurface({
   )
 }
 
-/** Mounts the REAL save path (dirty → save-settings IPC) for persistence pins. */
+/** Mounts the real save path, for tests about a choice reaching main. */
 function WithPersistence(): null {
   useSettingsPersistence()
   return null
@@ -258,7 +259,6 @@ beforeEach(() => {
   fireIdentityBoundary = null
   fireFriendEvent = null
   window.vrx = stubBridge({
-    getSettings: vi.fn().mockResolvedValue(DEFAULT_SETTINGS),
     getJoinHandoff: vi.fn().mockResolvedValue('launch'),
     joinInstance,
     getFriendNote,
@@ -279,7 +279,7 @@ beforeEach(() => {
   useFriendsStore.setState({ search: '', platformFilter: 'all' })
   useProfileSelection.getState().select(null)
   // confirmJoin defaults TRUE (the cautious default this feature ships with).
-  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, dirty: false })
+  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, unsaved: null })
   cacheGeneration = 0
   mockFriends([joinableFriend])
 })
@@ -472,7 +472,7 @@ describe('confirmJoin off (one-click behavior preserved)', () => {
   it('joinInstance fires immediately and the dialog never renders', async () => {
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, confirmJoin: false },
-      dirty: false
+      unsaved: null
     })
     render(
       <>
@@ -502,7 +502,7 @@ describe('confirmJoin off (one-click behavior preserved)', () => {
   it('target-changed from main surfaces an attributed failure blip on the clicked friend', async () => {
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, confirmJoin: false },
-      dirty: false
+      unsaved: null
     })
     joinInstance.mockResolvedValue({ ok: false, reason: 'target-changed' })
     render(
@@ -886,7 +886,7 @@ describe('mode picker — CVR only (research-settled)', () => {
   it('joinMode vr → no picker; the setting passes through', async () => {
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, joinMode: 'vr' },
-      dirty: false
+      unsaved: null
     })
     mockFriends([], [cvrFriend])
     render(
@@ -1141,7 +1141,7 @@ describe('a game that is already open', () => {
     withHandoff({ vrchat: 'in-game', chilloutvr: 'in-game' })
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, joinOpenGame: false },
-      dirty: false
+      unsaved: null
     })
     mockFriends([], [cvrFriend])
     render(<TestSurface friend={cvrFriend} />)
@@ -1317,16 +1317,14 @@ describe("who's-there row", () => {
 
 describe('never-show-again footnote', () => {
   it('saves confirmJoin=false through the REAL save path AND proceeds with the join, exactly once', async () => {
-    const getSettings = vi.fn().mockResolvedValue(DEFAULT_SETTINGS)
-    // Main answers with the settings it saved: the patch it was sent.
-    const saveSettings = vi
-      .fn()
-      .mockImplementation((req: { patch: typeof DEFAULT_SETTINGS }) => Promise.resolve(req.patch))
+    const saveSettings = vi.fn(({ patch }: { patch: Partial<Settings> }) =>
+      Promise.resolve({ ...DEFAULT_SETTINGS, ...patch })
+    )
     window.vrx = stubBridge({
       joinInstance,
       getFriendNote,
       setFriendNote,
-      getSettings,
+      getSettings: () => Promise.resolve(loadedSettings()),
       saveSettings
     })
     render(
@@ -1358,7 +1356,7 @@ describe('never-show-again footnote', () => {
     // The persistence PIN: the choice reaches disk, not just the store.
     await waitFor(() =>
       expect(saveSettings).toHaveBeenCalledWith({
-        patch: expect.objectContaining({ confirmJoin: false })
+        patch: { confirmJoin: false }
       })
     )
   })
@@ -1964,7 +1962,7 @@ describe('CVR explicit mode preference (no picker) still says what Confirm does'
   ] as const)('joinMode %s → the quiet will-launch line', (joinMode, copy) => {
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, joinMode },
-      dirty: false
+      unsaved: null
     })
     mockFriends([], [cvrFriend])
     render(
@@ -2469,7 +2467,7 @@ describe('VRX-239/241 liveness contract', () => {
     mockFriends([], [cvrFriend])
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, joinMode: 'ask' },
-      dirty: false
+      unsaved: null
     })
     const { rerender } = render(<TestSurface friend={cvrFriend} />)
     fireEvent.click(screen.getByRole('button', { name: 'open join' }))
@@ -2513,7 +2511,7 @@ describe('VRX-239/241 liveness contract', () => {
     mockFriends([], [cvrFriend])
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, joinMode: 'ask' },
-      dirty: false
+      unsaved: null
     })
     const saveSettings = vi.fn().mockResolvedValue(DEFAULT_SETTINGS)
     window.vrx = { ...window.vrx, saveSettings }
@@ -3014,7 +3012,7 @@ describe('Explore confirmation source', () => {
 
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, confirmJoin: true, joinMode: 'vr' },
-      dirty: false
+      unsaved: null
     })
     const cvrWorld: ExploreWorld = { ...exploreWorld, platform: 'chilloutvr', worldId: 'cvr_world' }
     const cvrRoom: ExploreRoom = {

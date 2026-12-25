@@ -50,6 +50,17 @@ export interface AdapterRequestOptions {
 export type RequestInitSource = RequestInit | (() => RequestInit)
 
 /**
+ * Where an adapter keeps its one session between runs. Main hands in the
+ * encrypted one (`credentials.ts`), so an adapter stays free of Electron.
+ */
+export interface CredentialStore {
+  load(): string | undefined
+  save(session: string): void
+  /** Throws when the session could not be removed. */
+  delete(): void
+}
+
+/**
  * Abstract base class for platform adapters (VRX-17).
  *
  * Provides `protected request<T>()` with: a priority-aware dispatcher that

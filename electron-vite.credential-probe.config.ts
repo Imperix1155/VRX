@@ -3,7 +3,8 @@ import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
 
 export default defineConfig({
   main: {
-    plugins: [externalizeDepsPlugin({ exclude: ['electron-store'] })],
+    resolve: { alias: { '@shared': resolve('src/shared') } },
+    plugins: [externalizeDepsPlugin({ exclude: ['atomically'] })],
     build: {
       outDir: resolve('out/credential-probe'),
       rolldownOptions: {

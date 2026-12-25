@@ -48,7 +48,7 @@ afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
   useAuthStatusMock.mockReset()
-  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, dirty: false })
+  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, unsaved: null })
 })
 
 describe('useFriends enabled gate', () => {
@@ -150,7 +150,7 @@ describe('useFriends background reconcile cadence (VRX-77)', () => {
     mockAuthState('authenticated')
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, reconcileInterval: '5m' },
-      dirty: false
+      unsaved: null
     })
     const { getFriends } = renderFriends()
     await act(async () => {
@@ -182,7 +182,7 @@ describe('useFriends background reconcile cadence (VRX-77)', () => {
     mockAuthState('authenticated')
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, reconcileInterval: '1h' },
-      dirty: false
+      unsaved: null
     })
     const getFriends = vi.fn().mockResolvedValue([fullFriend('usr_a', 'vrchat')])
     window.vrx = stubBridge({ getFriends })
@@ -218,7 +218,7 @@ describe('useFriends background reconcile cadence (VRX-77)', () => {
     mockAuthState('authenticated')
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, reconcileInterval },
-      dirty: false
+      unsaved: null
     })
     const { getFriends } = renderFriends()
 
@@ -242,7 +242,7 @@ describe('useFriends background reconcile cadence (VRX-77)', () => {
     mockAuthState('authenticated')
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, reconcileInterval: 'manual' },
-      dirty: false
+      unsaved: null
     })
     const { getFriends } = renderFriends()
 
@@ -264,7 +264,7 @@ describe('useFriends background reconcile cadence (VRX-77)', () => {
     mockAuthState('authenticated')
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, reconcileInterval: 'manual' },
-      dirty: false
+      unsaved: null
     })
     const getFriends = vi.fn().mockResolvedValue([])
     window.vrx = stubBridge({ getFriends })
@@ -332,7 +332,7 @@ describe('useFriends cold-start merge (VRX-258)', () => {
     mockAuthState('authenticated')
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, reconcileInterval: 'manual' },
-      dirty: false
+      unsaved: null
     })
 
     const instance = {
@@ -442,7 +442,7 @@ describe('useFriends world-name survival during in-flight refetch (VRX-258)', ()
     mockAuthState('authenticated')
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, reconcileInterval: 'manual' },
-      dirty: false
+      unsaved: null
     })
 
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })

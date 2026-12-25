@@ -1,19 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CVRCredentials } from './CvrApiClient'
-import type { CvrCredentialStore } from './CvrAdapter'
 import { CvrAdapter } from './CvrAdapter'
 import type { ExploreRequestContext } from './ExploreAdapter'
 import { ExploreDataError } from './ExploreAdapter'
 import { ApiAdmissionController } from './ApiAdmissionController'
 import { CVRAuthError, CVRRateLimitError } from './errors'
 import { instantAdmission, jsonResponse } from './__testutils__/adapterTestKit'
+import type { CredentialStore } from './BaseAdapter'
 
 const worldId = '12345678-1234-1234-1234-123456789abc'
 const instanceId = 'i+1234567890abcdef-123456-123456-12345678'
 
-function store(): CvrCredentialStore {
+function store(): CredentialStore {
   const credentials: CVRCredentials = { username: 'cvr-user', accessKey: 'cvr-access-key' }
-  return { load: () => credentials, save: () => {}, delete: () => {} }
+  return { load: () => JSON.stringify(credentials), save: () => {}, delete: () => {} }
 }
 
 function established(adapter: CvrAdapter): CvrAdapter {

@@ -1,19 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CVRCredentials } from './CvrApiClient'
-import type { CvrCredentialStore } from './CvrAdapter'
 import { CvrAdapter } from './CvrAdapter'
 import { SocialDataError, SocialNotSentError } from './SocialActionAdapter'
 import { CVRRateLimitError, RequestCancelledError } from './errors'
 import { instantAdmission, jsonResponse } from './__testutils__/adapterTestKit'
+import type { CredentialStore } from './BaseAdapter'
 
 const ME = '3a1661f1-3eeb-426e-92ec-1b2f08e609b5'
 const FRIEND = 'b81d5892-5119-4f44-b473-7bf4ffda0458'
 
 type Listener = (...args: unknown[]) => void
 
-function store(): CvrCredentialStore {
+function store(): CredentialStore {
   const credentials: CVRCredentials = { username: 'cvr-user', accessKey: 'cvr-access-key' }
-  return { load: () => credentials, save: () => {}, delete: () => {} }
+  return { load: () => JSON.stringify(credentials), save: () => {}, delete: () => {} }
 }
 
 function socketRig(): {

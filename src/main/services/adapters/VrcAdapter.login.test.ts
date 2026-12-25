@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AUTH_IDENTITY_UNAVAILABLE, type AdapterEvent } from '@shared/types'
-import type { VrcCredentialStore } from './VrcAdapter'
 import { VrcAdapter } from './VrcAdapter'
-import { jsonResponse, instantAdmission, ownerBindingHarness } from './__testutils__/adapterTestKit'
+import { jsonResponse, instantAdmission } from './__testutils__/adapterTestKit'
 import { FriendAlerts, type FriendAlert } from '../friendAlerts'
 import { AccountSession } from '../accountSession'
 import {
@@ -14,6 +13,7 @@ import {
   lastCall,
   headerOf
 } from './__testutils__/vrcAdapterTestKit'
+import type { CredentialStore } from './BaseAdapter'
 
 describe('VrcAdapter', () => {
   afterEach(() => {
@@ -21,26 +21,6 @@ describe('VrcAdapter', () => {
   })
 
   describe('login (no 2FA)', () => {
-    it('binds the owner on first login into an empty credential slot', async () => {
-      vi.stubGlobal(
-        'fetch',
-        vi
-          .fn()
-          .mockResolvedValue(
-            jsonResponse(
-              { id: 'ACCOUNT001', displayName: 'Account A' },
-              { setCookies: ['auth=account-a'] }
-            )
-          )
-      )
-      const binding = ownerBindingHarness<string>()
-      const adapter = new VrcAdapter(binding.store, instantAdmission())
-
-      await expect(adapter.login(creds)).resolves.toEqual({ ok: true })
-
-      expect(binding.getOwner()).toBe('ACCOUNT001')
-    })
-
     it('refuses a legacy id VRX cannot keep before saving the session', async () => {
       vi.stubGlobal(
         'fetch',
@@ -67,7 +47,7 @@ describe('VrcAdapter', () => {
       expect(accountSession.resolve('vrchat')).toBeNull()
     })
 
-    it('rebinds an A-to-B replacement to B after the new credential is persisted', async () => {
+    it('replaces a signed-in account with the next one', async () => {
       const fetchMock = vi
         .fn()
         .mockResolvedValueOnce(
@@ -83,13 +63,15 @@ describe('VrcAdapter', () => {
           )
         )
       vi.stubGlobal('fetch', fetchMock)
-      const binding = ownerBindingHarness<string>()
-      const adapter = new VrcAdapter(binding.store, instantAdmission())
+      const store = fakeStore()
+      const onIdentity = vi.fn()
+      const adapter = new VrcAdapter(store, instantAdmission(), { onIdentity })
 
       await adapter.login(creds)
       await expect(adapter.login(creds)).resolves.toEqual({ ok: true })
 
-      expect(binding.getOwner()).toBe('ACCOUNT002')
+      expect(store.held()).toBe('auth=account-b')
+      expect(onIdentity).toHaveBeenLastCalledWith('ACCOUNT002')
     })
 
     it('rejects an account-changing login that does not issue a replacement auth cookie', async () => {
@@ -109,9 +91,9 @@ describe('VrcAdapter', () => {
         return Promise.reject(new Error(`Unexpected URL: ${href}`))
       })
       vi.stubGlobal('fetch', fetchMock)
-      const binding = ownerBindingHarness<string>('auth=account-a')
+      const store = fakeStore('auth=account-a')
       const identities: Array<string | null> = []
-      const adapter = new VrcAdapter(binding.store, instantAdmission(), {
+      const adapter = new VrcAdapter(store, instantAdmission(), {
         onIdentity: (accountId) => identities.push(accountId),
         socketFactory: () => {
           const socket = new DrivableVrcSocket()
@@ -138,9 +120,8 @@ describe('VrcAdapter', () => {
       unsubscribe()
 
       expect(result).toEqual({ ok: false, needs2fa: false, error: 'unexpected_response' })
-      expect(binding.getCredential()).toBe('auth=account-a')
-      expect(binding.getAttemptedAccountIds()).toEqual(['ACCOUNT001'])
-      expect(binding.getOwner()).toBe('ACCOUNT001')
+      expect(store.saved).toEqual(['auth=account-a'])
+      expect(store.deleted).toBe(0)
       expect(identities.at(-1)).toBe('ACCOUNT001')
       expect(replacementCount).toBe(0)
       expect(sockets).toHaveLength(1)
@@ -163,21 +144,21 @@ describe('VrcAdapter', () => {
           )
         )
       vi.stubGlobal('fetch', fetchMock)
-      const binding = ownerBindingHarness<string>()
+      const store = fakeStore()
       const identities: Array<string | null> = []
       const log = vi.fn()
-      const adapter = new VrcAdapter(binding.store, instantAdmission(), {
+      const adapter = new VrcAdapter(store, instantAdmission(), {
         onIdentity: (accountId) => identities.push(accountId),
         log
       })
       let deleteCalls = 0
-      binding.store.delete = () => {
+      store.delete = () => {
         deleteCalls++
         throw new Error('credential deletion failed')
       }
 
       await adapter.login(creds)
-      binding.failNextSave()
+      store.failNextSave()
       await expect(adapter.login(creds)).resolves.toEqual({
         ok: false,
         needs2fa: false,
@@ -186,9 +167,7 @@ describe('VrcAdapter', () => {
       })
 
       expect(await adapter.getAuthStatus()).toMatchObject({ state: 'unauthenticated' })
-      expect(binding.getCredential()).toBe('auth=account-a')
-      expect(binding.getOwner()).toBeNull()
-      expect(binding.getAttemptedAccountIds().at(-1)).toBe('ACCOUNT002')
+      expect(store.saved.at(-1)).toBe('auth=account-b')
       expect(deleteCalls).toBe(1)
       expect(identities).not.toContain('ACCOUNT002')
       expect(log.mock.calls).toEqual([['warn', 'vrc adapter: credential persistence failed']])
@@ -211,9 +190,9 @@ describe('VrcAdapter', () => {
         return Promise.reject(new Error('Unexpected non-login request'))
       })
       vi.stubGlobal('fetch', fetchMock)
-      const binding = ownerBindingHarness<string>()
-      binding.failNextSave()
-      const adapter = new VrcAdapter(binding.store, instantAdmission())
+      const store = fakeStore()
+      store.failNextSave()
+      const adapter = new VrcAdapter(store, instantAdmission())
 
       const login = adapter.login(creds)
       await vi.waitFor(() => expect(bodyStarted).toBe(true))
@@ -268,8 +247,8 @@ describe('VrcAdapter', () => {
           return Promise.reject(new Error(`Unexpected URL: ${href}`))
         })
       )
-      const binding = ownerBindingHarness<string>()
-      const adapter = new VrcAdapter(binding.store, instantAdmission(), {
+      const store = fakeStore()
+      const adapter = new VrcAdapter(store, instantAdmission(), {
         socketFactory: () => {
           const socket = new DrivableVrcSocket()
           sockets.push(socket)
@@ -284,7 +263,7 @@ describe('VrcAdapter', () => {
         adapter as unknown as { createPipeline: () => object },
         'createPipeline'
       )
-      binding.failNextSave()
+      store.failNextSave()
 
       const result = await adapter.login(creds)
       const replacementPipelineCount = createPipeline.mock.calls.length
@@ -333,9 +312,9 @@ describe('VrcAdapter', () => {
           )
         })
       )
-      const binding = ownerBindingHarness<string>()
+      const store = fakeStore()
       const identities: Array<string | null> = []
-      const adapter = new VrcAdapter(binding.store, instantAdmission(), {
+      const adapter = new VrcAdapter(store, instantAdmission(), {
         onIdentity: (accountId) => identities.push(accountId)
       })
 
@@ -355,9 +334,7 @@ describe('VrcAdapter', () => {
         },
         { ok: true }
       ])
-      expect(binding.getCredential()).toBe('auth=account-b')
-      expect(binding.getAttemptedAccountIds()).toEqual(['ACCOUNT002'])
-      expect(binding.getOwner()).toBe('ACCOUNT002')
+      expect(store.saved).toEqual(['auth=account-b'])
       expect(identities.at(-1)).toBe('ACCOUNT002')
     })
 
@@ -475,9 +452,9 @@ describe('VrcAdapter', () => {
           return Promise.reject(new Error(`Unexpected URL: ${href}`))
         })
       )
-      const binding = ownerBindingHarness<string>()
-      binding.failNextSave()
-      const adapter = new VrcAdapter(binding.store, instantAdmission(), {
+      const store = fakeStore()
+      store.failNextSave()
+      const adapter = new VrcAdapter(store, instantAdmission(), {
         socketFactory: () => {
           const socket = new DrivableVrcSocket()
           sockets.push(socket)
@@ -581,8 +558,8 @@ describe('VrcAdapter', () => {
           return Promise.reject(new Error(`Unexpected URL: ${href}`))
         })
       )
-      const binding = ownerBindingHarness<string>()
-      const adapter = new VrcAdapter(binding.store, instantAdmission(), {
+      const store = fakeStore()
+      const adapter = new VrcAdapter(store, instantAdmission(), {
         socketFactory: () => {
           const socket = new DrivableVrcSocket()
           sockets.push(socket)
@@ -614,8 +591,7 @@ describe('VrcAdapter', () => {
 
       expect(pipelineCount).toBe(1)
       expect(socketCount).toBe(1)
-      expect(binding.getCredential()).toBe('auth=account-b')
-      expect(binding.getOwner()).toBe('ACCOUNT002')
+      expect(store.held()).toBe('auth=account-b')
     })
 
     it('authenticates, persists ONLY the auth cookie (attributes stripped), reports the display name', async () => {
@@ -787,22 +763,19 @@ describe('VrcAdapter', () => {
             jsonResponse({ unexpected: true }, { setCookies: ['auth=replacement'] })
           )
       )
-      const binding = ownerBindingHarness<string>('auth=previous')
+      const store = fakeStore('auth=previous')
 
-      await expect(new VrcAdapter(binding.store, instantAdmission()).login(creds)).resolves.toEqual(
-        {
-          ok: false,
-          needs2fa: false,
-          error: 'unexpected_response',
-          sessionCleared: true
-        }
-      )
-      expect(binding.getCredential()).toBeUndefined()
-      expect(binding.getOwner()).toBeNull()
+      await expect(new VrcAdapter(store, instantAdmission()).login(creds)).resolves.toEqual({
+        ok: false,
+        needs2fa: false,
+        error: 'unexpected_response',
+        sessionCleared: true
+      })
+      expect(store.held()).toBeUndefined()
 
       // Restart regression: an adapter built against the same store must not
       // recover the pre-login session after this failed replacement.
-      const relaunched = new VrcAdapter(binding.store, instantAdmission())
+      const relaunched = new VrcAdapter(store, instantAdmission())
       expect(await relaunched.getAuthStatus()).toMatchObject({ state: 'unauthenticated' })
     })
 
@@ -810,18 +783,15 @@ describe('VrcAdapter', () => {
       const response = jsonResponse(null, { setCookies: ['auth=replacement'] })
       vi.spyOn(response, 'json').mockRejectedValue(new SyntaxError('invalid json'))
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response))
-      const binding = ownerBindingHarness<string>('auth=previous')
+      const store = fakeStore('auth=previous')
 
-      await expect(new VrcAdapter(binding.store, instantAdmission()).login(creds)).resolves.toEqual(
-        {
-          ok: false,
-          needs2fa: false,
-          error: 'bad_response',
-          sessionCleared: true
-        }
-      )
-      expect(binding.getCredential()).toBeUndefined()
-      expect(binding.getOwner()).toBeNull()
+      await expect(new VrcAdapter(store, instantAdmission()).login(creds)).resolves.toEqual({
+        ok: false,
+        needs2fa: false,
+        error: 'bad_response',
+        sessionCleared: true
+      })
+      expect(store.held()).toBeUndefined()
     })
   })
 
@@ -860,10 +830,10 @@ describe('VrcAdapter', () => {
         // This is what the prior account would return after an unsafe restart.
         .mockResolvedValueOnce(jsonResponse({ id: 'ACCOUNT001', displayName: 'Account A' }))
       vi.stubGlobal('fetch', fetchMock)
-      const binding = ownerBindingHarness<string>('auth=account-a')
+      const store = fakeStore('auth=account-a')
 
       await expect(
-        new VrcAdapter(binding.store, instantAdmission()).login({
+        new VrcAdapter(store, instantAdmission()).login({
           username: 'account-b',
           password: 'pw-b'
         })
@@ -871,9 +841,9 @@ describe('VrcAdapter', () => {
 
       // The first leg cannot persist account B yet, but it must durably revoke
       // account A before exposing B's retryable code prompt.
-      expect(binding.getCredential()).toBeUndefined()
+      expect(store.held()).toBeUndefined()
       await expect(
-        new VrcAdapter(binding.store, instantAdmission()).getAuthStatus()
+        new VrcAdapter(store, instantAdmission()).getAuthStatus()
       ).resolves.toMatchObject({
         state: 'unauthenticated'
       })
@@ -889,7 +859,7 @@ describe('VrcAdapter', () => {
             jsonResponse({ requiresTwoFactorAuth: ['totp'] }, { setCookies: ['auth=account-b'] })
           )
       )
-      const store: VrcCredentialStore = {
+      const store: CredentialStore = {
         load: () => 'auth=account-a',
         save: () => {},
         delete: () => {
@@ -907,7 +877,7 @@ describe('VrcAdapter', () => {
       expect(adapter.getAuthCookieHeader()).toBeNull()
     })
 
-    it('binds the owner only after the verified 2FA credential is persisted', async () => {
+    it('opens the session only once the second factor is verified and saved', async () => {
       const fetchMock = vi
         .fn()
         .mockResolvedValueOnce(
@@ -918,14 +888,17 @@ describe('VrcAdapter', () => {
         )
         .mockResolvedValueOnce(jsonResponse({ id: 'TRINITY09', displayName: 'Trinity' }))
       vi.stubGlobal('fetch', fetchMock)
-      const binding = ownerBindingHarness<string>()
-      const adapter = new VrcAdapter(binding.store, instantAdmission())
+      const store = fakeStore()
+      const onIdentity = vi.fn()
+      const adapter = new VrcAdapter(store, instantAdmission(), { onIdentity })
 
       await expect(adapter.login(creds)).resolves.toMatchObject({ needs2fa: true })
       expect(adapter.getAuthCookieHeader()).toBeNull()
+      expect(store.saved).toEqual([])
       await expect(adapter.verify2fa('123456')).resolves.toEqual({ ok: true })
 
-      expect(binding.getOwner()).toBe('TRINITY09')
+      expect(onIdentity).toHaveBeenLastCalledWith('TRINITY09')
+      expect(store.saved).toEqual(['auth=tok1; twoFactorAuth=tf2'])
       expect(adapter.getAuthCookieHeader()).toBe('auth=tok1; twoFactorAuth=tf2')
     })
 
@@ -938,14 +911,14 @@ describe('VrcAdapter', () => {
         .mockResolvedValueOnce(
           jsonResponse({ verified: true }, { setCookies: ['twoFactorAuth=tf2'] })
         )
-        // A successful verify followed by an unreadable owner response is not
-        // authenticated: no unbound durable credential may survive it.
+        // A code VRChat accepted, but no answer about whose session it is:
+        // nobody is signed in and nothing is saved.
         .mockResolvedValueOnce(jsonResponse({ unexpected: true }))
       vi.stubGlobal('fetch', fetchMock)
-      const binding = ownerBindingHarness<string>('auth=previous')
+      const store = fakeStore('auth=previous')
       const identities: Array<string | null> = []
       const log = vi.fn()
-      const adapter = new VrcAdapter(binding.store, instantAdmission(), {
+      const adapter = new VrcAdapter(store, instantAdmission(), {
         onIdentity: (accountId) => identities.push(accountId),
         log
       })
@@ -957,19 +930,16 @@ describe('VrcAdapter', () => {
         error: AUTH_IDENTITY_UNAVAILABLE,
         sessionCleared: true
       })
-      expect(binding.getCredential()).toBeUndefined()
-      expect(binding.getOwner()).toBeNull()
-      expect(binding.getAttemptedAccountIds()).toEqual([])
+      expect(store.held()).toBeUndefined()
+      expect(store.saved).toEqual([])
       expect(identities).not.toContain('TRINITY09')
       expect(log.mock.calls).toEqual([['warn', 'vrc adapter: authenticated identity unavailable']])
 
       // The restarted adapter has no credential to re-adopt and never probes.
       fetchMock.mockClear()
-      expect(await new VrcAdapter(binding.store, instantAdmission()).getAuthStatus()).toMatchObject(
-        {
-          state: 'unauthenticated'
-        }
-      )
+      expect(await new VrcAdapter(store, instantAdmission()).getAuthStatus()).toMatchObject({
+        state: 'unauthenticated'
+      })
       expect(fetchMock).not.toHaveBeenCalled()
     })
 
@@ -990,16 +960,15 @@ describe('VrcAdapter', () => {
         )
         .mockResolvedValueOnce(jsonResponse({ id: 'ACCOUNT002', displayName: 'Account B' }))
       vi.stubGlobal('fetch', fetchMock)
-      const binding = ownerBindingHarness<string>()
+      const store = fakeStore()
       const identities: Array<string | null> = []
-      const adapter = new VrcAdapter(binding.store, instantAdmission(), {
+      const adapter = new VrcAdapter(store, instantAdmission(), {
         onIdentity: (accountId) => identities.push(accountId)
       })
-      const deleteCredential = vi.spyOn(binding.store, 'delete')
 
       await adapter.login(creds)
       await adapter.login(creds)
-      binding.failNextSave()
+      store.failNextSave()
       await expect(adapter.verify2fa('123456')).resolves.toEqual({
         ok: false,
         needs2fa: false,
@@ -1008,12 +977,11 @@ describe('VrcAdapter', () => {
       })
 
       expect(await adapter.getAuthStatus()).toMatchObject({ state: 'unauthenticated' })
-      expect(binding.getCredential()).toBeUndefined()
-      expect(binding.getOwner()).toBeNull()
-      expect(binding.getAttemptedAccountIds().at(-1)).toBe('ACCOUNT002')
+      expect(store.held()).toBeUndefined()
+      expect(store.saved.at(-1)).toBe('auth=account-b; twoFactorAuth=fresh')
       // The first delete revokes any prior account before the 2FA prompt. The
       // second is terminal rollback after the replacement save fails.
-      expect(deleteCredential).toHaveBeenCalledTimes(2)
+      expect(store.deleted).toBe(2)
       expect(identities).not.toContain('ACCOUNT002')
     })
 
@@ -1047,11 +1015,11 @@ describe('VrcAdapter', () => {
           return Promise.reject(new Error(`Unexpected URL: ${href}`))
         })
       )
-      const binding = ownerBindingHarness<string>()
-      const adapter = new VrcAdapter(binding.store, instantAdmission())
+      const store = fakeStore()
+      const adapter = new VrcAdapter(store, instantAdmission())
 
       await expect(adapter.login(creds)).resolves.toMatchObject({ needs2fa: true })
-      binding.failNextSave()
+      store.failNextSave()
       const verify = adapter.verify2fa('123456')
       await vi.waitFor(() => expect(refreshBodyStarted).toBe(true))
       const status = adapter.getAuthStatus()
@@ -1107,8 +1075,8 @@ describe('VrcAdapter', () => {
           return Promise.reject(new Error(`Unexpected URL: ${href}`))
         })
       )
-      const binding = ownerBindingHarness<string>()
-      const adapter = new VrcAdapter(binding.store, instantAdmission(), {
+      const store = fakeStore()
+      const adapter = new VrcAdapter(store, instantAdmission(), {
         socketFactory: () => {
           const socket = new DrivableVrcSocket()
           sockets.push(socket)
@@ -1129,7 +1097,7 @@ describe('VrcAdapter', () => {
         needs2fa: true,
         method: 'totp'
       })
-      binding.failNextSave()
+      store.failNextSave()
       const result = await adapter.verify2fa('123456')
       const replacementPipelineCount = createPipeline.mock.calls.length
       const socketCount = sockets.length
@@ -1185,9 +1153,9 @@ describe('VrcAdapter', () => {
           return Promise.reject(new Error(`Unexpected URL: ${href}`))
         })
       )
-      const binding = ownerBindingHarness<string>()
+      const store = fakeStore()
       const identities: Array<string | null> = []
-      const adapter = new VrcAdapter(binding.store, instantAdmission(), {
+      const adapter = new VrcAdapter(store, instantAdmission(), {
         onIdentity: (accountId) => identities.push(accountId)
       })
 
@@ -1203,9 +1171,7 @@ describe('VrcAdapter', () => {
         { ok: false, needs2fa: false, error: 'unexpected_response' },
         { ok: true }
       ])
-      expect(binding.getCredential()).toBe('auth=account-b')
-      expect(binding.getAttemptedAccountIds()).toEqual(['ACCOUNT002'])
-      expect(binding.getOwner()).toBe('ACCOUNT002')
+      expect(store.saved).toEqual(['auth=account-b'])
       expect(identities.at(-1)).toBe('ACCOUNT002')
     })
 
@@ -1241,8 +1207,8 @@ describe('VrcAdapter', () => {
           return Promise.reject(new Error(`Unexpected URL: ${href}`))
         })
       )
-      const binding = ownerBindingHarness<string>()
-      const adapter = new VrcAdapter(binding.store, instantAdmission(), {
+      const store = fakeStore()
+      const adapter = new VrcAdapter(store, instantAdmission(), {
         socketFactory: () => {
           const socket = new DrivableVrcSocket()
           sockets.push(socket)
@@ -1251,7 +1217,7 @@ describe('VrcAdapter', () => {
       })
 
       await expect(adapter.login(creds)).resolves.toMatchObject({ needs2fa: true })
-      binding.failNextSave()
+      store.failNextSave()
       const createPipeline = vi.spyOn(
         adapter as unknown as { createPipeline: () => object },
         'createPipeline'

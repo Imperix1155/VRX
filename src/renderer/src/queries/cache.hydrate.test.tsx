@@ -150,7 +150,7 @@ afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
   useAuthStatusMock.mockReset()
-  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, dirty: false })
+  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, unsaved: null })
   useFriendsStore.setState({ search: '', platformFilter: 'all' })
   useProfileSelection.getState().select(null)
   window.localStorage.clear()
@@ -185,7 +185,7 @@ describe('PersistQueryClientProvider hydrate', () => {
   it('revalidates immediately even when the hydrated data is still inside staleTime', async () => {
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, reconcileInterval: '5m' },
-      dirty: false
+      unsaved: null
     })
 
     const seeded = [seededFriend('Seeded')]
@@ -271,7 +271,7 @@ describe('PersistQueryClientProvider hydrate', () => {
   it('paints the seeded list immediately, then refetches and replaces presence/status but preserves known world names for the same world', async () => {
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, reconcileInterval: '5m' },
-      dirty: false
+      unsaved: null
     })
 
     const instanceBase = {

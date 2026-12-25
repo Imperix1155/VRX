@@ -165,7 +165,7 @@ describe('main join policy wiring', () => {
     const executableSource = stripComments(source)
 
     expect(executableSource).toMatch(
-      /^\s*isJoinAllowed:\s*\(\)\s*=>\s*getSettingsSnapshot\(\)\.allowJoinInstances,\s*$/m
+      /^\s*isJoinAllowed:\s*\(\)\s*=>\s*settingsStore\.current\(\)\.allowJoinInstances,\s*$/m
     )
   })
 })
@@ -230,44 +230,19 @@ describe('main account boundary wiring', () => {
 })
 
 describe('main credential wiring', () => {
-  it('removes the legacy credential-owner sidecar from userData at startup', () => {
-    expect(source).toContain("removeLegacyCredentialOwnerStore(app.getPath('userData'))")
-  })
-
-  it.each([
-    ['vrchat', 'VRCHAT_PRIMARY'],
-    ['chilloutvr', 'CHILLOUTVR_PRIMARY']
-  ])('saves the %s credential without a credential-owner sidecar (#371)', (_platform, key) => {
-    expect(source).toMatch(
-      new RegExp(`save: \\(\\w+\\) =>\\s*saveCredential\\(CREDENTIAL_KEYS\\.${key},`)
-    )
-    expect(source).not.toContain('recordCredentialOwner')
-  })
-
   it('never discovers an external session at startup, only from the explicit button', () => {
     const executableSource = stripComments(source)
-    const adapterStart = executableSource.indexOf(
-      'const cvrAdapter = new CvrAdapter(cvrCredentials'
-    )
+    const adapterStart = executableSource.indexOf('const cvrAdapter = new CvrAdapter(')
     const startup = executableSource.slice(0, adapterStart)
 
     expect(adapterStart).toBeGreaterThan(-1)
-    // Startup restores VRX's own stored session only: no game-profile, CVRX or
-    // VRCX reads, no consent dialog, and no import persisted around the adapter.
+    // Startup restores VRX's own saved session only: no reads of game profiles,
+    // CVRX or VRCX.
     expect(startup).not.toContain('importCvrSession(')
     expect(startup).not.toContain('importVrcxSession(')
-    const cvrRestore = startup.slice(
-      startup.indexOf('const loadStoredCvrCredentials'),
-      startup.indexOf('const cvrCredentials: CvrCredentialStore')
-    )
-    expect(cvrRestore.length).toBeGreaterThan(0)
-    expect(cvrRestore).not.toContain('showMessageBox')
-    expect(cvrRestore).not.toContain('saveCredential(')
-    expect(startup).toContain('initialCvrCredentials = loadStoredCvrCredentials()')
-    expect(executableSource).toContain('load: () => initialCvrCredentials')
 
-    // The importer reaches the adapters only through the guarded IPC option,
-    // and the adapters (not app.ts) validate the owner and persist.
+    // The importer reaches the adapters only through the guarded IPC option, and
+    // they check the session before they save it.
     const wiringStart = executableSource.indexOf('importSession: createSessionImporter({')
     const wiringEnd = executableSource.indexOf('onLogout:', wiringStart)
     const wiring = executableSource.slice(wiringStart, wiringEnd)
@@ -276,7 +251,6 @@ describe('main credential wiring', () => {
     expect(wiring).toContain('importCvrSession({')
     expect(wiring).toContain('vrchat: vrcAdapter')
     expect(wiring).toContain('chilloutvr: cvrAdapter')
-    expect(wiring).not.toContain('saveCredential')
   })
 })
 

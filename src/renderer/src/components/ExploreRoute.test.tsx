@@ -180,7 +180,7 @@ beforeEach(() => {
   })
   pane.width = 0
   useFriendsStore.setState({ platformFilter: 'all' })
-  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, dirty: false })
+  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, unsaved: null })
 })
 
 afterEach(() => {

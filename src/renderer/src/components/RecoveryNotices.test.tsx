@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { DEFAULT_SETTINGS } from '@shared/settings'
+import { DEFAULT_SETTINGS, SETTINGS_VERSION } from '@shared/settings'
 import { useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
 import i18n from '../i18n'
@@ -48,21 +48,21 @@ afterEach(() => {
   })
   useSettingsStore.setState({
     settings: DEFAULT_SETTINGS,
-    dirty: false,
+    unsaved: null,
     saveError: false,
     saving: false,
     loadFallback: false,
-    newerFile: false,
     resetNotice: false
   })
 })
 it('retains an unsaved warning and retries the latest settings without navigation', () => {
-  useSettingsStore.setState({ dirty: true, saveError: true })
+  const unsaved = { confirmJoin: false }
+  useSettingsStore.setState({ unsaved, saveError: true })
   render(<RecoveryNotices />)
   expect(screen.getByText(i18n.t('settings.persistence.error'))).toBeTruthy()
-  const previous = useSettingsStore.getState().saveAttempt
   fireEvent.click(screen.getByRole('button', { name: i18n.t('settings.persistence.retry') }))
-  expect(useSettingsStore.getState().saveAttempt).toBe(previous + 1)
+  expect(useSettingsStore.getState().unsaved).toEqual(unsaved)
+  expect(useSettingsStore.getState().unsaved).not.toBe(unsaved)
   expect(screen.getByText(i18n.t('settings.persistence.error'))).toBeTruthy()
 })
 it('says the saved settings could not be read while defaults stand in for them', () => {
@@ -75,12 +75,12 @@ it('says the saved settings could not be read while defaults stand in for them',
   expect(screen.queryByRole('button')).toBeNull()
 
   // A failed save still comes first, with its Retry.
-  act(() => useSettingsStore.setState({ dirty: true, saveError: true }))
+  act(() => useSettingsStore.setState({ unsaved: {}, saveError: true }))
   expect(screen.getByRole('alert').textContent).toContain(i18n.t('settings.persistence.error'))
   expect(screen.queryByText(i18n.t('settings.persistence.loadFallback'))).toBeNull()
 
   // Once a save reaches the real file, the notice goes.
-  act(() => useSettingsStore.setState({ dirty: false, saveError: false, loadFallback: false }))
+  act(() => useSettingsStore.setState({ unsaved: null, saveError: false, loadFallback: false }))
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
@@ -97,7 +97,11 @@ it('says a damaged settings file was reset to the defaults, until hidden', () =>
 
 it('says why a newer version’s settings file is not saved over, with no Retry', () => {
   vrchatAuthError = false
-  useSettingsStore.setState({ dirty: true, saveError: true, newerFile: true })
+  useSettingsStore.setState({
+    settings: { ...DEFAULT_SETTINGS, version: SETTINGS_VERSION + 1 },
+    unsaved: {},
+    saveError: true
+  })
   render(<RecoveryNotices />)
   expect(screen.getByRole('alert').textContent).toContain(i18n.t('settings.persistence.newerFile'))
   expect(screen.queryByRole('button')).toBeNull()
@@ -114,9 +118,9 @@ it('exposes a platform-specific auth failure and retry alongside usable shell co
 
 it('keeps keyboard focus on each Retry while it works, and ignores presses meanwhile', () => {
   vrchatFetching = true
-  useSettingsStore.setState({ dirty: true, saveError: true, saving: true })
+  const unsaved = {}
+  useSettingsStore.setState({ unsaved, saveError: true, saving: true })
   render(<RecoveryNotices />)
-  const previous = useSettingsStore.getState().saveAttempt
   for (const name of [i18n.t('settings.accounts.retrying'), i18n.t('common.saving')]) {
     const button = screen.getByRole('button', { name })
     button.focus()
@@ -127,7 +131,7 @@ it('keeps keyboard focus on each Retry while it works, and ignores presses meanw
     expect(document.activeElement).toBe(button)
   }
   expect(refetch).not.toHaveBeenCalled()
-  expect(useSettingsStore.getState().saveAttempt).toBe(previous)
+  expect(useSettingsStore.getState().unsaved).toBe(unsaved)
 })
 
 it('names a VRChat session waiting for a code and opens Accounts', () => {
@@ -157,7 +161,7 @@ describe('settings persistence notice timing', () => {
   it('stays silent, with no live region, while an ordinary save is in flight', () => {
     render(<RecoveryNotices />)
     act(() => useSettingsStore.getState().updateSettings({ notifyFriendOnline: true }))
-    expect(useSettingsStore.getState().dirty).toBe(true)
+    expect(useSettingsStore.getState().unsaved).not.toBeNull()
     expect(unsaved()).toBeNull()
     expect(screen.queryByRole('status')).toBeNull()
     expect(screen.queryByRole('alert')).toBeNull()
@@ -173,7 +177,7 @@ describe('settings persistence notice timing', () => {
     act(() => {
       vi.advanceTimersByTime(300)
     })
-    act(() => useSettingsStore.getState().markSaved())
+    act(() => useSettingsStore.setState({ unsaved: null }))
     act(() => {
       vi.advanceTimersByTime(SETTINGS_PENDING_NOTICE_DELAY_MS * 2)
     })
@@ -189,7 +193,7 @@ describe('settings persistence notice timing', () => {
     })
     expect(unsaved()).toBeTruthy()
     expect(screen.getByRole('status').textContent).toBe(i18n.t('settings.persistence.unsaved'))
-    act(() => useSettingsStore.getState().markSaved())
+    act(() => useSettingsStore.setState({ unsaved: null }))
     expect(unsaved()).toBeNull()
   })
 

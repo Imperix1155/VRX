@@ -52,7 +52,7 @@ function friend(platform: Friend['platform'], id: string, world = instance): Fri
 beforeEach(() => {
   avatar.mockReset()
   avatar.mockReturnValue('data:image/png;base64,fixture')
-  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, dirty: false })
+  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, unsaved: null })
 })
 afterEach(cleanup)
 

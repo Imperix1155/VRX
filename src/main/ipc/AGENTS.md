@@ -14,9 +14,8 @@ services.
   [IPC section](../../../docs/internal-api/2-ipc-channels.md) lists each
   channel, its input, result and budget.
 - `index.ts` is the only registration point. It wraps each handler as sender
-  check, then per-channel limiter, then domain handler, guards the
-  `renderer-hydrated` notification the same way, and removes electron-store's
-  unused `electron-store-get-data` listener.
+  check, then per-channel limiter, then domain handler, and guards the
+  `renderer-hydrated` notification the same way.
 - `security.ts` owns `isTrustedIpcSender`, `rate-limit.ts` owns budgets and
   denial shapes, and `url-allowlist.ts` owns the pure `isAllowedUrl` and
   `isAllowedLaunchUrl` predicates.

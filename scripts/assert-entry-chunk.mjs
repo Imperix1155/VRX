@@ -25,7 +25,7 @@ if (appChunks.length !== 1) {
 if (!/require\("\.\/app-/.test(entry)) {
   fail('entry never defer-requires the app chunk — the dynamic import is gone')
 }
-for (const dep of ['electron-log', 'electron-updater', 'ws', 'zod', 'electron-store']) {
+for (const dep of ['electron-log', 'electron-updater', 'ws', 'zod']) {
   if (entry.includes(`"${dep}"`)) {
     fail(
       `entry chunk requires "${dep}" — the app chunk was inlined; duplicates would evaluate the full app before the lock verdict (VRX-230)`

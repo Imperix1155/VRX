@@ -1,31 +1,18 @@
 // @vitest-environment jsdom
-/**
- * useSettingsPersistence tests (VRX-184, VRX-212).
- *
- * jsdom renders client-side, so the REAL zustand store applies (the SSR
- * store-snapshot trap only bites renderToStaticMarkup tests). window.vrx is
- * stubbed per test; the store is reset after each.
- *
- * The two race regressions (Codex [high], PR #116) are pinned with manually
- * controlled promises: saves must be GATED until the boot load lands (an
- * early save would patch defaults over the on-disk file), and a stale save
- * resolving late must never mark newer unsaved settings clean.
- *
- * VRX-212 adds the hydration gate: the store flips `hydrated` true once the
- * initial load resolves (success or failure), or immediately when the bridge
- * is absent.
- */
+/** The window loads its settings from main and sends back what was edited. */
 import { Component } from 'react'
-import { act, render, waitFor, cleanup, screen } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { LoadedSettings } from '@shared/ipc'
 import { DEFAULT_SETTINGS, type Settings } from '@shared/settings'
 import { useSettingsStore } from '../stores/settings'
 import { useSettingsPersistence } from './useSettingsPersistence'
 import { stubBridge } from '../test-utils/stubBridge'
+import { loadedSettings } from '../test-utils/loadedSettings'
 
-function Probe(): React.JSX.Element {
+function Probe(): null {
   useSettingsPersistence()
-  return <></>
+  return null
 }
 
 class TestErrorBoundary extends Component<{ children: React.ReactNode }, { error: Error | null }> {
@@ -40,387 +27,208 @@ class TestErrorBoundary extends Component<{ children: React.ReactNode }, { error
   }
 }
 
-const PERSISTED: Settings = { ...DEFAULT_SETTINGS, theme: 'dark', labelScheme: 'chilloutvr' }
+const SAVED: Settings = { ...DEFAULT_SETTINGS, theme: 'dark', labelScheme: 'chilloutvr' }
 
-type Bridge = {
-  getSettings: ReturnType<typeof vi.fn>
-  saveSettings: ReturnType<typeof vi.fn>
-}
+type Save = (request: { patch: Partial<Settings> }) => Promise<Settings>
 
-function installBridge(overrides: Partial<Bridge> = {}): Bridge {
-  const bridge: Bridge = {
-    getSettings: vi.fn().mockResolvedValue({ ...PERSISTED }),
-    saveSettings: vi
-      .fn()
-      .mockImplementation((req: { patch: Settings }) => Promise.resolve(req.patch)),
-    ...overrides
+/** Main, as the window sees it: it keeps the settings and answers with them. */
+function installMain(
+  over: { getSettings?: () => Promise<LoadedSettings>; saveSettings?: Save } = {}
+): { getSettings: ReturnType<typeof vi.fn>; saveSettings: ReturnType<typeof vi.fn<Save>> } {
+  let held = SAVED
+  const main = {
+    getSettings: vi.fn(over.getSettings ?? (() => Promise.resolve(loadedSettings(held)))),
+    saveSettings: vi.fn<Save>(
+      over.saveSettings ?? (({ patch }) => Promise.resolve((held = { ...held, ...patch })))
+    )
   }
-  window.vrx = stubBridge(bridge)
-  return bridge
+  window.vrx = stubBridge(main)
+  return main
 }
 
-/** A promise with its resolver exposed, for hand-driven async ordering. */
-function deferred<T>(): { promise: Promise<T>; resolve: (v: T) => void } {
-  let resolve!: (v: T) => void
-  const promise = new Promise<T>((r) => {
-    resolve = r
-  })
-  return { promise, resolve }
-}
+const store = useSettingsStore.getState
+const edit = (patch: Partial<Settings>): void => act(() => store().updateSettings(patch))
+const patches = (save: { mock: { calls: Parameters<Save>[] } }): Partial<Settings>[] =>
+  save.mock.calls.map(([request]) => request.patch)
 
-const storeState = (): {
-  settings: Settings
-  dirty: boolean
-  hydrated: boolean
-  loadFallback: boolean
-} => {
-  const { settings, dirty, hydrated, loadFallback } = useSettingsStore.getState()
-  return { settings, dirty, hydrated, loadFallback }
+async function renderLoaded(): Promise<void> {
+  render(<Probe />)
+  await waitFor(() => expect(store().hydrated).toBe(true))
 }
 
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
-  useSettingsStore.setState({
-    settings: DEFAULT_SETTINGS,
-    dirty: false,
-    hydrated: false,
-    loadFallback: false,
-    saveError: false
+  useSettingsStore.setState(useSettingsStore.getInitialState(), true)
+})
+
+describe('loading', () => {
+  it("shows main's settings, with nothing to save", async () => {
+    const { saveSettings } = installMain()
+    await renderLoaded()
+    expect(store()).toMatchObject({
+      settings: SAVED,
+      unsaved: null,
+      loadFallback: false,
+      resetNotice: false
+    })
+    expect(saveSettings).not.toHaveBeenCalled()
+  })
+
+  it('takes over what main says about the file', async () => {
+    installMain({
+      getSettings: () => Promise.resolve(loadedSettings({}, { fallback: true, reset: true }))
+    })
+    await renderLoaded()
+    expect(store()).toMatchObject({ loadFallback: true, resetNotice: true })
+  })
+
+  it('keeps an edit made before the settings arrived', async () => {
+    const answer = Promise.withResolvers<LoadedSettings>()
+    const { saveSettings } = installMain({ getSettings: () => answer.promise })
+    render(<Probe />)
+    edit({ drawerOpener: 'avatar' })
+    expect(store().hydrated).toBe(false)
+
+    await act(async () => answer.resolve(loadedSettings(SAVED)))
+    await waitFor(() => expect(store().unsaved).toBeNull())
+    expect(store().settings).toEqual({ ...SAVED, drawerOpener: 'avatar' })
+    // Only the edit goes to main: the defaults it was made on never do.
+    expect(patches(saveSettings)).toEqual([{ drawerOpener: 'avatar' }])
+  })
+
+  it('asks main again after a burst of requests was turned away', async () => {
+    vi.useFakeTimers()
+    const { getSettings } = installMain()
+    getSettings.mockRejectedValueOnce(new Error('rate_limited'))
+    render(<Probe />)
+    await act(() => vi.advanceTimersByTimeAsync(249))
+    expect(getSettings).toHaveBeenCalledOnce()
+    await act(() => vi.advanceTimersByTimeAsync(1))
+    expect(getSettings).toHaveBeenCalledTimes(2)
+    expect(store()).toMatchObject({ settings: SAVED, hydrated: true })
+  })
+
+  it.each([
+    ['at once when main cannot answer', 'bridge broke', 1],
+    ['after three refusals', 'rate_limited', 3]
+  ])('hands a failed load to the error boundary %s', async (_label, message, tries) => {
+    vi.useFakeTimers()
+    const { getSettings, saveSettings } = installMain({
+      getSettings: () => Promise.reject(new Error(message))
+    })
+    render(
+      <TestErrorBoundary>
+        <Probe />
+      </TestErrorBoundary>,
+      { onCaughtError: () => undefined }
+    )
+    await act(() => vi.advanceTimersByTimeAsync(750))
+    expect(getSettings).toHaveBeenCalledTimes(tries)
+    expect(screen.getByRole('alert').textContent).toBe('Settings failed to load')
+    expect(store().hydrated).toBe(false)
+    expect(saveSettings).not.toHaveBeenCalled()
   })
 })
 
-describe('useSettingsPersistence', () => {
-  it('loads persisted settings into the store on mount (dirty stays false)', async () => {
-    installBridge()
-    render(<Probe />)
-    await waitFor(() => expect(storeState().settings.theme).toBe('dark'))
-    expect(storeState().dirty).toBe(false)
-    expect(storeState().hydrated).toBe(true)
-    expect(storeState().loadFallback).toBe(false)
-  })
-
-  it('saves on a dirty change (after the load settles) and marks the store clean', async () => {
-    const bridge = installBridge()
-    render(<Probe />)
-    await waitFor(() => expect(storeState().settings.theme).toBe('dark'))
-    act(() => useSettingsStore.getState().updateSettings({ labelScheme: 'platform-native' }))
-    await waitFor(() => expect(storeState().dirty).toBe(false))
-    // The patch carries the persisted baseline + the edit — never bare defaults.
-    expect(bridge.saveSettings).toHaveBeenCalledWith({
-      patch: expect.objectContaining({ labelScheme: 'platform-native', theme: 'dark' })
+describe('saving', () => {
+  it("sends only what was edited and takes over main's answer", async () => {
+    // The file could not be read at launch; main reads it again before it saves.
+    const inFile: Settings = { ...DEFAULT_SETTINGS, theme: 'light' }
+    const { saveSettings } = installMain({
+      getSettings: () => Promise.resolve(loadedSettings({}, { fallback: true })),
+      saveSettings: ({ patch }) => Promise.resolve({ ...inFile, ...patch })
+    })
+    await renderLoaded()
+    edit({ drawerOpener: 'avatar' })
+    await waitFor(() => expect(store().unsaved).toBeNull())
+    expect(patches(saveSettings)).toEqual([{ drawerOpener: 'avatar' }])
+    expect(store()).toMatchObject({
+      settings: { ...inFile, drawerOpener: 'avatar' },
+      loadFallback: false,
+      saving: false
     })
   })
 
-  it('saves only edits after a fallback load, then adopts the settings main saved', async () => {
-    // Main answered the load with defaults because the file could not be read.
-    // Once readable, it saves the edits over the real file and answers with it.
-    const onDisk: Settings = { ...DEFAULT_SETTINGS, theme: 'light' }
-    // The first save is still in flight when the second edit is made.
-    const first = deferred<Settings>()
-    const bridge = installBridge({
-      getSettings: vi.fn().mockResolvedValue({ ...DEFAULT_SETTINGS, fallback: true }),
-      saveSettings: vi
-        .fn()
-        .mockImplementationOnce(() => first.promise)
-        .mockImplementation((req: { patch: Partial<Settings> }) =>
-          Promise.resolve({ ...onDisk, ...req.patch })
-        )
-    })
-    render(<Probe />)
-    await waitFor(() => expect(storeState().hydrated).toBe(true))
-    // The shell says the saved settings could not be read until a save reaches them.
-    expect(storeState().loadFallback).toBe(true)
-    act(() => useSettingsStore.getState().updateSettings({ drawerOpener: 'avatar' }))
-    await act(() => Promise.resolve())
-    act(() => useSettingsStore.getState().updateSettings({ labelScheme: 'platform-native' }))
-    await act(async () => first.resolve({ ...onDisk, drawerOpener: 'avatar' }))
-
-    await waitFor(() => expect(storeState().settings.theme).toBe('light'))
-    expect(storeState().loadFallback).toBe(false)
-    // Every save in fallback mode carried edits only, never the stale defaults.
-    expect(bridge.saveSettings.mock.calls.map(([req]) => req.patch)).toEqual([
-      { drawerOpener: 'avatar' },
-      { drawerOpener: 'avatar', labelScheme: 'platform-native' }
+  it('counts only the answer to the latest edit', async () => {
+    const answers = [Promise.withResolvers<Settings>(), Promise.withResolvers<Settings>()]
+    const { saveSettings } = installMain()
+    for (const answer of answers) saveSettings.mockReturnValueOnce(answer.promise)
+    await renderLoaded()
+    edit({ theme: 'light' })
+    edit({ theme: SAVED.theme, drawerOpener: 'avatar' })
+    // The second save carries both edits, also the one that was changed back.
+    expect(patches(saveSettings)).toEqual([
+      { theme: 'light' },
+      { theme: SAVED.theme, drawerOpener: 'avatar' }
     ])
-    expect(storeState().settings).toMatchObject({
-      drawerOpener: 'avatar',
-      labelScheme: 'platform-native'
-    })
-    expect(storeState().dirty).toBe(false)
 
-    // Back to whole snapshots once the real settings are adopted.
-    act(() => useSettingsStore.getState().updateSettings({ theme: 'dark' }))
-    await waitFor(() => expect(bridge.saveSettings).toHaveBeenCalledTimes(3))
-    expect(bridge.saveSettings).toHaveBeenLastCalledWith({
-      patch: expect.objectContaining({ theme: 'dark', drawerOpener: 'avatar' })
+    await act(async () => answers[0]!.resolve({ ...SAVED, theme: 'light' }))
+    expect(store()).toMatchObject({ settings: { theme: SAVED.theme }, saving: true })
+    expect(store().unsaved).not.toBeNull()
+
+    await act(async () => answers[1]!.resolve({ ...SAVED, drawerOpener: 'avatar' }))
+    expect(store()).toMatchObject({
+      settings: { ...SAVED, drawerOpener: 'avatar' },
+      unsaved: null,
+      saving: false
     })
   })
 
-  it('resends a field reverted to its fallback value while an earlier fallback save is in flight', async () => {
-    const onDisk: Settings = { ...DEFAULT_SETTINGS, theme: 'light' }
-    const first = deferred<Settings>()
-    const bridge = installBridge({
-      getSettings: vi.fn().mockResolvedValue({ ...DEFAULT_SETTINGS, fallback: true }),
-      saveSettings: vi
-        .fn()
-        .mockImplementationOnce(() => first.promise)
-        .mockImplementation((req: { patch: Partial<Settings> }) =>
-          Promise.resolve({ ...onDisk, drawerOpener: 'avatar', ...req.patch })
-        )
+  it('ignores an earlier failure once a later save worked', async () => {
+    const first = Promise.withResolvers<Settings>()
+    const { saveSettings } = installMain()
+    saveSettings.mockReturnValueOnce(first.promise)
+    await renderLoaded()
+    edit({ theme: 'light' })
+    edit({ drawerOpener: 'avatar' })
+    await waitFor(() => expect(store().unsaved).toBeNull())
+    await act(async () => first.reject(new Error('old failure')))
+    expect(store()).toMatchObject({
+      settings: { theme: 'light', drawerOpener: 'avatar' },
+      saveError: false
     })
+  })
+
+  it('keeps the edits of a failed save and sends them again on Retry', async () => {
+    const { saveSettings } = installMain()
+    saveSettings.mockRejectedValueOnce(new Error('disk full'))
+    await renderLoaded()
+    edit({ theme: 'light' })
+    await waitFor(() => expect(store().saveError).toBe(true))
+    expect(store()).toMatchObject({
+      settings: { theme: 'light' },
+      unsaved: { theme: 'light' },
+      saving: false
+    })
+
+    act(() => store().retrySave())
+    await waitFor(() => expect(store().unsaved).toBeNull())
+    expect(store().saveError).toBe(false)
+    expect(patches(saveSettings)).toEqual([{ theme: 'light' }, { theme: 'light' }])
+  })
+
+  it('asks main to write what it could not write before the window was reloaded', async () => {
+    const { saveSettings } = installMain({
+      getSettings: () => Promise.resolve(loadedSettings(SAVED, { unsaved: true }))
+    })
+    saveSettings.mockRejectedValueOnce(new Error('disk full'))
+    await renderLoaded()
+    await waitFor(() => expect(store().saveError).toBe(true))
+    expect(store().unsaved).toEqual({})
+
+    act(() => store().retrySave())
+    await waitFor(() => expect(store().unsaved).toBeNull())
+    expect(patches(saveSettings)).toEqual([{}, {}])
+    expect(store()).toMatchObject({ settings: SAVED, saveError: false })
+  })
+
+  it('sends an edit before the window can close', async () => {
+    const { saveSettings } = installMain()
     render(<Probe />)
-    await waitFor(() => expect(storeState().hydrated).toBe(true))
-    act(() => useSettingsStore.getState().updateSettings({ drawerOpener: 'avatar' }))
-    await act(() => Promise.resolve())
-    act(() =>
-      useSettingsStore.getState().updateSettings({ drawerOpener: DEFAULT_SETTINGS.drawerOpener })
-    )
-    await act(async () => first.resolve({ ...onDisk, drawerOpener: 'avatar' }))
-
-    await waitFor(() => expect(storeState().settings.theme).toBe('light'))
-    expect(bridge.saveSettings.mock.calls.map(([req]) => req.patch)).toEqual([
-      { drawerOpener: 'avatar' },
-      { drawerOpener: DEFAULT_SETTINGS.drawerOpener }
-    ])
-    expect(storeState().settings.drawerOpener).toBe(DEFAULT_SETTINGS.drawerOpener)
-    expect(storeState().dirty).toBe(false)
-  })
-
-  it('hands every rapid snapshot to main immediately, with the final state last', async () => {
-    const bridge = installBridge()
-    render(<Probe />)
-    await waitFor(() => expect(storeState().settings.theme).toBe('dark'))
-
-    act(() => useSettingsStore.getState().updateSettings({ theme: 'light' }))
-    await act(() => Promise.resolve())
-    act(() => useSettingsStore.getState().updateSettings({ drawerOpener: 'avatar' }))
-    await act(() => Promise.resolve())
-
-    expect(bridge.saveSettings).toHaveBeenCalledTimes(2)
-    expect(bridge.saveSettings).toHaveBeenLastCalledWith({
-      patch: expect.objectContaining({ theme: 'light', drawerOpener: 'avatar' })
-    })
-    expect(storeState().dirty).toBe(false)
-  })
-
-  it('hands the latest dirty snapshot to main before teardown can cancel persistence', async () => {
-    vi.useFakeTimers()
-    const bridge = installBridge()
-    const view = render(<Probe />)
-    await act(() => Promise.resolve())
-
-    act(() => useSettingsStore.getState().updateSettings({ theme: 'light' }))
-    view.unmount()
-
-    expect(bridge.saveSettings).toHaveBeenCalledOnce()
-    expect(bridge.saveSettings).toHaveBeenCalledWith({
-      patch: expect.objectContaining({ theme: 'light' })
-    })
-  })
-
-  it('persists drawerOpener through save-settings like its siblings (VRX-228)', async () => {
-    const bridge = installBridge()
-    render(<Probe />)
-    await waitFor(() => expect(storeState().settings.theme).toBe('dark'))
-    act(() => useSettingsStore.getState().updateSettings({ drawerOpener: 'avatar' }))
-    await waitFor(() => expect(storeState().dirty).toBe(false))
-    expect(bridge.saveSettings).toHaveBeenCalledWith({
-      patch: expect.objectContaining({ drawerOpener: 'avatar', theme: 'dark' })
-    })
-  })
-
-  it('GATES saves until the boot load lands, then merges boot-window edits over persisted values', async () => {
-    const load = deferred<Settings>()
-    const bridge = installBridge({ getSettings: vi.fn().mockReturnValue(load.promise) })
-    render(<Probe />)
-
-    // Edit while the load is still in flight — must NOT trigger a save (a
-    // default-seeded patch would wipe unrelated persisted fields on disk).
-    act(() => useSettingsStore.getState().updateSettings({ drawerOpener: 'avatar' }))
-    await act(() => Promise.resolve())
-    expect(bridge.saveSettings).not.toHaveBeenCalled()
-    expect(storeState().hydrated).toBe(false)
-
-    act(() => load.resolve({ ...PERSISTED }))
-    // The edit survives ON TOP of the persisted values...
-    await waitFor(() => expect(storeState().settings.drawerOpener).toBe('avatar'))
-    expect(storeState().settings.theme).toBe('dark')
-    expect(storeState().settings.labelScheme).toBe('chilloutvr')
-    expect(storeState().hydrated).toBe(true)
-    // ...and the now-ungated save persists the MERGE, not defaults.
-    await waitFor(() => expect(storeState().dirty).toBe(false))
-    expect(bridge.saveSettings).toHaveBeenCalledWith({
-      patch: expect.objectContaining({
-        drawerOpener: 'avatar',
-        theme: 'dark',
-        labelScheme: 'chilloutvr'
-      })
-    })
-  })
-
-  it('a stale save resolving late never marks newer unsaved settings clean', async () => {
-    const first = deferred<Settings>()
-    const second = deferred<Settings>()
-    const bridge = installBridge({
-      saveSettings: vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
-    })
-    render(<Probe />)
-    await waitFor(() => expect(storeState().settings.theme).toBe('dark'))
-
-    act(() => useSettingsStore.getState().updateSettings({ theme: 'light' }))
-    await waitFor(() => expect(bridge.saveSettings).toHaveBeenCalledTimes(1))
-    // A NEWER change lands while the first save is still in flight.
-    act(() => useSettingsStore.getState().updateSettings({ drawerOpener: 'avatar' }))
-    await waitFor(() => expect(bridge.saveSettings).toHaveBeenCalledTimes(2))
-
-    // The stale save resolves — the store must STAY dirty (snapshot mismatch).
-    await act(async () => {
-      first.resolve({ ...PERSISTED, theme: 'light' })
-      await Promise.resolve()
-    })
-    expect(storeState().dirty).toBe(true)
-
-    // The latest save resolves — NOW it is clean.
-    await act(async () => {
-      second.resolve({ ...PERSISTED, theme: 'light', drawerOpener: 'avatar' })
-      await Promise.resolve()
-    })
-    await waitFor(() => expect(storeState().dirty).toBe(false))
-  })
-
-  it('leaves the store dirty when the save is refused', async () => {
-    const bridge = installBridge({
-      saveSettings: vi.fn().mockRejectedValue(new Error('newer version'))
-    })
-    render(<Probe />)
-    await waitFor(() => expect(storeState().settings.theme).toBe('dark'))
-    act(() => useSettingsStore.getState().updateSettings({ theme: 'light' }))
-    await waitFor(() => expect(bridge.saveSettings).toHaveBeenCalled())
-    await act(() => Promise.resolve())
-    expect(storeState().dirty).toBe(true)
-    expect(storeState().settings.theme).toBe('light')
-  })
-
-  it('exposes a persistent save error and explicitly retries the latest unchanged draft', async () => {
-    const bridge = installBridge({
-      saveSettings: vi
-        .fn()
-        .mockRejectedValueOnce(new Error('disk full'))
-        .mockImplementation((req: { patch: Settings }) => Promise.resolve(req.patch))
-    })
-    render(<Probe />)
-    await waitFor(() => expect(storeState().hydrated).toBe(true))
-    act(() => useSettingsStore.getState().updateSettings({ theme: 'light' }))
-    await waitFor(() => expect(useSettingsStore.getState().saveError).toBe(true))
-    expect(storeState().settings.theme).toBe('light')
-    act(() => useSettingsStore.getState().retrySave())
-    await waitFor(() => expect(storeState().dirty).toBe(false))
-    expect(useSettingsStore.getState().saveError).toBe(false)
-    expect(bridge.saveSettings).toHaveBeenLastCalledWith({
-      patch: expect.objectContaining({ theme: 'light' })
-    })
-  })
-
-  it('ignores a stale rejection after the latest edit saves successfully', async () => {
-    let rejectFirst!: (error: Error) => void
-    const first = new Promise<Settings>((_resolve, reject) => {
-      rejectFirst = reject
-    })
-    installBridge({
-      saveSettings: vi
-        .fn()
-        .mockReturnValueOnce(first)
-        .mockImplementation((req: { patch: Settings }) => Promise.resolve(req.patch))
-    })
-    render(<Probe />)
-    await waitFor(() => expect(storeState().hydrated).toBe(true))
-    act(() => useSettingsStore.getState().updateSettings({ theme: 'light' }))
-    act(() => useSettingsStore.getState().updateSettings({ drawerOpener: 'avatar' }))
-    await waitFor(() => expect(storeState().dirty).toBe(false))
-    await act(async () => {
-      rejectFirst(new Error('old failure'))
-    })
-    expect(useSettingsStore.getState().saveError).toBe(false)
-    expect(storeState().settings).toMatchObject({ theme: 'light', drawerOpener: 'avatar' })
-  })
-
-  it('keeps a failed main snapshot visibly unsaved after renderer reload until retry succeeds', async () => {
-    const bridge = installBridge({
-      getSettings: vi.fn().mockResolvedValue({ ...PERSISTED, theme: 'light', unsaved: true }),
-      saveSettings: vi.fn().mockRejectedValue(new Error('disk full'))
-    })
-    render(<Probe />)
-    await waitFor(() => expect(storeState().hydrated).toBe(true))
-    expect(storeState().settings.theme).toBe('light')
-    expect(storeState().dirty).toBe(true)
-    expect(useSettingsStore.getState().saveError).toBe(true)
-    expect(storeState().settings).not.toHaveProperty('unsaved')
-    bridge.saveSettings.mockImplementation((req: { patch: Settings }) => Promise.resolve(req.patch))
-    act(() => useSettingsStore.getState().retrySave())
-    await waitFor(() => expect(storeState().dirty).toBe(false))
-  })
-
-  it('retries a boot rate_limited failure after a short backoff and then loads normally', async () => {
-    vi.useFakeTimers()
-    const bridge = installBridge({
-      getSettings: vi
-        .fn()
-        .mockRejectedValueOnce(new Error('rate_limited'))
-        .mockResolvedValue({ ...PERSISTED })
-    })
-    render(<Probe />)
-
-    await act(() => Promise.resolve())
-    expect(bridge.getSettings).toHaveBeenCalledOnce()
-    expect(storeState().hydrated).toBe(false)
-
-    await act(async () => vi.advanceTimersByTimeAsync(249))
-    expect(bridge.getSettings).toHaveBeenCalledOnce()
-
-    await act(async () => vi.advanceTimersByTimeAsync(1))
-    expect(bridge.getSettings).toHaveBeenCalledTimes(2)
-    expect(storeState().settings.theme).toBe('dark')
-    expect(storeState().hydrated).toBe(true)
-  })
-
-  it('surfaces a terminal boot load failure instead of silently disabling persistence', async () => {
-    const bridge = installBridge({
-      getSettings: vi.fn().mockRejectedValue(new Error('bridge broke'))
-    })
-    render(
-      <TestErrorBoundary>
-        <Probe />
-      </TestErrorBoundary>,
-      { onCaughtError: () => undefined }
-    )
-
-    await waitFor(() => expect(bridge.getSettings).toHaveBeenCalled())
-    await waitFor(() =>
-      expect(screen.getByRole('alert').textContent).toBe('Settings failed to load')
-    )
-    expect(storeState().hydrated).toBe(true)
-    expect(bridge.saveSettings).not.toHaveBeenCalled()
-  })
-
-  it('surfaces rate_limited after the bounded boot retry budget is exhausted', async () => {
-    vi.useFakeTimers()
-    const bridge = installBridge({
-      getSettings: vi.fn().mockRejectedValue(new Error('rate_limited'))
-    })
-    render(
-      <TestErrorBoundary>
-        <Probe />
-      </TestErrorBoundary>,
-      { onCaughtError: () => undefined }
-    )
-
-    await act(() => Promise.resolve())
-    await act(async () => vi.advanceTimersByTimeAsync(250))
-    await act(async () => vi.advanceTimersByTimeAsync(500))
-
-    expect(bridge.getSettings).toHaveBeenCalledTimes(3)
-    expect(screen.getByRole('alert').textContent).toBe('Settings failed to load')
-    expect(storeState().hydrated).toBe(true)
+    await waitFor(() => expect(store().hydrated).toBe(true))
+    edit({ theme: 'light' })
+    cleanup()
+    expect(patches(saveSettings)).toEqual([{ theme: 'light' }])
   })
 })

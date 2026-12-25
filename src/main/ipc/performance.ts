@@ -2,7 +2,7 @@ import { app, ipcMain } from 'electron'
 import { arch, release } from 'node:os'
 import { PerformanceSampler, type RawPerformanceProcess } from '@shared/performance'
 import type { AppStatusService } from '../services/appStatus'
-import { getSettingsSnapshot } from '../services/settings'
+import { settingsStore } from '../services/settings'
 import { startupTiming } from '../services/startupTiming'
 import { isTrustedIpcSender } from './security'
 
@@ -43,7 +43,7 @@ export function registerPerformanceHandlers(
       const heap = process.memoryUsage().heapUsed
       return {
         version: app.getVersion(),
-        channel: getSettingsSnapshot().updateChannel,
+        channel: settingsStore.current().updateChannel,
         platform: process.platform,
         arch: arch(),
         osRelease: release(),

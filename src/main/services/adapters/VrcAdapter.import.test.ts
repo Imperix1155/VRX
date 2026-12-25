@@ -1,7 +1,7 @@
 /**
  * "Use my sign-in from this PC" for VRChat (owner, 2026-10-20). A cookie read
  * from VRCX is checked against /auth/user before it replaces anything; only a
- * live cookie with a named owner is persisted, and an expired second factor
+ * live cookie with a named owner is saved, and an expired second factor
  * becomes the ordinary code prompt.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -11,7 +11,8 @@ import {
   SESSION_IMPORT_REJECTED
 } from '@shared/types'
 import { VrcAdapter } from './VrcAdapter'
-import { instantAdmission, jsonResponse, ownerBindingHarness } from './__testutils__/adapterTestKit'
+import { instantAdmission, jsonResponse } from './__testutils__/adapterTestKit'
+import { fakeStore } from './__testutils__/vrcAdapterTestKit'
 
 const IMPORTED = 'auth=authcookie_vrcx; twoFactorAuth=twofactor_vrcx'
 const IMPORTED_ID = 'usr_0b2f3c4d-1111-4222-8333-444455556666'
@@ -29,12 +30,12 @@ afterEach(() => {
 })
 
 describe('VrcAdapter.importSession', () => {
-  it('checks the VRCX cookie with VRChat, then binds its owner and persists it', async () => {
+  it('checks the VRCX cookie with VRChat, then saves it', async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse(ME))
     vi.stubGlobal('fetch', fetchMock)
-    const binding = ownerBindingHarness<string>()
+    const store = fakeStore()
     const identities: Array<string | null> = []
-    const adapter = new VrcAdapter(binding.store, instantAdmission(), {
+    const adapter = new VrcAdapter(store, instantAdmission(), {
       onIdentity: (id) => identities.push(id)
     })
 
@@ -42,17 +43,16 @@ describe('VrcAdapter.importSession', () => {
 
     expect(fetchMock.mock.calls[0]?.[0]).toMatch(/\/auth\/user$/)
     expect(cookieSent(fetchMock)).toBe(IMPORTED)
-    expect(binding.getCredential()).toBe(IMPORTED)
-    expect(binding.getOwner()).toBe(IMPORTED_ID)
+    expect(store.held()).toBe(IMPORTED)
     expect(identities.at(-1)).toBe(IMPORTED_ID)
     expect(adapter.getAuthCookieHeader()).toBe(IMPORTED)
   })
 
   it("loads the account's saved world and group names straight away", async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(ME)))
-    const binding = ownerBindingHarness<string>()
+    const store = fakeStore()
     const load = vi.fn(() => null)
-    const adapter = new VrcAdapter(binding.store, instantAdmission(), {
+    const adapter = new VrcAdapter(store, instantAdmission(), {
       metadataStore: { load, save: vi.fn() }
     })
 
@@ -68,8 +68,8 @@ describe('VrcAdapter.importSession', () => {
   ])('rejects %s before any request', async (_label, cookie) => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
-    const binding = ownerBindingHarness<string>()
-    const adapter = new VrcAdapter(binding.store, instantAdmission())
+    const store = fakeStore()
+    const adapter = new VrcAdapter(store, instantAdmission())
 
     await expect(adapter.importSession(cookie)).resolves.toEqual({
       ok: false,
@@ -91,8 +91,8 @@ describe('VrcAdapter.importSession', () => {
       .mockImplementationOnce(() => Promise.resolve(reply()))
       .mockResolvedValue(jsonResponse({ id: CURRENT_ID, displayName: 'Current' }))
     vi.stubGlobal('fetch', fetchMock)
-    const binding = ownerBindingHarness<string>('auth=current')
-    const adapter = new VrcAdapter(binding.store, instantAdmission())
+    const store = fakeStore('auth=current')
+    const adapter = new VrcAdapter(store, instantAdmission())
     await expect(adapter.getAuthStatus()).resolves.toMatchObject({ state: 'authenticated' })
 
     await expect(adapter.importSession(IMPORTED)).resolves.toEqual({
@@ -101,8 +101,7 @@ describe('VrcAdapter.importSession', () => {
       error
     })
 
-    expect(binding.getCredential()).toBe('auth=current')
-    expect(binding.getOwner()).toBe(CURRENT_ID)
+    expect(store.held()).toBe('auth=current')
     expect(adapter.getAuthCookieHeader()).toBe('auth=current')
     await expect(adapter.getAuthStatus()).resolves.toMatchObject({
       state: 'authenticated',
@@ -112,15 +111,15 @@ describe('VrcAdapter.importSession', () => {
 
   it('reports a network failure without installing the cookie', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('fetch failed')))
-    const binding = ownerBindingHarness<string>()
-    const adapter = new VrcAdapter(binding.store, instantAdmission())
+    const store = fakeStore()
+    const adapter = new VrcAdapter(store, instantAdmission())
 
     await expect(adapter.importSession(IMPORTED)).resolves.toEqual({
       ok: false,
       needs2fa: false,
       error: 'network_error'
     })
-    expect(binding.getAttemptedAccountIds()).toEqual([])
+    expect(store.saved).toEqual([])
     await expect(adapter.getAuthStatus()).resolves.toMatchObject({ state: 'unauthenticated' })
   })
 
@@ -129,8 +128,8 @@ describe('VrcAdapter.importSession', () => {
       Promise.resolve(new Response(null, { status: 429, headers: { 'Retry-After': '60' } }))
     )
     vi.stubGlobal('fetch', fetchMock)
-    const binding = ownerBindingHarness<string>()
-    const adapter = new VrcAdapter(binding.store, instantAdmission())
+    const store = fakeStore()
+    const adapter = new VrcAdapter(store, instantAdmission())
 
     await expect(adapter.importSession(IMPORTED)).resolves.toEqual({
       ok: false,
@@ -138,7 +137,7 @@ describe('VrcAdapter.importSession', () => {
       error: 'rate_limited'
     })
     expect(fetchMock).toHaveBeenCalledTimes(1)
-    expect(binding.getAttemptedAccountIds()).toEqual([])
+    expect(store.saved).toEqual([])
   })
 
   it('turns an expired second factor into the code prompt, then verifies against the imported cookie', async () => {
@@ -150,8 +149,9 @@ describe('VrcAdapter.importSession', () => {
       )
       .mockResolvedValueOnce(jsonResponse(ME))
     vi.stubGlobal('fetch', fetchMock)
-    const binding = ownerBindingHarness<string>('auth=previous')
-    const adapter = new VrcAdapter(binding.store, instantAdmission())
+    const store = fakeStore('auth=previous')
+    const onIdentity = vi.fn()
+    const adapter = new VrcAdapter(store, instantAdmission(), { onIdentity })
 
     await expect(adapter.importSession(IMPORTED)).resolves.toEqual({
       ok: false,
@@ -160,7 +160,7 @@ describe('VrcAdapter.importSession', () => {
     })
     // The previous account cannot come back if VRX quits mid-prompt, and the
     // tentative cookie is not usable by any consumer yet.
-    expect(binding.getCredential()).toBeUndefined()
+    expect(store.held()).toBeUndefined()
     expect(adapter.getAuthCookieHeader()).toBeNull()
     await expect(adapter.getAuthStatus()).resolves.toMatchObject({
       state: 'needs-2fa',
@@ -170,15 +170,15 @@ describe('VrcAdapter.importSession', () => {
     await expect(adapter.verify2fa('123456')).resolves.toEqual({ ok: true })
     expect(fetchMock.mock.calls[1]?.[0]).toMatch(/emailotp\/verify$/)
     expect(cookieSent(fetchMock, 1)).toBe(IMPORTED)
-    expect(binding.getCredential()).toBe('auth=authcookie_vrcx; twoFactorAuth=fresh')
-    expect(binding.getOwner()).toBe(IMPORTED_ID)
+    expect(store.held()).toBe('auth=authcookie_vrcx; twoFactorAuth=fresh')
+    expect(onIdentity).toHaveBeenLastCalledWith(IMPORTED_ID)
   })
 
   it('discards the session when it cannot be saved securely', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(ME)))
-    const binding = ownerBindingHarness<string>()
-    binding.failNextSave()
-    const adapter = new VrcAdapter(binding.store, instantAdmission())
+    const store = fakeStore()
+    store.failNextSave()
+    const adapter = new VrcAdapter(store, instantAdmission())
 
     await expect(adapter.importSession(IMPORTED)).resolves.toEqual({
       ok: false,
@@ -186,7 +186,7 @@ describe('VrcAdapter.importSession', () => {
       error: CREDENTIAL_PERSISTENCE_FAILED,
       sessionCleared: true
     })
-    expect(binding.getOwner()).toBeNull()
+    expect(store.held()).toBeUndefined()
     expect(adapter.getAuthCookieHeader()).toBeNull()
     await expect(adapter.getAuthStatus()).resolves.toMatchObject({ state: 'unauthenticated' })
   })
@@ -205,8 +205,9 @@ describe('VrcAdapter.importSession', () => {
         jsonResponse({ id: LOGIN_ID, displayName: 'Login' }, { setCookies: ['auth=login_cookie'] })
       )
     vi.stubGlobal('fetch', fetchMock)
-    const binding = ownerBindingHarness<string>()
-    const adapter = new VrcAdapter(binding.store, instantAdmission())
+    const store = fakeStore()
+    const onIdentity = vi.fn()
+    const adapter = new VrcAdapter(store, instantAdmission(), { onIdentity })
 
     const pendingImport = adapter.importSession(IMPORTED)
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
@@ -215,7 +216,7 @@ describe('VrcAdapter.importSession', () => {
 
     await expect(pendingImport).resolves.toMatchObject({ ok: false })
     await expect(login).resolves.toEqual({ ok: true })
-    expect(binding.getCredential()).toBe('auth=login_cookie')
-    expect(binding.getOwner()).toBe(LOGIN_ID)
+    expect(store.held()).toBe('auth=login_cookie')
+    expect(onIdentity).toHaveBeenLastCalledWith(LOGIN_ID)
   })
 })

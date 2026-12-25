@@ -11,7 +11,7 @@ import { app, autoUpdater as nativeAutoUpdater, type Event as ElectronEvent } fr
 import { CancellationError, CancellationToken } from 'builder-util-runtime'
 import type { AppUpdater, UpdateInfo, ProgressInfo } from 'electron-updater'
 import log from './logger'
-import { getSettingsSnapshot } from './services/settings'
+import { settingsStore } from './services/settings'
 import { normalizeUpdateChannel, updateFeedFor, versionAllowedOnChannel } from './updateFeed'
 import { sendToWindows } from './windows'
 import type { UpdateChannel } from '@shared/types'
@@ -772,7 +772,7 @@ export function initAutoUpdater(): Promise<UpdaterService> {
     updaterService = new UpdaterService({
       app,
       autoUpdater: electronUpdater.autoUpdater,
-      getSettings: getSettingsSnapshot,
+      getSettings: () => settingsStore.current(),
       log,
       broadcast: (snapshot) => sendToWindows('updater:state-changed', snapshot),
       nativeStageUpdater: process.platform === 'darwin' ? nativeAutoUpdater : undefined

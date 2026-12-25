@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { VrcCredentialStore } from './VrcAdapter'
 import { VrcAdapter } from './VrcAdapter'
 import { GameFavoritesDataError } from './GameFavoritesAdapter'
 import { RateLimitError } from './errors'
@@ -8,13 +7,14 @@ import {
   jsonResponse,
   markVrcSessionEstablished
 } from './__testutils__/adapterTestKit'
+import type { CredentialStore } from './BaseAdapter'
 
 const ME = 'usr_12345678-1234-1234-1234-123456789abc'
 const FRIEND = 'usr_aaaaaaaa-1234-1234-1234-123456789abc'
 const WORLD = 'wrld_4cf554b4-430c-4f8f-b53e-1f294eed230b'
 const ENTRY = 'fvrt_11111111-2222-3333-4444-555555555555'
 
-function store(): VrcCredentialStore {
+function store(): CredentialStore {
   return { load: () => 'auth=synthetic', save: () => {}, delete: () => {} }
 }
 

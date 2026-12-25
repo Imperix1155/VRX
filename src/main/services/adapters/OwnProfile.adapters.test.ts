@@ -1,9 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { VrcCredentialStore } from './VrcAdapter'
 import { VrcAdapter } from './VrcAdapter'
 import { OwnAlertStatus } from '../../ownAlertStatus'
 import type { CVRCredentials } from './CvrApiClient'
-import type { CvrCredentialStore } from './CvrAdapter'
 import { CvrAdapter } from './CvrAdapter'
 import { OwnProfileDataError } from './OwnProfileAdapter'
 import { AuthError, CVRRateLimitError, RateLimitError } from './errors'
@@ -12,12 +10,13 @@ import {
   jsonResponse,
   markVrcSessionEstablished
 } from './__testutils__/adapterTestKit'
+import type { CredentialStore } from './BaseAdapter'
 
 const VRC_ME = 'usr_12345678-1234-1234-1234-123456789abc'
 const CVR_ME = '3a1661f1-3eeb-426e-92ec-1b2f08e609b5'
 
 function vrcSignedIn(held?: OwnAlertStatus): VrcAdapter {
-  const store: VrcCredentialStore = {
+  const store: CredentialStore = {
     load: () => 'auth=synthetic',
     save: () => {},
     delete: () => {}
@@ -33,7 +32,11 @@ function vrcSignedIn(held?: OwnAlertStatus): VrcAdapter {
 
 function cvrSignedIn(): CvrAdapter {
   const credentials: CVRCredentials = { username: 'cvr-user', accessKey: 'cvr-access-key' }
-  const store: CvrCredentialStore = { load: () => credentials, save: () => {}, delete: () => {} }
+  const store: CredentialStore = {
+    load: () => JSON.stringify(credentials),
+    save: () => {},
+    delete: () => {}
+  }
   const adapter = new CvrAdapter(store, instantAdmission())
   Object.assign(adapter as unknown as { validated: boolean; accountId: string }, {
     validated: true,

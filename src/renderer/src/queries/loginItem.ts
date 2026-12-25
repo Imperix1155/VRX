@@ -28,7 +28,7 @@ export function loginItemProblem(
 }
 
 export function useLoginItemProblem(choice: StartWithComputer): LoginItemProblem | null {
-  const unsaved = useSettingsStore((s) => s.dirty || s.saving)
+  const unsaved = useSettingsStore((s) => s.unsaved !== null)
   const { data } = useQuery({
     // Keyed by the choice: a new choice never shows the last one's answer.
     queryKey: [...loginItemQueryKey, choice],

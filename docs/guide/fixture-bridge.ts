@@ -545,7 +545,13 @@ export function createFixtureBridge(variant: string): FixtureBridge {
       inboxListeners.add(callback)
       return () => inboxListeners.delete(callback)
     },
-    getSettings: () => Promise.resolve(DEFAULT_SETTINGS),
+    getSettings: () =>
+      Promise.resolve({
+        settings: DEFAULT_SETTINGS,
+        unsaved: false,
+        fallback: false,
+        reset: false
+      }),
     saveSettings: ({ patch }) => Promise.resolve({ ...DEFAULT_SETTINGS, ...patch }),
     getUpdaterState: () => Promise.resolve(updater),
     checkForUpdates: () => Promise.resolve(),

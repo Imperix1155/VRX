@@ -44,7 +44,7 @@ afterEach(() => {
   cleanup()
   useFriendsMock.mockReset()
   useFriendsStore.setState({ platformFilter: 'all' })
-  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, dirty: false })
+  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, unsaved: null })
 })
 
 describe('FriendsList partial roster notice (issue 368)', () => {

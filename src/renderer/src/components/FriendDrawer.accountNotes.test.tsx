@@ -87,7 +87,7 @@ beforeEach(() => {
   })
   useFriendsStore.setState({ search: '', platformFilter: 'all' })
   useProfileSelection.getState().select(null)
-  useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS }, dirty: false })
+  useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS }, unsaved: null })
   useFriendsMock.mockImplementation((platform: string) => ({
     data: [friend].filter((f) => f.platform === platform),
     isPending: false,
@@ -335,7 +335,7 @@ describe('FriendDrawer account notes', () => {
   it('never asks the account when the setting is off', async () => {
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, saveNotesToAccounts: false },
-      dirty: false
+      unsaved: null
     })
     render(<FriendsList />)
     const scoped = within(open())

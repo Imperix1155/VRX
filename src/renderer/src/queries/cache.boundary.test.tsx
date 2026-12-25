@@ -175,7 +175,7 @@ beforeEach(() => {
   mockAuthState()
   useSettingsStore.setState({
     settings: { ...DEFAULT_SETTINGS, reconcileInterval: '5m' },
-    dirty: false
+    unsaved: null
   })
   window.localStorage.clear()
   useFriendsStore.setState({ search: '', platformFilter: 'all' })
@@ -187,7 +187,7 @@ afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
   useAuthStatusMock.mockReset()
-  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, dirty: false })
+  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, unsaved: null })
   window.localStorage.clear()
   fireFriendEvent = undefined
   fireIdentityBoundary = undefined

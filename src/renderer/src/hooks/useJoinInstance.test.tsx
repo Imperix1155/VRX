@@ -59,7 +59,10 @@ beforeEach(() => {
   // These tests pin the JOIN MECHANICS (latch + blips), so they run with the
   // VRX-210 confirmation gate OFF — the gate itself is covered by
   // JoinConfirmDialog.test.tsx.
-  useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, confirmJoin: false }, dirty: false })
+  useSettingsStore.setState({
+    settings: { ...DEFAULT_SETTINGS, confirmJoin: false },
+    unsaved: null
+  })
   queryClient.clear()
 })
 
@@ -123,7 +126,7 @@ describe('useJoinInstance', () => {
     window.vrx = stubBridge({ joinExploreRoom })
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, confirmJoin: true },
-      dirty: false
+      unsaved: null
     })
     const world: ExploreWorld = {
       platform: 'vrchat',
@@ -574,7 +577,7 @@ describe('useJoinInstance', () => {
   it('confirmation gate: join parks pendingConfirm and confirmPending sends expectedTarget', async () => {
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, confirmJoin: true },
-      dirty: false
+      unsaved: null
     })
     queryClient.setQueryData(friendsQueryKey('vrchat'), [friend])
     const hook = renderHook(() => useJoinInstance())
@@ -614,7 +617,7 @@ describe('useJoinInstance', () => {
   it('disabled joining blips immediately without opening confirmation or invoking IPC', async () => {
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, allowJoinInstances: false, confirmJoin: true },
-      dirty: false
+      unsaved: null
     })
     const hook = renderHook(() => useJoinInstance())
 
@@ -630,7 +633,7 @@ describe('useJoinInstance', () => {
   it('confirmPending returns review-required on target-changed and arms awaitingCacheAfter', async () => {
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, confirmJoin: true },
-      dirty: false
+      unsaved: null
     })
     queryClient.setQueryData(friendsQueryKey('vrchat'), [friend])
     joinInstance.mockResolvedValueOnce({ ok: false, reason: 'target-changed' })
@@ -723,7 +726,7 @@ describe('useJoinInstance', () => {
   it('confirmPending returns unavailable when the live friend is no longer joinable', async () => {
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, confirmJoin: true },
-      dirty: false
+      unsaved: null
     })
     queryClient.setQueryData(friendsQueryKey('vrchat'), [friend])
     const hook = renderHook(() => useJoinInstance())
@@ -745,7 +748,7 @@ describe('useJoinInstance', () => {
   it('acknowledgePendingTarget accepts the live target and clears awaitingCacheAfter', async () => {
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, confirmJoin: true },
-      dirty: false
+      unsaved: null
     })
     const moved: Friend = {
       ...friend,
@@ -778,7 +781,7 @@ describe('useJoinInstance', () => {
   it('invalidatePending clears pendingConfirm even while joining', async () => {
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, confirmJoin: true },
-      dirty: false
+      unsaved: null
     })
     queryClient.setQueryData(friendsQueryKey('vrchat'), [friend])
     let resolveJoin!: () => void

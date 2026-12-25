@@ -5,6 +5,7 @@
  * ship this from production code.
  */
 import { vi } from 'vitest'
+import type { CredentialStore } from '../BaseAdapter'
 import type { IPlatformAdapter } from '../IPlatformAdapter'
 import type { VrcAdapter } from '../VrcAdapter'
 import { ApiAdmissionController } from '../ApiAdmissionController'
@@ -28,9 +29,8 @@ export function instantAdmission(
 }
 
 /**
- * Build a non-restore-focused VRChat fixture from a cookie whose owner binding
- * was already validated by the behavior under test. Restore tests must use the
- * real validation/backfill path instead.
+ * Takes a VRChat adapter's saved cookie as checked and saved, for tests about
+ * what comes after. Restore tests go through the real check instead.
  */
 export function markVrcSessionEstablished(adapter: VrcAdapter): void {
   ;(
@@ -40,50 +40,45 @@ export function markVrcSessionEstablished(adapter: VrcAdapter): void {
   ).sessionPersistenceEstablished = true
 }
 
-/**
- * In-memory credential store that binds an owner only to a successfully saved
- * value, so adapter tests can assert fail-closed ownership behavior.
- */
-export function ownerBindingHarness<T>(initialCredential?: T): {
-  store: {
-    load: () => T | undefined
-    save: (value: T, accountId?: string | null) => void
-    delete: () => void
-  }
-  getOwner: () => string | null
-  getCredential: () => T | undefined
-  getAttemptedAccountIds: () => Array<string | null | undefined>
+/** A credential store in memory that tells what it holds and what it was asked. */
+export interface FakeStore<T> extends CredentialStore {
+  held: () => T | undefined
+  /** Every session it was asked to keep, a refused one included. */
+  saved: T[]
+  deleted: number
   failNextSave: () => void
-} {
-  let credential = initialCredential
-  let owner: { accountId: string; credential: T } | null = null
-  let saveShouldFail = false
-  const attemptedAccountIds: Array<string | null | undefined> = []
-  return {
-    store: {
-      load: () => credential,
-      save: (value, accountId?: string | null) => {
-        attemptedAccountIds.push(accountId)
-        owner = null
-        if (saveShouldFail) {
-          saveShouldFail = false
-          throw new Error('credential write failed')
-        }
-        credential = value
-        if (typeof accountId === 'string') owner = { accountId, credential: value }
-      },
-      delete: () => {
-        credential = undefined
-        owner = null
-      }
-    },
-    getOwner: () => (owner !== null && owner.credential === credential ? owner.accountId : null),
-    getCredential: () => credential,
-    getAttemptedAccountIds: () => attemptedAccountIds,
+}
+
+/** The adapter's session is text; `T` is what a test wants to read of it. */
+export function fakeCredentialStore<T>(
+  initial: T | undefined,
+  toText: (session: T) => string,
+  fromText: (text: string) => T
+): FakeStore<T> {
+  let text = initial === undefined ? undefined : toText(initial)
+  let refuseNext = false
+  const store: FakeStore<T> = {
+    held: () => (text === undefined ? undefined : fromText(text)),
+    saved: [],
+    deleted: 0,
     failNextSave: () => {
-      saveShouldFail = true
+      refuseNext = true
+    },
+    load: () => text,
+    save: (session) => {
+      store.saved.push(fromText(session))
+      if (refuseNext) {
+        refuseNext = false
+        throw new Error('credential write failed')
+      }
+      text = session
+    },
+    delete: () => {
+      text = undefined
+      store.deleted++
     }
   }
+  return store
 }
 
 export interface JsonResponseOpts {

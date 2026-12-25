@@ -1,7 +1,7 @@
 import { createRoot } from 'react-dom/client'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { DEFAULT_SETTINGS } from '@shared/settings'
+import { DEFAULT_SETTINGS, type Settings } from '@shared/settings'
 import { PLATFORMS, type BackgroundGlow, type AuthStatus } from '@shared/types'
 import { isFriendJoinable } from '@shared/joinability'
 import AppShell from '@renderer/components/AppShell'
@@ -123,8 +123,9 @@ function Scene({ name, variant }: { name: string; variant: string }): React.JSX.
   // Synthetic persistence recovery: the retry only settles fixture memory.
   useEffect(() => {
     if (name !== 'settings' || variant !== 'save-error') return
-    return useSettingsStore.subscribe((state, previous) => {
-      if (state.saveAttempt !== previous.saveAttempt) state.markSaved()
+    return useSettingsStore.subscribe(({ unsaved }, previous) => {
+      if (unsaved && unsaved !== previous.unsaved)
+        useSettingsStore.setState({ unsaved: null, saveError: false })
     })
   }, [name, variant])
   useApplyTheme()
@@ -223,7 +224,7 @@ export function mountScene(root: HTMLElement, params: URLSearchParams): void {
     appBackgroundKey,
     params.get('picture') === '1' ? { dataUrl: backgroundPicture } : null
   )
-  useSettingsStore.getState().setSettings({
+  const settings: Settings = {
     ...DEFAULT_SETTINGS,
     theme: params.get('theme') === 'light' ? 'light' : 'dark',
     backgroundGlow: glow,
@@ -235,10 +236,10 @@ export function mountScene(root: HTMLElement, params: URLSearchParams): void {
     notifyFriendInGame: alertScopeFor(variant) === 'picked',
     setupPending: name === 'setup',
     dashboardLayout: guideDashboardLayout(variant)
-  })
-  useSettingsStore.getState().hydrate()
+  }
+  useSettingsStore.setState({ settings, hydrated: true })
   if ((name === 'settings' || name === 'setup') && variant === 'save-error') {
-    useSettingsStore.setState({ dirty: true, saveError: true })
+    useSettingsStore.setState({ unsaved: {}, saveError: true })
   }
   // `read-error`: main answered with defaults because the settings file was unreadable.
   if (name === 'settings' && variant === 'read-error') {

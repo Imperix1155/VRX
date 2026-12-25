@@ -14,6 +14,7 @@ import {
   parseProbeArguments,
   type ProbeMode
 } from './credential-persistence-probe-arguments'
+import { PLATFORMS } from '../src/shared/types'
 
 const FIXTURE = 'vrx-ci-fixture-not-a-token'
 const USER_DATA_BASENAME_PREFIX = 'vrx-credential-probe.'
@@ -91,10 +92,11 @@ async function run(): Promise<void> {
 
   await app.whenReady()
 
-  // Import after setPath so production electron-store instances can only use
-  // the caller's disposable userData directory.
-  const { CREDENTIAL_KEYS, clearCredential, loadCredential, saveCredential } =
-    await import('../src/main/services/credentials')
+  // After setPath, so nothing can reach another data folder than the caller's.
+  const { credentialStore } = await import('../src/main/services/credentials')
+  const { StoredJson } = await import('../src/main/services/storedJson')
+  const file = new StoredJson('credentials')
+  const stores = PLATFORMS.map((platform) => credentialStore(file, platform))
 
   const local = process.env.VRX_CREDENTIAL_PROBE_STORAGE === 'local'
   if (local) {
@@ -109,13 +111,12 @@ async function run(): Promise<void> {
 
   if (mode === 'write') {
     try {
-      saveCredential(CREDENTIAL_KEYS.VRCHAT_PRIMARY, FIXTURE)
-      saveCredential(CREDENTIAL_KEYS.CHILLOUTVR_PRIMARY, FIXTURE)
+      for (const store of stores) store.save(FIXTURE)
       const stored = JSON.parse(
         readFileSync(join(userDataRoot, 'credentials.json'), 'utf8')
       ) as Record<string, unknown>
-      for (const key of Object.values(CREDENTIAL_KEYS)) {
-        const value = stored[key]
+      for (const platform of PLATFORMS) {
+        const value = stored[`${platform}:primary`]
         assertProbe(typeof value === 'string', 'ASSERT_CREDENTIAL_SAVE')
         assertProbe(
           local ? value.startsWith('!vrx-local-v1!') : !value.startsWith('!'),
@@ -138,7 +139,7 @@ async function run(): Promise<void> {
 
   try {
     assertProbe(
-      Object.values(CREDENTIAL_KEYS).every((key) => loadCredential(key) === FIXTURE),
+      stores.every((store) => store.load() === FIXTURE),
       'ASSERT_CREDENTIAL_READ'
     )
   } catch (error) {
@@ -147,9 +148,9 @@ async function run(): Promise<void> {
   }
 
   try {
-    for (const key of Object.values(CREDENTIAL_KEYS)) clearCredential(key)
+    for (const store of stores) store.delete()
     assertProbe(
-      Object.values(CREDENTIAL_KEYS).every((key) => loadCredential(key) === undefined),
+      stores.every((store) => store.load() === undefined),
       'ASSERT_CREDENTIAL_CLEAR'
     )
   } catch (error) {

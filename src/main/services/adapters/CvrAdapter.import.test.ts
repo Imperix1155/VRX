@@ -1,7 +1,7 @@
 /**
  * "Use my sign-in from this PC" for ChilloutVR (owner, 2026-10-20). An access
- * key read from the game or CVRX is validated by ACCESS_KEY auth and bound to
- * its owner before it is persisted; a failed import changes nothing.
+ * key read from the game or CVRX is checked by ACCESS_KEY auth before it is
+ * saved; a failed import changes nothing.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -11,7 +11,8 @@ import {
 } from '@shared/types'
 import type { CVRCredentials } from './CvrApiClient'
 import { CvrAdapter } from './CvrAdapter'
-import { instantAdmission, jsonResponse, ownerBindingHarness } from './__testutils__/adapterTestKit'
+import { instantAdmission, jsonResponse } from './__testutils__/adapterTestKit'
+import { fakeStore } from './__testutils__/cvrAdapterTestKit'
 
 const OWNER = 'a1b2c3d4-0000-0000-0000-000000000001'
 const OTHER = 'a1b2c3d4-0000-0000-0000-000000000002'
@@ -45,12 +46,12 @@ afterEach(() => {
 })
 
 describe('CvrAdapter.importSession', () => {
-  it('signs in by access key, binds the owner, and persists the key CVR returned', async () => {
+  it('signs in by access key and saves the key ChilloutVR returned', async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse(authEnvelope()))
     vi.stubGlobal('fetch', fetchMock)
-    const binding = ownerBindingHarness<CVRCredentials>()
+    const store = fakeStore()
     const identities: Array<string | null> = []
-    const adapter = new CvrAdapter(binding.store, instantAdmission(), {
+    const adapter = new CvrAdapter(store, instantAdmission(), {
       onIdentity: (id) => identities.push(id)
     })
 
@@ -61,8 +62,7 @@ describe('CvrAdapter.importSession', () => {
       Username: 'trinity',
       Password: 'imported-key'
     })
-    expect(binding.getCredential()).toEqual({ username: 'trinity', accessKey: 'rotated-key' })
-    expect(binding.getOwner()).toBe(OWNER)
+    expect(store.held()).toEqual({ username: 'trinity', accessKey: 'rotated-key' })
     expect(identities.at(-1)).toBe(OWNER)
     // Proven by the import itself: no second auth call on the next status read.
     await expect(adapter.getAuthStatus()).resolves.toMatchObject({
@@ -75,8 +75,8 @@ describe('CvrAdapter.importSession', () => {
   it('rejects malformed material before any request', async () => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
-    const binding = ownerBindingHarness<CVRCredentials>()
-    const adapter = new CvrAdapter(binding.store, instantAdmission())
+    const store = fakeStore()
+    const adapter = new CvrAdapter(store, instantAdmission())
 
     await expect(adapter.importSession({ username: '', accessKey: 'k' })).resolves.toEqual({
       ok: false,
@@ -84,7 +84,7 @@ describe('CvrAdapter.importSession', () => {
       error: SESSION_IMPORT_NOT_FOUND
     })
     expect(fetchMock).not.toHaveBeenCalled()
-    expect(binding.getAttemptedAccountIds()).toEqual([])
+    expect(store.saved).toEqual([])
   })
 
   it.each([
@@ -103,8 +103,8 @@ describe('CvrAdapter.importSession', () => {
       .mockResolvedValueOnce(jsonResponse(authEnvelope({ accessKey: 'current-key' })))
       .mockImplementationOnce(() => Promise.resolve(reply()))
     vi.stubGlobal('fetch', fetchMock)
-    const binding = ownerBindingHarness<CVRCredentials>()
-    const adapter = new CvrAdapter(binding.store, instantAdmission())
+    const store = fakeStore()
+    const adapter = new CvrAdapter(store, instantAdmission())
     await adapter.login({ username: 'trinity@example.com', password: 'whiterabbit' })
 
     await expect(adapter.importSession(imported)).resolves.toEqual({
@@ -113,23 +113,25 @@ describe('CvrAdapter.importSession', () => {
       error
     })
 
-    expect(binding.getCredential()).toEqual({ username: 'trinity', accessKey: 'current-key' })
-    expect(binding.getOwner()).toBe(OWNER)
-    expect(binding.getAttemptedAccountIds()).toHaveLength(1)
-    await expect(adapter.getAuthStatus()).resolves.toMatchObject({ state: 'authenticated' })
+    expect(store.held()).toEqual({ username: 'trinity', accessKey: 'current-key' })
+    expect(store.saved).toHaveLength(1)
+    await expect(adapter.getAuthStatus()).resolves.toMatchObject({
+      state: 'authenticated',
+      accountId: OWNER
+    })
   })
 
   it('reports a network failure without saving anything', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('fetch failed')))
-    const binding = ownerBindingHarness<CVRCredentials>()
-    const adapter = new CvrAdapter(binding.store, instantAdmission())
+    const store = fakeStore()
+    const adapter = new CvrAdapter(store, instantAdmission())
 
     await expect(adapter.importSession(imported)).resolves.toEqual({
       ok: false,
       needs2fa: false,
       error: 'network_error'
     })
-    expect(binding.getAttemptedAccountIds()).toEqual([])
+    expect(store.saved).toEqual([])
     await expect(adapter.getAuthStatus()).resolves.toMatchObject({ state: 'unauthenticated' })
   })
 
@@ -138,8 +140,8 @@ describe('CvrAdapter.importSession', () => {
       Promise.resolve(new Response(null, { status: 429, headers: { 'Retry-After': '60' } }))
     )
     vi.stubGlobal('fetch', fetchMock)
-    const binding = ownerBindingHarness<CVRCredentials>()
-    const adapter = new CvrAdapter(binding.store, instantAdmission(), { log: vi.fn() })
+    const store = fakeStore()
+    const adapter = new CvrAdapter(store, instantAdmission(), { log: vi.fn() })
 
     await expect(adapter.importSession(imported)).resolves.toEqual({
       ok: false,
@@ -147,14 +149,14 @@ describe('CvrAdapter.importSession', () => {
       error: 'rate_limited'
     })
     expect(fetchMock).toHaveBeenCalledTimes(1)
-    expect(binding.getAttemptedAccountIds()).toEqual([])
+    expect(store.saved).toEqual([])
   })
 
   it('discards the session when it cannot be saved securely', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(authEnvelope())))
-    const binding = ownerBindingHarness<CVRCredentials>()
-    binding.failNextSave()
-    const adapter = new CvrAdapter(binding.store, instantAdmission())
+    const store = fakeStore()
+    store.failNextSave()
+    const adapter = new CvrAdapter(store, instantAdmission())
 
     await expect(adapter.importSession(imported)).resolves.toEqual({
       ok: false,
@@ -162,7 +164,7 @@ describe('CvrAdapter.importSession', () => {
       error: CREDENTIAL_PERSISTENCE_FAILED,
       sessionCleared: true
     })
-    expect(binding.getOwner()).toBeNull()
+    expect(store.held()).toBeUndefined()
     await expect(adapter.getAuthStatus()).resolves.toMatchObject({ state: 'unauthenticated' })
   })
 
@@ -180,8 +182,8 @@ describe('CvrAdapter.importSession', () => {
         jsonResponse(authEnvelope({ username: 'morpheus', accessKey: 'login-key', userId: OTHER }))
       )
     vi.stubGlobal('fetch', fetchMock)
-    const binding = ownerBindingHarness<CVRCredentials>()
-    const adapter = new CvrAdapter(binding.store, instantAdmission())
+    const store = fakeStore()
+    const adapter = new CvrAdapter(store, instantAdmission())
 
     const pendingImport = adapter.importSession(imported)
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
@@ -191,7 +193,7 @@ describe('CvrAdapter.importSession', () => {
     releaseImport(jsonResponse(authEnvelope()))
 
     await expect(pendingImport).resolves.toMatchObject({ ok: false })
-    expect(binding.getCredential()).toEqual({ username: 'morpheus', accessKey: 'login-key' })
-    expect(binding.getOwner()).toBe(OTHER)
+    expect(store.held()).toEqual({ username: 'morpheus', accessKey: 'login-key' })
+    await expect(adapter.getAuthStatus()).resolves.toMatchObject({ accountId: OTHER })
   })
 })

@@ -11,6 +11,7 @@ import {
   jsonResponse,
   markVrcSessionEstablished
 } from './__testutils__/adapterTestKit'
+import { fakeStore } from './__testutils__/cvrAdapterTestKit'
 
 interface Fixture {
   adapter: CvrAdapter | VrcAdapter
@@ -23,11 +24,7 @@ function fixture(platform: Platform, live?: { captureRosterRevision: () => numbe
   const connected: AdapterEvent = { type: 'connection', platform, health: 'live' }
   if (platform === 'chilloutvr') {
     const adapter = new CvrAdapter(
-      {
-        load: () => ({ username: 'fixture', accessKey: 'fixture' }),
-        save: () => {},
-        delete: () => {}
-      },
+      fakeStore({ username: 'fixture', accessKey: 'fixture' }),
       instantAdmission(),
       live
     )

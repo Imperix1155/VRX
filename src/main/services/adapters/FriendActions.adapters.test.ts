@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CVRCredentials } from './CvrApiClient'
-import { CvrAdapter, type CvrCredentialStore } from './CvrAdapter'
-import { VrcAdapter, type VrcCredentialStore } from './VrcAdapter'
+import { CvrAdapter } from './CvrAdapter'
+import { VrcAdapter } from './VrcAdapter'
 import { FriendActionRefusedError, FriendActionUnavailableError } from './FriendActionsAdapter'
 import { AuthError, CVRRateLimitError, NetworkError, RateLimitError } from './errors'
 import {
@@ -9,6 +9,7 @@ import {
   jsonResponse,
   markVrcSessionEstablished
 } from './__testutils__/adapterTestKit'
+import type { CredentialStore } from './BaseAdapter'
 
 const VRC_ME = 'usr_12345678-1234-1234-1234-123456789abc'
 const VRC_THEM = 'usr_5a3c1e2d-0000-4000-8000-000000000001'
@@ -17,7 +18,7 @@ const CVR_ME = '3a1661f1-3eeb-426e-92ec-1b2f08e609b5'
 const CVR_THEM = 'B81D5892-5119-4F44-B473-7BF4FFDA0458'
 
 function vrcSignedIn(): VrcAdapter {
-  const store: VrcCredentialStore = {
+  const store: CredentialStore = {
     load: () => 'auth=synthetic',
     save: () => {},
     delete: () => {}
@@ -144,7 +145,11 @@ interface FakePipeline {
 
 function cvrSignedIn(open = true): { adapter: CvrAdapter; pipeline: FakePipeline } {
   const credentials: CVRCredentials = { username: 'cvr-user', accessKey: 'cvr-access-key' }
-  const store: CvrCredentialStore = { load: () => credentials, save: () => {}, delete: () => {} }
+  const store: CredentialStore = {
+    load: () => JSON.stringify(credentials),
+    save: () => {},
+    delete: () => {}
+  }
   const adapter = new CvrAdapter(store, instantAdmission())
   const pipeline: FakePipeline = {
     isConnected: () => open,

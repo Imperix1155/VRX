@@ -177,6 +177,17 @@ export interface FriendRosterResponse {
   provenance?: FriendRosterProvenance
 }
 
+/** What the window starts from. Main holds the settings and their file. */
+export interface LoadedSettings {
+  settings: Settings
+  /** The file does not have all of them yet: a write is waiting, or the last one failed. */
+  unsaved: boolean
+  /** Defaults, because the file could not be read. It is left alone. */
+  fallback: boolean
+  /** Defaults, because the file was damaged. It is kept under another name. */
+  reset: boolean
+}
+
 /** Inbox events stay in main (the inbox service); they never reach `friend-event`. */
 export type BroadcastAdapterEvent = Exclude<AdapterEvent, { type: 'inbox' }>
 
@@ -390,10 +401,7 @@ export interface IpcInvoke {
   'answer-friend-request': { req: AnswerFriendRequest; res: FriendActionResult }
   /** Send a friend request to someone a search listed this session. */
   'send-friend-request': { req: SendFriendRequest; res: FriendActionResult }
-  'get-settings': {
-    req: void
-    res: Settings & { unsaved?: true; fallback?: true; newerFile?: true; reset?: true }
-  }
+  'get-settings': { req: void; res: LoadedSettings }
   'save-settings': { req: { patch: Partial<Settings> }; res: Settings }
   'updater:get-state': { req: void; res: UpdaterSnapshot }
   'updater:check': { req: void; res: void }

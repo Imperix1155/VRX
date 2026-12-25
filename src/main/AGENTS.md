@@ -85,11 +85,10 @@ them there, not here.
 
 **Credentials**
 
-- `services/credentials.ts` is the only credential store. It accepts only
-  `CREDENTIAL_KEYS`, writes an invalidation marker before any replacement or
-  deletion, and a signed-out marker on sign-out. A failed write fails closed
-  and can't revive old auth. An unreadable `credentials.json` is deleted and
-  the store starts empty.
+- `services/credentials.ts` is the only credential store: one encrypted session
+  per platform. It removes the old session before it writes a new one, so a
+  failed write can't revive old auth. A damaged `credentials.json` restores
+  nothing.
 - OS `safeStorage` first; Linux `basic_text` counts as unavailable. The
   `localCredentialEncryption.ts` fallback is used only when OS encryption is
   unavailable or fails. An OS-protected credential that can't be decrypted is
@@ -118,9 +117,9 @@ them there, not here.
 - `services/settings.ts` migrates and validates through `@shared/settings`.
   Saves apply in memory, coalesce disk writes, refuse to overwrite a newer
   file and reject failed writes. Defaults never replace an unreadable file: a
-  file that isn't valid JSON is renamed to `settings.corrupt-<time>.json`, and
-  saves are refused while it stays unreadable. Only a truly empty store
-  queues the welcome setup. Read fire-time policy from `getSettingsSnapshot()`.
+  damaged one is renamed to `settings.corrupt-<time>.json`, and saves are
+  refused while it stays unreadable. Only a missing file queues the welcome
+  setup. Read fire-time policy from `settingsStore.current()`.
 - `SocialStore` and the link graph check account, epoch or revision before a
   change. Their `JsonFile` validates the whole file, publishes memory only
   after a successful write, sets a damaged file aside, and refuses a newer or
