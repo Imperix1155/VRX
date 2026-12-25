@@ -843,6 +843,7 @@ describe('scheduled local backups', () => {
     await service().setDirectory(shared)
     await copiesArrive(shared)
     const [theirs] = copiesIn(shared)
+    await expect(service().restore(theirs ?? '')).resolves.toEqual({ ok: true })
 
     userData = join(root, 'replacement')
     mkdirSync(userData)
@@ -858,8 +859,13 @@ describe('scheduled local backups', () => {
     await backups.check()
     expect(copiesIn(shared)).toHaveLength(2)
     expect(copiesIn(shared)).toContain(theirs)
+    // What their restore replaced is not what this one had, and stays too.
+    const beforeRestore = async (): Promise<boolean[]> =>
+      (await backups.status()).copies.map((copy) => copy.beforeRestore)
+    expect(await beforeRestore()).toEqual([false, false, false])
     await expect(backups.restore(theirs ?? '')).resolves.toEqual({ ok: true })
     expect(liveNames()).toContain('Original')
+    expect(await beforeRestore()).toEqual([true, false, false, false])
   })
 
   it('drops the old folder problem and backs up at once when a folder that works is chosen', async () => {

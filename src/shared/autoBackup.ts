@@ -15,7 +15,7 @@ export interface AutoBackupCopy {
   bytes: number
   /** False when history was not being kept. Restore only brings back history. */
   hasHistory: boolean
-  /** The copy a restore made first, of what it was about to replace. */
+  /** The copy this history's last restore made first, of what it replaced. */
   beforeRestore: boolean
 }
 

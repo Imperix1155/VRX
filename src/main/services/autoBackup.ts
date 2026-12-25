@@ -749,6 +749,9 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
     const folder = shownFolder(userData, directory)
     const listed = folder === null ? [] : await listCopies(folder)
     const copies = newestFirst(listed, options.now())
+    // Another installation's safety copy is one more copy here: it holds
+    // nothing this one had, and the next restore leaves it alone.
+    const own = ofThisHistory(copies)
     return {
       usingDefaultFolder: directory === null,
       folderName: folder === null ? '' : shownFolderName(folder),
@@ -759,7 +762,7 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
         createdAt: copy.createdAt,
         bytes: copy.bytes,
         hasHistory: copy.hasHistory,
-        beforeRestore: copy.beforeRestore
+        beforeRestore: copy.beforeRestore && own.includes(copy)
       }))
     }
   }
