@@ -15,7 +15,7 @@
  */
 import type { GameFavoriteGroup, GameFavoriteKind } from '@shared/gameFavorites'
 import type { LinkedProfile } from '@shared/linkedProfiles'
-import { PLATFORMS, type Platform } from '@shared/types'
+import type { AccountRef, Platform } from '@shared/types'
 
 export const DATA_EXPORT_FORMAT = 1
 /** Longest an export waits for the once-per-sign-in favorites read. */
@@ -92,9 +92,9 @@ export interface DataExportSources {
   accountId: (platform: Platform) => string | null
   /** Everyone on the loaded friends list, or null before it first arrives. */
   roster: (platform: Platform) => { id: string; name: string }[] | null
-  favoriteFriendIds: (platform: Platform) => string[]
-  favoriteWorlds: (platform: Platform) => { worldId: string; name: string }[]
-  notes: (platform: Platform, accountId: string) => Record<string, string>
+  favoriteFriendIds: (account: AccountRef) => string[]
+  favoriteWorlds: (account: AccountRef) => { worldId: string; name: string }[]
+  notes: (account: AccountRef) => Record<string, string>
   /**
    * Already-loaded in-game favorites, `off` when the setting is off, or
    * `unavailable` when nothing is loaded. Must never start a read.
@@ -127,14 +127,10 @@ function groupNames(keys: readonly string[] = [], groups: readonly NamedGroup[])
   )
 }
 
-function exportPlatform(
-  platform: Platform,
-  accountId: string,
-  sources: DataExportSources
-): ExportedPlatform {
+function exportPlatform(account: AccountRef, sources: DataExportSources): ExportedPlatform {
+  const { platform } = account
   const roster = sources.roster(platform)
-  const notes = sources.notes(platform, accountId)
-  const stars = new Set(sources.favoriteFriendIds(platform))
+  const notes = sources.notes(account)
   const loaded = sources.gameFavorites(platform)
   const game = typeof loaded === 'string' ? null : loaded
 
@@ -148,7 +144,7 @@ function exportPlatform(
     return row
   }
   for (const friend of roster ?? []) person(friend.id).name = friend.name
-  for (const id of stars) person(id).favorite = true
+  for (const id of sources.favoriteFriendIds(account)) person(id).favorite = true
   for (const id of Object.keys(notes)) {
     const note = notes[id]
     if (typeof note === 'string' && note.length > 0) person(id).note = note
@@ -169,7 +165,7 @@ function exportPlatform(
     }
     return row
   }
-  for (const starred of sources.favoriteWorlds(platform)) {
+  for (const starred of sources.favoriteWorlds(account)) {
     const row = world(starred.worldId)
     row.name = starred.name
     row.favorite = true
@@ -198,18 +194,18 @@ function exportPlatform(
 
 /** Build the export from what VRX holds right now. Pure apart from its sources. */
 export function buildDataExport(sources: DataExportSources): DataExportBuild {
-  const accounts: Record<Platform, string | null> = {
+  const accounts = {
     vrchat: sources.accountId('vrchat'),
     chilloutvr: sources.accountId('chilloutvr')
   }
-  const signedIn = PLATFORMS.filter((platform) => accounts[platform] !== null)
-  if (signedIn.length === 0) return { ok: false, reason: 'signed-out' }
-
-  const sections: Record<Platform, ExportedPlatform | null> = { vrchat: null, chilloutvr: null }
-  for (const platform of signedIn) {
-    sections[platform] = exportPlatform(platform, accounts[platform] as string, sources)
+  const section = (platform: Platform): ExportedPlatform | null => {
+    const accountId = accounts[platform]
+    return accountId === null ? null : exportPlatform({ platform, accountId }, sources)
   }
-  if (signedIn.every((platform) => sections[platform]?.friendsListLoaded === false)) {
+  const sections = { vrchat: section('vrchat'), chilloutvr: section('chilloutvr') }
+  const exported = Object.values(sections).filter((platform) => platform !== null)
+  if (exported.length === 0) return { ok: false, reason: 'signed-out' }
+  if (!exported.some((platform) => platform.friendsListLoaded)) {
     return { ok: false, reason: 'not-ready' }
   }
 
@@ -233,15 +229,13 @@ export function buildDataExport(sources: DataExportSources): DataExportBuild {
   )
 
   const counts: DataExportCounts = { friends: 0, notes: 0, favorites: 0 }
-  for (const platform of signedIn) {
-    const section = sections[platform]
-    if (!section) continue
-    for (const row of section.friends) {
+  for (const { friends, favoriteWorlds } of exported) {
+    for (const row of friends) {
       if (row.name !== null) counts.friends += 1
       if (row.note.length > 0) counts.notes += 1
       if (row.favorite || row.favoriteGroups.length > 0) counts.favorites += 1
     }
-    counts.favorites += section.favoriteWorlds.length
+    counts.favorites += favoriteWorlds.length
   }
   counts.notes += linkedProfiles.filter((link) => link.note.length > 0).length
 
@@ -251,14 +245,11 @@ export function buildDataExport(sources: DataExportSources): DataExportBuild {
       app: 'VRX',
       format: DATA_EXPORT_FORMAT,
       exportedAt: sources.now().toISOString(),
-      vrchat: sections.vrchat,
-      chilloutvr: sections.chilloutvr,
+      ...sections,
       linkedProfiles
     },
     counts,
-    gameFavoritesMissing: signedIn.some(
-      (platform) => sections[platform]?.gameFavorites === 'unavailable'
-    )
+    gameFavoritesMissing: exported.some(({ gameFavorites }) => gameFavorites === 'unavailable')
   }
 }
 

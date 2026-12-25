@@ -193,7 +193,7 @@ export function registerIpcHandlers(
     })
     registerExploreHandlers(options.explore)
     registerFavoritesHandlers(options.favorites, options.explore)
-    registerGameFavoritesHandlers(options.gameFavorites, options.explore)
+    registerGameFavoritesHandlers(options.gameFavorites, options.explore, options.accountSession)
     registerHomeWorldHandler(options.homeWorld)
     registerWorldRatingHandlers(options.worldRating)
     registerAvatarLibraryHandlers(options.avatarLibrary)

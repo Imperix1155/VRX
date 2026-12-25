@@ -13,7 +13,6 @@ import '../i18n'
 import { useProfileSelection } from '../stores/profileSelection'
 import { useFriendsStore } from '../stores/friends'
 import { useSettingsStore } from '../stores/settings'
-import { resetAccountNotesForTests } from '../hooks/useAccountNote'
 import { resetNoteEditsForTests } from '../hooks/useNoteEditor'
 import FriendsList from './FriendsList'
 import { stubBridge } from '../test-utils/stubBridge'
@@ -49,7 +48,7 @@ const friend: Friend = {
   trustRank: null
 }
 
-const revision = { platformAccountId: 'self', epoch: 1 }
+const target = { platform: 'vrchat', accountId: 'vrchat-me', friendId: 'usr_alex' }
 const slow = { timeout: 3000 }
 
 let getFriendNote: ReturnType<typeof vi.fn>
@@ -64,9 +63,8 @@ function open(): HTMLElement {
 }
 
 beforeEach(() => {
-  resetAccountNotesForTests()
   resetNoteEditsForTests()
-  getFriendNote = vi.fn().mockResolvedValue({ note: 'Plays drums', revision })
+  getFriendNote = vi.fn().mockResolvedValue('Plays drums')
   setFriendNote = vi.fn().mockResolvedValue({ ok: true })
   syncFriendNote = vi.fn(async () => ({ ok: true, state: 'saved', note: 'Plays drums' }) as const)
   window.vrx = stubBridge({
@@ -103,12 +101,7 @@ describe('FriendDrawer account notes', () => {
       () => expect(scoped.getByText('Also saved to your VRChat account')).toBeTruthy(),
       slow
     )
-    expect(syncFriendNote).toHaveBeenCalledWith({
-      platform: 'vrchat',
-      friendId: 'usr_alex',
-      revision,
-      mode: 'check'
-    })
+    expect(syncFriendNote).toHaveBeenCalledWith({ ...target, mode: 'check' })
   })
 
   it('saves to the account after an edit is saved in VRX', async () => {
@@ -132,14 +125,7 @@ describe('FriendDrawer account notes', () => {
     fireEvent.click(scoped.getByRole('button', { name: 'Close' }))
 
     await waitFor(() => expect(setFriendNote).toHaveBeenCalledTimes(1))
-    await waitFor(() =>
-      expect(syncFriendNote).toHaveBeenCalledWith({
-        platform: 'vrchat',
-        friendId: 'usr_alex',
-        revision,
-        mode: 'save'
-      })
-    )
+    await waitFor(() => expect(syncFriendNote).toHaveBeenCalledWith({ ...target, mode: 'save' }))
   })
 
   it('offers a save for a note that is only on this PC', async () => {
@@ -226,7 +212,7 @@ describe('FriendDrawer account notes', () => {
 
   it('says a note over 500 characters must be shortened before it can be saved', async () => {
     const long = 'x'.repeat(600)
-    getFriendNote.mockResolvedValue({ note: long, revision })
+    getFriendNote.mockResolvedValue(long)
     syncFriendNote.mockResolvedValue({ ok: true, state: 'saved', note: long })
     render(<FriendsList />)
     const scoped = within(open())
@@ -313,9 +299,9 @@ describe('FriendDrawer account notes', () => {
     button.focus()
     fireEvent.click(button)
 
-    expect(scoped.queryByRole('button', { name: label })).toBeNull()
     expect(document.activeElement).toBe(line)
-    await waitFor(() => expect(syncFriendNote).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(scoped.queryByRole('button', { name: label })).toBeNull())
+    expect(syncFriendNote).toHaveBeenCalledTimes(2)
     expect(syncFriendNote.mock.calls[1]?.[0]).toMatchObject({ mode })
     await waitFor(() => expect(scoped.getByText('Also saved to your VRChat account')).toBeTruthy())
     expect(scoped.getByDisplayValue(kept)).toBeTruthy()

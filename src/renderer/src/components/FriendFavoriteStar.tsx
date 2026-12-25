@@ -1,10 +1,8 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import type { Friend } from '@shared/types'
-import {
-  isFavoriteAccount,
-  useFavoriteFriendKeys,
-  useFavoriteFriends,
-  useSetFavoriteFriends
-} from '../queries/favorites'
+import { useSignedInAccount } from '../queries/auth'
+import { isFavoriteAccount, saveFavoriteFriends, useFavoriteFriendKeys } from '../queries/favorites'
 import FavoriteMenu from './FavoriteMenu'
 
 /**
@@ -28,12 +26,14 @@ export default function FriendFavoriteStar({
   drawerOpen?: boolean
   onLeave?: () => void
 }): React.JSX.Element | null {
+  const { t } = useTranslation()
+  const client = useQueryClient()
   const keys = useFavoriteFriendKeys()
-  const vrchat = useFavoriteFriends('vrchat')
-  const chilloutvr = useFavoriteFriends('chilloutvr')
-  const setFavorite = useSetFavoriteFriends()
+  const signedIn = {
+    vrchat: useSignedInAccount('vrchat') !== null,
+    chilloutvr: useSignedInAccount('chilloutvr') !== null
+  }
   if (accounts.length === 0) return null
-  const lists = { vrchat, chilloutvr }
   // VRX's star reads starred while any shown account is, so unstarring clears all.
   const on = isFavoriteAccount(keys, accounts)
 
@@ -49,12 +49,9 @@ export default function FriendFavoriteStar({
       onLeave={onLeave}
       local={{
         on,
-        writable: accounts.every((a) => lists[a.platform].writable),
-        toggle: async () => {
-          const reason = await setFavorite(accounts, !on)
-          if (reason === null) return null
-          return reason === 'full' ? 'favorites.friendsFull' : 'common.saveFailed'
-        }
+        writable: accounts.every((a) => signedIn[a.platform]),
+        fullText: t('favorites.friendsFull'),
+        toggle: () => saveFavoriteFriends(client, accounts, !on)
       }}
       games={accounts.map((a) => ({
         platform: a.platform,

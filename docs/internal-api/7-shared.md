@@ -184,7 +184,8 @@ Turning off a Dashboard section keeps its child preferences, such as the thresho
 | `LoginResult` | [`types.ts`](../../src/shared/types.ts) | Success, a `needs2fa` step, or an error. `sessionCleared: true` means main dropped local auth state and the renderer must treat that platform as signed out. |
 | `CREDENTIAL_PERSISTENCE_FAILED` / `AUTH_IDENTITY_UNAVAILABLE` | [`types.ts`](../../src/shared/types.ts) | Login error codes. Only the first has its own renderer copy; the second uses generic copy. |
 | `SESSION_IMPORT_NOT_FOUND` / `SESSION_IMPORT_REJECTED` | [`types.ts`](../../src/shared/types.ts) | `import-session` results: nothing usable on this PC, or a found sign-in the platform no longer accepts. The renderer maps each per platform (`importErrorKey`) so the copy names where VRX looked. |
-| `AccountRevision` / `AccountSaveResult` | [`types.ts`](../../src/shared/types.ts) | `{ platformAccountId, epoch }`: which account a read or change belongs to. Saving a note, star or alert choice echoes the read's revision and answers `ok`, or `not-authenticated`, `stale`, `full`, `invalid` or `rate-limited`. |
+| `AccountRef` / `AccountSaveResult` | [`types.ts`](../../src/shared/types.ts) | `{ platform, accountId }`: which account a read or change is for. Main answers `null` or `stale` for any other than the one signed in. Saving a note, star or alert choice answers `ok`, or `stale`, `full`, `invalid` or `rate-limited`. |
+| `AlertPicks`, `AlertChoice`, `ALERT_CHOICES`, `FriendAlertKind`, `FRIEND_ALERT_KINDS` | [`alertPicks.ts`](../../src/shared/alertPicks.ts) | Which friends alert the signed-in account and about what: `picked`, `bypass` (alerts during Do not disturb) and the kinds `off` for a friend. A choice is one of these for one friend: `picked`, `bypass`, or a kind (`online`, `in-game`, `offline`). |
 
 ### Linked profiles
 

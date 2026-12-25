@@ -1,7 +1,9 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import type { ExploreWorld } from '@shared/explore'
 import { FAVORITE_WORLDS_MAX } from '@shared/favorites'
-import { useFavoriteWorlds, useSetFavoriteWorld } from '../queries/favorites'
+import { useSignedInAccount } from '../queries/auth'
+import { saveFavoriteWorld, useFavoriteWorlds } from '../queries/favorites'
 import FavoriteMenu from './FavoriteMenu'
 
 /**
@@ -15,10 +17,10 @@ export default function WorldFavoriteStar({
   world: ExploreWorld
 }): React.JSX.Element | null {
   const { t } = useTranslation()
-  const favorites = useFavoriteWorlds(world.platform)
-  const setFavorite = useSetFavoriteWorld()
-  if (favorites.accountId === null) return null
-  const on = favorites.ids.has(world.worldId)
+  const client = useQueryClient()
+  const { data: starred } = useFavoriteWorlds(world.platform)
+  if (useSignedInAccount(world.platform) === null) return null
+  const on = starred?.some(({ worldId }) => worldId === world.worldId) === true
 
   return (
     <FavoriteMenu
@@ -30,13 +32,8 @@ export default function WorldFavoriteStar({
       local={{
         on,
         writable: true,
-        toggle: async () => {
-          const reason = await setFavorite(world, !on)
-          if (reason === null) return null
-          return reason === 'full'
-            ? t('favorites.worldsFull', { count: FAVORITE_WORLDS_MAX })
-            : 'common.saveFailed'
-        }
+        fullText: t('favorites.worldsFull', { count: FAVORITE_WORLDS_MAX }),
+        toggle: () => saveFavoriteWorld(client, world, !on)
       }}
       games={[{ platform: world.platform, kind: 'world', world }]}
     />

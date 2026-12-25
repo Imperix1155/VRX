@@ -40,12 +40,12 @@ export default function ExploreFavorites(): React.JSX.Element {
   const vrcGameWorlds = vrcGame.favorites?.worldList
   const cvrGameWorlds = cvrGame.favorites?.worldList
   const vrcWorlds = useMemo(
-    () => (showVrc ? merged(vrc.worlds, vrcGameWorlds) : NO_WORLDS),
-    [showVrc, vrc.worlds, vrcGameWorlds]
+    () => (showVrc ? merged(vrc.data ?? NO_WORLDS, vrcGameWorlds) : NO_WORLDS),
+    [showVrc, vrc.data, vrcGameWorlds]
   )
   const cvrWorlds = useMemo(
-    () => (showCvr ? merged(cvr.worlds, cvrGameWorlds) : NO_WORLDS),
-    [showCvr, cvr.worlds, cvrGameWorlds]
+    () => (showCvr ? merged(cvr.data ?? NO_WORLDS, cvrGameWorlds) : NO_WORLDS),
+    [showCvr, cvr.data, cvrGameWorlds]
   )
   const worlds = useMemo(() => interleave([vrcWorlds, cvrWorlds]), [vrcWorlds, cvrWorlds])
   const loading =
@@ -66,7 +66,7 @@ export default function ExploreFavorites(): React.JSX.Element {
       (platform === 'vrchat' ? vrc : cvr).refetch(),
       (platform === 'vrchat' ? vrcGame : cvrGame).reread()
     ])
-    return merged(local, game)
+    return merged(local.data ?? NO_WORLDS, game)
   }
 
   return (

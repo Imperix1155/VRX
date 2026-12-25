@@ -132,7 +132,7 @@ function make(
 ): Harness {
   const now = { value: 0 }
   const account = new AccountSession()
-  account.setIdentity(platform, 'account')
+  account.setAccount(platform, 'account')
   const adapter = new Adapter(platform)
   const admission = new ApiAdmissionController({
     now: () => now.value,
@@ -464,7 +464,7 @@ describe('ExploreService guard rails', () => {
     try {
       await h.service.getSnapshot('chilloutvr', 'manual')
       await vi.waitFor(() => expect(h.adapter.worldPhysical).toBe(2))
-      h.account.setIdentity('chilloutvr', 'replacement')
+      h.account.setAccount('chilloutvr', 'replacement')
       h.adapter.holdWorld.clear()
       h.adapter.holdRoom.clear()
       await h.service.getSnapshot('chilloutvr', 'manual')
@@ -489,7 +489,7 @@ describe('ExploreService guard rails', () => {
     const [ref] = await candidate(h)
     const first = h.service.getImage('vrchat', ref!)
     await vi.waitFor(() => expect(h.images).toHaveBeenCalledTimes(1))
-    h.account.setIdentity('vrchat', 'next')
+    h.account.setAccount('vrchat', 'next')
     pending.resolve('data:image/png;base64,a')
     await expect(first).resolves.toBeNull()
   })
@@ -566,7 +566,7 @@ describe('ExploreService guard rails', () => {
         20
       )
     )
-    h.account.setIdentity('chilloutvr', 'next')
+    h.account.setAccount('chilloutvr', 'next')
     await h.service.getSnapshot('chilloutvr', 'manual')
     await waitReady(h.service, 'chilloutvr')
     expect(h.adapter.candidatePhysical + h.adapter.worldPhysical + h.adapter.roomPhysical).toBe(20)
@@ -625,7 +625,7 @@ describe('ExploreService guard rails', () => {
     const boundary = await setup()
     const boundaryJoin = boundary.h.service.joinRoom('vrchat', boundary.selection, 'desktop')
     await vi.waitFor(() => expect(boundary.h.adapter.roomPhysical).toBe(2))
-    boundary.h.account.setIdentity('vrchat', 'next')
+    boundary.h.account.setAccount('vrchat', 'next')
     boundary.held.resolve(boundary.h.adapter.rooms.values().next().value!)
     await expect(boundaryJoin).resolves.toEqual({ ok: false, reason: 'stale' })
     expect(boundary.h.launched).not.toHaveBeenCalled()
@@ -655,7 +655,7 @@ describe('ExploreService guard rails', () => {
     h.adapter.candidates = [world(0, 'https://files.vrchat.cloud/0.png')]
     const refs = await candidate(h)
     const result = h.service.getImage('vrchat', refs[0]!)
-    h.account.setIdentity('vrchat', 'next')
+    h.account.setAccount('vrchat', 'next')
     lookup.resolve(null)
     await expect(result).resolves.toBeNull()
     expect(h.images).not.toHaveBeenCalled()
@@ -683,7 +683,7 @@ describe('ExploreService guard rails', () => {
     const first = h.service.getImage('vrchat', refs[0]!)
     const second = h.service.getImage('vrchat', refs[1]!)
     await vi.waitFor(() => expect(h.images).toHaveBeenCalledTimes(2))
-    h.account.setIdentity('vrchat', 'next')
+    h.account.setAccount('vrchat', 'next')
     await h.service.getSnapshot('vrchat', 'manual')
     await waitReady(h.service)
     const newRefs = (await h.service.getSnapshot('vrchat', 'snapshot')).worlds.map(

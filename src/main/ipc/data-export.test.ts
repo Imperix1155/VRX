@@ -22,7 +22,6 @@ type SaveFile = (event: IpcMainInvokeEvent, name: string, content: string) => Pr
 let saveFile: ReturnType<typeof vi.fn<SaveFile>>
 let signedIn: boolean
 let accountId: string
-let session: number
 let rosterLoaded: boolean
 let reads: number
 let favoritesLoaded: boolean
@@ -48,20 +47,16 @@ function sources(): DataExportSources {
         : null,
     favoriteFriendIds: () => (accountId === 'usr_me' ? ['usr_a'] : []),
     favoriteWorlds: () => [],
-    notes: (_platform, account): Record<string, string> =>
-      account === 'usr_me' ? { usr_a: 'hello' } : { usr_b: 'other' },
+    notes: (account): Record<string, string> =>
+      account.accountId === 'usr_me' ? { usr_a: 'hello' } : { usr_b: 'other' },
     gameFavorites: () => (favoritesLoaded ? emptyFavorites : 'unavailable'),
     linkedProfiles: () => [],
     now: () => new Date(2026, 10, 11, 9, 30)
   }
 }
 
-/** Main's mark for the signed-in sessions, as `app.ts` builds it: epochs, no ids. */
-const sessions = (): string => `${signedIn ? session : '-'}/-`
-
-/** What `setIdentity` does on a sign-in, a sign-out or a replacement. */
+/** A sign-in, a sign-out or a replacement. */
 function changeAccount(next: string | null): void {
-  session += 1
   signedIn = next !== null
   if (next !== null) accountId = next
 }
@@ -74,7 +69,6 @@ beforeEach(() => {
   trusted.value = true
   signedIn = true
   accountId = 'usr_me'
-  session = 1
   rosterLoaded = true
   reads = 0
   favoritesLoaded = false
@@ -83,7 +77,7 @@ beforeEach(() => {
     favoritesLoaded = true
   })
   saveFile = vi.fn<SaveFile>(async () => true)
-  registerDataExportHandlers({ sources: sources(), sessions, saveFile, prepare })
+  registerDataExportHandlers({ sources: sources(), saveFile, prepare })
 })
 
 describe('export-data handler', () => {
@@ -157,7 +151,7 @@ describe('export-data handler', () => {
 
   it('works without a prepare step', async () => {
     handlers.clear()
-    registerDataExportHandlers({ sources: sources(), sessions, saveFile })
+    registerDataExportHandlers({ sources: sources(), saveFile })
     expect((await run()).ok).toBe(true)
   })
 
@@ -170,13 +164,12 @@ describe('export-data handler', () => {
     expect(saveFile).not.toHaveBeenCalled()
   })
 
-  it('answers stale when the same account signs out and back in during the wait', async () => {
+  it('still saves when the same account signed out and back in during the wait', async () => {
     prepare.mockImplementation(async () => {
       changeAccount(null)
       changeAccount('usr_me')
     })
-    expect(await run()).toEqual({ ok: false, reason: 'stale' })
-    expect(saveFile).not.toHaveBeenCalled()
+    expect(await run()).toMatchObject({ ok: true, friends: 1 })
   })
 
   it('answers stale when the account signs out during the wait', async () => {
@@ -185,7 +178,7 @@ describe('export-data handler', () => {
     expect(saveFile).not.toHaveBeenCalled()
   })
 
-  it('checks the sessions even when the favorites read failed', async () => {
+  it('checks the account even when the favorites read failed', async () => {
     prepare.mockImplementation(async () => {
       changeAccount('usr_other')
       throw new Error('read failed')

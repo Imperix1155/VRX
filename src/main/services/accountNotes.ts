@@ -11,12 +11,12 @@ import {
   type AccountNoteSyncMode,
   type AccountNoteSyncResult
 } from '@shared/accountNotes'
-import type { AccountRevision, AccountSaveResult, Platform } from '@shared/types'
+import type { AccountRef, AccountSaveResult, Platform } from '@shared/types'
 import type { AccountNoteAdapter } from './adapters/AccountNoteAdapter'
 import { CommunityDataError } from './adapters/CommunityAdapter'
 import { commonFailure, RequestCancelledError } from './adapters/errors'
 import type { RequestLease } from './adapters/RequestLease'
-import { sameRevision, type AccountSession } from './accountSession'
+import type { AccountSession } from './accountSession'
 import type { SocialStore } from './socialStore'
 import { Turns, WriteLine } from './writePacing'
 
@@ -25,12 +25,8 @@ type AccountNoteLog = (
   meta: { platform: Platform; kind: 'read' | 'write'; reason: AccountNoteSyncFailure }
 ) => void
 
-/** A friend's note and the account it belongs to, as the page was shown it. */
-export interface NoteTarget {
-  platform: Platform
-  friendId: string
-  revision: AccountRevision
-}
+/** A friend, and the account whose note about them it is. */
+export type NoteTarget = AccountRef & { friendId: string }
 
 export interface AccountNoteRequest extends NoteTarget {
   mode: AccountNoteSyncMode
@@ -39,7 +35,7 @@ export interface AccountNoteRequest extends NoteTarget {
 export interface AccountNoteServiceOptions {
   adapters: ReadonlyMap<Platform, AccountNoteAdapter>
   socialStore: Pick<SocialStore, 'read' | 'update'>
-  accountSession: Pick<AccountSession, 'resolve'>
+  accountSession: Pick<AccountSession, 'has'>
   /** Whether the person is on the signed-in user's friends list now. */
   isFriend: (platform: Platform, userId: string) => boolean
   /** Settings → Save notes to my accounts. */
@@ -81,11 +77,10 @@ export class AccountNoteService {
     this.writes = new WriteLine(ACCOUNT_NOTE_WRITE_SPACING_MS, options.clock, options.sleep)
   }
 
-  /** VRX's own copy, null without one. No revision while signed out. */
-  read(platform: Platform, friendId: string): { note: string | null; revision?: AccountRevision } {
-    const revision = this.options.accountSession.resolve(platform)
-    if (revision === null) return { note: null }
-    return { note: this.text('notes', { platform, friendId, revision }) || null, revision }
+  /** VRX's own copy, empty without one, or null while the account is not signed in. */
+  read(target: NoteTarget): string | null {
+    const notes = this.options.socialStore.read(target, 'notes')
+    return notes && noteOf(notes, target.friendId)
   }
 
   /** Saves VRX's own copy; an empty note removes it. */
@@ -94,7 +89,7 @@ export class AccountNoteService {
   }
 
   sync(request: AccountNoteRequest): Promise<AccountNoteSyncResult> {
-    const key = `${request.platform}:${request.revision.platformAccountId}:${request.friendId}`
+    const key = `${request.platform}:${request.accountId}:${request.friendId}`
     return this.calls.next(key, () => this.run(request, key))
   }
 
@@ -198,14 +193,13 @@ export class AccountNoteService {
 
   /** Why nothing may be asked of the account about this note now, or null. */
   private refusal(target: NoteTarget): AccountNoteSyncResult | null {
-    const { platform, friendId, revision } = target
-    if (!sameRevision(this.options.accountSession.resolve(platform), revision)) {
-      return { ok: false, reason: 'stale' }
-    }
+    if (!this.options.accountSession.has(target)) return { ok: false, reason: 'stale' }
     if (!this.options.isEnabled()) {
       return { ok: true, state: 'off', note: this.text('notes', target) }
     }
-    return this.options.isFriend(platform, friendId) ? null : { ok: false, reason: 'not-friend' }
+    return this.options.isFriend(target.platform, target.friendId)
+      ? null
+      : { ok: false, reason: 'not-friend' }
   }
 
   /** Both copies hold the same note now; remember it to see later which one changed. */
@@ -215,20 +209,18 @@ export class AccountNoteService {
   }
 
   private text(list: 'notes' | 'noteSync', target: NoteTarget): string {
-    const { platform, friendId, revision } = target
-    const saved = this.options.socialStore.read(platform, revision.platformAccountId, list)
-    return Object.hasOwn(saved, friendId) ? saved[friendId]! : ''
+    return noteOf(this.options.socialStore.read(target, list) ?? {}, target.friendId)
   }
 
   private saveText(
     list: 'notes' | 'noteSync',
-    { platform, friendId, revision }: NoteTarget,
+    target: NoteTarget,
     text: string
   ): AccountSaveResult {
-    return this.options.socialStore.update(platform, revision, list, (saved) => {
+    return this.options.socialStore.update(target, list, (saved) => {
       const next = { ...saved }
-      if (text === '') delete next[friendId]
-      else next[friendId] = text
+      if (text === '') delete next[target.friendId]
+      else next[target.friendId] = text
       return next
     })
   }
@@ -268,4 +260,8 @@ export class AccountNoteService {
     this.log('account note request failed', { platform, kind, reason })
     return { ok: false, reason }
   }
+}
+
+function noteOf(notes: Readonly<Record<string, string>>, friendId: string): string {
+  return Object.hasOwn(notes, friendId) ? notes[friendId]! : ''
 }

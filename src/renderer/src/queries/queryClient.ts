@@ -55,27 +55,6 @@ export async function askAgain(client: QueryClient, queryKey: QueryKey): Promise
   await client.invalidateQueries({ queryKey })
 }
 
-/**
- * A change to something main keeps for the signed-in account. It shows at
- * once; when main refuses it, the data is read again, so it shows what main
- * kept. Resolves to the reason once it does, or to null.
- */
-export async function saveShown<Shown, Reason extends string>(
-  client: QueryClient,
-  queryKey: QueryKey,
-  change: (shown: Shown) => Shown,
-  save: () => Promise<{ ok: true } | { ok: false; reason: Reason }>
-): Promise<Reason | 'invalid' | null> {
-  await client.cancelQueries({ queryKey })
-  client.setQueryData<Shown>(queryKey, (shown) => (shown === undefined ? shown : change(shown)))
-  const reason = await save().then(
-    (result) => (result.ok ? null : result.reason),
-    () => 'invalid' as const
-  )
-  if (reason !== null) await client.invalidateQueries({ queryKey })
-  return reason
-}
-
 /** Why a call did not work out: main's own reason, or that the call to main
  *  itself failed. Null when it worked, or has not answered yet. */
 export function failureOf<Reason extends string>(

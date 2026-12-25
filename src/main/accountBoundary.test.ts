@@ -7,7 +7,7 @@ function setup(): { boundary: AccountBoundary; accountSession: AccountSession; s
   const accountSession = new AccountSession()
   const said: string[] = []
   const note = (what: string, platform: Platform): void => {
-    const account = accountSession.resolve(platform)?.platformAccountId ?? 'nobody'
+    const account = accountSession.accountId(platform) ?? 'nobody'
     said.push(`${what} ${platform} (${account})`)
   }
   const part = (name: string): AccountPart => ({
@@ -46,19 +46,18 @@ describe('AccountBoundary', () => {
       'inbox cleared vrchat (nobody)',
       'gone vrchat (nobody)'
     ])
-    expect(accountSession.resolve('chilloutvr')?.platformAccountId).toBe('cvr-b')
+    expect(accountSession.accountId('chilloutvr')).toBe('cvr-b')
   })
 
   it('keeps the account when only its session ended', () => {
     const { boundary, accountSession, said } = setup()
     boundary.identity('vrchat', 'usr_a')
-    const before = accountSession.resolve('vrchat')
     said.length = 0
 
     boundary.consume({ type: 'auth-invalidated', platform: 'vrchat' })
 
     expect(said).toEqual(['roster cleared vrchat (usr_a)', 'explore cleared vrchat (usr_a)'])
-    expect(accountSession.resolve('vrchat')).toEqual(before)
+    expect(accountSession.accountId('vrchat')).toBe('usr_a')
   })
 
   it('takes nothing else for the end of a session', () => {

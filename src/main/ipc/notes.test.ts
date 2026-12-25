@@ -14,14 +14,12 @@ vi.mock('./security', () => ({ isTrustedIpcSender: vi.fn(() => trusted.value) })
 
 import { registerNotesHandlers } from './notes'
 
-const revision = { platformAccountId: 'usr_me', epoch: 1 }
-const target = { platform: 'vrchat', friendId: 'usr_a', revision }
-const read = { note: 'Good friend', revision }
+const target = { platform: 'vrchat', accountId: 'usr_me', friendId: 'usr_a' }
 const synced = { ok: true, state: 'saved', note: 'Good friend' }
 
 describe('notes handlers', () => {
   const notes = {
-    read: vi.fn(() => read),
+    read: vi.fn(() => 'Good friend'),
     save: vi.fn(() => ({ ok: true })),
     sync: vi.fn(async () => synced)
   }
@@ -48,8 +46,8 @@ describe('notes handlers', () => {
   })
 
   it('passes well-formed requests to the service', async () => {
-    expect(invoke('get-friend-note', { platform: 'vrchat', friendId: 'usr_a' })).toBe(read)
-    expect(notes.read).toHaveBeenCalledWith('vrchat', 'usr_a')
+    expect(invoke('get-friend-note', target)).toBe('Good friend')
+    expect(notes.read).toHaveBeenCalledWith(target)
 
     const longest = `${'a'.repeat(500)}   `
     expect(invoke('set-friend-note', { ...target, note: longest })).toEqual({ ok: true })
@@ -65,17 +63,14 @@ describe('notes handlers', () => {
     ['an unsafe friend id', { friendId: '__proto__' }],
     ['a friend id with a space', { friendId: 'usr a' }],
     ['an overlong friend id', { friendId: 'a'.repeat(129) }],
-    ['no account', { revision: undefined }],
-    ['half an account', { revision: { platformAccountId: 'usr_me' } }],
+    ['no account', { accountId: undefined }],
+    ['an unsafe account id', { accountId: 'usr:me' }],
     ['an unknown field', { extra: 1 }]
   ])('refuses %s', (_case, bad) => {
     const refused = { ok: false, reason: 'invalid' }
     expect(invoke('set-friend-note', { ...target, note: 'x', ...bad })).toEqual(refused)
     expect(invoke('sync-friend-note', { ...target, mode: 'check', ...bad })).toEqual(refused)
-    if (!('revision' in bad)) {
-      const { platform, friendId } = target
-      expect(() => invoke('get-friend-note', { platform, friendId, ...bad })).toThrow('Invalid')
-    }
+    expect(() => invoke('get-friend-note', { ...target, ...bad })).toThrow('Invalid')
     expectUntouched()
   })
 

@@ -453,8 +453,8 @@ describe('join in a game that is already open', () => {
     cvrAdapter = stubPlatformAdapter({ platform: 'chilloutvr' })
     vi.mocked(cvrAdapter.buildJoinUrl).mockReturnValue(cvrUrl)
     accountSession = new AccountSession()
-    accountSession.setIdentity('vrchat', 'usr_me')
-    accountSession.setIdentity('chilloutvr', 'cvr_me')
+    accountSession.setAccount('vrchat', 'usr_me')
+    accountSession.setAccount('chilloutvr', 'cvr_me')
     registerInstanceHandlers(
       new Map<Platform, IPlatformAdapter>([
         ['vrchat', adapter],
@@ -587,7 +587,7 @@ describe('join in a game that is already open', () => {
     seed()
     running.add('vrchat')
     sendToVrchat.mockImplementation(async () => {
-      accountSession.setIdentity('vrchat', 'usr_other')
+      accountSession.setAccount('vrchat', 'usr_other')
       return false
     })
     await expect(call('join-instance', joinReq(friend()))).resolves.toEqual({
@@ -603,7 +603,7 @@ describe('join in a game that is already open', () => {
     running.add('chilloutvr')
     const check = running.has.bind(running)
     running.has = (platform) => {
-      accountSession.setIdentity('chilloutvr', null)
+      accountSession.setAccount('chilloutvr', null)
       return check(platform)
     }
     await expect(call('join-instance', joinReq(cvrFriend()))).resolves.toEqual({
@@ -615,7 +615,7 @@ describe('join in a game that is already open', () => {
 
   it('refuses a Join with no signed-in account', async () => {
     seed()
-    accountSession.setIdentity('vrchat', null)
+    accountSession.setAccount('vrchat', null)
     await expect(call('join-instance', joinReq(friend()))).resolves.toEqual({
       ok: false,
       reason: 'stale'
@@ -708,8 +708,8 @@ describe('join-invite handler', () => {
       buildCvrJoinUrl(instance.instanceId, mode)
     )
     accountSession = new AccountSession()
-    accountSession.setIdentity('vrchat', 'usr_me')
-    accountSession.setIdentity('chilloutvr', 'cvr_me')
+    accountSession.setAccount('vrchat', 'usr_me')
+    accountSession.setAccount('chilloutvr', 'cvr_me')
     registerInstanceHandlers(
       new Map<Platform, IPlatformAdapter>([
         ['vrchat', adapter],
@@ -814,9 +814,9 @@ describe('join-invite handler', () => {
 
   it('reports stale once the account changed, and for the invite of an account that left', async () => {
     invite('vrchat', vrcLocation)
-    accountSession.setIdentity('vrchat', null)
+    accountSession.setAccount('vrchat', null)
     await expect(call('join-invite', req())).resolves.toEqual({ ok: false, reason: 'stale' })
-    accountSession.setIdentity('vrchat', 'usr_other')
+    accountSession.setAccount('vrchat', 'usr_other')
     inbox.clearPlatform('vrchat')
     await expect(call('join-invite', req())).resolves.toEqual({ ok: false, reason: 'stale' })
     expect(openExternal).not.toHaveBeenCalled()

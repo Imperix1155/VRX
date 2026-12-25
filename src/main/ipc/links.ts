@@ -72,7 +72,7 @@ export function registerLinksHandlers(options: LinksHandlerOptions): void {
   const { accountSession, linkGraph } = options
   let lease = ''
   let sessionKey = ''
-  const currentKey = (): string => JSON.stringify(PLATFORMS.map((p) => accountSession.resolve(p)))
+  const currentKey = (): string => JSON.stringify(PLATFORMS.map((p) => accountSession.accountId(p)))
   const currentLease = (): string => {
     const key = currentKey()
     if (key !== sessionKey || !lease) {
@@ -84,8 +84,8 @@ export function registerLinksHandlers(options: LinksHandlerOptions): void {
   const scopedSnapshot = (current: LinkProfileSnapshot): LinkSnapshot => {
     const accountIds: LinkSnapshot['accountIds'] = {}
     for (const platform of PLATFORMS) {
-      const account = accountSession.resolve(platform)
-      if (account) accountIds[platform] = account.platformAccountId
+      const accountId = accountSession.accountId(platform)
+      if (accountId !== null) accountIds[platform] = accountId
     }
     // Capture scope and lease synchronously, after storage hooks have completed.
     const lease = currentLease()
@@ -108,8 +108,7 @@ export function registerLinksHandlers(options: LinksHandlerOptions): void {
     const names = new Map<string, string>()
     for (const person of current.profiles) {
       const member = person.members.find((entry) => entry.platform === person.preferredPlatform)!
-      if (accountSession.resolve(member.platform)?.platformAccountId !== member.platformAccountId)
-        continue
+      if (accountSession.accountId(member.platform) !== member.platformAccountId) continue
       const known = options.locationAuthority?.resolve(member.platform, member.friendId)
       const name = known?.ok ? known.friend.displayName : ''
       if (name && name.length <= 256 && name !== person.defaultName) names.set(person.id, name)
@@ -142,9 +141,9 @@ export function registerLinksHandlers(options: LinksHandlerOptions): void {
         return { ok: false, reason: 'invalid' }
       const scopes = new Map<Platform, string>()
       for (const member of change.members) {
-        const account = accountSession.resolve(member.platform)
-        if (!account) return { ok: false, reason: 'unavailable' }
-        scopes.set(member.platform, account.platformAccountId)
+        const accountId = accountSession.accountId(member.platform)
+        if (accountId === null) return { ok: false, reason: 'unavailable' }
+        scopes.set(member.platform, accountId)
       }
       qualified = {
         ...change,

@@ -20,6 +20,7 @@ vi.mock('electron', () => {
 })
 
 const NOW = 1_700_000_000_000
+const ME = { platform: 'vrchat', accountId: 'usr_me' } as const
 
 function friend(
   platformUserId: string,
@@ -65,7 +66,7 @@ function harness(input: { settings: Settings; ownStatus?: OwnStatus | null; stor
   picks: FriendAlertPicks
 } {
   const session = new AccountSession()
-  session.setIdentity('vrchat', 'usr_me')
+  session.setAccount('vrchat', 'usr_me')
   const picks = new FriendAlertPicks(
     session,
     new SocialStore(session, new MemoryJson(input.storage))
@@ -118,14 +119,8 @@ describe('showAlert gate', () => {
         notifyHotInstance: true
       }
     })
-    const revision = picks.list('vrchat').revision
-    picks.setFriendAlert('vrchat', ['usr_a'], { kind: 'bypass', enabled: true }, revision)
-    picks.setFriendAlert(
-      'vrchat',
-      ['usr_a'],
-      { kind: 'type', type: 'offline', enabled: false },
-      revision
-    )
+    picks.set(ME, ['usr_a'], 'bypass', true)
+    picks.set(ME, ['usr_a'], 'offline', false)
 
     engine.consume({
       type: 'friend-presence',
@@ -190,12 +185,7 @@ describe('showAlert gate', () => {
       settings: { ...alertsOn(), doNotDisturbFollowStatus: true },
       ownStatus: 'dnd'
     })
-    picks.setFriendAlert(
-      'vrchat',
-      ['usr_a'],
-      { kind: 'bypass', enabled: true },
-      picks.list('vrchat').revision
-    )
+    picks.set(ME, ['usr_a'], 'bypass', true)
     engine.consume({
       type: 'friend-presence',
       platform: 'vrchat',
@@ -222,19 +212,8 @@ describe('showAlert gate', () => {
 
   it('gives friend A online only and friend B all three, and a global Off still suppresses', () => {
     const { desktop, vr, engine, picks } = harness({ settings: alertsOn() })
-    const revision = picks.list('vrchat').revision
-    picks.setFriendAlert(
-      'vrchat',
-      ['usr_a'],
-      { kind: 'type', type: 'in-game', enabled: false },
-      revision
-    )
-    picks.setFriendAlert(
-      'vrchat',
-      ['usr_a'],
-      { kind: 'type', type: 'offline', enabled: false },
-      revision
-    )
+    picks.set(ME, ['usr_a'], 'in-game', false)
+    picks.set(ME, ['usr_a'], 'offline', false)
 
     const place = world()
     engine.consume({
@@ -275,12 +254,7 @@ describe('showAlert gate', () => {
     expect(names(vr)).toEqual(names(desktop))
 
     const quiet = harness({ settings: { ...alertsOn(), notifyFriendOnline: false } })
-    quiet.picks.setFriendAlert(
-      'vrchat',
-      ['usr_a'],
-      { kind: 'type', type: 'online', enabled: true },
-      quiet.picks.list('vrchat').revision
-    )
+    quiet.picks.set(ME, ['usr_a'], 'online', true)
     quiet.engine.consume({
       type: 'friend-presence',
       platform: 'vrchat',

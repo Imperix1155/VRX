@@ -16,21 +16,18 @@ model behind them. Request cancellation and platform etiquette are in
   [`accountSession.ts`](../../src/main/services/accountSession.ts) is the only
   key derivation: `` `${platform}:${platformAccountId}` ``. Ids must match
   `[A-Za-z0-9_-]` and be at most 128 characters, or the call throws.
-- Main owns identity. The renderer may echo an account id back for comparison,
-  but main never takes one as input; it qualifies every account-scoped read and
-  write itself.
+- Main owns identity. A request about something of an account names the account
+  the page shows (`AccountRef`: platform and account id). Main only compares it
+  with the one signed in, and does nothing for any other.
 - There is no account switcher. To use another account, the user signs out and
   signs in again on that platform's card in **Settings → Accounts**.
 
-## Account identity and epochs
+## Account identity
 
-`AccountSession` keeps, per platform, the current identity and a monotonic
-**epoch**. Every real identity change, including a change to "none", increases
-the epoch. Setting the same identity again changes nothing.
-
-`resolve(platform)` returns `{ platformAccountId, epoch }` while an account is
-signed in, validated and saved, and `null` otherwise. `sameRevision` compares
-two of them.
+`AccountSession` keeps the id of the account signed in on each platform.
+`accountId(platform)` returns it while that account is signed in, validated and
+saved, and `null` otherwise. `has({ platform, accountId })` says whether this is
+the account signed in right now.
 
 ## Session and account boundaries
 
@@ -65,34 +62,34 @@ cleared with `clearPlatform`, then every window gets `identity-boundary`. When a
 account is signed in, the windows are told that its saved history can be read.
 
 A VRChat data-path 401 ends only the session. The same account may just need its
-second factor again, so the identity and its epoch stay, and `auth-invalidated`
-quarantines the renderer instead of an `identity-boundary`.
+second factor again, so the identity stays, and `auth-invalidated` quarantines
+the renderer instead of an `identity-boundary`.
 
 ChilloutVR confirms a data-path 403 by signing in again, and may get a new access
 key for the same account. The adapter fences its requests, but nobody else needs
 to know: main hears the same user id again and forgets nothing.
 
 In the renderer, `useLiveFriendEvents` handles `identity-boundary` for that
-platform only. It drops buffered live state, cancels and removes friend-note
-queries, cancels the friends query, sets it to `[]` so mounted views clear at
-once, invalidates it to load the new roster, and persists the cleared cache
-synchronously.
+platform only. It drops buffered live state, cancels and removes every query of
+that platform's account data, cancels the friends query, sets it to `[]` so
+mounted views clear at once, invalidates it to load the new roster, and persists
+the cleared cache synchronously.
 
 ## Stale-write fencing
 
 Async work can finish after the account it belongs to is gone. Each layer
 checks ownership at the point of the write:
 
-| Layer                | Fence                                                                                                                        |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Network requests     | A request lease bound to the adapter's session generation, checked before admission, after admission, and after the response |
-| `SocialStore.update` | `{ platformAccountId, epoch }` must equal the current `resolve()` result, or the answer is `stale`                           |
-| Friend notes IPC     | `get-friend-note` returns `{ platformAccountId, epoch }`; `set-friend-note` must echo it, or the result is `stale`           |
-| Alert picks IPC      | `get-alert-picks` returns the same revision; `set-alert-pick` must echo it, or the result is `stale`                         |
-| Favorites IPC        | `get-favorite-*` and `get-game-favorites` return the same revision; every `set-*favorite*` must echo it, or it is `stale`    |
-| Note sync IPC        | `sync-friend-note` carries the revision; a changed account or epoch answers `stale` and nothing is sent                      |
-| Linked profiles IPC  | A lease that rotates whenever either platform's resolution changes, plus a per-profile revision on every change              |
-| `ExploreService`     | Per-platform state tied to `accountKey` and epoch; work from an older state is cancelled and discarded                       |
+| Layer                                                | Fence                                                                                                                                                                  |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Network requests                                     | A request lease bound to the adapter's session generation, checked before admission, after admission, and after the response                                           |
+| Notes, stars, alert choices and game favorites (IPC) | Each request names its account (`AccountRef`). For any account but the one signed in, a read answers `null` (game favorites: `not-authenticated`) and a change `stale` |
+| Notes and game favorites sent to a platform          | The lease taken when the write was asked for, checked again right before it goes out                                                                                   |
+| Linked profiles IPC                                  | A lease that rotates whenever the account signed in on either platform changes, plus a per-profile revision on every change                                            |
+| `ExploreService`                                     | Per-platform state of one account; work from an older state is cancelled and discarded                                                                                 |
+
+The same account signed out and in again is the same account: what was typed or
+picked for it before still belongs to it.
 
 ## What is stored, and where
 
@@ -220,11 +217,12 @@ another account does not change settings.
 
 - Key account-scoped data with `accountKey()`. Never key it by display name or
   by credential slot.
-- Every write of account-scoped data carries the epoch captured when the data
-  was read, and the store compares it with `AccountSession` before writing.
+- Every request for account-scoped data names the account the page shows, and
+  main compares it with `AccountSession` before it reads or writes.
 - Publish `null` as soon as an account goes, and a new identity only after its
   credential is saved.
-- Never accept an account id from the renderer. Main qualifies the account.
+- An account id from the renderer is only ever compared, never used to choose
+  whose data or session main works with.
 - A new service that holds something about an account has `clearPlatform` and
   stands in one of `AccountBoundary`'s two lists (`index.test.ts` checks). If it
   has renderer state, the `identity-boundary` handler clears that.

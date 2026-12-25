@@ -1,11 +1,14 @@
-import { useCallback } from 'react'
+import { useMemo } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import type { IpcInvoke } from '@shared/ipc'
-import type { AccountRevision, Platform } from '@shared/types'
-import { saveNoteToAccount } from './useAccountNote'
-import { useAccountEpoch, useNoteEditor, type NoteEditor } from './useNoteEditor'
-
-type NoteData = IpcInvoke['get-friend-note']['res']
+import type { Platform } from '@shared/types'
+import { useSignedInAccount } from '../queries/auth'
+import {
+  friendNoteQuery,
+  saveNoteToAccount,
+  showFriendNote,
+  type NoteTarget
+} from '../queries/friendNote'
+import { useNoteEditor, type NoteEditor } from './useNoteEditor'
 
 /** A note field and the state of the copy behind it. */
 export interface NoteField extends NoteEditor {
@@ -16,71 +19,42 @@ export interface NoteField extends NoteEditor {
 export interface FriendNote extends NoteField {
   /** VRX's saved copy. */
   saved: string
-  /** The account that copy belongs to. Missing until it loads. */
-  revision: AccountRevision | undefined
-  /** Show a copy main already saved (the account copy the user took). */
-  adoptSaved: (note: string) => void
+  /** Whose note it is, or null until it loads. */
+  target: NoteTarget | null
 }
 
 /** The signed-in account's private note about one friend. An empty `friendId` is no friend. */
 export function useFriendNote(platform: Platform, friendId: string): FriendNote {
-  const queryClient = useQueryClient()
-  const epoch = useAccountEpoch(platform)
-  const queryKey =
-    friendId === '' ? ['friend-note-disabled'] : ['friend-note', platform, friendId, epoch]
-  const query = useQuery({
-    queryKey,
-    queryFn: () => window.vrx.getFriendNote({ platform, friendId }),
-    staleTime: Infinity,
-    retry: false,
-    // Local IPC: never pause while the browser reports offline.
-    networkMode: 'always',
-    enabled: friendId !== ''
-  })
-  const revision = query.data?.revision
-  const accountId = revision?.platformAccountId
-  /** VRX's copy, unless another account's has taken its place. */
-  const held = (): NoteData | undefined => {
-    const data = queryClient.getQueryData<NoteData>(queryKey)
-    return data?.revision?.platformAccountId === accountId ? data : undefined
-  }
-  const editor = useNoteEditor(
-    revision === undefined
-      ? null
-      : {
-          key: `${platform}:${epoch}:${accountId}:${friendId}`,
-          platform,
-          isWritable: true,
-          saved: () => held()?.note ?? '',
-          save: async (note) => {
-            const result = await window.vrx.setFriendNote({ platform, friendId, note, revision })
-            if (result.ok) {
-              const data = held()
-              if (data !== undefined) queryClient.setQueryData(queryKey, { ...data, note })
-              saveNoteToAccount({ platform, friendId, revision })
-            } else if (result.reason === 'stale') {
-              await queryClient.refetchQueries({ queryKey, exact: true })
-            }
-            return result.ok
-          }
-        }
+  const client = useQueryClient()
+  const accountId = useSignedInAccount(platform)
+  const target = useMemo(
+    () => (accountId === null || friendId === '' ? null : { platform, accountId, friendId }),
+    [platform, accountId, friendId]
   )
-  const adoptSaved = useCallback(
-    (note: string) => {
-      queryClient.setQueryData<NoteData>(
-        ['friend-note', platform, friendId, epoch],
-        (data) => data && { ...data, note }
-      )
-    },
-    [queryClient, platform, friendId, epoch]
+  const options = friendNoteQuery(target)
+  const { data, isError, refetch } = useQuery(options)
+  const loaded = typeof data === 'string' ? target : null
+  const editor = useNoteEditor(
+    loaded && {
+      key: `${platform}:${accountId}:${friendId}`,
+      platform,
+      isWritable: true,
+      saved: () => client.getQueryData<string | null>(options.queryKey) ?? '',
+      save: async (note) => {
+        const result = await window.vrx.setFriendNote({ ...loaded, note })
+        if (result.ok) {
+          showFriendNote(client, loaded, note)
+          saveNoteToAccount(client, loaded)
+        }
+        return result.ok
+      }
+    }
   )
   return {
     ...editor,
-    // A signed-out answer has no revision: offer Retry, as for a failed read.
-    loadFailed: revision === undefined && (query.isError || query.isSuccess),
-    retryLoad: () => void query.refetch(),
-    saved: query.data?.note ?? '',
-    revision,
-    adoptSaved
+    loadFailed: isError || data === null,
+    retryLoad: () => void refetch(),
+    saved: data ?? '',
+    target: loaded
   }
 }

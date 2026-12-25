@@ -6,8 +6,15 @@
  * the leaving section, or in its Unfriend question, lands on the toggle
  * instead of falling to the page. The star panel stays open the same way.
  */
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { type QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+  type RenderResult
+} from '@testing-library/react'
+import type { QueryClient } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LinkedProfile } from '@shared/linkedProfiles'
 import type { Friend, Platform } from '@shared/types'
@@ -17,7 +24,7 @@ import { resetNoteEditsForTests } from '../hooks/useNoteEditor'
 import { resolveLinkedProfile, type ProfileTarget } from '../utils/projectLinkedFriends'
 import '../i18n'
 import FriendDrawer from './FriendDrawer'
-import { newClient } from '../test-utils/render'
+import { newClient, render } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
 
 const vrc = fullFriend('VRC', 'vrchat')
@@ -49,15 +56,13 @@ function drawer(friends = [vrc, cvr], roster?: Friend[]): React.JSX.Element {
     accountIds: { vrchat: 'vrchat-me', chilloutvr: 'chilloutvr-me' }
   })
   return (
-    <QueryClientProvider client={client}>
-      <FriendDrawer
-        friend={selection?.header ?? null}
-        selection={selection}
-        onClose={vi.fn()}
-        onNavigate={vi.fn()}
-        friends={roster}
-      />
-    </QueryClientProvider>
+    <FriendDrawer
+      friend={selection?.header ?? null}
+      selection={selection}
+      onClose={vi.fn()}
+      onNavigate={vi.fn()}
+      friends={roster}
+    />
   )
 }
 
@@ -78,7 +83,7 @@ beforeEach(() => {
   window.vrx = stubBridge({
     getLinkedProfiles: vi.fn().mockResolvedValue({ ok: true, value: snapshot }),
     changeLinkedProfile: vi.fn(),
-    getFriendNote: vi.fn().mockResolvedValue({ note: '', revision: null }),
+    getFriendNote: async () => '',
     setFriendNote: vi.fn().mockResolvedValue({ ok: true }),
     onIdentityBoundary: () => () => {},
     getAvatar: vi.fn().mockResolvedValue(null),
@@ -106,20 +111,12 @@ beforeEach(() => {
         relationship: { platform, userId, isFriend: true, blocked: false }
       })
     ),
-    getFavoriteFriends: vi.fn(({ platform }: { platform: Platform }) =>
-      Promise.resolve({
-        friendIds: [],
-        revision: { platformAccountId: `${platform}-me`, epoch: 1 }
-      })
-    ),
+    getFavoriteFriends: async () => [],
     getGameFavorites: vi.fn().mockResolvedValue({ state: 'not-authenticated' })
   })
 })
 
-afterEach(() => {
-  cleanup()
-  client.clear()
-})
+afterEach(cleanup)
 
 /** A press as a browser makes it: the button takes focus, then the click. */
 function press(button: HTMLElement): void {
@@ -127,8 +124,8 @@ function press(button: HTMLElement): void {
   fireEvent.click(button)
 }
 
-async function openFullProfile(): Promise<ReturnType<typeof render>> {
-  const view = render(drawer())
+async function openFullProfile(): Promise<RenderResult> {
+  const view = render(drawer(), client)
   fireEvent.click(screen.getByRole('button', { name: 'Show full profile' }))
   await within(section('vrchat')).findByRole('button', { name: 'Unfriend or block' })
   await within(section('chilloutvr')).findByRole('button', { name: 'Unfriend or block' })
@@ -137,7 +134,7 @@ async function openFullProfile(): Promise<ReturnType<typeof render>> {
 
 describe('a linked person’s full profile while one account leaves', () => {
   it('keeps the section of an account that left the friends list, with its actions', async () => {
-    const view = render(drawer([vrc, cvr], [vrc, cvr]))
+    const view = render(drawer([vrc, cvr], [vrc, cvr]), client)
     fireEvent.click(screen.getByRole('button', { name: 'Show full profile' }))
     await within(section('vrchat')).findByRole('button', { name: 'Unfriend or block' })
     const kept = within(section('chilloutvr')).getByRole('button', { name: 'Unfriend or block' })
@@ -159,7 +156,7 @@ describe('a linked person’s full profile while one account leaves', () => {
   })
 
   it('drops the section of an account that was only unlinked', async () => {
-    const view = render(drawer([vrc, cvr], [vrc, cvr]))
+    const view = render(drawer([vrc, cvr], [vrc, cvr]), client)
     fireEvent.click(screen.getByRole('button', { name: 'Show full profile' }))
     await within(section('chilloutvr')).findByRole('button', { name: 'Unfriend or block' })
     // Still a friend, just no longer part of this person.
@@ -224,7 +221,7 @@ describe('a linked person’s full profile while one account leaves', () => {
   })
 
   it('keeps the star panel open, with focus, while one account leaves', async () => {
-    const view = render(drawer())
+    const view = render(drawer(), client)
     const star = screen.getByRole('button', { name: /^Favorites for Together/ })
     press(star)
     await waitFor(() => expect(star.getAttribute('aria-expanded')).toBe('true'))

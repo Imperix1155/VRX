@@ -1,22 +1,20 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import Glyph from './Glyph'
-import { PLATFORMS, type Friend } from '@shared/types'
-import { useAlertPicks, useSetFriendAlert, type FriendAlertChange } from '../queries/alertPicks'
+import type { FriendAlertKind } from '@shared/alertPicks'
+import type { Friend } from '@shared/types'
+import { useFriendAlertEditor } from '../queries/alertPicks'
 import { useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
-import AlertPickRow from './AlertPickRow'
 import Toggle from './Toggle'
 
 /** Friend alert kinds in Settings → Notifications order (quoted keys for the
  *  i18n key-existence scan). */
 const KINDS = [
-  { type: 'online', setting: 'notifyFriendOnline', key: 'drawer.alerts.kinds.online' },
-  { type: 'in-game', setting: 'notifyFriendInGame', key: 'drawer.alerts.kinds.inGame' },
-  { type: 'offline', setting: 'notifyFriendOffline', key: 'drawer.alerts.kinds.offline' }
-] as const
-
-type FriendAlertKind = (typeof KINDS)[number]['type']
+  { kind: 'online', setting: 'notifyFriendOnline', key: 'drawer.alerts.kinds.online' },
+  { kind: 'in-game', setting: 'notifyFriendInGame', key: 'drawer.alerts.kinds.inGame' },
+  { kind: 'offline', setting: 'notifyFriendOffline', key: 'drawer.alerts.kinds.offline' }
+] as const satisfies readonly { kind: FriendAlertKind; setting: string; key: string }[]
 
 /** Bell glyph (18×18, stroke 1.8, NavIcons dialect). On adds sound waves and
  *  Off adds a slash, so the state never rests on color alone. */
@@ -52,8 +50,10 @@ function BellGlyph({ on }: { on: boolean }): React.JSX.Element {
  * Identities. It shows whether this friend can alert you, and opens a small
  * panel that springs out of the bell with "Alert me about this friend" while
  * alerts are limited to picked friends, which alerts are on, and a way to
- * Settings → Notifications. Non-modal disclosure: Esc or a press outside
- * folds it, and the drawer closing folds it too.
+ * Settings → Notifications. A linked person's accounts change together: a
+ * choice reads On while it is for any of them, so Off always stops every one.
+ * Non-modal disclosure: Esc or a press outside folds it, and the drawer
+ * closing folds it too.
  */
 export default function FriendAlertBell({
   accounts,
@@ -67,94 +67,30 @@ export default function FriendAlertBell({
   /** Runs before leaving for Settings, so the drawer can save its note. */
   onLeave: () => void
 }): React.JSX.Element | null {
-  const pickedOnly = useSettingsStore((s) => s.settings.friendAlertScope === 'picked')
-  const [open, setOpen] = useState(false)
-  if (open && !drawerOpen) setOpen(false)
-  if (accounts.length === 0) return null
-  return (
-    <AlertChoices
-      accounts={accounts}
-      name={name}
-      onLeave={onLeave}
-      open={open}
-      setOpen={setOpen}
-      pickedOnly={pickedOnly}
-    />
-  )
-}
-
-function AlertChoices({
-  accounts,
-  name,
-  onLeave,
-  open,
-  setOpen,
-  pickedOnly
-}: {
-  accounts: readonly Friend[]
-  name: string
-  onLeave: () => void
-  open: boolean
-  setOpen: (open: boolean) => void
-  pickedOnly: boolean
-}): React.JSX.Element {
   const { t } = useTranslation()
   const settings = useSettingsStore((s) => s.settings)
-  const vrchat = useAlertPicks('vrchat')
-  const chilloutvr = useAlertPicks('chilloutvr')
-  const setFriendAlert = useSetFriendAlert()
-  const [failure, setFailure] = useState<{ owner: string; key: string } | null>(null)
-  const [saving, setSaving] = useState(false)
-  const picks = { vrchat, chilloutvr }
-  const owner = accounts.map((account) => `${account.platform}:${account.platformUserId}`).join('|')
-  const writable = accounts.every((account) => picks[account.platform].writable)
-  /** The type's own switch: on for at least one of the accounts. */
-  const typeOn = (type: FriendAlertKind): boolean =>
-    accounts.some((account) => {
-      const opted = picks[account.platform].optOuts.get(account.platformUserId)
-      return opted === undefined || !opted.has(type)
-    })
-  // Main asks each account by itself: a pick on one and a type left on for
-  // the other do not add up to an alert.
-  const canAlert = (type: FriendAlertKind): boolean =>
-    accounts.some(({ platform, platformUserId }) => {
-      if (pickedOnly && !picks[platform].picked.has(platformUserId)) return false
-      return !picks[platform].optOuts.get(platformUserId)?.has(type)
-    })
-  const bypassOn = accounts.some((account) =>
-    picks[account.platform].bypass.has(account.platformUserId)
-  )
+  const pickedOnly = settings.friendAlertScope === 'picked'
+  const { picks, isReady, failure, set } = useFriendAlertEditor(accounts)
+  const [open, setOpen] = useState(false)
+  if (open && !drawerOpen) setOpen(false)
 
-  const save = async (change: FriendAlertChange): Promise<void> => {
-    const savedFor = owner
-    setFailure(null)
-    setSaving(true)
-    let reason: string | null = null
-    for (const platform of PLATFORMS) {
-      const ids = accounts
-        .filter((account) => account.platform === platform)
-        .map((account) => account.platformUserId)
-      if (ids.length === 0) continue
-      // A failure on one platform must not skip the other.
-      const next = await setFriendAlert(platform, picks[platform].accountId, ids, change)
-      reason ??= next
-    }
-    setSaving(false)
-    if (reason !== null) {
-      setFailure({
-        owner: savedFor,
-        key: reason === 'full' ? 'drawer.alerts.full' : 'common.saveFailed'
-      })
-    }
-  }
+  const isPicked = ({ platform, platformUserId }: Friend): boolean =>
+    picks[platform]?.picked.includes(platformUserId) === true
+  const isOn = ({ platform, platformUserId }: Friend, kind: FriendAlertKind): boolean =>
+    picks[platform]?.off[platformUserId]?.includes(kind) !== true
+  const bypasses = ({ platform, platformUserId }: Friend): boolean =>
+    picks[platform]?.bypass.includes(platformUserId) === true
+  // Main asks each account by itself: a pick on one and a kind left on for
+  // the other do not add up to an alert.
+  const canAlert = (kind: FriendAlertKind): boolean =>
+    accounts.some((account) => (!pickedOnly || isPicked(account)) && isOn(account, kind))
 
   const rootRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const panelId = useId()
   const headingId = useId()
-
   const hintId = useId()
-  const on = KINDS.some((kind) => settings[kind.setting] && canAlert(kind.type))
+  const on = KINDS.some(({ kind, setting }) => settings[setting] && canAlert(kind))
 
   // The bell rings when it opens and whenever this friend starts alerting.
   // A new key remounts the glyph, which restarts the CSS animation.
@@ -174,7 +110,9 @@ function AlertChoices({
     }
     document.addEventListener('pointerdown', onPointerDown)
     return () => document.removeEventListener('pointerdown', onPointerDown)
-  }, [open, setOpen])
+  }, [open])
+
+  if (accounts.length === 0) return null
 
   const toggle = (): void => {
     if (!open) setRing((n) => n + 1)
@@ -238,7 +176,13 @@ function AlertChoices({
 
         <div className="alert-bell-step" style={step(1)}>
           {pickedOnly ? (
-            <AlertPickRow accounts={accounts} name={name} />
+            <SwitchBox
+              label={t('drawer.alerts.label')}
+              ariaLabel={t('drawer.alerts.aria', { name })}
+              checked={accounts.some(isPicked)}
+              disabled={!isReady}
+              onChange={(next) => set('picked', next)}
+            />
           ) : (
             <p className="text-[13px] leading-snug text-[var(--text)]">
               {t('drawer.alerts.everyone')}
@@ -252,27 +196,26 @@ function AlertChoices({
             aria-label={t('drawer.alerts.kinds.label')}
             className="flex flex-wrap gap-[6px]"
           >
-            {KINDS.map((kind) => {
-              const kindOn = typeOn(kind.type)
+            {KINDS.map(({ kind, key }) => {
+              const kindOn = accounts.some((account) => isOn(account, kind))
               return (
                 <button
-                  key={kind.setting}
+                  key={kind}
                   type="button"
                   role="checkbox"
                   aria-checked={kindOn}
                   aria-describedby={hintId}
-                  aria-label={t('drawer.alerts.kinds.aria', { kind: t(kind.key), name })}
+                  aria-label={t('drawer.alerts.kinds.aria', { kind: t(key), name })}
                   data-kind-on={kindOn}
                   // Not `disabled`, which would drop the keyboard's place while saving.
-                  aria-disabled={!writable || saving}
+                  aria-disabled={!isReady}
                   onClick={() => {
-                    if (writable && !saving)
-                      void save({ kind: 'type', type: kind.type, enabled: !kindOn })
+                    if (isReady) set(kind, !kindOn)
                   }}
                   className="alert-bell-kind glass-chip inline-flex h-[24px] cursor-pointer items-center gap-[5px] rounded-[9px] border bg-transparent px-[var(--space-2)] text-[11px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)] aria-disabled:cursor-default"
                 >
                   <span aria-hidden="true">{kindOn ? '✓' : '–'}</span>
-                  {t(kind.key)}
+                  {t(key)}
                 </button>
               )
             })}
@@ -280,25 +223,18 @@ function AlertChoices({
           <p id={hintId} className="text-[12px] text-[var(--text-dim)]">
             {t('drawer.alerts.kinds.hint')}
           </p>
-          {failure?.owner === owner && (
+          {failure && (
             <p role="alert" className="text-[12px] text-[var(--text-dim)]">
-              {t(failure.key)}
+              {t(failure === 'full' ? 'drawer.alerts.full' : 'common.saveFailed')}
             </p>
           )}
-          <div
-            className="flex items-center justify-between gap-[var(--space-3)] rounded-control border bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-2)]"
-            style={{ borderColor: 'var(--border)' }}
-          >
-            <p className="min-w-0 text-[13px] text-[var(--text)]">
-              {t('drawer.alerts.bypass.label')}
-            </p>
-            <Toggle
-              checked={bypassOn}
-              disabled={!writable || saving}
-              ariaLabel={t('drawer.alerts.bypass.aria', { name })}
-              onChange={(enabled) => void save({ kind: 'bypass', enabled })}
-            />
-          </div>
+          <SwitchBox
+            label={t('drawer.alerts.bypass.label')}
+            ariaLabel={t('drawer.alerts.bypass.aria', { name })}
+            checked={accounts.some(bypasses)}
+            disabled={!isReady}
+            onChange={(next) => set('bypass', next)}
+          />
           <button
             type="button"
             onClick={openSettings}
@@ -308,6 +244,21 @@ function AlertChoices({
           </button>
         </div>
       </div>
+    </div>
+  )
+}
+
+function SwitchBox({
+  label,
+  ...toggle
+}: { label: string } & React.ComponentProps<typeof Toggle>): React.JSX.Element {
+  return (
+    <div
+      className="flex items-center justify-between gap-[var(--space-3)] rounded-control border bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-2)]"
+      style={{ borderColor: 'var(--border)' }}
+    >
+      <p className="min-w-0 text-[13px] text-[var(--text)]">{label}</p>
+      <Toggle {...toggle} />
     </div>
   )
 }

@@ -194,8 +194,8 @@ function AlertsCard(): React.JSX.Element {
   const settings = useSettingsStore((s) => s.settings)
   const scope = settings.friendAlertScope
   const updateSettings = useSettingsStore((s) => s.updateSettings)
-  const vrchat = useAlertPicks('vrchat').picked.size
-  const chilloutvr = useAlertPicks('chilloutvr').picked.size
+  const vrchat = useAlertPicks('vrchat')?.picked.length ?? 0
+  const chilloutvr = useAlertPicks('chilloutvr')?.picked.length ?? 0
   const [showList, setShowList] = useState(false)
   const alertSwitch = (alert: (typeof ALERT_SWITCHES)[number]): React.JSX.Element => (
     <SwitchRow

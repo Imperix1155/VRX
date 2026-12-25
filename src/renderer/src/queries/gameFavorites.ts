@@ -26,19 +26,6 @@ function gameFavoritesKey(
   return ['game-favorites', platform, accountId] as const
 }
 
-async function fetchGameFavorites(
-  platform: Platform,
-  accountId: string | null,
-  refresh: boolean
-): Promise<GameFavoritesResult> {
-  const result = await window.vrx.getGameFavorites(refresh ? { platform, refresh } : { platform })
-  // An account swap can land between the key and the reply. Never keep
-  // another account's favorites under this account's key.
-  return result.state === 'ready' && result.revision.platformAccountId !== accountId
-    ? { state: 'not-authenticated' }
-    : result
-}
-
 /**
  * A Refresh press: main reads the account again once its cooldown passed,
  * and otherwise answers from memory. The list keeps what it had on a failure.
@@ -47,7 +34,7 @@ export async function refreshGameFavorites(client: QueryClient, platform: Platfo
   const accountId = signedInAccount(client, platform)
   if (accountId === null) return
   try {
-    const next = await fetchGameFavorites(platform, accountId, true)
+    const next = await window.vrx.getGameFavorites({ platform, accountId, refresh: true })
     const key = gameFavoritesKey(platform, accountId)
     const before = client.getQueryData<GameFavoritesResult>(key)
     // A refused Refresh (the cooldown, a busy line) never hides what shows.
@@ -85,7 +72,7 @@ export function useGameFavorites(
   const on = useSettingsStore((s) => s.settings.useGameFavorites) === true
   const query = useQuery({
     queryKey: gameFavoritesKey(platform, accountId),
-    queryFn: () => fetchGameFavorites(platform, accountId, false),
+    queryFn: () => window.vrx.getGameFavorites({ platform, accountId: accountId! }),
     enabled: accountId !== null && on && enabled,
     staleTime: Infinity,
     // Explore → Favorites asks again each time it shows, so its world
@@ -177,61 +164,40 @@ function withGroups(
 
 /**
  * Put a friend or world in one of the account's own favorite groups, or take
- * it out. One press is one write in main; the change shows at once and rolls
- * back if main refuses it. Resolves to the failure reason, or null.
+ * it out. One press is one write in main, which can take a few seconds, so
+ * the change shows at once and rolls back if main refuses it. Resolves to the
+ * failure reason, or null.
  */
-export function useSetGameFavorite(): (
+export async function setGameFavorite(
+  client: QueryClient,
   target: GameFavoriteTarget,
   groupKey: string,
   on: boolean
-) => Promise<GameFavoriteWriteFailure | null> {
-  const client = useQueryClient()
-  return useCallback(
-    async (target, groupKey, on) => {
-      const accountId = signedInAccount(client, target.platform)
-      if (accountId === null) return 'not-authenticated'
-      const key = gameFavoritesKey(target.platform, accountId)
-      const ready = client.getQueryData<GameFavoritesResult>(key)
-      if (ready?.state !== 'ready') return 'stale'
-      const current = ready.favorites[bucket(target.kind)][targetId(target)] ?? []
-      const optimistic = on
-        ? [...current.filter((k) => k !== groupKey), groupKey]
-        : current.filter((k) => k !== groupKey)
-      const show = (groups: readonly string[]): void => {
-        client.setQueryData<GameFavoritesResult>(key, (shown) =>
-          shown?.state === 'ready'
-            ? { ...shown, favorites: withGroups(shown.favorites, target, groups) }
-            : shown
-        )
-      }
-      await client.cancelQueries({ queryKey: key })
-      show(optimistic)
-      try {
-        const result =
-          target.kind === 'friend'
-            ? await window.vrx.setGameFavorite({
-                platform: target.platform,
-                kind: 'friend',
-                friendId: target.friendId,
-                groupKey,
-                on,
-                revision: ready.revision
-              })
-            : await window.vrx.setGameFavorite({
-                platform: target.platform,
-                kind: 'world',
-                worldRef: target.world.worldRef,
-                groupKey,
-                on,
-                revision: ready.revision
-              })
-        show(result.ok ? result.groups : current)
-        return result.ok ? null : result.reason
-      } catch {
-        show(current)
-        return 'invalid'
-      }
-    },
-    [client]
-  )
+): Promise<GameFavoriteWriteFailure | null> {
+  const { platform } = target
+  const accountId = signedInAccount(client, platform)
+  if (accountId === null) return 'not-authenticated'
+  const queryKey = gameFavoritesKey(platform, accountId)
+  const known = client.getQueryData<GameFavoritesResult>(queryKey)
+  if (known?.state !== 'ready') return 'stale'
+  const show = (groups: readonly string[]): void => {
+    client.setQueryData<GameFavoritesResult>(queryKey, (shown) =>
+      shown?.state === 'ready'
+        ? { ...shown, favorites: withGroups(shown.favorites, target, groups) }
+        : shown
+    )
+  }
+  const before = known.favorites[bucket(target.kind)][targetId(target)] ?? []
+  const others = before.filter((key) => key !== groupKey)
+  await client.cancelQueries({ queryKey })
+  show(on ? [...others, groupKey] : others)
+  const item =
+    target.kind === 'friend'
+      ? { kind: target.kind, friendId: target.friendId }
+      : { kind: target.kind, worldRef: target.world.worldRef }
+  const result = await window.vrx
+    .setGameFavorite({ platform, accountId, groupKey, on, ...item })
+    .catch(() => ({ ok: false, reason: 'invalid' }) as const)
+  show(result.ok ? result.groups : before)
+  return result.ok ? null : result.reason
 }

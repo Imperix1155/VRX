@@ -6,10 +6,10 @@ import {
   linkedProfilesQuery
 } from '../queries/linkedProfiles'
 import type { NoteField } from './useFriendNote'
-import { useAccountEpoch, useNoteEditor, useUnsavedNotes } from './useNoteEditor'
+import { useNoteEditor, useUnsavedNotes } from './useNoteEditor'
 
-function noteKey(personId: string, epoch: number): string {
-  return `person:${epoch}:${personId}`
+function noteKey(personId: string): string {
+  return `person:${personId}`
 }
 
 /** Blocks a destructive link review while a person's note holds unsaved text. */
@@ -17,11 +17,10 @@ export function usePersonNoteGuard(personIds: string[]): {
   blockedIds: string[]
   isBlocked: () => boolean
 } {
-  const epoch = useAccountEpoch(null)
-  const unsaved = useUnsavedNotes(personIds.map((id) => noteKey(id, epoch)))
+  const unsaved = useUnsavedNotes(personIds.map(noteKey))
   const blocked = unsaved()
   return {
-    blockedIds: personIds.filter((id) => blocked.includes(noteKey(id, epoch))),
+    blockedIds: personIds.filter((id) => blocked.includes(noteKey(id))),
     isBlocked: () => unsaved().length > 0
   }
 }
@@ -29,7 +28,6 @@ export function usePersonNoteGuard(personIds: string[]): {
 /** The note of a linked person, kept in VRX only. Null is no person. */
 export function usePersonNote(personId: string | null): NoteField {
   const queryClient = useQueryClient()
-  const epoch = useAccountEpoch(null)
   const query = useQuery({ ...linkedProfilesQuery, enabled: personId !== null })
   const find = (snapshot: LinkSnapshot | undefined): LinkedProfile | undefined =>
     snapshot?.profiles.find((profile) => profile.id === personId)
@@ -39,7 +37,7 @@ export function usePersonNote(personId: string | null): NoteField {
     personId === null || profile === undefined
       ? null
       : {
-          key: noteKey(personId, epoch),
+          key: noteKey(personId),
           platform: null,
           isWritable: !query.isError,
           saved: () => find(held())?.sharedNote ?? '',

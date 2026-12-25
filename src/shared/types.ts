@@ -170,16 +170,18 @@ export interface LinkedPersonMember {
 }
 
 // ─── Multi-account (VRX-24) ───────────────────────────────────────────────────
-/** Which account a read or a change belongs to. The epoch moves on every identity change. */
-export interface AccountRevision {
-  platformAccountId: string
-  epoch: number
+/**
+ * The account a page shows something of. Main compares it with the one signed
+ * in, and does nothing for any other.
+ */
+export interface AccountRef {
+  platform: Platform
+  accountId: string
 }
 
 /** What became of a change to what VRX keeps for the signed-in account (notes, stars, alerts). */
 export type AccountSaveResult =
-  | { ok: true }
-  | { ok: false; reason: 'not-authenticated' | 'stale' | 'full' | 'invalid' | 'rate-limited' }
+  { ok: true } | { ok: false; reason: 'stale' | 'full' | 'invalid' | 'rate-limited' }
 
 // ─── App-level status / health (dashboard — VRX-79) ──────────────────────────
 /** Platform live-feed health reported by the reconnecting pipelines. */

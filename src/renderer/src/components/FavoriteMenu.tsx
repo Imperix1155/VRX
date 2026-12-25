@@ -1,10 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { canAddToGroup, type GameFavoriteWriteFailure } from '@shared/gameFavorites'
 import { PLATFORM_NAMES, type Platform } from '@shared/types'
+import type { SaveFailure } from '../queries/accountLists'
 import {
+  setGameFavorite,
   useGameFavorites,
-  useSetGameFavorite,
   type GameFavoriteTarget,
   type GameFavoritesState
 } from '../queries/gameFavorites'
@@ -14,9 +16,11 @@ import { FavoriteStarButton, StarGlyph } from './FavoriteStar'
 
 export interface LocalStar {
   on: boolean
+  /** False while signed out: there is no list to put it on. */
   writable: boolean
-  /** Resolves to the i18n key of a failure, or null. */
-  toggle: () => Promise<string | null>
+  /** Said when that list holds no more. */
+  fullText: string
+  toggle: () => Promise<SaveFailure | null>
 }
 
 /**
@@ -168,15 +172,7 @@ function groupsOf(state: GameFavoritesState, target: GameFavoriteTarget): readon
 
 function LocalSection({ local }: { local: LocalStar }): React.JSX.Element {
   const { t } = useTranslation()
-  const [saving, setSaving] = useState(false)
-  const [failure, setFailure] = useState<string | null>(null)
-  const toggle = async (): Promise<void> => {
-    setFailure(null)
-    setSaving(true)
-    const key = await local.toggle()
-    setSaving(false)
-    setFailure(key)
-  }
+  const save = useMutation({ mutationFn: () => local.toggle(), networkMode: 'always' })
   return (
     <section className="alert-bell-step flex flex-col gap-[var(--space-1)]" style={step(1)}>
       <h4 className="text-[11.5px] font-semibold text-[var(--text-dim)]">
@@ -185,15 +181,13 @@ function LocalSection({ local }: { local: LocalStar }): React.JSX.Element {
       <ChoiceRow
         on={local.on}
         disabled={!local.writable}
-        busy={saving}
+        busy={save.isPending}
         name={t('favorites.menu.vrxStar')}
         note={null}
-        onToggle={() => void toggle()}
+        onToggle={() => save.mutate()}
       />
-      {failure && (
-        <p role="alert" className="text-[11.5px] text-[var(--text-dim)]">
-          {t(failure)}
-        </p>
+      {save.data && (
+        <Failure>{save.data === 'full' ? local.fullText : t('common.saveFailed')}</Failure>
       )}
     </section>
   )
@@ -218,21 +212,16 @@ function GameSection({
   onLeave?: () => void
 }): React.JSX.Element | null {
   const { t } = useTranslation()
-  const setGameFavorite = useSetGameFavorite()
-  const [saving, setSaving] = useState<string | null>(null)
-  const [failure, setFailure] = useState<string | null>(null)
+  const client = useQueryClient()
+  const save = useMutation({
+    mutationFn: ({ groupKey, on }: { groupKey: string; on: boolean }) =>
+      setGameFavorite(client, target, groupKey, on),
+    networkMode: 'always'
+  })
   if (state.state === 'hidden' || state.state === 'not-authenticated') return null
   const platformName = PLATFORM_NAMES[target.platform]
   const current = groupsOf(state, target)
   const favorites = state.favorites
-
-  const toggle = async (groupKey: string, add: boolean): Promise<void> => {
-    setFailure(null)
-    setSaving(groupKey)
-    const reason = await setGameFavorite(target, groupKey, add)
-    setSaving(null)
-    if (reason !== null) setFailure(FAILURE_KEYS[reason] ?? 'common.saveFailed')
-  }
 
   const openSettings = (): void => {
     onLeave?.()
@@ -284,7 +273,7 @@ function GameSection({
                   <ChoiceRow
                     on={inGroup}
                     disabled={!inGroup && !addable}
-                    busy={saving !== null}
+                    busy={save.isPending}
                     name={group.name ?? t('favorites.unnamedGroup', { number: index + 1 })}
                     note={
                       group.capacity === null
@@ -294,7 +283,7 @@ function GameSection({
                             capacity: group.capacity
                           })
                     }
-                    onToggle={() => void toggle(group.key, !inGroup)}
+                    onToggle={() => save.mutate({ groupKey: group.key, on: !inGroup })}
                   />
                 </li>
               )
@@ -317,17 +306,21 @@ function GameSection({
         {t('favorites.menu.game', { platform: platformName })}
       </h4>
       {body}
-      {failure && (
-        <p role="alert" className="text-[11.5px] text-[var(--text-dim)]">
-          {t(failure)}
-        </p>
-      )}
+      {save.data && <Failure>{t(FAILURE_KEYS[save.data] ?? 'common.saveFailed')}</Failure>}
     </section>
   )
 }
 
 function Note({ children }: { children: React.ReactNode }): React.JSX.Element {
   return <p className="text-[12px] leading-snug text-[var(--text-dim)]">{children}</p>
+}
+
+function Failure({ children }: { children: React.ReactNode }): React.JSX.Element {
+  return (
+    <p role="alert" className="text-[11.5px] text-[var(--text-dim)]">
+      {children}
+    </p>
+  )
 }
 
 /** A group (or the VRX star) as a check row: a ticked box, never color alone. */

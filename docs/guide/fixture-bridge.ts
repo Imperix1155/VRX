@@ -72,10 +72,6 @@ export function createFixtureBridge(variant: string): FixtureBridge {
     vrchat: worlds.vrchat.slice(0, 2).map((world) => world.worldId),
     chilloutvr: worlds.chilloutvr.slice(0, 1).map((world) => world.worldId)
   }
-  const favoriteRevision = (platform: Platform): { platformAccountId: string; epoch: number } => ({
-    platformAccountId: fixtureAuth(platform).accountId ?? '',
-    epoch: 1
-  })
   // The account's own favorite groups: VRChat's fixed groups with caps, and
   // two ChilloutVR categories. The second sample friend and world sit in one.
   const gameGroup = (
@@ -567,11 +563,9 @@ export function createFixtureBridge(variant: string): FixtureBridge {
         failedNoteLoads.add(key)
         return Promise.reject(new Error('Synthetic note load failed'))
       }
-      return Promise.resolve({
-        note:
-          notes.get(key) ?? 'Met at the observatory. Likes quiet worlds and long conversations.',
-        revision: { platformAccountId: fixtureAuth(platform).accountId ?? '', epoch: 1 }
-      })
+      return Promise.resolve(
+        notes.get(key) ?? 'Met at the observatory. Likes quiet worlds and long conversations.'
+      )
     },
     setFriendNote: ({ platform, friendId, note }) => {
       const key = `${platform}:${friendId}`
@@ -604,44 +598,34 @@ export function createFixtureBridge(variant: string): FixtureBridge {
       return Promise.resolve({ ok: true, state: 'saved', note })
     },
     getAlertPicks: ({ platform }) =>
-      Promise.resolve({
-        friendIds: [...alertPicks[platform]],
-        bypassFriendIds: [],
-        optOuts: {},
-        revision: { platformAccountId: fixtureAuth(platform).accountId ?? '', epoch: 1 }
-      }),
-    setAlertPick: ({ platform, friendIds, picked }) => {
+      Promise.resolve({ picked: [...alertPicks[platform]], bypass: [], off: {} }),
+    setAlertPick: ({ platform, friendIds, choice, on }) => {
       for (const friendId of friendIds) {
-        if (picked) alertPicks[platform].add(friendId)
+        if (choice !== 'picked') continue
+        if (on) alertPicks[platform].add(friendId)
         else alertPicks[platform].delete(friendId)
       }
       return Promise.resolve({ ok: true })
     },
-    setFriendAlert: () => Promise.resolve({ ok: true }),
-    getFavoriteFriends: ({ platform }) =>
-      Promise.resolve({
-        friendIds: [...favoriteFriends[platform]],
-        revision: favoriteRevision(platform)
-      }),
-    setFavoriteFriend: ({ platform, friendIds, favorite }) => {
+    getFavoriteFriends: ({ platform }) => Promise.resolve([...favoriteFriends[platform]]),
+    setFavoriteFriend: ({ platform, friendIds, on }) => {
       for (const friendId of friendIds) {
-        if (favorite) favoriteFriends[platform].add(friendId)
+        if (on) favoriteFriends[platform].add(friendId)
         else favoriteFriends[platform].delete(friendId)
       }
       return Promise.resolve({ ok: true })
     },
     getFavoriteWorlds: ({ platform }) =>
-      Promise.resolve({
-        worlds: structuredClone(
+      Promise.resolve(
+        structuredClone(
           favoriteWorlds[platform].flatMap((worldId) =>
             worlds[platform].filter((world) => world.worldId === worldId)
           )
-        ),
-        revision: favoriteRevision(platform)
-      }),
+        )
+      ),
     setFavoriteWorld: (req) => {
       const ids = favoriteWorlds[req.platform]
-      if (req.favorite) {
+      if (req.on) {
         const world = worlds[req.platform].find((item) => item.worldRef === req.worldRef)
         if (world && !ids.includes(world.worldId)) ids.unshift(world.worldId)
       } else {
@@ -652,8 +636,7 @@ export function createFixtureBridge(variant: string): FixtureBridge {
     getGameFavorites: ({ platform }) =>
       Promise.resolve({
         state: 'ready',
-        favorites: structuredClone(gameFavorites[platform]),
-        revision: favoriteRevision(platform)
+        favorites: structuredClone(gameFavorites[platform])
       }),
     setGameFavorite: (req) => {
       const favorites = gameFavorites[req.platform]

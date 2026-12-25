@@ -36,7 +36,7 @@ describe('ExploreService real transport accounting', () => {
     const adapter = new VrcAdapter(store, admission)
     markVrcSessionEstablished(adapter)
     const account = new AccountSession()
-    account.setIdentity('vrchat', 'account')
+    account.setAccount('vrchat', 'account')
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
       starts.push({ url, at: Date.now() })
@@ -124,7 +124,7 @@ describe('ExploreService real transport accounting', () => {
     const adapter = new VrcAdapter(store, admission)
     markVrcSessionEstablished(adapter)
     const account = new AccountSession()
-    account.setIdentity('vrchat', 'account')
+    account.setAccount('vrchat', 'account')
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
       starts.push({ url, at: Date.now() })

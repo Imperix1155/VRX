@@ -5,6 +5,10 @@ import { SocialStore } from './socialStore'
 import { Favorites } from './favorites'
 import { MemoryJson } from './__testutils__/memoryJson'
 
+const VRC = { platform: 'vrchat', accountId: 'usr_me' } as const
+const CVR = { platform: 'chilloutvr', accountId: 'cvr-me' } as const
+const OTHER = { platform: 'vrchat', accountId: 'usr_other' } as const
+
 const world = (
   n: number,
   name = `World ${n}`
@@ -17,90 +21,64 @@ const world = (
 describe('Favorites', () => {
   let accountSession: AccountSession
   let storage: MemoryJson
-  let socialStore: SocialStore
   let now: number
   let favorites: Favorites
 
   beforeEach(() => {
     accountSession = new AccountSession()
+    accountSession.setAccount('vrchat', 'usr_me')
     storage = new MemoryJson()
-    socialStore = new SocialStore(accountSession, storage)
     now = 1_000
-    favorites = new Favorites(accountSession, socialStore, () => now)
+    favorites = new Favorites(new SocialStore(accountSession, storage), () => now)
   })
 
-  it('has nothing and no revision while signed out, and refuses a write', () => {
-    const revision = { platformAccountId: 'usr_me', epoch: 1 }
-    expect(favorites.listFriends('vrchat')).toEqual({ friendIds: [] })
-    expect(favorites.listWorlds('vrchat')).toEqual({ worlds: [] })
-    expect(favorites.setFriends('vrchat', ['usr_a'], true, revision)).toEqual({
-      ok: false,
-      reason: 'not-authenticated'
-    })
-    expect(favorites.addWorld('vrchat', world(1), revision)).toEqual({
-      ok: false,
-      reason: 'not-authenticated'
-    })
+  const starredWorlds = (): string[] | undefined =>
+    favorites.listWorlds(VRC)?.map(({ worldId }) => worldId)
+
+  it('knows and changes nothing for an account that is not signed in', () => {
+    accountSession.setAccount('vrchat', 'usr_other')
+    expect(favorites.listFriends(VRC)).toBeNull()
+    expect(favorites.listWorlds(VRC)).toBeNull()
+    const refused = { ok: false, reason: 'stale' }
+    expect(favorites.setFriends(VRC, ['usr_a'], true)).toEqual(refused)
+    expect(favorites.addWorld(VRC, world(1))).toEqual(refused)
+    expect(favorites.removeWorld(VRC, 'wrld_0001')).toEqual(refused)
     expect(storage.writes).toBe(0)
   })
 
   it('stars and unstars friends per account and platform', () => {
-    accountSession.setIdentity('vrchat', 'usr_me')
-    accountSession.setIdentity('chilloutvr', 'cvr-me')
-    const vrc = favorites.listFriends('vrchat').revision
-    const cvr = favorites.listFriends('chilloutvr').revision
+    accountSession.setAccount('chilloutvr', 'cvr-me')
+    expect(favorites.setFriends(VRC, ['usr_a', 'usr_b'], true)).toEqual({ ok: true })
+    expect(favorites.setFriends(CVR, ['cvr-a'], true)).toEqual({ ok: true })
+    expect(favorites.listFriends(VRC)).toEqual(['usr_a', 'usr_b'])
+    expect(favorites.listFriends(CVR)).toEqual(['cvr-a'])
 
-    expect(favorites.setFriends('vrchat', ['usr_a', 'usr_b'], true, vrc)).toEqual({ ok: true })
-    expect(favorites.setFriends('chilloutvr', ['cvr-a'], true, cvr)).toEqual({ ok: true })
-    expect(favorites.listFriends('vrchat').friendIds.sort()).toEqual(['usr_a', 'usr_b'])
-    expect(favorites.listFriends('chilloutvr').friendIds).toEqual(['cvr-a'])
-
-    expect(favorites.setFriends('vrchat', ['usr_a'], false, vrc)).toEqual({ ok: true })
-    expect(favorites.listFriends('vrchat').friendIds).toEqual(['usr_b'])
+    expect(favorites.setFriends(VRC, ['usr_a'], false)).toEqual({ ok: true })
+    expect(favorites.listFriends(VRC)).toEqual(['usr_b'])
 
     // A fresh service reads what was saved.
-    const reread = new Favorites(accountSession, new SocialStore(accountSession, storage))
-    expect(reread.listFriends('vrchat').friendIds).toEqual(['usr_b'])
+    const reread = new Favorites(new SocialStore(accountSession, storage))
+    expect(reread.listFriends(VRC)).toEqual(['usr_b'])
 
     // Another account on the same platform starts empty.
-    accountSession.setIdentity('vrchat', 'usr_other')
-    expect(favorites.listFriends('vrchat').friendIds).toEqual([])
+    accountSession.setAccount('vrchat', 'usr_other')
+    expect(favorites.listFriends(OTHER)).toEqual([])
   })
 
   it('does not rewrite the file for an unchanged star', () => {
-    accountSession.setIdentity('vrchat', 'usr_me')
-    const revision = favorites.listFriends('vrchat').revision
-    favorites.setFriends('vrchat', ['usr_a'], true, revision)
+    favorites.setFriends(VRC, ['usr_a'], true)
     const writes = storage.writes
-    expect(favorites.setFriends('vrchat', ['usr_a'], true, revision)).toEqual({ ok: true })
-    expect(favorites.setFriends('vrchat', ['usr_z'], false, revision)).toEqual({ ok: true })
+    expect(favorites.setFriends(VRC, ['usr_a'], true)).toEqual({ ok: true })
+    expect(favorites.setFriends(VRC, ['usr_z'], false)).toEqual({ ok: true })
     expect(storage.writes).toBe(writes)
   })
 
-  it('refuses a stale revision and a switched account', () => {
-    accountSession.setIdentity('vrchat', 'usr_me')
-    const revision = favorites.listFriends('vrchat').revision
-    expect(
-      favorites.setFriends('vrchat', ['usr_a'], true, { platformAccountId: 'usr_me', epoch: 99 })
-    ).toEqual({ ok: false, reason: 'stale' })
-    accountSession.setIdentity('vrchat', 'usr_other')
-    expect(favorites.setFriends('vrchat', ['usr_a'], true, revision)).toEqual({
-      ok: false,
-      reason: 'stale'
-    })
-    expect(storage.writes).toBe(0)
-  })
-
   it('keeps favorite worlds newest first with the name and picture main had', () => {
-    accountSession.setIdentity('vrchat', 'usr_me')
-    const revision = favorites.listWorlds('vrchat').revision
-    expect(favorites.addWorld('vrchat', world(1), revision)).toEqual({ ok: true })
+    expect(favorites.addWorld(VRC, world(1))).toEqual({ ok: true })
     now = 2_000
-    expect(favorites.addWorld('vrchat', world(2, 'N'.repeat(400)), revision)).toEqual({
-      ok: true
-    })
-    const listed = favorites.listWorlds('vrchat').worlds
-    expect(listed.map((item) => item.worldId)).toEqual(['wrld_0002', 'wrld_0001'])
+    expect(favorites.addWorld(VRC, world(2, 'N'.repeat(400)))).toEqual({ ok: true })
+    const listed = favorites.listWorlds(VRC)!
+    expect(starredWorlds()).toEqual(['wrld_0002', 'wrld_0001'])
     expect(listed[0]!.name).toHaveLength(256)
     expect(listed[1]).toEqual({
       worldId: 'wrld_0001',
@@ -111,27 +89,25 @@ describe('Favorites', () => {
 
     // Starring again keeps the first time; unstarring removes it.
     now = 3_000
-    expect(favorites.addWorld('vrchat', world(1), revision)).toEqual({ ok: true })
-    expect(favorites.listWorlds('vrchat').worlds[1]!.addedAt).toBe(1_000)
-    expect(favorites.removeWorld('vrchat', 'wrld_0001', revision)).toEqual({ ok: true })
-    expect(favorites.listWorlds('vrchat').worlds.map((item) => item.worldId)).toEqual(['wrld_0002'])
-    expect(favorites.removeWorld('vrchat', 'wrld_9999', revision)).toEqual({ ok: true })
+    expect(favorites.addWorld(VRC, world(1))).toEqual({ ok: true })
+    expect(favorites.listWorlds(VRC)![1]!.addedAt).toBe(1_000)
+    expect(favorites.removeWorld(VRC, 'wrld_0001')).toEqual({ ok: true })
+    expect(starredWorlds()).toEqual(['wrld_0002'])
+    expect(favorites.removeWorld(VRC, 'wrld_9999')).toEqual({ ok: true })
     // Worlds are per platform account.
-    accountSession.setIdentity('chilloutvr', 'cvr-me')
-    expect(favorites.listWorlds('chilloutvr').worlds).toEqual([])
+    accountSession.setAccount('chilloutvr', 'cvr-me')
+    expect(favorites.listWorlds(CVR)).toEqual([])
   })
 
   it('stops at the world cap', () => {
-    accountSession.setIdentity('vrchat', 'usr_me')
-    const revision = favorites.listWorlds('vrchat').revision
     for (let n = 0; n < FAVORITE_WORLDS_MAX; n += 1) {
-      expect(favorites.addWorld('vrchat', world(n), revision)).toEqual({ ok: true })
+      expect(favorites.addWorld(VRC, world(n))).toEqual({ ok: true })
     }
-    expect(favorites.addWorld('vrchat', world(FAVORITE_WORLDS_MAX), revision)).toEqual({
+    expect(favorites.addWorld(VRC, world(FAVORITE_WORLDS_MAX))).toEqual({
       ok: false,
       reason: 'full'
     })
     // An already starred world is still fine.
-    expect(favorites.addWorld('vrchat', world(0), revision)).toEqual({ ok: true })
+    expect(favorites.addWorld(VRC, world(0))).toEqual({ ok: true })
   })
 })

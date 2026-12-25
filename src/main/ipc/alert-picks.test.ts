@@ -18,80 +18,49 @@ vi.mock('./security', () => ({ isTrustedIpcSender: vi.fn(() => trusted.value) })
 import { registerAlertPicksHandlers } from './alert-picks'
 
 const event = { senderFrame: {} } as unknown as IpcMainInvokeEvent
+const ME = { platform: 'vrchat', accountId: 'usr_me' } as const
 
 describe('alert picks handlers', () => {
-  const picks = {
-    list: vi.fn(() => ({
-      friendIds: ['usr_a'],
-      revision: { platformAccountId: 'usr_me', epoch: 1 }
-    })),
-    set: vi.fn(() => ({ ok: true })),
-    setFriendAlert: vi.fn(() => ({ ok: true }))
-  }
+  const saved = { picked: ['usr_a'], bypass: [], off: {} }
+  const picks = { list: vi.fn(() => saved), set: vi.fn(() => ({ ok: true })) }
+  const change = { ...ME, friendIds: ['usr_a'], choice: 'picked', on: true }
 
   beforeEach(() => {
     handlers.clear()
     trusted.value = true
     picks.list.mockClear()
     picks.set.mockClear()
-    picks.setFriendAlert.mockClear()
     registerAlertPicksHandlers(picks as unknown as FriendAlertPicks)
   })
 
   it('rejects an untrusted sender before reading or writing', () => {
     trusted.value = false
-    expect(() => handlers.get('get-alert-picks')!(event, { platform: 'vrchat' })).toThrow(
-      'Untrusted IPC sender'
-    )
-    expect(() =>
-      handlers.get('set-alert-pick')!(event, { platform: 'vrchat', friendIds: ['usr_a'] })
-    ).toThrow('Untrusted IPC sender')
-    expect(() =>
-      handlers.get('set-friend-alert')!(event, { platform: 'vrchat', friendIds: ['usr_a'] })
-    ).toThrow('Untrusted IPC sender')
+    expect(() => handlers.get('get-alert-picks')!(event, ME)).toThrow('Untrusted IPC sender')
+    expect(() => handlers.get('set-alert-pick')!(event, change)).toThrow('Untrusted IPC sender')
     expect(picks.list).not.toHaveBeenCalled()
     expect(picks.set).not.toHaveBeenCalled()
-    expect(picks.setFriendAlert).not.toHaveBeenCalled()
   })
 
-  it('rejects an unknown platform', () => {
-    expect(() => handlers.get('get-alert-picks')!(event, { platform: 'steam' })).toThrow()
-    for (const channel of ['set-alert-pick', 'set-friend-alert']) {
-      const refused = { ok: false, reason: 'invalid' }
-      expect(handlers.get(channel)!(event, null)).toEqual(refused)
-      expect(handlers.get(channel)!(event, { platform: 'steam', friendIds: ['a'] })).toEqual(
-        refused
-      )
-    }
+  it.each([
+    ['nothing at all', null],
+    ['an unknown platform', { ...change, platform: 'steam' }],
+    ['no account', { ...change, accountId: undefined }],
+    ['no friend', { ...change, friendIds: [] }],
+    ['an unknown choice', { ...change, choice: 'hot-instance' }],
+    ['an unknown field', { ...change, extra: 1 }]
+  ])('refuses %s', (_case, bad) => {
+    expect(handlers.get('set-alert-pick')!(event, bad)).toEqual({ ok: false, reason: 'invalid' })
     expect(picks.set).not.toHaveBeenCalled()
-    expect(picks.setFriendAlert).not.toHaveBeenCalled()
   })
 
   it('passes a valid request through to the picks service', () => {
-    expect(handlers.get('get-alert-picks')!(event, { platform: 'chilloutvr' })).toEqual({
-      friendIds: ['usr_a'],
-      revision: { platformAccountId: 'usr_me', epoch: 1 }
-    })
-    const revision = { platformAccountId: 'usr_me', epoch: 1 }
-    handlers.get('set-alert-pick')!(event, {
-      platform: 'vrchat',
-      friendIds: ['usr_a'],
-      picked: true,
-      revision
-    })
-    expect(picks.set).toHaveBeenCalledWith('vrchat', ['usr_a'], true, revision)
-    handlers.get('set-friend-alert')!(event, {
-      platform: 'vrchat',
-      friendIds: ['usr_a'],
-      kind: 'bypass',
-      enabled: true,
-      revision
-    })
-    expect(picks.setFriendAlert).toHaveBeenCalledWith(
-      'vrchat',
-      ['usr_a'],
-      { kind: 'bypass', enabled: true },
-      revision
-    )
+    expect(() => handlers.get('get-alert-picks')!(event, { platform: 'steam' })).toThrow('Invalid')
+    expect(handlers.get('get-alert-picks')!(event, ME)).toBe(saved)
+    expect(picks.list).toHaveBeenCalledWith(ME)
+
+    for (const choice of ['picked', 'bypass', 'online', 'in-game', 'offline']) {
+      expect(handlers.get('set-alert-pick')!(event, { ...change, choice })).toEqual({ ok: true })
+      expect(picks.set).toHaveBeenLastCalledWith(ME, ['usr_a'], choice, true)
+    }
   })
 })

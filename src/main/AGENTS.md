@@ -72,7 +72,7 @@ them there, not here.
 
 **Authority**
 
-- Main owns account identity, sessions and epochs, friend locations
+- Main owns account identity and sessions, friend locations
   (`LocationAuthority`), settings policy, opaque Explore world references,
   launch URLs and `shell.openExternal`. The renderer sends friend IDs, opaque
   references and expected targets for comparison only, never a world ID or
@@ -120,7 +120,7 @@ them there, not here.
   damaged one is renamed to `settings.corrupt-<time>.json`, and saves are
   refused while it stays unreadable. Only a missing file queues the welcome
   setup. Read fire-time policy from `settingsStore.current()`.
-- `SocialStore` and the link graph check account, epoch or revision before a
+- `SocialStore` and the link graph check the account or revision before a
   change. Their `JsonFile` validates the whole file, publishes memory only
   after a successful write, sets a damaged file aside, and refuses a newer or
   unreadable one.

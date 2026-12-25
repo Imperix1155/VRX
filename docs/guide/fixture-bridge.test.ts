@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { createFixtureBridge, installFixtureBridge } from './fixture-bridge'
 
+const ME = { platform: 'vrchat', accountId: 'fixture-owner-vrchat' } as const
+
 describe('design guide account isolation', () => {
   it('refuses to replace an existing bridge and seals its own fake bridge', () => {
     const existing = createFixtureBridge('idle')
@@ -61,61 +63,51 @@ describe('design guide account isolation', () => {
 
   it('note edits persist only within one fixture bridge', async () => {
     const first = createFixtureBridge('idle')
-    const key = { platform: 'vrchat' as const, friendId: 'fixture' }
+    const key = { ...ME, friendId: 'fixture' }
     const baseline = await first.getFriendNote(key)
-    if (!baseline.revision) throw new Error('Fixture requires account revision')
-    await first.setFriendNote({
-      ...key,
-      note: 'changed synthetic note',
-      revision: baseline.revision
-    })
-    expect((await first.getFriendNote(key)).note).toBe('changed synthetic note')
-    expect((await createFixtureBridge('idle').getFriendNote(key)).note).toBe(baseline.note)
+    await first.setFriendNote({ ...key, note: 'changed synthetic note' })
+    expect(await first.getFriendNote(key)).toBe('changed synthetic note')
+    expect(await createFixtureBridge('idle').getFriendNote(key)).toBe(baseline)
   })
 
   it('fails the first synthetic note load, then lets an explicit retry recover', async () => {
     const bridge = createFixtureBridge('note-load-error')
-    const key = { platform: 'vrchat' as const, friendId: 'fixture' }
+    const key = { ...ME, friendId: 'fixture' }
 
     await expect(bridge.getFriendNote(key)).rejects.toThrow('Synthetic note load failed')
-    await expect(bridge.getFriendNote(key)).resolves.toMatchObject({
-      note: 'Met at the observatory. Likes quiet worlds and long conversations.'
-    })
+    await expect(bridge.getFriendNote(key)).resolves.toBe(
+      'Met at the observatory. Likes quiet worlds and long conversations.'
+    )
   })
 
   it('preserves a synthetic note after its first save fails, then commits the explicit retry', async () => {
     const bridge = createFixtureBridge('note-save-error')
-    const key = { platform: 'vrchat' as const, friendId: 'fixture' }
+    const key = { ...ME, friendId: 'fixture' }
     const baseline = await bridge.getFriendNote(key)
-    if (!baseline.revision) throw new Error('Fixture requires account revision')
+
+    await expect(bridge.setFriendNote({ ...key, note: 'failed synthetic update' })).rejects.toThrow(
+      'Synthetic note save failed'
+    )
+    expect(await bridge.getFriendNote(key)).toBe(baseline)
 
     await expect(
-      bridge.setFriendNote({ ...key, note: 'failed synthetic update', revision: baseline.revision })
-    ).rejects.toThrow('Synthetic note save failed')
-    expect((await bridge.getFriendNote(key)).note).toBe(baseline.note)
-
-    await expect(
-      bridge.setFriendNote({
-        ...key,
-        note: 'retried synthetic update',
-        revision: baseline.revision
-      })
+      bridge.setFriendNote({ ...key, note: 'retried synthetic update' })
     ).resolves.toEqual({ ok: true })
-    expect((await bridge.getFriendNote(key)).note).toBe('retried synthetic update')
+    expect(await bridge.getFriendNote(key)).toBe('retried synthetic update')
   })
 
   it('keeps note load failure attempts isolated to each key and synthetic bridge', async () => {
     const first = createFixtureBridge('note-load-error')
     const second = createFixtureBridge('note-load-error')
-    const key = { platform: 'vrchat' as const, friendId: 'fixture' }
-    const otherKey = { platform: 'vrchat' as const, friendId: 'other-fixture' }
+    const key = { ...ME, friendId: 'fixture' }
+    const otherKey = { ...ME, friendId: 'other-fixture' }
 
     await expect(first.getFriendNote(key)).rejects.toThrow('Synthetic note load failed')
     await expect(first.getFriendNote(otherKey)).rejects.toThrow('Synthetic note load failed')
     await expect(second.getFriendNote(key)).rejects.toThrow('Synthetic note load failed')
-    await expect(first.getFriendNote(key)).resolves.toMatchObject({ note: expect.any(String) })
-    await expect(first.getFriendNote(otherKey)).resolves.toMatchObject({ note: expect.any(String) })
-    await expect(second.getFriendNote(key)).resolves.toMatchObject({ note: expect.any(String) })
+    await expect(first.getFriendNote(key)).resolves.toEqual(expect.any(String))
+    await expect(first.getFriendNote(otherKey)).resolves.toEqual(expect.any(String))
+    await expect(second.getFriendNote(key)).resolves.toEqual(expect.any(String))
   })
 
   it('keeps the renderer entry independent of the guide', () => {

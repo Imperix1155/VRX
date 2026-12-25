@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LinkedProfile } from '@shared/linkedProfiles'
-import type { Platform } from '@shared/types'
+import type { AccountRef, Platform } from '@shared/types'
 import {
   buildDataExport,
   dataExportFileName,
@@ -20,7 +20,7 @@ interface World {
   notes: Record<Platform, Record<string, string>>
   game: Record<Platform, ExportFavoriteGroups | 'off' | 'unavailable'>
   links: LinkedProfile[]
-  noteReads: Array<[Platform, string]>
+  noteReads: AccountRef[]
 }
 
 function world(overrides: Partial<World> = {}): World {
@@ -47,11 +47,11 @@ function sources(w: World): DataExportSources {
   return {
     accountId: (platform) => w.accounts[platform],
     roster: (platform) => w.rosters[platform],
-    favoriteFriendIds: (platform) => w.stars[platform],
-    favoriteWorlds: (platform) => w.worlds[platform],
-    notes: (platform, accountId) => {
-      w.noteReads.push([platform, accountId])
-      return w.notes[platform]
+    favoriteFriendIds: ({ platform }) => w.stars[platform],
+    favoriteWorlds: ({ platform }) => w.worlds[platform],
+    notes: (account) => {
+      w.noteReads.push(account)
+      return w.notes[account.platform]
     },
     gameFavorites: (platform) => w.game[platform],
     linkedProfiles: () => w.links,
@@ -113,8 +113,8 @@ describe('buildDataExport', () => {
     const w = world()
     const { file } = built(w)
     expect(w.noteReads).toEqual([
-      ['vrchat', VRC_ME],
-      ['chilloutvr', CVR_ME]
+      { platform: 'vrchat', accountId: VRC_ME },
+      { platform: 'chilloutvr', accountId: CVR_ME }
     ])
     const text = serializeDataExport(file)
     expect(text).not.toContain(VRC_ME)
@@ -126,7 +126,7 @@ describe('buildDataExport', () => {
     const { file, counts } = built(w)
     expect(file.vrchat).toBeNull()
     expect(file.chilloutvr?.friends).toHaveLength(1)
-    expect(w.noteReads).toEqual([['chilloutvr', CVR_ME]])
+    expect(w.noteReads).toEqual([{ platform: 'chilloutvr', accountId: CVR_ME }])
     expect(counts).toEqual({ friends: 1, notes: 1, favorites: 0 })
   })
 

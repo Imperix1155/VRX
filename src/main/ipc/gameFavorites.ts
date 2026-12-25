@@ -2,36 +2,18 @@ import { ipcMain } from 'electron'
 import { z } from 'zod'
 import type { IpcInvoke } from '@shared/ipc'
 import type { GameFavoritesResult } from '@shared/gameFavorites'
-import type { Platform } from '@shared/types'
+import type { AccountSession } from '../services/accountSession'
 import type { GameFavoritesService } from '../services/gameFavorites'
 import type { FavoriteWorldsExplore } from './favorites'
-import { accountRevision, platform, platformId } from './schemas'
+import { account, platformId } from './schemas'
 import { isTrustedIpcSender } from './security'
 
-const getRequest = z.object({ platform, refresh: z.boolean().optional() }).strict()
-const groupKey = z.string().min(1).max(160)
+const getRequest = z.strictObject({ ...account, refresh: z.boolean().optional() })
+const group = { ...account, groupKey: z.string().min(1).max(160), on: z.boolean() }
 const setRequest = z.discriminatedUnion('kind', [
-  z
-    .object({
-      platform,
-      kind: z.literal('friend'),
-      // The service checks the id against the platform.
-      friendId: platformId,
-      groupKey,
-      on: z.boolean(),
-      revision: accountRevision
-    })
-    .strict(),
-  z
-    .object({
-      platform,
-      kind: z.literal('world'),
-      worldRef: z.string().min(1).max(128),
-      groupKey,
-      on: z.boolean(),
-      revision: accountRevision
-    })
-    .strict()
+  // The service checks the id against the platform.
+  z.strictObject({ ...group, kind: z.literal('friend'), friendId: platformId }),
+  z.strictObject({ ...group, kind: z.literal('world'), worldRef: z.string().min(1).max(128) })
 ])
 
 /**
@@ -41,7 +23,8 @@ const setRequest = z.discriminatedUnion('kind', [
  */
 export function registerGameFavoritesHandlers(
   service: GameFavoritesService,
-  explore: FavoriteWorldsExplore
+  explore: FavoriteWorldsExplore,
+  accountSession: AccountSession
 ): void {
   ipcMain.handle(
     'get-game-favorites',
@@ -49,15 +32,13 @@ export function registerGameFavoritesHandlers(
       if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
       const parsed = getRequest.safeParse(req)
       if (!parsed.success) throw new Error('Invalid get-game-favorites request')
-      const target: Platform = parsed.data.platform
-      const result = await service.get(target, parsed.data.refresh === true)
-      if (result.state !== 'ready') return { state: result.state }
+      const { refresh, ...asked } = parsed.data
+      if (!accountSession.has(asked)) return { state: 'not-authenticated' }
+      const result = await service.get(asked.platform, refresh)
+      if (result.state !== 'ready') return result
       const { worldEvidence, ...view } = result.view
-      return {
-        state: 'ready',
-        favorites: { ...view, worldList: explore.adoptWorlds(target, worldEvidence) },
-        revision: result.revision
-      }
+      const worldList = explore.adoptWorlds(asked.platform, worldEvidence)
+      return { state: 'ready', favorites: { ...view, worldList } }
     }
   )
 
@@ -66,29 +47,14 @@ export function registerGameFavoritesHandlers(
     const parsed = setRequest.safeParse(req)
     if (!parsed.success) return { ok: false, reason: 'invalid' }
     const request = parsed.data
+    if (!accountSession.has(request)) return { ok: false, reason: 'stale' }
+    const { platform, groupKey, on } = request
     if (request.kind === 'friend') {
-      return service.set({
-        platform: request.platform,
-        kind: 'friend',
-        id: request.friendId,
-        groupKey: request.groupKey,
-        on: request.on,
-        revision: request.revision
-      })
+      return service.set({ platform, kind: 'friend', id: request.friendId, groupKey, on })
     }
-    const world = explore.worldEvidence(request.platform, request.worldRef)
+    const world = explore.worldEvidence(platform, request.worldRef)
     // An expired reference is a stale view; the renderer reads again.
-    if (world === null || world.platform !== request.platform) {
-      return { ok: false, reason: 'stale' }
-    }
-    return service.set({
-      platform: request.platform,
-      kind: 'world',
-      id: world.worldId,
-      groupKey: request.groupKey,
-      on: request.on,
-      revision: request.revision,
-      world
-    })
+    if (world === null || world.platform !== platform) return { ok: false, reason: 'stale' }
+    return service.set({ platform, kind: 'world', id: world.worldId, groupKey, on, world })
   })
 }

@@ -13,7 +13,7 @@
 import { useTranslation } from 'react-i18next'
 import { FRIEND_NOTE_MAX_LENGTH, VRCHAT_ACCOUNT_NOTE_MAX_LENGTH } from '@shared/accountNotes'
 import { PLATFORM_NAMES, type Platform } from '@shared/types'
-import type { UseAccountNoteResult } from '../hooks/useAccountNote'
+import type { AccountNoteSync } from '../hooks/useAccountNote'
 
 const ACTION =
   'shrink-0 rounded-pill px-[var(--space-1)] font-semibold text-[var(--text)] hover:bg-[var(--surface-hover)] focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--text-dim)]'
@@ -26,7 +26,7 @@ export default function AccountNoteStatus({
   focusOnPress
 }: {
   platform: Platform
-  account: UseAccountNoteResult
+  account: AccountNoteSync
   /** VRX's saved copy is not empty. */
   hasNote: boolean
   isEditing: boolean

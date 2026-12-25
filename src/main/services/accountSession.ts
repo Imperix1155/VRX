@@ -1,39 +1,33 @@
-import type { AccountRevision, Platform } from '@shared/types'
+import type { AccountRef, Platform } from '@shared/types'
 
 /** Main's record of the account signed in per platform (`AccountBoundary` sets it). */
 export class AccountSession {
-  private readonly sessions: Record<Platform, { identity: string | null; epoch: number }> = {
-    vrchat: { identity: null, epoch: 0 },
-    chilloutvr: { identity: null, epoch: 0 }
+  private readonly ids = new Map<Platform, string>()
+
+  setAccount(platform: Platform, accountId: string | null): void {
+    if (accountId === null) {
+      this.ids.delete(platform)
+      return
+    }
+    accountKey(platform, accountId)
+    this.ids.set(platform, accountId)
   }
 
-  setIdentity(platform: Platform, platformAccountId: string | null): void {
-    if (platformAccountId !== null) accountKey(platform, platformAccountId)
-    const session = this.sessions[platform]
-    if (session.identity === platformAccountId) return
-
-    session.identity = platformAccountId
-    session.epoch += 1
+  /** The signed-in account's id, or null while there is none. */
+  accountId(platform: Platform): string | null {
+    return this.ids.get(platform) ?? null
   }
 
-  /** The signed-in account, or null while there is none. */
-  resolve(platform: Platform): AccountRevision | null {
-    const { identity, epoch } = this.sessions[platform]
-    return identity === null ? null : { platformAccountId: identity, epoch }
+  /** Whether this is the account signed in right now. */
+  has({ platform, accountId }: AccountRef): boolean {
+    return this.ids.get(platform) === accountId
   }
-}
-
-export function sameRevision(
-  a: AccountRevision | null | undefined,
-  b: AccountRevision | null | undefined
-): boolean {
-  return a?.platformAccountId === b?.platformAccountId && a?.epoch === b?.epoch
 }
 
 /** Stable namespace for account-scoped data; the account id is identity, not a credential key. */
-export function accountKey(platform: Platform, platformAccountId: string): string {
-  if (!isPlatformId(platformAccountId)) throw new Error('invalid platformAccountId')
-  return `${platform}:${platformAccountId}`
+export function accountKey(platform: Platform, accountId: string): string {
+  if (!isPlatformId(accountId)) throw new Error('invalid account id')
+  return `${platform}:${accountId}`
 }
 
 /** An account, friend or world id as either platform writes them, safe as a key in a saved file. */

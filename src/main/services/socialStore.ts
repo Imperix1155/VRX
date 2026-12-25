@@ -1,8 +1,9 @@
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
-import type { AccountRevision, AccountSaveResult, Platform } from '@shared/types'
+import { FRIEND_ALERT_KINDS } from '@shared/alertPicks'
+import type { AccountRef, AccountSaveResult } from '@shared/types'
 import { FAVORITE_WORLD_NAME_MAX, FAVORITE_WORLDS_MAX } from '@shared/favorites'
-import { accountKey, isPlatformId, sameRevision, type AccountSession } from './accountSession'
+import { accountKey, isPlatformId, type AccountSession } from './accountSession'
 import { JsonFile, type JsonFileLog, type JsonFileStorage } from './jsonFile'
 
 /** Most friends one account can have in any one of these lists. */
@@ -35,10 +36,8 @@ const namespaceSchemas = {
   socialPrefs: z.strictObject({
     followedFriendIds: z.array(idSchema).max(SOCIAL_LIST_MAX, FULL).optional()
   }),
-  /** Alert types a friend turned off. A friend who is not named has every type on. */
-  perFriendOptOuts: capped(
-    z.array(z.enum(['online', 'in-game', 'offline', 'hot-instance'])).max(4)
-  ),
+  /** Alerts turned off for a friend. One who is not named has every kind on. */
+  perFriendOptOuts: capped(z.array(z.enum(FRIEND_ALERT_KINDS)).max(FRIEND_ALERT_KINDS.length)),
   /** Friends whose alerts still go out during Do not disturb. */
   doNotDisturbBypass: capped(z.literal(true))
 }
@@ -71,39 +70,33 @@ export class SocialStore {
     this.file = new JsonFile(storage, fileSchema, { storeFormatVersion: 1, accounts: {} }, log)
   }
 
-  /** Empty when nothing is saved. Throws while the file can't be read. */
+  /** What is saved for the account, or null while it is not signed in. Throws
+   *  while the file can't be read. */
   read<N extends SocialNamespace>(
-    platform: Platform,
-    platformAccountId: string,
+    account: AccountRef,
     namespace: N
-  ): Readonly<SocialData<N>> {
-    const account = accountKey(platform, platformAccountId)
-    const key = `${account}:${namespace}`
+  ): Readonly<SocialData<N>> | null {
+    if (!this.accountSession.has(account)) return null
+    const id = accountKey(account.platform, account.accountId)
+    const key = `${id}:${namespace}`
     if (!this.checked.has(key)) {
-      const saved = savedSchema.safeParse(this.file.read().accounts[account]?.[namespace])
+      const saved = savedSchema.safeParse(this.file.read().accounts[id]?.[namespace])
       const parsed = namespaceSchemas[namespace].safeParse(saved.data?.data)
       this.checked.set(key, parsed.success ? parsed.data : {})
     }
     return this.checked.get(key) as SocialData<N>
   }
 
-  /**
-   * Changes one list of the account the caller was shown. `change` gets what
-   * is saved now and answers what to save instead.
-   */
+  /** Changes one list of the account. `change` gets what is saved now and
+   *  answers what to save instead. */
   update<N extends SocialNamespace>(
-    platform: Platform,
-    revision: AccountRevision | undefined,
+    account: AccountRef,
     namespace: N,
     change: (saved: Readonly<SocialData<N>>) => SocialData<N>
   ): AccountSaveResult {
-    const current = this.accountSession.resolve(platform)
-    if (current === null) return { ok: false, reason: 'not-authenticated' }
-    if (!sameRevision(current, revision)) return { ok: false, reason: 'stale' }
-    const { platformAccountId } = current
-    const account = accountKey(platform, platformAccountId)
     try {
-      const before = this.read(platform, platformAccountId, namespace)
+      const before = this.read(account, namespace)
+      if (before === null) return { ok: false, reason: 'stale' }
       const next = namespaceSchemas[namespace].safeParse(change(before))
       if (!next.success) {
         const full = next.error.issues.some((issue) => issue.message === FULL)
@@ -112,18 +105,36 @@ export class SocialStore {
       if (isDeepStrictEqual(next.data, before)) return { ok: true }
       const file = this.file.read()
       // VRX 1.5 reads a list only when it names its account too.
-      const saved = { schemaVersion: 1, platform, platformAccountId, data: next.data }
+      const { platform, accountId } = account
+      const saved = {
+        schemaVersion: 1,
+        platform,
+        platformAccountId: accountId,
+        data: next.data
+      }
+      const id = accountKey(platform, accountId)
       this.file.write({
         ...file,
-        accounts: {
-          ...file.accounts,
-          [account]: { ...file.accounts[account], [namespace]: saved }
-        }
+        accounts: { ...file.accounts, [id]: { ...file.accounts[id], [namespace]: saved } }
       })
-      this.checked.set(`${account}:${namespace}`, next.data)
+      this.checked.set(`${id}:${namespace}`, next.data)
       return { ok: true }
     } catch {
       return { ok: false, reason: 'invalid' }
     }
   }
+}
+
+/** A list of ids with these put in or taken out. */
+export function withIds(
+  saved: Readonly<Record<string, true>>,
+  ids: readonly string[],
+  on: boolean
+): Record<string, true> {
+  const next = { ...saved }
+  for (const id of ids) {
+    if (on) next[id] = true
+    else delete next[id]
+  }
+  return next
 }

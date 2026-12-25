@@ -5,18 +5,14 @@ import type { ExploreWorld } from '@shared/explore'
 import type { Platform } from '@shared/types'
 import type { ExploreWorldEvidence } from '../services/adapters/ExploreAdapter'
 import type { FavoriteWorld, Favorites } from '../services/favorites'
-import { accountRevision, friendIds, platform, platformId, platformRequest } from './schemas'
+import { account, friendIds, platformId } from './schemas'
 import { isTrustedIpcSender } from './security'
 
-const account = { platform, revision: accountRevision }
-const friendsRequest = z.strictObject({ ...account, friendIds, favorite: z.boolean() })
-const worldRequest = z.discriminatedUnion('favorite', [
-  z.strictObject({
-    ...account,
-    favorite: z.literal(true),
-    worldRef: z.string().min(1).max(128)
-  }),
-  z.strictObject({ ...account, favorite: z.literal(false), worldId: platformId })
+const listRequest = z.strictObject(account)
+const friendsRequest = z.strictObject({ ...account, friendIds, on: z.boolean() })
+const worldRequest = z.discriminatedUnion('on', [
+  z.strictObject({ ...account, on: z.literal(true), worldRef: z.string().min(1).max(128) }),
+  z.strictObject({ ...account, on: z.literal(false), worldId: platformId })
 ])
 
 /** The two Explore calls favorites need, so tests can stand in for the service. */
@@ -50,31 +46,31 @@ export function registerFavoritesHandlers(
 ): void {
   ipcMain.handle('get-favorite-friends', (event, req: IpcInvoke['get-favorite-friends']['req']) => {
     if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
-    const parsed = platformRequest.safeParse(req)
+    const parsed = listRequest.safeParse(req)
     if (!parsed.success) throw new Error('Invalid get-favorite-friends request')
-    return favorites.listFriends(parsed.data.platform)
+    return favorites.listFriends(parsed.data)
   })
 
   ipcMain.handle('set-favorite-friend', (event, req: IpcInvoke['set-favorite-friend']['req']) => {
     if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
     const parsed = friendsRequest.safeParse(req)
     if (!parsed.success) return { ok: false, reason: 'invalid' }
-    const { platform: target, friendIds, favorite, revision: echoed } = parsed.data
-    return favorites.setFriends(target, friendIds, favorite, echoed)
+    return favorites.setFriends(parsed.data, parsed.data.friendIds, parsed.data.on)
   })
 
   ipcMain.handle('get-favorite-worlds', (event, req: IpcInvoke['get-favorite-worlds']['req']) => {
     if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
-    const parsed = platformRequest.safeParse(req)
+    const parsed = listRequest.safeParse(req)
     if (!parsed.success) throw new Error('Invalid get-favorite-worlds request')
-    const target = parsed.data.platform
-    const { worlds, revision: current } = favorites.listWorlds(target)
-    if (current === undefined) return { worlds: [] }
-    const adopted = explore.adoptWorlds(
-      target,
-      worlds.map((world, index) => asEvidence(target, world, index))
+    const { platform } = parsed.data
+    const worlds = favorites.listWorlds(parsed.data)
+    return (
+      worlds &&
+      explore.adoptWorlds(
+        platform,
+        worlds.map((world, index) => asEvidence(platform, world, index))
+      )
     )
-    return { worlds: adopted, revision: current }
   })
 
   ipcMain.handle('set-favorite-world', (event, req: IpcInvoke['set-favorite-world']['req']) => {
@@ -82,14 +78,12 @@ export function registerFavoritesHandlers(
     const parsed = worldRequest.safeParse(req)
     if (!parsed.success) return { ok: false, reason: 'invalid' }
     const request = parsed.data
-    if (!request.favorite) {
-      return favorites.removeWorld(request.platform, request.worldId, request.revision)
-    }
+    if (!request.on) return favorites.removeWorld(request, request.worldId)
     const evidence = explore.worldEvidence(request.platform, request.worldRef)
     // An expired reference is a stale view; the renderer reads again.
     if (evidence === null || evidence.platform !== request.platform) {
       return { ok: false, reason: 'stale' }
     }
-    return favorites.addWorld(request.platform, evidence, request.revision)
+    return favorites.addWorld(request, evidence)
   })
 }

@@ -1,5 +1,6 @@
 import { ipcMain, type IpcMainInvokeEvent } from 'electron'
 import type { DataExportResult } from '@shared/ipc'
+import { PLATFORMS } from '@shared/types'
 import {
   buildDataExport,
   dataExportFileName,
@@ -10,13 +11,6 @@ import { isTrustedIpcSender } from './security'
 
 export interface DataExportHandlerOptions {
   sources: DataExportSources
-  /**
-   * Main's own mark for the sessions signed in right now: one session epoch
-   * per platform, never an account id. Read when Export is pressed and again
-   * after `prepare`, so a file is only ever built for the accounts it was
-   * pressed under.
-   */
-  sessions: () => string
   /**
    * Show the native save dialog over the sender's window and write `content`
    * to the file the user picks. False when the dialog was cancelled; throws
@@ -35,7 +29,7 @@ export interface DataExportHandlerOptions {
  * Export friends, notes and favorites. No renderer input: main builds the
  * file from what it already holds, owns the dialog and the path, and answers
  * with counts only. The one thing it may wait for is the favorites read VRX
- * makes once per sign-in anyway (`prepare`); a session that changes during
+ * makes once per sign-in anyway (`prepare`); an account that changes during
  * that wait gets `stale` and no dialog.
  */
 export function registerDataExportHandlers(options: DataExportHandlerOptions): void {
@@ -47,18 +41,20 @@ export function registerDataExportHandlers(options: DataExportHandlerOptions): v
     if (saving) return saving
     const run = (async (): Promise<DataExportResult> => {
       try {
-        const pressedUnder = options.sessions()
+        const { sources } = options
+        const accounts = (): string => PLATFORMS.map(sources.accountId).join()
+        const pressedUnder = accounts()
         // Refuse first, so a signed-out or still-loading app starts no read.
-        const ready = buildDataExport(options.sources)
+        const ready = buildDataExport(sources)
         if (!ready.ok) return ready
         await options.prepare?.().catch(() => undefined)
-        // A sign-in or sign-out during the wait ends this export: the next
+        // Another account, or none, after the wait ends this export: the next
         // press starts over. Nothing waits between this check and the build,
         // and the dialog saves the text built here.
-        if (options.sessions() !== pressedUnder) return { ok: false, reason: 'stale' }
-        const built = buildDataExport(options.sources)
+        if (accounts() !== pressedUnder) return { ok: false, reason: 'stale' }
+        const built = buildDataExport(sources)
         if (!built.ok) return built
-        const name = dataExportFileName(options.sources.now())
+        const name = dataExportFileName(sources.now())
         const saved = await options.saveFile(event, name, serializeDataExport(built.file))
         if (!saved) return { ok: false, reason: 'cancelled' }
         return { ok: true, ...built.counts, gameFavoritesMissing: built.gameFavoritesMissing }

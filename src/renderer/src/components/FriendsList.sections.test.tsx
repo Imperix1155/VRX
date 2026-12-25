@@ -51,10 +51,10 @@ afterEach(() => {
 
 describe('FriendsList presence sections — interaction (VRX-67)', () => {
   it('lists only starred friends in game under Favorites, and keeps them in their own group too', () => {
-    client.setQueryData(['favorite-friends', 'vrchat', 'vrchat-me'], {
-      friendIds: ['usr_Ben', 'usr_Cleo', 'usr_Zed'],
-      revision: { platformAccountId: 'vrchat-me', epoch: 1 }
-    })
+    client.setQueryData(
+      ['favorite-friends', 'vrchat', 'vrchat-me'],
+      ['usr_Ben', 'usr_Cleo', 'usr_Zed']
+    )
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, collapsedFriendSections: [] },
       unsaved: null
@@ -117,10 +117,7 @@ describe('FriendsList presence sections — interaction (VRX-67)', () => {
     groups: Array<[string, string | null]>
     friends: Record<string, string[]>
   }): void {
-    client.setQueryData(['favorite-friends', 'vrchat', 'vrchat-me'], {
-      friendIds: ['usr_Dee'],
-      revision: { platformAccountId: 'vrchat-me', epoch: 1 }
-    })
+    client.setQueryData(['favorite-friends', 'vrchat', 'vrchat-me'], ['usr_Dee'])
     client.setQueryData(['game-favorites', 'vrchat', 'vrchat-me'], {
       state: 'ready',
       favorites: {
@@ -132,8 +129,7 @@ describe('FriendsList presence sections — interaction (VRX-67)', () => {
         friends: game.friends,
         worlds: {},
         worldList: []
-      },
-      revision: { platformAccountId: 'vrchat-me', epoch: 1 }
+      }
     })
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, collapsedFriendSections: [], useGameFavorites: true },
@@ -232,10 +228,7 @@ describe('FriendsList presence sections — interaction (VRX-67)', () => {
   })
 
   it('shows no Favorites section while no starred friend is in game', () => {
-    client.setQueryData(['favorite-friends', 'vrchat', 'vrchat-me'], {
-      friendIds: ['usr_Cleo'],
-      revision: { platformAccountId: 'vrchat-me', epoch: 1 }
-    })
+    client.setQueryData(['favorite-friends', 'vrchat', 'vrchat-me'], ['usr_Cleo'])
     useFriendsMock.mockImplementation((platform: string) =>
       platform === 'vrchat'
         ? {

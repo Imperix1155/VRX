@@ -2,7 +2,8 @@ import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import { PLATFORM_NAMES, PLATFORMS, type Friend, type Platform } from '@shared/types'
-import { useAlertPicks, useSetAlertPicks } from '../queries/alertPicks'
+import { saveAlertPick, useAlertPicks } from '../queries/alertPicks'
+import { useSignedInAccount } from '../queries/auth'
 import { friendsQueryKey } from '../queries/friends'
 import { platformBadgeStyle } from '../utils/platformBadge'
 import LinkedDialog from './LinkedDialog'
@@ -73,7 +74,7 @@ function useCachedRoster(platform: Platform): readonly Friend[] | undefined {
 
 /** Split picks into roster names (sorted) and ids no longer in the roster. */
 function namedPicks(
-  picked: ReadonlySet<string>,
+  picked: readonly string[],
   roster: readonly Friend[]
 ): { known: { id: string; name: string }[]; missing: string[] } {
   const names = new Map(roster.map((friend) => [friend.platformUserId, friend.displayName]))
@@ -134,32 +135,34 @@ function PlatformPicks({
   onFailure: () => void
 }): React.JSX.Element {
   const { t } = useTranslation()
-  const { accountId, picked, writable } = useAlertPicks(platform)
-  const setPicks = useSetAlertPicks()
+  const client = useQueryClient()
+  const isSignedOut = useSignedInAccount(platform) === null
+  const picks = useAlertPicks(platform)
+  const picked = picks?.picked ?? []
   const roster = useCachedRoster(platform)
   // A roster that has not loaded is not an empty one: never offer to remove
   // picks as "not in your friends list" before it is known.
   const { known, missing } = namedPicks(picked, roster ?? [])
-  const disabled = busy || !writable
+  const disabled = busy || picks == null
 
   const { sectionRef, noteFocus } = useFocusAfterRemove(busy)
 
   const remove = async (ids: string[]): Promise<void> => {
     noteFocus()
     onBusy(true)
-    const failure = await setPicks(platform, accountId, ids, false)
+    const friends = ids.map((platformUserId) => ({ platform, platformUserId }))
+    const failure = await saveAlertPick(client, friends, 'picked', false)
     onBusy(false)
     if (failure !== null) onFailure()
   }
 
-  const emptyKey =
-    accountId === null
-      ? 'settings.notifications.picked.signedOut'
-      : picked.size === 0
-        ? 'settings.notifications.picked.none'
-        : roster === undefined
-          ? 'settings.notifications.picked.loading'
-          : null
+  const emptyKey = isSignedOut
+    ? 'settings.notifications.picked.signedOut'
+    : picked.length === 0
+      ? 'settings.notifications.picked.none'
+      : roster === undefined
+        ? 'settings.notifications.picked.loading'
+        : null
 
   return (
     <section
@@ -170,7 +173,7 @@ function PlatformPicks({
       <PlatformHeading platform={platform} />
       {emptyKey !== null ? (
         <p className="text-[12.5px] text-[var(--text-dim)]">
-          {t(emptyKey, { count: picked.size })}
+          {t(emptyKey, { count: picked.length })}
         </p>
       ) : (
         <ul className="flex flex-col">

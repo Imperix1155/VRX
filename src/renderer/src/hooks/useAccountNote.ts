@@ -1,121 +1,22 @@
-import { useCallback, useEffect, useSyncExternalStore } from 'react'
-import type { AccountNoteSyncMode, AccountNoteSyncResult } from '@shared/accountNotes'
-import type { AccountRevision, Platform } from '@shared/types'
+import { useEffect } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import type { AccountNoteSyncMode } from '@shared/accountNotes'
+import {
+  accountNoteQuery,
+  isAccountNoteCheckDue,
+  syncAccountNote,
+  type AccountNoteView
+} from '../queries/friendNote'
 import { useSettingsStore } from '../stores/settings'
 import type { FriendNote } from './useFriendNote'
 
 /** A drawer that stays open this long checks the account copy. Flicking
  *  through friends never sends a read. */
 const ACCOUNT_NOTE_CHECK_DWELL_MS = 700
-/** A check older than this runs again when the drawer reopens. */
-const CHECK_FRESH_MS = 5 * 60_000
 
-export type AccountNoteView =
-  | { kind: 'idle' }
-  | { kind: 'working'; mode: AccountNoteSyncMode }
-  | { kind: 'saved' }
-  | { kind: 'local-only' }
-  | { kind: 'too-long' }
-  | { kind: 'account-too-long' }
-  | { kind: 'account-changed'; accountNote: string; localNote: string }
-  | { kind: 'conflict'; accountNote: string }
-  | { kind: 'failed'; mode: AccountNoteSyncMode; slowDown: boolean }
+const IDLE: AccountNoteView = { kind: 'idle' }
 
-interface Entry {
-  view: AccountNoteView
-  at: number
-}
-
-interface Target {
-  platform: Platform
-  friendId: string
-  revision: AccountRevision
-}
-
-// Renderer-lifetime only. Keys carry the account and its epoch, so nothing
-// here can cross an account boundary.
-const entries = new Map<string, Entry>()
-const listeners = new Set<() => void>()
-let version = 0
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-function update(key: string, entry: Entry): void {
-  entries.set(key, entry)
-  version += 1
-  listeners.forEach((listener) => listener())
-}
-function keyFor({ platform, friendId, revision }: Target): string {
-  return `${platform}:${revision.platformAccountId}:${revision.epoch}:${friendId}`
-}
-
-/**
- * One call to main for one friend. Results land in the shared map, so a call
- * that outlives its drawer (a save flushed by closing it) still shows when the
- * drawer opens again. `adopt` shows the copy main saved after `use-account`.
- */
-async function runSync(
-  target: Target,
-  mode: AccountNoteSyncMode,
-  adopt?: (note: string) => void
-): Promise<void> {
-  const key = keyFor(target)
-  update(key, { view: { kind: 'working', mode }, at: entries.get(key)?.at ?? 0 })
-  let result: AccountNoteSyncResult
-  try {
-    result = await window.vrx.syncFriendNote({ ...target, mode })
-  } catch {
-    result = { ok: false, reason: 'unavailable' }
-  }
-  const at = performance.now()
-  if (!result.ok) {
-    // Nothing to say about someone who is no longer a friend, or after an
-    // account change; the drawer moves on.
-    const quiet = result.reason === 'not-friend' || result.reason === 'stale'
-    const failed: AccountNoteView = {
-      kind: 'failed',
-      mode,
-      slowDown: result.reason === 'rate-limited'
-    }
-    update(key, { view: quiet ? { kind: 'idle' } : failed, at })
-    return
-  }
-  if (mode === 'use-account') adopt?.(result.note)
-  switch (result.state) {
-    case 'off':
-      update(key, { view: { kind: 'idle' }, at })
-      return
-    case 'account-changed':
-      update(key, {
-        view: { kind: 'account-changed', accountNote: result.accountNote, localNote: result.note },
-        at
-      })
-      return
-    case 'conflict':
-      update(key, { view: { kind: 'conflict', accountNote: result.accountNote }, at })
-      return
-    default:
-      update(key, { view: { kind: result.state }, at })
-  }
-}
-
-/**
- * Every edit VRX saved goes to the account too, including one flushed as its
- * drawer closes or moves to another friend.
- */
-export function saveNoteToAccount(target: Target): void {
-  if (useSettingsStore.getState().settings.saveNotesToAccounts) void runSync(target, 'save')
-}
-
-/** Test-only cleanup. */
-export function resetAccountNotesForTests(): void {
-  entries.clear()
-  version += 1
-}
-
-export interface UseAccountNoteResult {
+export interface AccountNoteSync {
   view: AccountNoteView
   saveNow: () => void
   keepMine: () => void
@@ -129,62 +30,39 @@ export interface UseAccountNoteResult {
  * its own only when VRX's copy did not change, and otherwise leaves the
  * choice to the user. Saves after an edit go through `saveNoteToAccount`.
  */
-export function useAccountNote(
-  platform: Platform,
-  friendId: string,
-  note: FriendNote
-): UseAccountNoteResult {
-  const enabled = useSettingsStore((s) => s.settings.saveNotesToAccounts)
-  const { saved, revision, isEditing, adoptSaved } = note
-  const target: Target | null =
-    enabled && friendId !== '' && revision !== undefined ? { platform, friendId, revision } : null
-  const key = target === null ? null : keyFor(target)
-  useSyncExternalStore(
-    subscribe,
-    () => version,
-    () => 0
-  )
-  const entry = key === null ? undefined : entries.get(key)
+export function useAccountNote(note: FriendNote, isShown: boolean): AccountNoteSync {
+  const client = useQueryClient()
+  const isOn = useSettingsStore((s) => s.settings.saveNotesToAccounts)
+  const { saved, isEditing } = note
+  const target = isOn && isShown ? note.target : null
+  const { data } = useQuery(accountNoteQuery(target))
+  const view = data?.view ?? IDLE
 
-  const run = useCallback(
-    (mode: AccountNoteSyncMode): void => {
-      if (key === null || revision === undefined) return
-      void runSync({ platform, friendId, revision }, mode, adoptSaved)
-    },
-    [adoptSaved, friendId, key, platform, revision]
-  )
-
-  // The first look once the drawer stays open, and again after 5 minutes.
   useEffect(() => {
-    if (key === null) return
-    const current = entries.get(key)
-    if (current !== undefined && current.at > 0 && performance.now() - current.at < CHECK_FRESH_MS)
-      return
-    if (current?.view.kind === 'working') return
+    if (target === null) return
     const timer = setTimeout(() => {
-      if (entries.get(key)?.view.kind === 'working') return
-      run('check')
+      if (isAccountNoteCheckDue(client, target)) void syncAccountNote(client, target, 'check')
     }, ACCOUNT_NOTE_CHECK_DWELL_MS)
     return () => clearTimeout(timer)
-  }, [key, run])
+  }, [client, target])
 
   // Only the account copy changed: take it, unless the user is typing or VRX's
   // copy changed since main compared them (then the save that follows decides).
   useEffect(() => {
-    if (key === null || isEditing) return
-    const current = entries.get(key)?.view
-    if (current?.kind !== 'account-changed') return
-    if (current.localNote.trimEnd() !== saved.trimEnd()) return
-    run('use-account')
-  }, [entry, isEditing, key, saved, run])
+    if (target === null || isEditing || view.kind !== 'account-changed') return
+    if (view.localNote.trimEnd() === saved.trimEnd()) {
+      void syncAccountNote(client, target, 'use-account')
+    }
+  }, [client, target, isEditing, saved, view])
 
-  const view: AccountNoteView = key === null ? { kind: 'idle' } : (entry?.view ?? { kind: 'idle' })
-  const lastMode = view.kind === 'failed' ? view.mode : 'check'
+  const run = (mode: AccountNoteSyncMode) => (): void => {
+    if (target !== null) void syncAccountNote(client, target, mode)
+  }
   return {
     view,
-    saveNow: useCallback(() => run('save'), [run]),
-    keepMine: useCallback(() => run('keep-mine'), [run]),
-    useAccountCopy: useCallback(() => run('use-account'), [run]),
-    retry: useCallback(() => run(lastMode), [lastMode, run])
+    saveNow: run('save'),
+    keepMine: run('keep-mine'),
+    useAccountCopy: run('use-account'),
+    retry: run(view.kind === 'failed' ? view.mode : 'check')
   }
 }

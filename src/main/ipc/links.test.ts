@@ -36,8 +36,8 @@ function setup(locationAuthority?: LocationAuthority): {
 } {
   const storage = new MemoryJson()
   const session = new AccountSession()
-  session.setIdentity('vrchat', 'owner_vrc')
-  session.setIdentity('chilloutvr', 'owner_cvr')
+  session.setAccount('vrchat', 'owner_vrc')
+  session.setAccount('chilloutvr', 'owner_cvr')
   const graph = new LinkGraphStore(storage, undefined, () => 'person')
   const changed = vi.fn()
   registerLinksHandlers({
@@ -90,11 +90,11 @@ describe('scoped linked profile IPC', () => {
       chilloutvr: 'owner_cvr'
     })
     expect(invoke('get-linked-profiles').value).toEqual(initial)
-    session.setIdentity('vrchat', null)
+    session.setAccount('vrchat', null)
     const signedOut = invoke('get-linked-profiles').value
     expect(signedOut).toHaveProperty('accountIds', { chilloutvr: 'owner_cvr' })
     expect(signedOut.lease).not.toBe(initial.lease)
-    session.setIdentity('vrchat', 'replacement_owner')
+    session.setAccount('vrchat', 'replacement_owner')
     expect(invoke('get-linked-profiles').value).toHaveProperty('accountIds', {
       vrchat: 'replacement_owner',
       chilloutvr: 'owner_cvr'
@@ -113,7 +113,7 @@ describe('scoped linked profile IPC', () => {
     const revision = updated.storeRevision
     authority.clearPlatform('vrchat')
     expect(invoke('get-linked-profiles').value.storeRevision).toBe(revision)
-    session.setIdentity('vrchat', 'another_owner')
+    session.setAccount('vrchat', 'another_owner')
     authority.consume({ type: 'connection', platform: 'vrchat', health: 'live' })
     authority.seed(
       'vrchat',
@@ -154,12 +154,11 @@ describe('scoped linked profile IPC', () => {
     expect(() => invoke('change-linked-profile', {})).toThrow('Untrusted IPC sender')
     expect(storage.writes).toBe(0)
   })
-  it('rejects an old lease after logout and relogin to the same account', () => {
+  it('rejects a lease from before another account signed in', () => {
     const { session, storage } = setup()
     const result = create()
     const before = structuredClone(storage.read())
-    session.setIdentity('vrchat', null)
-    session.setIdentity('vrchat', 'owner_vrc')
+    session.setAccount('vrchat', 'replacement_owner')
     expect(
       invoke('change-linked-profile', {
         lease: result.value.lease,
@@ -190,7 +189,7 @@ describe('scoped linked profile IPC', () => {
   it('keeps a healthy anchor and permits unlink while the other account is unavailable', () => {
     const { session, graph } = setup()
     create()
-    session.setIdentity('chilloutvr', null)
+    session.setAccount('chilloutvr', null)
     const read = invoke('get-linked-profiles')
     expect(read.value.profiles).toHaveLength(1)
     expect(
@@ -205,8 +204,8 @@ describe('scoped linked profile IPC', () => {
     const { session, storage } = setup()
     create()
     const before = structuredClone(storage.read())
-    session.setIdentity('vrchat', 'other_vrc')
-    session.setIdentity('chilloutvr', 'other_cvr')
+    session.setAccount('vrchat', 'other_vrc')
+    session.setAccount('chilloutvr', 'other_cvr')
     const read = invoke('get-linked-profiles')
     expect(read.value.profiles).toEqual([])
     expect(
@@ -240,7 +239,7 @@ describe('scoped linked profile IPC', () => {
   })
   it('does not create links with a missing platform login', () => {
     const { session, storage } = setup()
-    session.setIdentity('chilloutvr', null)
+    session.setAccount('chilloutvr', null)
     expect(create()).toEqual({ ok: false, reason: 'unavailable' })
     expect(storage.writes).toBe(0)
   })

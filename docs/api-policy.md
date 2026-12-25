@@ -670,7 +670,7 @@ the socket.
   `api.vrchat.cloud`, never to a CDN redirect target.
 
 [Multi-account architecture](./architecture/multi-account.md) describes the
-account identity and epoch rules behind these fences.
+account identity rules behind these fences.
 
 ## Risk to user accounts
 

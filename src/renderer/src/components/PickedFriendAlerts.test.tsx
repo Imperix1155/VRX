@@ -4,19 +4,29 @@
  * behind Show, and the details panel bell with its "Alert me about this
  * friend" switch. Both platforms get the same controls.
  */
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+  type RenderResult
+} from '@testing-library/react'
+import type { QueryClient } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Friend, Platform } from '@shared/types'
+import type { AlertChoice, AlertPicks } from '@shared/alertPicks'
+import type { IpcInvoke } from '@shared/ipc'
+import type { AccountRef, AccountSaveResult, Friend, Platform } from '@shared/types'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import { translate as msg } from '../i18n/translate'
 import { useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
 import { friendsQueryKey } from '../queries/friends'
 import SettingsView from './SettingsView'
-import AlertPickRow from './AlertPickRow'
 import FriendDrawer from './FriendDrawer'
 import FriendAlertBell from './FriendAlertBell'
+import { newClient, render } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
 
 vi.stubGlobal(
@@ -56,8 +66,17 @@ function friend(platform: Platform, platformUserId: string, displayName: string)
   } as Friend
 }
 
-let stored: Record<Platform, Set<string>>
-let setAlertPick: ReturnType<typeof vi.fn>
+const ALEX = friend('vrchat', 'usr_alex', 'Alex')
+const ALEX_CVR = friend('chilloutvr', 'cvr_alex', 'Alex')
+const NOVA = friend('chilloutvr', 'cvr_new', 'Nova')
+
+type SetRequest = IpcInvoke['set-alert-pick']['req']
+
+/** What main has saved. */
+let stored: Record<Platform, AlertPicks>
+let client: QueryClient
+const setAlertPick = vi.fn<(request: SetRequest) => Promise<AccountSaveResult>>()
+const getAlertPicks = vi.fn<(account: AccountRef) => Promise<AlertPicks | null>>()
 
 beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function (): void {
@@ -66,39 +85,30 @@ beforeEach(() => {
   HTMLDialogElement.prototype.close = function (): void {
     this.removeAttribute('open')
   }
-  stored = { vrchat: new Set(['usr_alex', 'usr_gone']), chilloutvr: new Set(['cvr_mika']) }
-  setAlertPick = vi.fn(
-    async ({
-      platform,
-      friendIds,
-      picked
-    }: {
-      platform: Platform
-      friendIds: string[]
-      picked: boolean
-    }) => {
-      for (const friendId of friendIds) {
-        if (picked) stored[platform].add(friendId)
-        else stored[platform].delete(friendId)
+  stored = {
+    vrchat: { picked: ['usr_alex', 'usr_gone'], bypass: [], off: {} },
+    chilloutvr: { picked: ['cvr_mika'], bypass: [], off: {} }
+  }
+  setAlertPick.mockReset()
+  setAlertPick.mockImplementation(async ({ platform, friendIds, choice, on }) => {
+    const list = stored[platform]
+    if (choice === 'picked' || choice === 'bypass') {
+      const others = list[choice].filter((id) => !friendIds.includes(id))
+      list[choice] = on ? [...others, ...friendIds] : others
+    } else {
+      for (const id of friendIds) {
+        const others = (list.off[id] ?? []).filter((kind) => kind !== choice)
+        list.off[id] = on ? others : [...others, choice]
       }
-      return { ok: true }
     }
-  )
-  window.vrx = stubBridge({
-    getAuthStatus: vi.fn(async ({ platform }: { platform: Platform }) => ({
-      platform,
-      state: 'authenticated',
-      accountId: `${platform}-me`,
-      displayName: 'Me'
-    })),
-    getAlertPicks: vi.fn(async ({ platform }: { platform: Platform }) => ({
-      friendIds: [...stored[platform]],
-      revision: { platformAccountId: `${platform}-me`, epoch: 1 }
-    })),
-    setAlertPick,
-    getFriendNote: vi.fn(async () => ({ note: null })),
-    getAvatar: vi.fn(async () => null)
+    return { ok: true }
   })
+  getAlertPicks.mockReset()
+  getAlertPicks.mockImplementation(async ({ platform }) => structuredClone(stored[platform]))
+  window.vrx = stubBridge({ getAlertPicks, setAlertPick, getAvatar: vi.fn(async () => null) })
+  client = newClient()
+  client.setQueryData(friendsQueryKey('vrchat'), [ALEX])
+  client.setQueryData(friendsQueryKey('chilloutvr'), [friend('chilloutvr', 'cvr_mika', 'Mika')])
 })
 
 afterEach(() => {
@@ -107,20 +117,43 @@ afterEach(() => {
   useUiStore.setState({ settingsCategory: 'appearance', activeTab: 'dashboard' })
 })
 
-function withClient(node: React.ReactNode): QueryClient {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  queryClient.setQueryData(friendsQueryKey('vrchat'), [friend('vrchat', 'usr_alex', 'Alex')])
-  queryClient.setQueryData(friendsQueryKey('chilloutvr'), [
-    friend('chilloutvr', 'cvr_mika', 'Mika')
-  ])
-  render(<QueryClientProvider client={queryClient}>{node}</QueryClientProvider>)
-  return queryClient
-}
+const withScope = (scope: 'everyone' | 'picked', alertsOn = true): void =>
+  act(() =>
+    useSettingsStore.setState({
+      settings: {
+        ...DEFAULT_SETTINGS,
+        friendAlertScope: scope,
+        notifyFriendOnline: alertsOn,
+        notifyFriendInGame: alertsOn
+      },
+      unsaved: null
+    })
+  )
 
 describe('Settings → Notifications: who alerts you', () => {
+  const removeButton = (name: string): string =>
+    msg('settings.notifications.picked.removeOne', { name })
+
+  /** Settings → Notifications with the list behind Show open. */
+  async function openList(): Promise<Record<Platform, HTMLElement>> {
+    withScope('picked')
+    useUiStore.setState({ settingsCategory: 'notifications' })
+    render(<SettingsView />, client)
+    await screen.findByText(
+      msg('settings.notifications.picked.description', { vrchat: 2, chilloutvr: 1 })
+    )
+    fireEvent.click(
+      screen.getByRole('button', { name: msg('settings.notifications.picked.showAria') })
+    )
+    const list = screen.getByRole('dialog', { name: msg('settings.notifications.picked.title') })
+    const section = (platform: Platform): HTMLElement =>
+      list.querySelector<HTMLElement>(`[data-picked-platform="${platform}"]`)!
+    return { vrchat: section('vrchat'), chilloutvr: section('chilloutvr') }
+  }
+
   it('defaults to everyone with the picked list folded away', () => {
     useUiStore.setState({ settingsCategory: 'notifications' })
-    withClient(<SettingsView />)
+    render(<SettingsView />, client)
     const scope = screen.getByRole('radiogroup', {
       name: msg('settings.notifications.scope.label')
     })
@@ -138,297 +171,231 @@ describe('Settings → Notifications: who alerts you', () => {
   })
 
   it('counts both platforms and lists picks with a Remove for each', async () => {
-    useSettingsStore.setState({
-      settings: { ...DEFAULT_SETTINGS, friendAlertScope: 'picked' },
-      unsaved: null
-    })
-    useUiStore.setState({ settingsCategory: 'notifications' })
-    withClient(<SettingsView />)
+    const list = await openList()
+    const vrc = within(list.vrchat)
+    const cvr = within(list.chilloutvr)
+    expect(vrc.getByText('VRChat')).toBeTruthy()
+    expect(vrc.getByText('Alex')).toBeTruthy()
+    expect(vrc.getByText(msg('settings.notifications.picked.notInList', { count: 1 }))).toBeTruthy()
+    expect(cvr.getByText('ChilloutVR')).toBeTruthy()
+    expect(cvr.getByText('Mika')).toBeTruthy()
 
-    await screen.findByText(
-      msg('settings.notifications.picked.description', { vrchat: 2, chilloutvr: 1 })
-    )
-    fireEvent.click(
-      screen.getByRole('button', { name: msg('settings.notifications.picked.showAria') })
-    )
-
-    const list = screen.getByRole('dialog', { name: msg('settings.notifications.picked.title') })
-    const vrc = list.querySelector<HTMLElement>('[data-picked-platform="vrchat"]')!
-    const cvr = list.querySelector<HTMLElement>('[data-picked-platform="chilloutvr"]')!
-    expect(within(vrc).getByText('VRChat')).toBeTruthy()
-    expect(within(vrc).getByText('Alex')).toBeTruthy()
-    expect(
-      within(vrc).getByText(msg('settings.notifications.picked.notInList', { count: 1 }))
-    ).toBeTruthy()
-    expect(within(cvr).getByText('ChilloutVR')).toBeTruthy()
-    expect(within(cvr).getByText('Mika')).toBeTruthy()
-
-    fireEvent.click(
-      within(cvr).getByRole('button', {
-        name: msg('settings.notifications.picked.removeOne', { name: 'Mika' })
-      })
-    )
+    fireEvent.click(cvr.getByRole('button', { name: removeButton('Mika') }))
     await waitFor(() =>
       expect(setAlertPick).toHaveBeenCalledWith({
         platform: 'chilloutvr',
+        accountId: 'chilloutvr-me',
         friendIds: ['cvr_mika'],
-        picked: false,
-        revision: { platformAccountId: 'chilloutvr-me', epoch: 1 }
+        choice: 'picked',
+        on: false
       })
     )
-    await within(cvr).findByText(msg('settings.notifications.picked.none'))
+    await cvr.findByText(msg('settings.notifications.picked.none'))
   })
 
   it('moves keyboard focus to the next Remove after one, not to ✕', async () => {
-    useSettingsStore.setState({
-      settings: { ...DEFAULT_SETTINGS, friendAlertScope: 'picked' },
-      unsaved: null
-    })
-    useUiStore.setState({ settingsCategory: 'notifications' })
-    withClient(<SettingsView />)
-    await screen.findByText(
-      msg('settings.notifications.picked.description', { vrchat: 2, chilloutvr: 1 })
-    )
-    fireEvent.click(
-      screen.getByRole('button', { name: msg('settings.notifications.picked.showAria') })
-    )
-    const list = screen.getByRole('dialog', { name: msg('settings.notifications.picked.title') })
-    const vrc = list.querySelector<HTMLElement>('[data-picked-platform="vrchat"]')!
-    const alex = within(vrc).getByRole('button', {
-      name: msg('settings.notifications.picked.removeOne', { name: 'Alex' })
-    })
+    const list = await openList()
+    const vrc = within(list.vrchat)
+    const alex = vrc.getByRole('button', { name: removeButton('Alex') })
     alex.focus()
     fireEvent.click(alex)
-    const missing = within(vrc).getByRole('button', {
+    const missing = vrc.getByRole('button', {
       name: msg('settings.notifications.picked.removeMissing')
     })
     await waitFor(() => expect(document.activeElement).toBe(missing))
-    expect(within(vrc).queryByText('Alex')).toBeNull()
+    expect(vrc.queryByText('Alex')).toBeNull()
 
     // VRChat's list empties: focus goes on to ChilloutVR's first Remove.
     fireEvent.click(missing)
-    const cvr = list.querySelector<HTMLElement>('[data-picked-platform="chilloutvr"]')!
     await waitFor(() =>
       expect(document.activeElement).toBe(
-        within(cvr).getByRole('button', {
-          name: msg('settings.notifications.picked.removeOne', { name: 'Mika' })
-        })
+        within(list.chilloutvr).getByRole('button', { name: removeButton('Mika') })
       )
     )
   })
-})
 
-describe('Picked friends: a Remove that fails', () => {
-  it('puts keyboard focus back on that friend, not on the next one', async () => {
-    useSettingsStore.setState({
-      settings: { ...DEFAULT_SETTINGS, friendAlertScope: 'picked' },
-      unsaved: null
-    })
-    useUiStore.setState({ settingsCategory: 'notifications' })
-    withClient(<SettingsView />)
-    await screen.findByText(
-      msg('settings.notifications.picked.description', { vrchat: 2, chilloutvr: 1 })
-    )
-    fireEvent.click(
-      screen.getByRole('button', { name: msg('settings.notifications.picked.showAria') })
-    )
-    const list = screen.getByRole('dialog', { name: msg('settings.notifications.picked.title') })
-    const vrc = list.querySelector<HTMLElement>('[data-picked-platform="vrchat"]')!
+  it('keeps keyboard focus on a friend whose Remove failed', async () => {
+    const vrc = within((await openList()).vrchat)
     // Main keeps the pick, and its answer to the reread takes a moment.
     setAlertPick.mockResolvedValueOnce({ ok: false, reason: 'stale' })
-    const read = vi.mocked(window.vrx.getAlertPicks)
-    const kept = read.getMockImplementation()!
-    read.mockImplementation(async (request) => {
+    getAlertPicks.mockImplementation(async ({ platform }) => {
       await new Promise((resolve) => setTimeout(resolve, 20))
-      return kept(request)
+      return structuredClone(stored[platform])
     })
-    const removeAlex = msg('settings.notifications.picked.removeOne', { name: 'Alex' })
-    const alex = within(vrc).getByRole('button', { name: removeAlex })
+    const alex = vrc.getByRole('button', { name: removeButton('Alex') })
     alex.focus()
     fireEvent.click(alex)
-    await waitFor(() =>
-      expect(document.activeElement).toBe(within(vrc).getByRole('button', { name: removeAlex }))
-    )
+    await screen.findByText(msg('common.saveFailed'))
     // Still there once everything has settled.
     await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(document.activeElement).toBe(within(vrc).getByRole('button', { name: removeAlex }))
+    expect(document.activeElement).toBe(vrc.getByRole('button', { name: removeButton('Alex') }))
+  })
+
+  it('shows a count and no Remove before the roster loads', async () => {
+    client.removeQueries({ queryKey: friendsQueryKey('vrchat') })
+    const vrc = within((await openList()).vrchat)
+    expect(vrc.getByText(msg('settings.notifications.picked.loading', { count: 2 }))).toBeTruthy()
+    expect(vrc.queryByRole('button')).toBeNull()
+
+    act(() => void client.setQueryData(friendsQueryKey('vrchat'), [ALEX]))
+    expect(await vrc.findByText('Alex')).toBeTruthy()
   })
 })
 
-describe('Picked friends list before the roster loads', () => {
-  it('shows a count and no Remove instead of calling every pick missing', async () => {
-    useSettingsStore.setState({
-      settings: { ...DEFAULT_SETTINGS, friendAlertScope: 'picked' },
-      unsaved: null
-    })
-    useUiStore.setState({ settingsCategory: 'notifications' })
-    const queryClient = withClient(<SettingsView />)
-    act(() => queryClient.removeQueries({ queryKey: friendsQueryKey('vrchat') }))
-    await screen.findByText(
-      msg('settings.notifications.picked.description', { vrchat: 2, chilloutvr: 1 })
-    )
-    fireEvent.click(
-      screen.getByRole('button', { name: msg('settings.notifications.picked.showAria') })
-    )
-    const vrc = document.querySelector<HTMLElement>('[data-picked-platform="vrchat"]')!
-    expect(
-      within(vrc).getByText(msg('settings.notifications.picked.loading', { count: 2 }))
-    ).toBeTruthy()
-    expect(within(vrc).queryByRole('button')).toBeNull()
+const bell = (state: 'bellOn' | 'bellOff', name: string): HTMLElement =>
+  screen.getByRole('button', { name: msg(`drawer.alerts.${state}`, { name }) })
 
-    act(() => {
-      queryClient.setQueryData(friendsQueryKey('vrchat'), [friend('vrchat', 'usr_alex', 'Alex')])
-    })
-    expect(await within(vrc).findByText('Alex')).toBeTruthy()
+function Bell({ accounts }: { accounts: Friend[] }): React.JSX.Element {
+  const name = accounts[0]!.displayName
+  return <FriendAlertBell accounts={accounts} name={name} drawerOpen onLeave={vi.fn()} />
+}
+
+/** The bell's panel for these accounts, open and ready to change. */
+async function openBell(...accounts: Friend[]): Promise<RenderResult> {
+  const view = render(<Bell accounts={accounts} />, client)
+  fireEvent.click(screen.getByRole('button', { name: /alert/i }))
+  await waitFor(() => expect(online().getAttribute('aria-disabled')).toBe('false'))
+  return view
+}
+
+/** One of a switch's two options, by the switch's own label. */
+function option(label: 'picked' | 'bypass', side: 'on' | 'off', name = 'Alex'): HTMLElement {
+  const key = label === 'picked' ? 'drawer.alerts.aria' : 'drawer.alerts.bypass.aria'
+  return within(screen.getByRole('radiogroup', { name: msg(key, { name }) })).getByRole('radio', {
+    name: msg(`common.${side}`)
   })
-})
+}
+const isChosen = (radio: HTMLElement): boolean => radio.getAttribute('aria-checked') === 'true'
+const online = (): HTMLElement =>
+  screen.getByRole('checkbox', { name: new RegExp(`^${msg('drawer.alerts.kinds.online')}`) })
+const sent = (): [Platform, string[], AlertChoice, boolean][] =>
+  setAlertPick.mock.calls.map(([{ platform, friendIds, choice, on }]) => [
+    platform,
+    friendIds,
+    choice,
+    on
+  ])
 
-describe('AlertPickRow', () => {
-  it('picks one friend on their own platform', async () => {
-    withClient(<AlertPickRow accounts={[friend('chilloutvr', 'cvr_new', 'Nova')]} name="Nova" />)
-    const toggle = screen.getByRole('radiogroup', {
-      name: msg('drawer.alerts.aria', { name: 'Nova' })
+describe('the alerts of one friend', () => {
+  it('changes the pick, the bypass and each kind on the friend’s own platform', async () => {
+    withScope('picked')
+    await openBell(NOVA)
+    expect(isChosen(option('picked', 'off', 'Nova'))).toBe(true)
+    fireEvent.click(option('picked', 'on', 'Nova'))
+    await waitFor(() => expect(isChosen(option('picked', 'on', 'Nova'))).toBe(true))
+    expect(bell('bellOn', 'Nova')).toBeTruthy()
+
+    fireEvent.click(option('bypass', 'on', 'Nova'))
+    await waitFor(() => expect(isChosen(option('bypass', 'on', 'Nova'))).toBe(true))
+
+    fireEvent.click(online())
+    await waitFor(() => expect(online().getAttribute('aria-checked')).toBe('false'))
+    fireEvent.click(online())
+    await waitFor(() => expect(online().getAttribute('aria-checked')).toBe('true'))
+
+    expect(setAlertPick.mock.calls[0]![0]).toEqual({
+      platform: 'chilloutvr',
+      accountId: 'chilloutvr-me',
+      friendIds: ['cvr_new'],
+      choice: 'picked',
+      on: true
     })
-    await waitFor(() =>
-      expect(
-        within(toggle)
-          .getByRole('radio', { name: msg('common.on') })
-          .getAttribute('aria-disabled')
-      ).not.toBe('true')
-    )
-    fireEvent.click(within(toggle).getByRole('radio', { name: msg('common.on') }))
-    await waitFor(() =>
-      expect(setAlertPick).toHaveBeenCalledWith(
-        expect.objectContaining({ platform: 'chilloutvr', friendIds: ['cvr_new'], picked: true })
-      )
-    )
-    expect(
-      within(toggle)
-        .getByRole('radio', { name: msg('common.on') })
-        .getAttribute('aria-checked')
-    ).toBe('true')
+    expect(sent().slice(1)).toEqual([
+      ['chilloutvr', ['cvr_new'], 'bypass', true],
+      ['chilloutvr', ['cvr_new'], 'online', false],
+      ['chilloutvr', ['cvr_new'], 'online', true]
+    ])
   })
 
-  it('treats a linked person as one pick across both platforms', async () => {
-    withClient(
-      <AlertPickRow
-        accounts={[friend('vrchat', 'usr_alex', 'Alex'), friend('chilloutvr', 'cvr_alex', 'Alex')]}
-        name="Alex"
-      />
-    )
-    const toggle = screen.getByRole('radiogroup', {
-      name: msg('drawer.alerts.aria', { name: 'Alex' })
-    })
+  it('treats a linked person as one across both platforms', async () => {
+    withScope('picked')
+    await openBell(ALEX, ALEX_CVR)
     // Only the VRChat account is picked. Its alerts still fire, so the
     // person reads On, and Off stops both accounts.
-    await waitFor(() =>
-      expect(
-        within(toggle)
-          .getByRole('radio', { name: msg('common.on') })
-          .getAttribute('aria-checked')
-      ).toBe('true')
-    )
-    fireEvent.click(within(toggle).getByRole('radio', { name: msg('common.off') }))
-    await waitFor(() => expect(stored.vrchat.has('usr_alex')).toBe(false))
-    expect(stored.chilloutvr.has('cvr_alex')).toBe(false)
-
-    fireEvent.click(within(toggle).getByRole('radio', { name: msg('common.on') }))
-    await waitFor(() => expect(stored.chilloutvr.has('cvr_alex')).toBe(true))
-    expect(stored.vrchat.has('usr_alex')).toBe(true)
+    expect(isChosen(option('picked', 'on'))).toBe(true)
+    fireEvent.click(option('picked', 'off'))
+    await waitFor(() => expect(isChosen(option('picked', 'off'))).toBe(true))
+    fireEvent.click(option('picked', 'on'))
+    await waitFor(() => expect(isChosen(option('picked', 'on'))).toBe(true))
+    expect(sent()).toEqual([
+      ['vrchat', ['usr_alex'], 'picked', false],
+      ['chilloutvr', ['cvr_alex'], 'picked', false],
+      ['vrchat', ['usr_alex'], 'picked', true],
+      ['chilloutvr', ['cvr_alex'], 'picked', true]
+    ])
   })
 
-  it('still updates the other platform when the first pick save is refused', async () => {
-    setAlertPick.mockImplementationOnce(async () => ({ ok: false, reason: 'stale' }))
-    withClient(
-      <AlertPickRow
-        accounts={[friend('vrchat', 'usr_alex', 'Alex'), friend('chilloutvr', 'cvr_alex', 'Alex')]}
-        name="Alex"
-      />
-    )
-    const toggle = screen.getByRole('radiogroup', {
-      name: msg('drawer.alerts.aria', { name: 'Alex' })
-    })
-    await waitFor(() =>
-      expect(
-        within(toggle)
-          .getByRole('radio', { name: msg('common.off') })
-          .getAttribute('aria-disabled')
-      ).not.toBe('true')
-    )
-    fireEvent.click(within(toggle).getByRole('radio', { name: msg('common.off') }))
+  it('saves the other platform when one refuses, and shows what each kept', async () => {
+    withScope('picked')
+    setAlertPick.mockResolvedValueOnce({ ok: false, reason: 'stale' })
+    await openBell(ALEX, ALEX_CVR)
+    fireEvent.click(option('picked', 'off'))
     await screen.findByText(msg('common.saveFailed'))
-    await waitFor(() => expect(setAlertPick).toHaveBeenCalledTimes(2))
-    expect(setAlertPick).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({ platform: 'chilloutvr', friendIds: ['cvr_alex'], picked: false })
-    )
+    expect(sent().map(([platform]) => platform)).toEqual(['vrchat', 'chilloutvr'])
+    // VRChat still has its pick.
+    expect(isChosen(option('picked', 'on'))).toBe(true)
+
+    fireEvent.click(option('picked', 'off'))
+    await waitFor(() => expect(isChosen(option('picked', 'off'))).toBe(true))
+    expect(screen.queryByText(msg('common.saveFailed'))).toBeNull()
   })
 
-  it('never keeps picks that main reports for a different account', async () => {
-    const getAlertPicks = vi.fn(async () => ({
-      friendIds: ['usr_new'],
-      revision: { platformAccountId: 'someone-else', epoch: 2 }
-    }))
-    Object.assign(window.vrx ?? {}, { getAlertPicks })
-    withClient(<AlertPickRow accounts={[friend('vrchat', 'usr_new', 'Nova')]} name="Nova" />)
-    const toggle = screen.getByRole('radiogroup', {
-      name: msg('drawer.alerts.aria', { name: 'Nova' })
-    })
+  it('says when the list is full', async () => {
+    withScope('picked')
+    setAlertPick.mockResolvedValueOnce({ ok: false, reason: 'full' })
+    await openBell(NOVA)
+    fireEvent.click(option('picked', 'on', 'Nova'))
+    expect((await screen.findByRole('alert')).textContent).toBe(msg('drawer.alerts.full'))
+  })
+
+  it('takes no change while main does not know the account', async () => {
+    withScope('picked')
+    getAlertPicks.mockResolvedValue(null)
+    render(<Bell accounts={[ALEX]} />, client)
+    fireEvent.click(bell('bellOff', 'Alex'))
     await waitFor(() => expect(getAlertPicks).toHaveBeenCalled())
-    await act(async () => {})
-    const on = within(toggle).getByRole('radio', { name: msg('common.on') })
-    expect(on.getAttribute('aria-checked')).toBe('false')
-    expect(on.getAttribute('aria-disabled')).toBe('true')
+    await act(async () => undefined)
+    expect(isChosen(option('picked', 'on'))).toBe(false)
+    expect(option('picked', 'on').getAttribute('aria-disabled')).toBe('true')
+    expect(online().getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(online())
+    expect(setAlertPick).not.toHaveBeenCalled()
   })
 
-  it('shows a plain failure line and rolls back when saving is refused', async () => {
+  it('keeps the keyboard on a kind while it saves, and takes no second press', async () => {
+    let answer: (result: AccountSaveResult) => void = () => undefined
+    setAlertPick.mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+    withScope('everyone')
+    await openBell(ALEX)
+    online().focus()
+    fireEvent.click(online())
+    await waitFor(() => expect(online().getAttribute('aria-disabled')).toBe('true'))
+    // A disabled button would have lost its place.
+    expect(online().hasAttribute('disabled')).toBe(false)
+    expect(document.activeElement).toBe(online())
+    fireEvent.click(online())
+    await act(async () => answer({ ok: true }))
+    expect(setAlertPick).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps a failed save on the friend it belongs to', async () => {
     setAlertPick.mockResolvedValue({ ok: false, reason: 'stale' })
-    withClient(<AlertPickRow accounts={[friend('vrchat', 'usr_new', 'Nova')]} name="Nova" />)
-    const toggle = screen.getByRole('radiogroup', {
-      name: msg('drawer.alerts.aria', { name: 'Nova' })
-    })
-    await waitFor(() =>
-      expect(
-        within(toggle)
-          .getByRole('radio', { name: msg('common.on') })
-          .getAttribute('aria-disabled')
-      ).not.toBe('true')
-    )
-    await act(async () => {
-      fireEvent.click(within(toggle).getByRole('radio', { name: msg('common.on') }))
-    })
+    withScope('everyone')
+    const view = await openBell(ALEX)
+    fireEvent.click(online())
     await screen.findByText(msg('common.saveFailed'))
-    await waitFor(() =>
-      expect(
-        within(toggle)
-          .getByRole('radio', { name: msg('common.off') })
-          .getAttribute('aria-checked')
-      ).toBe('true')
-    )
+
+    view.rerender(<Bell accounts={[friend('vrchat', 'usr_bea', 'Bea')]} />)
+    expect(screen.queryByText(msg('common.saveFailed'))).toBeNull()
   })
 })
 
 describe('FriendDrawer alerts bell', () => {
-  const bell = (state: 'bellOn' | 'bellOff', name: string): HTMLElement =>
-    screen.getByRole('button', { name: msg(`drawer.alerts.${state}`, { name }) })
-  const withScope = (scope: 'everyone' | 'picked', alertsOn = true): void =>
-    act(() =>
-      useSettingsStore.setState({
-        settings: {
-          ...DEFAULT_SETTINGS,
-          friendAlertScope: scope,
-          notifyFriendOnline: alertsOn,
-          notifyFriendInGame: alertsOn
-        },
-        unsaved: null
-      })
-    )
-
   for (const platform of ['vrchat', 'chilloutvr'] as const) {
     it(`opens the ${platform} switch from the bell only while alerts are limited to picked friends`, async () => {
       const shown = friend(platform, platform === 'vrchat' ? 'usr_x' : 'cvr_x', 'Sam')
       withScope('everyone')
-      withClient(<FriendDrawer friend={shown} onClose={vi.fn()} />)
+      render(<FriendDrawer friend={shown} onClose={vi.fn()} />, client)
       const name = msg('drawer.alerts.aria', { name: 'Sam' })
       // Everyone can alert, so the bell reads On and the panel has no switch.
       fireEvent.click(bell('bellOn', 'Sam'))
@@ -438,19 +405,18 @@ describe('FriendDrawer alerts bell', () => {
 
       withScope('picked')
       // Sam isn't picked yet, so the bell turns Off and the switch appears.
-      const toggle = screen.getByRole('radiogroup', { name })
       expect(bell('bellOff', 'Sam')).toBeTruthy()
-      const on = within(toggle).getByRole('radio', { name: msg('common.on') })
+      const on = option('picked', 'on', 'Sam')
       await waitFor(() => expect(on.getAttribute('aria-disabled')).not.toBe('true'))
       fireEvent.click(on)
       await waitFor(() => expect(bell('bellOn', 'Sam')).toBeTruthy())
-      expect(stored[platform].has(shown.platformUserId)).toBe(true)
+      expect(stored[platform].picked).toContain(shown.platformUserId)
     })
   }
 
   it('hides the panel from assistive tech until the bell opens it', () => {
     withScope('picked')
-    withClient(<FriendDrawer friend={friend('vrchat', 'usr_alex', 'Alex')} onClose={vi.fn()} />)
+    render(<FriendDrawer friend={ALEX} onClose={vi.fn()} />, client)
     const name = msg('drawer.alerts.aria', { name: 'Alex' })
     expect(screen.queryByRole('radiogroup', { name })).toBeNull()
     fireEvent.click(bell('bellOff', 'Alex'))
@@ -459,184 +425,26 @@ describe('FriendDrawer alerts bell', () => {
 
   it('reads Off when every friend alert is off, whoever is picked', async () => {
     withScope('picked', false)
-    withClient(<FriendDrawer friend={friend('vrchat', 'usr_alex', 'Alex')} onClose={vi.fn()} />)
-    await act(async () => {})
-    fireEvent.click(bell('bellOff', 'Alex'))
+    await openBell(ALEX)
+    expect(bell('bellOff', 'Alex')).toBeTruthy()
     expect(screen.getByText(msg('drawer.alerts.kinds.hint'))).toBeTruthy()
-    expect(
-      screen
-        .getByRole('checkbox', {
-          name: msg('drawer.alerts.kinds.aria', {
-            kind: msg('drawer.alerts.kinds.online'),
-            name: 'Alex'
-          })
-        })
-        .getAttribute('aria-checked')
-    ).toBe('true')
+    expect(online().getAttribute('aria-checked')).toBe('true')
   })
 
   it('reads Off when no single account of a linked person can alert', async () => {
-    // Picked on VRChat, where every type is off. ChilloutVR is not picked.
-    Object.assign(window.vrx ?? {}, {
-      getAlertPicks: vi.fn(async ({ platform }: { platform: Platform }) => ({
-        friendIds: platform === 'vrchat' ? ['usr_x'] : [],
-        bypassFriendIds: [],
-        optOuts: platform === 'vrchat' ? { usr_x: ['online', 'in-game', 'offline'] } : {},
-        revision: { platformAccountId: `${platform}-me`, epoch: 1 }
-      }))
-    })
+    // Picked on VRChat, where every kind is off. ChilloutVR is not picked.
+    stored.vrchat.off = { usr_alex: ['online', 'in-game', 'offline'] }
     withScope('picked')
-    withClient(
-      <FriendAlertBell
-        accounts={[friend('vrchat', 'usr_x', 'Sam'), friend('chilloutvr', 'cvr_x', 'Sam')]}
-        name="Sam"
-        drawerOpen
-        onLeave={vi.fn()}
-      />
-    )
-    const pick = await screen.findByRole('radiogroup', {
-      name: msg('drawer.alerts.aria', { name: 'Sam' }),
-      hidden: true
-    })
-    await waitFor(() =>
-      expect(
-        within(pick)
-          .getByRole('radio', { name: msg('common.on'), hidden: true })
-          .getAttribute('aria-checked')
-      ).toBe('true')
-    )
-    expect(bell('bellOff', 'Sam')).toBeTruthy()
-  })
-
-  it('turns Comes online off for this friend', async () => {
-    const setFriendAlert = vi.fn(async () => ({ ok: true as const }))
-    Object.assign(window.vrx ?? {}, { setFriendAlert })
-    withScope('picked')
-    withClient(<FriendDrawer friend={friend('vrchat', 'usr_alex', 'Alex')} onClose={vi.fn()} />)
-    await waitFor(() => expect(bell('bellOn', 'Alex')).toBeTruthy())
-    fireEvent.click(bell('bellOn', 'Alex'))
-    const online = screen.getByRole('checkbox', {
-      name: msg('drawer.alerts.kinds.aria', {
-        kind: msg('drawer.alerts.kinds.online'),
-        name: 'Alex'
-      })
-    })
-    await waitFor(() => expect(online.getAttribute('aria-disabled')).toBe('false'))
-    fireEvent.click(online)
-    await waitFor(() =>
-      expect(setFriendAlert).toHaveBeenCalledWith(
-        expect.objectContaining({
-          platform: 'vrchat',
-          friendIds: ['usr_alex'],
-          kind: 'type',
-          type: 'online',
-          enabled: false
-        })
-      )
-    )
-  })
-
-  it('keeps the keyboard on a type while it saves, and takes no second press', async () => {
-    let answer: (result: { ok: true }) => void = () => undefined
-    const setFriendAlert = vi.fn(() => new Promise<{ ok: true }>((resolve) => (answer = resolve)))
-    Object.assign(window.vrx ?? {}, { setFriendAlert })
-    withScope('everyone')
-    withClient(<FriendDrawer friend={friend('vrchat', 'usr_alex', 'Alex')} onClose={vi.fn()} />)
-    fireEvent.click(bell('bellOn', 'Alex'))
-    const online = screen.getByRole('checkbox', {
-      name: msg('drawer.alerts.kinds.aria', {
-        kind: msg('drawer.alerts.kinds.online'),
-        name: 'Alex'
-      })
-    })
-    await waitFor(() => expect(online.getAttribute('aria-disabled')).toBe('false'))
-    online.focus()
-    fireEvent.click(online)
-    await waitFor(() => expect(online.getAttribute('aria-disabled')).toBe('true'))
-    // A disabled button would have lost its place.
-    expect(online.hasAttribute('disabled')).toBe(false)
-    expect(document.activeElement).toBe(online)
-    fireEvent.click(online)
-    await act(async () => answer({ ok: true }))
-    expect(setFriendAlert).toHaveBeenCalledTimes(1)
-  })
-
-  it('keeps a failed save on the friend it belongs to', async () => {
-    const setFriendAlert = vi.fn(async () => ({ ok: false as const, reason: 'stale' as const }))
-    Object.assign(window.vrx ?? {}, { setFriendAlert })
-    withScope('everyone')
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const panel = (id: string, name: string): React.JSX.Element => (
-      <QueryClientProvider client={client}>
-        <FriendAlertBell
-          accounts={[friend('vrchat', id, name)]}
-          name={name}
-          drawerOpen
-          onLeave={() => undefined}
-        />
-      </QueryClientProvider>
-    )
-    const { rerender } = render(panel('usr_alex', 'Alex'))
-    fireEvent.click(bell('bellOn', 'Alex'))
-    const online = screen.getByRole('checkbox', {
-      name: msg('drawer.alerts.kinds.aria', {
-        kind: msg('drawer.alerts.kinds.online'),
-        name: 'Alex'
-      })
-    })
-    await waitFor(() => expect(online.getAttribute('aria-disabled')).toBe('false'))
-    fireEvent.click(online)
-    await screen.findByText(msg('common.saveFailed'))
-
-    rerender(panel('usr_bea', 'Bea'))
-    fireEvent.click(bell('bellOn', 'Bea'))
-    expect(screen.queryByText(msg('common.saveFailed'))).toBeNull()
-  })
-
-  it('saves the other platform after the first alert save is refused', async () => {
-    const setFriendAlert = vi.fn(async ({ platform }: { platform: Platform }) =>
-      platform === 'vrchat'
-        ? { ok: false as const, reason: 'stale' as const }
-        : { ok: true as const }
-    )
-    Object.assign(window.vrx ?? {}, { setFriendAlert })
-    withScope('everyone')
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    render(
-      <QueryClientProvider client={client}>
-        <FriendAlertBell
-          accounts={[
-            friend('vrchat', 'usr_alex', 'Alex'),
-            friend('chilloutvr', 'cvr_alex', 'Alex')
-          ]}
-          name="Alex"
-          drawerOpen
-          onLeave={() => undefined}
-        />
-      </QueryClientProvider>
-    )
-    fireEvent.click(bell('bellOn', 'Alex'))
-    const online = screen.getByRole('checkbox', {
-      name: msg('drawer.alerts.kinds.aria', {
-        kind: msg('drawer.alerts.kinds.online'),
-        name: 'Alex'
-      })
-    })
-    await waitFor(() => expect(online.getAttribute('aria-disabled')).toBe('false'))
-    fireEvent.click(online)
-    await screen.findByText(msg('common.saveFailed'))
-    await waitFor(() =>
-      expect(setFriendAlert.mock.calls.map((call) => call[0].platform)).toEqual([
-        'vrchat',
-        'chilloutvr'
-      ])
-    )
+    await openBell(ALEX, ALEX_CVR)
+    expect(isChosen(option('picked', 'on'))).toBe(true)
+    expect(bell('bellOff', 'Alex')).toBeTruthy()
   })
 
   it('folds on Esc without closing the drawer, then Esc closes the drawer', () => {
     const onClose = vi.fn()
-    withClient(<FriendDrawer friend={friend('chilloutvr', 'cvr_mika', 'Mika')} onClose={onClose} />)
-    const button = bell('bellOff', 'Mika')
+    withScope('picked')
+    render(<FriendDrawer friend={NOVA} onClose={onClose} />, client)
+    const button = bell('bellOff', 'Nova')
     fireEvent.click(button)
     fireEvent.keyDown(screen.getByText(msg('drawer.alerts.kinds.hint')), { key: 'Escape' })
     expect(button.getAttribute('aria-expanded')).toBe('false')
@@ -647,8 +455,9 @@ describe('FriendDrawer alerts bell', () => {
   })
 
   it('folds on a press outside the bell and its panel', () => {
-    withClient(<FriendDrawer friend={friend('vrchat', 'usr_alex', 'Alex')} onClose={vi.fn()} />)
-    const button = bell('bellOff', 'Alex')
+    withScope('picked')
+    render(<FriendDrawer friend={NOVA} onClose={vi.fn()} />, client)
+    const button = bell('bellOff', 'Nova')
     fireEvent.click(button)
     fireEvent.pointerDown(screen.getByText(msg('drawer.alerts.heading')))
     expect(button.getAttribute('aria-expanded')).toBe('true')
@@ -657,8 +466,9 @@ describe('FriendDrawer alerts bell', () => {
   })
 
   it('takes Alert settings to Settings → Notifications', () => {
-    withClient(<FriendDrawer friend={friend('vrchat', 'usr_alex', 'Alex')} onClose={vi.fn()} />)
-    fireEvent.click(bell('bellOff', 'Alex'))
+    withScope('picked')
+    render(<FriendDrawer friend={NOVA} onClose={vi.fn()} />, client)
+    fireEvent.click(bell('bellOff', 'Nova'))
     fireEvent.click(screen.getByRole('button', { name: msg('drawer.alerts.settings') }))
     expect(useUiStore.getState().activeTab).toBe('settings')
     expect(useUiStore.getState().settingsCategory).toBe('notifications')

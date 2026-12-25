@@ -5,21 +5,22 @@
  * game favorite groups in the same panel, and Explore → Favorites.
  */
 import { act, cleanup, fireEvent, screen, waitFor, type RenderResult } from '@testing-library/react'
+import type { QueryClient } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ExploreWorld } from '@shared/explore'
-import type { Friend, Platform } from '@shared/types'
+import type { AccountRef, Friend, Platform } from '@shared/types'
 import '../i18n'
-import { queryClient } from '../queries/queryClient'
 import type { GameFavorites, GameFavoritesResult } from '@shared/gameFavorites'
 import { useFriendsStore } from '../stores/friends'
 import { useSettingsStore } from '../stores/settings'
 import FriendFavoriteStar from './FriendFavoriteStar'
 import WorldFavoriteStar from './WorldFavoriteStar'
 import ExploreFavorites from './ExploreFavorites'
-import { render as renderIn } from '../test-utils/render'
+import { newClient, render as renderIn, setAuth } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
 
-const render = (ui: React.JSX.Element): RenderResult => renderIn(ui, queryClient)
+const render = (ui: React.JSX.Element): RenderResult => renderIn(ui, client)
+const signIn = (platform: Platform): void => setAuth(client, platform)
 
 vi.stubGlobal(
   'IntersectionObserver',
@@ -65,7 +66,6 @@ let game: Record<Platform, GameFavoritesResult>
 function vrchatGame(overrides: Partial<GameFavorites> = {}): GameFavoritesResult {
   return {
     state: 'ready',
-    revision: { platformAccountId: 'vrchat-me', epoch: 1 },
     favorites: {
       oneGroupPerItem: true,
       groups: {
@@ -86,7 +86,6 @@ function vrchatGame(overrides: Partial<GameFavorites> = {}): GameFavoritesResult
 function chilloutGame(overrides: Partial<GameFavorites> = {}): GameFavoritesResult {
   return {
     state: 'ready',
-    revision: { platformAccountId: 'chilloutvr-me', epoch: 1 },
     favorites: {
       oneGroupPerItem: false,
       groups: {
@@ -103,43 +102,26 @@ function chilloutGame(overrides: Partial<GameFavorites> = {}): GameFavoritesResu
     }
   }
 }
-const revision = (platform: Platform): { platformAccountId: string; epoch: number } => ({
-  platformAccountId: `${platform}-me`,
-  epoch: 1
-})
-
-function signIn(platform: Platform): void {
-  queryClient.setQueryData(['auth-status', platform], {
-    platform,
-    state: 'authenticated',
-    accountId: `${platform}-me`,
-    displayName: 'Me'
-  })
-}
+let client: QueryClient
 
 beforeEach(() => {
+  client = newClient({ vrchat: 'unauthenticated', chilloutvr: 'unauthenticated' })
   friendStars = { vrchat: new Set(), chilloutvr: new Set() }
   worldStars = { vrchat: [], chilloutvr: [] }
   window.vrx = stubBridge({
-    getFavoriteFriends: vi.fn(async ({ platform }: { platform: Platform }) => ({
-      friendIds: [...friendStars[platform]],
-      revision: revision(platform)
-    })),
+    getFavoriteFriends: vi.fn(async ({ platform }: AccountRef) => [...friendStars[platform]]),
     setFavoriteFriend: vi.fn(
-      async (req: { platform: Platform; friendIds: string[]; favorite: boolean }) => {
+      async (req: { platform: Platform; friendIds: string[]; on: boolean }) => {
         for (const id of req.friendIds) {
-          if (req.favorite) friendStars[req.platform].add(id)
+          if (req.on) friendStars[req.platform].add(id)
           else friendStars[req.platform].delete(id)
         }
         return { ok: true }
       }
     ),
-    getFavoriteWorlds: vi.fn(async ({ platform }: { platform: Platform }) => ({
-      worlds: worldStars[platform],
-      revision: revision(platform)
-    })),
+    getFavoriteWorlds: vi.fn(async ({ platform }: AccountRef) => worldStars[platform]),
     setFavoriteWorld: vi.fn(async () => ({ ok: false, reason: 'full' })),
-    getGameFavorites: vi.fn(async ({ platform }: { platform: Platform }) => game[platform]),
+    getGameFavorites: vi.fn(async ({ platform }: AccountRef) => game[platform]),
     setGameFavorite: vi.fn(
       async (req: { platform: Platform; kind: string; groupKey: string; on: boolean }) => ({
         ok: true,
@@ -166,7 +148,6 @@ function choice(name: RegExp | string): HTMLButtonElement {
 
 afterEach(() => {
   cleanup()
-  queryClient.clear()
   useFriendsStore.setState({ platformFilter: 'all' })
 })
 
@@ -214,11 +195,11 @@ describe('favorite friends', () => {
     await act(async () => fireEvent.click(besties))
     expect(window.vrx.setGameFavorite).toHaveBeenCalledWith({
       platform: 'vrchat',
+      accountId: 'vrchat-me',
       kind: 'friend',
       friendId: 'usr_alex',
       groupKey: 'friend:group_0',
-      on: true,
-      revision: { platformAccountId: 'vrchat-me', epoch: 1 }
+      on: true
     })
     await waitFor(() => expect(besties.getAttribute('aria-pressed')).toBe('true'))
     expect(besties.textContent).toContain('4/150')
@@ -327,8 +308,8 @@ describe('favorite friends', () => {
     await openMenu('Alex')
     const alex = choice('Star in VRX (this PC only)')
     await waitFor(() => expect(alex.disabled).toBe(false))
-    await act(async () => fireEvent.click(alex))
-    expect(alex.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(alex)
+    await waitFor(() => expect(alex.getAttribute('aria-disabled')).toBe('true'))
 
     fireEvent.pointerDown(document.body)
     view.rerender(<FriendFavoriteStar accounts={[friend('vrchat', 'usr_bea')]} name="Bea" />)
@@ -351,10 +332,10 @@ describe('favorites menu while a save runs', () => {
     const star = await openMenu('Alex')
     const besties = await waitFor(() => choice(/Besties/))
     besties.focus()
-    await act(async () => fireEvent.click(besties))
+    fireEvent.click(besties)
     try {
+      await waitFor(() => expect(besties.getAttribute('aria-disabled')).toBe('true'))
       // A disabled button would drop focus to the page.
-      expect(besties.getAttribute('aria-disabled')).toBe('true')
       expect(besties.disabled).toBe(false)
       expect(document.activeElement).toBe(besties)
       await act(async () => fireEvent.click(besties))
@@ -371,7 +352,7 @@ describe('favorites menu while a save runs', () => {
 })
 
 describe('favorite worlds', () => {
-  it('rolls a refused star back and says why', async () => {
+  it('says why a star was refused, and keeps showing what main has', async () => {
     signIn('vrchat')
     render(<WorldFavoriteStar world={world('vrchat', 'wrld_a', 'Sky')} />)
     await openMenu('Sky')
@@ -384,10 +365,11 @@ describe('favorite worlds', () => {
     await waitFor(() => expect(vrx.getAttribute('aria-pressed')).toBe('false'))
   })
 
-  it('keeps the star pressable when the first favorites read fails', async () => {
+  it('says so when the saved stars can be neither read nor changed', async () => {
     signIn('vrchat')
     const bridge = window.vrx as unknown as Record<string, ReturnType<typeof vi.fn>>
-    bridge.getFavoriteWorlds!.mockRejectedValue(new Error('rate_limited'))
+    bridge.getFavoriteWorlds!.mockRejectedValue(new Error('locked'))
+    bridge.setFavoriteWorld!.mockResolvedValue({ ok: false, reason: 'invalid' })
     render(<WorldFavoriteStar world={world('vrchat', 'wrld_a', 'Sky')} />)
     await openMenu('Sky')
     const vrx = choice('Star in VRX (this PC only)')
@@ -398,7 +380,12 @@ describe('favorite worlds', () => {
       "Couldn't save. Try again."
     )
     expect(vrx.disabled).toBe(false)
-    expect(bridge.setFavoriteWorld).not.toHaveBeenCalled()
+    expect(bridge.setFavoriteWorld).toHaveBeenCalledExactlyOnceWith({
+      platform: 'vrchat',
+      accountId: 'vrchat-me',
+      on: true,
+      worldRef: 'ref-wrld_a'
+    })
   })
 
   it('lets a ChilloutVR world sit in several categories, by its Explore reference', async () => {
@@ -440,8 +427,7 @@ describe('favorite worlds', () => {
     cleanup()
 
     worldStars = { vrchat: [], chilloutvr: [] }
-    queryClient.clear()
-    signIn('vrchat')
+    client = newClient({ chilloutvr: 'unauthenticated' })
     useFriendsStore.setState({ platformFilter: 'vrchat' })
     render(<ExploreFavorites />)
     expect(

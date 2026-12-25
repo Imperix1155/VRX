@@ -13,7 +13,7 @@ export function isOverNoteLimit(text: string): boolean {
 
 /** A note the user can edit, as the signed-in account sees it. */
 export interface EditableNote {
-  /** Unique to the note and its account; carries the account epoch. */
+  /** Unique to the note and its account. */
   key: string
   /** Whose sign-out ends it. Null for a linked person's note: either one's. */
   platform: Platform | null
@@ -39,7 +39,6 @@ interface Edit {
 // save that is running or failed, or start a second one beside it. In memory
 // only, and gone when the account signs out.
 const edits = new Map<string, Edit>()
-const epochs: Record<Platform, number> = { vrchat: 0, chilloutvr: 0 }
 const listeners = new Set<() => void>()
 let stopWatching: (() => void) | undefined
 
@@ -57,7 +56,6 @@ function subscribe(listener: () => void): () => void {
   // Once, and never undone by a closing drawer: a sign-out while nothing is
   // open still has to drop the old account's text.
   stopWatching ??= window.vrx.onIdentityBoundary(({ platform }) => {
-    epochs[platform] += 1
     for (const [key, edit] of edits) {
       if (edit.platform === null || edit.platform === platform) edits.delete(key)
     }
@@ -65,13 +63,6 @@ function subscribe(listener: () => void): () => void {
   })
   listeners.add(listener)
   return () => listeners.delete(listener)
-}
-
-/** Changes whenever the platform's account does. Null: whenever either one does. */
-export function useAccountEpoch(platform: Platform | null): number {
-  const read = (): number =>
-    platform === null ? epochs.vrchat + epochs.chilloutvr : epochs[platform]
-  return useSyncExternalStore(subscribe, read, read)
 }
 
 /** Which of these notes hold text that is not saved yet; asks again on every call. */
@@ -163,7 +154,5 @@ export function resetNoteEditsForTests(): void {
   stopWatching?.()
   stopWatching = undefined
   edits.clear()
-  epochs.vrchat = 0
-  epochs.chilloutvr = 0
   notify()
 }

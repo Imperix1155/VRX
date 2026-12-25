@@ -36,7 +36,7 @@ describe('VrcAdapter', () => {
       const store = fakeStore()
       const accountSession = new AccountSession()
       const adapter = new VrcAdapter(store, instantAdmission(), {
-        onIdentity: (accountId) => accountSession.setIdentity('vrchat', accountId)
+        onIdentity: (accountId) => accountSession.setAccount('vrchat', accountId)
       })
 
       await expect(adapter.login(creds)).resolves.toMatchObject({
@@ -44,7 +44,7 @@ describe('VrcAdapter', () => {
         error: 'unexpected_response'
       })
       expect(store.saved).toEqual([])
-      expect(accountSession.resolve('vrchat')).toBeNull()
+      expect(accountSession.accountId('vrchat')).toBeNull()
     })
 
     it('replaces a signed-in account with the next one', async () => {

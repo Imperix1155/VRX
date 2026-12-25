@@ -9,7 +9,7 @@
  * ⚠️ Pure types — bundled into the sandboxed renderer. No electron/node imports.
  */
 import type {
-  AccountRevision,
+  AccountRef,
   AccountSaveResult,
   AdapterEvent,
   AppStatus,
@@ -31,6 +31,7 @@ import type {
 import type { BackgroundPictureRefusal } from './backgroundPicture'
 import type { RelationshipResult, SocialAction, SocialActionResult } from './socialActions'
 import type { AccountNoteSyncMode, AccountNoteSyncResult } from './accountNotes'
+import type { AlertChoice, AlertPicks } from './alertPicks'
 import type {
   CommunitySearchResult,
   MyGroupsResult,
@@ -407,94 +408,41 @@ export interface IpcInvoke {
   'updater:check': { req: void; res: void }
   'updater:download': { req: void; res: void }
   'updater:install': { req: void; res: void }
-  'get-friend-note': {
-    req: { platform: Platform; friendId: string }
-    res: { note: string | null; revision?: AccountRevision }
-  }
+  /** VRX's own note about a friend, empty without one; null while the account
+   *  is not signed in. */
+  'get-friend-note': { req: AccountRef & { friendId: string }; res: string | null }
   'set-friend-note': {
-    req: {
-      platform: Platform
-      friendId: string
-      note: string
-      revision: AccountRevision
-    }
+    req: AccountRef & { friendId: string; note: string }
     res: AccountSaveResult
   }
   /** Compare (and, on a save or a choice, update) the note on the user's own
-   *  account with VRX's copy. Echo the note read's revision. */
+   *  account with VRX's copy. */
   'sync-friend-note': {
-    req: {
-      platform: Platform
-      friendId: string
-      revision: AccountRevision
-      mode: AccountNoteSyncMode
-    }
+    req: AccountRef & { friendId: string; mode: AccountNoteSyncMode }
     res: AccountNoteSyncResult
   }
-  /** The signed-in account's friends picked for alerts, plus each friend's
-   *  turned-off alert types and Do not disturb bypasses. Local only. */
-  'get-alert-picks': {
-    req: { platform: Platform }
-    res: {
-      friendIds: string[]
-      /** Friends whose alerts still go out during Do not disturb. */
-      bypassFriendIds: string[]
-      /** Types a friend turned off. A missing friend still has every type on. */
-      optOuts: Record<string, Array<'online' | 'in-game' | 'offline' | 'hot-instance'>>
-      revision?: AccountRevision
-    }
-  }
-  /** Pick or unpick friends for alerts in one write; echo the read's revision. */
+  /** Null while the account is not signed in. */
+  'get-alert-picks': { req: AccountRef; res: AlertPicks | null }
+  /** Turn one choice on or off for these friends, in one write. */
   'set-alert-pick': {
-    req: {
-      platform: Platform
-      friendIds: string[]
-      picked: boolean
-      revision: AccountRevision
-    }
+    req: AccountRef & { friendIds: string[]; choice: AlertChoice; on: boolean }
     res: AccountSaveResult
   }
-  /** Turn one alert type, or Do not disturb bypass, on or off for these friends. */
-  'set-friend-alert': {
-    req: {
-      platform: Platform
-      friendIds: string[]
-      revision: AccountRevision
-      enabled: boolean
-    } & ({ kind: 'type'; type: 'online' | 'in-game' | 'offline' } | { kind: 'bypass' })
-    res: AccountSaveResult
-  }
-  /** The signed-in account's favorite friends. Kept only in VRX. */
-  'get-favorite-friends': {
-    req: { platform: Platform }
-    res: { friendIds: string[]; revision?: AccountRevision }
-  }
-  /** Star or unstar friends in one write; echo the read's revision. */
+  /** The friends the account starred in VRX, or null while it is not signed in. */
+  'get-favorite-friends': { req: AccountRef; res: string[] | null }
+  /** Star or unstar friends in one write. */
   'set-favorite-friend': {
-    req: {
-      platform: Platform
-      friendIds: string[]
-      favorite: boolean
-      revision: AccountRevision
-    }
+    req: AccountRef & { friendIds: string[]; on: boolean }
     res: AccountSaveResult
   }
   /**
-   * The signed-in account's favorite worlds, newest first, as Explore worlds
-   * with fresh references (no platform request). Kept only in VRX.
+   * The worlds the account starred in VRX, newest first, as Explore worlds
+   * with fresh references (no platform request). Null while it is not signed in.
    */
-  'get-favorite-worlds': {
-    req: { platform: Platform }
-    res: { worlds: ExploreWorld[]; revision?: AccountRevision }
-  }
-  /**
-   * Star a world by the reference main handed out, or unstar it by id; echo
-   * the read's revision.
-   */
+  'get-favorite-worlds': { req: AccountRef; res: ExploreWorld[] | null }
+  /** Star a world by the reference main handed out, or unstar it by id. */
   'set-favorite-world': {
-    req:
-      | { platform: Platform; favorite: true; worldRef: string; revision: AccountRevision }
-      | { platform: Platform; favorite: false; worldId: string; revision: AccountRevision }
+    req: AccountRef & ({ on: true; worldRef: string } | { on: false; worldId: string })
     res: AccountSaveResult
   }
   /**
@@ -502,33 +450,17 @@ export interface IpcInvoke {
    * what sits in them, and the favorite worlds as Explore worlds. Read once
    * per sign-in; `refresh` (a Refresh press) may read again after a cooldown.
    */
-  'get-game-favorites': {
-    req: { platform: Platform; refresh?: boolean }
-    res: GameFavoritesResult
-  }
+  'get-game-favorites': { req: AccountRef & { refresh?: boolean }; res: GameFavoritesResult }
   /**
    * Put a friend or world in one of the account's own favorite groups, or
-   * take it out: one write. A world is named by the reference main handed
-   * out; echo the read's revision.
+   * take it out: one write. A world is named by the reference main handed out.
    */
   'set-game-favorite': {
-    req:
-      | {
-          platform: Platform
-          kind: 'friend'
-          friendId: string
-          groupKey: string
-          on: boolean
-          revision: AccountRevision
-        }
-      | {
-          platform: Platform
-          kind: 'world'
-          worldRef: string
-          groupKey: string
-          on: boolean
-          revision: AccountRevision
-        }
+    req: AccountRef &
+      ({ kind: 'friend'; friendId: string } | { kind: 'world'; worldRef: string }) & {
+        groupKey: string
+        on: boolean
+      }
     res: GameFavoriteWriteResult
   }
 }

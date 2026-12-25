@@ -10,7 +10,7 @@ import {
   type GameFavoriteWriteFailure,
   type GameFavoriteWriteResult
 } from '@shared/gameFavorites'
-import type { AccountRevision, Platform } from '@shared/types'
+import type { Platform } from '@shared/types'
 import type { ExploreWorldEvidence } from './adapters/ExploreAdapter'
 import {
   GameFavoritesDataError,
@@ -22,7 +22,6 @@ import {
 } from './adapters/GameFavoritesAdapter'
 import { CommunityDataError } from './adapters/CommunityAdapter'
 import { commonFailure, RequestCancelledError } from './adapters/errors'
-import { sameRevision, type AccountSession } from './accountSession'
 import { SessionStates, type SessionState } from './sessionStates'
 import { WriteLine, type PlannedWrite } from './writePacing'
 
@@ -33,7 +32,6 @@ type GameFavoritesLog = (
 
 export interface GameFavoritesServiceOptions {
   adapters: ReadonlyMap<Platform, GameFavoritesAdapter>
-  accountSession: Pick<AccountSession, 'resolve'>
   /** Whether the person is on the signed-in user's friends list now. */
   isFriend: (platform: Platform, userId: string) => boolean
   /** Settings → Use my game favorites. */
@@ -53,8 +51,7 @@ export interface GameFavoritesView {
 }
 
 export type GameFavoritesGet =
-  | { state: 'ready'; view: GameFavoritesView; revision: AccountRevision }
-  | { state: GameFavoritesUnavailable }
+  { state: 'ready'; view: GameFavoritesView } | { state: GameFavoritesUnavailable }
 
 export interface GameFavoriteWriteRequest {
   platform: Platform
@@ -62,7 +59,6 @@ export interface GameFavoriteWriteRequest {
   id: string
   groupKey: string
   on: boolean
-  revision: AccountRevision
   /** For a world being added: main's own record of it, so Explore can list it. */
   world?: ExploreWorldEvidence
 }
@@ -154,9 +150,6 @@ export class GameFavoritesService {
         answer: { ok: false, reason }
       })
       if (!this.options.isEnabled()) return no('off')
-      if (!sameRevision(this.options.accountSession.resolve(platform), request.revision)) {
-        return no('stale')
-      }
       if (!isGameFavoriteId(platform, kind, id)) return no('invalid')
       if (kind === 'friend' && !this.options.isFriend(platform, itemId)) return no('not-friend')
       const { read } = state
@@ -218,12 +211,9 @@ export class GameFavoritesService {
 
   /** What VRX holds now, or why it holds nothing. */
   private answer({ adapter, state }: Session): GameFavoritesGet {
-    const revision = this.options.accountSession.resolve(adapter.platform)
-    if (revision === null || !this.sessions.holds(adapter.platform, state)) {
-      return { state: 'not-authenticated' }
-    }
+    if (!this.sessions.holds(adapter.platform, state)) return { state: 'not-authenticated' }
     if (state.read === null) return { state: state.lastTry?.failure ?? 'unavailable' }
-    return { state: 'ready', view: this.view(adapter, state.read), revision }
+    return { state: 'ready', view: this.view(adapter, state.read) }
   }
 
   private view(adapter: GameFavoritesAdapter, read: GameFavoritesRead): GameFavoritesView {

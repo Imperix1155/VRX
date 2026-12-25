@@ -492,7 +492,7 @@ app
     const socialStore = new SocialStore(accountSession, new StoredJson('social'), warn)
     const alertPicks = new FriendAlertPicks(accountSession, socialStore)
     // Favorite friends and worlds: local stars, never sent to a platform.
-    const favorites = new Favorites(accountSession, socialStore)
+    const favorites = new Favorites(socialStore)
     const linkGraph = new LinkGraphStore(new StoredJson('link-graph'), warn)
     const locationAuthority = new LocationAuthority({
       clock: () => performance.now(),
@@ -591,8 +591,7 @@ app
       resolveName: friendName
     })
 
-    const signedInId = (platform: Platform): string | null =>
-      accountSession.resolve(platform)?.platformAccountId ?? null
+    const signedInId = (platform: Platform): string | null => accountSession.accountId(platform)
     const runningGames = new RunningGames(processNameListerFor(process.platform))
     const endDoNotDisturb = (): void => {
       const current = settingsStore.current()
@@ -787,7 +786,6 @@ app
     // sign-in and one write per press, as VRCX and CVRX do.
     const gameFavorites = new GameFavoritesService({
       adapters,
-      accountSession,
       isFriend: (platform, userId) => locationAuthority.hasFriend(platform, userId),
       isEnabled: () => settingsStore.current().useGameFavorites,
       log: warn
@@ -914,9 +912,9 @@ app
         sources: {
           accountId: signedInId,
           roster: (platform) => locationAuthority.roster(platform),
-          favoriteFriendIds: (platform) => favorites.listFriends(platform).friendIds,
-          favoriteWorlds: (platform) => favorites.listWorlds(platform).worlds,
-          notes: (platform, accountId) => socialStore.read(platform, accountId, 'notes'),
+          favoriteFriendIds: (account) => favorites.listFriends(account) ?? [],
+          favoriteWorlds: (account) => favorites.listWorlds(account) ?? [],
+          notes: (account) => socialStore.read(account, 'notes') ?? {},
           gameFavorites: (platform) => {
             if (!settingsStore.current().useGameFavorites) return 'off'
             const view = gameFavorites.peek(platform)
@@ -925,8 +923,6 @@ app
           linkedProfiles: () => linkGraph.list(),
           now: () => new Date()
         },
-        sessions: () =>
-          PLATFORMS.map((platform) => accountSession.resolve(platform)?.epoch ?? '-').join('/'),
         // The same once-per-sign-in read the Friends page starts; an answer
         // already in memory returns at once, and nothing is ever refreshed.
         prepare: async () => {

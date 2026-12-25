@@ -34,7 +34,7 @@ export class AccountBoundary {
   identity(platform: Platform, accountId: string | null): void {
     const { accountSession, sessionParts, accountParts, onSignedIn, onGone } = this.options
     // First, so nothing below still answers for the account before.
-    accountSession.setIdentity(platform, accountId)
+    accountSession.setAccount(platform, accountId)
     if (accountId !== null) {
       onSignedIn(platform)
       return

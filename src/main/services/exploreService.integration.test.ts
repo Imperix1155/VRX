@@ -131,7 +131,7 @@ function harness(
 ): Harness {
   const now = { value: 0 }
   const account = new AccountSession()
-  account.setIdentity(platform, 'account')
+  account.setAccount(platform, 'account')
   const adapter = new FakeExploreAdapter(platform)
   const adapters = new Map<Platform, FakeExploreAdapter>([[platform, adapter]])
   const admissions = new Map<Platform, ApiAdmissionController>([
@@ -297,7 +297,7 @@ describe('ExploreService integration bounds', () => {
     adapter.nextCandidate = held.promise
     await h.service.getSnapshot('vrchat', 'manual')
     await vi.waitFor(() => expect(adapter.physical.candidates).toBe(1))
-    h.account.setIdentity('vrchat', 'next')
+    h.account.setAccount('vrchat', 'next')
     held.resolve([vrcWorld(7)])
     await settled()
     expect((await h.service.getSnapshot('vrchat', 'snapshot')).worlds).toEqual([])
@@ -418,7 +418,7 @@ describe('ExploreService integration bounds', () => {
     const fences: boolean[] = []
     const h = harness('vrchat', async (_platform, _url, _location, stillCurrent) => {
       fences.push(stillCurrent())
-      account!.setIdentity('vrchat', 'next')
+      account!.setAccount('vrchat', 'next')
       fences.push(stillCurrent())
       return { ok: false, reason: 'stale' }
     })
@@ -466,7 +466,7 @@ describe('ExploreService integration bounds', () => {
     const ref = (await h.service.getSnapshot('vrchat', 'snapshot')).worlds[0]!.worldRef
     await expect(h.service.getWorld('vrchat', 'forged', 'open')).resolves.toBeNull()
     expect(adapter.physical.worlds).toBe(0)
-    h.account.setIdentity('vrchat', 'next')
+    h.account.setAccount('vrchat', 'next')
     await expect(h.service.getWorld('vrchat', ref, 'open')).resolves.toBeNull()
     expect(adapter.physical.worlds).toBe(0)
   })

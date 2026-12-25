@@ -11,13 +11,7 @@ import type {
   ExploreWorldSnapshot
 } from '@shared/explore'
 import type { InstanceActionResult } from '@shared/ipc'
-import {
-  PLATFORMS,
-  type AccountRevision,
-  type InstanceInfo,
-  type JoinMode,
-  type Platform
-} from '@shared/types'
+import { PLATFORMS, type InstanceInfo, type JoinMode, type Platform } from '@shared/types'
 import { hotInstanceKey } from '@shared/hotInstanceKey'
 import { aggregateCvrExploreQualifiedRooms } from './adapters/cvr/parseExplore'
 import type { ApiAdmissionController, RequestPriority } from './adapters/ApiAdmissionController'
@@ -37,7 +31,7 @@ import type {
 } from './adapters/ExploreAdapter'
 import { ExploreDataError } from './adapters/ExploreAdapter'
 import { assertRequestLease, type RequestLease } from './adapters/RequestLease'
-import { sameRevision, type AccountSession } from './accountSession'
+import type { AccountSession } from './accountSession'
 import type { JoinCoordinator } from './joinCoordinator'
 import type { HandoffResult } from './gameHandoff'
 import { isAllowedLaunchUrl } from '../ipc/url-allowlist'
@@ -103,7 +97,7 @@ interface SharedRead<T> {
   promise: Promise<T>
 }
 interface State {
-  session: AccountRevision | null
+  accountId: string | null
   worlds: Map<string, WorldRecord>
   /** Worlds named by a search or a New / Recently updated list. They live
    *  beside the candidates so a candidate refresh never drops their references. */
@@ -128,7 +122,6 @@ interface State {
 interface Job {
   platform: Platform
   state: State
-  session: AccountRevision
   lease: RequestLease
   controller: AbortController
   signal: AbortSignal
@@ -142,7 +135,7 @@ interface Job {
 }
 export interface ExploreServiceOptions {
   adapters: ReadonlyMap<Platform, MainAdapter>
-  accountSession: Pick<AccountSession, 'resolve'>
+  accountSession: Pick<AccountSession, 'accountId'>
   admissions: ReadonlyMap<Platform, ApiAdmissionController>
   joinCoordinator: JoinCoordinator
   isJoinAllowed: () => boolean
@@ -266,7 +259,7 @@ export class ExploreService {
    */
   adoptWorlds(platform: Platform, evidence: readonly ExploreWorldEvidence[]): ExploreWorld[] {
     const state = this.state(platform)
-    if (this.disposed || !state.session) return []
+    if (this.disposed || state.accountId === null) return []
     const now = this.clock()
     const adopted: ExploreWorld[] = []
     const seen = new Set<string>()
@@ -326,7 +319,8 @@ export class ExploreService {
   async getImage(platform: Platform, worldRef: string): Promise<ExploreImageResult> {
     const state = this.state(platform)
     const world = this.findWorld(state, worldRef)
-    if (this.disposed || !this.active.has(platform) || !world || !state.session) return null
+    if (this.disposed || !this.active.has(platform) || !world || state.accountId === null)
+      return null
     const url = this.imageUrl(world.evidence.thumbnailUrl)
     if (!url) return null
     const cached = state.images.get(url)
@@ -415,7 +409,8 @@ export class ExploreService {
     if (!this.options.isJoinAllowed()) return { ok: false, reason: 'joining-disabled' }
     const state = this.state(platform)
     const selection = this.findSelection(state, selectionRef)
-    if (this.disposed || !selection || !state.session) return { ok: false, reason: 'stale' }
+    if (this.disposed || !selection || state.accountId === null)
+      return { ok: false, reason: 'stale' }
     const { world, roomId } = selection
     const room = world.detail?.rooms.get(roomId)
     if (!room?.evidence || room.evidence.joinEligibility !== 'eligible')
@@ -503,15 +498,15 @@ export class ExploreService {
   }
 
   private state(platform: Platform): State {
-    const session = this.options.accountSession.resolve(platform)
+    const accountId = this.options.accountSession.accountId(platform)
     const previous = this.states.get(platform)
-    if (previous && sameRevision(previous.session, session)) return previous
+    if (previous?.accountId === accountId) return previous
     if (previous) {
       this.cancelJob(previous.candidateJob)
       this.cancelJob(previous.worldJob)
     }
     const state: State = {
-      session,
+      accountId,
       worlds: new Map(),
       adopted: new Map(),
       candidateIds: [],
@@ -520,8 +515,8 @@ export class ExploreService {
       selections: new Map(),
       images: new Map(),
       imagePending: new Map(),
-      status: session ? 'idle' : 'unavailable',
-      problem: session ? null : 'unavailable',
+      status: accountId === null ? 'unavailable' : 'idle',
+      problem: accountId === null ? 'unavailable' : null,
       refreshedAt: null,
       updatedAt: null,
       candidateAttemptAt: null,
@@ -535,8 +530,9 @@ export class ExploreService {
   }
 
   private current(platform: Platform, state: State): boolean {
-    if (this.disposed || this.states.get(platform) !== state || !state.session) return false
-    return sameRevision(this.options.accountSession.resolve(platform), state.session)
+    if (this.disposed || this.states.get(platform) !== state || state.accountId === null)
+      return false
+    return this.options.accountSession.accountId(platform) === state.accountId
   }
 
   private startCandidates(
@@ -864,7 +860,7 @@ export class ExploreService {
   private newJob(platform: Platform, state: State, maxAttempts: number, worldRef?: string): Job {
     const adapter = this.options.adapters.get(platform)
     const admission = this.options.admissions.get(platform)
-    if (!adapter || !admission || !state.session || !this.current(platform, state))
+    if (!adapter || !admission || state.accountId === null || !this.current(platform, state))
       throw new RequestCancelledError()
     if (admission.cooldownRemainingMs > 0) throw new RateLimitError(admission.cooldownRemainingMs)
     const lease = adapter.captureLease()
@@ -874,7 +870,6 @@ export class ExploreService {
     const job: Job = {
       platform,
       state,
-      session: state.session,
       lease,
       controller,
       signal: AbortSignal.any([controller.signal, lease.signal]),
@@ -1067,7 +1062,7 @@ export class ExploreService {
   }
 
   private findWorld(state: State, ref: string): WorldRecord | null {
-    if (!state.session) return null
+    if (state.accountId === null) return null
     const now = this.clock()
     for (const records of [state.worlds, state.adopted]) {
       for (const world of records.values()) {

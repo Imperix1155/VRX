@@ -8,13 +8,14 @@ import { authStatusQueryKey } from '../queries/auth'
 export function setAuth(
   client: QueryClient,
   platform: Platform,
-  state: AuthState = 'authenticated'
+  state: AuthState = 'authenticated',
+  accountId = `${platform}-me`
 ): void {
   const signedIn = state === 'authenticated'
   client.setQueryData<AuthStatus>(authStatusQueryKey(platform), {
     platform,
     state,
-    accountId: signedIn ? `${platform}-me` : null,
+    accountId: signedIn ? accountId : null,
     displayName: signedIn ? 'Me' : null
   })
 }
@@ -28,11 +29,14 @@ export function newClient(states: Partial<Record<Platform, AuthState>> = {}): Qu
   return client
 }
 
+/** The query client around a page or a hook, as `App` gives it. */
+export function within(client: QueryClient): (props: { children: ReactNode }) => ReactElement {
+  return function Provided({ children }) {
+    return <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  }
+}
+
 /** Testing Library's `render`, inside a query client as `App` gives every page. */
 export function render(ui: ReactElement, client = newClient()): RenderResult {
-  return plainRender(ui, {
-    wrapper: ({ children }: { children: ReactNode }) => (
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
-    )
-  })
+  return plainRender(ui, { wrapper: within(client) })
 }

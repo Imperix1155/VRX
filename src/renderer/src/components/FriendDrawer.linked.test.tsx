@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import type { QueryClient } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LinkedProfile } from '@shared/linkedProfiles'
 import { fullFriend } from '../test-utils/friendFixture'
@@ -9,6 +9,7 @@ import { resetNoteEditsForTests } from '../hooks/useNoteEditor'
 import { resolveLinkedProfile, type ProfileTarget } from '../utils/projectLinkedFriends'
 import '../i18n'
 import FriendDrawer from './FriendDrawer'
+import { newClient, render } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
 
 const vrc = fullFriend('VRC', 'vrchat')
@@ -16,8 +17,8 @@ const cvr = fullFriend('CVR', 'chilloutvr')
 const profile: LinkedProfile = {
   id: 'pair',
   members: [
-    { platform: 'vrchat', platformAccountId: 'v', friendId: vrc.platformUserId },
-    { platform: 'chilloutvr', platformAccountId: 'c', friendId: cvr.platformUserId }
+    { platform: 'vrchat', platformAccountId: 'vrchat-me', friendId: vrc.platformUserId },
+    { platform: 'chilloutvr', platformAccountId: 'chilloutvr-me', friendId: cvr.platformUserId }
   ],
   preferredPlatform: 'vrchat',
   customName: 'Together',
@@ -39,22 +40,20 @@ function drawer(target: ProfileTarget, friends = [vrc, cvr]): React.JSX.Element 
   const selection = resolveLinkedProfile(target, {
     friends,
     profiles: [profile],
-    accountIds: { vrchat: 'v', chilloutvr: 'c' }
+    accountIds: { vrchat: 'vrchat-me', chilloutvr: 'chilloutvr-me' }
   })
   return (
-    <QueryClientProvider client={client}>
-      <FriendDrawer
-        friend={selection?.header ?? null}
-        selection={selection}
-        onClose={vi.fn()}
-        onNavigate={navigate}
-      />
-    </QueryClientProvider>
+    <FriendDrawer
+      friend={selection?.header ?? null}
+      selection={selection}
+      onClose={vi.fn()}
+      onNavigate={navigate}
+    />
   )
 }
 beforeEach(() => {
   resetNoteEditsForTests()
-  client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  client = newClient()
   const snapshot = { profiles: [profile], lease: 'lease' }
   client.setQueryData(linkedProfilesKey, snapshot)
   change = vi.fn().mockImplementation(({ change }) =>
@@ -66,12 +65,7 @@ beforeEach(() => {
       }
     })
   )
-  getAccountNote = vi.fn().mockImplementation(({ platform }) =>
-    Promise.resolve({
-      note: platform + ' private note',
-      revision: { platformAccountId: platform, epoch: 1 }
-    })
-  )
+  getAccountNote = vi.fn(async ({ platform }) => `${platform} private note`)
   window.vrx = stubBridge({
     getLinkedProfiles: vi.fn().mockResolvedValue({ ok: true, value: snapshot }),
     changeLinkedProfile: change,
@@ -81,10 +75,7 @@ beforeEach(() => {
   })
   navigate.mockClear()
 })
-afterEach(() => {
-  cleanup()
-  client.clear()
-})
+afterEach(cleanup)
 describe('linked drawer ownership', () => {
   it('names an empty-name account drawer with the visible fallback', () => {
     render(
@@ -95,13 +86,14 @@ describe('linked drawer ownership', () => {
           account: { platform: 'vrchat', friendId: vrc.platformUserId }
         },
         [{ ...vrc, displayName: '' }, cvr]
-      )
+      ),
+      client
     )
     expect(screen.getByRole('dialog', { name: 'Unknown friend' })).toBeTruthy()
   })
 
   it('shows only the shared note in a combined profile, preserving its editor across presence changes', async () => {
-    const view = render(drawer(person))
+    const view = render(drawer(person), client)
     const editor = screen.getByRole<HTMLTextAreaElement>('textbox', {
       name: 'Shared notes (yours, private)'
     })
@@ -123,7 +115,8 @@ describe('linked drawer ownership', () => {
         kind: 'account',
         personId: 'pair',
         account: { platform: 'vrchat', friendId: vrc.platformUserId }
-      })
+      }),
+      client
     )
     const editor = screen.getByRole<HTMLTextAreaElement>('textbox')
     await waitFor(() => expect(editor.value).toBe('vrchat private note'))
@@ -134,7 +127,7 @@ describe('linked drawer ownership', () => {
   it.each(['VRChat', 'ChilloutVR'])(
     'names the %s pill in a combined profile by the view it opens',
     (platform) => {
-      render(drawer(person))
+      render(drawer(person), client)
       const pill = screen.getByRole('button', { name: `View ${platform} profile` })
       expect(pill.textContent).toBe(platform)
       expect(pill.getAttribute('title')).toBe(`View ${platform} profile`)
@@ -147,7 +140,7 @@ describe('linked drawer ownership', () => {
       personId: 'pair',
       account: { platform: 'chilloutvr', friendId: cvr.platformUserId }
     }
-    const view = render(drawer(person))
+    const view = render(drawer(person), client)
     const cvrButton = screen.getByRole('button', { name: 'View ChilloutVR profile' })
     cvrButton.focus()
     fireEvent.click(cvrButton)
@@ -164,7 +157,7 @@ describe('linked drawer ownership', () => {
   })
 
   it('saves a shared note being typed when the page closes for a quit', async () => {
-    render(drawer(person))
+    render(drawer(person), client)
     const editor = screen.getByRole<HTMLTextAreaElement>('textbox')
     await waitFor(() => expect(editor.value).toBe('Shared saved text'))
     editor.focus()
@@ -184,7 +177,7 @@ describe('linked drawer ownership', () => {
   })
 
   it('flushes the old shared owner when navigation removes the editor without a browser blur', async () => {
-    const view = render(drawer(person))
+    const view = render(drawer(person), client)
     const editor = screen.getByRole<HTMLTextAreaElement>('textbox')
     await waitFor(() => expect(editor.value).toBe('Shared saved text'))
     fireEvent.change(editor, { target: { value: 'Keep this edit' } })

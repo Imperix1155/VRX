@@ -41,14 +41,14 @@ services.
   their typed denial (`{ ok: false, reason: 'rate-limited' }`); query channels
   throw `rate_limited`. Never return retry timing or payloads.
 - **Push channels** are main-to-renderer only. Never make one callable.
-- **Authority.** The renderer never names an account, a world ID to act on, a
+- **Authority.** The renderer never chooses an account, a world ID to act on, a
   launch URL or a file path. Writes accept only a platform, bounded IDs main
   already knows (a friend, a listed search result, an inbox row, an issued
   world reference, a listed avatar) and the user's text, and delegate to the
   owning service, which decides who may be acted on and paces the write.
-  Account-scoped reads and writes capture a main-owned epoch or lease and
-  recheck it before mutation; a stale request gets `stale` and never writes
-  across accounts.
+  A request about one account's data names that account (`AccountRef`) only so
+  main can compare it with the one signed in. Any other account gets `null` or
+  `stale`, and nothing is written.
 - **Join.** `join-instance` order: allow-join setting, `LocationAuthority`
   lookup, `isFriendJoinable`, `expectedTarget` comparison by `hotInstanceKey`
   (never launch input), adapter URL build, `isAllowedLaunchUrl`, then

@@ -114,7 +114,7 @@ interface Harness {
 function make(platform: Platform = 'vrchat'): Harness {
   const now = { value: 0 }
   const account = new AccountSession()
-  account.setIdentity(platform, 'account')
+  account.setAccount(platform, 'account')
   const adapter = new Adapter(platform)
   const admission = new ApiAdmissionController({
     now: () => now.value,
@@ -213,7 +213,7 @@ describe('ExploreService adopted worlds', () => {
     expect(h.service.worldIdFor('vrchat', 'not-a-reference')).toBeNull()
     expect(h.service.worldIdFor('chilloutvr', ref)).toBeNull()
     expect(h.adapter.candidatePhysical + h.adapter.worldPhysical).toBe(0)
-    h.account.setIdentity('vrchat', 'another-account')
+    h.account.setAccount('vrchat', 'another-account')
     expect(h.service.worldIdFor('vrchat', ref)).toBeNull()
   })
 
@@ -236,7 +236,7 @@ describe('ExploreService adopted worlds', () => {
     const kept = h.service.adoptWorlds('vrchat', [many[649]!])[0]!.worldRef
     h.service.clearPlatform('vrchat')
     expect(await h.service.getWorld('vrchat', kept, 'snapshot')).toBeNull()
-    h.account.setIdentity('vrchat', null)
+    h.account.setAccount('vrchat', null)
     expect(h.service.adoptWorlds('vrchat', [world(1)])).toEqual([])
   })
 })

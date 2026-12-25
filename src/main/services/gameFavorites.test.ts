@@ -5,7 +5,6 @@ import {
   GAME_FAVORITE_REFRESH_COOLDOWN_MS,
   GAME_FAVORITE_WRITE_SPACING_MS
 } from '@shared/gameFavorites'
-import { AccountSession } from './accountSession'
 import { GameFavoritesService } from './gameFavorites'
 import type {
   GameFavoriteChange,
@@ -17,7 +16,6 @@ import type { ExploreWorldEvidence } from './adapters/ExploreAdapter'
 import type { RequestLease } from './adapters/RequestLease'
 import { RateLimitError } from './adapters/errors'
 
-const ME = 'usr_12345678-1234-1234-1234-123456789abc'
 const FRIEND = 'usr_aaaaaaaa-1234-1234-1234-123456789abc'
 const OTHER = 'usr_bbbbbbbb-1234-1234-1234-123456789abc'
 const OTHER2 = 'usr_eeeeeeee-1234-1234-1234-123456789abc'
@@ -80,7 +78,6 @@ class FakeAdapter implements GameFavoritesAdapter {
 }
 
 describe('GameFavoritesService', () => {
-  let session: AccountSession
   let adapter: FakeAdapter
   let enabled: boolean
   let friends: Set<string>
@@ -89,25 +86,11 @@ describe('GameFavoritesService', () => {
   let onSleep: () => void
   let service: GameFavoritesService
 
-  function revision(): { platformAccountId: string; epoch: number } {
-    const resolution = session.resolve('vrchat')
-    if (resolution === null) throw new Error('signed out')
-    return { platformAccountId: ME, epoch: resolution.epoch }
-  }
   function write(groupKey: string, on: boolean, id = FRIEND): ReturnType<typeof service.set> {
-    return service.set({
-      platform: 'vrchat',
-      kind: 'friend',
-      id,
-      groupKey,
-      on,
-      revision: revision()
-    })
+    return service.set({ platform: 'vrchat', kind: 'friend', id, groupKey, on })
   }
 
   beforeEach(() => {
-    session = new AccountSession()
-    session.setIdentity('vrchat', ME)
     adapter = new FakeAdapter()
     enabled = true
     friends = new Set([FRIEND, OTHER, OTHER2])
@@ -116,7 +99,6 @@ describe('GameFavoritesService', () => {
     onSleep = () => undefined
     service = new GameFavoritesService({
       adapters: new Map([['vrchat', adapter]]),
-      accountSession: session,
       isFriend: (_platform, id) => friends.has(id),
       isEnabled: () => enabled,
       clock: () => now,
@@ -272,7 +254,7 @@ describe('GameFavoritesService', () => {
     expect(adapter.writes).toHaveLength(2)
   })
 
-  it('refuses a stranger, an unknown group, a stale view and a bad id', async () => {
+  it('refuses a stranger, an unknown group and a bad id', async () => {
     await service.get('vrchat')
     friends.delete(FRIEND)
     expect(await write('friend:group_0', true)).toEqual({ ok: false, reason: 'not-friend' })
@@ -282,16 +264,6 @@ describe('GameFavoritesService', () => {
       ok: false,
       reason: 'invalid'
     })
-    expect(
-      await service.set({
-        platform: 'vrchat',
-        kind: 'friend',
-        id: FRIEND,
-        groupKey: 'friend:group_0',
-        on: true,
-        revision: { platformAccountId: 'someone-else', epoch: 0 }
-      })
-    ).toEqual({ ok: false, reason: 'stale' })
     expect(adapter.writes).toHaveLength(0)
   })
 
@@ -341,7 +313,6 @@ describe('GameFavoritesService', () => {
       id: WORLD,
       groupKey: 'world:worlds1',
       on: true,
-      revision: revision(),
       world: evidence(WORLD)
     })
     expect(result).toEqual({ ok: true, groups: ['world:worlds1'] })

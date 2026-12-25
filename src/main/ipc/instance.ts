@@ -4,7 +4,7 @@ import { PLATFORMS, type JoinMode, type Platform } from '@shared/types'
 import { isFriendJoinable } from '@shared/joinability'
 import { hotInstanceKey } from '@shared/hotInstanceKey'
 import type { InstanceInfo } from '@shared/types'
-import { sameRevision, type AccountSession } from '../services/accountSession'
+import type { AccountSession } from '../services/accountSession'
 import type { IPlatformAdapter } from '../services/adapters/IPlatformAdapter'
 import { GameHandoff } from '../services/gameHandoff'
 import type { InboxService } from '../services/inbox'
@@ -35,7 +35,7 @@ export interface InstanceHandlerOptions {
   /** Launch, or reach the game that is already open. Defaults to launch only. */
   gameHandoff?: GameHandoff
   /** Fences a Join to the account that started it. Without it, no fence. */
-  accountSession?: Pick<AccountSession, 'resolve'>
+  accountSession?: Pick<AccountSession, 'accountId'>
   /** Where invite rows lead. Without it, `join-invite` finds no row. */
   inbox?: Pick<InboxService, 'inviteTarget'>
 }
@@ -88,8 +88,8 @@ export function registerInstanceHandlers(
   const accountFence = (platform: Platform): (() => boolean) => {
     const session = options.accountSession
     if (!session) return () => true
-    const start = session.resolve(platform)
-    return () => start !== null && sameRevision(session.resolve(platform), start)
+    const start = session.accountId(platform)
+    return () => start !== null && session.accountId(platform) === start
   }
   /** Opens a place main itself knows. Neither the place nor the link comes from the page. */
   const join = async (

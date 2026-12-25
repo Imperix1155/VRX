@@ -8,7 +8,6 @@ import { cleanup, screen, type RenderResult } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ExploreWorld } from '@shared/explore'
 import type { GameFavoritesResult } from '@shared/gameFavorites'
-import type { Platform } from '@shared/types'
 import '../i18n'
 import { queryClient } from '../queries/queryClient'
 import { useFriendsStore } from '../stores/friends'
@@ -50,10 +49,6 @@ function world(worldId: string, worldRef: string): ExploreWorld {
 }
 
 let gameRef: string
-const revision = (platform: Platform): { platformAccountId: string; epoch: number } => ({
-  platformAccountId: `${platform}-me`,
-  epoch: 1
-})
 
 beforeEach(() => {
   gameRef = 'ref-old'
@@ -68,23 +63,17 @@ beforeEach(() => {
     settings: { ...state.settings, useGameFavorites: true }
   }))
   window.vrx = stubBridge({
-    getFavoriteWorlds: vi.fn(async ({ platform }: { platform: Platform }) => ({
-      worlds: [world('wrld_star', 'ref-star')],
-      revision: revision(platform)
-    })),
-    getGameFavorites: vi.fn(
-      async ({ platform }: { platform: Platform }): Promise<GameFavoritesResult> => ({
-        state: 'ready',
-        revision: revision(platform),
-        favorites: {
-          oneGroupPerItem: true,
-          groups: { friend: [], world: [] },
-          friends: {},
-          worlds: { wrld_game: ['world:worlds1'] },
-          worldList: [world('wrld_game', gameRef)]
-        }
-      })
-    )
+    getFavoriteWorlds: vi.fn(async () => [world('wrld_star', 'ref-star')]),
+    getGameFavorites: vi.fn(async (): Promise<GameFavoritesResult> => ({
+      state: 'ready',
+      favorites: {
+        oneGroupPerItem: true,
+        groups: { friend: [], world: [] },
+        friends: {},
+        worlds: { wrld_game: ['world:worlds1'] },
+        worldList: [world('wrld_game', gameRef)]
+      }
+    }))
   })
 })
 
@@ -102,7 +91,10 @@ describe('Explore → Favorites recovery', () => {
     const renewed = await lastRecover.current!('vrchat')
     expect(renewed.map((w) => w.worldRef)).toEqual(['ref-star', 'ref-new'])
     // An ordinary read: main answers from memory, never a Refresh.
-    expect(window.vrx.getGameFavorites).toHaveBeenLastCalledWith({ platform: 'vrchat' })
+    expect(window.vrx.getGameFavorites).toHaveBeenLastCalledWith({
+      platform: 'vrchat',
+      accountId: 'vrchat-me'
+    })
   })
 
   it('says the starred worlds could not load instead of calling the list empty', async () => {

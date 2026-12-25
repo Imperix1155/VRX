@@ -10,8 +10,8 @@ import type { AccountNoteAdapter } from './adapters/AccountNoteAdapter'
 import type { RequestLease } from './adapters/RequestLease'
 import { AuthError, RateLimitError } from './adapters/errors'
 
-const ME = 'usr_me'
 const FRIEND = 'usr_friend'
+const TARGET = { platform: 'vrchat', accountId: 'usr_me', friendId: FRIEND } as const
 
 class FakeAdapter implements AccountNoteAdapter {
   readonly platform: Platform = 'vrchat'
@@ -57,28 +57,21 @@ describe('AccountNoteService', () => {
   let service: AccountNoteService
 
   function request(mode: AccountNoteRequest['mode']): AccountNoteRequest {
-    const resolution = session.resolve('vrchat')
-    if (resolution === null) throw new Error('signed out')
-    return {
-      platform: 'vrchat',
-      friendId: FRIEND,
-      revision: { platformAccountId: ME, epoch: resolution.epoch },
-      mode
-    }
+    return { ...TARGET, mode }
   }
   function setLocal(note: string): void {
-    service.save(request('check'), note)
+    service.save(TARGET, note)
   }
   function local(): string | null {
-    return service.read('vrchat', FRIEND).note
+    return service.read(TARGET)
   }
   function agreed(): string | undefined {
-    return store.read('vrchat', ME, 'noteSync')?.[FRIEND]
+    return store.read(TARGET, 'noteSync')?.[FRIEND]
   }
 
   beforeEach(() => {
     session = new AccountSession()
-    session.setIdentity('vrchat', ME)
+    session.setAccount('vrchat', TARGET.accountId)
     storage = new MemoryJson()
     store = new SocialStore(session, storage)
     adapter = new FakeAdapter()
@@ -101,22 +94,19 @@ describe('AccountNoteService', () => {
   })
 
   it("keeps VRX's own copy per account, trimmed at the end, and drops an empty one", () => {
-    expect(service.read('vrchat', FRIEND)).toEqual({
-      note: null,
-      revision: request('check').revision
-    })
+    expect(local()).toBe('')
     setLocal('Plays drums\n')
     expect(local()).toBe('Plays drums')
-    const before = request('check')
-    session.setIdentity('vrchat', 'usr_other')
+    session.setAccount('vrchat', 'usr_other')
+    expect(service.read({ ...TARGET, accountId: 'usr_other' })).toBe('')
     expect(local()).toBeNull()
-    expect(service.save(before, 'leaked')).toEqual({ ok: false, reason: 'stale' })
-    session.setIdentity('vrchat', ME)
+    expect(service.save(TARGET, 'leaked')).toEqual({ ok: false, reason: 'stale' })
+    session.setAccount('vrchat', TARGET.accountId)
     expect(local()).toBe('Plays drums')
     setLocal('  ')
+    expect(local()).toBe('')
+    session.setAccount('vrchat', null)
     expect(local()).toBeNull()
-    session.setIdentity('vrchat', null)
-    expect(service.read('vrchat', FRIEND)).toEqual({ note: null })
   })
 
   it('saves nothing for a friend without a note on either side', async () => {
@@ -268,7 +258,7 @@ describe('AccountNoteService', () => {
       state: 'account-too-long',
       note: ''
     })
-    expect(local()).toBeNull()
+    expect(local()).toBe('')
     // A note typed in VRX afterwards is a choice for the user, never a silent write.
     setLocal('short')
     await expect(service.sync(request('save'))).resolves.toMatchObject({ state: 'conflict' })
@@ -366,9 +356,8 @@ describe('AccountNoteService', () => {
       reason: 'not-friend'
     })
     friends.add(FRIEND)
-    const old = request('save')
-    session.setIdentity('vrchat', 'usr_other')
-    await expect(service.sync(old)).resolves.toEqual({ ok: false, reason: 'stale' })
+    session.setAccount('vrchat', 'usr_other')
+    await expect(service.sync(request('save'))).resolves.toEqual({ ok: false, reason: 'stale' })
     expect(adapter.reads).toBe(0)
     expect(adapter.writes).toEqual([])
   })

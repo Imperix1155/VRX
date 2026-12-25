@@ -21,7 +21,7 @@ Reuse the existing renderer owner before adding a direct bridge call:
 | `getFriends`, `onFriendEvent`, `onIdentityBoundary` | [`queries/friends.ts`](../../src/renderer/src/queries/friends.ts) and [`hooks/useLiveFriendEvents.ts`](../../src/renderer/src/hooks/useLiveFriendEvents.ts) (mounted once in `App`). Dialogs and hooks also subscribe to fence their own state. |
 | `getAvatar`, `getKeptAvatar` | [`hooks/useAvatar.ts`](../../src/renderer/src/hooks/useAvatar.ts) |
 | `getAuthStatus`, `login`, `verify2fa`, `importSession`, `logout` | [`queries/auth.ts`](../../src/renderer/src/queries/auth.ts), [`hooks/useAuthFlow.ts`](../../src/renderer/src/hooks/useAuthFlow.ts), and `logout` in [`AccountCard.tsx`](../../src/renderer/src/components/AccountCard.tsx) |
-| `getFriendNote`, `setFriendNote` | [`hooks/useFriendNote.ts`](../../src/renderer/src/hooks/useFriendNote.ts) |
+| `getFriendNote`, `setFriendNote`, `syncFriendNote` | [`queries/friendNote.ts`](../../src/renderer/src/queries/friendNote.ts), [`hooks/useFriendNote.ts`](../../src/renderer/src/hooks/useFriendNote.ts) |
 | `getAlertPicks`, `setAlertPick` | [`queries/alertPicks.ts`](../../src/renderer/src/queries/alertPicks.ts) |
 | `getLinkedProfiles`, `changeLinkedProfile`, `onLinkedProfilesChanged` | [`queries/linkedProfiles.ts`](../../src/renderer/src/queries/linkedProfiles.ts) |
 | `getActivity`, `getFriendHistory`, `getInstanceVisits`, `getInstanceVisitPeople`, `onHistoryChanged` | [`queries/history.ts`](../../src/renderer/src/queries/history.ts) |
@@ -49,7 +49,6 @@ Reuse the existing renderer owner before adding a direct bridge call:
 | `getOwnProfile`, `saveOwnProfile` | [`queries/ownProfile.ts`](../../src/renderer/src/queries/ownProfile.ts), through [`OwnProfileDialog.tsx`](../../src/renderer/src/components/OwnProfileDialog.tsx) |
 | `answerFriendRequest`, `sendFriendRequest` | [`queries/friendActions.ts`](../../src/renderer/src/queries/friendActions.ts), from [`InboxView.tsx`](../../src/renderer/src/components/InboxView.tsx) and [`ProfileDetails.tsx`](../../src/renderer/src/components/ProfileDetails.tsx) |
 | `notifyRendererHydrated`, `onNavigateToDashboard` | [`App.tsx`](../../src/renderer/src/App.tsx) |
-| `syncFriendNote` | [`hooks/useAccountNote.ts`](../../src/renderer/src/hooks/useAccountNote.ts) |
 | `getInbox`, `dismissInboxItem`, `clearInbox`, `onInboxChanged` | [`queries/inbox.ts`](../../src/renderer/src/queries/inbox.ts) (`useInboxEvents` is mounted once in `App`) |
 | `getFavoriteFriends`, `setFavoriteFriend`, `getFavoriteWorlds`, `setFavoriteWorld` | [`queries/favorites.ts`](../../src/renderer/src/queries/favorites.ts) |
 | `getGameFavorites`, `setGameFavorite` | [`queries/gameFavorites.ts`](../../src/renderer/src/queries/gameFavorites.ts) |

@@ -109,9 +109,7 @@ let setFriendNote: ReturnType<typeof vi.fn>
 
 beforeEach(() => {
   joinInstance = vi.fn().mockResolvedValue({ ok: true })
-  getFriendNote = vi
-    .fn()
-    .mockResolvedValue({ note: null, revision: { platformAccountId: 'self', epoch: 1 } })
+  getFriendNote = vi.fn().mockResolvedValue('')
   setFriendNote = vi.fn().mockResolvedValue({ ok: true })
   window.vrx = stubBridge({
     joinInstance,
@@ -763,24 +761,22 @@ describe('FriendDrawer (VRX-69)', () => {
   })
 
   it('loads and shows the private-notes section for the selected friend', async () => {
-    getFriendNote.mockResolvedValue({
-      note: 'My private note',
-      revision: { platformAccountId: 'self', epoch: 1 }
-    })
+    getFriendNote.mockResolvedValue('My private note')
     render(<FriendsList />)
     openDrawerFor('Alex')
 
     const scoped = within(dialog())
     await waitFor(() => expect(scoped.getByDisplayValue('My private note')).toBeTruthy())
-    expect(getFriendNote).toHaveBeenCalledWith({ platform: 'vrchat', friendId: 'usr_alex' })
+    expect(getFriendNote).toHaveBeenCalledWith({
+      platform: 'vrchat',
+      accountId: 'vrchat-me',
+      friendId: 'usr_alex'
+    })
     expect(scoped.getByText('Notes (yours, private)')).toBeTruthy()
   })
 
   it('saves the note on blur only when it changed', async () => {
-    getFriendNote.mockResolvedValue({
-      note: 'Original',
-      revision: { platformAccountId: 'self', epoch: 1 }
-    })
+    getFriendNote.mockResolvedValue('Original')
     render(<FriendsList />)
     openDrawerFor('Alex')
 
@@ -792,9 +788,9 @@ describe('FriendDrawer (VRX-69)', () => {
     await waitFor(() => expect(setFriendNote).toHaveBeenCalledTimes(1))
     expect(setFriendNote).toHaveBeenCalledWith({
       platform: 'vrchat',
+      accountId: 'vrchat-me',
       friendId: 'usr_alex',
-      note: 'Updated',
-      revision: { platformAccountId: 'self', epoch: 1 }
+      note: 'Updated'
     })
 
     fireEvent.blur(textarea)
@@ -802,10 +798,7 @@ describe('FriendDrawer (VRX-69)', () => {
   })
 
   it('keeps a rejected note visible with an explicit retry warning', async () => {
-    getFriendNote.mockResolvedValue({
-      note: 'Original',
-      revision: { platformAccountId: 'self', epoch: 1 }
-    })
+    getFriendNote.mockResolvedValue('Original')
     setFriendNote
       .mockResolvedValueOnce({ ok: false, reason: 'invalid' })
       .mockResolvedValueOnce({ ok: true })
@@ -832,10 +825,9 @@ describe('FriendDrawer (VRX-69)', () => {
   })
 
   it('explains an initial note-load failure and retries it before enabling edits', async () => {
-    getFriendNote.mockRejectedValueOnce(new Error('note unavailable')).mockResolvedValueOnce({
-      note: 'Recovered note',
-      revision: { platformAccountId: 'self', epoch: 2 }
-    })
+    getFriendNote
+      .mockRejectedValueOnce(new Error('note unavailable'))
+      .mockResolvedValueOnce('Recovered note')
     render(<FriendsList />)
     openDrawerFor('Alex')
 
@@ -849,29 +841,6 @@ describe('FriendDrawer (VRX-69)', () => {
 
     const retry = scoped.getByRole('button', { name: 'Retry' })
     fireEvent.click(retry)
-    await waitFor(() => expect(scoped.getByDisplayValue('Recovered note')).toBe(textarea))
-    expect(scoped.queryByRole('alert')).toBeNull()
-    expect((textarea as HTMLTextAreaElement).readOnly).toBe(false)
-    expect(document.activeElement).toBe(textarea)
-  })
-
-  it('explains a missing account revision and retries it before enabling edits', async () => {
-    getFriendNote.mockResolvedValueOnce({ note: null }).mockResolvedValueOnce({
-      note: 'Recovered note',
-      revision: { platformAccountId: 'self', epoch: 2 }
-    })
-    render(<FriendsList />)
-    openDrawerFor('Alex')
-
-    const scoped = within(dialog())
-    const textarea = scoped.getByRole('textbox', { name: 'Notes (yours, private)' })
-    const warning = await scoped.findByRole('alert')
-    expect(warning.textContent).toContain(
-      "Couldn't load this note. Retry before editing so VRX can save changes safely."
-    )
-    expect((textarea as HTMLTextAreaElement).readOnly).toBe(true)
-
-    fireEvent.click(scoped.getByRole('button', { name: 'Retry' }))
     await waitFor(() => expect(scoped.getByDisplayValue('Recovered note')).toBe(textarea))
     expect(scoped.queryByRole('alert')).toBeNull()
     expect((textarea as HTMLTextAreaElement).readOnly).toBe(false)

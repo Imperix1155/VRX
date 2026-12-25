@@ -99,7 +99,6 @@ export const BRIDGE_CALLS = {
   /** Local friend picks for alerts (per signed-in account). */
   getAlertPicks: 'get-alert-picks',
   setAlertPick: 'set-alert-pick',
-  setFriendAlert: 'set-friend-alert',
   /** Favorite friends and worlds, kept only in VRX (per signed-in account). */
   getFavoriteFriends: 'get-favorite-friends',
   setFavoriteFriend: 'set-favorite-friend',

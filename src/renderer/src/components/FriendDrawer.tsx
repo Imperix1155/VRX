@@ -264,11 +264,7 @@ export default function FriendDrawer({
   const sharedNote = usePersonNote(combined ? (selection.profile?.id ?? null) : null)
   // The copy on the user's own account follows the account-private note only;
   // a linked person's shared note stays in VRX.
-  const accountSync = useAccountNote(
-    shown?.platform ?? 'vrchat',
-    open && !combined ? (shown?.platformUserId ?? '') : '',
-    accountNote
-  )
+  const accountSync = useAccountNote(accountNote, open)
   const note = combined ? sharedNote : accountNote
   const {
     value: noteValue,
