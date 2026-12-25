@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import Glyph from './Glyph'
 import type { SetHomeWorldFailure } from '@shared/homeWorld'
 import { PLATFORM_NAMES, type Platform } from '@shared/types'
-import { setHomeWorld, useHomeWorldAccount, useHomeWorldId } from '../queries/homeWorld'
+import { useHomeWorld } from '../queries/homeWorld'
 
 const FAILURE_KEYS: Readonly<Record<SetHomeWorldFailure, string>> = {
   cooldown: 'explore.home.failed.cooldown',
@@ -12,13 +12,6 @@ const FAILURE_KEYS: Readonly<Record<SetHomeWorldFailure, string>> = {
   'not-authenticated': 'explore.home.failed.not-authenticated',
   'unknown-world': 'explore.home.failed.unknown-world'
 }
-
-type Step =
-  | { state: 'idle' }
-  | { state: 'confirm' }
-  | { state: 'pending' }
-  | { state: 'done' }
-  | { state: 'failed'; reason: SetHomeWorldFailure }
 
 /** A small house: the same 1.8 stroke as the navigation icons. */
 function IconHome(): React.JSX.Element {
@@ -57,69 +50,34 @@ export default function HomeWorldControl({
   leading
 }: HomeWorldControlProps): React.JSX.Element {
   const { t } = useTranslation()
-  const accountId = useHomeWorldAccount(platform)
-  const homeId = useHomeWorldId(platform, accountId)
-  const [step, setStep] = useState<Step>({ state: 'idle' })
-  // A confirm step or a result line belongs to the account it was shown for.
-  const [stepAccount, setStepAccount] = useState(accountId)
-  if (stepAccount !== accountId) {
-    setStepAccount(accountId)
-    setStep({ state: 'idle' })
-  }
+  const { accountId, homeId, saving, saved, failure, press, forget } = useHomeWorld(platform)
+  // The account the confirm step was opened for; it closes when that changes.
+  const [askedFor, setAskedFor] = useState<string | null>(null)
+  const asking = askedFor !== null && askedFor === accountId
   const confirmRef = useRef<HTMLButtonElement>(null)
   const openerRef = useRef<HTMLButtonElement>(null)
   const chipRef = useRef<HTMLSpanElement>(null)
   const rootRef = useRef<HTMLDivElement>(null)
-  // The account on screen now; a reply for an earlier account is dropped.
-  const liveAccountRef = useRef(accountId)
-  useEffect(() => {
-    liveAccountRef.current = accountId
-  }, [accountId])
   const returnFocusRef = useRef(false)
   const platformName = PLATFORM_NAMES[platform]
   const isHome = homeId === worldId
-  const pending = step.state === 'pending'
 
   useEffect(() => {
-    if (step.state === 'confirm') confirmRef.current?.focus()
-    // After Cancel or an answer, focus goes back to what replaced the
-    // confirm panel, so keyboard and screen-reader users never land on the page.
-    // Only when focus is still here (or fell to the page as the panel left):
-    // never pull it away from somewhere the user moved on to.
-    if (step.state !== 'confirm' && step.state !== 'pending' && returnFocusRef.current) {
+    if (asking) {
+      confirmRef.current?.focus()
+      returnFocusRef.current = true
+    } else if (returnFocusRef.current) {
+      // After Cancel or an answer, focus goes back to what replaced the
+      // confirm panel, so keyboard and screen-reader users never land on the page.
+      // Only when focus is still here (or fell to the page as the panel left):
+      // never pull it away from somewhere the user moved on to.
       returnFocusRef.current = false
       const active = document.activeElement
       if (active === null || active === document.body || rootRef.current?.contains(active)) {
         ;(chipRef.current ?? openerRef.current)?.focus()
       }
     }
-  }, [step.state])
-
-  function cancel(): void {
-    returnFocusRef.current = true
-    setStep({ state: 'idle' })
-  }
-
-  function confirm(): void {
-    if (accountId === null || pending) return
-    const requestAccount = accountId
-    returnFocusRef.current = true
-    setStep({ state: 'pending' })
-    setHomeWorld({ platform, worldRef, accountId }).then(
-      (result) => {
-        if (liveAccountRef.current !== requestAccount) return
-        setStep(result.ok ? { state: 'done' } : { state: 'failed', reason: result.reason })
-      },
-      (error: unknown) => {
-        if (liveAccountRef.current !== requestAccount) return
-        setStep({
-          state: 'failed',
-          reason:
-            error instanceof Error && error.message === 'rate_limited' ? 'rate-limited' : 'failed'
-        })
-      }
-    )
-  }
+  }, [asking])
 
   const control =
     accountId === null ? null : isHome ? (
@@ -132,11 +90,14 @@ export default function HomeWorldControl({
         <IconHome />
         {t('explore.home.isHome')}
       </span>
-    ) : step.state === 'confirm' || pending ? null : (
+    ) : asking ? null : (
       <button
         ref={openerRef}
         type="button"
-        onClick={() => setStep({ state: 'confirm' })}
+        onClick={() => {
+          forget()
+          setAskedFor(accountId)
+        }}
         aria-label={t('explore.home.setAria', { world: worldName, platform: platformName })}
         className={BUTTON}
       >
@@ -151,7 +112,7 @@ export default function HomeWorldControl({
         {leading}
         {control}
       </div>
-      {accountId !== null && !isHome && (step.state === 'confirm' || pending) ? (
+      {accountId !== null && !isHome && asking ? (
         <div
           role="group"
           aria-label={t('explore.home.confirmAria', { world: worldName })}
@@ -164,20 +125,20 @@ export default function HomeWorldControl({
             <button
               ref={confirmRef}
               type="button"
-              onClick={confirm}
+              onClick={() => press(worldRef, () => setAskedFor(null))}
               // Not `disabled`: a disabled button drops keyboard focus.
-              aria-disabled={pending}
+              aria-disabled={saving}
               className={BUTTON}
             >
               <IconHome />
-              {pending ? t('explore.home.setting') : t('explore.home.makeHome')}
+              {saving ? t('explore.home.setting') : t('explore.home.makeHome')}
             </button>
             <button
               type="button"
               onClick={() => {
-                if (!pending) cancel()
+                if (!saving) setAskedFor(null)
               }}
-              aria-disabled={pending}
+              aria-disabled={saving}
               className={BUTTON}
             >
               {t('common.cancel')}
@@ -189,13 +150,13 @@ export default function HomeWorldControl({
         <p
           role="status"
           className={`text-xs [&:not(:empty)]:mt-[var(--space-1)] ${
-            step.state === 'failed' ? 'text-[var(--error)]' : 'text-[var(--text-dim)]'
+            failure === null ? 'text-[var(--text-dim)]' : 'text-[var(--error)]'
           }`}
         >
-          {step.state === 'done' && isHome
-            ? t('explore.home.done', { platform: platformName })
-            : step.state === 'failed'
-              ? t(FAILURE_KEYS[step.reason], { platform: platformName })
+          {failure !== null
+            ? t(FAILURE_KEYS[failure], { platform: platformName })
+            : saved && isHome
+              ? t('explore.home.done', { platform: platformName })
               : ''}
         </p>
       )}

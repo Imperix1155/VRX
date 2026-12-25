@@ -16,7 +16,7 @@ import {
   waitFor,
   within
 } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { type QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { InboxItem, InboxSnapshot } from '@shared/inbox'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import { translate as msg } from '../i18n/translate'
@@ -27,6 +27,7 @@ import { inboxKey } from '../queries/inbox'
 import { useJoinInstance } from '../hooks/useJoinInstance'
 import InboxView from './InboxView'
 import JoinConfirmDialog from './JoinConfirmDialog'
+import { newClient } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
 
 vi.mock('../queries/friends', async (importOriginal) => ({
@@ -34,14 +35,6 @@ vi.mock('../queries/friends', async (importOriginal) => ({
   useFriends: () => ({ data: [], isPending: false })
 }))
 vi.mock('../hooks/useAvatar', () => ({ useAvatar: () => null }))
-vi.mock('../queries/auth', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../queries/auth')>()),
-  useAuthStatus: (platform: 'vrchat' | 'chilloutvr') => ({
-    data: { platform, state: 'authenticated', accountId: `${platform}-test`, displayName: 'T' },
-    isSuccess: true,
-    isFetching: false
-  })
-}))
 
 const NOW = Date.UTC(2026, 10, 11, 8, 0, 0)
 
@@ -71,7 +64,7 @@ let joinInvite: ReturnType<typeof vi.fn>
 let client: QueryClient
 
 function renderInbox(): void {
-  client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  client = newClient()
   render(
     <QueryClientProvider client={client}>
       <InboxView />

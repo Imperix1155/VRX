@@ -253,7 +253,7 @@ describe('the Friends list’s Recent order', () => {
     saved = [entry(2, { platform: 'chilloutvr' }), entry(1)]
     const { result, rerender } = renderHook(
       ({ wanted }: { wanted: boolean }) => useActivityForFriendsOrder(wanted),
-      { initialProps: { wanted: false } }
+      { wrapper, initialProps: { wanted: false } }
     )
     expect(getActivity).not.toHaveBeenCalled()
     rerender({ wanted: true })
@@ -269,28 +269,28 @@ describe('the Friends list’s Recent order', () => {
 
   it('orders by the last read until the next one answers', async () => {
     saved = [entry(1)]
-    const first = renderHook(() => useActivityForFriendsOrder(true))
+    const first = renderHook(() => useActivityForFriendsOrder(true), { wrapper })
     await waitFor(() => expect(ids(first.result.current)).toEqual([1]))
     first.unmount()
 
     saved = [entry(2)]
     changed()
     const seen: Array<number[] | undefined> = []
-    renderHook(() => seen.push(ids(useActivityForFriendsOrder(true))))
+    renderHook(() => seen.push(ids(useActivityForFriendsOrder(true))), { wrapper })
     expect(seen[0]).toEqual([1])
     await waitFor(() => expect(seen.at(-1)).toEqual([2]))
   })
 
   it('never orders by the list of an account that is gone', async () => {
     saved = [entry(1)]
-    const first = renderHook(() => useActivityForFriendsOrder(true))
+    const first = renderHook(() => useActivityForFriendsOrder(true), { wrapper })
     await waitFor(() => expect(ids(first.result.current)).toEqual([1]))
     first.unmount()
 
     saved = []
     accountChanged()
     const seen: Array<number[] | undefined> = []
-    renderHook(() => seen.push(ids(useActivityForFriendsOrder(true))))
+    renderHook(() => seen.push(ids(useActivityForFriendsOrder(true))), { wrapper })
     await waitFor(() => expect(seen.at(-1)).toEqual([]))
     expect(seen).not.toContainEqual([1])
   })

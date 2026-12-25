@@ -1,4 +1,9 @@
-import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
+import {
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+  type UseQueryResult
+} from '@tanstack/react-query'
 import type { AuthState, AuthStatus, Platform } from '@shared/types'
 
 /** Per-platform query key for auth status (mirrors `friendsQueryKey`, VRX-37). */
@@ -74,4 +79,18 @@ export function useAuthStatus(platform: Platform): UseQueryResult<AuthStatus, Er
     // reports offline left sign-in and sign-out results off screen.
     networkMode: 'always'
   })
+}
+
+function accountIn(auth: AuthStatus | undefined): string | null {
+  return auth?.state === 'authenticated' ? (auth.accountId ?? null) : null
+}
+
+/** The signed-in account a platform's data belongs to, or null. */
+export function useSignedInAccount(platform: Platform): string | null {
+  return accountIn(useAuthStatus(platform).data)
+}
+
+/** The same at this moment, for a press or an answer that just came in. */
+export function signedInAccount(client: QueryClient, platform: Platform): string | null {
+  return accountIn(client.getQueryData<AuthStatus>(authStatusQueryKey(platform)))
 }

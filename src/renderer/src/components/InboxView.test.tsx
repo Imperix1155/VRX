@@ -5,8 +5,8 @@
  * accepted or declined (owner, 2026-11-01).
  */
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
-import { act, render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
+import type { QueryClient } from '@tanstack/react-query'
 import type { InboxItem, InboxSnapshot } from '@shared/inbox'
 import type { Friend } from '@shared/types'
 import { fullFriend } from '../test-utils/friendFixture'
@@ -15,6 +15,7 @@ import { useFriendsStore } from '../stores/friends'
 import { useUiStore } from '../stores/ui'
 import { inboxKey } from '../queries/inbox'
 import InboxView from './InboxView'
+import { newClient, render } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
 
 const useFriendsMock = vi.hoisted(() => vi.fn())
@@ -23,15 +24,6 @@ vi.mock('../queries/friends', async (importOriginal) => ({
   useFriends: useFriendsMock
 }))
 vi.mock('../hooks/useAvatar', () => ({ useAvatar: () => null }))
-const authState = vi.hoisted(() => ({ state: 'authenticated' }))
-vi.mock('../queries/auth', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../queries/auth')>()),
-  useAuthStatus: (platform: 'vrchat' | 'chilloutvr') => ({
-    data: { platform, state: authState.state, accountId: `${platform}-test`, displayName: 'T' },
-    isSuccess: true,
-    isFetching: false
-  })
-}))
 
 const NOW = Date.UTC(2026, 9, 27, 8, 0, 0)
 
@@ -54,17 +46,15 @@ let bridge: {
   answerFriendRequest: ReturnType<typeof vi.fn>
 }
 
-function renderInbox(friends: { vrchat?: Friend[]; chilloutvr?: Friend[] } = {}): QueryClient {
+function renderInbox(
+  friends: { vrchat?: Friend[]; chilloutvr?: Friend[] } = {},
+  client = newClient()
+): QueryClient {
   useFriendsMock.mockImplementation((platform: 'vrchat' | 'chilloutvr') => ({
     data: friends[platform] ?? [],
     isPending: false
   }))
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(
-    <QueryClientProvider client={client}>
-      <InboxView />
-    </QueryClientProvider>
-  )
+  render(<InboxView />, client)
   return client
 }
 
@@ -112,7 +102,6 @@ afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
   useFriendsMock.mockReset()
-  authState.state = 'authenticated'
   useFriendsStore.setState({ platformFilter: 'all' })
   useUiStore.setState({ inboxSeenAt: { vrchat: 0, chilloutvr: 0 } })
 })
@@ -322,9 +311,8 @@ describe('InboxView', () => {
   })
 
   it('offers Accounts when the filtered platform is not connected', async () => {
-    authState.state = 'unauthenticated'
     useFriendsStore.setState({ platformFilter: 'chilloutvr' })
-    renderInbox()
+    renderInbox({}, newClient({ chilloutvr: 'unauthenticated' }))
     expect(await screen.findByText(msg('inbox.notConnected.chilloutvr'))).toBeTruthy()
   })
 })

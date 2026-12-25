@@ -12,8 +12,8 @@
  */
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { act, screen, cleanup } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render } from '../test-utils/render'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { newClient, render } from '../test-utils/render'
 import i18n from '../i18n'
 import { useUiStore } from '../stores/ui'
 import { useSettingsStore } from '../stores/settings'
@@ -28,17 +28,6 @@ vi.mock('../queries/friends', async (importOriginal) => ({
 vi.mock('../queries/community', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../queries/community')>()),
   usePlayersOnline: () => ({ data: undefined, fetchStatus: 'idle', dataUpdatedAt: 0 })
-}))
-vi.mock('../queries/auth', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../queries/auth')>()),
-  useAuthStatus: (platform: 'vrchat' | 'chilloutvr') => ({
-    data: {
-      platform,
-      state: 'authenticated',
-      accountId: `${platform}-test`,
-      displayName: 'Test User'
-    }
-  })
 }))
 
 // jsdom has no ResizeObserver (the segmented bubble effects observe their tracks).
@@ -128,7 +117,7 @@ describe('AppShell view switching', () => {
 
 describe('AppShell stacked glass pages', () => {
   it('puts the Dashboard on a Friends-padded back panel that hugs its content', () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const client = newClient()
     render(
       <QueryClientProvider client={client}>
         <AppShell />

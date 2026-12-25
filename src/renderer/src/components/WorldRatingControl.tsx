@@ -1,15 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import Glyph from './Glyph'
 import RetryButton from './RetryButton'
-import type { SetWorldRatingFailure, WorldRating } from '@shared/worldRating'
-import {
-  readWorldRating,
-  useWorldRatingAccount,
-  useWorldRatingPending,
-  useWorldRatingValue,
-  writeWorldRating
-} from '../queries/worldRating'
+import type { SetWorldRatingFailure, WorldRatingValue } from '@shared/worldRating'
+import { useWorldRating } from '../queries/worldRating'
 
 /** A failed press says so, then the line goes away on its own. */
 export const WORLD_RATING_ERROR_MS = 8_000
@@ -55,100 +49,47 @@ export default function WorldRatingControl({
   worldName
 }: WorldRatingControlProps): React.JSX.Element {
   const { t } = useTranslation()
-  const accountId = useWorldRatingAccount()
-  const shown = useWorldRatingValue(accountId, worldRef)
-  const pending = useWorldRatingPending(accountId, worldRef)
-  const [loadError, setLoadError] = useState<SetWorldRatingFailure | null>(null)
-  // True once the read for this account and world has answered, either way.
-  const [readOver, setReadOver] = useState(false)
-  const [writeError, setWriteError] = useState<SetWorldRatingFailure | null>(null)
-  const [tracked, setTracked] = useState({ accountId, worldRef })
-  // Bumped by "Retry", so the read below runs once more.
-  const [attempt, setAttempt] = useState(0)
-  const reads = useRef(0)
-  const request = useRef(0)
+  const { signedIn, value, reading, saving, readFailure, pressFailure, ...rating } =
+    useWorldRating(worldRef)
+  const { forgetPress } = rating
   const group = useRef<HTMLDivElement>(null)
-  // "Loading" is only ever a read that is still out. A read that is over
-  // with no rating to show has failed, whatever the cause: the line under
-  // the buttons says so and offers "Retry". Never infer "loading" from a
-  // missing rating alone, or the buttons can stay off with nothing on its way.
-  const readProblem: SetWorldRatingFailure | null =
-    shown === undefined && !pending && readOver ? (loadError ?? 'failed') : null
+  const disabled = value === undefined || saving
   // Reading again can only help when the platform did not answer or asked
   // for a pause. Signing in again or refreshing the world is another step.
-  const canRetryRead =
-    accountId !== null && (readProblem === 'failed' || readProblem === 'rate-limited')
-  const loading = accountId !== null && shown === undefined && !pending && !readOver
-  const disabled = accountId === null || pending || loading || shown === undefined
-  if (tracked.accountId !== accountId || tracked.worldRef !== worldRef) {
-    setTracked({ accountId, worldRef })
-    setLoadError(null)
-    setReadOver(false)
-    setWriteError(null)
-  }
+  const canRetryRead = readFailure === 'failed' || readFailure === 'rate-limited'
 
   useEffect(() => {
-    const token = ++reads.current
-    if (accountId === null) return
-    void readWorldRating(accountId, worldRef).then((result) => {
-      if (reads.current !== token) return
-      setReadOver(true)
-      // `stale` (the request was dropped on the way) ends the read like any
-      // other failure. A real account change resets this line above.
-      setLoadError(result.ok ? null : result.reason === 'stale' ? 'failed' : result.reason)
-    })
-  }, [accountId, worldRef, attempt])
-
-  // A press still on its way belongs to the account and world it was made
-  // for. After either changes, its answer no longer shows a line here.
-  useEffect(() => {
-    request.current += 1
-  }, [accountId, worldRef])
-
-  useEffect(() => {
-    if (writeError === null) return
-    const timer = window.setTimeout(() => setWriteError(null), WORLD_RATING_ERROR_MS)
+    if (pressFailure === null) return
+    const timer = window.setTimeout(forgetPress, WORLD_RATING_ERROR_MS)
     return () => window.clearTimeout(timer)
-  }, [writeError])
+  }, [pressFailure, forgetPress])
 
-  function press(choice: 'like' | 'dislike'): void {
-    if (disabled || accountId === null || shown === undefined) return
-    const token = ++request.current
-    const next: WorldRating = shown === choice ? null : choice
-    setWriteError(null)
-    void writeWorldRating(accountId, worldRef, next).then((result) => {
-      if (request.current !== token || result.ok) return
-      setWriteError(result.reason)
-    })
+  function press(choice: WorldRatingValue): void {
+    if (!disabled) rating.press(value === choice ? null : choice)
   }
 
-  /** One press, one new read. The button leaves the line while it runs. */
+  /** One press, one new read. */
   function retryRead(): void {
-    setLoadError(null)
-    setReadOver(false)
-    setAttempt((count) => count + 1)
+    rating.readAgain()
     // "Retry" leaves the screen while the read runs. Keyboard focus moves
     // to the two choices, so it is not dropped to the page behind the sheet.
     group.current?.focus({ preventScroll: true })
   }
 
-  const hint =
-    accountId === null
-      ? t('explore.rating.signedOut')
-      : loading
-        ? t('explore.rating.loading')
-        : pending
-          ? t('explore.rating.saving')
-          : null
-  // A rating that did arrive (another open sheet read it) outdates the
-  // failed read, so its line goes away.
+  const hint = !signedIn
+    ? t('explore.rating.signedOut')
+    : reading
+      ? t('explore.rating.loading')
+      : saving
+        ? t('explore.rating.saving')
+        : null
   const alertText =
-    writeError !== null
-      ? t(FAILURE_KEYS[writeError])
-      : readProblem === 'failed'
+    pressFailure !== null
+      ? t(FAILURE_KEYS[pressFailure])
+      : readFailure === 'failed'
         ? t('explore.rating.loadFailed')
-        : readProblem !== null
-          ? t(FAILURE_KEYS[readProblem])
+        : readFailure !== null
+          ? t(FAILURE_KEYS[readFailure])
           : null
 
   return (
@@ -161,11 +102,11 @@ export default function WorldRatingControl({
         className="flex flex-wrap gap-[var(--space-2)] focus:outline-none"
       >
         <RateButton
-          label={shown === 'like' ? t('explore.rating.liked') : t('explore.rating.like')}
-          pressed={shown === 'like'}
+          label={value === 'like' ? t('explore.rating.liked') : t('explore.rating.like')}
+          pressed={value === 'like'}
           disabled={disabled}
           ariaLabel={
-            shown === 'like'
+            value === 'like'
               ? t('explore.rating.likedAria', { world: worldName })
               : t('explore.rating.likeAria', { world: worldName })
           }
@@ -174,11 +115,11 @@ export default function WorldRatingControl({
           <Thumb />
         </RateButton>
         <RateButton
-          label={shown === 'dislike' ? t('explore.rating.disliked') : t('explore.rating.dislike')}
-          pressed={shown === 'dislike'}
+          label={value === 'dislike' ? t('explore.rating.disliked') : t('explore.rating.dislike')}
+          pressed={value === 'dislike'}
           disabled={disabled}
           ariaLabel={
-            shown === 'dislike'
+            value === 'dislike'
               ? t('explore.rating.dislikedAria', { world: worldName })
               : t('explore.rating.dislikeAria', { world: worldName })
           }
@@ -191,7 +132,7 @@ export default function WorldRatingControl({
         // "Loading" and "Saving" are announced. The signed-out line is plain
         // text: it does not change while the sheet is open.
         <p
-          role={accountId === null ? undefined : 'status'}
+          role={signedIn ? 'status' : undefined}
           className="mt-[var(--space-1)] text-xs text-[var(--text-dim)]"
         >
           {hint}

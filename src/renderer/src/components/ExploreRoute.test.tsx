@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, type RenderResult } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ExplorePlatformSnapshot, ExploreWorld, ExploreWorldSnapshot } from '@shared/explore'
-import { QueryClientProvider } from '@tanstack/react-query'
 import type { AuthStatus } from '@shared/types'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import '../i18n'
@@ -11,7 +10,10 @@ import { useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
 import { queryClient } from '../queries/queryClient'
 import ExploreRoute, { ExploreDashboardPreviewRoute } from './ExploreRoute'
+import { render as renderIn } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
+
+const render = (ui: React.JSX.Element): RenderResult => renderIn(ui, queryClient)
 
 const query = vi.hoisted(() => ({
   vrc: undefined as ExplorePlatformSnapshot | undefined,
@@ -610,18 +612,13 @@ describe('ExploreRoute world sheet', () => {
     const getAuthStatus = vi.fn(async () => auth.cvr)
     window.vrx = { ...(window.vrx ?? {}), getAuthStatus }
     useFriendsStore.setState({ platformFilter: 'chilloutvr' })
-    const route = (
-      <QueryClientProvider client={queryClient}>
-        <ExploreRoute />
-      </QueryClientProvider>
-    )
-    const first = render(route)
+    const first = render(<ExploreRoute />)
     expect(screen.getByText('Connect ChilloutVR to see popular worlds here')).toBeTruthy()
     await act(async () => {
       await Promise.resolve()
     })
     first.unmount()
-    render(route)
+    render(<ExploreRoute />)
     await act(async () => {
       await Promise.resolve()
     })
@@ -753,11 +750,7 @@ describe('ExploreRoute Refresh', () => {
       () => new Promise<undefined>((resolve) => (answer = () => resolve(undefined)))
     )
     useFriendsStore.setState({ platformFilter: 'vrchat' })
-    render(
-      <QueryClientProvider client={queryClient}>
-        <ExploreRoute />
-      </QueryClientProvider>
-    )
+    render(<ExploreRoute />)
     fireEvent.click(screen.getByRole('radio', { name: 'New' }))
     const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Refresh' })
     button.focus()

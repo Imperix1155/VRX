@@ -28,7 +28,7 @@
  * Mount ONCE for the authenticated app (App.tsx).
  */
 import { useEffect } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQueryClient, type Query } from '@tanstack/react-query'
 import type { AuthState, AuthStatus, Friend } from '@shared/types'
 import { EMPTY_ROSTER_PLACEHOLDER, friendsQueryKey } from '../queries/friends'
 import { setConnectionHealth } from '../queries/appStatus'
@@ -38,14 +38,10 @@ import {
   recordFriendEventForReplay
 } from '../queries/friendEventReplay'
 import { authStatusQueryKey, isSignedIn } from '../queries/auth'
-import { alertPicksPlatformKey } from '../queries/alertPicks'
-import { favoritesPlatformKeys } from '../queries/favorites'
 import { gameFavoritesPlatformKey } from '../queries/gameFavorites'
-import { avatarQueryKeysForPlatform } from '../queries/avatarLibrary'
-import { homeWorldQueryKeyForPlatform } from '../queries/homeWorld'
-import { worldRatingQueryKeyForPlatform } from '../queries/worldRating'
 import { askAgainForUnknownPeople, communityQueryKeysForPlatform } from '../queries/community'
 import { persistQueryCacheNow } from '../queries/cache'
+import { isRateLimitedError } from '../queries/queryClient'
 import { applyFriendEvent } from '../utils/applyFriendEvent'
 import { coalesce, delayed, type Coalesced, type Delayed } from '../utils/coalesce'
 
@@ -68,6 +64,17 @@ export function rosterSlowDownRetryMs(refusals: number): number {
     ROSTER_SLOW_DOWN_RETRY_MS * 2 ** Math.min(refusals, 16),
     ROSTER_SLOW_DOWN_RETRY_MAX_MS
   )
+}
+
+/** These have their own step when an account goes: the friends list and the
+ *  sign-in here, Explore's worlds in its coordinator. */
+const NOT_JUST_DROPPED: readonly unknown[] = ['friends', 'auth-status', 'explore']
+
+/** Everything else the window keeps under this platform's name is an account's. */
+function accountData(platform: Friend['platform']): { predicate: (query: Query) => boolean } {
+  return {
+    predicate: ({ queryKey }) => queryKey[1] === platform && !NOT_JUST_DROPPED.includes(queryKey[0])
+  }
 }
 
 export function useLiveFriendEvents(): void {
@@ -257,40 +264,12 @@ export function useLiveFriendEvents(): void {
       // snapshot here prevents account A presence from being re-applied when the
       // account B roster fetch resolves before B's connection reaches 'live'.
       latestSnapshot.delete(platform)
-      const queryKey = friendsQueryKey(platform)
-      const noteQueryKey = ['friend-note', platform] as const
-      // Notes are infinitely stale and the drawer may be unmounted at this
-      // boundary. Drop every old-account note so a later remount cannot reuse
-      // epoch 0 from the previous identity.
-      void queryClient.cancelQueries({ queryKey: noteQueryKey })
-      // Query eviction and the note coordinator's state fence run as separate
-      // synchronous listeners; correctness does not depend on registration order.
-      queryClient.removeQueries({ queryKey: noteQueryKey })
-      // Alert picks belong to the outgoing account too.
-      void queryClient.cancelQueries({ queryKey: alertPicksPlatformKey(platform) })
-      queryClient.removeQueries({ queryKey: alertPicksPlatformKey(platform) })
-      // And its favorite friends and worlds.
-      for (const favoritesKey of favoritesPlatformKeys(platform)) {
-        void queryClient.cancelQueries({ queryKey: favoritesKey })
-        queryClient.removeQueries({ queryKey: favoritesKey })
-      }
-      // And the favorites from its own game account.
-      void queryClient.cancelQueries({ queryKey: gameFavoritesPlatformKey(platform) })
-      queryClient.removeQueries({ queryKey: gameFavoritesPlatformKey(platform) })
-      // So do its avatars, which stay in memory for the whole session.
-      for (const avatarKey of avatarQueryKeysForPlatform(platform)) {
-        void queryClient.cancelQueries({ queryKey: avatarKey })
-        queryClient.removeQueries({ queryKey: avatarKey })
-      }
-      // A home world VRX set for the old account.
-      queryClient.removeQueries({ queryKey: homeWorldQueryKeyForPlatform(platform) })
-      queryClient.removeQueries({ queryKey: worldRatingQueryKeyForPlatform(platform) })
-      // Profiles, searches, lists and groups answered for the old account.
+      // The rest of what was read for that account goes too. Much of it never
+      // goes stale, and nothing may be mounted that would ask again.
       staleCommunity.delete(platform)
-      for (const communityKey of communityQueryKeysForPlatform(platform)) {
-        void queryClient.cancelQueries({ queryKey: communityKey })
-        queryClient.removeQueries({ queryKey: communityKey })
-      }
+      void queryClient.cancelQueries(accountData(platform))
+      queryClient.removeQueries(accountData(platform))
+      const queryKey = friendsQueryKey(platform)
       // removeQueries does not reset a mounted observer in query-core 5.101.2.
       // Set [] so every mounted consumer clears immediately and B live events
       // have a cache value to patch, then invalidate to fetch B's roster.
@@ -315,7 +294,7 @@ export function useLiveFriendEvents(): void {
         const failedPlatform = failedKey[1] as Friend['platform']
         if (
           failedKey[0] === 'friends' &&
-          isRateLimited(action.error) &&
+          isRateLimitedError(action.error) &&
           !quarantined.has(failedPlatform)
         ) {
           scheduleSlowDownRead(failedPlatform)
@@ -410,8 +389,4 @@ export function useLiveFriendEvents(): void {
       for (const platform of [...slowDownReads.keys()]) dropSlowDownRead(platform)
     }
   }, [queryClient])
-}
-
-function isRateLimited(error: unknown): boolean {
-  return error instanceof Error && error.message === 'rate_limited'
 }

@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { act, render, screen, cleanup, fireEvent, within, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import type {
   ActivityEntry,
   ActivityListRequest,
@@ -24,6 +24,7 @@ import { fullFriend } from '../test-utils/friendFixture'
 import { activityListOf, visitListOf } from '../test-utils/historyFixture'
 import ActivityView from './ActivityView'
 import FriendHistoryDialog from './FriendHistoryDialog'
+import { newClient } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
 
 vi.mock('../queries/friends', async (importOriginal) => ({
@@ -31,15 +32,6 @@ vi.mock('../queries/friends', async (importOriginal) => ({
   useFriends: () => ({ data: [], isPending: false })
 }))
 vi.mock('../hooks/useAvatar', () => ({ useAvatar: () => null }))
-vi.mock('../queries/auth', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../queries/auth')>()),
-  useAuthStatus: (platform: 'vrchat' | 'chilloutvr') => ({
-    data: { platform, state: 'authenticated', accountId: null, displayName: null },
-    isSuccess: true,
-    isFetching: false,
-    isPending: false
-  })
-}))
 vi.stubGlobal(
   'ResizeObserver',
   class {
@@ -101,7 +93,7 @@ const clearInstanceLog = vi.fn(() => Promise.resolve())
 const getFriendHistory = vi.fn((): Promise<FriendHistoryFacts[]> => Promise.resolve([]))
 
 function renderWith(node: React.JSX.Element): void {
-  const client = new QueryClient()
+  const client = newClient()
   render(<QueryClientProvider client={client}>{node}</QueryClientProvider>)
   subscribeHistory(client)
 }

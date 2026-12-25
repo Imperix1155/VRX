@@ -12,7 +12,7 @@
 import { useMemo } from 'react'
 import type { InboxItem } from '@shared/inbox'
 import type { Platform } from '@shared/types'
-import { useAvatarAccount } from '../queries/avatarLibrary'
+import { useSignedInAccount } from '../queries/auth'
 import { useWornAvatar, type WornAvatarState } from '../queries/currentAvatar'
 import { useInbox } from '../queries/inbox'
 import { useSettingsStore } from '../stores/settings'
@@ -34,8 +34,8 @@ export function useGlance(platforms: readonly Platform[]): Glance {
     () => latestInvitePerPlatform(inbox.data?.items ?? [], platforms),
     [inbox.data, platforms]
   )
-  const vrcAccount = useAvatarAccount('vrchat')
-  const cvrAccount = useAvatarAccount('chilloutvr')
+  const vrcAccount = useSignedInAccount('vrchat')
+  const cvrAccount = useSignedInAccount('chilloutvr')
   const signedIn = platforms.filter(
     (platform) => (platform === 'vrchat' ? vrcAccount : cvrAccount) !== null
   )

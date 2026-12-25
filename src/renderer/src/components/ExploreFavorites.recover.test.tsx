@@ -4,7 +4,7 @@
  * stars and the account's own favorite worlds (main answers those from memory
  * with fresh references).
  */
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, screen, type RenderResult } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ExploreWorld } from '@shared/explore'
 import type { GameFavoritesResult } from '@shared/gameFavorites'
@@ -15,7 +15,10 @@ import { useFriendsStore } from '../stores/friends'
 import { useSettingsStore } from '../stores/settings'
 import type { RecoverWorlds } from '../hooks/useExploreWorldSelection'
 import ExploreFavorites from './ExploreFavorites'
+import { render as renderIn } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
+
+const render = (ui: React.JSX.Element): RenderResult => renderIn(ui, queryClient)
 
 const lastRecover: { current: RecoverWorlds | null } = { current: null }
 

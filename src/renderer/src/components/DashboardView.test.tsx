@@ -12,7 +12,6 @@
  */
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import {
-  render,
   renderHook,
   screen,
   cleanup,
@@ -21,6 +20,7 @@ import {
   waitFor,
   within
 } from '@testing-library/react'
+import { newClient, render } from '../test-utils/render'
 import type { Friend, VrcFriend } from '@shared/types'
 import type { ExplorePlatformSnapshot, ExploreWorld, ExploreWorldSnapshot } from '@shared/explore'
 import { DEFAULT_SETTINGS } from '@shared/settings'
@@ -62,20 +62,6 @@ vi.mock('../hooks/useGlance', () => ({
     glanceData.platforms = platforms
     return glanceData.value
   }
-}))
-const signedOut = vi.hoisted(() => ({ value: false }))
-vi.mock('../queries/auth', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../queries/auth')>()),
-  useAuthStatus: (platform: 'vrchat' | 'chilloutvr') => ({
-    data: signedOut.value
-      ? { platform, state: 'unauthenticated' }
-      : {
-          platform,
-          state: 'authenticated',
-          accountId: `${platform}-test`,
-          displayName: 'Test User'
-        }
-  })
 }))
 
 // Assertions go through the shared catalog, so a copy tweak doesn't break behavior tests.
@@ -2003,7 +1989,6 @@ describe('Dashboard quick reorder (owner, 2026-11-15)', () => {
   afterEach(() => {
     useUiStore.setState({ reorderMode: false })
     glanceData.value = SOME_GLANCE
-    signedOut.value = false
   })
 
   function renderReady(): HTMLElement {
@@ -2050,9 +2035,9 @@ describe('Dashboard quick reorder (owner, 2026-11-15)', () => {
       query: { data: undefined, isPending: false, isError: true }
     }
   ])('can be reordered while $when', ({ out, query }) => {
-    signedOut.value = out
     stubQueries(query, query)
-    const { container } = render(<DashboardView />)
+    const state = out ? 'unauthenticated' : 'authenticated'
+    const { container } = render(<DashboardView />, newClient({ vrchat: state, chilloutvr: state }))
     const [shown] = container.querySelectorAll('[data-page-panel] > div')
     expect(shown?.textContent).not.toBe('')
     act(() => useUiStore.getState().setReorderMode(true))

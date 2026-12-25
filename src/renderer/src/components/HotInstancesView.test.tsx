@@ -5,7 +5,8 @@
  * Dashboard switch never hides the page.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, within } from '@testing-library/react'
+import { screen, cleanup, fireEvent, within } from '@testing-library/react'
+import { render } from '../test-utils/render'
 import type { Friend, VrcFriend } from '@shared/types'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import { translate as msg } from '../i18n/translate'
@@ -19,12 +20,6 @@ vi.mock('../queries/friends', async (importOriginal) => ({
   useFriends: useFriendsMock
 }))
 vi.mock('../hooks/useAvatar', () => ({ useAvatar: () => null }))
-vi.mock('../queries/auth', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../queries/auth')>()),
-  useAuthStatus: (platform: 'vrchat' | 'chilloutvr') => ({
-    data: { platform, state: 'authenticated', accountId: `${platform}-test`, displayName: 'Test' }
-  })
-}))
 
 function crowd(world: string, count: number): Friend[] {
   return Array.from({ length: count }, (_, i): VrcFriend => ({

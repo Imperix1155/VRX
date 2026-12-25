@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import type {
   CommunityGroup,
   CommunitySearchResult,
@@ -16,7 +16,7 @@ import type {
   WorldListResult
 } from '@shared/community'
 import type { ExploreWorld } from '@shared/explore'
-import type { AuthStatus, Platform } from '@shared/types'
+import type { AuthState, Platform } from '@shared/types'
 import i18n from '../i18n'
 import { translate as msg } from '../i18n/translate'
 import { useFriendsStore } from '../stores/friends'
@@ -28,6 +28,7 @@ import ExploreListPanel from './ExploreLists'
 import TopBarCounts from './TopBarCounts'
 import { usePlayerCounts } from '../hooks/usePlayerCounts'
 import ProfileDetails from './ProfileDetails'
+import { newClient } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
 
 /** VRChat's website pages, spelled so the path guard does not read a folder. */
@@ -72,18 +73,10 @@ vi.mock('./WorldResults', () => ({
     )
   }
 }))
-const authState = vi.hoisted(() => ({ vrchat: 'authenticated', chilloutvr: 'authenticated' }))
-vi.mock('../queries/auth', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../queries/auth')>()),
-  useAuthStatus: (platform: Platform) => {
-    const state = authState[platform]
-    const data: AuthStatus =
-      state === 'authenticated'
-        ? { platform, state, accountId: `${platform}-me`, displayName: 'Me' }
-        : { platform, state: 'unauthenticated', accountId: null, displayName: null }
-    return { data, isSuccess: true, isFetching: false, isPending: false }
-  }
-}))
+const authState: Record<Platform, AuthState> = {
+  vrchat: 'authenticated',
+  chilloutvr: 'authenticated'
+}
 
 const VRC_ID = 'usr_5a3c1e2d-0000-4000-8000-000000000001'
 const CVR_ID = '5a3c1e2d-0000-4000-8000-000000000002'
@@ -199,7 +192,7 @@ const bridge = {
 }
 
 function renderWith(node: React.ReactNode): void {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const client = newClient(authState)
   render(<QueryClientProvider client={client}>{node}</QueryClientProvider>)
 }
 
@@ -1009,7 +1002,7 @@ function Counts({
 }
 
 function renderCounts(props: React.ComponentProps<typeof Counts>): (next: typeof props) => void {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const client = newClient(authState)
   const view = render(
     <QueryClientProvider client={client}>
       <Counts {...props} />

@@ -6,34 +6,21 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import type { AvatarItem, AvatarLibraryResult } from '@shared/avatarLibrary'
-import { PLATFORM_NAMES, type AuthStatus, type Platform } from '@shared/types'
+import { PLATFORM_NAMES, type AuthState, type Platform } from '@shared/types'
 import { translate as msg } from '../i18n/translate'
 import { useFriendsStore } from '../stores/friends'
 import { useUiStore } from '../stores/ui'
 import AvatarsView, { UPLOADS_FIRST_STEP } from './AvatarsView'
+import { newClient } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
 
 vi.mock('../hooks/useAvatar', () => ({ useAvatar: () => null }))
-const authState = vi.hoisted(() => ({ vrchat: 'authenticated', chilloutvr: 'authenticated' }))
-vi.mock('../queries/auth', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../queries/auth')>()),
-  useAuthStatus: (platform: Platform) => {
-    const state = authState[platform]
-    const data: AuthStatus =
-      state === 'authenticated'
-        ? { platform, state, accountId: `${platform}-me`, displayName: 'Me' }
-        : {
-            platform,
-            // 'error': the sign-in check couldn't reach the platform.
-            state: state === 'error' ? 'error' : 'unauthenticated',
-            accountId: null,
-            displayName: null
-          }
-    return { data, isSuccess: true, isFetching: false, isPending: false }
-  }
-}))
+const authState: Record<Platform, AuthState> = {
+  vrchat: 'authenticated',
+  chilloutvr: 'authenticated'
+}
 
 function avatar(platform: Platform, index: number, name: string): AvatarItem {
   const guid = `5a3c1e2d-0000-4000-8000-${String(index).padStart(12, '0')}`
@@ -77,7 +64,7 @@ const bridge = {
 }
 
 function renderView(): void {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const client = newClient(authState)
   render(
     <QueryClientProvider client={client}>
       <AvatarsView />
@@ -414,7 +401,7 @@ describe('AvatarsView', () => {
 
   it('keeps a loaded library when the page closes and opens again', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const client = newClient(authState)
     const view = render(
       <QueryClientProvider client={client}>
         <AvatarsView />

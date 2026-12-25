@@ -4,7 +4,8 @@
  * A wide pane is injected because jsdom does not lay out the content pane.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, screen, within } from '@testing-library/react'
+import { render } from '../test-utils/render'
 import {
   defaultDashboardLayout,
   type DashboardCell,
@@ -36,17 +37,6 @@ vi.mock('./DashboardGlance', () => ({
 }))
 vi.mock('../hooks/useGlance', () => ({
   useGlance: () => ({ wearing: null, invites: null })
-}))
-vi.mock('../queries/auth', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../queries/auth')>()),
-  useAuthStatus: (platform: 'vrchat' | 'chilloutvr') => ({
-    data: {
-      platform,
-      state: 'authenticated',
-      accountId: `${platform}-test`,
-      displayName: 'Test User'
-    }
-  })
 }))
 vi.mock('../hooks/usePictureColumns', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../hooks/usePictureColumns')>()

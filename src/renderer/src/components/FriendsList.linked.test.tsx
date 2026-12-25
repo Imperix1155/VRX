@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Friend, InstanceInfo } from '@shared/types'
 import type { LinkedProfile } from '@shared/linkedProfiles'
 import { DEFAULT_SETTINGS } from '@shared/settings'
-import { render } from '../test-utils/render'
+import { newClient, render, setAuth } from '../test-utils/render'
 import { fullFriend } from '../test-utils/friendFixture'
 import { useFriendsStore } from '../stores/friends'
 import { useSettingsStore } from '../stores/settings'
@@ -17,8 +17,7 @@ import { stubBridge } from '../test-utils/stubBridge'
 const mocks = vi.hoisted(() => ({
   friends: vi.fn(),
   links: vi.fn(),
-  accounts: { vrchat: 'vrchat-owner', chilloutvr: 'chilloutvr-owner' },
-  authError: false
+  accounts: { vrchat: 'vrchat-owner', chilloutvr: 'chilloutvr-owner' }
 }))
 vi.mock('../queries/friends', async (original) => ({
   ...(await original<typeof import('../queries/friends')>()),
@@ -27,16 +26,6 @@ vi.mock('../queries/friends', async (original) => ({
 vi.mock('../queries/linkedProfiles', async (original) => ({
   ...(await original<typeof import('../queries/linkedProfiles')>()),
   useLinkedProfiles: mocks.links
-}))
-vi.mock('../queries/auth', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../queries/auth')>()),
-  useAuthStatus: (platform: string) => ({
-    data: {
-      platform,
-      state: mocks.authError ? 'error' : 'authenticated',
-      accountId: mocks.authError ? null : mocks.accounts[platform as keyof typeof mocks.accounts]
-    }
-  })
 }))
 const vrc = {
   ...fullFriend('VRC alias', 'vrchat'),
@@ -94,7 +83,6 @@ function roster(friends: Friend[]): void {
   }))
 }
 beforeEach(() => {
-  mocks.authError = false
   mocks.accounts = { vrchat: 'vrchat-owner', chilloutvr: 'chilloutvr-owner' }
   HTMLDialogElement.prototype.showModal = function () {
     this.open = true
@@ -183,12 +171,15 @@ describe('linked roster integration', () => {
       data: { profiles: [profile], lease: 'lease', accountIds: mocks.accounts },
       isError: false
     })
-    const view = render(<FriendsList />)
+    const client = newClient()
+    render(<FriendsList />, client)
     const list = screen.getByRole('list', { name: 'Friends' })
     fireEvent.click(within(list).getByRole('button', { name: /^Combined/ }))
     const drawer = screen.getByRole('dialog', { name: 'Combined' })
-    mocks.authError = true
-    view.rerender(<FriendsList />)
+    act(() => {
+      setAuth(client, 'vrchat', 'error')
+      setAuth(client, 'chilloutvr', 'error')
+    })
     expect(within(list).getAllByRole('button', { name: /^Combined/ })).toHaveLength(1)
     expect(screen.getByRole('dialog', { name: 'Combined' })).toBe(drawer)
     expect(within(list).queryByRole('button', { name: /^CVR alias/ })).toBeNull()

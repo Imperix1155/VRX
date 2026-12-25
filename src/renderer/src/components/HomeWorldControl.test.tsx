@@ -1,16 +1,17 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { QueryClient } from '@tanstack/react-query'
+import { act, cleanup, fireEvent, screen, waitFor, type RenderResult } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SetHomeWorldResult } from '@shared/homeWorld'
 import '../i18n'
-import { queryClient } from '../queries/queryClient'
-import { homeWorldQueryKeyForPlatform } from '../queries/homeWorld'
 import HomeWorldControl from './HomeWorldControl'
+import { render as renderIn } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
 
 const WORLD = 'wrld_4cf554b4-430c-4f8f-b53e-1f294eed230b'
 const OTHER = 'wrld_00000000-0000-4000-8000-000000000002'
 
+let queryClient: QueryClient
 let setHomeWorld: ReturnType<typeof vi.fn<(req: unknown) => Promise<SetHomeWorldResult>>>
 
 function signIn(accountId: string | null): void {
@@ -21,6 +22,8 @@ function signIn(accountId: string | null): void {
       : { platform: 'vrchat', state: 'authenticated', accountId, displayName: 'Me' }
   )
 }
+
+const render = (ui: React.JSX.Element): RenderResult => renderIn(ui, queryClient)
 
 function control(worldId = WORLD, worldRef = 'ref-a'): React.JSX.Element {
   return (
@@ -37,14 +40,11 @@ function control(worldId = WORLD, worldRef = 'ref-a'): React.JSX.Element {
 beforeEach(() => {
   setHomeWorld = vi.fn(async () => ({ ok: true, platform: 'vrchat', worldId: WORLD }) as const)
   window.vrx = stubBridge({ setHomeWorld })
+  queryClient = new QueryClient()
   signIn('usr_me')
 })
 
-afterEach(() => {
-  cleanup()
-  queryClient.removeQueries({ queryKey: ['auth-status'] })
-  queryClient.removeQueries({ queryKey: homeWorldQueryKeyForPlatform('vrchat') })
-})
+afterEach(cleanup)
 
 describe('HomeWorldControl', () => {
   it('asks once, then sends one write by reference and says it is home', async () => {
@@ -117,7 +117,9 @@ describe('HomeWorldControl', () => {
     )
     const confirm = screen.getByRole('button', { name: 'Make home' })
     fireEvent.click(confirm)
-    const pending = screen.getByRole('button', { name: 'Setting…' })
+    // The second click of a double press.
+    fireEvent.click(confirm)
+    const pending = await screen.findByRole('button', { name: 'Setting…' })
     expect(pending.getAttribute('aria-disabled')).toBe('true')
     expect(pending.hasAttribute('disabled')).toBe(false)
     expect(document.activeElement).toBe(pending)
@@ -143,7 +145,7 @@ describe('HomeWorldControl', () => {
     })
     expect(screen.getByRole('status').textContent).not.toBe('')
     act(() => signIn('usr_someone_else'))
-    expect(screen.getByRole('status').textContent).toBe('')
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe(''))
   })
 
   it('drops a reply that arrives after the account changed', async () => {
@@ -154,6 +156,7 @@ describe('HomeWorldControl', () => {
       screen.getByRole('button', { name: 'Set as home world: Sunset Lounge on VRChat' })
     )
     fireEvent.click(screen.getByRole('button', { name: 'Make home' }))
+    await screen.findByRole('button', { name: 'Setting…' })
     act(() => signIn('usr_someone_else'))
     await act(async () => {
       finish({ ok: false, reason: 'failed' })
@@ -178,6 +181,7 @@ describe('HomeWorldControl', () => {
       screen.getByRole('button', { name: 'Set as home world: Sunset Lounge on VRChat' })
     )
     fireEvent.click(screen.getByRole('button', { name: 'Make home' }))
+    await screen.findByRole('button', { name: 'Setting…' })
     const elsewhere = screen.getByLabelText('Elsewhere')
     elsewhere.focus()
     await act(async () => {

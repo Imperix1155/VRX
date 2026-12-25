@@ -23,12 +23,6 @@ vi.mock('../queries/friends', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../queries/friends')>()),
   useFriends: useFriendsMock
 }))
-vi.mock('../queries/auth', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../queries/auth')>()),
-  useAuthStatus: (platform: Platform) => ({
-    data: { platform, state: 'authenticated', accountId: `${platform}-test`, displayName: 'Me' }
-  })
-}))
 // The profile has its own tests (CommunityPages.test.tsx); here only what the
 // drawer asks of it matters.
 vi.mock('./ProfileDetails', () => ({

@@ -9,12 +9,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { AvatarLibraryResult, CurrentAvatarResult } from '@shared/avatarLibrary'
 import type { Platform } from '@shared/types'
 import type { Kept } from '../utils/community'
-import {
-  AVATAR_LIBRARY_STALE_MS,
-  avatarLibraryQueryKey,
-  useAvatarAccount,
-  useAvatarLibrary
-} from './avatarLibrary'
+import { useSignedInAccount } from './auth'
+import { AVATAR_LIBRARY_STALE_MS, avatarLibraryQueryKey, useAvatarLibrary } from './avatarLibrary'
 
 /** Account-keyed, so an old account's avatar can never show under a new one. */
 function currentAvatarQueryKey(
@@ -40,7 +36,7 @@ export interface WornAvatarState {
  */
 export function useWornAvatar(platform: Platform, enabled: boolean): WornAvatarState {
   const queryClient = useQueryClient()
-  const accountId = useAvatarAccount(platform)
+  const accountId = useSignedInAccount(platform)
   // Observes the Avatars page's cache only; disabled, so it never reads.
   const library = useAvatarLibrary(platform, false)
   const current = useQuery({

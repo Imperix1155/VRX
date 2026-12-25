@@ -7,10 +7,10 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { type QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { PersonProfile, ProfileResult } from '@shared/community'
 import type { RelationshipResult } from '@shared/socialActions'
-import type { AuthStatus, Friend, Platform } from '@shared/types'
+import type { Friend, Platform } from '@shared/types'
 import {
   PROFILE_WAIT_MS,
   PROFILE_WAIT_TRIES,
@@ -20,20 +20,8 @@ import {
   useProfile
 } from './community'
 import { EMPTY_ROSTER_PLACEHOLDER, friendsQueryKey } from './friends'
+import { newClient } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
-
-vi.mock('./auth', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./auth')>()),
-  useAuthStatus: (platform: Platform) => {
-    const data: AuthStatus = {
-      platform,
-      state: 'authenticated',
-      accountId: `${platform}-me`,
-      displayName: 'Me'
-    }
-    return { data, isSuccess: true, isFetching: false, isPending: false }
-  }
-}))
 
 const VRC_ID = 'usr_5a3c1e2d-0000-4000-8000-000000000001'
 const CVR_ID = '5a3c1e2d-0000-4000-8000-00000000000a'
@@ -54,10 +42,6 @@ function wrapper(client: QueryClient) {
   return function Wrapper({ children }: { children: React.ReactNode }): React.JSX.Element {
     return <QueryClientProvider client={client}>{children}</QueryClientProvider>
   }
-}
-
-function newClient(): QueryClient {
-  return new QueryClient({ defaultOptions: { queries: { retry: false } } })
 }
 
 beforeEach(() => {

@@ -23,17 +23,6 @@ vi.mock('../queries/friends', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../queries/friends')>()),
   useFriends: useFriendsMock
 }))
-vi.mock('../queries/auth', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../queries/auth')>()),
-  useAuthStatus: (platform: 'vrchat' | 'chilloutvr') => ({
-    data: {
-      platform,
-      state: 'authenticated',
-      accountId: `${platform}-test`,
-      displayName: 'Test User'
-    }
-  })
-}))
 
 const friend: Friend = {
   platformUserId: 'usr_alex',

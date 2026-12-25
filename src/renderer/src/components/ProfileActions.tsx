@@ -16,7 +16,7 @@ import { useTranslation } from 'react-i18next'
 import type { RelationshipResult, SocialAction, SocialActionResult } from '@shared/socialActions'
 import { PLATFORM_NAMES, type Platform } from '@shared/types'
 import { useScrimDismiss } from '../hooks/useScrimDismiss'
-import { useAvatarAccount } from '../queries/avatarLibrary'
+import { useSignedInAccount } from '../queries/auth'
 import { useRelationship, useSocialAction } from '../queries/community'
 import { keepTabInModal } from '../utils/modalTab'
 import { onSessionEnd } from '../utils/onSessionEnd'
@@ -98,7 +98,7 @@ export default function ProfileActions({
   const toggleRef = useRef<HTMLButtonElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
   const relationship = useRelationship(platform, userId, open)
-  const signedIn = useAvatarAccount(platform) !== null
+  const signedIn = useSignedInAccount(platform) !== null
   const platformName = PLATFORM_NAMES[platform]
   const result: RelationshipResult | undefined = signedIn
     ? relationship.data

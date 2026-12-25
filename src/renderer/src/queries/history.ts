@@ -21,7 +21,7 @@ import type {
 import { HISTORY_LIST_STEP } from '@shared/constants'
 import type { InstanceVisit, InstanceVisitPerson } from '@shared/instanceLog'
 import { PLATFORMS, type Platform } from '@shared/types'
-import { askAgain, queryClient } from './queryClient'
+import { askAgain } from './queryClient'
 
 /** Not persisted in the renderer: only the `friends` namespace survives a
  *  restart here (cache.ts). Main saves history itself. */
@@ -102,32 +102,23 @@ export function useInstanceVisits(
 }
 
 /** The newest activity of each platform, for the Friends list's Recent order.
- *  It uses the shared client directly (like the favorites hooks) so the list
- *  renders without a provider, and reads nothing until `enabled`. It is kept
- *  while no view shows it, so the page does not open in one order and jump to
- *  another. */
+ *  It is kept while no view shows it, so the page does not open in one order
+ *  and jump to another. */
 export function useActivityForFriendsOrder(enabled: boolean): ActivityEntry[] | undefined {
-  return useQuery(
-    {
-      ...localRead,
-      queryKey: [...historyKey, 'friends-order'],
-      queryFn: async () => {
-        const lists = await Promise.all(
-          PLATFORMS.map((platform) =>
-            window.vrx.getActivity({
-              platforms: [platform],
-              filter: 'all',
-              count: HISTORY_LIST_STEP
-            })
-          )
+  return useQuery({
+    ...localRead,
+    queryKey: [...historyKey, 'friends-order'],
+    queryFn: async () => {
+      const lists = await Promise.all(
+        PLATFORMS.map((platform) =>
+          window.vrx.getActivity({ platforms: [platform], filter: 'all', count: HISTORY_LIST_STEP })
         )
-        return lists.flatMap((list) => list.rows)
-      },
-      gcTime: Infinity,
-      enabled
+      )
+      return lists.flatMap((list) => list.rows)
     },
-    queryClient
-  ).data
+    gcTime: Infinity,
+    enabled
+  }).data
 }
 
 /** What VRX has saved about a friendship (friends since, earlier names, rooms

@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { createElement } from 'react'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@renderer/i18n'
+import { render } from '@renderer/test-utils/render'
 import CatalogScene from './catalog-scenes'
 import { sourceScenarios } from './scenarios'
 

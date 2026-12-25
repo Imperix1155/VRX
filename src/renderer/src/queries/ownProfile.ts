@@ -7,7 +7,7 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import type { OwnProfileChanges, OwnProfileResult, SaveOwnProfileResult } from '@shared/ownProfile'
 import type { Platform } from '@shared/types'
-import { useAvatarAccount } from './avatarLibrary'
+import { useSignedInAccount } from './auth'
 
 function ownProfileQueryKey(
   platform: Platform,
@@ -17,7 +17,7 @@ function ownProfileQueryKey(
 }
 
 export function useOwnProfile(platform: Platform): UseQueryResult<OwnProfileResult, Error> {
-  const accountId = useAvatarAccount(platform)
+  const accountId = useSignedInAccount(platform)
   return useQuery({
     queryKey: ownProfileQueryKey(platform, accountId),
     queryFn: () => window.vrx.getOwnProfile({ platform }),

@@ -2,17 +2,12 @@ import { useCallback, useMemo } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { IpcInvoke } from '@shared/ipc'
 import type { Platform } from '@shared/types'
-import { useAuthStatus } from './auth'
+import { useSignedInAccount } from './auth'
 
 type AlertPicks = IpcInvoke['get-alert-picks']['res']
 type SaveReason = Extract<IpcInvoke['set-alert-pick']['res'], { ok: false }>['reason']
 
 const NO_PICKS: AlertPicks = { friendIds: [], bypassFriendIds: [], optOuts: {} }
-
-/** Prefix key for every account's picks on one platform (boundary clearing). */
-export function alertPicksPlatformKey(platform: Platform): readonly ['alert-picks', Platform] {
-  return ['alert-picks', platform] as const
-}
 
 function alertPicksQueryKey(
   platform: Platform,
@@ -44,8 +39,7 @@ export function useAlertPicks(platform: Platform): {
   /** Loaded with a revision, so a change can be saved. */
   writable: boolean
 } {
-  const auth = useAuthStatus(platform)
-  const accountId = auth.data?.state === 'authenticated' ? (auth.data.accountId ?? null) : null
+  const accountId = useSignedInAccount(platform)
   const query = useQuery({
     queryKey: alertPicksQueryKey(platform, accountId),
     queryFn: () => fetchAlertPicks(platform, accountId ?? ''),

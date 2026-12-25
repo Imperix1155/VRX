@@ -9,13 +9,10 @@ import { useQueryClient } from '@tanstack/react-query'
 import type { FriendActionResult, FriendRequestAnswer } from '@shared/friendActions'
 import type { Platform } from '@shared/types'
 import { inboxKey } from './inbox'
+import { isRateLimitedError } from './queryClient'
 
 function failed(error: unknown): FriendActionResult {
-  return {
-    ok: false,
-    reason:
-      error instanceof Error && error.message === 'rate_limited' ? 'rate-limited' : 'unavailable'
-  }
+  return { ok: false, reason: isRateLimitedError(error) ? 'rate-limited' : 'unavailable' }
 }
 
 async function answerFriendRequest(

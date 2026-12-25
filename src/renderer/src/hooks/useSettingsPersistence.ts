@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { LoadedSettings } from '@shared/ipc'
+import { isRateLimitedError } from '../queries/queryClient'
 import { useSettingsStore } from '../stores/settings'
 
 /** Waits before another try when main turned a burst of requests away. */
@@ -10,7 +11,7 @@ async function loadSettings(): Promise<LoadedSettings> {
     try {
       return await window.vrx.getSettings()
     } catch (error) {
-      if (!(error instanceof Error && error.message === 'rate_limited')) throw error
+      if (!isRateLimitedError(error)) throw error
       await new Promise((resolve) => setTimeout(resolve, delay))
     }
   }

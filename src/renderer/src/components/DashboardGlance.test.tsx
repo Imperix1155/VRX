@@ -16,10 +16,10 @@ import {
   within,
   type RenderResult
 } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { type QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { AvatarItem, AvatarLibraryResult, CurrentAvatarResult } from '@shared/avatarLibrary'
 import type { InboxItem } from '@shared/inbox'
-import { PLATFORM_NAMES, type AuthStatus, type Platform } from '@shared/types'
+import { PLATFORM_NAMES, type Platform } from '@shared/types'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import { translate as msg } from '../i18n/translate'
 import { avatarLibraryQueryKey } from '../queries/avatarLibrary'
@@ -27,24 +27,13 @@ import { useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
 import { useGlance } from '../hooks/useGlance'
 import DashboardGlance from './DashboardGlance'
+import { newClient, setAuth } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
 
 vi.mock('../hooks/useAvatar', () => ({ useAvatar: () => null }))
 vi.mock('../queries/friends', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../queries/friends')>()),
   useFriends: () => ({ data: [] })
-}))
-const authState = vi.hoisted(() => ({ vrchat: 'authenticated', chilloutvr: 'authenticated' }))
-vi.mock('../queries/auth', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../queries/auth')>()),
-  useAuthStatus: (platform: Platform) => {
-    const state = authState[platform]
-    const data: AuthStatus =
-      state === 'authenticated'
-        ? { platform, state, accountId: `${platform}-me`, displayName: 'Me' }
-        : { platform, state: 'unauthenticated', accountId: null, displayName: null }
-    return { data, isSuccess: true, isFetching: false, isPending: false }
-  }
 }))
 
 function avatar(platform: Platform, index: number, name: string): AvatarItem {
@@ -117,7 +106,7 @@ const wornFor = ({ platform }: { platform: Platform }): Promise<CurrentAvatarRes
   Promise.resolve({ ok: true, platform, current: platform === 'vrchat' ? vrcWorn : cvrWorn })
 
 beforeEach(() => {
-  client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  client = newClient()
   inboxItems = []
   bridge.getCurrentAvatar.mockImplementation(wornFor)
   window.vrx = stubBridge(bridge)
@@ -128,8 +117,6 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
-  authState.vrchat = 'authenticated'
-  authState.chilloutvr = 'authenticated'
 })
 
 const wornRow = (item: AvatarItem): Promise<HTMLElement> =>
@@ -194,7 +181,7 @@ describe('DashboardGlance: Wearing now', () => {
   })
 
   it('skips a signed-out platform entirely', async () => {
-    authState.chilloutvr = 'unauthenticated'
+    setAuth(client, 'chilloutvr', 'unauthenticated')
     renderGlance()
     await wornRow(vrcWorn)
     expect(screen.queryByText(PLATFORM_NAMES.chilloutvr)).toBeNull()

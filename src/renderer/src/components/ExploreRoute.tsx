@@ -170,7 +170,7 @@ export default function ExploreRoute(): React.JSX.Element {
   const refreshFavorites = useCallback(() => {
     track(
       'favorites',
-      shownPlatforms(platformFilter).map((platform) => refreshGameFavorites(platform))
+      shownPlatforms(platformFilter).map((platform) => refreshGameFavorites(queryClient, platform))
     )
   }, [platformFilter, track])
   const refresh = useCallback(() => {

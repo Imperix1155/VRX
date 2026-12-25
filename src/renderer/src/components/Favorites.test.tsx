@@ -4,7 +4,7 @@
  * (a linked person is one VRX star), the world sheet star, the account's own
  * game favorite groups in the same panel, and Explore → Favorites.
  */
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, type RenderResult } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ExploreWorld } from '@shared/explore'
 import type { Friend, Platform } from '@shared/types'
@@ -16,7 +16,10 @@ import { useSettingsStore } from '../stores/settings'
 import FriendFavoriteStar from './FriendFavoriteStar'
 import WorldFavoriteStar from './WorldFavoriteStar'
 import ExploreFavorites from './ExploreFavorites'
+import { render as renderIn } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
+
+const render = (ui: React.JSX.Element): RenderResult => renderIn(ui, queryClient)
 
 vi.stubGlobal(
   'IntersectionObserver',

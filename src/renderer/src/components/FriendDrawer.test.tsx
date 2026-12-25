@@ -8,10 +8,10 @@
  */
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import type { Friend, InstanceInfo } from '@shared/types'
 import { DEFAULT_SETTINGS } from '@shared/settings'
-import { render } from '../test-utils/render'
+import { newClient, render } from '../test-utils/render'
 import '../i18n'
 import { useProfileSelection } from '../stores/profileSelection'
 import { useFriendsStore } from '../stores/friends'
@@ -24,17 +24,6 @@ const useFriendsMock = vi.hoisted(() => vi.fn())
 vi.mock('../queries/friends', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../queries/friends')>()),
   useFriends: useFriendsMock
-}))
-vi.mock('../queries/auth', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../queries/auth')>()),
-  useAuthStatus: (platform: 'vrchat' | 'chilloutvr') => ({
-    data: {
-      platform,
-      state: 'authenticated',
-      accountId: `${platform}-test`,
-      displayName: 'Test User'
-    }
-  })
 }))
 
 const publicInstance: InstanceInfo = {
@@ -724,7 +713,7 @@ describe('FriendDrawer (VRX-69)', () => {
         relationship: { platform: 'vrchat', userId: 'usr_alex', isFriend: true, blocked: false }
       })
     })
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const client = newClient()
     const list = (): React.JSX.Element => (
       <QueryClientProvider client={client}>
         <FriendsList />

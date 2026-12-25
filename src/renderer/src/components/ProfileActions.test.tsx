@@ -7,30 +7,18 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { type QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type {
   Relationship,
   RelationshipResult,
   SocialAction,
   SocialActionResult
 } from '@shared/socialActions'
-import type { AuthStatus, Platform } from '@shared/types'
+import type { Platform } from '@shared/types'
 import { translate as msg } from '../i18n/translate'
 import ProfileActions from './ProfileActions'
+import { newClient } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
-
-vi.mock('../queries/auth', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../queries/auth')>()),
-  useAuthStatus: (platform: Platform) => {
-    const data: AuthStatus = {
-      platform,
-      state: 'authenticated',
-      accountId: `${platform}-me`,
-      displayName: 'Me'
-    }
-    return { data, isSuccess: true, isFetching: false, isPending: false }
-  }
-}))
 
 const IDS: Record<Platform, string> = {
   vrchat: 'usr_5a3c1e2d-0000-4000-8000-000000000001',
@@ -64,7 +52,7 @@ const bridge = {
 }
 
 function renderActions(platform: Platform = 'vrchat'): QueryClient {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const client = newClient()
   render(
     <QueryClientProvider client={client}>
       <ProfileActions platform={platform} userId={IDS[platform]} name="Lumen" />
@@ -142,7 +130,7 @@ describe('ProfileActions', () => {
 
   it('names only blocking on a profile that is not a friend', async () => {
     state = { isFriend: false, blocked: false }
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const client = newClient()
     render(
       <QueryClientProvider client={client}>
         <ProfileActions platform="vrchat" userId={IDS.vrchat} name="Lumen" notFriend />
@@ -175,7 +163,7 @@ describe('ProfileActions', () => {
   })
 
   it('closes an open question, sending nothing, when the drawer or sheet around it closes', async () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const client = newClient()
     const actions = (panelOpen: boolean): React.JSX.Element => (
       <QueryClientProvider client={client}>
         <ProfileActions platform="vrchat" userId={IDS.vrchat} name="Lumen" panelOpen={panelOpen} />
@@ -332,7 +320,7 @@ describe('ProfileActions', () => {
   })
 
   it('drops "✓ Unfriended" once friend details close, so a later visit starts clean', async () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const client = newClient()
     const actions = (panelOpen: boolean): React.JSX.Element => (
       <QueryClientProvider client={client}>
         <ProfileActions platform="vrchat" userId={IDS.vrchat} name="Lumen" panelOpen={panelOpen} />
@@ -358,7 +346,7 @@ describe('ProfileActions', () => {
     bridge.socialAction.mockImplementationOnce(
       () => new Promise<SocialActionResult>((resolve) => (answer = resolve))
     )
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const client = newClient()
     const actions = (panelOpen: boolean): React.JSX.Element => (
       <QueryClientProvider client={client}>
         <ProfileActions platform="vrchat" userId={IDS.vrchat} name="Lumen" panelOpen={panelOpen} />

@@ -1,79 +1,55 @@
-import { useSyncExternalStore } from 'react'
-import type { SetHomeWorldResult } from '@shared/homeWorld'
-import type { AuthStatus, Platform } from '@shared/types'
-import { authStatusQueryKey } from './auth'
-import { queryClient } from './queryClient'
+import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { SetHomeWorldFailure } from '@shared/homeWorld'
+import type { Platform } from '@shared/types'
+import { useSignedInAccount } from './auth'
+import { failureOf } from './queryClient'
+
+export interface HomeWorldState {
+  accountId: string | null
+  /** The world VRX made home in this session, or null. */
+  homeId: string | null
+  saving: boolean
+  saved: boolean
+  /** Why the last press was refused, until `forget`. */
+  failure: SetHomeWorldFailure | null
+  /** One press, one write; never retried. `worldRef` is main's Explore reference. */
+  press: (worldRef: string, onSettled: () => void) => void
+  forget: () => void
+}
 
 /**
- * The world VRX made home in this session, per account. Nothing reads it from
- * a platform: it only remembers a successful press, so a world sheet can say
- * "Your home world" instead of offering the same change again. Like the rest
- * of Explore, it observes the shared cache instead of mounting queries, so a
- * world sheet never starts an auth read of its own.
+ * The home world of the signed-in account on one platform. Nothing reads it
+ * from the platform: VRX only remembers a change it made, for the session, so
+ * a world sheet can say "Your home world" instead of offering it again.
  */
-function homeWorldQueryKey(
-  platform: Platform,
-  accountId: string | null
-): readonly ['home-world', Platform, string | null] {
-  return ['home-world', platform, accountId] as const
-}
-
-/** Every remembered home world of one platform, any account (identity boundary). */
-export function homeWorldQueryKeyForPlatform(
-  platform: Platform
-): readonly ['home-world', Platform] {
-  return ['home-world', platform] as const
-}
-
-// Kept for the session: no observer ever mounts, so the default collection
-// would otherwise forget a press after five minutes.
-queryClient.setQueryDefaults(['home-world'], { gcTime: Infinity, staleTime: Infinity })
-
-function subscribe(listener: () => void): () => void {
-  return queryClient.getQueryCache().subscribe(listener)
-}
-
-/** The signed-in account a platform's home-world change belongs to, or null. */
-export function useHomeWorldAccount(platform: Platform): string | null {
-  return useSyncExternalStore(
-    subscribe,
-    () => {
-      const auth = queryClient.getQueryData<AuthStatus>(authStatusQueryKey(platform))
-      return auth?.state === 'authenticated' ? (auth.accountId ?? null) : null
+export function useHomeWorld(platform: Platform): HomeWorldState {
+  const client = useQueryClient()
+  const accountId = useSignedInAccount(platform)
+  // With the account in the key, neither a home world nor the answer to a
+  // press ever shows under another account.
+  const queryKey = ['home-world', platform, accountId] as const
+  const { data } = useQuery<string>({ queryKey, queryFn: skipToken, gcTime: Infinity })
+  const change = useMutation({
+    mutationKey: queryKey,
+    mutationFn: async (worldRef: string) => {
+      const result = await window.vrx.setHomeWorld({ platform, worldRef })
+      if (result.ok) client.setQueryData(queryKey, result.worldId)
+      return result
     },
-    () => null
-  )
-}
-
-/** The world ID this session made home for the account, or null when VRX did not. */
-export function useHomeWorldId(platform: Platform, accountId: string | null): string | null {
-  return useSyncExternalStore(
-    subscribe,
-    () =>
-      accountId === null
-        ? null
-        : (queryClient.getQueryData<string>(homeWorldQueryKey(platform, accountId)) ?? null),
-    () => null
-  )
-}
-
-export interface SetHomeWorldInput {
-  platform: Platform
-  /** Main's Explore reference; main resolves it to the platform's world ID. */
-  worldRef: string
-  /** The account the sheet showed; only that account's memory changes. */
-  accountId: string
-}
-
-/** One press, one write. A typed failure is data (`ok: false`), never retried. */
-export async function setHomeWorld({
-  platform,
-  worldRef,
-  accountId
-}: SetHomeWorldInput): Promise<SetHomeWorldResult> {
-  const result = await window.vrx.setHomeWorld({ platform, worldRef })
-  if (result.ok && result.platform === platform) {
-    queryClient.setQueryData(homeWorldQueryKey(platform, accountId), result.worldId)
+    networkMode: 'always'
+  })
+  return {
+    accountId,
+    homeId: data ?? null,
+    saving: change.isPending,
+    saved: change.data?.ok === true,
+    failure: failureOf(change.data, change.error),
+    press: (worldRef, onSettled) => {
+      // Asked of the cache, which already knows of a press made a moment ago.
+      if (client.isMutating({ mutationKey: queryKey }) === 0) {
+        change.mutate(worldRef, { onSettled })
+      }
+    },
+    forget: change.reset
   }
-  return result
 }

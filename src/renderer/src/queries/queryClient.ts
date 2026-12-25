@@ -1,7 +1,8 @@
 import { QueryClient, type QueryKey } from '@tanstack/react-query'
 import { FriendEventReplayOverflowError } from './friendEventReplay'
 
-function isRateLimitedError(error: unknown): boolean {
+/** Main refused a call because there were too many in its window. */
+export function isRateLimitedError(error: unknown): boolean {
   return error instanceof Error && error.message === 'rate_limited'
 }
 
@@ -52,4 +53,35 @@ queryClient.setQueryDefaults(['friends'], { retry: retryUpTo(1) })
 export async function askAgain(client: QueryClient, queryKey: QueryKey): Promise<void> {
   await client.cancelQueries({ queryKey })
   await client.invalidateQueries({ queryKey })
+}
+
+/**
+ * A change to something main keeps for the signed-in account. It shows at
+ * once; when main refuses it, the data is read again, so it shows what main
+ * kept. Resolves to the reason once it does, or to null.
+ */
+export async function saveShown<Shown, Reason extends string>(
+  client: QueryClient,
+  queryKey: QueryKey,
+  change: (shown: Shown) => Shown,
+  save: () => Promise<{ ok: true } | { ok: false; reason: Reason }>
+): Promise<Reason | 'invalid' | null> {
+  await client.cancelQueries({ queryKey })
+  client.setQueryData<Shown>(queryKey, (shown) => (shown === undefined ? shown : change(shown)))
+  const reason = await save().then(
+    (result) => (result.ok ? null : result.reason),
+    () => 'invalid' as const
+  )
+  if (reason !== null) await client.invalidateQueries({ queryKey })
+  return reason
+}
+
+/** Why a call did not work out: main's own reason, or that the call to main
+ *  itself failed. Null when it worked, or has not answered yet. */
+export function failureOf<Reason extends string>(
+  answer: { ok: true } | { ok: false; reason: Reason } | undefined,
+  error: Error | null
+): Reason | 'rate-limited' | 'failed' | null {
+  if (error !== null) return isRateLimitedError(error) ? 'rate-limited' : 'failed'
+  return answer?.ok === false ? answer.reason : null
 }

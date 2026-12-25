@@ -12,7 +12,9 @@ import { useTranslation } from 'react-i18next'
 import type { AvatarItem, AvatarSwitchResult } from '@shared/avatarLibrary'
 import { useAvatar } from '../hooks/useAvatar'
 import { useSheetExpansion, type SheetExpansion } from '../hooks/useSheetExpansion'
-import { useAvatarAccount, useAvatarDetails, useSwitchAvatar } from '../queries/avatarLibrary'
+import { useSignedInAccount } from '../queries/auth'
+import { useAvatarDetails, useSwitchAvatar } from '../queries/avatarLibrary'
+import { isRateLimitedError } from '../queries/queryClient'
 import { PictureBackedPill } from './CardPictureBackdrop'
 import PlatformPill from './PlatformPill'
 import SheetGrabBar from './SheetGrabBar'
@@ -132,7 +134,7 @@ function AvatarSheetPanel({
 }): React.JSX.Element {
   const { t, i18n } = useTranslation()
   const platformName = PLATFORM_NAMES[avatar.platform]
-  const accountId = useAvatarAccount(avatar.platform)
+  const accountId = useSignedInAccount(avatar.platform)
   const details = useAvatarDetails(avatar.platform, avatar.avatarId)
   const shown = details.data?.ok ? details.data.avatar : avatar
   const detailsFailed = details.isError || (details.data !== undefined && !details.data.ok)
@@ -171,7 +173,7 @@ function AvatarSheetPanel({
         onError: (error) =>
           setStatus({
             state: 'failed',
-            reason: error.message === 'rate_limited' ? 'rate-limited' : 'switch-failed'
+            reason: isRateLimitedError(error) ? 'rate-limited' : 'switch-failed'
           })
       }
     )

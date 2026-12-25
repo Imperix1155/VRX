@@ -5,15 +5,16 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode } from 'react'
 import type { CommunityGroup, MyGroupsResult } from '@shared/community'
-import type { AuthStatus, Platform } from '@shared/types'
+import type { Platform } from '@shared/types'
 import '../i18n'
 import { translate as msg } from '../i18n/translate'
 import { useFriendsStore } from '../stores/friends'
 import GroupsView from './GroupsView'
 import SearchView from './SearchView'
+import { newClient } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
 
 type ObserverCallback = ConstructorParameters<typeof IntersectionObserver>[0]
@@ -46,19 +47,6 @@ class IntersectionObserverStub implements IntersectionObserver {
 }
 
 vi.stubGlobal('IntersectionObserver', IntersectionObserverStub)
-
-vi.mock('../queries/auth', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../queries/auth')>()),
-  useAuthStatus: (platform: Platform) => {
-    const data: AuthStatus = {
-      platform,
-      state: 'authenticated',
-      accountId: `${platform}-me`,
-      displayName: 'Me'
-    }
-    return { data, isSuccess: true, isFetching: false, isPending: false }
-  }
-}))
 
 const BANNER_DATA = 'data:image/png;base64,YmFubmVy'
 const ICON_DATA = 'data:image/png;base64,aWNvbg=='
@@ -99,7 +87,7 @@ function renderGroups(groups: Record<Platform, CommunityGroup[]>): void {
     getKeptAvatar: vi.fn(() => Promise.resolve(null))
   }
   window.vrx = stubBridge(bridge)
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const client = newClient()
   render(
     <StrictMode>
       <QueryClientProvider client={client}>
@@ -184,7 +172,7 @@ describe('Groups sheet banner', () => {
         getKeptAvatar: vi.fn(() => Promise.resolve(null))
       }
       window.vrx = stubBridge(bridge)
-      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      const client = newClient()
       render(
         <StrictMode>
           <QueryClientProvider client={client}>
@@ -308,7 +296,7 @@ describe('Search person sheet picture', () => {
       getAvatar,
       getKeptAvatar: vi.fn(() => Promise.resolve(null))
     })
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const client = newClient()
     render(
       <StrictMode>
         <QueryClientProvider client={client}>

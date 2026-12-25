@@ -6,7 +6,8 @@
  * needs no friends list. The row itself: DashboardQuickLaunch.test.tsx.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, screen, within } from '@testing-library/react'
+import { newClient, render } from '../test-utils/render'
 import { PLATFORM_NAMES, type Friend, type Platform } from '@shared/types'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import { translate as msg } from '../i18n/translate'
@@ -28,16 +29,6 @@ vi.mock('./DashboardGlance', () => ({
 }))
 vi.mock('../hooks/useGlance', () => ({
   useGlance: () => ({ wearing: [], invites: { latest: [], total: 0 } })
-}))
-const authState = vi.hoisted((): Record<'vrchat' | 'chilloutvr', string> => ({
-  vrchat: 'authenticated',
-  chilloutvr: 'authenticated'
-}))
-vi.mock('../queries/auth', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../queries/auth')>()),
-  useAuthStatus: (platform: 'vrchat' | 'chilloutvr') => ({
-    data: { platform, state: authState[platform], accountId: `${platform}-test`, displayName: 'Me' }
-  })
 }))
 
 const loaded: QueryStub = { data: [], isPending: false }
@@ -61,8 +52,6 @@ afterEach(() => {
   useFriendsMock.mockReset()
   useFriendsStore.setState({ platformFilter: 'all' })
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS })
-  authState.vrchat = 'authenticated'
-  authState.chilloutvr = 'authenticated'
 })
 
 describe('Dashboard Quick launch placement', () => {
@@ -103,9 +92,7 @@ describe('Dashboard Quick launch placement', () => {
   it('leaves out a platform VRX has no account for, and keeps one whose check is failing', () => {
     stubQueries()
     useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS } })
-    authState.vrchat = 'error'
-    authState.chilloutvr = 'unauthenticated'
-    render(<DashboardView />)
+    render(<DashboardView />, newClient({ vrchat: 'error', chilloutvr: 'unauthenticated' }))
     expect(buttonNames()).toEqual([launchLabel('vrchat')])
   })
 

@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { ExploreWorld } from '@shared/explore'
 import type {
   GameFavoriteKind,
@@ -8,15 +8,10 @@ import type {
   GameFavoritesUnavailable,
   GameFavoriteWriteFailure
 } from '@shared/gameFavorites'
-import type { AccountRevision, AuthStatus, Platform } from '@shared/types'
+import type { Platform } from '@shared/types'
 import { useSettingsStore } from '../stores/settings'
-import { authStatusQueryKey } from './auth'
-import { useSignedInAccount } from './favorites'
-import { queryClient } from './queryClient'
+import { signedInAccount, useSignedInAccount } from './auth'
 
-type Ready = Extract<GameFavoritesResult, { state: 'ready' }>
-
-/** Section heading per platform (quoted keys for the i18n key scan). */
 /** Prefix key for every account's game favorites on one platform (boundary clearing). */
 export function gameFavoritesPlatformKey(
   platform: Platform
@@ -27,13 +22,13 @@ export function gameFavoritesPlatformKey(
 function gameFavoritesKey(
   platform: Platform,
   accountId: string | null
-): readonly ['game-favorites', Platform, string] {
-  return ['game-favorites', platform, accountId ?? ''] as const
+): readonly ['game-favorites', Platform, string | null] {
+  return ['game-favorites', platform, accountId] as const
 }
 
 async function fetchGameFavorites(
   platform: Platform,
-  accountId: string,
+  accountId: string | null,
   refresh: boolean
 ): Promise<GameFavoritesResult> {
   const result = await window.vrx.getGameFavorites(refresh ? { platform, refresh } : { platform })
@@ -48,17 +43,16 @@ async function fetchGameFavorites(
  * A Refresh press: main reads the account again once its cooldown passed,
  * and otherwise answers from memory. The list keeps what it had on a failure.
  */
-export async function refreshGameFavorites(platform: Platform): Promise<void> {
-  const auth = queryClient.getQueryData<AuthStatus>(authStatusQueryKey(platform))
-  const accountId = auth?.state === 'authenticated' ? (auth.accountId ?? null) : null
+export async function refreshGameFavorites(client: QueryClient, platform: Platform): Promise<void> {
+  const accountId = signedInAccount(client, platform)
   if (accountId === null) return
   try {
     const next = await fetchGameFavorites(platform, accountId, true)
     const key = gameFavoritesKey(platform, accountId)
-    const before = queryClient.getQueryData<GameFavoritesResult>(key)
+    const before = client.getQueryData<GameFavoritesResult>(key)
     // A refused Refresh (the cooldown, a busy line) never hides what shows.
     if (next.state !== 'ready' && before?.state === 'ready') return
-    queryClient.setQueryData(key, next)
+    client.setQueryData(key, next)
   } catch {
     // The press can be tried again.
   }
@@ -68,7 +62,6 @@ export interface GameFavoritesState {
   /** `loading` until the first answer; `hidden` while signed out. */
   state: 'loading' | 'hidden' | 'ready' | GameFavoritesUnavailable
   favorites: GameFavorites | null
-  revision: AccountRevision | null
   /** A Refresh press: main reads the account again after its cooldown. */
   refresh: () => Promise<void>
   /**
@@ -87,24 +80,21 @@ export function useGameFavorites(
   platform: Platform,
   { enabled = true, rereadOnShow = false }: { enabled?: boolean; rereadOnShow?: boolean } = {}
 ): GameFavoritesState {
+  const client = useQueryClient()
   const accountId = useSignedInAccount(platform)
   const on = useSettingsStore((s) => s.settings.useGameFavorites) === true
-  const key = gameFavoritesKey(platform, accountId)
-  const query = useQuery(
-    {
-      queryKey: key,
-      queryFn: () => fetchGameFavorites(platform, accountId ?? '', false),
-      enabled: accountId !== null && on && enabled,
-      staleTime: Infinity,
-      // Explore → Favorites asks again each time it shows, so its world
-      // references are fresh. Main answers from memory (no platform request).
-      refetchOnMount: rereadOnShow ? 'always' : true,
-      retry: false,
-      networkMode: 'always'
-    },
-    queryClient
-  )
-  const refresh = useCallback(() => refreshGameFavorites(platform), [platform])
+  const query = useQuery({
+    queryKey: gameFavoritesKey(platform, accountId),
+    queryFn: () => fetchGameFavorites(platform, accountId, false),
+    enabled: accountId !== null && on && enabled,
+    staleTime: Infinity,
+    // Explore → Favorites asks again each time it shows, so its world
+    // references are fresh. Main answers from memory (no platform request).
+    refetchOnMount: rereadOnShow ? 'always' : true,
+    retry: false,
+    networkMode: 'always'
+  })
+  const refresh = useCallback(() => refreshGameFavorites(client, platform), [client, platform])
   const live = accountId !== null && on
   const refetch = query.refetch
   const reread = useCallback(async (): Promise<readonly ExploreWorld[]> => {
@@ -112,22 +102,18 @@ export function useGameFavorites(
     const next = await refetch()
     return next.data?.state === 'ready' ? next.data.favorites.worldList : []
   }, [live, refetch])
-  if (accountId === null)
-    return { state: 'hidden', favorites: null, revision: null, refresh, reread }
-  if (!on) return { state: 'off', favorites: null, revision: null, refresh, reread }
-  const data = query.data
-  if (!data) {
-    return {
-      state: query.isError ? 'unavailable' : 'loading',
-      favorites: null,
-      revision: null,
-      refresh,
-      reread
-    }
+  const data = live ? query.data : undefined
+  return {
+    state:
+      accountId === null
+        ? 'hidden'
+        : !on
+          ? 'off'
+          : (data?.state ?? (query.isError ? 'unavailable' : 'loading')),
+    favorites: data?.state === 'ready' ? data.favorites : null,
+    refresh,
+    reread
   }
-  if (data.state !== 'ready')
-    return { state: data.state, favorites: null, revision: null, refresh, reread }
-  return { state: 'ready', favorites: data.favorites, revision: data.revision, refresh, reread }
 }
 
 /** Both platforms' friends in a game favorite group, as `platform:friendId` keys. */
@@ -199,25 +185,27 @@ export function useSetGameFavorite(): (
   groupKey: string,
   on: boolean
 ) => Promise<GameFavoriteWriteFailure | null> {
-  const vrc = useSignedInAccount('vrchat')
-  const cvr = useSignedInAccount('chilloutvr')
+  const client = useQueryClient()
   return useCallback(
     async (target, groupKey, on) => {
-      const accountId = target.platform === 'vrchat' ? vrc : cvr
+      const accountId = signedInAccount(client, target.platform)
       if (accountId === null) return 'not-authenticated'
       const key = gameFavoritesKey(target.platform, accountId)
-      const before = queryClient.getQueryData<GameFavoritesResult>(key)
-      if (before?.state !== 'ready') return 'stale'
-      const ready: Ready = before
+      const ready = client.getQueryData<GameFavoritesResult>(key)
+      if (ready?.state !== 'ready') return 'stale'
       const current = ready.favorites[bucket(target.kind)][targetId(target)] ?? []
       const optimistic = on
         ? [...current.filter((k) => k !== groupKey), groupKey]
         : current.filter((k) => k !== groupKey)
-      await queryClient.cancelQueries({ queryKey: key })
-      const shown: Ready = { ...ready, favorites: withGroups(ready.favorites, target, optimistic) }
-      queryClient.setQueryData<GameFavoritesResult>(key, () => shown)
-      let reason: GameFavoriteWriteFailure | null = null
-      let kept: string[] | null = null
+      const show = (groups: readonly string[]): void => {
+        client.setQueryData<GameFavoritesResult>(key, (shown) =>
+          shown?.state === 'ready'
+            ? { ...shown, favorites: withGroups(shown.favorites, target, groups) }
+            : shown
+        )
+      }
+      await client.cancelQueries({ queryKey: key })
+      show(optimistic)
       try {
         const result =
           target.kind === 'friend'
@@ -237,21 +225,13 @@ export function useSetGameFavorite(): (
                 on,
                 revision: ready.revision
               })
-        if (result.ok) kept = result.groups
-        else reason = result.reason
+        show(result.ok ? result.groups : current)
+        return result.ok ? null : result.reason
       } catch {
-        reason = 'invalid'
+        show(current)
+        return 'invalid'
       }
-      const latest = queryClient.getQueryData<GameFavoritesResult>(key)
-      if (latest?.state === 'ready') {
-        const settled: Ready = {
-          ...latest,
-          favorites: withGroups(latest.favorites, target, kept ?? current)
-        }
-        queryClient.setQueryData<GameFavoritesResult>(key, () => settled)
-      }
-      return reason
     },
-    [vrc, cvr]
+    [client]
   )
 }

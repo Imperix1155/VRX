@@ -1,15 +1,17 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { QueryClient } from '@tanstack/react-query'
+import { act, cleanup, fireEvent, screen, waitFor, type RenderResult } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ExploreWorldSnapshot } from '@shared/explore'
 import type { SetWorldRatingResult, WorldRatingRead } from '@shared/worldRating'
 import '../i18n'
-import { queryClient } from '../queries/queryClient'
-import { WORLD_RATING_KEEP_MS, worldRatingQueryKeyForPlatform } from '../queries/worldRating'
+import { WORLD_RATING_KEEP_MS } from '../queries/worldRating'
 import ExploreWorldSheet from './ExploreWorldSheet'
 import WorldRatingControl, { WORLD_RATING_ERROR_MS } from './WorldRatingControl'
+import { render as renderIn } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
 
+let queryClient: QueryClient
 let getWorldRating: ReturnType<typeof vi.fn<(req: unknown) => Promise<WorldRatingRead>>>
 let setWorldRating: ReturnType<typeof vi.fn<(req: unknown) => Promise<SetWorldRatingResult>>>
 
@@ -21,6 +23,8 @@ function signIn(accountId: string | null): void {
       : { platform: 'vrchat', state: 'authenticated', accountId, displayName: 'Me' }
   )
 }
+
+const render = (ui: React.JSX.Element): RenderResult => renderIn(ui, queryClient)
 
 function sheet(platform: 'vrchat' | 'chilloutvr'): ExploreWorldSnapshot {
   const selected = {
@@ -50,14 +54,13 @@ beforeEach(() => {
   getWorldRating = vi.fn(async () => ({ ok: true, value: null }) as const)
   setWorldRating = vi.fn(async () => ({ ok: true, value: 'like' }) as const)
   window.vrx = stubBridge({ getWorldRating, setWorldRating })
+  queryClient = new QueryClient()
   signIn('usr_me')
 })
 
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
-  queryClient.removeQueries({ queryKey: ['auth-status'] })
-  queryClient.removeQueries({ queryKey: worldRatingQueryKeyForPlatform('vrchat') })
 })
 
 async function readyLike(): Promise<HTMLButtonElement> {
@@ -118,11 +121,10 @@ describe('WorldRatingControl', () => {
 
     setWorldRating.mockResolvedValue({ ok: true, value: 'dislike' })
     fireEvent.click(screen.getByRole('button', { name: 'Dislike Sunset Lounge' }))
-    expect(
-      screen
-        .getByRole('button', { name: 'Disliked. Clear your rating of Sunset Lounge' })
-        .getAttribute('aria-pressed')
-    ).toBe('true')
+    const disliked = await screen.findByRole('button', {
+      name: 'Disliked. Clear your rating of Sunset Lounge'
+    })
+    expect(disliked.getAttribute('aria-pressed')).toBe('true')
     await waitFor(() =>
       expect(setWorldRating).toHaveBeenCalledWith({
         platform: 'vrchat',
@@ -156,32 +158,31 @@ describe('WorldRatingControl', () => {
         finish = resolve
       })
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Like Sunset Lounge' }))
+    const like = screen.getByRole('button', { name: 'Like Sunset Lounge' })
+    fireEvent.click(like)
+    // The second click of a double press.
+    fireEvent.click(like)
+    const liked = await screen.findByRole('button', {
+      name: 'Liked. Clear your rating of Sunset Lounge'
+    })
+    expect(liked.getAttribute('aria-disabled')).toBe('true')
     expect(
-      screen
-        .getByRole<HTMLButtonElement>('button', {
-          name: 'Liked. Clear your rating of Sunset Lounge'
-        })
-        .getAttribute('aria-disabled')
-    ).toBe('true')
-    expect(
-      screen
-        .getByRole<HTMLButtonElement>('button', { name: 'Dislike Sunset Lounge' })
-        .getAttribute('aria-disabled')
+      screen.getByRole('button', { name: 'Dislike Sunset Lounge' }).getAttribute('aria-disabled')
     ).toBe('true')
     expect(screen.getByText('Saving your rating…')).toBeTruthy()
+    expect(setWorldRating).toHaveBeenCalledTimes(1)
 
     vi.useFakeTimers()
     await act(async () => {
       finish({ ok: false, reason: 'failed' })
-      await Promise.resolve()
+      await vi.advanceTimersByTimeAsync(0)
     })
     expect(
       screen.getByRole('button', { name: 'Like Sunset Lounge' }).getAttribute('aria-pressed')
     ).toBe('false')
     expect(screen.getByRole('alert').textContent).toBe("VRChat didn't save your rating. Try again.")
-    act(() => {
-      vi.advanceTimersByTime(WORLD_RATING_ERROR_MS)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(WORLD_RATING_ERROR_MS + 1)
     })
     expect(screen.queryByRole('alert')).toBeNull()
   })
@@ -199,12 +200,12 @@ describe('WorldRatingControl', () => {
     unmount()
     render(<WorldRatingControl worldRef="ref-a" worldName="Sunset Lounge" />)
 
-    const pending = screen.getByRole<HTMLButtonElement>('button', {
+    const pending = screen.getByRole('button', {
       name: 'Liked. Clear your rating of Sunset Lounge'
     })
     expect(pending.getAttribute('aria-disabled')).toBe('true')
     expect(screen.getByText('Saving your rating…')).toBeTruthy()
-    expect(setWorldRating).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(setWorldRating).toHaveBeenCalledTimes(1))
 
     await act(async () => {
       finish({ ok: true, value: 'like' })
@@ -258,45 +259,28 @@ describe('WorldRatingControl', () => {
     // Once no sheet shows it, the rating is let go after that time.
     unmount()
     const key = ['world-rating', 'vrchat', 'usr_me', 'ref-a']
-    expect(queryClient.getQueryData(key)).toBe('like')
+    expect(queryClient.getQueryData(key)).toEqual({ ok: true, value: 'like' })
     await act(async () => {
       await vi.advanceTimersByTimeAsync(WORLD_RATING_KEEP_MS + 1)
     })
     expect(queryClient.getQueryData(key)).toBeUndefined()
   })
 
-  it('never sits at Loading with no read out: a rating that goes missing offers Retry', async () => {
+  it('reads the rating again after signing out and in', async () => {
     getWorldRating.mockResolvedValue({ ok: true, value: 'like' })
     render(<WorldRatingControl worldRef="ref-a" worldName="Sunset Lounge" />)
     const liked = { name: 'Liked. Clear your rating of Sunset Lounge' }
     await screen.findByRole('button', liked)
 
-    // The rating is dropped under the open sheet and nothing is on its way.
+    // What an identity boundary does to the cache.
     act(() => {
-      queryClient.removeQueries({ queryKey: worldRatingQueryKeyForPlatform('vrchat') })
+      signIn(null)
+      queryClient.removeQueries({ queryKey: ['world-rating', 'vrchat'] })
     })
-    expect(screen.queryByText('Loading your rating…')).toBeNull()
-    expect(screen.getByRole('alert').textContent).toBe("Couldn't load your rating.")
-    expect(
-      screen
-        .getByRole<HTMLButtonElement>('button', { name: 'Like Sunset Lounge' })
-        .getAttribute('aria-disabled')
-    ).toBe('true')
-    expect(getWorldRating).toHaveBeenCalledTimes(1)
-
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
-    await waitFor(() =>
-      expect(
-        screen.getByRole<HTMLButtonElement>('button', liked).getAttribute('aria-disabled')
-      ).toBe('false')
-    )
-    expect(screen.queryByRole('alert')).toBeNull()
+    await waitFor(() => expect(screen.queryByRole('button', liked)).toBeNull())
+    act(() => signIn('usr_me'))
+    expect(await screen.findByRole('button', liked)).toBeTruthy()
     expect(getWorldRating).toHaveBeenCalledTimes(2)
-    // The rating read again is held by the open sheet like the first one.
-    const entry = queryClient
-      .getQueryCache()
-      .find({ queryKey: ['world-rating', 'vrchat', 'usr_me', 'ref-a'] })
-    expect(entry?.getObserversCount()).toBe(1)
   })
 
   it('does not show a failed press from the previous account after an account change', async () => {
@@ -350,7 +334,7 @@ describe('WorldRatingControl', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
 
     // While the second read is out: the loading line, no error, no button.
-    expect(screen.getByRole('status').textContent).toBe('Loading your rating…')
+    expect((await screen.findByRole('status')).textContent).toBe('Loading your rating…')
     expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
 

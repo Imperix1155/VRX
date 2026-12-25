@@ -5,7 +5,7 @@
  * panel shows; nothing refetches on a timer, window focus or reconnect. Main
  * caches every answer for 5 minutes, so these queries match that.
  */
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect } from 'react'
 import {
   useQuery,
   useQueryClient,
@@ -26,7 +26,7 @@ import {
 import type { RelationshipResult, SocialAction, SocialActionResult } from '@shared/socialActions'
 import type { Friend, Platform } from '@shared/types'
 import { keepShown, type Kept } from '../utils/community'
-import { useAvatarAccount } from './avatarLibrary'
+import { signedInAccount, useSignedInAccount } from './auth'
 import { friendsQueryKey, isRosterPlaceholder } from './friends'
 
 type CommunityKind =
@@ -81,12 +81,6 @@ export const PROFILE_WAIT_MS = 2_000
 export const PROFILE_WAIT_TRIES = 10
 
 /**
- * Just after launch, or after a session check, main may not have the friends
- * list or the session back yet, and refuses a friend's profile. Those answers
- * must not stick for the usual five minutes: they are asked again on the next
- * open.
- */
-/**
  * A profile that gave up waiting for its person to show up in a roster asks
  * again once a roster read lands, so a friend's open profile never stays on
  * "search for this person again".
@@ -98,6 +92,12 @@ export function askAgainForUnknownPeople(client: QueryClient, platform: Platform
   })
 }
 
+/**
+ * Just after launch, or after a session check, main may not have the friends
+ * list or the session back yet, and refuses a friend's profile. Those answers
+ * must not stick for the usual five minutes: they are asked again on the next
+ * open.
+ */
 function notReadyYet(data: ProfileResult | undefined): boolean {
   return (
     data !== undefined &&
@@ -123,7 +123,7 @@ export function useProfile(
   platform: Platform,
   userId: string | null
 ): UseQueryResult<ProfileResult, Error> {
-  const accountId = useAvatarAccount(platform)
+  const accountId = useSignedInAccount(platform)
   return useQuery({
     queryKey: communityQueryKey('profile', platform, accountId, userId ?? ''),
     queryFn: async ({ signal }) => {
@@ -151,7 +151,7 @@ export function useProfileWorlds(
   userId: string | null,
   enabled: boolean
 ): UseQueryResult<ProfileWorldsResult, Error> {
-  const accountId = useAvatarAccount(platform)
+  const accountId = useSignedInAccount(platform)
   return useQuery({
     queryKey: communityQueryKey('profile-worlds', platform, accountId, userId ?? ''),
     queryFn: () => window.vrx.getProfileWorlds({ platform, userId: userId! }),
@@ -166,7 +166,7 @@ export function useProfileGroups(
   userId: string | null,
   enabled: boolean
 ): UseQueryResult<ProfileGroupsResult, Error> {
-  const accountId = useAvatarAccount(platform)
+  const accountId = useSignedInAccount(platform)
   return useQuery({
     queryKey: communityQueryKey('profile-groups', platform, accountId, userId ?? ''),
     queryFn: () => window.vrx.getProfileGroups({ platform, userId: userId! }),
@@ -181,7 +181,7 @@ export function useCommunitySearch(
   query: string | null,
   enabled: boolean
 ): UseQueryResult<CommunitySearchResult, Error> {
-  const accountId = useAvatarAccount(platform)
+  const accountId = useSignedInAccount(platform)
   return useQuery({
     queryKey: communityQueryKey('community-search', platform, accountId, query?.toLowerCase()),
     queryFn: () => window.vrx.searchCommunity({ platform, query: query! }),
@@ -201,13 +201,10 @@ export function useCommunitySearch(
  */
 export function useSearchAgainIfRefused(): (query: string, platforms: readonly Platform[]) => void {
   const client = useQueryClient()
-  const vrchat = useAvatarAccount('vrchat')
-  const chilloutvr = useAvatarAccount('chilloutvr')
   return useCallback(
     (query: string, platforms: readonly Platform[]) => {
       for (const platform of platforms) {
-        const accountId = platform === 'vrchat' ? vrchat : chilloutvr
-        if (accountId === null) continue
+        const accountId = signedInAccount(client, platform)
         // The shown search reads again now; one about to show reads on arrival.
         void client.invalidateQueries(
           {
@@ -225,7 +222,7 @@ export function useSearchAgainIfRefused(): (query: string, platforms: readonly P
         )
       }
     },
-    [client, vrchat, chilloutvr]
+    [client]
   )
 }
 
@@ -238,7 +235,7 @@ export function useWorldList(
   list: WorldList,
   enabled: boolean
 ): UseQueryResult<Kept<WorldListResult>, Error> {
-  const accountId = useAvatarAccount(platform)
+  const accountId = useSignedInAccount(platform)
   return useQuery({
     queryKey: communityQueryKey('world-list', platform, accountId, list),
     queryFn: async ({ client, queryKey }) =>
@@ -273,7 +270,7 @@ export function usePlayersOnline(
   platform: Platform,
   enabled: boolean
 ): UseQueryResult<PlayersOnlineResult, Error> {
-  const accountId = useAvatarAccount(platform)
+  const accountId = useSignedInAccount(platform)
   return useQuery({
     queryKey: communityQueryKey('players-online', platform, accountId),
     queryFn: () => window.vrx.getPlayersOnline({ platform }),
@@ -290,7 +287,7 @@ export function useMyGroups(
   platform: Platform,
   enabled: boolean
 ): UseQueryResult<Kept<MyGroupsResult>, Error> {
-  const accountId = useAvatarAccount(platform)
+  const accountId = useSignedInAccount(platform)
   return useQuery({
     queryKey: communityQueryKey('my-groups', platform, accountId),
     queryFn: async ({ client, queryKey }) =>
@@ -321,18 +318,16 @@ function useCommunityRefresh(): (
   read: () => Promise<{ ok: boolean }>
 ) => Promise<void> {
   const client = useQueryClient()
-  const vrchat = useAvatarAccount('vrchat')
-  const chilloutvr = useAvatarAccount('chilloutvr')
   return useCallback(
     async (kind, platform, detail, read) => {
-      const accountId = platform === 'vrchat' ? vrchat : chilloutvr
+      const accountId = signedInAccount(client, platform)
       if (accountId === null) return
       const key = communityQueryKey(kind, platform, accountId, detail)
       await client.cancelQueries({ queryKey: key, exact: true })
       const result = await read()
       client.setQueryData<Kept<{ ok: boolean }>>(key, (previous) => keepShown(previous, result))
     },
-    [client, vrchat, chilloutvr]
+    [client]
   )
 }
 
@@ -342,7 +337,7 @@ export function useRelationship(
   userId: string,
   enabled: boolean
 ): UseQueryResult<RelationshipResult, Error> {
-  const accountId = useAvatarAccount(platform)
+  const accountId = useSignedInAccount(platform)
   return useQuery({
     queryKey: communityQueryKey('relationship', platform, accountId, userId),
     queryFn: () => window.vrx.getRelationship({ platform, userId }),
@@ -370,7 +365,7 @@ export function useRelationship(
  */
 export function useFollowFriendship(platform: Platform, userId: string): void {
   const client = useQueryClient()
-  const accountId = useAvatarAccount(platform)
+  const accountId = useSignedInAccount(platform)
   useEffect(() => {
     if (accountId === null) return
     const rosterKey = friendsQueryKey(platform)
@@ -430,23 +425,17 @@ export function useSocialAction(): (
   action: SocialAction
 ) => Promise<SocialActionResult> {
   const client = useQueryClient()
-  const accounts = useRef<Record<Platform, string | null>>({ vrchat: null, chilloutvr: null })
-  const vrchat = useAvatarAccount('vrchat')
-  const chilloutvr = useAvatarAccount('chilloutvr')
-  useEffect(() => {
-    accounts.current = { vrchat, chilloutvr }
-  }, [vrchat, chilloutvr])
   return useCallback(
     async (
       platform: Platform,
       userId: string,
       action: SocialAction
     ): Promise<SocialActionResult> => {
-      const accountId = accounts.current[platform]
+      const accountId = signedInAccount(client, platform)
       if (accountId === null) return { ok: false, reason: 'not-authenticated' }
       const key = communityQueryKey('relationship', platform, accountId, userId)
       const result = await window.vrx.socialAction({ platform, userId, action })
-      if (result.ok && accounts.current[platform] === accountId) {
+      if (result.ok && signedInAccount(client, platform) === accountId) {
         // A read still out was asked before this change; its answer must not land.
         await client.cancelQueries({ queryKey: key, exact: true })
         const next: RelationshipResult = { ok: true, relationship: result.relationship }

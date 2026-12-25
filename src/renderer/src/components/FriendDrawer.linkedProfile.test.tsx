@@ -7,39 +7,26 @@
  * instead of falling to the page. The star panel stays open the same way.
  */
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { type QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LinkedProfile } from '@shared/linkedProfiles'
 import type { Friend, Platform } from '@shared/types'
 import { fullFriend } from '../test-utils/friendFixture'
 import { linkedProfilesKey } from '../queries/linkedProfiles'
-import { authStatusQueryKey } from '../queries/auth'
-import { queryClient } from '../queries/queryClient'
 import { resetNoteEditsForTests } from '../hooks/useNoteEditor'
 import { resolveLinkedProfile, type ProfileTarget } from '../utils/projectLinkedFriends'
 import '../i18n'
 import FriendDrawer from './FriendDrawer'
+import { newClient } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
-
-vi.mock('../queries/auth', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../queries/auth')>()),
-  useAuthStatus: (platform: Platform) => ({
-    data: {
-      platform,
-      state: 'authenticated',
-      accountId: platform === 'vrchat' ? 'v' : 'c',
-      displayName: 'Me'
-    }
-  })
-}))
 
 const vrc = fullFriend('VRC', 'vrchat')
 const cvr = fullFriend('CVR', 'chilloutvr')
 const profile: LinkedProfile = {
   id: 'pair',
   members: [
-    { platform: 'vrchat', platformAccountId: 'v', friendId: vrc.platformUserId },
-    { platform: 'chilloutvr', platformAccountId: 'c', friendId: cvr.platformUserId }
+    { platform: 'vrchat', platformAccountId: 'vrchat-me', friendId: vrc.platformUserId },
+    { platform: 'chilloutvr', platformAccountId: 'chilloutvr-me', friendId: cvr.platformUserId }
   ],
   preferredPlatform: 'vrchat',
   customName: 'Together',
@@ -59,7 +46,7 @@ function drawer(friends = [vrc, cvr], roster?: Friend[]): React.JSX.Element {
   const selection = resolveLinkedProfile(person, {
     friends,
     profiles: [profile],
-    accountIds: { vrchat: 'v', chilloutvr: 'c' }
+    accountIds: { vrchat: 'vrchat-me', chilloutvr: 'chilloutvr-me' }
   })
   return (
     <QueryClientProvider client={client}>
@@ -85,7 +72,7 @@ function section(platform: Platform): HTMLElement {
 
 beforeEach(() => {
   resetNoteEditsForTests()
-  client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  client = newClient()
   const snapshot = { profiles: [profile], lease: 'lease' }
   client.setQueryData(linkedProfilesKey, snapshot)
   window.vrx = stubBridge({
@@ -122,26 +109,16 @@ beforeEach(() => {
     getFavoriteFriends: vi.fn(({ platform }: { platform: Platform }) =>
       Promise.resolve({
         friendIds: [],
-        revision: { platformAccountId: platform === 'vrchat' ? 'v' : 'c', epoch: 1 }
+        revision: { platformAccountId: `${platform}-me`, epoch: 1 }
       })
     ),
     getGameFavorites: vi.fn().mockResolvedValue({ state: 'not-authenticated' })
   })
-  // The star reads who is signed in from the app's own query cache.
-  for (const platform of ['vrchat', 'chilloutvr'] as const) {
-    queryClient.setQueryData(authStatusQueryKey(platform), {
-      platform,
-      state: 'authenticated',
-      accountId: platform === 'vrchat' ? 'v' : 'c',
-      displayName: 'Me'
-    })
-  }
 })
 
 afterEach(() => {
   cleanup()
   client.clear()
-  queryClient.clear()
 })
 
 /** A press as a browser makes it: the button takes focus, then the click. */

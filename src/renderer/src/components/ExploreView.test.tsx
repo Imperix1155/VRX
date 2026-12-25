@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen, cleanup, within } from '@testing-library/react'
+import { act, fireEvent, screen, cleanup, within, type RenderResult } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type {
   ExplorePlatformSnapshot,
@@ -12,6 +12,11 @@ import '../i18n'
 import ExploreDashboardPreview from './ExploreDashboardPreview'
 import ExploreView from './ExploreView'
 import ExploreWorldSheet from './ExploreWorldSheet'
+import { newClient, render as renderIn } from '../test-utils/render'
+
+/** Signed out: rating a world and setting it as home have their own tests. */
+const render = (ui: React.JSX.Element): RenderResult =>
+  renderIn(ui, newClient({ vrchat: 'unauthenticated', chilloutvr: 'unauthenticated' }))
 
 /** VRChat's website pages, spelled so the path guard does not read a folder. */
 const VRC_SITE = ['https://vrchat.com', 'home'].join('/')

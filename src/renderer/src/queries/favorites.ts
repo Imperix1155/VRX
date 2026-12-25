@@ -1,16 +1,10 @@
-import { useCallback, useMemo, useSyncExternalStore } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useCallback, useMemo } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { IpcInvoke } from '@shared/ipc'
 import type { ExploreWorld } from '@shared/explore'
-import {
-  PLATFORMS,
-  type AccountSaveResult,
-  type AuthStatus,
-  type Friend,
-  type Platform
-} from '@shared/types'
-import { authStatusQueryKey } from './auth'
-import { queryClient } from './queryClient'
+import { PLATFORMS, type AccountSaveResult, type Friend, type Platform } from '@shared/types'
+import { signedInAccount, useSignedInAccount } from './auth'
+import { saveShown } from './queryClient'
 
 type FavoriteFriends = IpcInvoke['get-favorite-friends']['res']
 type FavoriteWorlds = IpcInvoke['get-favorite-worlds']['res']
@@ -19,49 +13,31 @@ export type FavoriteSaveFailure = Extract<AccountSaveResult, { ok: false }>['rea
 const NO_FRIENDS: FavoriteFriends = { friendIds: [] }
 const NO_WORLDS: FavoriteWorlds = { worlds: [] }
 
-/** Prefix keys for every account's favorites on one platform (boundary clearing). */
-export function favoritesPlatformKeys(
-  platform: Platform
-): readonly [readonly ['favorite-friends', Platform], readonly ['favorite-worlds', Platform]] {
-  return [['favorite-friends', platform] as const, ['favorite-worlds', platform] as const]
-}
-
 function friendsKey(
   platform: Platform,
   accountId: string | null
-): readonly ['favorite-friends', Platform, string] {
-  return ['favorite-friends', platform, accountId ?? ''] as const
+): readonly ['favorite-friends', Platform, string | null] {
+  return ['favorite-friends', platform, accountId] as const
 }
 
 function worldsKey(
   platform: Platform,
   accountId: string | null
-): readonly ['favorite-worlds', Platform, string] {
-  return ['favorite-worlds', platform, accountId ?? ''] as const
+): readonly ['favorite-worlds', Platform, string | null] {
+  return ['favorite-worlds', platform, accountId] as const
 }
 
-/**
- * The signed-in account, read from the shared client's auth cache. App owns
- * the auth queries; favorites only observe them, so a star never starts a
- * sign-in check, and every favorites read uses that same shared client.
- */
-export function useSignedInAccount(platform: Platform): string | null {
-  const auth = useSyncExternalStore(
-    (listener) => queryClient.getQueryCache().subscribe(listener),
-    () => queryClient.getQueryData<AuthStatus>(authStatusQueryKey(platform)),
-    () => undefined
-  )
-  return auth?.state === 'authenticated' ? (auth.accountId ?? null) : null
-}
-
-async function fetchFriends(platform: Platform, accountId: string): Promise<FavoriteFriends> {
+async function fetchFriends(
+  platform: Platform,
+  accountId: string | null
+): Promise<FavoriteFriends> {
   const result = await window.vrx.getFavoriteFriends({ platform })
   // An account swap can land between the key and the reply. Never keep
   // another account's stars or revision under this account's key.
   return result.revision?.platformAccountId === accountId ? result : NO_FRIENDS
 }
 
-async function fetchWorlds(platform: Platform, accountId: string): Promise<FavoriteWorlds> {
+async function fetchWorlds(platform: Platform, accountId: string | null): Promise<FavoriteWorlds> {
   const result = await window.vrx.getFavoriteWorlds({ platform })
   return result.revision?.platformAccountId === accountId ? result : NO_WORLDS
 }
@@ -77,17 +53,13 @@ export function useFavoriteFriends(platform: Platform): {
   writable: boolean
 } {
   const accountId = useSignedInAccount(platform)
-  const query = useQuery(
-    {
-      queryKey: friendsKey(platform, accountId),
-      queryFn: () => fetchFriends(platform, accountId ?? ''),
-      enabled: accountId !== null,
-      staleTime: Infinity,
-      networkMode: 'always'
-    },
-    queryClient
-  )
-  const data = accountId === null ? undefined : query.data
+  const { data } = useQuery({
+    queryKey: friendsKey(platform, accountId),
+    queryFn: () => fetchFriends(platform, accountId),
+    enabled: accountId !== null,
+    staleTime: Infinity,
+    networkMode: 'always'
+  })
   const ids = data?.friendIds
   const favorites = useMemo(() => new Set(ids ?? []), [ids])
   return { accountId, favorites, writable: data?.revision !== undefined }
@@ -116,57 +88,41 @@ export function isFavoriteAccount(
 }
 
 /**
- * Star or unstar a friend, or every account of a linked person together. The
- * change shows at once and rolls back if main refuses it. Resolves to the
- * failure reason, or null.
+ * Star or unstar a friend, or every account of a linked person together.
+ * Resolves to the failure reason, or null (`saveShown`).
  */
 export function useSetFavoriteFriends(): (
   accounts: readonly Pick<Friend, 'platform' | 'platformUserId'>[],
   favorite: boolean
 ) => Promise<FavoriteSaveFailure | null> {
-  const vrc = useSignedInAccount('vrchat')
-  const cvr = useSignedInAccount('chilloutvr')
+  const client = useQueryClient()
   return useCallback(
     async (accounts, favorite) => {
-      const accountIds: Record<Platform, string | null> = { vrchat: vrc, chilloutvr: cvr }
       let failure: FavoriteSaveFailure | null = null
       for (const platform of PLATFORMS) {
-        const ids = accounts.filter((a) => a.platform === platform).map((a) => a.platformUserId)
-        if (ids.length === 0) continue
-        const key = friendsKey(platform, accountIds[platform])
-        const revision = queryClient.getQueryData<FavoriteFriends>(key)?.revision
-        if (accountIds[platform] === null || revision === undefined) {
-          failure ??= 'not-authenticated'
-          continue
-        }
-        await queryClient.cancelQueries({ queryKey: key })
-        queryClient.setQueryData<FavoriteFriends>(key, (current) => {
-          const next = new Set(current?.friendIds ?? [])
-          for (const id of ids) {
-            if (favorite) next.add(id)
-            else next.delete(id)
-          }
-          return { friendIds: [...next], revision: current?.revision }
-        })
-        let reason: FavoriteSaveFailure | null
-        try {
-          const result = await window.vrx.setFavoriteFriend({
-            platform,
-            friendIds: ids,
-            favorite,
-            revision
-          })
-          reason = result.ok ? null : result.reason
-        } catch {
-          reason = 'invalid'
-        }
-        // Reread on any failure so the star shows what main actually kept.
-        if (reason !== null) void queryClient.invalidateQueries({ queryKey: key })
+        const friendIds = accounts
+          .filter((account) => account.platform === platform)
+          .map((account) => account.platformUserId)
+        if (friendIds.length === 0) continue
+        const key = friendsKey(platform, signedInAccount(client, platform))
+        const revision = client.getQueryData<FavoriteFriends>(key)?.revision
+        const reason =
+          revision === undefined
+            ? 'not-authenticated'
+            : await saveShown(
+                client,
+                key,
+                (shown: FavoriteFriends) => {
+                  const others = shown.friendIds.filter((id) => !friendIds.includes(id))
+                  return { ...shown, friendIds: favorite ? [...others, ...friendIds] : others }
+                },
+                () => window.vrx.setFavoriteFriend({ platform, friendIds, favorite, revision })
+              )
         failure ??= reason
       }
       return failure
     },
-    [vrc, cvr]
+    [client]
   )
 }
 
@@ -189,102 +145,78 @@ export function useFavoriteWorlds(
   refetch: () => Promise<readonly ExploreWorld[]>
 } {
   const accountId = useSignedInAccount(platform)
-  const query = useQuery(
-    {
-      queryKey: worldsKey(platform, accountId),
-      queryFn: () => fetchWorlds(platform, accountId ?? ''),
-      enabled: accountId !== null && enabled,
-      staleTime: Infinity,
-      // The Favorites list reads again each time it shows, so its world
-      // references are fresh (a local read; no platform request).
-      refetchOnMount: rereadOnShow ? 'always' : true,
-      networkMode: 'always'
-    },
-    queryClient
-  )
-  const data = accountId === null ? undefined : query.data
+  const reads = accountId !== null && enabled
+  const { data, isPending, isError, refetch } = useQuery({
+    queryKey: worldsKey(platform, accountId),
+    queryFn: () => fetchWorlds(platform, accountId),
+    enabled: reads,
+    staleTime: Infinity,
+    // The Favorites list reads again each time it shows, so its world
+    // references are fresh (a local read; no platform request).
+    refetchOnMount: rereadOnShow ? 'always' : true,
+    networkMode: 'always'
+  })
   const worlds = data?.worlds ?? NO_WORLDS.worlds
   const ids = useMemo(() => new Set(worlds.map((world) => world.worldId)), [worlds])
-  const { refetch } = query
-  const reread = useCallback(async () => {
-    const result = await refetch()
-    return result.data?.worlds ?? []
-  }, [refetch])
+  const reread = useCallback(async () => (await refetch()).data?.worlds ?? [], [refetch])
   return {
     accountId,
     worlds,
     ids,
     writable: data?.revision !== undefined,
-    isLoading: accountId !== null && enabled && query.isPending,
-    isError: accountId !== null && enabled && query.isError,
+    isLoading: reads && isPending,
+    isError: reads && isError,
     refetch: reread
   }
 }
 
 /**
- * Star a world (by the reference on its sheet) or unstar it. The change shows
- * at once; main stores the name and picture from its own record, and a
- * refused change rolls back. Resolves to the failure reason, or null.
+ * Star a world (by the reference on its sheet) or unstar it. Main stores the
+ * name and picture from its own record. Resolves to the failure reason, or
+ * null (`saveShown`).
  */
 export function useSetFavoriteWorld(): (
   world: ExploreWorld,
   favorite: boolean
 ) => Promise<FavoriteSaveFailure | null> {
-  const vrc = useSignedInAccount('vrchat')
-  const cvr = useSignedInAccount('chilloutvr')
+  const client = useQueryClient()
   return useCallback(
     async (world, favorite) => {
-      const accountId = world.platform === 'vrchat' ? vrc : cvr
-      const key = worldsKey(world.platform, accountId)
-      let revision = queryClient.getQueryData<FavoriteWorlds>(key)?.revision
-      if (accountId !== null && revision === undefined) {
-        // The star can be pressed before the list was ever read. A failed
-        // read (a rate-limited bridge) is a refused change, never a throw, so
-        // the star stays pressable.
-        try {
-          revision = (
-            await queryClient.fetchQuery({
-              queryKey: key,
-              queryFn: () => fetchWorlds(world.platform, accountId),
-              staleTime: Infinity,
-              retry: false
-            })
-          ).revision
-        } catch {
-          return 'invalid'
-        }
-      }
-      if (accountId === null || revision === undefined) {
-        return 'not-authenticated'
-      }
-      await queryClient.cancelQueries({ queryKey: key })
-      queryClient.setQueryData<FavoriteWorlds>(key, (current) => {
-        const others = (current?.worlds ?? []).filter((item) => item.worldId !== world.worldId)
-        return { worlds: favorite ? [world, ...others] : others, revision: current?.revision }
-      })
-      let reason: FavoriteSaveFailure | null
+      const { platform, worldId, worldRef } = world
+      const accountId = signedInAccount(client, platform)
+      if (accountId === null) return 'not-authenticated'
+      const key = worldsKey(platform, accountId)
+      let list: FavoriteWorlds
       try {
-        const result = favorite
-          ? await window.vrx.setFavoriteWorld({
-              platform: world.platform,
-              favorite: true,
-              worldRef: world.worldRef,
-              revision
-            })
-          : await window.vrx.setFavoriteWorld({
-              platform: world.platform,
-              favorite: false,
-              worldId: world.worldId,
-              revision
-            })
-        reason = result.ok ? null : result.reason
+        // The star can be pressed before the list was ever read. A failed read
+        // (a rate-limited bridge) is a refused change, never a throw, so the
+        // star stays pressable.
+        list = await client.fetchQuery({
+          queryKey: key,
+          queryFn: () => fetchWorlds(platform, accountId),
+          staleTime: Infinity,
+          retry: false
+        })
       } catch {
-        reason = 'invalid'
+        return 'invalid'
       }
-      // A refused change rereads what main kept.
-      if (reason !== null) void queryClient.invalidateQueries({ queryKey: key })
-      return reason
+      const { revision } = list
+      if (revision === undefined) return 'not-authenticated'
+      return saveShown(
+        client,
+        key,
+        (shown: FavoriteWorlds) => {
+          const others = shown.worlds.filter((other) => other.worldId !== worldId)
+          return { ...shown, worlds: favorite ? [world, ...others] : others }
+        },
+        () =>
+          window.vrx.setFavoriteWorld(
+            favorite
+              ? { platform, favorite, worldRef, revision }
+              : { platform, favorite, worldId, revision }
+          )
+      )
     },
-    [vrc, cvr]
+    [client]
   )
 }

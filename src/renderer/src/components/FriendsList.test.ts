@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { createElement } from 'react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Friend, InstanceInfo, PresenceState } from '@shared/types'
+import { newClient } from '../test-utils/render'
 import '../i18n'
 
 const { useFriends } = vi.hoisted(() => ({ useFriends: vi.fn() }))
@@ -11,17 +12,6 @@ const { useFriends } = vi.hoisted(() => ({ useFriends: vi.fn() }))
 vi.mock('../queries/friends', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../queries/friends')>()),
   useFriends
-}))
-vi.mock('../queries/auth', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../queries/auth')>()),
-  useAuthStatus: (platform: 'vrchat' | 'chilloutvr') => ({
-    data: {
-      platform,
-      state: 'authenticated',
-      accountId: `${platform}-test`,
-      displayName: 'Test User'
-    }
-  })
 }))
 
 // renderToStaticMarkup is SSR: zustand serves the store's INITIAL state to
@@ -93,7 +83,7 @@ function mock(data: Friend[]): void {
 
 const render = (): string =>
   renderToStaticMarkup(
-    createElement(QueryClientProvider, { client: new QueryClient() }, createElement(FriendsList))
+    createElement(QueryClientProvider, { client: newClient() }, createElement(FriendsList))
   )
 
 describe('FriendsList', () => {

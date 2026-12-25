@@ -13,7 +13,7 @@ import type {
 } from '@shared/avatarLibrary'
 import type { Platform } from '@shared/types'
 import { keepShown, type Kept } from '../utils/community'
-import { useAuthStatus } from './auth'
+import { useSignedInAccount } from './auth'
 
 /** Account-keyed, so an old account's avatars can never show under a new one. */
 export function avatarLibraryQueryKey(
@@ -43,28 +43,6 @@ export const AVATAR_LIBRARY_STALE_MS = 5 * 60_000
  */
 const AVATAR_LIBRARY_GC_MS = Infinity
 
-/** Every avatar-library, avatar-details and Dashboard worn-avatar entry of one platform, any account. */
-export function avatarQueryKeysForPlatform(
-  platform: Platform
-): readonly [
-  readonly ['avatar-library', Platform],
-  readonly ['avatar-details', Platform],
-  readonly ['current-avatar', Platform]
-] {
-  return [
-    ['avatar-library', platform] as const,
-    ['avatar-details', platform] as const,
-    // The Dashboard's `currentAvatarQueryKey` (queries/currentAvatar.ts).
-    ['current-avatar', platform] as const
-  ]
-}
-
-/** The signed-in account a platform's avatar data belongs to, or null. */
-export function useAvatarAccount(platform: Platform): string | null {
-  const auth = useAuthStatus(platform)
-  return auth.data?.state === 'authenticated' ? (auth.data.accountId ?? null) : null
-}
-
 /**
  * The user's own avatars and the worn one. Runs only while the Avatars page
  * shows this platform and it is signed in; never on a timer or window focus.
@@ -76,7 +54,7 @@ export function useAvatarLibrary(
   platform: Platform,
   enabled: boolean
 ): UseQueryResult<Kept<AvatarLibraryResult>, Error> {
-  const accountId = useAvatarAccount(platform)
+  const accountId = useSignedInAccount(platform)
   return useQuery({
     queryKey: avatarLibraryQueryKey(platform, accountId),
     queryFn: async ({ client, queryKey }) => {
@@ -105,7 +83,7 @@ export function useAvatarDetails(
   platform: Platform,
   avatarId: string | null
 ): UseQueryResult<AvatarDetailsResult, Error> {
-  const accountId = useAvatarAccount(platform)
+  const accountId = useSignedInAccount(platform)
   return useQuery({
     queryKey: avatarDetailsQueryKey(platform, accountId, avatarId),
     queryFn: () => window.vrx.getAvatarDetails({ platform, avatarId: avatarId! }),

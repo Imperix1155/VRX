@@ -13,11 +13,10 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { screen, cleanup, fireEvent } from '@testing-library/react'
 import type { Friend } from '@shared/types'
 import { DEFAULT_SETTINGS } from '@shared/settings'
-import { render } from '../test-utils/render'
+import { newClient, render } from '../test-utils/render'
 import '../i18n'
 import { useSettingsStore } from '../stores/settings'
 import { useFriendsStore } from '../stores/friends'
-import { queryClient } from '../queries/queryClient'
 import FriendsList from './FriendsList'
 
 const useFriendsMock = vi.hoisted(() => vi.fn())
@@ -25,17 +24,8 @@ vi.mock('../queries/friends', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../queries/friends')>()),
   useFriends: useFriendsMock
 }))
-vi.mock('../queries/auth', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../queries/auth')>()),
-  useAuthStatus: (platform: 'vrchat' | 'chilloutvr') => ({
-    data: {
-      platform,
-      state: 'authenticated',
-      accountId: `${platform}-test`,
-      displayName: 'Test User'
-    }
-  })
-}))
+
+let client = newClient()
 
 function mk(name: string, state: Friend['presence']['state']): Friend {
   return {
@@ -53,7 +43,7 @@ function mk(name: string, state: Friend['presence']['state']): Friend {
 
 afterEach(() => {
   cleanup()
-  queryClient.clear()
+  client = newClient()
   useFriendsMock.mockReset()
   useFriendsStore.setState({ platformFilter: 'all' })
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS, unsaved: null })
@@ -61,16 +51,9 @@ afterEach(() => {
 
 describe('FriendsList presence sections — interaction (VRX-67)', () => {
   it('lists only starred friends in game under Favorites, and keeps them in their own group too', () => {
-    // Favorites read the signed-in account from the shared client's auth cache.
-    queryClient.setQueryData(['auth-status', 'vrchat'], {
-      platform: 'vrchat',
-      state: 'authenticated',
-      accountId: 'vrchat-test',
-      displayName: 'Test User'
-    })
-    queryClient.setQueryData(['favorite-friends', 'vrchat', 'vrchat-test'], {
+    client.setQueryData(['favorite-friends', 'vrchat', 'vrchat-me'], {
       friendIds: ['usr_Ben', 'usr_Cleo', 'usr_Zed'],
-      revision: { platformAccountId: 'vrchat-test', epoch: 1 }
+      revision: { platformAccountId: 'vrchat-me', epoch: 1 }
     })
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, collapsedFriendSections: [] },
@@ -92,7 +75,7 @@ describe('FriendsList presence sections — interaction (VRX-67)', () => {
           }
         : { data: [], isPending: false, isError: false, isFetching: false, refetch: vi.fn() }
     )
-    render(<FriendsList />)
+    render(<FriendsList />, client)
     const headers = screen
       .getAllByRole('button', { expanded: true })
       .map((button) => button.textContent)
@@ -134,17 +117,11 @@ describe('FriendsList presence sections — interaction (VRX-67)', () => {
     groups: Array<[string, string | null]>
     friends: Record<string, string[]>
   }): void {
-    queryClient.setQueryData(['auth-status', 'vrchat'], {
-      platform: 'vrchat',
-      state: 'authenticated',
-      accountId: 'vrchat-test',
-      displayName: 'Test User'
-    })
-    queryClient.setQueryData(['favorite-friends', 'vrchat', 'vrchat-test'], {
+    client.setQueryData(['favorite-friends', 'vrchat', 'vrchat-me'], {
       friendIds: ['usr_Dee'],
-      revision: { platformAccountId: 'vrchat-test', epoch: 1 }
+      revision: { platformAccountId: 'vrchat-me', epoch: 1 }
     })
-    queryClient.setQueryData(['game-favorites', 'vrchat', 'vrchat-test'], {
+    client.setQueryData(['game-favorites', 'vrchat', 'vrchat-me'], {
       state: 'ready',
       favorites: {
         oneGroupPerItem: true,
@@ -156,7 +133,7 @@ describe('FriendsList presence sections — interaction (VRX-67)', () => {
         worlds: {},
         worldList: []
       },
-      revision: { platformAccountId: 'vrchat-test', epoch: 1 }
+      revision: { platformAccountId: 'vrchat-me', epoch: 1 }
     })
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, collapsedFriendSections: [], useGameFavorites: true },
@@ -179,7 +156,7 @@ describe('FriendsList presence sections — interaction (VRX-67)', () => {
           }
         : { data: [], isPending: false, isError: false, isFetching: false, refetch: vi.fn() }
     )
-    render(<FriendsList />)
+    render(<FriendsList />, client)
   }
 
   /** The words down the list, sub-headings and names, until the In-Game header. */
@@ -255,15 +232,9 @@ describe('FriendsList presence sections — interaction (VRX-67)', () => {
   })
 
   it('shows no Favorites section while no starred friend is in game', () => {
-    queryClient.setQueryData(['auth-status', 'vrchat'], {
-      platform: 'vrchat',
-      state: 'authenticated',
-      accountId: 'vrchat-test',
-      displayName: 'Test User'
-    })
-    queryClient.setQueryData(['favorite-friends', 'vrchat', 'vrchat-test'], {
+    client.setQueryData(['favorite-friends', 'vrchat', 'vrchat-me'], {
       friendIds: ['usr_Cleo'],
-      revision: { platformAccountId: 'vrchat-test', epoch: 1 }
+      revision: { platformAccountId: 'vrchat-me', epoch: 1 }
     })
     useFriendsMock.mockImplementation((platform: string) =>
       platform === 'vrchat'
@@ -276,7 +247,7 @@ describe('FriendsList presence sections — interaction (VRX-67)', () => {
           }
         : { data: [], isPending: false, isError: false, isFetching: false, refetch: vi.fn() }
     )
-    render(<FriendsList />)
+    render(<FriendsList />, client)
     expect(screen.queryByRole('button', { name: /^Favorites/ })).toBeNull()
     expect(
       screen.getByText('Cleo').closest('li')!.querySelector('[data-favorite-mark]')
@@ -295,7 +266,7 @@ describe('FriendsList presence sections — interaction (VRX-67)', () => {
           }
         : { data: [], isPending: false, isError: false, isFetching: false, refetch: vi.fn() }
     )
-    render(<FriendsList />)
+    render(<FriendsList />, client)
     expect(screen.queryByRole('button', { name: /^Favorites/ })).toBeNull()
   })
 
@@ -307,7 +278,7 @@ describe('FriendsList presence sections — interaction (VRX-67)', () => {
       isFetching: false,
       refetch: vi.fn()
     }))
-    render(<FriendsList />)
+    render(<FriendsList />, client)
     const order = screen.getByRole('radiogroup', { name: 'Order inside each group' })
     const choices = Array.from(order.querySelectorAll('[role="radio"]')).map(
       (radio) => radio.textContent
@@ -335,7 +306,7 @@ describe('FriendsList presence sections — interaction (VRX-67)', () => {
       isFetching: false,
       refetch: vi.fn()
     }))
-    render(<FriendsList />)
+    render(<FriendsList />, client)
     expect(screen.queryByRole('radio', { name: 'Recent' })).toBeNull()
     expect(screen.getByRole('radio', { name: 'Name' }).getAttribute('aria-checked')).toBe('true')
   })
@@ -352,7 +323,7 @@ describe('FriendsList presence sections — interaction (VRX-67)', () => {
           }
         : { data: [], isPending: false, isError: false, isFetching: false, refetch: vi.fn() }
     )
-    render(<FriendsList />)
+    render(<FriendsList />, client)
     expect(screen.getByRole('button', { name: /Offline/ }).getAttribute('aria-expanded')).toBe(
       'false'
     )
@@ -377,7 +348,7 @@ describe('FriendsList presence sections — interaction (VRX-67)', () => {
           }
         : { data: [], isPending: false, isError: false, isFetching: false, refetch: vi.fn() }
     )
-    render(<FriendsList />)
+    render(<FriendsList />, client)
     const offlineHeader = screen.getByRole('button', { name: /Offline/ })
     expect(offlineHeader.getAttribute('aria-expanded')).toBe('false')
 
@@ -403,7 +374,7 @@ describe('FriendsList presence sections — interaction (VRX-67)', () => {
           }
         : { data: [], isPending: false, isError: false, isFetching: false, refetch: vi.fn() }
     )
-    render(<FriendsList />)
+    render(<FriendsList />, client)
     const inGameHeader = screen.getByRole('button', { name: /In-Game/ })
     expect(inGameHeader.getAttribute('aria-expanded')).toBe('true')
 
@@ -427,7 +398,7 @@ describe('FriendsList presence sections — interaction (VRX-67)', () => {
           }
         : { data: [], isPending: false, isError: false, isFetching: false, refetch: vi.fn() }
     )
-    const { rerender } = render(<FriendsList />)
+    const { rerender } = render(<FriendsList />, client)
     expect(screen.getByRole('button', { name: /In-Game \(2\)/ })).toBeTruthy()
     expect(screen.getByRole('button', { name: /Online \(0\)/ })).toBeTruthy()
 
