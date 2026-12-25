@@ -678,7 +678,6 @@
       "dnd": "取り込み中"
     },
     "presence": {
-      "inGame": "ゲーム中",
       "active": "アクティブ",
       "offline": "オフライン"
     },
@@ -1461,38 +1460,7 @@
       "hideBlock": "ブロック・ブロック解除を閉じる",
       "hint": "{{platform}} のアカウントを変更します。一度に一人ずつです。",
       "checking": "確認中…",
-      "checkError": "ブロックしているか確認できませんでした。",
-      "unknownBlock": "ブロックしているかどうか VRX では分かりませんでした。",
-      "unfriend": "フレンド解除",
-      "block": "ブロック",
-      "unblock": "ブロック解除",
-      "done": {
-        "unfriend": "{{platform}} でフレンドを解除しました。",
-        "block": "{{platform}} でブロックしました。",
-        "unblock": "{{platform}} でブロックを解除しました。"
-      },
-      "confirm": {
-        "title": {
-          "unfriend": "{{name}} とのフレンドを解除しますか？",
-          "block": "{{name}} をブロックしますか？",
-          "unblock": "{{name}} のブロックを解除しますか？"
-        },
-        "body": {
-          "unfriend": "{{platform}} のフレンドから外れます。もう一度フレンドになるには、どちらかが新しくフレンドリクエストを送る必要があります。",
-          "block": "{{platform}} のアカウントでこの人をブロックします。あとでプロフィールからブロックを解除できます。",
-          "unblock": "{{platform}} のアカウントでこの人のブロックを解除します。"
-        }
-      },
-      "error": {
-        "not-authenticated": "{{platform}} からサインアウトしています。もう一度サインインしてからお試しください。",
-        "rate-limited": "{{platform}} から間隔をあけるよう求められました。少し待ってからもう一度お試しください。",
-        "unavailable": "{{platform}} がこの変更を受け付けませんでした。少ししてからもう一度お試しください。",
-        "unknown-person": "フレンド一覧か新しい検索から開いて、もう一度お試しください。",
-        "not-friend": "この人とはもうフレンドではありません。",
-        "busy": "次の変更まで数秒お待ちください。",
-        "not-connected": "VRX は今 {{platform}} に接続していないため、何も送信していません。少ししてからもう一度お試しください。",
-        "unknown": "問題が発生しました。少ししてからもう一度お試しください。"
-      }
+      "unknownBlock": "ブロックしているかどうか VRX では分かりませんでした。"
     }
   },
   "groups": {
@@ -1513,27 +1481,49 @@
     },
     "groupId": "グループ ID"
   },
-  "friendActions": {
+  "personActions": {
     "accept": "承認",
     "decline": "拒否",
-    "accepting": "承認中…",
-    "declining": "拒否中…",
-    "acceptAria": "{{name}}からのフレンドリクエストを承認",
-    "declineAria": "{{name}}からのフレンドリクエストを拒否",
-    "accepted": "{{name}}のフレンドリクエストを承認しました。",
-    "declined": "{{name}}のフレンドリクエストを拒否しました。",
     "add": "フレンドリクエストを送る",
-    "addAria": "{{platform}}で{{name}}にフレンドリクエストを送る",
-    "sent": "フレンドリクエストを送りました。",
+    "unfriend": "フレンド解除",
+    "block": "ブロック",
+    "unblock": "ブロック解除",
+    "aria": {
+      "accept": "{{name}}からのフレンドリクエストを承認",
+      "decline": "{{name}}からのフレンドリクエストを拒否",
+      "add": "{{platform}}で{{name}}にフレンドリクエストを送る"
+    },
     "incoming": "フレンドリクエストが届いています。",
+    "done": {
+      "accept": "{{name}}のフレンドリクエストを承認しました。",
+      "decline": "{{name}}のフレンドリクエストを拒否しました。",
+      "add": "フレンドリクエストを送りました。",
+      "unfriend": "{{platform}} でフレンドを解除しました。",
+      "block": "{{platform}} でブロックしました。",
+      "unblock": "{{platform}} でブロックを解除しました。"
+    },
+    "confirm": {
+      "title": {
+        "unfriend": "{{name}} とのフレンドを解除しますか？",
+        "block": "{{name}} をブロックしますか？",
+        "unblock": "{{name}} のブロックを解除しますか？"
+      },
+      "body": {
+        "unfriend": "{{platform}} のフレンドから外れます。もう一度フレンドになるには、どちらかが新しくフレンドリクエストを送る必要があります。",
+        "block": "{{platform}} のアカウントでこの人をブロックします。あとでプロフィールからブロックを解除できます。",
+        "unblock": "{{platform}} のアカウントでこの人のブロックを解除します。"
+      }
+    },
     "error": {
-      "not-authenticated": "{{platform}}にもう一度サインインしてから、もう一度お試しください。",
-      "unavailable": "{{platform}}に接続できませんでした。もう一度お試しください。",
+      "not-authenticated": "{{platform}} からサインアウトしています。もう一度サインインしてからお試しください。",
+      "unavailable": "{{platform}} に接続できませんでした。もう一度お試しください。",
       "busy": "まだ送信待ちのものがあります。少ししてからもう一度お試しください。",
-      "refused": "{{platform}}に受け付けられませんでした。すでに返事済みかもしれません。",
+      "not-connected": "VRX は今 {{platform}} に接続していないため、何も送信していません。少ししてからもう一度お試しください。",
+      "refused": "{{platform}} に受け付けられませんでした。すでに済んでいるのかもしれません。",
+      "unknown-person": "フレンド一覧か新しい検索から開いて、もう一度お試しください。",
       "unknown-request": "このリクエストはもう届いていません。",
-      "unknown-person": "この人をもう一度検索してから、もう一度お試しください。",
-      "already-friends": "すでにフレンドです。"
+      "already-friends": "すでにフレンドです。",
+      "not-friend": "この人とはもうフレンドではありません。"
     }
   },
   "favorites": {

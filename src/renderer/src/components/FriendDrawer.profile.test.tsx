@@ -3,8 +3,7 @@
  * Friend details → Show full profile: the drawer already shows a VRChat
  * friend's trust rank above the profile, so it asks the profile to leave its
  * Rank row out; a ChilloutVR friend's rank shows only in the profile, so it
- * stays. Everyone here is on the friends list, so the profile offers no
- * friend action.
+ * stays.
  */
 import { cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -29,18 +28,15 @@ vi.mock('./ProfileDetails', () => ({
   default: ({
     platform,
     showTrust,
-    showFriendAction,
     showUserId
   }: {
     platform: Platform
     userId: string
     showTrust?: boolean
-    showFriendAction?: boolean
     showUserId?: boolean
   }) => (
     <p data-testid={`profile-${platform}`}>
       <span data-testid="show-trust">{`showTrust=${String(showTrust)}`}</span>
-      <span data-testid="show-friend-action">{`showFriendAction=${String(showFriendAction)}`}</span>
       <span data-testid="show-user-id">{`showUserId=${String(showUserId)}`}</span>
     </p>
   )
@@ -134,16 +130,6 @@ describe('friend details full profile', () => {
     const drawer = openFullProfile('Mika')
     expect(within(drawer).getByTestId('show-trust').textContent).toBe('showTrust=true')
   })
-
-  it.each(['Alex', 'Mika'])(
-    'offers no friend action in %s’s profile: everyone here is a friend',
-    (name) => {
-      const drawer = openFullProfile(name)
-      expect(within(drawer).getByTestId('show-friend-action').textContent).toBe(
-        'showFriendAction=false'
-      )
-    }
-  )
 
   it.each(['Alex', 'Mika'])(
     'asks %s’s profile for the user ID and its Copy link button',

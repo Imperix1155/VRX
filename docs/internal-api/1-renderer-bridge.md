@@ -45,9 +45,9 @@ Reuse the existing renderer owner before adding a direct bridge call:
 | `setHomeWorld` | [`queries/homeWorld.ts`](../../src/renderer/src/queries/homeWorld.ts), from [`HomeWorldControl.tsx`](../../src/renderer/src/components/HomeWorldControl.tsx) on a world sheet |
 | `getWorldRating`, `setWorldRating` | [`queries/worldRating.ts`](../../src/renderer/src/queries/worldRating.ts), from [`WorldRatingControl.tsx`](../../src/renderer/src/components/WorldRatingControl.tsx) on a VRChat world sheet |
 | `getAvatarLibrary`, `getAvatarDetails`, `switchAvatar` | [`queries/avatarLibrary.ts`](../../src/renderer/src/queries/avatarLibrary.ts) |
-| `getProfile`, `getProfileWorlds`, `getProfileGroups`, `searchCommunity`, `getWorldList`, `getPlayersOnline`, `getMyGroups`, `getRelationship`, `socialAction` | [`queries/community.ts`](../../src/renderer/src/queries/community.ts) |
+| `getProfile`, `getProfileWorlds`, `getProfileGroups`, `searchCommunity`, `getWorldList`, `getPlayersOnline`, `getMyGroups`, `getBlocked` | [`queries/community.ts`](../../src/renderer/src/queries/community.ts) |
 | `getOwnProfile`, `saveOwnProfile` | [`queries/ownProfile.ts`](../../src/renderer/src/queries/ownProfile.ts), through [`OwnProfileDialog.tsx`](../../src/renderer/src/components/OwnProfileDialog.tsx) |
-| `answerFriendRequest`, `sendFriendRequest` | [`queries/friendActions.ts`](../../src/renderer/src/queries/friendActions.ts), from [`InboxView.tsx`](../../src/renderer/src/components/InboxView.tsx) and [`ProfileDetails.tsx`](../../src/renderer/src/components/ProfileDetails.tsx) |
+| `personAction` | [`queries/personActions.ts`](../../src/renderer/src/queries/personActions.ts), from [`InboxView.tsx`](../../src/renderer/src/components/InboxView.tsx), [`ProfileDetails.tsx`](../../src/renderer/src/components/ProfileDetails.tsx) and [`ProfileActions.tsx`](../../src/renderer/src/components/ProfileActions.tsx) |
 | `notifyRendererHydrated`, `onNavigateToDashboard` | [`App.tsx`](../../src/renderer/src/App.tsx) |
 | `getInbox`, `dismissInboxItem`, `clearInbox`, `onInboxChanged` | [`queries/inbox.ts`](../../src/renderer/src/queries/inbox.ts) (`useInboxEvents` is mounted once in `App`) |
 | `getFavoriteFriends`, `setFavoriteFriend`, `getFavoriteWorlds`, `setFavoriteWorld` | [`queries/favorites.ts`](../../src/renderer/src/queries/favorites.ts) |

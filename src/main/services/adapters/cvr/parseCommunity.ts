@@ -49,8 +49,7 @@ export function parseCvrPerson(value: unknown): PersonSummary | null {
     platform: 'chilloutvr',
     userId: raw.id.toLowerCase(),
     displayName,
-    imageUrl: picture(raw),
-    isFriend: typeof raw.isFriend === 'boolean' ? raw.isFriend : null
+    imageUrl: picture(raw)
   }
 }
 

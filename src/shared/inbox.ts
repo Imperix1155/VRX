@@ -4,7 +4,7 @@
  *
  * VRX shows what arrived while it was open. Nothing here can change the
  * user's account: answering a friend request is a separate, pressed action
- * (`friendActions.ts`). An invite that named its instance can be joined with
+ * (`personActions.ts`). An invite that named its instance can be joined with
  * a press (`join-invite`), which opens the game like any other Join. Items
  * live only in main's memory and never persist.
  *

@@ -53,8 +53,7 @@ export function parseVrcPerson(value: unknown): PersonSummary | null {
       raw.userIcon,
       raw.profilePicOverrideThumbnail,
       raw.currentAvatarThumbnailImageUrl
-    ),
-    isFriend: typeof raw.isFriend === 'boolean' ? raw.isFriend : null
+    )
   }
 }
 

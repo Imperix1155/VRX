@@ -16,8 +16,7 @@ through `@shared`.
 - `settings.ts`: schema, defaults, `SETTINGS_VERSION`, migrations,
   `parseSettings`, and `shouldPersistSettings`.
 - `inbox.ts`: inbox vocabulary (kinds, entries, changes, rows), its size
-  bounds, and the ID and text guards the parsers share. `friendActions.ts`:
-  friend request answers and sends, their pacing values and typed results.
+  bounds, and the ID and text guards the parsers share.
 - `explore.ts`: display-only discovery values, opaque main-issued `worldRef`
   and `selectionRef`, typed refresh reasons, and the 2/4/6 world totals.
   A VRChat room may also carry an instance title, description, spoken
@@ -28,8 +27,8 @@ through `@shared`.
   group values, their limits, and the search-text guard.
 - `platformIds.ts`: what a user, world, avatar, group, room and location id
   looks like on each platform, in one place.
-- `socialActions.ts`: the profile's Unfriend, Block and Unblock vocabulary,
-  the relationship result, and the action pause and cache times.
+- `personActions.ts`: what the user can do about one person, and why nothing
+  changed.
 - `linkedProfiles.ts`: linked people, their changes and results.
 - `activity.ts`: Activity entry values, the page's Show filter, and the
   search and date window (`ActivityListQuery`). Entries carry no location,

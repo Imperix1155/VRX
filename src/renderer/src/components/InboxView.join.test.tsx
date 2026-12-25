@@ -107,7 +107,7 @@ describe('Inbox: Join on an invite', () => {
           senderId: 'usr_e',
           senderName: 'Eve',
           worldName: null,
-          canJoin: true
+          canJoin: undefined
         }),
         item({
           id: 'friend-request:f-1',
@@ -115,7 +115,7 @@ describe('Inbox: Join on an invite', () => {
           senderId: 'usr_f',
           senderName: 'Finn',
           worldName: null,
-          canJoin: true
+          canJoin: undefined
         })
       ]
     }
@@ -186,11 +186,11 @@ describe('Inbox: Join on an invite', () => {
     fireEvent.click(joinButton('Alice'))
     const row = joinButton('Alice').closest('li')!
     await waitFor(() =>
-      expect(row.querySelector('[data-inbox-join-feedback]')?.textContent).toBe(msg(key))
+      expect(row.querySelector('[data-inbox-feedback]')?.textContent).toBe(msg(key))
     )
     // Attributed: the other invite says nothing.
     const other = joinButton('Bob').closest('li')!
-    expect(other.querySelector('[data-inbox-join-feedback]')?.textContent).toBe('')
+    expect(other.querySelector('[data-inbox-feedback]')?.textContent).toBe('')
   })
 
   it('says so when the bridge throws, and lets the user try again', async () => {
@@ -200,15 +200,13 @@ describe('Inbox: Join on an invite', () => {
     fireEvent.click(joinButton('Alice'))
     const row = joinButton('Alice').closest('li')!
     await waitFor(() =>
-      expect(row.querySelector('[data-inbox-join-feedback]')?.textContent).toBe(
+      expect(row.querySelector('[data-inbox-feedback]')?.textContent).toBe(
         msg('friends.joinFailed')
       )
     )
     fireEvent.click(joinButton('Alice'))
     await waitFor(() => expect(joinInvite).toHaveBeenCalledTimes(2))
-    await waitFor(() =>
-      expect(row.querySelector('[data-inbox-join-feedback]')?.textContent).toBe('')
-    )
+    await waitFor(() => expect(row.querySelector('[data-inbox-feedback]')?.textContent).toBe(''))
   })
 
   it('notes a Join that reached a game which was already open', async () => {
@@ -218,7 +216,7 @@ describe('Inbox: Join on an invite', () => {
     fireEvent.click(joinButton('Alice'))
     const row = joinButton('Alice').closest('li')!
     await waitFor(() =>
-      expect(row.querySelector('[data-inbox-join-feedback]')?.textContent).toBe(
+      expect(row.querySelector('[data-inbox-feedback]')?.textContent).toBe(
         msg('friends.joinNotice.inGame')
       )
     )
@@ -231,7 +229,7 @@ describe('Inbox: Join on an invite', () => {
     fireEvent.click(joinButton('Alice'))
     expect(joinInvite).not.toHaveBeenCalled()
     expect(
-      joinButton('Alice').closest('li')!.querySelector('[data-inbox-join-feedback]')?.textContent
+      joinButton('Alice').closest('li')!.querySelector('[data-inbox-feedback]')?.textContent
     ).toBe(msg('friends.joinFailure.joiningDisabled'))
   })
 })
@@ -321,7 +319,7 @@ describe('Inbox: Join on an invite, with the confirmation on', () => {
     )
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(
-      joinButton('Alice').closest('li')!.querySelector('[data-inbox-join-feedback]')?.textContent
+      joinButton('Alice').closest('li')!.querySelector('[data-inbox-feedback]')?.textContent
     ).toBe(msg('inbox.join.gone'))
   })
 })

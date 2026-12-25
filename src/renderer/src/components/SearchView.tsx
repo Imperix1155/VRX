@@ -17,6 +17,7 @@ import {
 } from '@shared/community'
 import type { ExploreWorld } from '@shared/explore'
 import { useCommunitySearch, useSearchAgainIfRefused } from '../queries/community'
+import { useFriend } from '../queries/friends'
 import { useFriendsStore, shownPlatforms } from '../stores/friends'
 import { interleave } from '../utils/community'
 import { usePageSources } from '../hooks/usePageSources'
@@ -65,14 +66,7 @@ export default function SearchView(): React.JSX.Element {
   }
 
   const [person, setPerson] = useState<PersonSummary | null>(null)
-  // The open sheet follows the latest result for the same person, so an
-  // Unfriend from the profile clears its "Friend" tag at once.
-  const shownPerson =
-    person === null
-      ? null
-      : (people.find(
-          (item) => item.platform === person.platform && item.userId === person.userId
-        ) ?? person)
+
   function submit(event: React.FormEvent): void {
     event.preventDefault()
     const next = normalizeCommunityQuery(draft)
@@ -129,7 +123,7 @@ export default function SearchView(): React.JSX.Element {
         recover={recover}
         onOpenPerson={setPerson}
       />
-      <PersonSheet person={shownPerson} onClose={() => setPerson(null)} />
+      <PersonSheet person={person} onClose={() => setPerson(null)} />
     </div>
   )
 }
@@ -152,36 +146,74 @@ function PersonSheet({
       collapsed={{ minHeight: '360px', maxHeight: '72vh' }}
       onClose={onClose}
     >
-      {({ platform, userId, displayName, imageUrl, isFriend }, expanded) => (
-        <>
-          <SheetBanner
-            // Profile pictures can be huge: the copy picked for them.
-            picture={{ url: imageUrl, rendition: 'original' }}
-            hasFace
-            height={expanded ? 'h-[240px]' : 'h-[132px]'}
-            title={displayName}
-            pills={[
-              <PlatformPill key="platform" platform={platform} />,
-              ...(isFriend ? [t('search.friend')] : [])
-            ]}
-          />
-          <ProfileDetails platform={platform} userId={userId} />
-          {expanded ? (
-            <SheetFacts
-              heading={t('sheet.moreHeading')}
-              facts={[
-                {
-                  label: t('profile.userId'),
-                  value: userId,
-                  mono: true,
-                  copyLink: personCopyLink(platform, userId, displayName, t)
-                }
-              ]}
-            />
-          ) : null}
-        </>
-      )}
+      {(shown, expanded) => <PersonDetails person={shown} expanded={expanded} />}
     </BottomSheet>
+  )
+}
+
+function PersonDetails({
+  person,
+  expanded
+}: {
+  person: PersonSummary
+  expanded: boolean
+}): React.JSX.Element {
+  const { t } = useTranslation()
+  const { platform, userId, displayName, imageUrl } = person
+  const friend = useFriend(platform, userId)
+  return (
+    <>
+      <SheetBanner
+        // Profile pictures can be huge: the copy picked for them.
+        picture={{ url: imageUrl, rendition: 'original' }}
+        hasFace
+        height={expanded ? 'h-[240px]' : 'h-[132px]'}
+        title={displayName}
+        pills={[
+          <PlatformPill key="platform" platform={platform} />,
+          ...(friend ? [t('search.friend')] : [])
+        ]}
+      />
+      <ProfileDetails platform={platform} userId={userId} />
+      {expanded ? (
+        <SheetFacts
+          heading={t('sheet.moreHeading')}
+          facts={[
+            {
+              label: t('profile.userId'),
+              value: userId,
+              mono: true,
+              copyLink: personCopyLink(platform, userId, displayName, t)
+            }
+          ]}
+        />
+      ) : null}
+    </>
+  )
+}
+
+function PersonTile({
+  person,
+  onOpen
+}: {
+  person: PersonSummary
+  onOpen: () => void
+}): React.JSX.Element {
+  const { t } = useTranslation()
+  const { platform, userId, displayName, imageUrl } = person
+  const friend = useFriend(platform, userId)
+  return (
+    <CommunityTile
+      platform={platform}
+      title={displayName}
+      detail={friend ? t('search.friend') : null}
+      imageUrl={imageUrl}
+      onOpen={onOpen}
+      ariaLabel={t('search.openPersonAria', {
+        name: displayName,
+        platform: PLATFORM_NAMES[platform]
+      })}
+    />
   )
 }
 
@@ -216,17 +248,10 @@ function SearchResults({
           ) : (
             <TileGrid min={220}>
               {people.map((item) => (
-                <CommunityTile
+                <PersonTile
                   key={`${item.platform}:${item.userId}`}
-                  platform={item.platform}
-                  title={item.displayName}
-                  detail={item.isFriend ? t('search.friend') : null}
-                  imageUrl={item.imageUrl}
+                  person={item}
                   onOpen={() => onOpenPerson(item)}
-                  ariaLabel={t('search.openPersonAria', {
-                    name: item.displayName,
-                    platform: PLATFORM_NAMES[item.platform]
-                  })}
                 />
               ))}
             </TileGrid>

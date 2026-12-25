@@ -13,7 +13,8 @@ import {
   type ProfileResult,
   type ProfileWorldsResult,
   type WorldList,
-  type WorldListResult
+  type WorldListResult,
+  type BlockedResult
 } from '@shared/community'
 import type { ExploreWorld } from '@shared/explore'
 import type { Platform } from '@shared/types'
@@ -26,7 +27,6 @@ import type { ExploreWorldEvidence } from './adapters/ExploreAdapter'
 import { commonFailure } from './adapters/errors'
 import { assertRequestLease } from './adapters/RequestLease'
 import { SessionStates, type SessionState } from './sessionStates'
-import { isUserId } from '@shared/platformIds'
 
 /** A Refresh press re-reads only an answer at least this old. */
 export const COMMUNITY_REFRESH_MIN_MS = 30_000
@@ -44,6 +44,7 @@ type ReadKind =
   | 'profile'
   | 'profile-worlds'
   | 'profile-groups'
+  | 'blocked'
   | 'search'
   | 'world-list'
   | 'players-online'
@@ -75,7 +76,7 @@ interface PlatformState extends SessionState {
   playersOnline: Map<'count', Cached<{ count: number; checkedAt: number }>>
   /** One read per key at a time; a second ask joins the first. */
   pending: Map<string, Promise<unknown>>
-  /** People a search showed this session, the only non-friends a profile may name. */
+  /** People VRX showed this session, by a search or their profile. */
   known: Set<string>
   lastSearchAt: number | null
 }
@@ -86,7 +87,7 @@ interface PlatformState extends SessionState {
  * are reused for COMMUNITY_CACHE_MS so moving between pages adds no requests.
  * Each platform's memory belongs to one session lease, so an answer never
  * crosses an account boundary. Profiles are read only for friends and for
- * people a search showed, so the renderer cannot walk arbitrary accounts.
+ * people VRX showed this session, so the renderer cannot walk arbitrary accounts.
  * Searches are spaced COMMUNITY_SEARCH_COOLDOWN_MS apart per platform.
  */
 export class CommunityService {
@@ -117,16 +118,16 @@ export class CommunityService {
   async getProfile(platform: Platform, userId: string): Promise<ProfileResult> {
     const target = this.person(platform, userId)
     if (!target.ok) return target
-    const { adapter, state, id } = target
+    const { adapter, state } = target
     try {
       const profile = await this.read(
         state,
         state.profiles,
-        `profile:${id}`,
-        id,
+        `profile:${userId}`,
+        userId,
         MAX_PROFILES,
         false,
-        () => adapter.getProfile(id, state.lease)
+        () => adapter.getProfile(userId, state.lease)
       )
       return profile ? { ok: true, profile } : { ok: false, reason: 'not-found' }
     } catch (error) {
@@ -137,16 +138,16 @@ export class CommunityService {
   async getProfileWorlds(platform: Platform, userId: string): Promise<ProfileWorldsResult> {
     const target = this.person(platform, userId)
     if (!target.ok) return target
-    const { adapter, state, id } = target
+    const { adapter, state } = target
     try {
       const list = await this.read(
         state,
         state.profileWorlds,
-        `profile-worlds:${id}`,
-        id,
+        `profile-worlds:${userId}`,
+        userId,
         MAX_PROFILES,
         false,
-        () => adapter.getProfileWorlds(id, state.lease)
+        () => adapter.getProfileWorlds(userId, state.lease)
       )
       return { ok: true, worlds: list.items, complete: list.complete }
     } catch (error) {
@@ -157,20 +158,40 @@ export class CommunityService {
   async getProfileGroups(platform: Platform, userId: string): Promise<ProfileGroupsResult> {
     const target = this.person(platform, userId)
     if (!target.ok) return target
-    const { adapter, state, id } = target
+    const { adapter, state } = target
     try {
       const list = await this.read(
         state,
         state.profileGroups,
-        `profile-groups:${id}`,
-        id,
+        `profile-groups:${userId}`,
+        userId,
         MAX_PROFILES,
         false,
-        () => adapter.getProfileGroups(id, state.lease)
+        () => adapter.getProfileGroups(userId, state.lease)
       )
       return { ok: true, groups: list.items, complete: list.complete }
     } catch (error) {
       return { ok: false, reason: this.failure(platform, 'profile-groups', error) }
+    }
+  }
+
+  /**
+   * Asked anew each time: the window keeps the answer, and one read by the
+   * adapter serves every question that follows soon. The answer is a convenience,
+   * not a gate. When the platform won't say, the profile's options stay and say
+   * so; only a sign-out or a slow-down is a failure.
+   */
+  async getBlocked(platform: Platform, userId: string): Promise<BlockedResult> {
+    const target = this.person(platform, userId)
+    if (!target.ok) return target
+    const { adapter, state } = target
+    try {
+      const blocked = await adapter.getBlocked(userId, state.lease)
+      assertRequestLease(state.lease)
+      return { ok: true, blocked }
+    } catch (error) {
+      const reason = this.failure(platform, 'blocked', error)
+      return reason === 'unavailable' ? { ok: true, blocked: null } : { ok: false, reason }
     }
   }
 
@@ -205,14 +226,7 @@ export class CommunityService {
         ok: true,
         platform,
         query,
-        // ChilloutVR's search doesn't say who is a friend; the roster VRX
-        // already holds does, so both platforms mark friends the same way.
-        people: page.people.map((person) =>
-          person.isFriend !== null ||
-          !this.options.isFriend(platform, this.idOf(platform, person.userId))
-            ? person
-            : { ...person, isFriend: true }
-        ),
+        people: page.people,
         worlds: this.options.adoptWorlds(platform, page.worlds)
       }
     } catch (error) {
@@ -284,11 +298,9 @@ export class CommunityService {
     }
   }
 
-  /** Whether a search listed this person during the current session. */
+  /** A friend, or someone VRX showed during this session. */
   knowsPerson(platform: Platform, userId: string): boolean {
-    if (!isUserId(platform, userId)) return false
-    const id = platform === 'chilloutvr' ? userId.toLowerCase() : userId
-    return this.sessions.open(platform)?.state.known.has(id) ?? false
+    return this.person(platform, userId).ok
   }
 
   /** Forget a platform's answers at a sign-out, account change, or dead session. */
@@ -300,21 +312,15 @@ export class CommunityService {
     platform: Platform,
     userId: string
   ):
-    | { ok: true; adapter: CommunityAdapter; state: PlatformState; id: string }
+    | { ok: true; adapter: CommunityAdapter; state: PlatformState }
     | { ok: false; reason: 'not-authenticated' | 'unknown-person' } {
-    if (!isUserId(platform, userId)) return { ok: false, reason: 'unknown-person' }
-    const id = this.idOf(platform, userId)
     const session = this.sessions.open(platform)
     if (!session) return { ok: false, reason: 'not-authenticated' }
-    if (!session.state.known.has(id) && !this.options.isFriend(platform, id)) {
-      return { ok: false, reason: 'unknown-person' }
-    }
-    return { ok: true, ...session, id }
-  }
-
-  /** ChilloutVR GUIDs compare case-insensitively; VRChat IDs are kept as sent. */
-  private idOf(platform: Platform, userId: string): string {
-    return platform === 'chilloutvr' ? userId.toLowerCase() : userId
+    const isKnown = session.state.known.has(userId) || this.options.isFriend(platform, userId)
+    if (!isKnown) return { ok: false, reason: 'unknown-person' }
+    // Someone unfriended from their profile stays reachable there.
+    this.remember(session.state, userId)
+    return { ok: true, ...session }
   }
 
   private remember(state: PlatformState, userId: string): void {

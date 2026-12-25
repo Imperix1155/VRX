@@ -16,13 +16,12 @@ import { COMMUNITY_REFRESH_MIN_MS, CommunityService } from './communityService'
 
 const FRIEND = 'usr_5a3c1e2d-0000-4000-8000-000000000001'
 const STRANGER = 'usr_5a3c1e2d-0000-4000-8000-000000000002'
-const CVR_PERSON = 'B81D5892-5119-4F44-B473-7BF4FFDA0458'
-const CVR_FRIEND = '4c1d2e3f-0000-4000-9000-000000000005'
+const CVR_PERSON = 'b81d5892-5119-4f44-b473-7bf4ffda0458'
 const MISSING = 'usr_00000000-0000-4000-8000-00000000dead'
 const WORLD = 'wrld_5a3c1e2d-0000-4000-8000-000000000003'
 
 function person(platform: Platform, userId: string): PersonSummary {
-  return { platform, userId, displayName: userId.slice(-4), imageUrl: null, isFriend: null }
+  return { platform, userId, displayName: userId.slice(-4), imageUrl: null }
 }
 
 function profile(platform: Platform, userId: string): PersonProfile {
@@ -66,6 +65,10 @@ class FakeAdapter implements CommunityAdapter {
   })
   readonly getProfileWorlds = vi.fn(async () => ({ items: [], complete: true }))
   readonly getProfileGroups = vi.fn(async () => ({ items: [group], complete: true }))
+  readonly getBlocked = vi.fn(async (): Promise<boolean | null> => {
+    if (this.error) throw this.error
+    return true
+  })
   readonly search = vi.fn(async () => {
     if (this.error) throw this.error
     return { people: this.people, worlds: [world(this.platform, WORLD)] }
@@ -94,12 +97,14 @@ function setup(): {
   vrc: FakeAdapter
   cvr: FakeAdapter
   service: CommunityService
+  friends: Set<string>
   now: { value: number }
   adopt: ReturnType<typeof vi.fn>
   log: ReturnType<typeof vi.fn>
 } {
   const vrc = new FakeAdapter('vrchat')
   const cvr = new FakeAdapter('chilloutvr')
+  const friends = new Set([FRIEND, MISSING])
   const now = { value: 100_000 }
   const adopt = vi.fn((platform: Platform, evidence: readonly ExploreWorldEvidence[]) =>
     evidence.map((item): ExploreWorld => ({ ...item, worldRef: `ref-${platform}-${item.worldId}` }))
@@ -111,15 +116,12 @@ function setup(): {
       ['chilloutvr', cvr]
     ]),
     adoptWorlds: adopt,
-    isFriend: (platform, userId) =>
-      platform === 'vrchat'
-        ? userId === FRIEND || userId === MISSING
-        : userId === CVR_FRIEND.toLowerCase(),
+    isFriend: (_platform, userId) => friends.has(userId),
     clock: () => now.value,
     wallClock: () => 1_700_000_000_000,
     log
   })
-  return { vrc, cvr, service, now, adopt, log }
+  return { vrc, cvr, service, friends, now, adopt, log }
 }
 
 describe('CommunityService profiles', () => {
@@ -164,24 +166,26 @@ describe('CommunityService profiles', () => {
     expect(vrc.getProfileWorlds).not.toHaveBeenCalled()
   })
 
-  it('allows a person a search showed, case-insensitively on ChilloutVR', async () => {
-    const { cvr, service } = setup()
-    cvr.people = [person('chilloutvr', CVR_PERSON.toLowerCase())]
-    expect((await service.search('chilloutvr', 'lop')).ok).toBe(true)
-    const result = await service.getProfile('chilloutvr', CVR_PERSON)
-    expect(result.ok).toBe(true)
-    expect(cvr.getProfile).toHaveBeenCalledWith(CVR_PERSON.toLowerCase(), expect.anything())
-  })
-
-  it('knows a searched person only for the session that searched', async () => {
+  it('knows someone a search showed, only in the session that searched', async () => {
     const { cvr, service } = setup()
     expect(service.knowsPerson('chilloutvr', CVR_PERSON)).toBe(false)
-    cvr.people = [person('chilloutvr', CVR_PERSON.toLowerCase())]
+    cvr.people = [person('chilloutvr', CVR_PERSON)]
     await service.search('chilloutvr', 'lop')
     expect(service.knowsPerson('chilloutvr', CVR_PERSON)).toBe(true)
-    expect(service.knowsPerson('chilloutvr', 'not-a-guid')).toBe(false)
+    expect((await service.getProfile('chilloutvr', CVR_PERSON)).ok).toBe(true)
+    expect(service.knowsPerson('vrchat', CVR_PERSON)).toBe(false)
     cvr.generation += 1
     expect(service.knowsPerson('chilloutvr', CVR_PERSON)).toBe(false)
+  })
+
+  it('still knows a friend whose profile was open when they left the list', async () => {
+    const { vrc, service, friends } = setup()
+    await service.getProfile('vrchat', FRIEND)
+    friends.delete(FRIEND)
+    // Block comes after an Unfriend, from the same profile.
+    expect(service.knowsPerson('vrchat', FRIEND)).toBe(true)
+    vrc.generation += 1
+    expect(service.knowsPerson('vrchat', FRIEND)).toBe(false)
   })
 
   it('reports a missing person as not found', async () => {
@@ -213,6 +217,55 @@ describe('CommunityService profiles', () => {
       reason: 'unavailable'
     })
     expect(JSON.stringify(log.mock.calls)).not.toContain(FRIEND)
+  })
+
+  it('asks the platform each time whether someone is blocked', async () => {
+    const { vrc, service } = setup()
+    expect(await service.getBlocked('vrchat', FRIEND)).toEqual({ ok: true, blocked: true })
+    vrc.getBlocked.mockResolvedValueOnce(null)
+    expect(await service.getBlocked('vrchat', FRIEND)).toEqual({ ok: true, blocked: null })
+    expect(vrc.getBlocked).toHaveBeenLastCalledWith(
+      FRIEND,
+      expect.objectContaining({ generation: 1 })
+    )
+    expect(await service.getBlocked('vrchat', STRANGER)).toEqual({
+      ok: false,
+      reason: 'unknown-person'
+    })
+    expect(vrc.getBlocked).toHaveBeenCalledTimes(2)
+  })
+
+  it('leaves it open whether someone is blocked when the platform will not say', async () => {
+    const { vrc, service, log } = setup()
+    for (const error of [new NetworkError('HTTP 500'), new AuthError('Forbidden', 403)]) {
+      vrc.error = error
+      expect(await service.getBlocked('vrchat', FRIEND)).toEqual({ ok: true, blocked: null })
+    }
+    expect(log).toHaveBeenCalledWith('community request failed', {
+      platform: 'vrchat',
+      kind: 'blocked',
+      reason: 'unavailable'
+    })
+    // What the user can do something about is said.
+    vrc.error = new RateLimitError(1000)
+    expect(await service.getBlocked('vrchat', FRIEND)).toEqual({
+      ok: false,
+      reason: 'rate-limited'
+    })
+    vrc.error = new AuthError('Session expired', 401)
+    expect(await service.getBlocked('vrchat', FRIEND)).toEqual({
+      ok: false,
+      reason: 'not-authenticated'
+    })
+  })
+
+  it('says nothing about a block read for an account that has gone', async () => {
+    const { vrc, service } = setup()
+    vrc.getBlocked.mockImplementationOnce(async () => {
+      vrc.generation += 1
+      return true
+    })
+    expect(await service.getBlocked('vrchat', FRIEND)).toEqual({ ok: true, blocked: null })
   })
 
   it('answers not-authenticated with no session', async () => {
@@ -287,17 +340,6 @@ describe('CommunityService search', () => {
     now.value += COMMUNITY_SEARCH_COOLDOWN_MS
     expect((await service.search('vrchat', 'other')).ok).toBe(true)
     expect(vrc.search).toHaveBeenCalledTimes(2)
-  })
-
-  it('marks a ChilloutVR friend in search results from the friends list', async () => {
-    const { cvr, vrc, service } = setup()
-    cvr.people = [person('chilloutvr', CVR_FRIEND.toUpperCase()), person('chilloutvr', CVR_PERSON)]
-    const result = await service.search('chilloutvr', 'cats')
-    expect(result.ok && result.people.map((item) => item.isFriend)).toEqual([true, null])
-    // A platform's own answer stands, even against the friends list.
-    vrc.people = [{ ...person('vrchat', FRIEND), isFriend: false }, person('vrchat', STRANGER)]
-    const vrcResult = await service.search('vrchat', 'cats')
-    expect(vrcResult.ok && vrcResult.people.map((item) => item.isFriend)).toEqual([false, null])
   })
 
   it('keeps each platform on its own cooldown', async () => {

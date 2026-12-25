@@ -161,11 +161,10 @@ spacing between attempts, sent once and never retried, never across an
 account change, and fenced by the session lease. ChilloutVR writes that use
 the `/users/ws` socket are never queued while it is closed.
 
-- `FriendActionsService`: Accept or Decline an inbox friend request main
-  holds; Add friend for someone a search listed this session. Never add Accept
-  all or any bulk friend action. `CommunityAdapter` stays read-only.
-- `SocialActionService`: Unfriend, Block and Unblock one confirmed person (a
-  friend, or someone a search listed).
+- `PersonActionsService`: everything VRX does about another person. Accept or
+  Decline a friend request main holds; Add friend, Unfriend, Block or Unblock a
+  friend or someone a search listed. Never add Accept all or any bulk action.
+  `CommunityAdapter` stays read-only.
 - `OwnProfileService`: the user's own bio, pronouns and VRChat status, only
   on Save, sending only fields that changed.
 - `HomeWorldService`: resolves the renderer's world reference itself.

@@ -18,8 +18,8 @@ import {
 } from './history-transfer'
 import { registerAutoBackupHandlers, type AutoBackupHandlerOptions } from './auto-backup'
 import { registerLoginItemHandlers } from './login-item'
-import { registerFriendActionHandlers } from './friend-actions'
-import type { FriendActionsService } from '../services/friendActions'
+import { registerPersonActionHandler } from './person-actions'
+import type { PersonActionsService } from '../services/personActions'
 import type { InboxService } from '../services/inbox'
 import { registerInstanceHandlers } from './instance'
 import { registerExploreHandlers, registerHomeWorldHandler } from './explore'
@@ -30,8 +30,6 @@ import { registerCommunityHandlers } from './community'
 import { registerOwnProfileHandlers } from './own-profile'
 import type { OwnProfileService } from '../services/ownProfileService'
 import type { CommunityService } from '../services/communityService'
-import { registerSocialHandlers } from './social'
-import type { SocialActionService } from '../services/socialActionService'
 import type { AvatarLibraryService } from '../services/avatarLibraryService'
 import type { CurrentAvatarService } from '../services/currentAvatarService'
 import type { ExploreService } from '../services/exploreService'
@@ -112,13 +110,12 @@ export interface IpcHandlerOptions extends AuthHandlerOptions {
   currentAvatar: CurrentAvatarService
   community: CommunityService
   ownProfile: OwnProfileService
-  social: SocialActionService
   appBackground: AppBackgroundHandlerOptions
   dataExport: DataExportHandlerOptions
   historyTransfer: HistoryTransferHandlerOptions
   autoBackup: AutoBackupHandlerOptions
   inbox: InboxService
-  friendActions: FriendActionsService
+  personActions: PersonActionsService
   vrOverlayAlerts: Pick<VrOverlayAlerts, 'test'>
   onRendererHydrated: (event: IpcMainEvent) => void
   rateLimit?: IpcRateLimitOptions
@@ -190,7 +187,6 @@ export function registerIpcHandlers(
     registerCurrentAvatarHandler(options.currentAvatar)
     registerCommunityHandlers(options.community)
     registerOwnProfileHandlers(options.ownProfile)
-    registerSocialHandlers(options.social)
     registerAppStatusHandlers(options.appStatus)
     registerPerformanceHandlers(options.appStatus)
     registerLoginItemHandlers(options.loginItem)
@@ -203,7 +199,7 @@ export function registerIpcHandlers(
     registerHistoryTransferHandlers(options.historyTransfer)
     registerAutoBackupHandlers(options.autoBackup)
     registerInboxHandlers(options.inbox)
-    registerFriendActionHandlers(options.friendActions)
+    registerPersonActionHandler(options.personActions)
     registerVrAlertHandlers(options.vrOverlayAlerts)
     registerUpdaterHandlers()
   } finally {

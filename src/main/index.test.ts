@@ -181,13 +181,14 @@ describe('main settings wiring', () => {
   })
 })
 
-describe('main friend-action wiring', () => {
-  it('takes an unfriend VRX sent off main’s friends list, so Add friend follows it', () => {
-    expect(optionsOf('new SocialActionService')).toMatch(
-      /unfriended: \(platform, userId\) => \{\s*friendLists\.consume\(\{ type: 'friend-removed', platform, platformUserId: userId \}\)\s*friendActions\.forgetRequest\(platform, userId\)\s*\}/
-    )
-    expect(optionsOf('new FriendActionsService')).toMatch(/\bisFriend,/)
+describe('main person-action wiring', () => {
+  it('asks the one friends list who is a friend, and community whom VRX showed', () => {
     expect(source).toContain('friendLists.isFriend(platform, userId)')
+    expect(optionsOf('new PersonActionsService')).toMatch(/\bisFriend,/)
+    expect(optionsOf('new CommunityService')).toMatch(/\bisFriend,/)
+    expect(optionsOf('new PersonActionsService')).toContain(
+      'isKnownPerson: (platform, userId) => community.knowsPerson(platform, userId)'
+    )
   })
 })
 

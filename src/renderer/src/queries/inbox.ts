@@ -2,7 +2,7 @@
  * The inbox (owner, 2026-10-27): invites, invite requests and friend
  * requests the sockets delivered while VRX was open. Main owns the rows; the
  * renderer reads them after each `inbox-changed` push and hides rows in VRX
- * here; answering a friend request is `friendActions.ts`. Never persisted
+ * here; answering a friend request is `personActions.ts`. Never persisted
  * (only the friends namespace is).
  */
 import { useEffect } from 'react'

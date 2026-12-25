@@ -20,15 +20,13 @@ describe('VRChat community parsers', () => {
         displayName: ' Lop ',
         userIcon: '',
         profilePicOverrideThumbnail: 'https://api.vrchat.cloud/thumb.png',
-        currentAvatarThumbnailImageUrl: 'https://api.vrchat.cloud/avatar.png',
-        isFriend: true
+        currentAvatarThumbnailImageUrl: 'https://api.vrchat.cloud/avatar.png'
       })
     ).toEqual({
       platform: 'vrchat',
       userId: USER,
       displayName: 'Lop',
-      imageUrl: 'https://api.vrchat.cloud/thumb.png',
-      isFriend: true
+      imageUrl: 'https://api.vrchat.cloud/thumb.png'
     })
   })
 

@@ -4,7 +4,7 @@
  *
  * Memory-only, and nothing here talks to a platform: dismissing or clearing
  * hides a row in VRX and never answers, declines or marks anything on the
- * user's account. Answering a friend request is `FriendActionsService`'s job;
+ * user's account. Answering a friend request is `PersonActionsService`'s job;
  * it looks the row up here and takes it out once the platform took the answer. Rows
  * are bounded per platform, deduped by sender, and cleared at every account
  * boundary. Dismissed record IDs are remembered (also bounded) so a socket replay
@@ -148,11 +148,9 @@ export class InboxService {
     )
   }
 
-  /** The platform record behind a friend request row, or null when there is none. */
-  friendRequest(platform: Platform, id: string): { sourceId: string; senderId: string } | null {
-    const stored = this.platforms[platform].items.get(id)
-    if (!stored || stored.item.kind !== 'friend-request') return null
-    return { sourceId: stored.sourceId, senderId: stored.item.senderId }
+  /** The platform's record of the friend request someone sent, or null when none waits. */
+  friendRequest(platform: Platform, senderId: string): string | null {
+    return this.requestOf(platform, senderId)?.sourceId ?? null
   }
 
   /** Where an invite row leads, or null when the row is gone, is not an
@@ -171,11 +169,13 @@ export class InboxService {
     return this.hide(platform, id, Infinity)
   }
 
-  /** The platform took an answer to this row: it leaves, and its ID is held
-   *  back only for `INBOX_ANSWERED_HOLD_MS`, unlike a hidden row, so the same
-   *  person can ask again. False when it is already gone. */
-  answered(platform: Platform, id: string): boolean {
-    return this.hide(platform, id, this.options.clock() + INBOX_ANSWERED_HOLD_MS)
+  /** The platform took an answer to someone's friend request: its row leaves,
+   *  and its ID is held back only for `INBOX_ANSWERED_HOLD_MS`, unlike a hidden
+   *  row, so the same person can ask again. */
+  answered(platform: Platform, senderId: string): void {
+    const request = this.requestOf(platform, senderId)
+    if (request === undefined) return
+    this.hide(platform, request.item.id, this.options.clock() + INBOX_ANSWERED_HOLD_MS)
   }
 
   /** Hide every row for these platforms. */
@@ -268,6 +268,13 @@ export class InboxService {
     for (const item of fresh) {
       if (inbox.items.has(item.id)) this.alert(inbox, item)
     }
+  }
+
+  /** Someone has at most one request waiting: a newer one takes its place. */
+  private requestOf(platform: Platform, senderId: string): StoredItem | undefined {
+    return [...this.platforms[platform].items.values()].find(
+      ({ item }) => item.kind === 'friend-request' && item.senderId === senderId
+    )
   }
 
   private hide(platform: Platform, id: string, until: number): boolean {

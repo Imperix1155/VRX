@@ -1,37 +1,27 @@
 // @vitest-environment jsdom
 /**
- * A friend's full profile and its Unfriend or block options must not get stuck
- * on an answer that was only true for a moment: "unknown person" while main is
- * still loading the friends list, or "is a friend" from before the friendship
- * started or ended.
+ * A friend's full profile must not get stuck on an answer that was only true
+ * for a moment: "unknown person" while main is still loading the friends list.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
-import type { QueryClient } from '@tanstack/react-query'
 import type { PersonProfile, ProfileResult } from '@shared/community'
-import type { RelationshipResult } from '@shared/socialActions'
-import type { Friend, Platform } from '@shared/types'
+import type { Platform } from '@shared/types'
 import {
   PROFILE_WAIT_MS,
   PROFILE_WAIT_TRIES,
   askAgainForUnknownPeople,
   communityQueryKey,
-  useFollowFriendship,
   useProfile
 } from './community'
-import { friendsQueryKey } from './friends'
 import { newClient, clientWrapper } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
 
 const VRC_ID = 'usr_5a3c1e2d-0000-4000-8000-000000000001'
 const CVR_ID = '5a3c1e2d-0000-4000-8000-00000000000a'
 
-function profile(platform: Platform, userId: string, isFriend: boolean): PersonProfile {
-  return { platform, userId, displayName: 'Lumen', isFriend } as PersonProfile
-}
-
-function friend(platform: Platform, platformUserId: string): Friend {
-  return { id: `${platform}:${platformUserId}`, platform, platformUserId } as unknown as Friend
+function profile(platform: Platform, userId: string): PersonProfile {
+  return { platform, userId, displayName: 'Lumen' } as PersonProfile
 }
 
 const bridge = {
@@ -54,7 +44,7 @@ describe('useProfile', () => {
     bridge.getProfile
       .mockResolvedValueOnce({ ok: false, reason: 'unknown-person' })
       .mockResolvedValueOnce({ ok: false, reason: 'unknown-person' })
-      .mockResolvedValue({ ok: true, profile: profile('vrchat', VRC_ID, true) })
+      .mockResolvedValue({ ok: true, profile: profile('vrchat', VRC_ID) })
     const { result } = renderHook(() => useProfile('vrchat', VRC_ID), {
       wrapper: clientWrapper(newClient())
     })
@@ -125,107 +115,11 @@ describe('useProfile', () => {
       communityQueryKey('profile', 'chilloutvr', 'chilloutvr-me', CVR_ID),
       signedOutForNow
     )
-    bridge.getProfile.mockResolvedValue({ ok: true, profile: profile('chilloutvr', CVR_ID, true) })
+    bridge.getProfile.mockResolvedValue({ ok: true, profile: profile('chilloutvr', CVR_ID) })
     const again = renderHook(() => useProfile('chilloutvr', CVR_ID), {
       wrapper: clientWrapper(client)
     })
     await waitFor(() => expect(again.result.current.data?.ok).toBe(true))
     expect(bridge.getProfile).toHaveBeenCalledTimes(2)
-  })
-})
-
-describe('useFollowFriendship', () => {
-  function seed(client: QueryClient, platform: Platform, userId: string, isFriend: boolean): void {
-    const account = `${platform}-me`
-    const relationship: RelationshipResult = {
-      ok: true,
-      relationship: { platform, userId, isFriend, blocked: false }
-    }
-    client.setQueryData(communityQueryKey('relationship', platform, account, userId), relationship)
-    const shown: ProfileResult = { ok: true, profile: profile(platform, userId, isFriend) }
-    client.setQueryData(communityQueryKey('profile', platform, account, userId), shown)
-  }
-
-  function saved(client: QueryClient, platform: Platform, userId: string): [unknown, unknown] {
-    const account = `${platform}-me`
-    const relationship = client.getQueryData<RelationshipResult>(
-      communityQueryKey('relationship', platform, account, userId)
-    )
-    const shown = client.getQueryData<ProfileResult>(
-      communityQueryKey('profile', platform, account, userId)
-    )
-    return [
-      relationship?.ok ? relationship.relationship.isFriend : undefined,
-      shown?.ok ? shown.profile.isFriend : undefined
-    ]
-  }
-
-  it('turns a saved "not a friend" into a friend once they are on the list', () => {
-    const client = newClient()
-    seed(client, 'chilloutvr', CVR_ID, false)
-    client.setQueryData(friendsQueryKey('chilloutvr'), [friend('chilloutvr', CVR_ID.toUpperCase())])
-    renderHook(() => useFollowFriendship('chilloutvr', CVR_ID), { wrapper: clientWrapper(client) })
-    expect(saved(client, 'chilloutvr', CVR_ID)).toEqual([true, true])
-  })
-
-  it('follows a friendship that starts and ends while the profile shows', () => {
-    const client = newClient()
-    seed(client, 'vrchat', VRC_ID, false)
-    client.setQueryData(friendsQueryKey('vrchat'), [])
-    renderHook(() => useFollowFriendship('vrchat', VRC_ID), { wrapper: clientWrapper(client) })
-    expect(saved(client, 'vrchat', VRC_ID)).toEqual([false, false])
-
-    act(() => {
-      client.setQueryData(friendsQueryKey('vrchat'), [friend('vrchat', VRC_ID)])
-    })
-    expect(saved(client, 'vrchat', VRC_ID)).toEqual([true, true])
-
-    act(() => {
-      client.setQueryData(friendsQueryKey('vrchat'), [])
-    })
-    expect(saved(client, 'vrchat', VRC_ID)).toEqual([false, false])
-  })
-
-  it('keeps a confirmed Unfriend while the list still shows them, until they leave it', () => {
-    const client = newClient()
-    seed(client, 'vrchat', VRC_ID, true)
-    client.setQueryData(friendsQueryKey('vrchat'), [friend('vrchat', VRC_ID)])
-    renderHook(() => useFollowFriendship('vrchat', VRC_ID), { wrapper: clientWrapper(client) })
-    expect(saved(client, 'vrchat', VRC_ID)).toEqual([true, true])
-
-    // useSocialAction's answer, before the platform's own removal arrives.
-    act(() => {
-      seed(client, 'vrchat', VRC_ID, false)
-    })
-    // Another friend's change updates the list; they are still on it.
-    act(() => {
-      client.setQueryData(friendsQueryKey('vrchat'), [
-        friend('vrchat', VRC_ID),
-        friend('vrchat', 'usr_other')
-      ])
-    })
-    expect(saved(client, 'vrchat', VRC_ID)).toEqual([false, false])
-
-    act(() => {
-      client.setQueryData(friendsQueryKey('vrchat'), [friend('vrchat', 'usr_other')])
-    })
-    expect(saved(client, 'vrchat', VRC_ID)).toEqual([false, false])
-    // Once gone, coming back on the list is a new friendship again.
-    act(() => {
-      client.setQueryData(friendsQueryKey('vrchat'), [friend('vrchat', VRC_ID)])
-    })
-    expect(saved(client, 'vrchat', VRC_ID)).toEqual([true, true])
-  })
-
-  it('never calls someone not a friend from a list that is still loading', () => {
-    const client = newClient()
-    seed(client, 'vrchat', VRC_ID, true)
-    renderHook(() => useFollowFriendship('vrchat', VRC_ID), { wrapper: clientWrapper(client) })
-    expect(saved(client, 'vrchat', VRC_ID)).toEqual([true, true])
-    // A list that loads without them, with no departure seen, isn't proof.
-    act(() => {
-      client.setQueryData(friendsQueryKey('vrchat'), [friend('vrchat', 'usr_other')])
-    })
-    expect(saved(client, 'vrchat', VRC_ID)).toEqual([true, true])
   })
 })

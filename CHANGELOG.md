@@ -35,6 +35,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   linked already. The question before you replace or end a link shows the shared
   note as you typed it, also when it could not be saved. It used to send you
   back to the note first.
+- Unfriend, Block and Unblock wait their turn when you press one right after
+  another, as Accept, Decline and Add friend do. They used to be refused for
+  three seconds.
+- Inbox: when Accept or Decline doesn't work, the reason shows on that request.
 
 ### Fixed
 
@@ -65,6 +69,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Like and Dislike on a world keep keyboard focus while your rating is saved.
 - Favorite groups you never named are called "Group 1" and so on in VRX's own
   language. They were always in English.
+- Search results say Friend, and a profile offers Add friend or Unfriend, by your
+  friends list as it is now, not as it was when you searched.
+- Someone you unfriend on VRChat leaves your friends list at once, also while
+  the live connection is down.
 - ChilloutVR: while you are signed out, VRX no longer wakes up every minute to
   retry a live connection it has no account for.
 - ChilloutVR: a friend request, Unfriend or Block pressed just as the live

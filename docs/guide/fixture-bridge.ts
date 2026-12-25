@@ -167,22 +167,8 @@ export function createFixtureBridge(variant: string): FixtureBridge {
     vrchat: avatarLibraries.vrchat[0]?.avatarId ?? null,
     chilloutvr: avatarLibraries.chilloutvr[0]?.avatarId ?? null
   }
-  // Unfriend and block change only this synthetic memory; the friends list stays.
-  const relationships = new Map<string, { isFriend: boolean; blocked: boolean }>()
-  const relationshipFor = (
-    platform: Platform,
-    userId: string
-  ): { isFriend: boolean; blocked: boolean } => {
-    const key = `${platform}:${userId}`
-    const known = relationships.get(key)
-    if (known) return known
-    const fresh = {
-      isFriend: friends[platform].some((friend) => friend.platformUserId === userId),
-      blocked: false
-    }
-    relationships.set(key, fresh)
-    return fresh
-  }
+  // Blocking changes only this synthetic memory.
+  const blocked = new Set<string>()
   const findAvatar = (platform: Platform, avatarId: string): AvatarItem | undefined =>
     avatarLibraries[platform].find((avatar) => avatar.avatarId === avatarId)
   return {
@@ -333,20 +319,24 @@ export function createFixtureBridge(variant: string): FixtureBridge {
       }
       return Promise.resolve({ ok: true, profile: structuredClone(ownProfiles[platform]) })
     },
-    getRelationship: ({ platform, userId }) =>
-      Promise.resolve({
-        ok: true,
-        relationship: { platform, userId, ...relationshipFor(platform, userId) }
-      }),
-    socialAction: ({ platform, userId, action }) => {
-      const state = relationshipFor(platform, userId)
-      if (action === 'unfriend') {
-        if (!state.isFriend) return Promise.resolve({ ok: false, reason: 'not-friend' })
-        state.isFriend = false
-      } else {
-        state.blocked = action === 'block'
+    getBlocked: ({ platform, userId }) =>
+      Promise.resolve({ ok: true, blocked: blocked.has(`${platform}:${userId}`) }),
+    // Answers empty the sample inbox. The friends list stays as it is.
+    personAction: ({ platform, userId, action }) => {
+      if (action === 'block') blocked.add(`${platform}:${userId}`)
+      if (action === 'unblock') blocked.delete(`${platform}:${userId}`)
+      if (action === 'accept' || action === 'decline') {
+        inbox = {
+          items: inbox.items.filter(
+            (item) =>
+              item.kind !== 'friend-request' ||
+              item.platform !== platform ||
+              item.senderId !== userId
+          )
+        }
+        inboxChanged()
       }
-      return Promise.resolve({ ok: true, relationship: { platform, userId, ...state } })
+      return Promise.resolve({ ok: true })
     },
     getAuthStatus: ({ platform }) => Promise.resolve(fixtureAuth(platform)),
     login: () =>
@@ -522,18 +512,6 @@ export function createFixtureBridge(variant: string): FixtureBridge {
       inboxChanged()
       return Promise.resolve()
     },
-    answerFriendRequest: ({ platform, id }) => {
-      const before = inbox.items.length
-      inbox = {
-        items: inbox.items.filter((item) => !(item.platform === platform && item.id === id))
-      }
-      if (inbox.items.length === before) {
-        return Promise.resolve({ ok: false, reason: 'unknown-request' as const })
-      }
-      inboxChanged()
-      return Promise.resolve({ ok: true })
-    },
-    sendFriendRequest: () => Promise.resolve({ ok: true }),
     onInboxChanged: (callback) => {
       inboxListeners.add(callback)
       return () => inboxListeners.delete(callback)

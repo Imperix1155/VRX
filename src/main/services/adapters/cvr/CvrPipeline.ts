@@ -33,6 +33,7 @@
 import { CVR_WS_URL } from '@shared/constants'
 import type { InboxKind } from '@shared/inbox'
 import { isRecord } from '@shared/isRecord'
+import type { PersonAction } from '@shared/personActions'
 import { cvrUserId } from '@shared/platformIds'
 import type { AdapterEvent, InstanceInfo } from '@shared/types'
 import {
@@ -65,14 +66,14 @@ const RESPONSE = {
 } as const
 
 /** Outgoing RequestTypes (CVRX `api_cvr_ws.js`), each naming one person. */
-const REQUEST = {
-  'friend-request': 5,
+const REQUEST: Record<PersonAction, number> = {
+  add: 5,
   accept: 6,
   decline: 7,
   unfriend: 8,
   block: 30,
   unblock: 31
-} as const
+}
 
 /** Reconnects requested for unreadable full sets before VRX settles for no baseline. */
 export const MAX_UNUSABLE_FULL_SET_RESYNCS = 2
@@ -130,9 +131,9 @@ export class CvrPipeline extends ReconnectingPipeline<Record<string, string>> {
    * Sends one action about one person. False when the socket isn't open: an
    * action is never queued or sent again; the user can press again.
    */
-  send(request: keyof typeof REQUEST, userId: string): boolean {
-    const sent = this.sendFrame({ RequestType: REQUEST[request], Data: { id: userId } })
-    if (!sent) this.log('warn', 'cvr pipeline: send while disconnected dropped', { request })
+  send(action: PersonAction, userId: string): boolean {
+    const sent = this.sendFrame({ RequestType: REQUEST[action], Data: { id: userId } })
+    if (!sent) this.log('warn', 'cvr pipeline: send while disconnected dropped', { action })
     return sent
   }
 

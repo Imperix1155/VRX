@@ -20,6 +20,7 @@ const service = {
   getProfile: vi.fn(() => Promise.resolve({ ok: false, reason: 'unknown-person' })),
   getProfileWorlds: vi.fn(() => Promise.resolve({ ok: false, reason: 'unknown-person' })),
   getProfileGroups: vi.fn(() => Promise.resolve({ ok: false, reason: 'unknown-person' })),
+  getBlocked: vi.fn(() => Promise.resolve({ ok: false, reason: 'unknown-person' })),
   search: vi.fn(() => Promise.resolve({ ok: false, reason: 'invalid-query' })),
   getWorldList: vi.fn(() => Promise.resolve({ ok: false, reason: 'unavailable' })),
   getPlayersOnline: vi.fn(() => Promise.resolve({ ok: false, reason: 'unavailable' })),
@@ -31,6 +32,7 @@ const CHANNELS = [
   'get-profile',
   'get-profile-worlds',
   'get-profile-groups',
+  'get-blocked',
   'search-community',
   'get-world-list',
   'get-players-online',
@@ -72,6 +74,7 @@ describe('Community IPC boundary', () => {
       expect(() => call('get-profile', req)).toThrow()
       expect(() => call('get-profile-worlds', req)).toThrow()
       expect(() => call('get-profile-groups', req)).toThrow()
+      expect(() => call('get-blocked', req)).toThrow()
     }
     expect(() => call('search-community', { platform: 'vrchat', query: 'x'.repeat(257) })).toThrow()
     expect(() => call('search-community', { platform: 'vrchat', query: 5 })).toThrow()
@@ -86,6 +89,7 @@ describe('Community IPC boundary', () => {
     await call('get-profile', { platform: 'vrchat', userId: USER })
     await call('get-profile-worlds', { platform: 'chilloutvr', userId: USER })
     await call('get-profile-groups', { platform: 'vrchat', userId: USER })
+    await call('get-blocked', { platform: 'chilloutvr', userId: USER })
     await call('search-community', { platform: 'vrchat', query: '  cats ' })
     await call('get-world-list', { platform: 'chilloutvr', list: 'updated' })
     await call('get-world-list', { platform: 'vrchat', list: 'new', refresh: true })
@@ -94,6 +98,7 @@ describe('Community IPC boundary', () => {
     expect(service.getProfile).toHaveBeenCalledWith('vrchat', USER)
     expect(service.getProfileWorlds).toHaveBeenCalledWith('chilloutvr', USER)
     expect(service.getProfileGroups).toHaveBeenCalledWith('vrchat', USER)
+    expect(service.getBlocked).toHaveBeenCalledWith('chilloutvr', USER)
     expect(service.search).toHaveBeenCalledWith('vrchat', '  cats ')
     expect(service.getWorldList).toHaveBeenNthCalledWith(1, 'chilloutvr', 'updated', false)
     expect(service.getWorldList).toHaveBeenNthCalledWith(2, 'vrchat', 'new', true)

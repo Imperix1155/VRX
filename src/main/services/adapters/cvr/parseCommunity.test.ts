@@ -18,15 +18,13 @@ describe('ChilloutVR community parsers', () => {
       parseCvrPerson({
         id: USER,
         name: 'Lop',
-        imageUrl: 'https://files.chilloutvr.net/u.png',
-        isFriend: false
+        imageUrl: 'https://files.chilloutvr.net/u.png'
       })
     ).toEqual({
       platform: 'chilloutvr',
       userId: USER.toLowerCase(),
       displayName: 'Lop',
-      imageUrl: 'https://files.chilloutvr.net/u.png',
-      isFriend: false
+      imageUrl: 'https://files.chilloutvr.net/u.png'
     })
     expect(parseCvrPerson({ id: 'not-a-guid', name: 'x' })).toBeNull()
   })

@@ -7,10 +7,7 @@ import Button from './Button'
 import PlatformPill from './PlatformPill'
 import ProfileDetails from './ProfileDetails'
 
-/**
- * "Show full profile" in friend details. Nothing is read until it is pressed.
- * Everyone here is on the friends list, so the profile offers no friend action.
- */
+/** "Show full profile" in friend details. Nothing is read until it is pressed. */
 export default function DrawerFullProfile({
   accounts
 }: {
@@ -54,7 +51,6 @@ export default function DrawerFullProfile({
             userId={platformUserId}
             // Friend details already say it above.
             showTrust={trustRank === null}
-            showFriendAction={false}
             showUserId
           />
         </div>

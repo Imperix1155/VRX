@@ -85,7 +85,7 @@ export const JSX_SAMPLES = {
   buttons: `// What a page or list offers on the side
 <Button look="quiet" size="small">{t('common.refresh')}</Button>
 // A row's one filled action (Accept, Add friend)
-<Button look="confirm" size="small">{t('friendActions.accept')}</Button>
+<Button look="confirm" size="small">{t('personActions.accept')}</Button>
 // Setup's secondary action
 <button className={SECONDARY_BUTTON}>
 // Busy or finished: stays focusable

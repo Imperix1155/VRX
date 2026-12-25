@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import type { QueryClient } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LinkChange } from '@shared/linkedProfiles'
 import type { Friend, Platform } from '@shared/types'
 import { resetNoteEditsForTests } from '../hooks/useNoteEditor'
 import '../i18n'
+import { friendsQueryKey } from '../queries/friends'
 import { linkedProfilesKey } from '../queries/linkedProfiles'
 import { fullFriend, linkedPerson, withPresence } from '../test-utils/friendFixture'
 import { newClient, render } from '../test-utils/render'
@@ -47,6 +48,8 @@ beforeEach(() => {
   navigate.mockReset()
   client = newClient()
   client.setQueryData(linkedProfilesKey, [pair])
+  client.setQueryData(friendsQueryKey('vrchat'), [vrc])
+  client.setQueryData(friendsQueryKey('chilloutvr'), [cvr])
   window.vrx = stubBridge({
     changeLinkedProfile: change,
     getFriendNote: async ({ platform }: { platform: Platform }) => `${platform} note`
@@ -139,17 +142,13 @@ describe('a linked person while one account leaves the friends list', () => {
           userId,
           displayName: 'Someone',
           imageUrl: null,
-          isFriend: true,
           pronouns: null,
           bio: null,
           rank: null,
           badges: []
         }
       }),
-      getRelationship: async (who: { platform: Platform; userId: string }) => ({
-        ok: true,
-        relationship: { ...who, isFriend: true, blocked: false }
-      })
+      getBlocked: async () => ({ ok: true, blocked: false })
     })
     const sections = (): HTMLElement[] =>
       screen.queryAllByRole('group', { name: /VRChat|ChilloutVR/ })
@@ -165,7 +164,9 @@ describe('a linked person while one account leaves the friends list', () => {
 
     // They unfriended first. With the section, "✓ Unfriended" and Block would
     // go too, right after an Unfriend from here.
+    act(() => void client.setQueryData(friendsQueryKey('chilloutvr'), []))
     view.rerender(drawer(null, [vrc]))
+    await theirs.findByRole('button', { name: 'Hide block and unblock', hidden: true })
     expect(sections()).toHaveLength(2)
     expect(screen.getByRole('alertdialog')).toBe(question)
     expect(document.activeElement).toBe(focused)

@@ -156,11 +156,8 @@ vi.mock('./inbox', () => ({
     electron.ipcMain.handle('clear-inbox', () => undefined)
   }
 }))
-vi.mock('./friend-actions', () => ({
-  registerFriendActionHandlers: () => {
-    electron.ipcMain.handle('answer-friend-request', () => ({ ok: true }))
-    electron.ipcMain.handle('send-friend-request', () => ({ ok: true }))
-  }
+vi.mock('./person-actions', () => ({
+  registerPersonActionHandler: () => electron.ipcMain.handle('person-action', () => ({ ok: true }))
 }))
 vi.mock('./settings', () => ({
   registerSettingsHandlers: () => {
@@ -187,7 +184,6 @@ import { IPC_RATE_LIMIT_BUDGETS } from './rate-limit'
 // adding it here too; the last test below fails, naming the channel, when this
 // list and the typed budget table (one entry per IpcInvoke channel) disagree.
 const EXPECTED_INVOKE_CHANNELS = [
-  'answer-friend-request',
   'backup-history',
   'cancel-explore-world',
   'change-linked-profile',
@@ -208,6 +204,7 @@ const EXPECTED_INVOKE_CHANNELS = [
   'get-avatar',
   'get-avatar-details',
   'get-avatar-library',
+  'get-blocked',
   'get-current-avatar',
   'get-explore',
   'get-explore-image',
@@ -231,7 +228,6 @@ const EXPECTED_INVOKE_CHANNELS = [
   'get-profile',
   'get-profile-groups',
   'get-profile-worlds',
-  'get-relationship',
   'get-settings',
   'get-world-list',
   'get-world-rating',
@@ -246,13 +242,13 @@ const EXPECTED_INVOKE_CHANNELS = [
   'open-bug-report',
   'open-logs-folder',
   'open-url',
+  'person-action',
   'reset-auto-backup-folder',
   'restore-auto-backup',
   'restore-history',
   'save-own-profile',
   'save-settings',
   'search-community',
-  'send-friend-request',
   'set-alert-pick',
   'set-explore-active',
   'set-favorite-friend',
@@ -261,7 +257,6 @@ const EXPECTED_INVOKE_CHANNELS = [
   'set-game-favorite',
   'set-home-world',
   'set-world-rating',
-  'social-action',
   'switch-avatar',
   'sync-friend-note',
   'test-vr-alert',
@@ -296,7 +291,7 @@ function options(): IpcHandlerOptions {
     historyTransfer: {} as IpcHandlerOptions['historyTransfer'],
     autoBackup: {} as IpcHandlerOptions['autoBackup'],
     inbox: {} as IpcHandlerOptions['inbox'],
-    friendActions: {} as IpcHandlerOptions['friendActions'],
+    personActions: {} as IpcHandlerOptions['personActions'],
     vrOverlayAlerts: { test: async () => undefined },
     gameLauncher: { start: async () => ({ ok: true, state: 'started' }) },
     explore: {
@@ -328,7 +323,6 @@ function options(): IpcHandlerOptions {
       getMyGroups: vi.fn()
     },
     ownProfile: { getOwnProfile: vi.fn(), saveOwnProfile: vi.fn(), clearPlatform: vi.fn() },
-    social: { getRelationship: vi.fn(), act: vi.fn() },
     onRendererHydrated: hydrated,
     rateLimit: {
       clock: () => now,

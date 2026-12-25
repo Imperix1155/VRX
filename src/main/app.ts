@@ -5,7 +5,6 @@ import { AvatarLibraryService } from './services/avatarLibraryService'
 import { CurrentAvatarService } from './services/currentAvatarService'
 import { CommunityService } from './services/communityService'
 import { OwnProfileService } from './services/ownProfileService'
-import { SocialActionService } from './services/socialActionService'
 import { AccountNoteService } from './services/accountNotes'
 import { GameFavoritesService } from './services/gameFavorites'
 import { HomeWorldService } from './services/homeWorldService'
@@ -69,7 +68,7 @@ import { isOffLimitsFolder } from './services/offLimitsFolder'
 import { vrchatLogDirectories } from './services/vrchatGameLog'
 import { HISTORY_FILE_NAME, HistoryDatabase } from './services/historyDatabase'
 import { InboxService } from './services/inbox'
-import { FriendActionsService } from './services/friendActions'
+import { PersonActionsService } from './services/personActions'
 import { PendingNavigation } from './pendingNavigation'
 import { AccountSession } from './services/accountSession'
 import { SocialStore } from './services/socialStore'
@@ -798,25 +797,13 @@ app
       log: warn
     })
 
-    // The profile's Unfriend, Block and Unblock: confirmed, one person at a time.
-    const social = new SocialActionService({
-      adapters,
-      isFriend,
-      isKnownPerson: (platform, userId) => community.knowsPerson(platform, userId),
-      // The platform's own message confirms an unfriend a moment later. Main's
-      // list follows VRX's own at once, and a request to them may go again.
-      unfriended: (platform, userId) => {
-        friendLists.consume({ type: 'friend-removed', platform, platformUserId: userId })
-        friendActions.forgetRequest(platform, userId)
-      },
-      log: warn
-    })
-    // Accept or decline a friend request, or send one: one press, one write.
-    const friendActions = new FriendActionsService({
+    // Answer a friend request, send one, unfriend, block, unblock: one press,
+    // one write about one person.
+    const personActions = new PersonActionsService({
       adapters,
       inbox,
-      wasListed: (platform, userId) => community.knowsPerson(platform, userId),
       isFriend,
+      isKnownPerson: (platform, userId) => community.knowsPerson(platform, userId),
       log: warn
     })
 
@@ -829,12 +816,10 @@ app
         avatarLibrary,
         community,
         ownProfile,
-        social,
         accountNotes,
         gameFavorites,
         homeWorld,
         worldRating,
-        friendActions,
         // VRX-202: pictures refused for the old session may load in the next.
         {
           clearPlatform: (platform) => {
@@ -855,13 +840,12 @@ app
       homeWorld,
       worldRating,
       inbox,
-      friendActions,
+      personActions,
       vrOverlayAlerts,
       avatarLibrary,
       currentAvatar,
       community,
       ownProfile,
-      social,
       // Settings → Appearance background picture (appBackground.ts).
       appBackground: {
         store: new AppBackgroundStore({

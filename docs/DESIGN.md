@@ -1862,16 +1862,21 @@ is forgotten when VRX closes.
   {world} · Just now", "Asked you for an invite", "Sent you a friend
   request"). Ages update every minute.
 - **Actions**, at the right of the row. A friend request has "Accept" (the
-  neutral confirm button), "Decline" and "Hide". An invite that named its
+  neutral confirm button), "Decline" and "Hide". The one that was pressed reads
+  "Sending…" while all three wait. An invite that named its
   instance has "Join" (the same neutral confirm button) and "Hide"; an invite
   that named none, and an invite request, have only "Hide". VRX never answers
   an invite for the person: Join opens the game there through the join flow
   (§9.4's confirmation, when it is on) and the row stays. It is the same on
   both platforms.
-- **Join feedback.** What a Join said shows on a third line under the row's
+- **Feedback.** What a Join said shows on a third line under the row's
   action, 12 px `--text-dim`, in a `role="status"`: "This invite is no longer
   here.", "Joining is disabled in Settings", "Sent to your open game". While
-  any Join runs, every Join is `aria-disabled`.
+  any Join runs, every Join is `aria-disabled`. Why an Accept or Decline did not
+  work shows on the same line, in `--error`. Once one worked the row leaves, and
+  a line above the rows says so: "Accepted {name}'s friend request."
+- **Keyboard.** When the row that has focus leaves, focus goes to the next row's
+  "Hide", else to the one above, else to the "?".
 - **Invite confirmation.** The join dialog titled with the invite's world
   ("Join {name}'s invite?" when it named none), the platform pill, and
   "{name} invited you here". No access pill, space pill or people count: an
@@ -1934,13 +1939,15 @@ reads "Loading profile…"; a failure reads "Couldn't load this profile." with
 "Retry". "This profile is no longer available." is only when the platform
 says the profile is gone.
 
-**Friend actions** ([`ProfileActions.tsx`](../src/renderer/src/components/ProfileActions.tsx)):
+**Friend actions** ([`FriendRequestButtons.tsx`](../src/renderer/src/components/FriendRequestButtons.tsx),
+[`ProfileActions.tsx`](../src/renderer/src/components/ProfileActions.tsx)). A
+friend is someone on the friends list:
 
 - Not a friend: "Add friend" (the neutral confirm button). It reads
   "Sending…" and then "Friend request sent." Someone already blocked gets no
   Add friend; Unblock stays in the options below.
 - They sent a request: "Sent you a friend request." with "Accept" and
-  "Decline".
+  "Decline", the same buttons as in the Inbox.
 - **Unfriend or block** is behind a quiet button of that name ("Block or
   unblock" for someone who is not a friend). Opened, it shows the hint
   "These change your {platform} account, one person at a time.", then

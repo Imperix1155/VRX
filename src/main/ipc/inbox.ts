@@ -24,7 +24,7 @@ function isItemId(value: unknown): value is string {
 /**
  * The inbox. Every action here only changes what VRX shows: nothing reaches
  * either platform, so dismissing never answers or declines anything. Answering
- * a friend request lives in `friend-actions.ts`.
+ * a friend request lives in `person-actions.ts`.
  */
 export function registerInboxHandlers(inbox: InboxService): void {
   ipcMain.handle('get-inbox', (event) => {

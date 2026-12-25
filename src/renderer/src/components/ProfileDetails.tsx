@@ -8,35 +8,28 @@
  * inside friend details, a VRChat trust rank already shows above the profile,
  * so the profile there skips its Rank row instead of repeating it.
  *
- * Someone who is not a friend yet gets one friend action on top (owner,
+ * Someone who is not on the friends list gets one friend action on top (owner,
  * 2026-11-01): Accept and Decline when their request is waiting in the Inbox,
  * otherwise Add friend. Someone you blocked gets none: the options below
- * already say Unblock, and a request to a blocked person makes no sense. Main sends it only to someone a search listed. Friend
- * details leave it out: everyone there is on the friends list, and a friend
- * unfriended there stays shown only until the platform's own message.
+ * already say Unblock, and a request to a blocked person makes no sense.
  */
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CommunityGroup, PersonProfile, ProfileBadge, ProfileResult } from '@shared/community'
-import type { FriendActionResult, FriendRequestAnswer } from '@shared/friendActions'
 import { PLATFORM_NAMES, type Platform } from '@shared/types'
 import { useAvatar } from '../hooks/useAvatar'
-import { useAuthStatus } from '../queries/auth'
-import {
-  useFollowFriendship,
-  useProfile,
-  useProfileGroups,
-  useProfileWorlds,
-  useRelationship
-} from '../queries/community'
-import { sendFriendRequest, useAnswerFriendRequest } from '../queries/friendActions'
+import { useSignedInAccount } from '../queries/auth'
+import { useBlocked, useProfile, useProfileGroups, useProfileWorlds } from '../queries/community'
+import { useFriend } from '../queries/friends'
 import { useInbox } from '../queries/inbox'
+import { usePersonAction } from '../queries/personActions'
 import { personCopyLink } from '../utils/copyLinks'
-import { FRIEND_ACTION_ERROR_KEYS } from '../utils/friendActions'
+import { PERSON_ACTION_DONE_KEYS, PERSON_ACTION_ERROR_KEYS } from '../utils/personActions'
 import { TRUST_RANK_KEY } from '../utils/trustRank'
 import Button from './Button'
 import { CommunityTile, TileGrid } from './CommunityParts'
 import CopyLinkButton from './CopyLinkButton'
+import FriendRequestButtons, { type FriendRequestAction } from './FriendRequestButtons'
 import GoToAccountsButton from './GoToAccountsButton'
 import RetryButton from './RetryButton'
 import ProfileActions from './ProfileActions'
@@ -62,7 +55,6 @@ export default function ProfileDetails({
   platform,
   userId,
   showTrust = true,
-  showFriendAction = true,
   showUserId = false
 }: {
   platform: Platform
@@ -70,15 +62,12 @@ export default function ProfileDetails({
   /** False where the VRChat trust rank already shows just above (the friend
    *  card), so the profile does not repeat it. */
   showTrust?: boolean
-  /** False in friend details, where the person is on the friends list. */
-  showFriendAction?: boolean
   /** True in friend details, which show the ID nowhere else. A sheet lists it
    *  under Show more instead. */
   showUserId?: boolean
 }): React.JSX.Element {
   const { t } = useTranslation()
   const profile = useProfile(platform, userId)
-  useFollowFriendship(platform, userId)
   const result = profile.data
   const lineRef = useRef<HTMLDivElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
@@ -123,7 +112,6 @@ export default function ProfileDetails({
       profile={result.profile}
       showTrust={showTrust}
       showUserId={showUserId}
-      showFriendAction={showFriendAction}
     />
   )
 }
@@ -218,36 +206,30 @@ function ProfileBody({
   bodyRef,
   profile,
   showTrust,
-  showFriendAction,
   showUserId
 }: {
   bodyRef: React.RefObject<HTMLDivElement | null>
   profile: PersonProfile
   showTrust: boolean
-  showFriendAction: boolean
   showUserId: boolean
 }): React.JSX.Element {
   const { t } = useTranslation()
+  const { platform, userId, displayName } = profile
   const facts = profileFacts(profile, showTrust, t)
-  const copyLink = showUserId
-    ? personCopyLink(profile.platform, profile.userId, profile.displayName, t)
-    : undefined
+  const copyLink = showUserId ? personCopyLink(platform, userId, displayName, t) : undefined
+  const friend = useFriend(platform, userId)
   // Only the saved answer from the options below; this never asks on its own.
-  const relationship = useRelationship(profile.platform, profile.userId, false).data
-  const blocked = relationship?.ok === true && relationship.relationship.blocked === true
+  const { data: check } = useBlocked(platform, userId, false)
+  const isBlocked = check?.ok === true && check.blocked === true
   return (
     <div
       ref={bodyRef}
       tabIndex={-1}
       className="flex flex-col gap-[var(--space-4)]"
-      data-profile-details={profile.platform}
+      data-profile-details={platform}
     >
-      {showFriendAction && profile.isFriend === false && !blocked ? (
-        <FriendAction
-          platform={profile.platform}
-          userId={profile.userId}
-          name={profile.displayName}
-        />
+      {friend === null && !isBlocked ? (
+        <FriendAction platform={platform} userId={userId} name={displayName} />
       ) : null}
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-[var(--space-3)] gap-y-[var(--space-1)] text-[13px]">
         {facts.map(([labelKey, value]) => (
@@ -265,7 +247,7 @@ function ProfileBody({
               className="flex min-w-0 select-text flex-wrap items-center gap-x-[var(--space-3)] gap-y-[var(--space-1)] break-all text-[12px] text-[var(--text-dim)]"
               style={{ fontFamily: 'ui-monospace, monospace' }}
             >
-              <span className="min-w-0">{profile.userId}</span>
+              <span className="min-w-0">{userId}</span>
               {copyLink === undefined ? null : (
                 <span className="select-none" style={{ fontFamily: 'var(--font-sans)' }}>
                   <CopyLinkButton link={copyLink.link} ariaLabel={copyLink.ariaLabel} />
@@ -293,26 +275,19 @@ function ProfileBody({
           </ul>
         )}
       </div>
-      <ProfileLists platform={profile.platform} userId={profile.userId} />
+      <ProfileLists platform={platform} userId={userId} />
       <ProfileActions
-        key={`${profile.platform}:${profile.userId}`}
-        platform={profile.platform}
-        userId={profile.userId}
-        name={profile.displayName}
-        notFriend={profile.isFriend === false}
+        key={`${platform}:${userId}`}
+        platform={platform}
+        userId={userId}
+        name={displayName}
       />
     </div>
   )
 }
 
-type FriendActionState =
-  | { kind: 'idle' }
-  | { kind: 'sending'; action: FriendRequestAnswer | 'add' }
-  | { kind: 'done'; action: FriendRequestAnswer | 'add' }
-  | { kind: 'failed'; result: Extract<FriendActionResult, { ok: false }> }
-
 /**
- * One friend action for someone who is not a friend yet. A request of theirs
+ * One friend action for someone who is not a friend. A request of theirs
  * waiting in the Inbox gets Accept and Decline (the same answer as there);
  * otherwise Add friend. Never shown on the signed-in user's own profile.
  */
@@ -326,125 +301,57 @@ function FriendAction({
   name: string
 }): React.JSX.Element | null {
   const { t } = useTranslation()
-  const self = useAuthStatus(platform).data?.accountId ?? null
-  const inbox = useInbox()
-  const answerFriendRequest = useAnswerFriendRequest()
-  const [state, setState] = useState<FriendActionState>({ kind: 'idle' })
-  // When the buttons give way to the result, focus that was on them moves to
-  // the result line instead of falling to the page, in the same commit, as
-  // useFocusLanding does.
-  const rowRef = useRef<HTMLDivElement>(null)
+  const self = useSignedInAccount(platform)
+  const inbox = useInbox().data?.items
+  const { sending, done, failure, send } = usePersonAction(platform, userId)
+  const words = { name, platform: PLATFORM_NAMES[platform] }
   const statusRef = useRef<HTMLParagraphElement>(null)
-  const returnFocus = useRef(false)
+  // Once it is done the buttons are gone: the keyboard goes on from the words
+  // in their place.
   useLayoutEffect(() => {
-    if (state.kind !== 'done' || !returnFocus.current) return
-    returnFocus.current = false
-    const active = document.activeElement
-    if (active === null || active === document.body || rowRef.current?.contains(active))
+    if (done !== null && document.activeElement === document.body)
       statusRef.current?.focus({ preventScroll: true })
-  }, [state.kind])
-  const sameId = (a: string, b: string): boolean =>
-    platform === 'chilloutvr' ? a.toLowerCase() === b.toLowerCase() : a === b
-  if (self !== null && sameId(self, userId)) return null
-  const request = inbox.data?.items.find(
+  }, [done])
+
+  if (self?.toLowerCase() === userId.toLowerCase()) return null
+  const hasAsked = inbox?.some(
     (item) =>
-      item.platform === platform && item.kind === 'friend-request' && sameId(item.senderId, userId)
+      item.kind === 'friend-request' && item.platform === platform && item.senderId === userId
   )
-
-  const run = async (
-    action: FriendRequestAnswer | 'add',
-    send: () => Promise<FriendActionResult>
-  ): Promise<void> => {
-    if (state.kind === 'sending') return
-    returnFocus.current = rowRef.current?.contains(document.activeElement) ?? false
-    setState({ kind: 'sending', action })
-    const result = await send()
-    setState(result.ok ? { kind: 'done', action } : { kind: 'failed', result })
-  }
-  const sending = state.kind === 'sending' ? state.action : null
-  const status =
-    state.kind === 'done'
-      ? t(
-          state.action === 'add'
-            ? 'friendActions.sent'
-            : state.action === 'accept'
-              ? 'friendActions.accepted'
-              : 'friendActions.declined',
-          { name }
-        )
-      : state.kind === 'failed'
-        ? t(FRIEND_ACTION_ERROR_KEYS[state.result.reason], {
-            platform: PLATFORM_NAMES[platform]
-          })
-        : null
-
-  // Not `disabled` while sending: a disabled button drops keyboard focus.
-  let buttons: React.JSX.Element | null = null
-  if (state.kind !== 'done' && request) {
-    buttons = (
-      <>
-        <Button
-          onClick={() =>
-            void run('accept', () => answerFriendRequest(platform, request.id, 'accept'))
-          }
-          aria-disabled={sending !== null}
-          aria-label={t('friendActions.acceptAria', { name })}
-          look="confirm"
-          size="small"
-        >
-          {sending === 'accept' ? t('friendActions.accepting') : t('friendActions.accept')}
-        </Button>
-        <Button
-          onClick={() =>
-            void run('decline', () => answerFriendRequest(platform, request.id, 'decline'))
-          }
-          aria-disabled={sending !== null}
-          aria-label={t('friendActions.declineAria', { name })}
-          look="plain"
-          size="small"
-        >
-          {sending === 'decline' ? t('friendActions.declining') : t('friendActions.decline')}
-        </Button>
-      </>
-    )
-  } else if (state.kind !== 'done') {
-    buttons = (
-      <Button
-        onClick={() => void run('add', () => sendFriendRequest(platform, userId))}
-        aria-disabled={sending !== null}
-        aria-label={t('friendActions.addAria', { name, platform: PLATFORM_NAMES[platform] })}
-        look="confirm"
-        size="small"
-      >
-        {sending === 'add' ? t('common.sending') : t('friendActions.add')}
-      </Button>
-    )
-  }
-
+  const actions: FriendRequestAction[] = hasAsked ? ['accept', 'decline'] : ['add']
   return (
-    // The row keeps a button's height once the button gives way to words.
-    <div
-      ref={rowRef}
-      className="flex min-h-[28px] flex-wrap items-center gap-x-[var(--space-2)] gap-y-[var(--space-1)]"
-    >
-      {request && state.kind !== 'done' ? (
-        <p className="text-[13px] text-[var(--text)]">{t('friendActions.incoming')}</p>
+    // The row keeps a button's height once the buttons give way to words.
+    <div className="flex min-h-[28px] flex-wrap items-center gap-x-[var(--space-2)] gap-y-[var(--space-1)]">
+      {done === null ? (
+        <>
+          {hasAsked ? (
+            <p className="text-[13px] text-[var(--text)]">{t('personActions.incoming')}</p>
+          ) : null}
+          <FriendRequestButtons
+            platform={platform}
+            name={name}
+            actions={actions}
+            sending={sending}
+            onPress={send}
+          />
+        </>
       ) : null}
-      {buttons}
       <p
         ref={statusRef}
         role="status"
         tabIndex={-1}
         className={`min-w-0 text-[13px] empty:hidden ${
-          state.kind === 'failed' ? 'text-[var(--error)]' : 'text-[var(--text-dim)]'
+          failure === null ? 'text-[var(--text-dim)]' : 'text-[var(--error)]'
         }`}
       >
-        {state.kind === 'done' ? (
-          <span aria-hidden="true" className="mr-[var(--space-1)]">
-            ✓
-          </span>
+        {done !== null ? (
+          <>
+            <span aria-hidden="true">✓ </span>
+            {t(PERSON_ACTION_DONE_KEYS[done], words)}
+          </>
+        ) : failure !== null ? (
+          t(PERSON_ACTION_ERROR_KEYS[failure], words)
         ) : null}
-        {status}
       </p>
     </div>
   )

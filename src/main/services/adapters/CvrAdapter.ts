@@ -1,4 +1,4 @@
-import { UserReadShare } from './UserReadShare'
+import { SharedReads, USER_READ_SHARE_MS } from './SharedReads'
 import { ApiAdmissionController } from './ApiAdmissionController'
 import type {
   AdapterEvent,
@@ -33,8 +33,12 @@ import {
   signInFailure,
   SocketClosedError
 } from './errors'
-import type { FriendActionsAdapter, FriendRequestRecord } from './FriendActionsAdapter'
-import type { FriendRequestAnswer } from '@shared/friendActions'
+import type { PersonAction } from '@shared/personActions'
+import {
+  ActionRefusedError,
+  type ActionTarget,
+  type PersonActionsAdapter
+} from './PersonActionsAdapter'
 import { buildCvrJoinUrl } from './cvr/buildCvrJoinUrl'
 import type { OwnProfile, OwnProfileChanges } from '@shared/ownProfile'
 import { OwnProfileDataError, type OwnProfileAdapter } from './OwnProfileAdapter'
@@ -56,7 +60,6 @@ import {
 } from './cvr/parseExplore'
 import type { AdapterRequestOptions, CredentialStore } from './BaseAdapter'
 import { assertRequestLease } from './RequestLease'
-import { SocialDataError, type SocialActionAdapter } from './SocialActionAdapter'
 import { AVATAR_LIBRARY_MAX_ITEMS, type AvatarItem } from '@shared/avatarLibrary'
 import {
   AvatarDataError,
@@ -199,14 +202,13 @@ export class CvrAdapter
     AvatarLibraryAdapter,
     CommunityAdapter,
     OwnProfileAdapter,
-    SocialActionAdapter,
     AccountNoteAdapter,
     HomeWorldAdapter,
     GameFavoritesAdapter,
-    FriendActionsAdapter
+    PersonActionsAdapter
 {
-  /** One person's `/users/{id}` answer for the profile, note and block checks. */
-  private readonly userReads = new UserReadShare()
+  /** One person's `/users/{id}` answer, for the profile, note and block checks. */
+  private readonly userReads = new SharedReads(USER_READ_SHARE_MS)
   private sessionAbort = new AbortController()
   private loginAbort = new AbortController()
   private session: CVRCredentials | null = null
@@ -680,49 +682,20 @@ export class CvrAdapter
     )
   }
 
-  // ── Friend actions, unfriend and block (one press, one socket frame) ────────
-  // ChilloutVR takes these over `/users/ws`, as CVRX sends them. The socket
-  // sends no reply, so a sent frame is the most VRX can know; the
-  // roster-changed push then confirms an accept or an unfriend.
+  // ── What the user does about one person (one press, one socket frame) ────────
+  // ChilloutVR takes these over `/users/ws`, as CVRX sends them. It sends no
+  // reply, so a sent frame is the most VRX can know: the `roster-changed` push
+  // then confirms an accept or an unfriend.
 
   /** A press is refused at once while the live socket is closed, never held. */
-  canSendFriendAction(): boolean {
+  canAct(): boolean {
     return this.pipeline?.isConnected() ?? false
   }
 
-  answerFriendRequest(
-    record: FriendRequestRecord,
-    answer: FriendRequestAnswer,
-    lease: RequestLease
-  ): Promise<void> {
-    return this.sendAction(answer, record.senderId, lease)
-  }
-
-  sendFriendRequest(userId: string, lease: RequestLease): Promise<void> {
-    return this.sendAction('friend-request', userId, lease)
-  }
-
-  unfriend(userId: string, lease: RequestLease): Promise<void> {
-    return this.sendAction('unfriend', userId, lease)
-  }
-
-  block(userId: string, lease: RequestLease): Promise<void> {
-    return this.sendAction('block', userId, lease)
-  }
-
-  unblock(userId: string, lease: RequestLease): Promise<void> {
-    return this.sendAction('unblock', userId, lease)
-  }
-
   // eslint-disable-next-line @typescript-eslint/require-await -- a refusal is a rejection
-  private async sendAction(
-    action: Parameters<CvrPipeline['send']>[0],
-    userId: string,
-    lease: RequestLease
-  ): Promise<void> {
-    const id = this.communityUserId(userId)
-    if (id === this.accountId?.toLowerCase()) {
-      throw new CommunityDataError('Not available for the signed-in user')
+  async act(action: PersonAction, { userId }: ActionTarget, lease: RequestLease): Promise<void> {
+    if (!isUserId('chilloutvr', userId) || userId === this.accountId?.toLowerCase()) {
+      throw new ActionRefusedError('Nobody VRX can do this to on ChilloutVR')
     }
     assertRequestLease(lease)
     // A socket frame takes no admission slot, but it still honors a 429 cooldown.
@@ -730,7 +703,7 @@ export class CvrAdapter
     if (cooldown > 0) throw new CVRRateLimitError(cooldown)
     // Every session boundary stops or replaces the pipeline, so with a current
     // lease this socket belongs to the same account.
-    if (!this.pipeline?.send(action, id)) throw new SocketClosedError()
+    if (!this.pipeline?.send(action, userId)) throw new SocketClosedError()
   }
 
   async getBlocked(userId: string, lease: RequestLease): Promise<boolean | null> {
@@ -738,7 +711,7 @@ export class CvrAdapter
     const raw = await this.readSharedUser(id, lease)
     const record = recordValue(raw)
     if (!record || typeof record.id !== 'string' || record.id.toLowerCase() !== id) {
-      throw new SocialDataError('ChilloutVR user response was malformed')
+      throw new CommunityDataError('ChilloutVR user response was malformed')
     }
     return typeof record.isBlocked === 'boolean' ? record.isBlocked : null
   }

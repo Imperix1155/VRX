@@ -920,16 +920,13 @@ const REQUEST_SENDERS: Record<Platform, { userId: string; displayName: string }>
 
 export function profileFor(platform: Platform, userId: string): PersonProfile | null {
   const sender = REQUEST_SENDERS[platform]
-  const index = friends[platform].findIndex((item) => item.platformUserId === userId)
-  const friend = friends[platform][index]
+  const friend = friends[platform].find((item) => item.platformUserId === userId)
   if (!friend && sender.userId !== userId) return null
   return {
     platform,
     userId,
     displayName: friend?.displayName ?? sender.displayName,
     imageUrl: friend?.avatarUrl ?? null,
-    // The same people the sample search marks as friends.
-    isFriend: friend !== undefined && index < 2,
     pronouns: platform === 'vrchat' ? 'they/them' : null,
     bio: 'Builds small worlds and collects sunsets.\nUsually around in the evening.',
     rank:
@@ -946,17 +943,14 @@ export function profileFor(platform: Platform, userId: string): PersonProfile | 
   }
 }
 
-/** People a sample search finds: two friends per platform, one person who is
- *  not a friend yet, and one whose friend request waits in the inbox. */
+/** People a sample search finds: two friends per platform and someone whose
+ *  friend request waits in the inbox. */
 export function searchPeople(platform: Platform): PersonSummary[] {
-  const people: PersonSummary[] = friends[platform].slice(0, 3).map((friend, index) => ({
+  const people = friends[platform].slice(0, 2).map((friend) => ({
     platform,
     userId: friend.platformUserId,
     displayName: friend.displayName,
-    imageUrl: friend.avatarUrl,
-    isFriend: index < 2
+    imageUrl: friend.avatarUrl
   }))
-  const sender = REQUEST_SENDERS[platform]
-  people.push({ platform, ...sender, imageUrl: null, isFriend: false })
-  return people
+  return [...people, { platform, ...REQUEST_SENDERS[platform], imageUrl: null }]
 }

@@ -170,7 +170,7 @@ describe('Japanese terms', () => {
   it('calls a friend request フレンドリクエスト everywhere, as the Inbox does', () => {
     expect(all.filter((text) => text.includes('フレンド申請'))).toEqual([])
     // The button's words stay part of its full name for screen readers.
-    expect(ja.friendActions.addAria).toContain(ja.friendActions.add)
+    expect(ja.personActions.aria.add).toContain(ja.personActions.add)
   })
 
   it('calls Hot Instances ホットインスタンス everywhere; 人気 is Popular now', () => {
@@ -242,8 +242,8 @@ describe('names that hold their visible words', () => {
     ['en', en],
     ['ja', ja]
   ] as const)('%s: Add friend says its button words', (_lang, bundle) => {
-    expect(bundle.friendActions.addAria.toLowerCase()).toContain(
-      bundle.friendActions.add.toLowerCase()
+    expect(bundle.personActions.aria.add.toLowerCase()).toContain(
+      bundle.personActions.add.toLowerCase()
     )
   })
 

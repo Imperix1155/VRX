@@ -681,7 +681,6 @@
       "dnd": "Do Not Disturb"
     },
     "presence": {
-      "inGame": "In-game",
       "active": "Active",
       "offline": "Offline"
     },
@@ -1469,38 +1468,7 @@
       "hideBlock": "Hide block and unblock",
       "hint": "These change your {{platform}} account, one person at a time.",
       "checking": "Checking…",
-      "checkError": "Couldn't check whether they're blocked.",
-      "unknownBlock": "VRX couldn't tell whether you've blocked them.",
-      "unfriend": "Unfriend",
-      "block": "Block",
-      "unblock": "Unblock",
-      "done": {
-        "unfriend": "Unfriended on {{platform}}.",
-        "block": "Blocked on {{platform}}.",
-        "unblock": "Unblocked on {{platform}}."
-      },
-      "confirm": {
-        "title": {
-          "unfriend": "Unfriend {{name}}?",
-          "block": "Block {{name}}?",
-          "unblock": "Unblock {{name}}?"
-        },
-        "body": {
-          "unfriend": "This removes them from your {{platform}} friends. To be friends again, one of you has to send a new friend request.",
-          "block": "This blocks them on your {{platform}} account. You can unblock them later from their profile.",
-          "unblock": "This unblocks them on your {{platform}} account."
-        }
-      },
-      "error": {
-        "not-authenticated": "You're signed out of {{platform}}. Sign in again, then try once more.",
-        "rate-limited": "{{platform}} asked VRX to slow down. Wait a moment, then try again.",
-        "unavailable": "{{platform}} didn't take this change. Try again in a moment.",
-        "unknown-person": "Open them from your friends list or a new search, then try again.",
-        "not-friend": "You're not friends with them anymore.",
-        "busy": "Wait a few seconds before the next change.",
-        "not-connected": "VRX isn't connected to {{platform}} right now, so nothing was sent. Try again in a moment.",
-        "unknown": "Something went wrong. Try again in a moment."
-      }
+      "unknownBlock": "VRX couldn't tell whether you've blocked them."
     }
   },
   "groups": {
@@ -1523,27 +1491,49 @@
     },
     "groupId": "Group ID"
   },
-  "friendActions": {
+  "personActions": {
     "accept": "Accept",
     "decline": "Decline",
-    "accepting": "Accepting…",
-    "declining": "Declining…",
-    "acceptAria": "Accept the friend request from {{name}}",
-    "declineAria": "Decline the friend request from {{name}}",
-    "accepted": "Accepted {{name}}'s friend request.",
-    "declined": "Declined {{name}}'s friend request.",
     "add": "Add friend",
-    "addAria": "Add friend: {{name}} on {{platform}}",
-    "sent": "Friend request sent.",
+    "unfriend": "Unfriend",
+    "block": "Block",
+    "unblock": "Unblock",
+    "aria": {
+      "accept": "Accept the friend request from {{name}}",
+      "decline": "Decline the friend request from {{name}}",
+      "add": "Add friend: {{name}} on {{platform}}"
+    },
     "incoming": "Sent you a friend request.",
+    "done": {
+      "accept": "Accepted {{name}}'s friend request.",
+      "decline": "Declined {{name}}'s friend request.",
+      "add": "Friend request sent.",
+      "unfriend": "Unfriended on {{platform}}.",
+      "block": "Blocked on {{platform}}.",
+      "unblock": "Unblocked on {{platform}}."
+    },
+    "confirm": {
+      "title": {
+        "unfriend": "Unfriend {{name}}?",
+        "block": "Block {{name}}?",
+        "unblock": "Unblock {{name}}?"
+      },
+      "body": {
+        "unfriend": "This removes them from your {{platform}} friends. To be friends again, one of you has to send a new friend request.",
+        "block": "This blocks them on your {{platform}} account. You can unblock them later from their profile.",
+        "unblock": "This unblocks them on your {{platform}} account."
+      }
+    },
     "error": {
-      "not-authenticated": "Sign in to {{platform}} again, then try once more.",
+      "not-authenticated": "You're signed out of {{platform}}. Sign in again, then try once more.",
       "unavailable": "Couldn't reach {{platform}}. Try again.",
       "busy": "A few are still on their way. Try again in a moment.",
-      "refused": "{{platform}} didn't take that. It may already be answered.",
+      "not-connected": "VRX isn't connected to {{platform}} right now, so nothing was sent. Try again in a moment.",
+      "refused": "{{platform}} didn't take that. It may already be done.",
+      "unknown-person": "Open them from your friends list or a new search, then try again.",
       "unknown-request": "That request is no longer waiting.",
-      "unknown-person": "Search for this person again, then try once more.",
-      "already-friends": "You're already friends."
+      "already-friends": "You're already friends.",
+      "not-friend": "You're not friends with them anymore."
     }
   },
   "favorites": {

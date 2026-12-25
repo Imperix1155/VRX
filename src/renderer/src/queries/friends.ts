@@ -116,6 +116,15 @@ export function useFriends(platform: Platform): UseQueryResult<Friend[], Error> 
   })
 }
 
+/**
+ * Someone as the friends list has them: null when they are not on it, undefined
+ * until there is a list. The one answer to "are we friends?".
+ */
+export function useFriend(platform: Platform, userId: string): Friend | null | undefined {
+  const { data } = useFriends(platform)
+  return data && (data.find(({ platformUserId }) => platformUserId === userId) ?? null)
+}
+
 /** What the pages use of a friends query. */
 export type FriendQuery = Pick<
   UseQueryResult<Friend[], Error>,

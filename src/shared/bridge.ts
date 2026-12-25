@@ -29,8 +29,9 @@ export const BRIDGE_CALLS = {
   getMyGroups: 'get-my-groups',
   getOwnProfile: 'get-own-profile',
   saveOwnProfile: 'save-own-profile',
-  getRelationship: 'get-relationship',
-  socialAction: 'social-action',
+  getBlocked: 'get-blocked',
+  /** Answer someone's friend request, send one, unfriend, block or unblock. */
+  personAction: 'person-action',
   getLinkedProfiles: 'get-linked-profiles',
   changeLinkedProfile: 'change-linked-profile',
   getAuthStatus: 'get-auth-status',
@@ -83,10 +84,6 @@ export const BRIDGE_CALLS = {
   /** Hide a row in VRX only; nothing reaches the platform. */
   dismissInboxItem: 'dismiss-inbox-item',
   clearInbox: 'clear-inbox',
-  /** Accept or decline one friend request row; main looks the row up itself. */
-  answerFriendRequest: 'answer-friend-request',
-  /** Send a friend request to someone a search listed this session. */
-  sendFriendRequest: 'send-friend-request',
   getSettings: 'get-settings',
   saveSettings: 'save-settings',
   getUpdaterState: 'updater:get-state',

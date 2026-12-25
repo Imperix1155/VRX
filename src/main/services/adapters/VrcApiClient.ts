@@ -3,6 +3,7 @@ import type { Platform } from '@shared/types'
 import { VRC_API_BASE } from '@shared/constants'
 import { BaseAdapter, type AdapterRequestOptions } from './BaseAdapter'
 import type { RequestLease } from './RequestLease'
+import type { VrcWrite } from './vrchat/actionRequest'
 
 /**
  * VRChat-required User-Agent. VRChat rate-limits / blocks clients without a
@@ -107,19 +108,25 @@ export abstract class VrcApiClient extends BaseAdapter {
   }
 
   /**
-   * A write with no body and no reply worth reading (`PUT` an answer, `POST` a
-   * friend request). Returns the HTTP status so the caller can tell a refusal
-   * (4xx) from a failure; 429 handling and admission stay in `rawRequest`.
+   * A write whose reply says nothing worth reading. Returns the HTTP status so
+   * the caller can tell a refusal (4xx) from a failure; 429 handling and
+   * admission stay in `rawRequest`.
    */
   protected async sendWrite(
-    method: 'PUT' | 'POST',
-    path: string,
-    options?: AdapterRequestOptions
+    { method, path, body }: VrcWrite,
+    options: AdapterRequestOptions
   ): Promise<number> {
     const response = await this.rawRequest(
       VRC_API_BASE + path,
-      () => ({ method, headers: this.headers() }),
-      { ...options, lease: options?.lease ?? this.sessionRequestLease() }
+      () =>
+        body === undefined
+          ? { method, headers: this.headers() }
+          : {
+              method,
+              headers: this.headers({ 'Content-Type': 'application/json' }),
+              body: JSON.stringify(body)
+            },
+      options
     )
     await response.body?.cancel().catch(() => {})
     return response.status

@@ -29,7 +29,7 @@ import type {
   CurrentAvatarResult
 } from './avatarLibrary'
 import type { BackgroundPictureRefusal } from './backgroundPicture'
-import type { RelationshipResult, SocialAction, SocialActionResult } from './socialActions'
+import type { PersonAction, PersonActionResult } from './personActions'
 import type { AccountNoteSyncMode, AccountNoteSyncResult } from './accountNotes'
 import type { AlertChoice, AlertPicks } from './alertPicks'
 import type {
@@ -40,7 +40,8 @@ import type {
   ProfileResult,
   ProfileWorldsResult,
   WorldList,
-  WorldListResult
+  WorldListResult,
+  BlockedResult
 } from './community'
 import type { OwnProfileChanges, OwnProfileResult, SaveOwnProfileResult } from './ownProfile'
 import type { SetHomeWorldResult } from './homeWorld'
@@ -56,7 +57,6 @@ import type {
   AutoBackupRestoreResult,
   AutoBackupStatus
 } from './autoBackup'
-import type { AnswerFriendRequest, FriendActionResult, SendFriendRequest } from './friendActions'
 import type { LinkChange, LinkedProfile, LinkResult } from './linkedProfiles'
 import type {
   ActivityEntry,
@@ -278,12 +278,12 @@ export interface IpcInvoke {
     req: { platform: Platform; changes: OwnProfileChanges }
     res: SaveOwnProfileResult
   }
-  /** Whether a friend or searched person is a friend and blocked, read when the profile's options open. */
-  'get-relationship': { req: { platform: Platform; userId: string }; res: RelationshipResult }
-  /** One confirmed Unfriend, Block or Unblock for one person. */
-  'social-action': {
-    req: { platform: Platform; userId: string; action: SocialAction }
-    res: SocialActionResult
+  /** Whether the user blocks someone, read when the profile's options open. */
+  'get-blocked': { req: { platform: Platform; userId: string }; res: BlockedResult }
+  /** One press about one person: answer their friend request, send one, unfriend, block, unblock. */
+  'person-action': {
+    req: { platform: Platform; userId: string; action: PersonAction }
+    res: PersonActionResult
   }
   'get-auth-status': { req: { platform: Platform }; res: AuthStatus }
   login: { req: { platform: Platform; credentials: Credentials }; res: LoginResult }
@@ -387,10 +387,6 @@ export interface IpcInvoke {
   'dismiss-inbox-item': { req: { platform: Platform; id: string }; res: void }
   /** Hide every row for these platforms, in VRX only. */
   'clear-inbox': { req: { platforms: readonly Platform[] }; res: void }
-  /** Accept or decline one friend request row. Main looks the row up itself. */
-  'answer-friend-request': { req: AnswerFriendRequest; res: FriendActionResult }
-  /** Send a friend request to someone a search listed this session. */
-  'send-friend-request': { req: SendFriendRequest; res: FriendActionResult }
   'get-settings': { req: void; res: LoadedSettings }
   'save-settings': { req: { patch: Partial<Settings> }; res: Settings }
   'updater:get-state': { req: void; res: UpdaterSnapshot }

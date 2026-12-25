@@ -655,6 +655,28 @@ describe('VrcAdapter', () => {
       }
     })
 
+    it('never sends one again after a 429', async () => {
+      vi.spyOn(Math, 'random').mockReturnValue(0)
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValue(new Response(null, { status: 429, headers: { 'Retry-After': '0' } }))
+      vi.stubGlobal('fetch', fetchMock)
+      const adapter = new VrcAdapter(fakeStore('auth=tok'), instantAdmission())
+      markSessionEstablished(adapter)
+      await expect(adapter.selfInvite(inviteLocation)).rejects.toThrow()
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    })
+
+    it('goes on after three refusals: a closed instance is no outage', async () => {
+      const fetchMock = vi.fn(async () => new Response('{}', { status: 404 }))
+      vi.stubGlobal('fetch', fetchMock)
+      const adapter = new VrcAdapter(fakeStore('auth=tok'), instantAdmission())
+      markSessionEstablished(adapter)
+      for (let press = 0; press < 4; press += 1)
+        await expect(adapter.selfInvite(inviteLocation)).rejects.toThrow('HTTP 404')
+      expect(fetchMock).toHaveBeenCalledTimes(4)
+    })
+
     it.each([
       '../../../auth/user#~private(usr_x)', // Codex gadget: fragment satisfies the public check, path is rewritten
       'wrld_abc:11111/../../auth', // path traversal via '/'

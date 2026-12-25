@@ -39,13 +39,12 @@ profile, searches people and worlds by name, lists New and Recently updated
 worlds, the user's own groups, and each platform's player count (see
 [Search, profile and group limits](#search-profile-and-group-limits)). It keeps
 the user's private note on a friend on their account too, as VRCX and CVRX do
-(see [Friend note limits](#friend-note-limits)). From a full profile the user
-can unfriend, block or unblock one person after a confirmation (see
-[Unfriend and block](#unfriend-and-block)). From Settings → Accounts it reads
+(see [Friend note limits](#friend-note-limits)). From Settings → Accounts it reads
 and, on Save, changes the user's own bio and pronouns on both platforms and
 their VRChat status and status text (see [Own profile limits](#own-profile-limits)).
-On a press it also accepts or declines a friend request from the Inbox, or
-sends one from a profile (see [Friend action limits](#friend-action-limits)).
+On a press it also accepts or declines a friend request, sends one, or, after a
+confirmation, unfriends, blocks or unblocks one person (see
+[Actions on one person](#actions-on-one-person)).
 It launches
 the game through local URL schemes, or, when the game is already open, hands
 the Join to that copy (see
@@ -63,24 +62,24 @@ It reads the favorite groups in the user's own account once per sign-in and,
 when the user picks a group in a star's panel, puts a friend or world in it or
 takes it out, as VRCX and CVRX do (see [Favorite limits](#favorite-limits)).
 
-| Area                  | VRChat                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | ChilloutVR                                                                                                                                                                                                                                              |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| REST base             | `https://api.vrchat.cloud/api/1`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | `https://api.abinteractive.net/1`; Explore reads use `https://api.chilloutvr.net`                                                                                                                                                                       |
-| Live presence         | VRChat Pipeline, `wss://pipeline.vrchat.cloud/`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `wss://api.chilloutvr.net/1/users/ws`                                                                                                                                                                                                                   |
-| Socket auth           | `authToken` query value from `GET /auth`, falling back to the stored `auth` cookie                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | `Username` and `AccessKey` upgrade headers, the same headers REST uses                                                                                                                                                                                  |
-| Socket traffic        | Receive-only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Receive-only, except a pressed friend action (`RequestType` 5, 6 or 7) and the profile's confirmed Unfriend, Block and Unblock (8, 30, 31)                                                                                                              |
-| Roster read           | `GET /auth/user`, then `GET /auth/user/friends` pages of 100, online then offline                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | One `GET /friends`                                                                                                                                                                                                                                      |
-| Metadata enrichment   | `GET /worlds/{id}` and `GET /groups/{id}`, cached 24 hours, also across launches (failures 60 seconds)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | `GET /instances/{id}`, cached 5 minutes (failures 60 seconds)                                                                                                                                                                                           |
-| Instance options      | Read-only `GET /instanceOptions`, once per session and kept 24 hours, through the shared admission queue. A failed read waits 60 seconds and the room still loads. Category and vibe names only. Not one of the 20 Explore starts, and not one of the 7 reads for opening a world.                                                                                                                                                                                                                                                                                                                                              | None                                                                                                                                                                                                                                                    |
-| Stored session        | The `auth` cookie, plus `twoFactorAuth` when issued                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Username and access key                                                                                                                                                                                                                                 |
-| Avatar reads          | `GET /avatars?user=me&releaseStatus=all`, pages of 100, at most 500 avatars; `GET /users/{me}/avatar`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | One `GET /avatars` (own uploads kept); `GET /users/{me}`; `GET /avatars/{id}` when details open                                                                                                                                                         |
-| Community reads       | `GET /users/{id}`, `GET /users?search=`, `GET /worlds?search=`, world lists, `GET /users/{id}/groups`, `GET /visits`; whether the user blocks someone, `GET /auth/user/playermoderations` (no filter, as VRCX)                                                                                                                                                                                                                                                                                                                                                                                                                  | `GET /users/{id}` (also whether the user blocks them), `GET /search/{text}`, world lists, `GET /groups`, `GET /public/userstats`                                                                                                                        |
-| Platform write action | Self-invite, `POST /invite/myself/to/{location}`: from the Join of a game that is already open, or for a non-public friend instance; avatar switch, `PUT /avatars/{id}/select`; home world, `PUT /users/{me}`; own profile, `PUT /users/{me}` and `PUT /profile/{me}`; friend note, `POST /userNotes`; from a profile, unfriend `DELETE /auth/user/friends/{id}`, block `POST /auth/user/playermoderations`, unblock `PUT /auth/user/unplayermoderate`; world rating, `GET /worlds/{id}/rating` when a VRChat world sheet opens, `PUT /worlds/{id}/rating` to set `like` or `dislike`, `DELETE /worlds/{id}/rating` to clear it | Avatar switch, `GET /avatars/{id}/switchAvatar`; home world, `GET /worlds/{id}/sethome`; friend note, `POST /users/{id}/note`; from a profile, unfriend, block and unblock over `/users/ws`; own profile, multipart `POST /users/self` (one field each) |
-| Game favorites        | Once per sign-in: `GET /auth/user/favoritelimits`, `GET /favorite/groups?n=50`, `GET /favorites?type=friend` and `GET /worlds/favorites`, pages of 100. Per press: `POST /favorites` to add, `DELETE /favorites/{id}` to remove                                                                                                                                                                                                                                                                                                                                                                                                 | Once per sign-in: `GET /categories`, then `GET /2/worlds/list/{category}` pages for each of the user's world categories. Per press: `GET /users/{id}` or `GET /1/worlds/{id}`, then `POST /categories/assign`                                           |
-| Friend actions        | Accept `PUT /auth/user/notifications/{id}/accept`, decline `PUT /auth/user/notifications/{id}/hide`, add `POST /user/{id}/friendRequest`; no body                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Socket frames `{ RequestType, Data: { id } }`: 6 accept, 7 decline, 5 add, as CVRX sends them                                                                                                                                                           |
-| Own profile read      | `GET /profile/{me}?asSelf=true` when the editor opens                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | `GET /users/{me}` when the editor opens                                                                                                                                                                                                                 |
-| Join                  | Local `vrchat://launch` URL; no API call. With VRChat open: the same URL over VRChat's local URL pipe (Windows), else one self-invite                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Local `chilloutvr://instance/join` URL; no API call, also when the game is open                                                                                                                                                                         |
-| API-host images       | `api.vrchat.cloud` image hops share VRChat admission; results are kept on disk for 14 days. World and avatar pictures ask for the full picture in place of the 256 px thumbnail: still one request each. The renderer hands main at most 2 of these downloads at a time, pictures for tiles on screen first; a picture whose tile is gone before its turn is never requested                                                                                                                                                                                                                                                    | None; ChilloutVR images come from CDN hosts                                                                                                                                                                                                             |
+| Area                  | VRChat                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | ChilloutVR                                                                                                                                                                                                    |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| REST base             | `https://api.vrchat.cloud/api/1`                                                                                                                                                                                                                                                                                                                                                                                                                                               | `https://api.abinteractive.net/1`; Explore reads use `https://api.chilloutvr.net`                                                                                                                             |
+| Live presence         | VRChat Pipeline, `wss://pipeline.vrchat.cloud/`                                                                                                                                                                                                                                                                                                                                                                                                                                | `wss://api.chilloutvr.net/1/users/ws`                                                                                                                                                                         |
+| Socket auth           | `authToken` query value from `GET /auth`, falling back to the stored `auth` cookie                                                                                                                                                                                                                                                                                                                                                                                             | `Username` and `AccessKey` upgrade headers, the same headers REST uses                                                                                                                                        |
+| Socket traffic        | Receive-only                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Receive-only, except a pressed action on one person (`RequestType` 5, 6, 7, 8, 30 or 31)                                                                                                                      |
+| Roster read           | `GET /auth/user`, then `GET /auth/user/friends` pages of 100, online then offline                                                                                                                                                                                                                                                                                                                                                                                              | One `GET /friends`                                                                                                                                                                                            |
+| Metadata enrichment   | `GET /worlds/{id}` and `GET /groups/{id}`, cached 24 hours, also across launches (failures 60 seconds)                                                                                                                                                                                                                                                                                                                                                                         | `GET /instances/{id}`, cached 5 minutes (failures 60 seconds)                                                                                                                                                 |
+| Instance options      | Read-only `GET /instanceOptions`, once per session and kept 24 hours, through the shared admission queue. A failed read waits 60 seconds and the room still loads. Category and vibe names only. Not one of the 20 Explore starts, and not one of the 7 reads for opening a world.                                                                                                                                                                                             | None                                                                                                                                                                                                          |
+| Stored session        | The `auth` cookie, plus `twoFactorAuth` when issued                                                                                                                                                                                                                                                                                                                                                                                                                            | Username and access key                                                                                                                                                                                       |
+| Avatar reads          | `GET /avatars?user=me&releaseStatus=all`, pages of 100, at most 500 avatars; `GET /users/{me}/avatar`                                                                                                                                                                                                                                                                                                                                                                          | One `GET /avatars` (own uploads kept); `GET /users/{me}`; `GET /avatars/{id}` when details open                                                                                                               |
+| Community reads       | `GET /users/{id}`, `GET /users?search=`, `GET /worlds?search=`, world lists, `GET /users/{id}/groups`, `GET /visits`; whether the user blocks someone, `GET /auth/user/playermoderations` (no filter, as VRCX)                                                                                                                                                                                                                                                                 | `GET /users/{id}` (also whether the user blocks them), `GET /search/{text}`, world lists, `GET /groups`, `GET /public/userstats`                                                                              |
+| Platform write action | Self-invite, `POST /invite/myself/to/{location}`: from the Join of a game that is already open, or for a non-public friend instance; avatar switch, `PUT /avatars/{id}/select`; home world, `PUT /users/{me}`; own profile, `PUT /users/{me}` and `PUT /profile/{me}`; friend note, `POST /userNotes`; world rating, `GET /worlds/{id}/rating` when a VRChat world sheet opens, `PUT /worlds/{id}/rating` to set `like` or `dislike`, `DELETE /worlds/{id}/rating` to clear it | Avatar switch, `GET /avatars/{id}/switchAvatar`; home world, `GET /worlds/{id}/sethome`; friend note, `POST /users/{id}/note`; own profile, multipart `POST /users/self` (one field each)                     |
+| Game favorites        | Once per sign-in: `GET /auth/user/favoritelimits`, `GET /favorite/groups?n=50`, `GET /favorites?type=friend` and `GET /worlds/favorites`, pages of 100. Per press: `POST /favorites` to add, `DELETE /favorites/{id}` to remove                                                                                                                                                                                                                                                | Once per sign-in: `GET /categories`, then `GET /2/worlds/list/{category}` pages for each of the user's world categories. Per press: `GET /users/{id}` or `GET /1/worlds/{id}`, then `POST /categories/assign` |
+| Actions on one person | Accept `PUT /auth/user/notifications/{id}/accept`, decline `PUT /auth/user/notifications/{id}/hide`, add `POST /user/{id}/friendRequest`, unfriend `DELETE /auth/user/friends/{id}`, block `POST /auth/user/playermoderations`, unblock `PUT /auth/user/unplayermoderate`                                                                                                                                                                                                      | Socket frames `{ RequestType, Data: { id } }`: 5 add, 6 accept, 7 decline, 8 unfriend, 30 block, 31 unblock, as CVRX sends them                                                                               |
+| Own profile read      | `GET /profile/{me}?asSelf=true` when the editor opens                                                                                                                                                                                                                                                                                                                                                                                                                          | `GET /users/{me}` when the editor opens                                                                                                                                                                       |
+| Join                  | Local `vrchat://launch` URL; no API call. With VRChat open: the same URL over VRChat's local URL pipe (Windows), else one self-invite                                                                                                                                                                                                                                                                                                                                          | Local `chilloutvr://instance/join` URL; no API call, also when the game is open                                                                                                                               |
+| API-host images       | `api.vrchat.cloud` image hops share VRChat admission; results are kept on disk for 14 days. World and avatar pictures ask for the full picture in place of the 256 px thumbnail: still one request each. The renderer hands main at most 2 of these downloads at a time, pictures for tiles on screen first; a picture whose tile is gone before its turn is never requested                                                                                                   | None; ChilloutVR images come from CDN hosts                                                                                                                                                                   |
 
 VRX never stores a password. A sign-in exchanges the password once for the
 session material in the table, which [`credentials.ts`](../src/main/services/credentials.ts)
@@ -98,7 +97,7 @@ before it saves anything.
 - **No answering for the user.** The Inbox lists invites, invite requests and
   friend requests that the sockets already deliver; no extra request reads
   them. VRX answers a friend request only when the user presses Accept or
-  Decline on that row, and never answers invites. Hide only removes a row
+  Decline on it, and never answers invites. Hide only removes a row
   inside VRX.
 - **No favorite changes VRX was not asked for.** VRX's own star lives only on
   the user's computer and sends nothing. The game's own favorite groups change
@@ -113,10 +112,10 @@ before it saves anything.
   listed for that signed-in account, one confirmed home-world change per
   platform at a time, to a world VRX showed that account, the user's own
   note on one friend after they edit it (see
-  [Friend note limits](#friend-note-limits)), one confirmed unfriend, block
-  or unblock of one person per platform at a time, one pressed friend action
-  (accept, decline or add) per platform at a time (see
-  [Friend action limits](#friend-action-limits)), one user-initiated Save
+  [Friend note limits](#friend-note-limits)), one pressed action on one person
+  per platform at a time: accept, decline, add and, after a confirmation,
+  unfriend, block or unblock (see
+  [Actions on one person](#actions-on-one-person)), one user-initiated Save
   of the user's own profile per platform at a time, one favorite group
   change for one friend or world per press (see
   [Favorite limits](#favorite-limits)), and one VRChat world rating change
@@ -484,43 +483,49 @@ The two apps differ, and VRX takes the stricter choice each time:
 - What VRX read is forgotten at every sign-out, account change and invalidated
   session.
 
-## Unfriend and block
+## Actions on one person
 
-A full profile (friend details or a Search result) ends with **Unfriend or
-block**. VRCX and CVRX both offer the same three actions from a profile, each
-behind a confirmation. VRX keeps them to the same shape:
+Accept, Decline, Add friend, Unfriend, Block and Unblock are all VRX does about
+another person. Each follows one press about one person, goes out once, and is
+never retried; the user can press again.
+[`PersonActionsService`](../src/main/services/personActions.ts) decides what
+goes out:
 
-- **Read on a press.** The options read nothing until the user opens them.
-  Then one request asks whether the user blocks that person: VRChat
-  `GET /auth/user/playermoderations` with no filter, the user's own
-  moderation list exactly as VRCX reads it (one read serves every profile for
-  5 minutes), ChilloutVR `GET /users/<id>` (its `isBlocked` field; a profile
-  or note read of that person under 30 seconds old serves it). The answer is
-  kept for 5 minutes per account. Whether they are a friend comes from the
-  roster VRX already has. When the platform refuses or fails the check, the
-  actions still show, both Block and Unblock with a note that VRX couldn't
-  tell; only a real sign-out stops them. A failed check is asked again the
-  next time the options open, never on its own.
-- **One confirmed change for one person.** Each action needs its own
-  confirmation that names the person and the platform. Main accepts one
-  person per call, only a friend or someone a search listed this session, and
-  unfriend only for a current friend. There is no list, multi-select or
-  "block all".
-- **One at a time, then a pause.** One action per platform at a time, and the
-  next waits 3 seconds after the platform answered (or failed). Each is sent
-  once with no automatic retry; the user can press again.
-- **VRChat** writes go through the normal admission queue at interactive
-  priority: unfriend `DELETE /auth/user/friends/<id>`, block
-  `POST /auth/user/playermoderations` and unblock
-  `PUT /auth/user/unplayermoderate`, both with `{ moderated, type: "block" }`.
-  The Pipeline's own `friend-delete` message then removes the friend.
-- **ChilloutVR** writes are one message on the already open `/users/ws`
-  socket of the same account, as CVRX sends them: `{ RequestType, Data: { id } }`
-  with 8 (unfriend), 30 (block) or 31 (unblock). A closed socket, or a
-  ChilloutVR 429 cooldown still running, sends nothing and the user is told
-  so; nothing is queued. The socket gives no
-  reply, so VRX reports the message as sent. The `FRIEND_LIST_UPDATED` message
-  then refreshes the roster with the usual single `/friends` read.
+- **Accept and Decline**, in the Inbox or on that person's profile, need a
+  friend request that main holds. Main looks up the platform's own record of it
+  (VRChat's notification ID; ChilloutVR goes by the sender), and takes the Inbox
+  row away once the answer went out.
+- **Add friend, Unfriend, Block and Unblock**, on a full profile, go only to a
+  friend or to someone a search listed in the current session, never to the
+  signed-in user. Unfriend needs someone on the friends list, Add friend someone
+  who is not on it. Unfriend, Block and Unblock first open a confirmation that
+  names the person and the platform, as VRCX and CVRX do. There is no list,
+  multi-select or "block all".
+- **Pacing:** one at a time per platform, at least 2 seconds after the last
+  attempt (`PERSON_ACTION_SPACING_MS`), failed ones included. Up to 5 presses
+  are on their way or wait their turn (`PERSON_ACTION_MAX_WAITING`); a second
+  press of the same thing joins the first, and more are refused as busy. A
+  waiting press is dropped at an account change.
+- **VRChat** writes use the admission queue at interactive priority with no
+  429 retry. A 4xx answer is a refusal; a 401 ends the session as for any data
+  request. Once VRChat took an Unfriend, main takes that person off its friends
+  list at once, as VRChat's own message does a moment later.
+- **ChilloutVR** writes are one frame on the live `/users/ws` socket, which
+  takes no admission slot, but none is sent during a 429 cooldown. A closed
+  socket refuses the press instead of queueing it. The socket gives no reply, so
+  a sent frame counts as done; an Accept or an Unfriend shows once
+  `FRIEND_LIST_UPDATED` has the friends list read again, as for any change to
+  it. 🟡 The frame shape follows CVRX and is not yet confirmed live.
+- **Whether the user blocks someone** is asked when they open a profile's
+  **Unfriend or block** options, never before: VRChat
+  `GET /auth/user/playermoderations` with no filter, the user's own moderation
+  list exactly as VRCX reads it (one read serves every profile for 5 minutes,
+  until a Block or Unblock from VRX), ChilloutVR `GET /users/<id>` (its
+  `isBlocked` field; a profile or note read of that person under 30 seconds old
+  serves it). An answer is kept for 5 minutes per account. When the platform
+  refuses or fails the check, both Block and Unblock show, with a note that VRX
+  couldn't tell; only a sign-out or a slow-down stops them. A failed check is
+  asked again the next time the options open, never on its own.
 
 ## Own profile limits
 
@@ -544,36 +549,6 @@ After a failed Save (part of a ChilloutVR Save may have gone through) the next
 editor open and the next Save read the profile again before comparing. The editor sends every field it shows and main
 sends only what differs; the renderer never names an account.
 
-## Friend action limits
-
-Accept, Decline and Add friend are the only friend writes. Each follows one
-press, goes out once, and is never retried; the user can press again.
-[`FriendActionsService`](../src/main/services/friendActions.ts) decides what
-goes out:
-
-- **Accept and Decline** name an Inbox friend-request row that main holds. Main
-  looks up the platform record itself (VRChat's notification ID, ChilloutVR's
-  sender ID), and hides the row once the answer went out. VRChat confirms an
-  accept with its usual friend-added push; ChilloutVR with its roster-changed
-  push and one roster read, as for any new friend.
-- **Add friend** goes only to someone a search listed in the current session
-  who is not already a friend and is not the signed-in user. When an Unfriend
-  VRX sent goes through, main takes that person off its friends list at once,
-  as the platform's own message does a moment later, so Add friend can follow
-  it. A second press for the same person in the same session reports "sent"
-  again without a request, until VRX unfriends them.
-- **Pacing:** one action at a time per platform, at least 2 seconds after the
-  last attempt (`FRIEND_ACTION_SPACING_MS`), failed ones included. Up to 5
-  presses wait their turn (`FRIEND_ACTION_MAX_WAITING`); more are refused as
-  busy. A waiting press is dropped at an account change.
-- **VRChat** writes use the admission queue at interactive priority with no
-  429 retry. A 4xx answer is a refusal; a 401 ends the session as for any
-  data request.
-- **ChilloutVR** writes are one frame on the live `/users/ws` socket, which
-  takes no admission slot, but none is sent during a 429 cooldown. A closed
-  socket fails the action instead of queueing it. 🟡 The frame shape follows
-  CVRX and is not yet confirmed live.
-
 ## Local action limits
 
 Main also rate-limits the renderer's requests before any network work starts.
@@ -592,13 +567,11 @@ Main also rate-limits the renderer's requests before any network work starts.
 | Set as home world        | 24 per minute; one at a time per platform; 5 s cooldown after any attempt                                                                |
 | World rating read        | 60 per minute; main reuses an answer for 5 minutes                                                                                       |
 | World rating change      | 30 per minute; one at a time; 1 s cooldown after any attempt                                                                             |
-| Unfriend or block check  | 30 per minute; cached 5 min per person                                                                                                   |
-| Unfriend, block, unblock | 20 per minute; one per platform at a time; 3 s after each answer                                                                         |
+| Unfriend or block check  | 30 per minute; kept 5 min per person                                                                                                     |
+| Actions on one person    | 60 per minute; one per platform at a time, 2 s apart, at most 5 waiting                                                                  |
 | Friend note on account   | 60 per minute; one per friend at a time; writes 2 s apart per platform                                                                   |
 | Own profile read         | 30 per minute; main reuses an answer for 30 s                                                                                            |
 | Own profile save         | 12 per minute; one at a time per platform; 5 s cooldown after any attempt                                                                |
-| Answer a friend request  | 30 per minute; one friend action at a time per platform, 2 s apart, at most 5 waiting                                                    |
-| Send a friend request    | 20 per minute; same pacing; only to someone a search listed, once per session                                                            |
 | Profile                  | 60 per minute; a person's worlds and groups 30 per minute each                                                                           |
 | Search                   | 60 per minute; one platform search every 2 s                                                                                             |
 | World lists              | 60 per minute                                                                                                                            |
@@ -684,9 +657,8 @@ account. VRX limits that risk by:
 - limiting writes to one user-initiated VRChat self-invite at a time, sent
   only from a Join the user pressed, one user-initiated avatar switch per
   platform at a time, one confirmed home-world change per platform at a
-  time, the user's own note on one friend after an edit, and one confirmed
-  unfriend, block or unblock of one person per platform at a time, one
-  user-initiated Save of the user's own profile per platform at a time, and
+  time, the user's own note on one friend after an edit, one pressed action
+  on one person per platform at a time, one user-initiated Save of the user's own profile per platform at a time, and
   one user-initiated VRChat world rating change at a time (set or clear,
   only from Like or Dislike);
 - never storing passwords, and keeping session material in main, encrypted at

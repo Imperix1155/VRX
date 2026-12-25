@@ -12,6 +12,7 @@ import type { Friend, InstanceInfo } from '@shared/types'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import { newClient, render } from '../test-utils/render'
 import '../i18n'
+import { friendsQueryKey } from '../queries/friends'
 import { useProfileSelection } from '../stores/profileSelection'
 import { useFriendsStore } from '../stores/friends'
 import { useSettingsStore } from '../stores/settings'
@@ -705,19 +706,17 @@ describe('FriendDrawer (VRX-69)', () => {
           userId: 'usr_alex',
           displayName: 'Alex',
           imageUrl: null,
-          isFriend: true,
           pronouns: null,
           bio: null,
           rank: null,
           badges: []
         }
       }),
-      getRelationship: vi.fn().mockResolvedValue({
-        ok: true,
-        relationship: { platform: 'vrchat', userId: 'usr_alex', isFriend: true, blocked: false }
-      })
+      getBlocked: vi.fn().mockResolvedValue({ ok: true, blocked: false })
     })
     const client = newClient()
+    // The profile looks them up itself.
+    client.setQueryData(friendsQueryKey('vrchat'), [joinableFriend])
     const { rerender } = render(page(), client)
     openDrawerFor('Alex')
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Show full profile' }))

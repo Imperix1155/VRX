@@ -15,9 +15,12 @@ import type {
   WorldListResult
 } from '@shared/community'
 import type { ExploreWorld } from '@shared/explore'
-import type { AuthState, Platform } from '@shared/types'
+import type { PersonActionResult } from '@shared/personActions'
+import { PLATFORM_NAMES, PLATFORMS, type AuthState, type Platform } from '@shared/types'
+import { cvrFriend, vrcFriend } from '@shared/__testutils__/friends'
 import i18n from '../i18n'
 import { translate as msg } from '../i18n/translate'
+import { friendsQueryKey } from '../queries/friends'
 import { useFriendsStore } from '../stores/friends'
 import { useUiStore } from '../stores/ui'
 import { interleave } from '../utils/community'
@@ -77,6 +80,9 @@ const authState: Record<Platform, AuthState> = {
 
 const VRC_ID = 'usr_5a3c1e2d-0000-4000-8000-000000000001'
 const CVR_ID = '5a3c1e2d-0000-4000-8000-000000000002'
+/** Lumen on VRChat, Ember on ChilloutVR. */
+const IDS: Record<Platform, string> = { vrchat: VRC_ID, chilloutvr: CVR_ID }
+const NAMES: Record<Platform, string> = { vrchat: 'Lumen', chilloutvr: 'Ember' }
 
 function world(platform: Platform, index: number, name: string): ExploreWorld {
   return {
@@ -106,10 +112,9 @@ function group(platform: Platform, name: string, role: CommunityGroup['role']): 
 function profile(platform: Platform): PersonProfile {
   return {
     platform,
-    userId: platform === 'vrchat' ? VRC_ID : CVR_ID,
-    displayName: platform === 'vrchat' ? 'Lumen' : 'Ember',
+    userId: IDS[platform],
+    displayName: NAMES[platform],
     imageUrl: null,
-    isFriend: true,
     pronouns: platform === 'vrchat' ? 'they/them' : null,
     bio: 'Hello there',
     rank:
@@ -130,10 +135,9 @@ const bridge = {
         people: [
           {
             platform,
-            userId: platform === 'vrchat' ? VRC_ID : CVR_ID,
-            displayName: platform === 'vrchat' ? 'Lumen' : 'Ember',
-            imageUrl: null,
-            isFriend: platform === 'vrchat'
+            userId: IDS[platform],
+            displayName: NAMES[platform],
+            imageUrl: null
           }
         ],
         worlds: [world(platform, 1, `${platform} plaza`)]
@@ -150,8 +154,7 @@ const bridge = {
     })
   ),
   getProfileGroups: vi.fn(() => Promise.resolve({ ok: true, groups: [], complete: true })),
-  sendFriendRequest: vi.fn(() => Promise.resolve({ ok: true })),
-  answerFriendRequest: vi.fn(() => Promise.resolve({ ok: true })),
+  personAction: vi.fn((): Promise<PersonActionResult> => Promise.resolve({ ok: true })),
   getMyGroups: vi.fn(({ platform }: { platform: Platform }): Promise<MyGroupsResult> =>
     Promise.resolve({
       ok: true,
@@ -180,9 +183,20 @@ const bridge = {
   )
 }
 
-function renderWith(node: React.ReactElement): void {
-  render(node, newClient(authState))
+/** With Lumen or Ember on the friends list of the platforms in `friendsOn`. */
+function renderWith(node: React.ReactElement, friendsOn: readonly Platform[] = PLATFORMS): void {
+  const client = newClient(authState)
+  for (const platform of PLATFORMS) {
+    const friend = (platform === 'vrchat' ? vrcFriend : cvrFriend)({
+      platformUserId: IDS[platform]
+    })
+    client.setQueryData(friendsQueryKey(platform), friendsOn.includes(platform) ? [friend] : [])
+  }
+  render(node, client)
 }
+
+const button = (key: string, words: Record<string, string> = {}): HTMLElement =>
+  screen.getByRole('button', { name: msg(key, words) })
 
 /** A promise with its resolver exposed, for a platform that answers late. */
 function deferred<T>(): { promise: Promise<T>; resolve: (v: T) => void } {
@@ -236,7 +250,7 @@ describe('SearchView', () => {
   })
 
   it('searches only on Enter, then lists both platforms side by side', async () => {
-    renderWith(<SearchView />)
+    renderWith(<SearchView />, ['vrchat'])
     const box = screen.getByRole('searchbox', { name: msg('search.aria') })
     fireEvent.change(box, { target: { value: '  lumen   fox ' } })
     expect(bridge.searchCommunity).not.toHaveBeenCalled()
@@ -254,6 +268,7 @@ describe('SearchView', () => {
       msg('search.openPersonAria', { name: 'Ember', platform: 'ChilloutVR' })
     ])
     expect(within(tiles[0]!).getByText(msg('search.friend'))).toBeTruthy()
+    expect(within(tiles[1]!).queryByText(msg('search.friend'))).toBeNull()
     expect(screen.getByTestId('world-results').textContent).toBe(
       'vrchat:vrchat plazachilloutvr:chilloutvr plaza'
     )
@@ -1080,63 +1095,49 @@ describe('ProfileDetails', () => {
     expect(screen.queryByRole('button', { name: /^(accept|decline)\b/i })).toBeNull()
   })
 
-  it.each(['vrchat', 'chilloutvr'] as const)(
+  it.each(PLATFORMS)(
     'sends one friend request from a %s profile and says it went out',
     async (platform) => {
-      bridge.getProfile.mockResolvedValueOnce({
-        ok: true,
-        profile: { ...profile(platform), isFriend: false }
-      })
-      let finish: (result: { ok: true }) => void = () => undefined
-      bridge.sendFriendRequest.mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            finish = resolve
-          }) as never
-      )
-      const userId = platform === 'vrchat' ? VRC_ID : CVR_ID
-      const name = platform === 'vrchat' ? 'Lumen' : 'Ember'
-      renderWith(<ProfileDetails platform={platform} userId={userId} />)
-      const add = await screen.findByRole<HTMLButtonElement>('button', {
-        name: msg('friendActions.addAria', {
-          name,
-          platform: platform === 'vrchat' ? 'VRChat' : 'ChilloutVR'
+      const { promise, resolve: answer } = deferred<PersonActionResult>()
+      bridge.personAction.mockReturnValueOnce(promise)
+      const userId = IDS[platform]
+      renderWith(<ProfileDetails platform={platform} userId={userId} />, [])
+      const add = await screen.findByRole('button', {
+        name: msg('personActions.aria.add', {
+          name: NAMES[platform],
+          platform: PLATFORM_NAMES[platform]
         })
       })
       add.focus()
       fireEvent.click(add)
       // Keyboard focus stays on Add friend while it sends (`disabled` would
-      // drop it to the page), and a second press sends nothing.
-      await waitFor(() => expect(add.getAttribute('aria-disabled')).toBe('true'))
-      expect(add.disabled).toBe(false)
+      // drop it to the page), and a second press does nothing.
+      await waitFor(() => expect(add.textContent).toBe(msg('common.sending')))
+      expect(add.getAttribute('aria-disabled')).toBe('true')
+      expect(add.hasAttribute('disabled')).toBe(false)
       expect(document.activeElement).toBe(add)
       fireEvent.click(add)
-      act(() => finish({ ok: true }))
+      act(() => answer({ ok: true }))
       await waitFor(() =>
-        expect(screen.getByRole('status').textContent).toContain(msg('friendActions.sent'))
+        expect(screen.getByRole('status').textContent).toBe(`✓ ${msg('personActions.done.add')}`)
       )
       // The button gave way to the result line, and focus went with it.
       expect(document.activeElement).toBe(screen.getByRole('status'))
-      expect(bridge.sendFriendRequest).toHaveBeenCalledExactlyOnceWith({ platform, userId })
+      expect(bridge.personAction).toHaveBeenCalledExactlyOnceWith({
+        platform,
+        userId,
+        action: 'add'
+      })
       expect(screen.queryByRole('button', { name: /friend request/i })).toBeNull()
     }
   )
 
   it('has focus on the sent line the moment the line shows', async () => {
-    bridge.getProfile.mockResolvedValueOnce({
-      ok: true,
-      profile: { ...profile('vrchat'), isFriend: false }
-    })
-    let finish: (result: { ok: true }) => void = () => undefined
-    bridge.sendFriendRequest.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve
-        }) as never
-    )
-    renderWith(<ProfileDetails platform="vrchat" userId={VRC_ID} />)
-    const add = await screen.findByRole<HTMLButtonElement>('button', {
-      name: msg('friendActions.addAria', { name: 'Lumen', platform: 'VRChat' })
+    const { promise, resolve: answer } = deferred<PersonActionResult>()
+    bridge.personAction.mockReturnValueOnce(promise)
+    renderWith(<ProfileDetails platform="vrchat" userId={VRC_ID} />, [])
+    const add = await screen.findByRole('button', {
+      name: msg('personActions.aria.add', { name: 'Lumen', platform: 'VRChat' })
     })
     add.focus()
     fireEvent.click(add)
@@ -1144,7 +1145,7 @@ describe('ProfileDetails', () => {
     // Outside act, React commits and runs passive effects in separate tasks,
     // as in the app, so focus moved by a passive effect would still be on the
     // page when this observer first sees the line.
-    const sent = msg('friendActions.sent')
+    const sent = msg('personActions.done.add')
     let focusWhenShown: Element | null | undefined
     const observer = new MutationObserver(() => {
       const line = document.querySelector('[role="status"]')
@@ -1156,7 +1157,7 @@ describe('ProfileDetails', () => {
     const previous = actEnvironment.IS_REACT_ACT_ENVIRONMENT
     actEnvironment.IS_REACT_ACT_ENVIRONMENT = false
     try {
-      finish({ ok: true })
+      answer({ ok: true })
       await waitFor(() => expect(focusWhenShown).toBeDefined())
     } finally {
       actEnvironment.IS_REACT_ACT_ENVIRONMENT = previous
@@ -1166,36 +1167,24 @@ describe('ProfileDetails', () => {
   })
 
   it('says why a friend request did not go out and lets the user press again', async () => {
-    bridge.getProfile.mockResolvedValueOnce({
-      ok: true,
-      profile: { ...profile('vrchat'), isFriend: false }
-    })
-    bridge.sendFriendRequest.mockResolvedValueOnce({ ok: false, reason: 'rate-limited' } as never)
-    renderWith(<ProfileDetails platform="vrchat" userId={VRC_ID} />)
-    fireEvent.click(
-      await screen.findByRole('button', {
-        name: msg('friendActions.addAria', { name: 'Lumen', platform: 'VRChat' })
-      })
-    )
+    bridge.personAction.mockResolvedValueOnce({ ok: false, reason: 'rate-limited' })
+    renderWith(<ProfileDetails platform="vrchat" userId={VRC_ID} />, [])
+    await screen.findByText('Hello there')
+    const add = button('personActions.aria.add', { name: 'Lumen', platform: 'VRChat' })
+    fireEvent.click(add)
     await waitFor(() =>
       expect(screen.getByRole('status').textContent).toBe(
         msg('common.slowDown', { platform: 'VRChat' })
       )
     )
-    expect(
-      screen
-        .getByRole<HTMLButtonElement>('button', {
-          name: msg('friendActions.addAria', { name: 'Lumen', platform: 'VRChat' })
-        })
-        .getAttribute('aria-disabled')
-    ).toBe('false')
+    fireEvent.click(add)
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toContain(msg('personActions.done.add'))
+    )
+    expect(bridge.personAction).toHaveBeenCalledTimes(2)
   })
 
   it('answers a waiting request instead of sending a new one', async () => {
-    bridge.getProfile.mockResolvedValueOnce({
-      ok: true,
-      profile: { ...profile('chilloutvr'), isFriend: false }
-    })
     window.vrx = stubBridge({
       ...bridge,
       getInbox: vi.fn(() =>
@@ -1205,7 +1194,7 @@ describe('ProfileDetails', () => {
               id: `friend-request:${CVR_ID}`,
               platform: 'chilloutvr',
               kind: 'friend-request',
-              senderId: CVR_ID.toUpperCase(),
+              senderId: CVR_ID,
               senderName: 'Ember',
               worldName: null,
               receivedAt: 1
@@ -1214,105 +1203,57 @@ describe('ProfileDetails', () => {
         })
       )
     })
-    renderWith(<ProfileDetails platform="chilloutvr" userId={CVR_ID} />)
-    expect(await screen.findByText(msg('friendActions.incoming'))).toBeTruthy()
-    expect(screen.queryByText(msg('friendActions.add'))).toBeNull()
-    fireEvent.click(
-      screen.getByRole('button', { name: msg('friendActions.acceptAria', { name: 'Ember' }) })
-    )
+    renderWith(<ProfileDetails platform="chilloutvr" userId={CVR_ID} />, [])
+    expect(await screen.findByText(msg('personActions.incoming'))).toBeTruthy()
+    expect(screen.queryByText(msg('personActions.add'))).toBeNull()
+    expect(button('personActions.aria.decline', { name: 'Ember' })).toBeTruthy()
+    fireEvent.click(button('personActions.aria.accept', { name: 'Ember' }))
     await waitFor(() =>
-      expect(bridge.answerFriendRequest).toHaveBeenCalledWith({
-        platform: 'chilloutvr',
-        id: `friend-request:${CVR_ID}`,
-        answer: 'accept'
-      })
+      expect(screen.getByRole('status').textContent).toBe(
+        `✓ ${msg('personActions.done.accept', { name: 'Ember' })}`
+      )
     )
-    expect(bridge.sendFriendRequest).not.toHaveBeenCalled()
+    expect(bridge.personAction).toHaveBeenCalledExactlyOnceWith({
+      platform: 'chilloutvr',
+      userId: CVR_ID,
+      action: 'accept'
+    })
   })
 
   it('shows no friend action on the signed-in user’s own profile', async () => {
     bridge.getProfile.mockResolvedValueOnce({
       ok: true,
-      profile: { ...profile('vrchat'), userId: 'vrchat-me', isFriend: false }
+      profile: { ...profile('vrchat'), userId: 'vrchat-me' }
     })
-    renderWith(<ProfileDetails platform="vrchat" userId="vrchat-me" />)
+    renderWith(<ProfileDetails platform="vrchat" userId="vrchat-me" />, [])
     await screen.findByText('Hello there')
-    expect(screen.queryByText(msg('friendActions.add'))).toBeNull()
+    expect(screen.queryByText(msg('personActions.add'))).toBeNull()
   })
 
-  it('offers no Add friend in friend details, even right after an Unfriend there', async () => {
-    // Everyone in friend details is on the friends list until the platform
-    // drops them (the details close then), and main answers Add friend for
-    // anyone on it with "You're already friends."
+  it('offers no friend action until there is a friends list', async () => {
+    render(<ProfileDetails platform="vrchat" userId={VRC_ID} />, newClient())
+    await screen.findByText('Hello there')
+    expect(screen.queryByText(msg('personActions.add'))).toBeNull()
+    // Nor does the last section claim there is someone to unfriend.
+    expect(button('profile.actions.showBlock')).toBeTruthy()
+  })
+
+  it.each(PLATFORMS)('drops Add friend from a %s profile once blocked', async (platform) => {
     window.vrx = stubBridge({
       ...bridge,
-      getRelationship: vi.fn(() =>
-        Promise.resolve({
-          ok: true,
-          relationship: { platform: 'vrchat', userId: VRC_ID, isFriend: true, blocked: false }
-        })
-      ),
-      socialAction: vi.fn(() =>
-        Promise.resolve({
-          ok: true,
-          relationship: { platform: 'vrchat', userId: VRC_ID, isFriend: false, blocked: false }
-        })
-      )
+      getBlocked: vi.fn(() => Promise.resolve({ ok: true, blocked: false }))
     })
-    renderWith(<ProfileDetails platform="vrchat" userId={VRC_ID} showFriendAction={false} />)
-    fireEvent.click(await screen.findByRole('button', { name: msg('profile.actions.show') }))
-    fireEvent.click(await screen.findByRole('button', { name: msg('profile.actions.unfriend') }))
+    renderWith(<ProfileDetails platform={platform} userId={IDS[platform]} />, [])
+    expect(await screen.findByText(msg('personActions.add'))).toBeTruthy()
+    fireEvent.click(button('profile.actions.showBlock'))
+    await screen.findByText(msg('personActions.block'))
+    fireEvent.click(button('personActions.block'))
     fireEvent.click(
       within(screen.getByRole('alertdialog')).getByRole('button', {
-        name: msg('profile.actions.unfriend')
+        name: msg('personActions.block')
       })
     )
-    await screen.findByText(msg('profile.actions.done.unfriend', { platform: 'VRChat' }))
-    // The profile now reads "not a friend": its toggle names blocking only.
-    expect(screen.getByRole('button', { name: msg('profile.actions.hideBlock') })).toBeTruthy()
-    expect(screen.queryByText(msg('friendActions.add'))).toBeNull()
-    expect(bridge.sendFriendRequest).not.toHaveBeenCalled()
+    await screen.findByText(msg('personActions.done.block', { platform: PLATFORM_NAMES[platform] }))
+    expect(screen.queryByText(msg('personActions.add'))).toBeNull()
   })
-
-  it.each(['vrchat', 'chilloutvr'] as const)(
-    'drops Add friend from a %s profile once the person is blocked',
-    async (platform) => {
-      const userId = platform === 'vrchat' ? VRC_ID : CVR_ID
-      bridge.getProfile.mockResolvedValueOnce({
-        ok: true,
-        profile: { ...profile(platform), isFriend: false }
-      })
-      window.vrx = stubBridge({
-        ...bridge,
-        getRelationship: vi.fn(() =>
-          Promise.resolve({
-            ok: true,
-            relationship: { platform, userId, isFriend: false, blocked: false }
-          })
-        ),
-        socialAction: vi.fn(() =>
-          Promise.resolve({
-            ok: true,
-            relationship: { platform, userId, isFriend: false, blocked: true }
-          })
-        )
-      })
-      renderWith(<ProfileDetails platform={platform} userId={userId} />)
-      expect(await screen.findByText(msg('friendActions.add'))).toBeTruthy()
-      fireEvent.click(screen.getByRole('button', { name: msg('profile.actions.showBlock') }))
-      fireEvent.click(await screen.findByRole('button', { name: msg('profile.actions.block') }))
-      fireEvent.click(
-        within(screen.getByRole('alertdialog')).getByRole('button', {
-          name: msg('profile.actions.block')
-        })
-      )
-      await screen.findByText(
-        msg('profile.actions.done.block', {
-          platform: platform === 'vrchat' ? 'VRChat' : 'ChilloutVR'
-        })
-      )
-      expect(screen.queryByText(msg('friendActions.add'))).toBeNull()
-      expect(bridge.sendFriendRequest).not.toHaveBeenCalled()
-    }
-  )
 })

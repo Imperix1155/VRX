@@ -54,8 +54,6 @@ export interface PersonSummary {
   displayName: string
   /** An image URL for `get-avatar`; main's image proxy allowlists its host. */
   imageUrl: string | null
-  /** True when they are on the signed-in user's friends list; null when not said. */
-  isFriend: boolean | null
 }
 
 export interface ProfileBadge {
@@ -101,6 +99,10 @@ export type CommunityFailure = 'not-authenticated' | 'rate-limited' | 'unavailab
 export type ProfileResult =
   | { ok: true; profile: PersonProfile }
   | { ok: false; reason: CommunityFailure | 'unknown-person' | 'not-found' }
+
+/** Whether the signed-in user blocks someone; null when the platform did not say. */
+export type BlockedResult =
+  { ok: true; blocked: boolean | null } | { ok: false; reason: CommunityFailure | 'unknown-person' }
 
 export type ProfileWorldsResult =
   | { ok: true; worlds: CommunityWorld[]; complete: boolean }

@@ -11,31 +11,27 @@
  * beside its color, and show a known friend's current name and picture. The
  * TopBar owns the heading.
  */
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { FriendRequestAnswer } from '@shared/friendActions'
 import type { InboxItem, InboxKind } from '@shared/inbox'
-import { PLATFORM_NAMES, PLATFORMS, type Friend, type Platform } from '@shared/types'
-import { asTranslate } from '../i18n/translate'
+import { PLATFORM_NAMES, PLATFORMS } from '@shared/types'
 import { useInbox, dismissInboxItem, clearInbox } from '../queries/inbox'
-import { useAnswerFriendRequest } from '../queries/friendActions'
-import { FRIEND_ACTION_ERROR_KEYS } from '../utils/friendActions'
-import { useFriends } from '../queries/friends'
+import { usePersonAction } from '../queries/personActions'
+import { useInboxRow } from '../hooks/useInboxRow'
 import { useNotConnectedGate } from '../hooks/useNotConnectedGate'
 import { useJoinInstance, INVITE_JOIN_TEXT } from '../hooks/useJoinInstance'
 import { useFriendsStore } from '../stores/friends'
 import { useUiStore } from '../stores/ui'
-import { inboxActionText, relativeInboxTime, scopeInboxItems } from '../utils/inbox'
+import { scopeInboxItems } from '../utils/inbox'
+import { PERSON_ACTION_DONE_KEYS, PERSON_ACTION_ERROR_KEYS } from '../utils/personActions'
 import { Face } from './Avatar'
 import Button from './Button'
+import FriendRequestButtons from './FriendRequestButtons'
 import PlatformPill from './PlatformPill'
 import EmptyCard from './EmptyCard'
 import LoadFailed from './LoadFailed'
 import NotConnectedCard from './NotConnectedCard'
 import SmallHeading from './SmallHeading'
-
-/** Ages refresh once a minute while the page is open; no data is read. */
-const AGE_TICK_MS = 60_000
 
 const HIDE_ARIA_KEYS: Record<InboxKind, string> = {
   invite: 'inbox.hideInviteAria',
@@ -43,54 +39,35 @@ const HIDE_ARIA_KEYS: Record<InboxKind, string> = {
   'friend-request': 'inbox.hideFriendRequestAria'
 }
 
+/** The line above the rows: what a row that left said, or that Hide failed. */
+type Notice = { text: string; failed: boolean }
+
+/**
+ * What the keyboard is on is about to leave: it goes on from the next row's
+ * Hide, the one above, or the help button once the list is empty.
+ */
+function moveFocusOn(leaving: HTMLElement | null): void {
+  if (!leaving?.contains(document.activeElement)) return
+  const stops = [...document.querySelectorAll<HTMLElement>('[data-inbox-stop]')]
+  const at = stops.findIndex((stop) => leaving.contains(stop))
+  ;(stops[at + 1] ?? stops[at - 1])?.focus()
+}
+
 export default function InboxView(): React.JSX.Element {
-  const { t, i18n } = useTranslation()
-  const translate = asTranslate(t)
+  const { t } = useTranslation()
   const inbox = useInbox()
-  const vrcFriends = useFriends('vrchat')
-  const cvrFriends = useFriends('chilloutvr')
   const platformFilter = useFriendsStore((s) => s.platformFilter)
   const markInboxSeen = useUiStore((s) => s.markInboxSeen)
   const { isAuthStatusPending, notConnected } = useNotConnectedGate(platformFilter)
   const [helpOpen, setHelpOpen] = useState(false)
-  const [hideFailed, setHideFailed] = useState(false)
-  /** Rows whose answer is on its way, by row key. */
-  const [answering, setAnswering] = useState<ReadonlyMap<string, FriendRequestAnswer>>(
-    () => new Map()
-  )
-  const answerFriendRequest = useAnswerFriendRequest()
-  const { isJoining, joinInvite, joinInviteFailureFor } = useJoinInstance()
-  const [notice, setNotice] = useState<{ tone: 'done' | 'error'; text: string } | null>(null)
-  const [now, setNow] = useState(() => Date.now())
+  const [notice, setNotice] = useState<Notice | null>(null)
   const helpId = useId()
-  const listRef = useRef<HTMLDivElement>(null)
   const helpButtonRef = useRef<HTMLButtonElement>(null)
-  /** The hidden rows and the place focus should land once they are gone. */
-  const focusAfterHide = useRef<{ ids: Set<string>; index: number } | null>(null)
 
   const items = useMemo(
     () => scopeInboxItems(inbox.data?.items ?? [], platformFilter),
     [inbox.data, platformFilter]
   )
-  const { invites, requests, ordered } = useMemo(() => {
-    const invites = items.filter((item) => item.kind !== 'friend-request')
-    const requests = items.filter((item) => item.kind === 'friend-request')
-    // Section order is the visual order; focus recovery walks the same list.
-    return { invites, requests, ordered: [...invites, ...requests] }
-  }, [items])
-
-  const friendsById = useMemo(() => {
-    const byPlatform: Record<Platform, Map<string, Friend>> = {
-      vrchat: new Map((vrcFriends.data ?? []).map((f) => [f.platformUserId, f])),
-      chilloutvr: new Map((cvrFriends.data ?? []).map((f) => [f.platformUserId, f]))
-    }
-    return byPlatform
-  }, [vrcFriends.data, cvrFriends.data])
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), AGE_TICK_MS)
-    return () => window.clearInterval(timer)
-  }, [])
 
   // Everything on screen counts as seen, per platform.
   useEffect(() => {
@@ -100,80 +77,10 @@ export default function InboxView(): React.JSX.Element {
     }
   }, [items, markInboxSeen])
 
-  // After a row leaves, keep keyboard focus in the list: the row that took its
-  // place, the one above, or the help button when the list emptied. Focus the
-  // user moved elsewhere while the row was on its way out stays put.
-  useLayoutEffect(() => {
-    const pending = focusAfterHide.current
-    if (pending === null || ordered.some((row) => pending.ids.has(`${row.platform}:${row.id}`)))
-      return
-    focusAfterHide.current = null
-    const active = document.activeElement
-    if (active !== null && active !== document.body) return
-    const buttons = listRef.current?.querySelectorAll<HTMLButtonElement>('[data-inbox-hide]')
-    const target = buttons?.[Math.min(pending.index, buttons.length - 1)]
-    ;(target ?? helpButtonRef.current)?.focus()
-  }, [ordered])
-
-  const nameOf = (item: InboxItem): string =>
-    friendsById[item.platform].get(item.senderId)?.displayName ??
-    item.senderName ??
-    t('inbox.someone')
-
-  const hide = async (item: InboxItem): Promise<void> => {
-    const index = Math.max(
-      0,
-      ordered.findIndex((row) => row.id === item.id)
-    )
-    focusAfterHide.current = { ids: new Set([`${item.platform}:${item.id}`]), index }
-    const ok = await dismissInboxItem(item.platform, item.id)
-    if (!ok) focusAfterHide.current = null
-    setHideFailed(!ok)
-  }
-
-  const answer = async (item: InboxItem, choice: FriendRequestAnswer): Promise<void> => {
-    const key = `${item.platform}:${item.id}`
-    const name = nameOf(item)
-    const index = Math.max(
-      0,
-      ordered.findIndex((row) => row.id === item.id)
-    )
-    setNotice(null)
-    setAnswering((prev) => new Map(prev).set(key, choice))
-    focusAfterHide.current = { ids: new Set([key]), index }
-    const result = await answerFriendRequest(item.platform, item.id, choice)
-    setAnswering((prev) => {
-      const next = new Map(prev)
-      next.delete(key)
-      return next
-    })
-    if (result.ok) {
-      setNotice({
-        tone: 'done',
-        text: t(choice === 'accept' ? 'friendActions.accepted' : 'friendActions.declined', {
-          name
-        })
-      })
-      return
-    }
-    focusAfterHide.current = null
-    setNotice({
-      tone: 'error',
-      text: t(FRIEND_ACTION_ERROR_KEYS[result.reason], {
-        platform: PLATFORM_NAMES[item.platform]
-      })
-    })
-  }
-
   const hideAll = async (): Promise<void> => {
-    const platforms = [...new Set(items.map((item) => item.platform))]
-    focusAfterHide.current = {
-      ids: new Set(items.map((item) => `${item.platform}:${item.id}`)),
-      index: 0
-    }
-    const ok = await clearInbox(platforms)
-    if (!ok) focusAfterHide.current = null
-    setHideFailed(!ok)
+    const hidden = await clearInbox([...new Set(items.map((item) => item.platform))])
+    setNotice(hidden ? null : { text: t('inbox.hideFailed'), failed: true })
+    if (hidden) helpButtonRef.current?.focus()
   }
 
   if (isAuthStatusPending) {
@@ -184,128 +91,28 @@ export default function InboxView(): React.JSX.Element {
     return <LoadFailed message={t('inbox.loadError')} onRetry={() => void inbox.refetch()} />
   }
 
-  const section = (headingKey: string, rows: InboxItem[]): React.JSX.Element | null => {
-    if (rows.length === 0) return null
-    return (
+  const section = (headingKey: string, rows: InboxItem[]): React.JSX.Element | null =>
+    rows.length === 0 ? null : (
       <section aria-label={t(headingKey)} className="flex flex-col gap-[var(--space-2)]">
         <SmallHeading as="h2" className="px-[var(--space-1)]">
           {t(headingKey)}
         </SmallHeading>
         <ul className="flex flex-col gap-[6px]">
-          {rows.map((item) => {
-            const name = nameOf(item)
-            const age = relativeInboxTime(item.receivedAt, now, i18n.language) ?? t('inbox.justNow')
-            const sending = answering.get(`${item.platform}:${item.id}`)
-            const canJoin = item.kind === 'invite' && item.canJoin === true
-            const joinFeedback = canJoin ? joinInviteFailureFor(item) : null
-            return (
-              <li
-                // Keyed by sender and kind, which main keeps one row for, so
-                // a newer invite that replaces a row keeps its focus.
-                key={`${item.platform}:${item.kind}:${item.senderId}`}
-                className={`platform-row platform-row--${item.platform} flex items-center gap-[var(--space-3)] px-[var(--space-4)] py-[var(--space-3)]`}
-              >
-                <Face
-                  name={name}
-                  url={friendsById[item.platform].get(item.senderId)?.avatarUrl ?? null}
-                  className="h-[36px] w-[36px] text-sm"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="flex min-w-0 items-center gap-[var(--space-2)]">
-                    <span
-                      className="truncate text-sm font-semibold text-[var(--text)]"
-                      title={name}
-                    >
-                      {name}
-                    </span>
-                    <PlatformPill platform={item.platform} className="shrink-0" />
-                  </div>
-                  <p className="mt-[var(--space-0-5)] text-xs text-[var(--text-dim)]">
-                    <span className="break-words">{inboxActionText(item, translate)}</span>
-                    <span aria-hidden="true"> · </span>
-                    <time dateTime={new Date(item.receivedAt).toISOString()}>{age}</time>
-                  </p>
-                  {canJoin ? (
-                    // Stays mounted, so what a Join said is announced.
-                    <p
-                      role="status"
-                      data-inbox-join-feedback=""
-                      className="mt-[var(--space-0-5)] text-xs text-[var(--text-dim)] empty:hidden"
-                    >
-                      {joinFeedback !== null ? t(INVITE_JOIN_TEXT[joinFeedback]) : null}
-                    </p>
-                  ) : null}
-                </div>
-                {canJoin ? (
-                  // Not `disabled` while a Join runs, so keyboard focus stays.
-                  <Button
-                    data-inbox-join=""
-                    onClick={() => {
-                      if (!isJoining) void joinInvite(item, name)
-                    }}
-                    aria-disabled={isJoining}
-                    aria-label={t('inbox.join.aria', { name })}
-                    look="confirm"
-                    size="small"
-                  >
-                    {t('inbox.join.button')}
-                  </Button>
-                ) : null}
-                {item.kind === 'friend-request' ? (
-                  <div className="flex shrink-0 items-center gap-[var(--space-1)]">
-                    {/* Not `disabled` while answering: a disabled button
-                        drops keyboard focus, and a failed answer would leave
-                        it on the page. */}
-                    <Button
-                      onClick={() => {
-                        if (sending === undefined) void answer(item, 'accept')
-                      }}
-                      aria-disabled={sending !== undefined}
-                      aria-label={t('friendActions.acceptAria', { name })}
-                      look="confirm"
-                      size="small"
-                    >
-                      {sending === 'accept'
-                        ? t('friendActions.accepting')
-                        : t('friendActions.accept')}
-                    </Button>
-                    <Button
-                      onClick={() => {
-                        if (sending === undefined) void answer(item, 'decline')
-                      }}
-                      aria-disabled={sending !== undefined}
-                      aria-label={t('friendActions.declineAria', { name })}
-                      look="plain"
-                      size="small"
-                    >
-                      {sending === 'decline'
-                        ? t('friendActions.declining')
-                        : t('friendActions.decline')}
-                    </Button>
-                  </div>
-                ) : null}
-                <Button
-                  data-inbox-hide=""
-                  onClick={() => {
-                    if (sending === undefined) void hide(item)
-                  }}
-                  aria-disabled={sending !== undefined}
-                  aria-label={t(HIDE_ARIA_KEYS[item.kind], { name })}
-                  look="plain"
-                  size="small"
-                >
-                  {t('inbox.hide')}
-                </Button>
-              </li>
-            )
-          })}
+          {rows.map((item) => (
+            <InboxRow
+              // Keyed by sender and kind, which main keeps one row for, so
+              // a newer invite that replaces a row keeps its focus.
+              key={`${item.platform}:${item.kind}:${item.senderId}`}
+              item={item}
+              onNotice={setNotice}
+            />
+          ))}
         </ul>
       </section>
     )
-  }
 
   return (
-    <div ref={listRef} className="flex flex-col gap-[var(--space-4)]">
+    <div className="flex flex-col gap-[var(--space-4)]">
       <div className="flex items-center justify-between gap-[var(--space-4)]">
         <p className="text-sm text-[var(--text-dim)]" aria-live="polite">
           {items.length > 0 ? t('inbox.count', { count: items.length }) : null}
@@ -319,6 +126,7 @@ export default function InboxView(): React.JSX.Element {
           <button
             ref={helpButtonRef}
             type="button"
+            data-inbox-stop=""
             aria-label={t('inbox.help.label')}
             title={t('inbox.help.label')}
             aria-expanded={helpOpen}
@@ -338,15 +146,10 @@ export default function InboxView(): React.JSX.Element {
         <p>{t('inbox.help.answer')}</p>
         <p className="mt-[var(--space-2)]">{t('inbox.help.live')}</p>
       </div>
-      {hideFailed ? (
-        <p role="alert" className="text-sm text-[var(--error)]">
-          {t('inbox.hideFailed')}
-        </p>
-      ) : null}
       <p
         role="status"
         className={`text-sm empty:hidden ${
-          notice?.tone === 'error' ? 'text-[var(--error)]' : 'text-[var(--text-dim)]'
+          notice?.failed ? 'text-[var(--error)]' : 'text-[var(--text-dim)]'
         }`}
       >
         {notice?.text}
@@ -355,10 +158,119 @@ export default function InboxView(): React.JSX.Element {
         <EmptyCard heading={t('inbox.emptyHeading')} hint={t('inbox.emptyHint')} />
       ) : (
         <>
-          {section('inbox.invitesHeading', invites)}
-          {section('inbox.requestsHeading', requests)}
+          {section(
+            'inbox.invitesHeading',
+            items.filter((item) => item.kind !== 'friend-request')
+          )}
+          {section(
+            'inbox.requestsHeading',
+            items.filter((item) => item.kind === 'friend-request')
+          )}
         </>
       )}
     </div>
+  )
+}
+
+function InboxRow({
+  item,
+  onNotice
+}: {
+  item: InboxItem
+  onNotice: (notice: Notice | null) => void
+}): React.JSX.Element {
+  const { t } = useTranslation()
+  const { platform, kind } = item
+  const { name, pictureUrl, action, age } = useInboxRow(item)
+  const { sending, failure, send } = usePersonAction(platform, item.senderId)
+  const { isJoining, joinInvite, joinInviteFailureFor } = useJoinInstance()
+  const rowRef = useRef<HTMLLIElement>(null)
+  const joinFeedback = joinInviteFailureFor(item)
+
+  const hide = async (): Promise<void> => {
+    const hidden = await dismissInboxItem(platform, item.id)
+    onNotice(hidden ? null : { text: t('inbox.hideFailed'), failed: true })
+    if (hidden) moveFocusOn(rowRef.current)
+  }
+
+  return (
+    <li
+      ref={rowRef}
+      className={`platform-row platform-row--${platform} flex items-center gap-[var(--space-3)] px-[var(--space-4)] py-[var(--space-3)]`}
+    >
+      <Face name={name} url={pictureUrl} className="h-[36px] w-[36px] text-sm" />
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-center gap-[var(--space-2)]">
+          <span className="truncate text-sm font-semibold text-[var(--text)]" title={name}>
+            {name}
+          </span>
+          <PlatformPill platform={platform} className="shrink-0" />
+        </div>
+        <p className="mt-[var(--space-0-5)] text-xs text-[var(--text-dim)]">
+          <span className="break-words">{action}</span>
+          <span aria-hidden="true"> · </span>
+          <time dateTime={new Date(item.receivedAt).toISOString()}>{age}</time>
+        </p>
+        {/* Stays mounted, so what a Join or an answer said is announced. */}
+        <p
+          role="status"
+          data-inbox-feedback=""
+          className={`mt-[var(--space-0-5)] text-xs empty:hidden ${
+            failure === null ? 'text-[var(--text-dim)]' : 'text-[var(--error)]'
+          }`}
+        >
+          {failure !== null
+            ? t(PERSON_ACTION_ERROR_KEYS[failure], { platform: PLATFORM_NAMES[platform] })
+            : joinFeedback !== null
+              ? t(INVITE_JOIN_TEXT[joinFeedback])
+              : null}
+        </p>
+      </div>
+      {item.canJoin === true ? (
+        // Not `disabled` while a Join runs, so keyboard focus stays.
+        <Button
+          data-inbox-join=""
+          onClick={() => {
+            if (!isJoining) void joinInvite(item, name)
+          }}
+          aria-disabled={isJoining}
+          aria-label={t('inbox.join.aria', { name })}
+          look="confirm"
+          size="small"
+        >
+          {t('inbox.join.button')}
+        </Button>
+      ) : null}
+      {kind === 'friend-request' ? (
+        <div className="flex shrink-0 items-center gap-[var(--space-1)]">
+          <FriendRequestButtons
+            platform={platform}
+            name={name}
+            actions={['accept', 'decline']}
+            sending={sending}
+            onPress={(answer) => {
+              onNotice(null)
+              // The row leaves; what became of it is said above the list.
+              send(answer, () => {
+                onNotice({ text: t(PERSON_ACTION_DONE_KEYS[answer], { name }), failed: false })
+                moveFocusOn(rowRef.current)
+              })
+            }}
+          />
+        </div>
+      ) : null}
+      <Button
+        data-inbox-stop=""
+        onClick={() => {
+          if (sending === null) void hide()
+        }}
+        aria-disabled={sending !== null || undefined}
+        aria-label={t(HIDE_ARIA_KEYS[kind], { name })}
+        look="plain"
+        size="small"
+      >
+        {t('inbox.hide')}
+      </Button>
+    </li>
   )
 }

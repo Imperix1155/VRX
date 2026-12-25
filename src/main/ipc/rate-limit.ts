@@ -60,10 +60,8 @@ export const IPC_RATE_LIMIT_BUDGETS = {
   'get-own-profile': { max: 30, windowMs: 60_000 },
   // Save presses; main allows one per platform every 5 s.
   'save-own-profile': { max: 12, windowMs: 60_000 },
-  // Read when a profile's Unfriend and block options open; main caches 5 minutes.
-  'get-relationship': { max: 30, windowMs: 60_000 },
-  // Confirmed presses; main allows one per platform at a time, then a 3 s pause.
-  'social-action': { max: 20, windowMs: 60_000 },
+  // Read when a profile's Unfriend and block options open; kept for 5 minutes.
+  'get-blocked': { max: 30, windowMs: 60_000 },
   // Two platforms can mount, invalidate, and retry without approaching this cap.
   'get-auth-status': { max: 12, windowMs: 30_000 },
   // Credential submission is human-paced, with room for several corrections.
@@ -161,10 +159,8 @@ export const IPC_RATE_LIMIT_BUDGETS = {
   // Human clicks that only hide rows locally.
   'dismiss-inbox-item': { max: 120, windowMs: 60_000 },
   'clear-inbox': { max: 30, windowMs: 60_000 },
-  // Human presses that each send one friend write; main spaces them 2 s apart
-  // per platform and queues at most 5, so these sit above that pace.
-  'answer-friend-request': { max: 30, windowMs: 60_000 },
-  'send-friend-request': { max: 20, windowMs: 60_000 }
+  // Presses that each send one write. Main sends one every 2 s on each platform.
+  'person-action': { max: 60, windowMs: 60_000 }
 } as const satisfies Record<RateLimitedIpcChannel, RateLimitBudget>
 
 /** Existing structured result channels keep their result shape on denial. */
@@ -179,10 +175,8 @@ export function ipcRateLimitDenial(channel: IpcInvokeChannel): unknown {
     case 'join-invite':
     case 'launch-game':
     case 'switch-avatar':
-    case 'answer-friend-request':
-    case 'send-friend-request':
+    case 'person-action':
     case 'save-own-profile':
-    case 'social-action':
     case 'set-home-world':
     case 'set-world-rating':
     case 'set-friend-note':

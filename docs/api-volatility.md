@@ -562,11 +562,12 @@ specification; no real response has been captured yet.
   minutes before VRX asks again on its own; a failed write is not resent. A
   401 emits `auth-invalidated`; a 429 surfaces as rate-limited.
 
-### Unfriend and block
+### Actions on one person
 
-The profile's Unfriend, Block and Unblock
-([VrcAdapter.ts](../src/main/services/adapters/VrcAdapter.ts),
-[parseBlocked.ts](../src/main/services/adapters/vrchat/parseBlocked.ts)).
+Accept, Decline, Add friend, Unfriend, Block and Unblock
+([actionRequest.ts](../src/main/services/adapters/vrchat/actionRequest.ts)), and
+whether the user blocks someone
+([parseBlocked.ts](../src/main/services/adapters/vrchat/parseBlocked.ts)).
 Routes and bodies follow the community specification and VRCX
 (`src/api/playerModeration.ts`, `friend.ts`). Source-derived; not yet run
 against a real account.
@@ -578,12 +579,14 @@ against a real account.
   profile for 5 minutes. A refused (403) or failed check no longer reads as
   signed out: the actions show with "couldn't tell".
 
-| Route                                                                   | Assumed shape                                                             |
-| ----------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `GET /auth/user/playermoderations`                                      | Array of the user's own moderations, each with `type` and `targetUserId`. |
-| `DELETE /auth/user/friends/{userId}`                                    | Unfriends; the body is ignored. 400 when not friends.                     |
-| `POST /auth/user/playermoderations` with `{ moderated, type: "block" }` | Blocks; the reply (the new moderation) is ignored.                        |
-| `PUT /auth/user/unplayermoderate` with `{ moderated, type: "block" }`   | Unblocks; the body is ignored.                                            |
+| Route                                                                   | Assumed shape                                                               |
+| ----------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `GET /auth/user/playermoderations`                                      | Array of the user's own moderations, each with `type` and `targetUserId`.   |
+| `PUT /auth/user/notifications/{id}/accept`, or `/hide` to decline       | No body; the reply is ignored. The id is the friend request's notification. |
+| `POST /user/{userId}/friendRequest`                                     | No body; the reply is ignored.                                              |
+| `DELETE /auth/user/friends/{userId}`                                    | Unfriends; the body is ignored. 400 when not friends.                       |
+| `POST /auth/user/playermoderations` with `{ moderated, type: "block" }` | Blocks; the reply (the new moderation) is ignored.                          |
+| `PUT /auth/user/unplayermoderate` with `{ moderated, type: "block" }`   | Unblocks; the body is ignored.                                              |
 
 - **Blocked:** true only for a record whose `type` is `block` and whose
   `targetUserId` is that person; mutes and interaction toggles in the same
@@ -591,8 +594,9 @@ against a real account.
   blocked". Past 20,000 records a person not found reads as unknown, not as
   "not blocked".
 - **Writes** are sent once (`retry: 'none'`). A 401 emits `auth-invalidated`;
-  a 429 or any other failure shows in the confirmation and changes nothing in
-  VRX. The friend leaves the roster through the Pipeline's `friend-delete`.
+  any other 4xx (for example a request already answered elsewhere) counts as a
+  refusal. After an Unfriend VRX takes the friend off its list itself, and the
+  Pipeline's `friend-delete` says the same again.
 - **Uncertain:** whether VRChat also ends a friendship when the user blocks a
   friend. VRX does not assume it either way; the roster follows the Pipeline.
 
@@ -730,13 +734,9 @@ or write has been captured yet.
   location; the platform may refuse it, which reads as `invite-failed`. Other notification types (messages, votes to kick,
   responses, group notices) are ignored. `hide-notification` and
   `see-notification` carry a bare, non-JSON ID, so those types skip the second
-  JSON parse. VRX answers only friend requests, and only on a press:
-  `PUT /auth/user/notifications/{id}/accept` or `/hide` (decline), with no
-  body, as VRCX sends them (Source-derived, not yet seen live). A 4xx (for
-  example a request already answered elsewhere) counts as a refusal. Add
-  friend is `POST /user/{id}/friendRequest` with no body, as VRCX sends it.
-  VRX makes no REST read of pending notifications, so only what arrives while
-  VRX is open is listed.
+  JSON parse. VRX answers only friend requests, and only on a press (see
+  [Actions on one person](#actions-on-one-person)). VRX makes no REST read of
+  pending notifications, so only what arrives while VRX is open is listed.
 - **Parses:** `user` uses the roster record schema and the same normalizer.
   `friend-add` maps `user.state` `online` to in game and `offline` to offline;
   anything else or a missing state keeps the `active` fallback (Source-derived
@@ -1165,11 +1165,6 @@ response or write has been captured yet.
   arrive in the first 10 s after a connect show without an alert
   (`INBOX_CONNECT_QUIET_MS`): if the server lists open records on connect, they
   are not news. A friend request clears when that person shows up on the roster.
-- **Friend action frames (🟡 Source-derived from CVRX, not yet seen live):**
-  VRX sends `{ RequestType: 6, Data: { id } }` to accept, `7` to decline and
-  `5` to add, where `id` is the other user's GUID in lower case. The socket
-  sends no reply to them, so a sent frame counts as done; an accept is
-  confirmed by the usual `11 FRIEND_LIST_UPDATED` and roster read.
 
 - **Live 2026-07-07:** entries use PascalCase `Id`, `IsOnline` and
   `Instance: { Id, Name, Privacy }` with a numeric `Privacy`. The first
@@ -1189,13 +1184,14 @@ response or write has been captured yet.
   - A non-empty frame with no usable entry emits nothing and logs a warning. If
     it was the connect frame, VRX reconnects for a fresh full set, at most
     `MAX_UNUSABLE_FULL_SET_RESYNCS` (2) times in a row.
-- **Outgoing:** `{ RequestType, Data }` senders exist for friend requests (5
-  add, 6 accept, 7 decline), Unfriend (8, `{ id }`), Block (30) and Unblock (31).
-  The payload shapes are Source-derived from CVRX (`server/api_cvr_ws.js`). All
-  are wired, one confirmed message at a time on the current account's socket. VRX
-  sends no invite. They never queue while disconnected, and the socket sends no
-  reply, so "sent" is all VRX can report. An unfriend is expected to be followed
-  by `FRIEND_LIST_UPDATED` (not yet seen live).
+- **Outgoing:** `{ RequestType, Data: { id } }`, where `id` is the other
+  user's GUID in lower case: 5 adds a friend, 6 accepts a request, 7 declines it,
+  8 unfriends, 30 blocks and 31 unblocks. The payload shapes are Source-derived
+  from CVRX (`server/api_cvr_ws.js`), not yet seen live. Each goes out for one
+  press, on the current account's socket, and never queues while disconnected.
+  The socket sends no reply, so "sent" is all VRX can report; an accept or an
+  unfriend is expected to be followed by `FRIEND_LIST_UPDATED` and the friends
+  list read. VRX sends no invite.
 - **Blocked state (🟡 Source-derived from CVRX):** `GET /users/{userId}` carries
   `isBlocked`; a reply without it shows both Block and Unblock with a note.
   The sign-in reply's `blockedUsers` list is not read.

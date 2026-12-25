@@ -8,144 +8,116 @@
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { RelationshipResult, SocialAction, SocialActionResult } from '@shared/socialActions'
+import type { PersonAction } from '@shared/personActions'
 import { PLATFORM_NAMES, type Platform } from '@shared/types'
 import { useSignedInAccount } from '../queries/auth'
-import { useRelationship, useSocialAction } from '../queries/community'
+import { useBlocked } from '../queries/community'
+import { useFriend } from '../queries/friends'
+import { usePersonAction } from '../queries/personActions'
+import { failureOf } from '../queries/queryClient'
 import { onSessionEnd } from '../utils/onSessionEnd'
+import {
+  PERSON_ACTION_DONE_KEYS,
+  PERSON_ACTION_ERROR_KEYS,
+  PERSON_ACTION_KEYS
+} from '../utils/personActions'
 import { reveal } from '../utils/reveal'
 import Button from './Button'
 import ConfirmDialog from './ConfirmDialog'
 import GoToAccountsButton from './GoToAccountsButton'
 import RetryButton from './RetryButton'
 
-type ActionFailure = Extract<SocialActionResult, { ok: false }>['reason'] | 'unknown'
+type Action = Extract<PersonAction, 'unfriend' | 'block' | 'unblock'>
 
 /** Quoted literals keep the locale parity scan aware of these keys. */
-const ACTION_KEYS: Record<SocialAction, string> = {
-  unfriend: 'profile.actions.unfriend',
-  block: 'profile.actions.block',
-  unblock: 'profile.actions.unblock'
+const TITLE_KEYS: Record<Action, string> = {
+  unfriend: 'personActions.confirm.title.unfriend',
+  block: 'personActions.confirm.title.block',
+  unblock: 'personActions.confirm.title.unblock'
 }
-const DONE_KEYS: Record<SocialAction, string> = {
-  unfriend: 'profile.actions.done.unfriend',
-  block: 'profile.actions.done.block',
-  unblock: 'profile.actions.done.unblock'
-}
-const TITLE_KEYS: Record<SocialAction, string> = {
-  unfriend: 'profile.actions.confirm.title.unfriend',
-  block: 'profile.actions.confirm.title.block',
-  unblock: 'profile.actions.confirm.title.unblock'
-}
-const BODY_KEYS: Record<SocialAction, string> = {
-  unfriend: 'profile.actions.confirm.body.unfriend',
-  block: 'profile.actions.confirm.body.block',
-  unblock: 'profile.actions.confirm.body.unblock'
-}
-const ERROR_KEYS: Record<ActionFailure, string> = {
-  'not-authenticated': 'profile.actions.error.not-authenticated',
-  'rate-limited': 'profile.actions.error.rate-limited',
-  unavailable: 'profile.actions.error.unavailable',
-  'unknown-person': 'profile.actions.error.unknown-person',
-  'not-friend': 'profile.actions.error.not-friend',
-  busy: 'profile.actions.error.busy',
-  'not-connected': 'profile.actions.error.not-connected',
-  unknown: 'profile.actions.error.unknown'
+const BODY_KEYS: Record<Action, string> = {
+  unfriend: 'personActions.confirm.body.unfriend',
+  block: 'personActions.confirm.body.block',
+  unblock: 'personActions.confirm.body.unblock'
 }
 
 export default function ProfileActions({
   platform,
   userId,
-  name,
-  notFriend = false
+  name
 }: {
   platform: Platform
   userId: string
   name: string
-  /** Someone who is not a friend: there is nothing to unfriend, so the toggle
-   *  names blocking only. */
-  notFriend?: boolean
 }): React.JSX.Element {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
-  const [confirming, setConfirming] = useState<SocialAction | null>(null)
-  const [done, setDone] = useState<SocialAction | null>(null)
+  const [confirming, setConfirming] = useState<Action | null>(null)
+  const [done, setDone] = useState<Action | null>(null)
   const panelId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
-  const relationship = useRelationship(platform, userId, open)
   const signedIn = useSignedInAccount(platform) !== null
+  const isFriend = Boolean(useFriend(platform, userId))
+  const { data: check, error, refetch } = useBlocked(platform, userId, open)
+  const failure = signedIn ? failureOf(check, error) : 'not-authenticated'
   const platformName = PLATFORM_NAMES[platform]
-  const result: RelationshipResult | undefined = signedIn
-    ? relationship.data
-    : { ok: false, reason: 'not-authenticated' }
-  const shown = !open
-    ? 'closed'
-    : result === undefined
-      ? 'checking'
-      : result.ok
-        ? 'actions'
-        : 'error'
 
   useEffect(() => {
     // The options sit at the very end of a long profile: bring them into view
     // when they open and again when the buttons replace "Checking…".
-    if (shown !== 'closed') reveal(panelRef.current)
-  }, [shown])
+    if (open) reveal(panelRef.current)
+  }, [open, check, failure])
 
-  let body: React.JSX.Element | null = null
-  if (open) {
-    if (result === undefined && !relationship.isError) {
-      body = (
-        <p role="status" className="text-[13px] text-[var(--text-dim)]">
-          {t('profile.actions.checking')}
+  let body: React.JSX.Element
+  if (failure !== null) {
+    body = (
+      <div className="flex flex-wrap items-center gap-[var(--space-2)]">
+        <p role="alert" className="text-[13px] text-[var(--text-dim)]">
+          {t(PERSON_ACTION_ERROR_KEYS[failure], { platform: platformName })}
         </p>
-      )
-    } else if (result === undefined || !result.ok) {
-      body = (
-        <div className="flex flex-wrap items-center gap-[var(--space-2)]">
-          <p role="alert" className="text-[13px] text-[var(--text-dim)]">
-            {result?.ok === false && result.reason !== 'unavailable'
-              ? t(ERROR_KEYS[result.reason], { platform: platformName })
-              : t('profile.actions.checkError')}
-          </p>
-          {result?.ok === false && result.reason === 'not-authenticated' ? (
-            // Signing in again happens in Accounts; another check would fail the same way.
-            <GoToAccountsButton />
-          ) : (
-            <RetryButton onRetry={() => void relationship.refetch()} />
-          )}
+        {failure === 'not-authenticated' ? (
+          // Signing in again happens in Accounts; another check would fail the same way.
+          <GoToAccountsButton />
+        ) : (
+          <RetryButton onRetry={() => void refetch()} />
+        )}
+      </div>
+    )
+  } else if (!check?.ok) {
+    body = (
+      <p role="status" className="text-[13px] text-[var(--text-dim)]">
+        {t('profile.actions.checking')}
+      </p>
+    )
+  } else {
+    const actions: Action[] = [
+      // ChilloutVR's list takes a moment to follow an Unfriend.
+      ...(isFriend && done !== 'unfriend' ? (['unfriend'] as const) : []),
+      ...(check.blocked !== true ? (['block'] as const) : []),
+      ...(check.blocked !== false ? (['unblock'] as const) : [])
+    ]
+    body = (
+      <>
+        <div className="flex flex-wrap gap-[var(--space-2)]">
+          {actions.map((action) => (
+            <Button
+              key={action}
+              look={action === 'unblock' ? 'confirm' : 'danger'}
+              data-person-action={action}
+              onClick={() => {
+                setDone(null)
+                setConfirming(action)
+              }}
+            >
+              {t(PERSON_ACTION_KEYS[action])}
+            </Button>
+          ))}
         </div>
-      )
-    } else {
-      const { isFriend, blocked } = result.relationship
-      const actions: SocialAction[] = [
-        ...(isFriend ? (['unfriend'] as const) : []),
-        ...(blocked !== true ? (['block'] as const) : []),
-        ...(blocked !== false ? (['unblock'] as const) : [])
-      ]
-      body = (
-        <>
-          <div className="flex flex-wrap gap-[var(--space-2)]">
-            {actions.map((action) => (
-              <Button
-                key={action}
-                look={action === 'unblock' ? 'confirm' : 'danger'}
-                data-social-action={action}
-                onClick={() => {
-                  setDone(null)
-                  setConfirming(action)
-                }}
-              >
-                {t(ACTION_KEYS[action])}
-              </Button>
-            ))}
-          </div>
-          {blocked === null ? (
-            <p className="text-xs text-[var(--text-dim)]">{t('profile.actions.unknownBlock')}</p>
-          ) : null}
-        </>
-      )
-    }
+        {check.blocked === null ? (
+          <p className="text-xs text-[var(--text-dim)]">{t('profile.actions.unknownBlock')}</p>
+        ) : null}
+      </>
+    )
   }
 
   return (
@@ -155,16 +127,20 @@ export default function ProfileActions({
           look="strong"
           aria-expanded={open}
           aria-controls={panelId}
-          onClick={() => setOpen((value) => !value)}
+          onClick={() => {
+            setDone(null)
+            setOpen(!open)
+          }}
         >
+          {/* Nobody to unfriend: the button names blocking only. */}
           {t(
-            notFriend
+            isFriend
               ? open
-                ? 'profile.actions.hideBlock'
-                : 'profile.actions.showBlock'
-              : open
                 ? 'profile.actions.hide'
                 : 'profile.actions.show'
+              : open
+                ? 'profile.actions.hideBlock'
+                : 'profile.actions.showBlock'
           )}
         </Button>
       </div>
@@ -182,7 +158,7 @@ export default function ProfileActions({
             {done !== null ? (
               <p role="status" className="text-[13px] text-[var(--text)]">
                 <span aria-hidden="true">✓ </span>
-                {t(DONE_KEYS[done], { platform: platformName })}
+                {t(PERSON_ACTION_DONE_KEYS[done], { platform: platformName })}
               </p>
             ) : null}
             {body}
@@ -190,15 +166,15 @@ export default function ProfileActions({
         ) : null}
       </div>
       {confirming !== null ? (
-        <SocialConfirmDialog
+        <ConfirmAction
           platform={platform}
           userId={userId}
           name={name}
           action={confirming}
           onClose={() => setConfirming(null)}
-          onDone={(action) => {
+          onDone={() => {
             setConfirming(null)
-            setDone(action)
+            setDone(confirming)
           }}
         />
       ) : null}
@@ -206,7 +182,7 @@ export default function ProfileActions({
   )
 }
 
-function SocialConfirmDialog({
+function ConfirmAction({
   platform,
   userId,
   name,
@@ -217,26 +193,15 @@ function SocialConfirmDialog({
   platform: Platform
   userId: string
   name: string
-  action: SocialAction
+  action: Action
   onClose: () => void
-  onDone: (action: SocialAction) => void
+  onDone: () => void
 }): React.JSX.Element {
   const { t } = useTranslation()
-  const send = useSocialAction()
-  const [pending, setPending] = useState(false)
-  const [failure, setFailure] = useState<ActionFailure | null>(null)
-  // False once the dialog has closed. Only an account change or the friend
-  // details around it closing can close it while it sends.
-  const openRef = useRef(true)
+  const { sending, failure, send } = usePersonAction(platform, userId)
+  const busy = sending !== null
   const bodyId = useId()
   const platformName = PLATFORM_NAMES[platform]
-
-  useEffect(() => {
-    openRef.current = true
-    return () => {
-      openRef.current = false
-    }
-  }, [])
 
   // An account change closes the dialog: the review was for the old account.
   useEffect(
@@ -247,44 +212,22 @@ function SocialConfirmDialog({
     [platform, onClose]
   )
 
-  const confirm = async (): Promise<void> => {
-    if (pending) return
-    setPending(true)
-    setFailure(null)
-    try {
-      const result = await send(platform, userId, action)
-      // The dialog closed while it sent: this answer is for a question that's
-      // gone, and must not close a confirmation opened since.
-      if (!openRef.current) return
-      if (result.ok) {
-        // Still sending until this answer's render closes the dialog, so a
-        // press in between can't send the change a second time.
-        onDone(action)
-        return
-      }
-      setFailure(result.reason)
-    } catch {
-      setFailure('unknown')
-    }
-    setPending(false)
-  }
-
   return (
     <ConfirmDialog
       title={t(TITLE_KEYS[action], { name })}
       platform={platform}
       alert
       describedBy={bodyId}
-      busy={pending}
+      busy={busy}
       onCancel={onClose}
       action={
         <Button
           look={action === 'unblock' ? 'confirm' : 'danger'}
           size="large"
-          aria-disabled={pending || undefined}
-          onClick={() => void confirm()}
+          aria-disabled={busy || undefined}
+          onClick={() => send(action, onDone)}
         >
-          {pending ? t('common.sending') : t(ACTION_KEYS[action])}
+          {t(busy ? 'common.sending' : PERSON_ACTION_KEYS[action])}
         </Button>
       }
     >
@@ -293,7 +236,7 @@ function SocialConfirmDialog({
       </p>
       {failure !== null ? (
         <p role="alert" className="text-[13px] text-[var(--error)]">
-          {t(ERROR_KEYS[failure], { platform: platformName })}
+          {t(PERSON_ACTION_ERROR_KEYS[failure], { platform: platformName })}
         </p>
       ) : null}
     </ConfirmDialog>

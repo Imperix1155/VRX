@@ -5,29 +5,24 @@
  * VRChat and ChilloutVR with the platform as a word. `useGlance` says what
  * each has to show; the Dashboard order places them.
  */
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useId, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AvatarItem, AvatarLibraryFailure } from '@shared/avatarLibrary'
 import type { InboxItem } from '@shared/inbox'
-import { PLATFORM_NAMES, type Friend, type Platform } from '@shared/types'
-import { asTranslate } from '../i18n/translate'
+import { PLATFORM_NAMES, type Platform } from '@shared/types'
 import { cellGridColumn } from '@shared/dashboardLayout'
 import type { GlanceSection } from '../utils/dashboardAggregations'
 import type { WornAvatarState } from '../queries/currentAvatar'
-import { useFriends } from '../queries/friends'
 import { useAvatar } from '../hooks/useAvatar'
 import type { Glance } from '../hooks/useGlance'
+import { useInboxRow } from '../hooks/useInboxRow'
 import { useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
 import Button from './Button'
 import GoToAccountsButton from './GoToAccountsButton'
 import RetryButton from './RetryButton'
-import { inboxActionText, relativeInboxTime } from '../utils/inbox'
 import { Face } from './Avatar'
 import PlatformPill from './PlatformPill'
-
-/** Ages refresh once a minute while the section shows; no data is read. */
-const AGE_TICK_MS = 60_000
 
 const ERROR_KEYS: Record<AvatarLibraryFailure, string> = {
   unavailable: 'community.error.unavailable',
@@ -44,6 +39,7 @@ const NO_CURRENT_KEYS: Record<Platform, string> = {
 const ROW =
   'flex min-h-[76px] w-full min-w-0 items-center gap-[var(--space-3)] px-[var(--space-4)] py-[var(--space-3)]'
 const ROW_BUTTON = `${ROW} text-left hover:bg-[var(--surface-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--text-dim)] motion-safe:transition-colors`
+
 /** One section as its own cell on the dashboard's column grid. */
 export default function DashboardGlance({
   section,
@@ -243,29 +239,12 @@ function LatestInvites({
   span: number
   narrow: boolean
 }): React.JSX.Element {
-  const { t, i18n } = useTranslation()
-  const translate = asTranslate(t)
+  const { t } = useTranslation()
   const headingId = useId()
-  const vrcFriends = useFriends('vrchat')
-  const cvrFriends = useFriends('chilloutvr')
   const showInboxPage = useSettingsStore((s) => s.settings.showInboxPage)
-  const [now, setNow] = useState(() => Date.now())
-  const friendsById = useMemo(
-    (): Record<Platform, Map<string, Friend>> => ({
-      vrchat: new Map((vrcFriends.data ?? []).map((f) => [f.platformUserId, f])),
-      chilloutvr: new Map((cvrFriends.data ?? []).map((f) => [f.platformUserId, f]))
-    }),
-    [vrcFriends.data, cvrFriends.data]
-  )
-
-  const hasRows = latest.length > 0
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), AGE_TICK_MS)
-    return () => window.clearInterval(timer)
-  }, [])
-
-  const openInbox = (): void => useUiStore.getState().setActiveTab('inbox')
-
+  const openInbox = showInboxPage
+    ? (): void => useUiStore.getState().setActiveTab('inbox')
+    : undefined
   return (
     <section
       aria-labelledby={headingId}
@@ -278,7 +257,7 @@ function LatestInvites({
         id={headingId}
         label={t('dashboard.glance.invites')}
         action={
-          showInboxPage && total > 0 ? (
+          openInbox && total > 0 ? (
             <Button
               onClick={openInbox}
               aria-label={t('dashboard.glance.seeAllInvitesAria', { count: total })}
@@ -292,73 +271,15 @@ function LatestInvites({
       />
       <div className="glance-rows">
         <ul>
-          {hasRows ? (
-            latest.map((item) => {
-              const friend = friendsById[item.platform].get(item.senderId)
-              const name = friend?.displayName ?? item.senderName ?? t('inbox.someone')
-              const action = inboxActionText(item, translate)
-              const age =
-                relativeInboxTime(item.receivedAt, now, i18n.language) ?? t('inbox.justNow')
-              const body = (
-                <>
-                  <Face
-                    name={name}
-                    url={friend?.avatarUrl ?? null}
-                    className="h-[36px] w-[36px] text-sm"
-                  />
-                  <span className="flex min-w-0 flex-1 flex-col gap-[var(--space-0-5)]">
-                    <span className="flex min-w-0 items-center gap-[var(--space-2)]">
-                      <span
-                        className="truncate text-sm font-semibold text-[var(--text)]"
-                        title={name}
-                      >
-                        {name}
-                      </span>
-                      <PlatformPill platform={item.platform} className="shrink-0" />
-                    </span>
-                    {/* The words give way first, so a narrow window still shows when. */}
-                    <span className="flex min-w-0 text-xs text-[var(--text-dim)]">
-                      <span className="truncate" title={action}>
-                        {action}
-                      </span>
-                      <span aria-hidden="true" className="shrink-0 whitespace-pre">
-                        {' · '}
-                      </span>
-                      <time
-                        className="shrink-0 whitespace-nowrap"
-                        dateTime={new Date(item.receivedAt).toISOString()}
-                      >
-                        {age}
-                      </time>
-                    </span>
-                  </span>
-                </>
-              )
-              return (
-                <li
-                  key={`${item.platform}:${item.id}`}
-                  className={`platform-row platform-row--${item.platform}`}
-                >
-                  {showInboxPage ? (
-                    <button
-                      type="button"
-                      onClick={openInbox}
-                      aria-label={t('dashboard.glance.inviteAria', {
-                        name,
-                        action,
-                        platform: PLATFORM_NAMES[item.platform],
-                        age
-                      })}
-                      className={ROW_BUTTON}
-                    >
-                      {body}
-                    </button>
-                  ) : (
-                    <div className={ROW}>{body}</div>
-                  )}
-                </li>
-              )
-            })
+          {latest.length > 0 ? (
+            latest.map((item) => (
+              <li
+                key={`${item.platform}:${item.id}`}
+                className={`platform-row platform-row--${item.platform}`}
+              >
+                <InviteRow item={item} onOpen={openInbox} />
+              </li>
+            ))
           ) : (
             <li className={`platform-row platform-row--none ${ROW}`}>
               <p className="text-sm text-[var(--text-dim)]">{t('dashboard.glance.noInvites')}</p>
@@ -367,5 +288,61 @@ function LatestInvites({
         </ul>
       </div>
     </section>
+  )
+}
+
+/** Opens the Inbox page, while there is one. */
+function InviteRow({
+  item,
+  onOpen
+}: {
+  item: InboxItem
+  onOpen: (() => void) | undefined
+}): React.JSX.Element {
+  const { t } = useTranslation()
+  const { name, pictureUrl, action, age } = useInboxRow(item)
+  const body = (
+    <>
+      <Face name={name} url={pictureUrl} className="h-[36px] w-[36px] text-sm" />
+      <span className="flex min-w-0 flex-1 flex-col gap-[var(--space-0-5)]">
+        <span className="flex min-w-0 items-center gap-[var(--space-2)]">
+          <span className="truncate text-sm font-semibold text-[var(--text)]" title={name}>
+            {name}
+          </span>
+          <PlatformPill platform={item.platform} className="shrink-0" />
+        </span>
+        {/* The words give way first, so a narrow window still shows when. */}
+        <span className="flex min-w-0 text-xs text-[var(--text-dim)]">
+          <span className="truncate" title={action}>
+            {action}
+          </span>
+          <span aria-hidden="true" className="shrink-0 whitespace-pre">
+            {' · '}
+          </span>
+          <time
+            className="shrink-0 whitespace-nowrap"
+            dateTime={new Date(item.receivedAt).toISOString()}
+          >
+            {age}
+          </time>
+        </span>
+      </span>
+    </>
+  )
+  if (!onOpen) return <div className={ROW}>{body}</div>
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={t('dashboard.glance.inviteAria', {
+        name,
+        action,
+        platform: PLATFORM_NAMES[item.platform],
+        age
+      })}
+      className={ROW_BUTTON}
+    >
+      {body}
+    </button>
   )
 }

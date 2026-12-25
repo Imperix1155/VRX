@@ -5,7 +5,7 @@
  * panel shows; nothing refetches on a timer, window focus or reconnect. Main
  * caches every answer for 5 minutes, so these queries match that.
  */
-import { useCallback, useEffect } from 'react'
+import { useCallback } from 'react'
 import {
   useQuery,
   useQueryClient,
@@ -21,13 +21,12 @@ import {
   type ProfileResult,
   type ProfileWorldsResult,
   type WorldList,
-  type WorldListResult
+  type WorldListResult,
+  type BlockedResult
 } from '@shared/community'
-import type { RelationshipResult, SocialAction, SocialActionResult } from '@shared/socialActions'
-import type { Friend, Platform } from '@shared/types'
+import type { Platform } from '@shared/types'
 import { keepShown, type Kept } from '../utils/community'
 import { signedInAccount, useSignedInAccount } from './auth'
-import { friendsQueryKey } from './friends'
 
 type CommunityKind =
   | 'profile'
@@ -37,7 +36,7 @@ type CommunityKind =
   | 'world-list'
   | 'players-online'
   | 'my-groups'
-  | 'relationship'
+  | 'blocked'
 
 /** Account-keyed, so an old account's answers can never show under a new one. */
 export function communityQueryKey(
@@ -301,136 +300,20 @@ function useCommunityRefresh(): (
   )
 }
 
-/** Friend and block state, read when a profile's Unfriend or block opens. */
-export function useRelationship(
+/** Whether the user blocks someone, read when a profile's Unfriend or block opens. */
+export function useBlocked(
   platform: Platform,
   userId: string,
   enabled: boolean
-): UseQueryResult<RelationshipResult, Error> {
+): UseQueryResult<BlockedResult, Error> {
   const accountId = useSignedInAccount(platform)
   return useQuery({
-    queryKey: communityQueryKey('relationship', platform, accountId, userId),
-    queryFn: () => window.vrx.getRelationship({ platform, userId }),
+    queryKey: communityQueryKey('blocked', platform, accountId, userId),
+    queryFn: () => window.vrx.getBlocked({ platform, userId }),
     enabled: enabled && accountId !== null,
     // A failed or unanswered check is asked again the next time the options
     // open, so one bad moment doesn't stick for minutes.
-    staleTime: (query) => {
-      const data = query.state.data
-      return data === undefined || !data.ok || data.relationship.blocked === null
-        ? 0
-        : COMMUNITY_CACHE_MS
-    }
+    staleTime: ({ state: { data } }) =>
+      data?.ok === true && data.blocked !== null ? COMMUNITY_CACHE_MS : 0
   })
-}
-
-/**
- * Keeps one person's saved "is a friend" answers in step with the friends
- * list while their profile shows. A friendship that starts while VRX runs (a
- * request accepted on either side) or ends (they unfriend you) changes the
- * profile's buttons at once, with no new read. Being on the list when the
- * profile opens, or joining it, means a friend; leaving it counts only when
- * seen happening, since a list still loading can't say who is missing. Staying
- * on it changes nothing, so a confirmed Unfriend holds until the list catches up.
- */
-export function useFollowFriendship(platform: Platform, userId: string): void {
-  const client = useQueryClient()
-  const accountId = useSignedInAccount(platform)
-  useEffect(() => {
-    if (accountId === null) return
-    const rosterKey = friendsQueryKey(platform)
-    const id = platform === 'chilloutvr' ? userId.toLowerCase() : userId
-    const onList = (): boolean | null => {
-      const friends = client.getQueryData<Friend[]>(rosterKey)
-      if (friends === undefined) return null
-      return friends.some(
-        (friend) =>
-          friend.platform === platform &&
-          (platform === 'chilloutvr'
-            ? friend.platformUserId.toLowerCase()
-            : friend.platformUserId) === id
-      )
-    }
-    const apply = (isFriend: boolean): void => {
-      client.setQueryData<RelationshipResult>(
-        communityQueryKey('relationship', platform, accountId, userId),
-        (old) =>
-          old?.ok && old.relationship.isFriend !== isFriend
-            ? { ...old, relationship: { ...old.relationship, isFriend } }
-            : old
-      )
-      client.setQueryData<ProfileResult>(
-        communityQueryKey('profile', platform, accountId, userId),
-        (old) =>
-          old?.ok && old.profile.isFriend !== isFriend
-            ? { ...old, profile: { ...old.profile, isFriend } }
-            : old
-      )
-    }
-    let last: boolean | null = null
-    const sync = (): void => {
-      const now = onList()
-      if (now === null) return
-      // Only a change in this person's place on the list counts. Between VRX's
-      // own Unfriend and the list dropping them, another friend's update must
-      // not call them a friend again.
-      if (now !== last && (now || last === true)) apply(now)
-      last = now
-    }
-    sync()
-    return client.getQueryCache().subscribe((event) => {
-      const key = event.query.queryKey as readonly unknown[]
-      if (event.type === 'updated' && key[0] === rosterKey[0] && key[1] === rosterKey[1]) sync()
-    })
-  }, [client, platform, userId, accountId])
-}
-
-/**
- * Send one confirmed Unfriend, Block or Unblock. The new state lands in the
- * cache only while the same account is still signed in.
- */
-export function useSocialAction(): (
-  platform: Platform,
-  userId: string,
-  action: SocialAction
-) => Promise<SocialActionResult> {
-  const client = useQueryClient()
-  return useCallback(
-    async (
-      platform: Platform,
-      userId: string,
-      action: SocialAction
-    ): Promise<SocialActionResult> => {
-      const accountId = signedInAccount(client, platform)
-      if (accountId === null) return { ok: false, reason: 'not-authenticated' }
-      const key = communityQueryKey('relationship', platform, accountId, userId)
-      const result = await window.vrx.socialAction({ platform, userId, action })
-      if (result.ok && signedInAccount(client, platform) === accountId) {
-        // A read still out was asked before this change; its answer must not land.
-        await client.cancelQueries({ queryKey: key, exact: true })
-        const next: RelationshipResult = { ok: true, relationship: result.relationship }
-        client.setQueryData(key, next)
-        if (!result.relationship.isFriend) {
-          // The "Friend" marks already on screen follow at once, with no new read.
-          client.setQueryData<ProfileResult>(
-            communityQueryKey('profile', platform, accountId, userId),
-            (old) => (old?.ok ? { ...old, profile: { ...old.profile, isFriend: false } } : old)
-          )
-          client.setQueriesData<CommunitySearchResult>(
-            { queryKey: ['community-search', platform, accountId] },
-            (old) =>
-              old?.ok
-                ? {
-                    ...old,
-                    people: old.people.map((person) =>
-                      person.userId === userId ? { ...person, isFriend: false } : person
-                    )
-                  }
-                : old
-          )
-        }
-      }
-      return result
-    },
-    [client]
-  )
 }

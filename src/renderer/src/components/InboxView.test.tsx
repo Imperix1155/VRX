@@ -8,21 +8,19 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { act, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
 import type { QueryClient } from '@tanstack/react-query'
 import type { InboxItem, InboxSnapshot } from '@shared/inbox'
-import type { Friend } from '@shared/types'
-import { fullFriend } from '../test-utils/friendFixture'
+import type { IpcInvoke } from '@shared/ipc'
+import type { PersonActionResult } from '@shared/personActions'
+import { PLATFORMS, type Friend, type Platform } from '@shared/types'
+import { vrcFriend } from '@shared/__testutils__/friends'
 import { translate as msg } from '../i18n/translate'
 import { useFriendsStore } from '../stores/friends'
 import { useUiStore } from '../stores/ui'
+import { friendsQueryKey } from '../queries/friends'
 import { inboxKey } from '../queries/inbox'
 import InboxView from './InboxView'
 import { newClient, render } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
 
-const useFriendsMock = vi.hoisted(() => vi.fn())
-vi.mock('../queries/friends', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../queries/friends')>()),
-  useFriends: useFriendsMock
-}))
 vi.mock('../hooks/useAvatar', () => ({ useAvatar: () => null }))
 
 const NOW = Date.UTC(2026, 9, 27, 8, 0, 0)
@@ -43,20 +41,28 @@ let bridge: {
   getInbox: ReturnType<typeof vi.fn>
   dismissInboxItem: ReturnType<typeof vi.fn>
   clearInbox: ReturnType<typeof vi.fn>
-  answerFriendRequest: ReturnType<typeof vi.fn>
+  personAction: ReturnType<
+    typeof vi.fn<(request: IpcInvoke['person-action']['req']) => Promise<PersonActionResult>>
+  >
 }
 
 function renderInbox(
-  friends: { vrchat?: Friend[]; chilloutvr?: Friend[] } = {},
+  friends: Partial<Record<Platform, Friend[]>> = {},
   client = newClient()
 ): QueryClient {
-  useFriendsMock.mockImplementation((platform: 'vrchat' | 'chilloutvr') => ({
-    data: friends[platform] ?? [],
-    isPending: false
-  }))
+  for (const platform of PLATFORMS) {
+    client.setQueryData(friendsQueryKey(platform), friends[platform] ?? [])
+  }
   render(<InboxView />, client)
   return client
 }
+
+const button = (key: string, name: string): HTMLElement =>
+  screen.getByRole('button', { name: msg(key, { name }) })
+
+/** The line under a row's words. */
+const feedbackOf = (name: string): string | null | undefined =>
+  screen.getByText(name).closest('li')!.querySelector('[data-inbox-feedback]')?.textContent
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
@@ -87,9 +93,12 @@ beforeEach(() => {
     getInbox: vi.fn(async () => snapshot),
     dismissInboxItem: vi.fn(async () => undefined),
     clearInbox: vi.fn(async () => undefined),
-    answerFriendRequest: vi.fn(async ({ platform, id }: { platform: string; id: string }) => {
+    personAction: vi.fn(async ({ platform, userId }) => {
       snapshot = {
-        items: snapshot.items.filter((row) => !(row.platform === platform && row.id === id))
+        items: snapshot.items.filter(
+          (row) =>
+            row.platform !== platform || row.kind !== 'friend-request' || row.senderId !== userId
+        )
       }
       return { ok: true }
     })
@@ -100,8 +109,6 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
-  vi.unstubAllGlobals()
-  useFriendsMock.mockReset()
   useFriendsStore.setState({ platformFilter: 'all' })
   useUiStore.setState({ inboxSeenAt: { vrchat: 0, chilloutvr: 0 } })
 })
@@ -139,9 +146,7 @@ describe('InboxView', () => {
   })
 
   it("shows a known friend's current name", async () => {
-    renderInbox({
-      vrchat: [{ ...fullFriend('Alice Now', 'vrchat'), platformUserId: 'usr_a' }]
-    })
+    renderInbox({ vrchat: [vrcFriend({ platformUserId: 'usr_a', displayName: 'Alice Now' })] })
     expect(await screen.findByText('Alice Now')).toBeTruthy()
     expect(screen.queryByText('Alice')).toBeNull()
   })
@@ -151,6 +156,7 @@ describe('InboxView', () => {
     const hide = await screen.findByRole('button', {
       name: msg('inbox.hideInviteAria', { name: 'Alice' })
     })
+    hide.focus()
     fireEvent.click(hide)
     await waitFor(() =>
       expect(bridge.dismissInboxItem).toHaveBeenCalledWith({
@@ -168,21 +174,46 @@ describe('InboxView', () => {
   })
 
   it('leaves focus where the user moved it while a row was on its way out', async () => {
+    const { promise, resolve: hidden } = Promise.withResolvers<void>()
+    bridge.dismissInboxItem.mockReturnValueOnce(promise)
     const client = renderInbox()
     const hide = await screen.findByRole('button', {
       name: msg('inbox.hideInviteAria', { name: 'Alice' })
     })
     hide.focus()
     fireEvent.click(hide)
-    await waitFor(() => expect(bridge.dismissInboxItem).toHaveBeenCalledTimes(1))
-    const elsewhere = document.createElement('button')
-    document.body.append(elsewhere)
-    elsewhere.focus()
+    const help = screen.getByRole('button', { name: msg('inbox.help.label') })
+    help.focus()
+    await act(async () => hidden())
     snapshot = { items: snapshot.items.slice(1) }
     await client.invalidateQueries({ queryKey: inboxKey })
     await waitFor(() => expect(screen.queryByText('Alice')).toBeNull())
-    expect(document.activeElement).toBe(elsewhere)
-    elsewhere.remove()
+    expect(document.activeElement).toBe(help)
+  })
+
+  it('moves focus up from the last row, and to the help button from the only one', async () => {
+    const client = renderInbox()
+    await screen.findByText('Bob')
+    const accept = button('personActions.aria.accept', 'Bob')
+    accept.focus()
+    fireEvent.click(accept)
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        button('inbox.hideInviteRequestAria', msg('inbox.someone'))
+      )
+    )
+
+    snapshot = { items: snapshot.items.slice(0, 1) }
+    await client.invalidateQueries({ queryKey: inboxKey })
+    await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1))
+    const hide = button('inbox.hideInviteAria', 'Alice')
+    hide.focus()
+    fireEvent.click(hide)
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('button', { name: msg('inbox.help.label') })
+      )
+    )
   })
 
   it('keeps keyboard focus when a newer invite from the same person replaces a row', async () => {
@@ -220,8 +251,13 @@ describe('InboxView', () => {
     fireEvent.click(
       await screen.findByRole('button', { name: msg('inbox.hideInviteAria', { name: 'Alice' }) })
     )
-    expect((await screen.findByRole('alert')).textContent).toBe(msg('inbox.hideFailed'))
+    expect((await screen.findByText(msg('inbox.hideFailed'))).getAttribute('role')).toBe('status')
     expect(screen.getByText('Alice')).toBeTruthy()
+
+    // The next Hide that works takes the line away.
+    bridge.dismissInboxItem.mockResolvedValue(undefined)
+    fireEvent.click(button('inbox.hideInviteAria', 'Alice'))
+    await waitFor(() => expect(screen.queryByText(msg('inbox.hideFailed'))).toBeNull())
   })
 
   it('marks what is on screen as seen, per platform', async () => {
@@ -253,61 +289,65 @@ describe('InboxView', () => {
 
     fireEvent.click(
       within(requests).getByRole('button', {
-        name: msg('friendActions.acceptAria', { name: 'Bob' })
+        name: msg('personActions.aria.accept', { name: 'Bob' })
       })
     )
-    await waitFor(() =>
-      expect(bridge.answerFriendRequest).toHaveBeenCalledWith({
-        platform: 'chilloutvr',
-        id: 'friend-request:g-1',
-        answer: 'accept'
-      })
-    )
-    expect((await screen.findByRole('status')).textContent).toBe(
-      msg('friendActions.accepted', { name: 'Bob' })
-    )
+    expect(
+      (await screen.findByText(msg('personActions.done.accept', { name: 'Bob' }))).getAttribute(
+        'role'
+      )
+    ).toBe('status')
     // Main pushes inbox-changed; the row leaves on the re-read.
     await client.invalidateQueries({ queryKey: inboxKey })
     await waitFor(() => expect(screen.queryByText('Bob')).toBeNull())
-    expect(bridge.answerFriendRequest).toHaveBeenCalledTimes(1)
+    expect(bridge.personAction).toHaveBeenCalledExactlyOnceWith({
+      platform: 'chilloutvr',
+      userId: 'g-1',
+      action: 'accept'
+    })
   })
 
-  it('keeps the row and names the platform when an answer fails', async () => {
-    let fail: (result: { ok: false; reason: 'unavailable' }) => void = () => undefined
-    bridge.answerFriendRequest.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          fail = resolve
-        })
-    )
+  it('keeps the row and says under it why an answer failed', async () => {
+    const { promise, resolve: answer } = Promise.withResolvers<PersonActionResult>()
+    bridge.personAction.mockReturnValueOnce(promise)
     renderInbox()
-    const decline = await screen.findByRole<HTMLButtonElement>('button', {
-      name: msg('friendActions.declineAria', { name: 'Bob' })
-    })
+    await screen.findByText('Bob')
+    const decline = button('personActions.aria.decline', 'Bob')
     decline.focus()
     fireEvent.click(decline)
     // Keyboard focus stays on the pressed button while it sends and after it
-    // fails: `disabled` would drop it to the page. More presses send nothing.
-    await waitFor(() => expect(decline.getAttribute('aria-disabled')).toBe('true'))
-    expect(decline.disabled).toBe(false)
-    expect(document.activeElement).toBe(decline)
-    fireEvent.click(decline)
-    fireEvent.click(
-      screen.getByRole('button', { name: msg('friendActions.acceptAria', { name: 'Bob' }) })
-    )
-    expect(bridge.answerFriendRequest).toHaveBeenCalledTimes(1)
-    act(() => fail({ ok: false, reason: 'unavailable' }))
+    // fails: `disabled` would drop it to the page. More presses do nothing.
+    await waitFor(() => expect(decline.textContent).toBe(msg('common.sending')))
+    const others = [
+      button('personActions.aria.accept', 'Bob'),
+      button('inbox.hideFriendRequestAria', 'Bob')
+    ]
+    for (const waiting of [decline, ...others]) {
+      expect(waiting.getAttribute('aria-disabled')).toBe('true')
+      expect(waiting.hasAttribute('disabled')).toBe(false)
+      fireEvent.click(waiting)
+    }
+    expect(bridge.dismissInboxItem).not.toHaveBeenCalled()
+    expect(bridge.personAction).toHaveBeenCalledExactlyOnceWith({
+      platform: 'chilloutvr',
+      userId: 'g-1',
+      action: 'decline'
+    })
+    // Nothing else on the page waits.
+    expect(button('inbox.hideInviteAria', 'Alice').hasAttribute('aria-disabled')).toBe(false)
+
+    act(() => answer({ ok: false, reason: 'unavailable' }))
     await waitFor(() =>
-      expect(screen.getByRole('status').textContent).toBe(
-        msg('friendActions.error.unavailable', { platform: 'ChilloutVR' })
+      expect(feedbackOf('Bob')).toBe(
+        msg('personActions.error.unavailable', { platform: 'ChilloutVR' })
       )
     )
+    expect(feedbackOf('Alice')).toBe('')
     expect(document.activeElement).toBe(decline)
-    expect(decline.getAttribute('aria-disabled')).toBe('false')
-    expect(screen.getByText('Bob')).toBeTruthy()
-    expect(bridge.answerFriendRequest).toHaveBeenCalledWith(
-      expect.objectContaining({ answer: 'decline' })
-    )
+    expect(decline.textContent).toBe(msg('personActions.decline'))
+    for (const waiting of [decline, ...others]) {
+      expect(waiting.hasAttribute('aria-disabled')).toBe(false)
+    }
   })
 
   it('offers Accounts when the filtered platform is not connected', async () => {

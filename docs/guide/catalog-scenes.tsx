@@ -373,7 +373,7 @@ function ControlsScene(): React.JSX.Element {
             aria-disabled={busy || undefined}
             onClick={() => setBusy((value) => !value)}
           >
-            {t(busy ? 'friendActions.accepting' : 'friendActions.accept')}
+            {t(busy ? 'common.sending' : 'personActions.accept')}
           </Button>
           <span className="text-[11.5px] text-[var(--text-dim)]">
             Press: aria-disabled while busy, focus stays.

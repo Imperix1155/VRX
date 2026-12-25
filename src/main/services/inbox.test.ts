@@ -212,9 +212,11 @@ describe('InboxService', () => {
     // ChilloutVR's request ID is the sender's own ID, the same on every request.
     const request = entry({ sourceId: 'g1', kind: 'friend-request', senderId: 'g1' })
     r.inbox.consume(add('chilloutvr', request))
-    expect(r.inbox.answered('chilloutvr', 'friend-request:g1')).toBe(true)
-    expect(r.inbox.answered('chilloutvr', 'friend-request:g1')).toBe(false)
+    r.onChanged.mockClear()
+    r.inbox.answered('chilloutvr', 'g1')
+    r.inbox.answered('chilloutvr', 'g1')
     expect(r.inbox.snapshot().items).toEqual([])
+    expect(r.onChanged).toHaveBeenCalledTimes(1)
 
     r.advance(INBOX_ANSWERED_HOLD_MS - 1)
     r.inbox.consume(add('chilloutvr', request))
@@ -225,7 +227,7 @@ describe('InboxService', () => {
     expect(r.inbox.snapshot().items.map((item) => item.id)).toEqual(['friend-request:g1'])
 
     // A boundary forgets the hold along with everything else.
-    r.inbox.answered('chilloutvr', 'friend-request:g1')
+    r.inbox.answered('chilloutvr', 'g1')
     r.inbox.clearPlatform('chilloutvr')
     r.inbox.consume(add('chilloutvr', request))
     expect(r.inbox.snapshot().items).toHaveLength(1)
@@ -344,23 +346,25 @@ describe('InboxService', () => {
 })
 
 describe('InboxService friend request lookup', () => {
-  it('hands friend actions the record behind a friend request row only', () => {
+  it('finds the request someone sent, never their invite', () => {
     const r = rig()
+    const request = { kind: 'friend-request', senderId: 'usr_b', worldName: null } as const
     r.inbox.consume(
       add(
         'vrchat',
-        entry({ sourceId: 'not_fr', kind: 'friend-request', senderId: 'usr_b', worldName: null }),
-        entry({ sourceId: 'not_inv' })
+        entry({ sourceId: 'not_inv', senderId: 'usr_b' }),
+        entry({ sourceId: 'not_fr', ...request }),
+        entry({ sourceId: 'not_other', senderId: 'usr_a' })
       )
     )
-    expect(r.inbox.friendRequest('vrchat', 'friend-request:not_fr')).toEqual({
-      sourceId: 'not_fr',
-      senderId: 'usr_b'
-    })
-    expect(r.inbox.friendRequest('vrchat', 'invite:not_inv')).toBeNull()
-    expect(r.inbox.friendRequest('chilloutvr', 'friend-request:not_fr')).toBeNull()
-    expect(r.inbox.dismiss('vrchat', 'friend-request:not_fr')).toBe(true)
-    expect(r.inbox.friendRequest('vrchat', 'friend-request:not_fr')).toBeNull()
+    expect(r.inbox.friendRequest('vrchat', 'usr_b')).toBe('not_fr')
+    expect(r.inbox.friendRequest('vrchat', 'usr_a')).toBeNull()
+    expect(r.inbox.friendRequest('chilloutvr', 'usr_b')).toBeNull()
+    // They ask again: the newer request is the one to answer.
+    r.inbox.consume(add('vrchat', entry({ sourceId: 'not_fr2', ...request })))
+    expect(r.inbox.friendRequest('vrchat', 'usr_b')).toBe('not_fr2')
+    expect(r.inbox.dismiss('vrchat', 'friend-request:not_fr2')).toBe(true)
+    expect(r.inbox.friendRequest('vrchat', 'usr_b')).toBeNull()
   })
 
   describe('where an invite leads', () => {

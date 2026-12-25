@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, renderHook } from '@testing-library/react'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { applyFriendEvent } from '@shared/friendsList'
 import type { BroadcastAdapterEvent, FriendEvent, FriendsAnswer } from '@shared/ipc'
@@ -10,7 +10,7 @@ import { useLiveFriendEvents } from '../hooks/useLiveFriendEvents'
 import { friendsAnswer } from '../test-utils/friendFixture'
 import { clientWrapper, newClient } from '../test-utils/render'
 import { pushChannel, stubBridge } from '../test-utils/stubBridge'
-import { friendsQueryKey, useFriends } from './friends'
+import { friendsQueryKey, useFriend, useFriends } from './friends'
 
 const ada = vrcFriend({ platformUserId: 'ada', displayName: 'Ada' })
 const bea = vrcFriend({ platformUserId: 'bea', displayName: 'Bea' })
@@ -186,5 +186,19 @@ describe("a window's copy of main's friends list", () => {
       }
       expect(byId(list()!), `round ${round}`).toEqual(byId(friends))
     }
+  })
+})
+
+describe('whether someone is a friend', () => {
+  it('says nothing until there is a list, then follows it', async () => {
+    const client = newClient()
+    const { result } = renderHook(() => useFriend('vrchat', 'bea'), {
+      wrapper: clientWrapper(client)
+    })
+    expect(result.current).toBeUndefined()
+    act(() => void client.setQueryData(friendsQueryKey('vrchat'), [ada]))
+    await waitFor(() => expect(result.current).toBeNull())
+    act(() => void client.setQueryData(friendsQueryKey('vrchat'), [ada, bea]))
+    await waitFor(() => expect(result.current).toEqual(bea))
   })
 })

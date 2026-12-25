@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { AdapterEvent } from '@shared/types'
 import { MAX_UNUSABLE_FULL_SET_RESYNCS, CvrPipeline } from './CvrPipeline'
 import { FakeSocket } from '../__testutils__/fakeSocket'
+import { PERSON_ACTIONS } from '@shared/personActions'
 
 const tick = (): Promise<void> => new Promise((r) => setImmediate(r))
 
@@ -306,17 +307,17 @@ describe('CvrPipeline', () => {
     await tick()
 
     // Socket constructed but 'open' not yet fired — ws would throw here.
-    expect(r.pipeline.send('friend-request', 'cvr_pre')).toBe(false)
+    expect(r.pipeline.send('add', 'cvr_pre')).toBe(false)
     expect(r.sockets[0]!.sent).toHaveLength(0)
 
     r.sockets[0]!.fire('open')
-    expect(r.pipeline.send('friend-request', 'cvr_mid')).toBe(true)
+    expect(r.pipeline.send('add', 'cvr_mid')).toBe(true)
 
     // While closing, ws takes a frame and drops it without a word.
     r.sockets[0]!.readyState = 2
     expect(r.pipeline.send('block', 'cvr_closing')).toBe(false)
     r.sockets[0]!.fire('close')
-    expect(r.pipeline.send('friend-request', 'cvr_post')).toBe(false)
+    expect(r.pipeline.send('add', 'cvr_post')).toBe(false)
     expect(r.sockets[0]!.sent).toHaveLength(1) // only the mid-window send
     r.pipeline.stop()
   })
@@ -723,11 +724,11 @@ describe('CvrPipeline', () => {
     r.sockets[0]!.fire('open')
     const sock = r.sockets[0]!
 
-    const actions = ['friend-request', 'accept', 'decline', 'unfriend', 'block', 'unblock'] as const
-    for (const action of actions) expect(r.pipeline.send(action, 'cvr_9')).toBe(true)
+    for (const action of PERSON_ACTIONS) expect(r.pipeline.send(action, 'cvr_9')).toBe(true)
 
+    // Accept, decline, add, unfriend, block, unblock.
     expect(sock.sent).toEqual(
-      [5, 6, 7, 8, 30, 31].map((RequestType) => ({ RequestType, Data: { id: 'cvr_9' } }))
+      [6, 7, 5, 8, 30, 31].map((RequestType) => ({ RequestType, Data: { id: 'cvr_9' } }))
     )
     r.pipeline.stop()
   })
@@ -735,7 +736,7 @@ describe('CvrPipeline', () => {
   it('send while disconnected returns false and never throws (no queueing)', () => {
     const r = rig()
     // never started — no socket
-    expect(r.pipeline.send('friend-request', 'cvr_9')).toBe(false)
+    expect(r.pipeline.send('add', 'cvr_9')).toBe(false)
     expect(r.pipeline.send('unblock', 'cvr_9')).toBe(false)
   })
 

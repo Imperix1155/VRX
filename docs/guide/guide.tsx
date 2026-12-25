@@ -468,7 +468,7 @@ export default function Guide(): React.JSX.Element {
             name="inbox"
             title="Inbox"
             note="Invites and friend requests from both platforms in one list. A friend request has Accept, its row's one filled button, and quiet Decline and Hide."
-            source="InboxView.tsx · utils/friendActions.ts"
+            source="InboxView.tsx · FriendRequestButtons.tsx"
             height="tall"
             variant="ready"
             variants={[

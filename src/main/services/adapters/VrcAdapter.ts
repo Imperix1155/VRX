@@ -1,4 +1,4 @@
-import { UserReadShare } from './UserReadShare'
+import { SharedReads, USER_READ_SHARE_MS } from './SharedReads'
 import { ApiAdmissionController } from './ApiAdmissionController'
 import { z } from 'zod'
 import { CONCURRENCY_LIMIT, VRC_API_BASE } from '@shared/constants'
@@ -29,7 +29,8 @@ import {
   RateLimitError,
   RequestCancelledError,
   RequestQueueFullError,
-  signInFailure
+  signInFailure,
+  HttpStatusError
 } from './errors'
 import { VRC_USER_AGENT, VrcApiClient } from './VrcApiClient'
 import type { PipelineSocket } from './ReconnectingPipeline'
@@ -78,27 +79,26 @@ import {
   vrcOwnStatus,
   vrcOwnUserBody
 } from './vrchat/parseOwnProfile'
-import { SocialDataError, type SocialActionAdapter } from './SocialActionAdapter'
 import { isVrcBlocked, parseVrcBlockList, type VrcBlockList } from './vrchat/parseBlocked'
-import { RELATIONSHIP_CACHE_MS } from '@shared/socialActions'
 import {
   COMMUNITY_LIST_MAX_WORLDS,
   COMMUNITY_MY_GROUPS_MAX,
   COMMUNITY_PROFILE_MAX_ITEMS,
   COMMUNITY_SEARCH_MAX_RESULTS,
+  COMMUNITY_CACHE_MS,
   type CommunityGroup,
   type CommunityWorld,
   type PersonProfile,
   type WorldList
 } from '@shared/community'
 import type { WorldRating, WorldRatingValue } from '@shared/worldRating'
+import type { PersonAction } from '@shared/personActions'
 import {
-  FriendActionRefusedError,
-  type FriendActionsAdapter,
-  type FriendRequestRecord
-} from './FriendActionsAdapter'
-import type { FriendRequestAnswer } from '@shared/friendActions'
-import { isInboxId } from '@shared/inbox'
+  ActionRefusedError,
+  type ActionTarget,
+  type PersonActionsAdapter
+} from './PersonActionsAdapter'
+import { vrcActionRequest } from './vrchat/actionRequest'
 import {
   CommunityDataError,
   type CommunityAdapter,
@@ -298,15 +298,16 @@ export class VrcAdapter
     AvatarLibraryAdapter,
     CommunityAdapter,
     OwnProfileAdapter,
-    SocialActionAdapter,
     AccountNoteAdapter,
     HomeWorldAdapter,
     WorldRatingAdapter,
     GameFavoritesAdapter,
-    FriendActionsAdapter
+    PersonActionsAdapter
 {
-  /** One person's `/users/{id}` answer for the profile and the note check. */
-  private readonly userReads = new UserReadShare()
+  /** One person's `/users/{id}` answer, for the profile and the note check. */
+  private readonly userReads = new SharedReads(USER_READ_SHARE_MS)
+  /** Everyone the user blocks, for each profile whose options open. */
+  private readonly blockLists = new SharedReads<VrcBlockList>(COMMUNITY_CACHE_MS)
   private sessionAbort = new AbortController()
   private authOperationAbort = new AbortController()
   private cookie: string | null = null
@@ -392,15 +393,6 @@ export class VrcAdapter
   private sessionPersistenceEstablished = false
   /** VRChat refused the session VRX held; cleared by a new session or a sign-out. */
   private sessionEndedByPlatform = false
-  /** The user's block list as last read this session (Unfriend or block). */
-  private blockList: { generation: number; at: number; list: VrcBlockList } | null = null
-  private blockListRead: {
-    generation: number
-    writes: number
-    promise: Promise<VrcBlockList>
-  } | null = null
-  /** VRX's own block and unblock writes, so a list read across one is not kept. */
-  private blockWrites = 0
   /**
    * Set when a Pipeline token exchange 401 invalidated this cookie's session.
    * If the status check still accepts the cookie, a repeat 401 falls back to
@@ -1217,63 +1209,33 @@ export class VrcAdapter
     )
   }
 
-  // ── Friend actions (one press, one write, never resent) ─────────────────────
+  // ── What the user does about one person (one press, one write, never resent) ─
 
-  /** VRChat friend actions are REST requests; the admission line handles the rest. */
-  canSendFriendAction(): boolean {
+  /** The admission line paces these requests; no connection has to be open. */
+  canAct(): boolean {
     return true
   }
 
-  /**
-   * Accept answers the friend-request notification
-   * (`PUT /auth/user/notifications/{id}/accept`); decline hides it
-   * (`PUT /auth/user/notifications/{id}/hide`), as VRChat and VRCX do.
-   */
-  async answerFriendRequest(
-    record: FriendRequestRecord,
-    answer: FriendRequestAnswer,
-    lease: RequestLease
-  ): Promise<void> {
-    if (!isInboxId(record.sourceId)) {
-      throw new FriendActionRefusedError('Invalid VRChat notification id')
+  async act(action: PersonAction, target: ActionTarget, lease: RequestLease): Promise<void> {
+    if (!isUserId('vrchat', target.userId) || target.userId === this.accountId) {
+      throw new ActionRefusedError('Nobody VRX can do this to on VRChat')
     }
-    const verb = answer === 'accept' ? 'accept' : 'hide'
-    await this.friendWrite(
-      lease,
-      'PUT',
-      `/auth/user/notifications/${encodeURIComponent(record.sourceId)}/${verb}`
-    )
-  }
-
-  /** `POST /user/{id}/friendRequest`, no body, as VRCX sends it. */
-  async sendFriendRequest(userId: string, lease: RequestLease): Promise<void> {
-    if (!isUserId('vrchat', userId) || userId === this.accountId) {
-      throw new FriendActionRefusedError('Not a VRChat user VRX can send a request to')
-    }
-    await this.friendWrite(lease, 'POST', `/user/${encodeURIComponent(userId)}/friendRequest`)
-  }
-
-  private async friendWrite(
-    lease: RequestLease,
-    method: 'PUT' | 'POST',
-    path: string
-  ): Promise<void> {
-    const status = await this.sendWrite(method, path, {
-      lease,
-      priority: 'interactive',
-      // A write is never sent twice on its own; the user can press again.
-      retry: 'none'
-    })
+    const request = vrcActionRequest(action, target)
+    const status = await this.sendWrite(request, this.communityOptions(lease))
     assertRequestLease(lease)
-    if (status >= 200 && status < 300) return
     if (status === 401) {
-      if (lease.isCurrent()) this.invalidateDataPathSession()
+      this.invalidateDataPathSession()
       throw new AuthError(undefined, status)
     }
     if (status >= 400 && status < 500) {
-      throw new FriendActionRefusedError(`VRChat refused the friend action (HTTP ${status})`)
+      throw new ActionRefusedError(`VRChat refused the action (HTTP ${status})`)
     }
-    throw new NetworkError(`HTTP ${status}`)
+    if (status < 200 || status >= 300) throw new HttpStatusError(status)
+    // VRChat's own message says the same a moment later.
+    if (action === 'unfriend') {
+      this.emit({ type: 'friend-removed', platform: 'vrchat', platformUserId: target.userId })
+    }
+    if (action === 'block' || action === 'unblock') this.blockLists.clear()
   }
 
   // ── Home world (one user-pressed write at a time) ───────────────────────────
@@ -1502,115 +1464,22 @@ export class VrcAdapter
     return null
   }
 
-  // ── Unfriend, block and unblock (one confirmed write for one person) ─────────
-
-  async getBlocked(userId: string, lease: RequestLease): Promise<boolean | null> {
-    const id = this.socialUserId(userId)
-    return isVrcBlocked(await this.readBlockList(lease), id)
-  }
-
   /**
-   * The user's own moderations, asked for the way VRCX asks: the whole list,
+   * From the user's own moderations, asked for the way VRCX asks: the whole list,
    * no filter. The filtered form VRX sent before (`?type=block&targetUserId=`)
    * is not what VRCX sends, and on a real signed-in account its answer showed
-   * "signed out". One read serves every profile for RELATIONSHIP_CACHE_MS, so
-   * opening several profiles does not repeat it.
+   * "signed out".
    */
-  private readBlockList(lease: RequestLease): Promise<VrcBlockList> {
-    const kept = this.blockList
-    if (
-      kept !== null &&
-      kept.generation === lease.generation &&
-      Date.now() - kept.at < RELATIONSHIP_CACHE_MS
-    ) {
-      return Promise.resolve(kept.list)
-    }
-    const writesBefore = this.blockWrites
-    const running = this.blockListRead
-    // A read that started before VRX's own write can't answer for after it.
-    if (
-      running !== null &&
-      running.generation === lease.generation &&
-      running.writes === writesBefore
-    ) {
-      return running.promise
-    }
-    const promise: Promise<VrcBlockList> = (async () => {
+  async getBlocked(userId: string, lease: RequestLease): Promise<boolean | null> {
+    const blocked = await this.blockLists.shared(lease.generation, 'mine', async () => {
       const raw = await this.runCommunityRequest(lease, () =>
         this.get('/auth/user/playermoderations', z.unknown(), this.communityOptions(lease))
       )
       const list = parseVrcBlockList(raw)
-      if (list === null) throw new SocialDataError('VRChat moderation list response was malformed')
-      // A block or unblock VRX sent while this read was out is newer than it.
-      if (lease.generation === this.sessionGeneration && this.blockWrites === writesBefore) {
-        this.blockList = { generation: lease.generation, at: Date.now(), list }
-      }
+      if (list === null) throw new CommunityDataError('VRChat moderation list was malformed')
       return list
-    })().finally(() => {
-      if (this.blockListRead?.promise === promise) this.blockListRead = null
     })
-    this.blockListRead = { generation: lease.generation, writes: writesBefore, promise }
-    return promise
-  }
-
-  /** Keep the remembered list in step with a block or unblock VRX just sent. */
-  private noteBlockWrite(lease: RequestLease, id: string, blocked: boolean): void {
-    this.blockWrites += 1
-    const kept = this.blockList
-    if (kept === null || kept.generation !== lease.generation) return
-    const ids = new Set(kept.list.ids)
-    if (blocked) ids.add(id)
-    else ids.delete(id)
-    this.blockList = { ...kept, list: { ids, complete: kept.list.complete } }
-  }
-
-  async unfriend(userId: string, lease: RequestLease): Promise<void> {
-    const id = this.socialTargetId(userId)
-    await this.runCommunityRequest(lease, () =>
-      this.delete(
-        `/auth/user/friends/${encodeURIComponent(id)}`,
-        z.unknown(),
-        this.communityOptions(lease)
-      )
-    )
-  }
-
-  async block(userId: string, lease: RequestLease): Promise<void> {
-    const id = this.socialTargetId(userId)
-    await this.runCommunityRequest(lease, () =>
-      this.post(
-        '/auth/user/playermoderations',
-        { moderated: id, type: 'block' },
-        z.unknown(),
-        this.communityOptions(lease)
-      )
-    )
-    this.noteBlockWrite(lease, id, true)
-  }
-
-  async unblock(userId: string, lease: RequestLease): Promise<void> {
-    const id = this.socialTargetId(userId)
-    await this.runCommunityRequest(lease, () =>
-      this.putJson(
-        '/auth/user/unplayermoderate',
-        { moderated: id, type: 'block' },
-        z.unknown(),
-        this.communityOptions(lease)
-      )
-    )
-    this.noteBlockWrite(lease, id, false)
-  }
-
-  private socialUserId(userId: string): string {
-    if (!isUserId('vrchat', userId)) throw new SocialDataError('Invalid VRChat user id')
-    return userId
-  }
-
-  /** The person an Unfriend, Block or Unblock names: never the signed-in user. */
-  private socialTargetId(userId: string): string {
-    const id = this.socialUserId(userId)
-    if (id === this.accountId) throw new SocialDataError('Not available for the signed-in user')
-    return id
+    return isVrcBlocked(blocked, userId)
   }
 
   // ── Game favorites (the account's own VRChat favorite groups) ───────────────
@@ -2419,8 +2288,7 @@ export class VrcAdapter
     this.authBucketRevision += 1
     this.freshAuthBuckets = null
     this.userReads.clear()
-    this.blockList = null
-    this.blockListRead = null
+    this.blockLists.clear()
     this.sessionAbort = new AbortController()
     this.sessionGeneration += 1
     this.instanceOptionsCache = null

@@ -4,11 +4,10 @@ import { COMMUNITY_QUERY_MAX_LENGTH, WORLD_LISTS } from '@shared/community'
 import type { IpcInvoke } from '@shared/ipc'
 import type { CommunityService } from '../services/communityService'
 import { isTrustedIpcSender } from './security'
-import { platform } from './schemas'
+import { person, platform } from './schemas'
 
 const platformRequest = z.object({ platform }).strict()
-// Shape only; the service reads a profile only for a friend or a searched person.
-const personRequest = z.object({ platform, userId: z.string().min(1).max(64) }).strict()
+const personRequest = z.strictObject(person)
 // The service trims and checks the length again before anything is sent.
 const searchRequest = z
   .object({ platform, query: z.string().max(COMMUNITY_QUERY_MAX_LENGTH * 4) })
@@ -35,6 +34,11 @@ export function registerCommunityHandlers(service: CommunityService): void {
     if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
     const parsed = personRequest.parse(req)
     return service.getProfileGroups(parsed.platform, parsed.userId)
+  })
+  ipcMain.handle('get-blocked', (event, req: IpcInvoke['get-blocked']['req']) => {
+    if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
+    const parsed = personRequest.parse(req)
+    return service.getBlocked(parsed.platform, parsed.userId)
   })
   ipcMain.handle('search-community', (event, req: IpcInvoke['search-community']['req']) => {
     if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
