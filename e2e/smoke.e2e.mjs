@@ -179,7 +179,7 @@ describe('VRX smoke test', () => {
     await sheet.waitFor({ state: 'detached' })
   })
 
-  it('offers Try again when a rating cannot be read, and one press reads it', async () => {
+  it('offers Retry when a rating cannot be read, and one press reads it', async () => {
     const { page } = vrx
     const sheet = page.getByRole('dialog')
     const close = sheet.getByRole('button', { name: 'Close', exact: true })
@@ -197,7 +197,7 @@ describe('VRX smoke test', () => {
     // second read would have worked and the line above would never show.
     expect(fake.state().mode.vrcRatingReadFails).toBe(0)
 
-    await sheet.getByRole('button', { name: 'Try again', exact: true }).click()
+    await sheet.getByRole('button', { name: 'Retry', exact: true }).click()
     await expect.poll(() => like.isEnabled()).toBe(true)
     expect(await sheet.getByText("Couldn't load your rating.").count()).toBe(0)
     // Reading is not a change: nothing was asked of the platform.

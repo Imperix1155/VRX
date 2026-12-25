@@ -63,14 +63,14 @@ export default function WorldRatingControl({
   const [readOver, setReadOver] = useState(false)
   const [writeError, setWriteError] = useState<SetWorldRatingFailure | null>(null)
   const [tracked, setTracked] = useState({ accountId, worldRef })
-  // Bumped by "Try again", so the read below runs once more.
+  // Bumped by "Retry", so the read below runs once more.
   const [attempt, setAttempt] = useState(0)
   const reads = useRef(0)
   const request = useRef(0)
   const group = useRef<HTMLDivElement>(null)
   // "Loading" is only ever a read that is still out. A read that is over
   // with no rating to show has failed, whatever the cause: the line under
-  // the buttons says so and offers "Try again". Never infer "loading" from a
+  // the buttons says so and offers "Retry". Never infer "loading" from a
   // missing rating alone, or the buttons can stay off with nothing on its way.
   const readProblem: SetWorldRatingFailure | null =
     shown === undefined && !pending && readOver ? (loadError ?? 'failed') : null
@@ -127,7 +127,7 @@ export default function WorldRatingControl({
     setLoadError(null)
     setReadOver(false)
     setAttempt((count) => count + 1)
-    // "Try again" leaves the screen while the read runs. Keyboard focus moves
+    // "Retry" leaves the screen while the read runs. Keyboard focus moves
     // to the two choices, so it is not dropped to the page behind the sheet.
     group.current?.focus({ preventScroll: true })
   }
@@ -198,7 +198,7 @@ export default function WorldRatingControl({
         </p>
       ) : null}
       {alertText ? (
-        // The error and its "Try again" share one line and wrap when narrow.
+        // The error and its "Retry" share one line and wrap when narrow.
         <div className="mt-[var(--space-1)] flex flex-wrap items-center gap-x-[var(--space-1)]">
           <p role="alert" className="text-xs text-[var(--error)]">
             {alertText}

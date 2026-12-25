@@ -101,7 +101,7 @@ describe('WorldRatingService', () => {
       ok: false,
       reason: 'failed'
     })
-    // The world sheet's "Try again" depends on this.
+    // The world sheet's "Retry" depends on this.
     adapter.getError = null
     adapter.getWorldRating.mockResolvedValueOnce('like')
     await expect(service.getWorldRating('vrchat', 'ref-a')).resolves.toEqual({
