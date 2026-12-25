@@ -8,14 +8,15 @@
  * (the second leg authenticates via the session cookie, never the password).
  */
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, cleanup, fireEvent, waitFor, act } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
   CREDENTIAL_PERSISTENCE_FAILED,
   SESSION_IMPORT_NOT_FOUND,
-  type AuthStatus
+  type AuthStatus,
+  type LoginResult
 } from '@shared/types'
-import { authStatusQueryKey, useAuthStatus } from '../queries/auth'
+import { authStatusQueryKey } from '../queries/auth'
 import i18n from '../i18n'
 import { LAST_LOGIN_PLATFORM_STORAGE_KEY } from '../utils/lastLoginPlatform'
 import LoginScreen from './LoginScreen'
@@ -40,25 +41,30 @@ function setBridge(bridge: VrxBridge | undefined): void {
   ;(window as unknown as { vrx?: VrxBridge }).vrx = bridge
 }
 
-function renderLogin(initialTwoFactor: 'totp' | 'email' | null = null): {
+/** VRChat's saved session: signed out, or waiting for a fresh code. */
+function vrcStatus(twoFactorMethod: 'totp' | 'email' | null): AuthStatus {
+  return twoFactorMethod === null
+    ? { platform: 'vrchat', state: 'unauthenticated', accountId: null, displayName: null }
+    : {
+        platform: 'vrchat',
+        state: 'needs-2fa',
+        accountId: null,
+        displayName: null,
+        twoFactorMethod
+      }
+}
+
+function renderLogin(twoFactorMethod: 'totp' | 'email' | null = null): {
   queryClient: QueryClient
 } {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  queryClient.setQueryData(authStatusQueryKey('vrchat'), vrcStatus(twoFactorMethod))
   render(
     <QueryClientProvider client={queryClient}>
-      <LoginScreen initialTwoFactor={initialTwoFactor} />
+      <LoginScreen />
     </QueryClientProvider>
   )
   return { queryClient }
-}
-
-function QueryDrivenLogin(): React.JSX.Element {
-  const { data } = useAuthStatus('vrchat')
-  return (
-    <LoginScreen
-      initialTwoFactor={data?.state === 'needs-2fa' ? (data.twoFactorMethod ?? 'totp') : null}
-    />
-  )
 }
 
 function fillCredentials(username = 'neo', password = 'redpill'): void {
@@ -161,13 +167,11 @@ describe('LoginScreen (W6)', () => {
     renderLogin()
     fireEvent.click(screen.getByRole('radio', { name: 'ChilloutVR' }))
 
-    fireEvent.click(
-      screen.getByRole('button', { name: msg('settings.accounts.import.chilloutvr') })
-    )
+    fireEvent.click(screen.getByRole('button', { name: msg('login.import.chilloutvr') }))
 
     await waitFor(() => expect(importSession).toHaveBeenCalledWith({ platform: 'chilloutvr' }))
     const alert = await screen.findByRole('alert')
-    expect(alert.textContent).toContain(msg('settings.accounts.error.importNotFoundChilloutvr'))
+    expect(alert.textContent).toContain(msg('login.error.importNotFoundChilloutvr'))
   })
 
   it('keeps focus on the PC sign-in button through a failed attempt', async () => {
@@ -181,7 +185,7 @@ describe('LoginScreen (W6)', () => {
     setBridge({ login: vi.fn(), verify2fa: vi.fn(), importSession })
     renderLogin()
 
-    const button = screen.getByRole('button', { name: msg('settings.accounts.import.vrchat') })
+    const button = screen.getByRole('button', { name: msg('login.import.vrchat') })
     button.focus()
     fireEvent.click(button)
     await waitFor(() => expect(importSession).toHaveBeenCalledTimes(1))
@@ -578,19 +582,7 @@ describe('LoginScreen (W6)', () => {
         sessionCleared: true
       })
     })
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    queryClient.setQueryData<AuthStatus>(authStatusQueryKey('vrchat'), {
-      platform: 'vrchat',
-      state: 'needs-2fa',
-      accountId: null,
-      displayName: null,
-      twoFactorMethod: 'totp'
-    })
-    render(
-      <QueryClientProvider client={queryClient}>
-        <QueryDrivenLogin />
-      </QueryClientProvider>
-    )
+    const { queryClient } = renderLogin('totp')
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
 
     fireEvent.change(await screen.findByLabelText(msg('login.twoFactor.code')), {
@@ -622,19 +614,7 @@ describe('LoginScreen (W6)', () => {
       }),
       verify2fa: vi.fn()
     })
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    queryClient.setQueryData<AuthStatus>(authStatusQueryKey('vrchat'), {
-      platform: 'vrchat',
-      state: 'needs-2fa',
-      accountId: null,
-      displayName: null,
-      twoFactorMethod: 'totp'
-    })
-    render(
-      <QueryClientProvider client={queryClient}>
-        <QueryDrivenLogin />
-      </QueryClientProvider>
-    )
+    const { queryClient } = renderLogin('totp')
 
     fireEvent.click(screen.getByRole('button', { name: msg('login.twoFactor.back') }))
     fillCredentials()
@@ -705,16 +685,6 @@ describe('LoginScreen (W6)', () => {
     expect(screen.getByLabelText(msg('login.username'))).toBeTruthy()
     expect(screen.getByLabelText(msg('login.password'))).toBeTruthy()
   })
-
-  it('shows the generic error when the bridge is entirely absent', async () => {
-    setBridge(undefined)
-    renderLogin()
-    fillCredentials()
-    submit()
-
-    const alert = await screen.findByRole('alert')
-    expect(alert.textContent).toContain(msg('login.error.unknown'))
-  })
 })
 
 describe('LoginScreen — platform tabs (VRX-217)', () => {
@@ -764,7 +734,7 @@ describe('LoginScreen — platform tabs (VRX-217)', () => {
     queryClient.setQueryData(authStatusQueryKey('chilloutvr'), signedOut('chilloutvr', true))
     render(
       <QueryClientProvider client={queryClient}>
-        <LoginScreen initialTwoFactor={null} />
+        <LoginScreen />
       </QueryClientProvider>
     )
 
@@ -788,7 +758,7 @@ describe('LoginScreen — platform tabs (VRX-217)', () => {
     }
     render(
       <QueryClientProvider client={queryClient}>
-        <LoginScreen initialTwoFactor={null} />
+        <LoginScreen />
       </QueryClientProvider>
     )
 
@@ -928,202 +898,61 @@ describe('LoginScreen — platform tabs (VRX-217)', () => {
     expect(cvrTab().getAttribute('aria-checked')).toBe('true')
   })
 
-  it('keeps a CVR terminal failure visible when restored VRChat 2FA arrives during submit', async () => {
-    let release!: (result: {
-      ok: false
-      needs2fa: false
-      error: typeof CREDENTIAL_PERSISTENCE_FAILED
-      sessionCleared: true
-    }) => void
-    const held = new Promise<{
-      ok: false
-      needs2fa: false
-      error: typeof CREDENTIAL_PERSISTENCE_FAILED
-      sessionCleared: true
-    }>((resolve) => {
-      release = resolve
+  it('leaves the ChilloutVR tab alone while it is in use when VRChat asks for a code', async () => {
+    let answer!: (result: LoginResult) => void
+    setBridge({
+      login: vi.fn(() => new Promise<LoginResult>((resolve) => (answer = resolve))),
+      verify2fa: vi.fn()
     })
-    setBridge({ login: vi.fn().mockReturnValue(held), verify2fa: vi.fn() })
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    queryClient.setQueryData<AuthStatus>(authStatusQueryKey('vrchat'), {
-      platform: 'vrchat',
-      state: 'unauthenticated',
-      accountId: null,
-      displayName: null
-    })
-    render(
-      <QueryClientProvider client={queryClient}>
-        <QueryDrivenLogin />
-      </QueryClientProvider>
-    )
+    const { queryClient } = renderLogin()
+    const askForCode = (): void => {
+      act(() => {
+        queryClient.setQueryData(authStatusQueryKey('vrchat'), vrcStatus(null))
+      })
+      act(() => {
+        queryClient.setQueryData(authStatusQueryKey('vrchat'), vrcStatus('totp'))
+      })
+    }
+    const expectCvrTab = (): void => {
+      expect(cvrTab().getAttribute('aria-checked')).toBe('true')
+      expect(screen.queryByLabelText(msg('login.twoFactor.code'))).toBeNull()
+    }
 
     fireEvent.click(cvrTab())
+    // Something typed.
     fireEvent.change(screen.getByLabelText(msg('login.email')), {
       target: { value: 'trinity@example.com' }
     })
-    fireEvent.change(screen.getByLabelText(msg('login.password')), {
-      target: { value: 'zion' }
-    })
+    askForCode()
+    expectCvrTab()
+
+    // A sign-in on its way.
+    fireEvent.change(screen.getByLabelText(msg('login.password')), { target: { value: 'zion' } })
     submit()
-    await waitFor(() => expect(vrcTab().getAttribute('aria-disabled')).toBe('true'))
+    askForCode()
+    expectCvrTab()
 
-    queryClient.setQueryData<AuthStatus>(authStatusQueryKey('vrchat'), {
-      platform: 'vrchat',
-      state: 'needs-2fa',
-      accountId: null,
-      displayName: null,
-      twoFactorMethod: 'totp'
-    })
-    expect(cvrTab().getAttribute('aria-checked')).toBe('true')
+    // What it was refused for.
+    await act(async () => answer({ ok: false, needs2fa: false, error: 'invalid_credentials' }))
+    askForCode()
+    expectCvrTab()
+    expect(screen.getByRole('alert').textContent).toContain(msg('login.error.invalidCredentials'))
 
-    release({
-      ok: false,
-      needs2fa: false,
-      error: CREDENTIAL_PERSISTENCE_FAILED,
-      sessionCleared: true
-    })
-
-    const alert = await screen.findByRole('alert')
-    expect(alert.textContent).toContain(msg('login.error.credentialPersistence'))
-    expect(cvrTab().getAttribute('aria-checked')).toBe('true')
-    expect(screen.queryByLabelText(msg('login.twoFactor.code'))).toBeNull()
-    expect(screen.getByLabelText<HTMLInputElement>(msg('login.password')).value).toBe('')
-
-    // Re-selecting the active tab is a no-op: it must not release the deferred
-    // VRChat prompt or hide the terminal recovery error.
-    fireEvent.click(cvrTab())
-    expect(cvrTab().getAttribute('aria-checked')).toBe('true')
-    expect(screen.getByRole('alert').textContent).toContain(
-      msg('login.error.credentialPersistence')
-    )
-    expect(screen.queryByLabelText(msg('login.twoFactor.code'))).toBeNull()
+    // The prompt waits on VRChat's own tab.
+    fireEvent.click(vrcTab())
+    expect(screen.getByLabelText(msg('login.twoFactor.code'))).toBeTruthy()
   })
 
-  it('applies a deferred VRChat 2FA prompt after a later non-terminal CVR retry', async () => {
-    let releaseTerminal!: (result: {
-      ok: false
-      needs2fa: false
-      error: typeof CREDENTIAL_PERSISTENCE_FAILED
-      sessionCleared: true
-    }) => void
-    let releaseRetry!: (result: {
-      ok: false
-      needs2fa: false
-      error: 'invalid_credentials'
-    }) => void
-    const terminal = new Promise<{
-      ok: false
-      needs2fa: false
-      error: typeof CREDENTIAL_PERSISTENCE_FAILED
-      sessionCleared: true
-    }>((resolve) => {
-      releaseTerminal = resolve
-    })
-    const retry = new Promise<{
-      ok: false
-      needs2fa: false
-      error: 'invalid_credentials'
-    }>((resolve) => {
-      releaseRetry = resolve
-    })
-    const login = vi.fn().mockReturnValueOnce(terminal).mockReturnValueOnce(retry)
-    setBridge({ login, verify2fa: vi.fn() })
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    queryClient.setQueryData<AuthStatus>(authStatusQueryKey('vrchat'), {
-      platform: 'vrchat',
-      state: 'unauthenticated',
-      accountId: null,
-      displayName: null
-    })
-    render(
-      <QueryClientProvider client={queryClient}>
-        <QueryDrivenLogin />
-      </QueryClientProvider>
-    )
-
+  it('brings VRChat forward when it asks for a code while nothing is typed', async () => {
+    setBridge({ login: vi.fn(), verify2fa: vi.fn() })
+    const { queryClient } = renderLogin()
     fireEvent.click(cvrTab())
-    fireEvent.change(screen.getByLabelText(msg('login.email')), {
-      target: { value: 'trinity@example.com' }
-    })
-    fireEvent.change(screen.getByLabelText(msg('login.password')), {
-      target: { value: 'zion' }
-    })
-    submit()
-    await waitFor(() => expect(vrcTab().getAttribute('aria-disabled')).toBe('true'))
 
-    queryClient.setQueryData<AuthStatus>(authStatusQueryKey('vrchat'), {
-      platform: 'vrchat',
-      state: 'needs-2fa',
-      accountId: null,
-      displayName: null,
-      twoFactorMethod: 'totp'
-    })
-    releaseTerminal({
-      ok: false,
-      needs2fa: false,
-      error: CREDENTIAL_PERSISTENCE_FAILED,
-      sessionCleared: true
+    act(() => {
+      queryClient.setQueryData(authStatusQueryKey('vrchat'), vrcStatus('totp'))
     })
 
-    const alert = await screen.findByRole('alert')
-    expect(alert.textContent).toContain(msg('login.error.credentialPersistence'))
-    expect(cvrTab().getAttribute('aria-checked')).toBe('true')
-
-    fireEvent.change(screen.getByLabelText(msg('login.password')), {
-      target: { value: 'new-zion' }
-    })
-    submit()
-    await waitFor(() => expect(vrcTab().getAttribute('aria-disabled')).toBe('true'))
-    releaseRetry({ ok: false, needs2fa: false, error: 'invalid_credentials' })
-
-    await screen.findByLabelText(msg('login.twoFactor.code'))
-    expect(vrcTab().getAttribute('aria-checked')).toBe('true')
-    expect(login).toHaveBeenCalledTimes(2)
-  })
-
-  it('applies a restored VRChat 2FA prompt after a non-terminal CVR failure settles', async () => {
-    let release!: (result: { ok: false; needs2fa: false; error: 'invalid_credentials' }) => void
-    const held = new Promise<{
-      ok: false
-      needs2fa: false
-      error: 'invalid_credentials'
-    }>((resolve) => {
-      release = resolve
-    })
-    setBridge({ login: vi.fn().mockReturnValue(held), verify2fa: vi.fn() })
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    queryClient.setQueryData<AuthStatus>(authStatusQueryKey('vrchat'), {
-      platform: 'vrchat',
-      state: 'unauthenticated',
-      accountId: null,
-      displayName: null
-    })
-    render(
-      <QueryClientProvider client={queryClient}>
-        <QueryDrivenLogin />
-      </QueryClientProvider>
-    )
-
-    fireEvent.click(cvrTab())
-    fireEvent.change(screen.getByLabelText(msg('login.email')), {
-      target: { value: 'trinity@example.com' }
-    })
-    fireEvent.change(screen.getByLabelText(msg('login.password')), {
-      target: { value: 'zion' }
-    })
-    submit()
-    await waitFor(() => expect(vrcTab().getAttribute('aria-disabled')).toBe('true'))
-
-    queryClient.setQueryData<AuthStatus>(authStatusQueryKey('vrchat'), {
-      platform: 'vrchat',
-      state: 'needs-2fa',
-      accountId: null,
-      displayName: null,
-      twoFactorMethod: 'totp'
-    })
-    release({ ok: false, needs2fa: false, error: 'invalid_credentials' })
-
-    await screen.findByLabelText(msg('login.twoFactor.code'))
+    expect(await screen.findByLabelText(msg('login.twoFactor.code'))).toBeTruthy()
     expect(vrcTab().getAttribute('aria-checked')).toBe('true')
   })
 

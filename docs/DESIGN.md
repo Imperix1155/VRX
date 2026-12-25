@@ -1719,7 +1719,7 @@ the tint of the chosen platform.
    you out. Sign in again to continue." in `--error`.
 3. A segmented control named "Sign-in platform": "VRChat" in
    `--login-tab-vrc`, "ChilloutVR" in `--login-tab-cvr`. It is locked while a
-   sign-in is being sent.
+   sign-in is being sent and on the code step.
 4. The form: "Username or email" (VRChat) or "Email address" (ChilloutVR)
    with the placeholder "you@example.com", then "Password".
 5. "Sign in": a full-width solid platform button. It reads "Signing in…"
@@ -1738,8 +1738,7 @@ the code step: a prompt ("Open your authenticator app and enter the 6-digit
 code."), a "Verification code" field with the placeholder "000000", "Verify"
 and "Back".
 
-Source: [`auth/CredentialsForm.tsx`](../src/renderer/src/components/auth/CredentialsForm.tsx),
-[`auth/TwoFactorForm.tsx`](../src/renderer/src/components/auth/TwoFactorForm.tsx),
+Source: [`auth/SignInForm.tsx`](../src/renderer/src/components/auth/SignInForm.tsx),
 [`auth/ErrorBanner.tsx`](../src/renderer/src/components/auth/ErrorBanner.tsx),
 [`FinePrint.tsx`](../src/renderer/src/components/FinePrint.tsx).
 

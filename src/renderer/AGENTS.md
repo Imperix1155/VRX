@@ -41,9 +41,9 @@ or launch authority.
   in `authenticated` or `error` state, or a failed auth query, also while
   Retry runs it again (`isAuthCheckFailing`), enters the shell; other pending
   auth keeps the splash, so login never flashes over a restored session.
-- The login screen remounts its form per platform tab and locks the tabs while
-  submitting. `CREDENTIAL_PERSISTENCE_FAILED` and the two sign-in-from-this-PC
-  results (per platform, `importErrorKey`) get dedicated copy. A
+- The sign-in screen and the account cards share `useAuthFlow` and
+  `SignInForm`. The screen empties a platform's form when its tab is left and
+  locks the tabs while something is sent or a code is asked for. A
   `sessionCleared` result sets known unauthenticated state.
 - Auth status is invalidation-driven: a page mounting never re-checks it,
   because a VRChat check is a real API request. The only interval re-checks an

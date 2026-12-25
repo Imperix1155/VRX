@@ -5,17 +5,14 @@ import { PLATFORM_NAMES, type Platform } from '@shared/types'
 import { authStatusQueryKey, useAuthStatus } from '../queries/auth'
 import { EMPTY_ROSTER_PLACEHOLDER, friendsQueryKey } from '../queries/friends'
 import { persistQueryCacheNow } from '../queries/cache'
-import { ACCOUNT_CARD_CONFIG, accountLoginErrorKey } from '../utils/accountCard'
+import { ACCOUNT_CARD_CONFIG } from '../utils/accountCard'
 import { useAuthFlow } from '../hooks/useAuthFlow'
-import CredentialsForm from './auth/CredentialsForm'
-import TwoFactorForm from './auth/TwoFactorForm'
 import ErrorBanner from './auth/ErrorBanner'
-import ImportSignInAction from './auth/ImportSignInAction'
-import { accountCopy } from './auth/copy'
+import SignInForm from './auth/SignInForm'
 import OwnProfileDialog from './OwnProfileDialog'
 
 const ACCOUNT_BUTTON =
-  'rounded-control border border-[var(--border)] px-[var(--space-4)] py-[var(--space-2)] text-sm text-[var(--text)] hover:bg-[var(--surface-hover)] aria-disabled:opacity-50 motion-safe:transition-colors'
+  'rounded-control border border-[var(--border)] px-[var(--space-4)] py-[var(--space-2)] text-sm text-[var(--text)] hover:bg-[var(--surface-hover)] disabled:opacity-50 aria-disabled:opacity-50 motion-safe:transition-colors'
 
 /**
  * Sign out asks once, in place, starting on Cancel: it ends the session, and
@@ -109,20 +106,7 @@ export default function AccountCard({
     signOutRef.current?.focus()
   }, [confirmingSignOut])
 
-  // A restored session can drift into needs-2fa while the card is mounted —
-  // the reactive seed for the shared flow's 2FA leg (VRChat only; CVR has none).
-  const authStatusTwoFactor =
-    platform === 'vrchat' && authStatus?.state === 'needs-2fa'
-      ? (authStatus.twoFactorMethod ?? 'totp')
-      : null
-
-  const flow = useAuthFlow(platform, {
-    errorKeyForCode: (code) => accountLoginErrorKey(platform, code),
-    externalTwoFactor: authStatusTwoFactor,
-    dropPasswordAfterSubmit: true,
-    // A fresh login changes who the friends data belongs to — settle it too.
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: friendsQueryKey(platform) })
-  })
+  const flow = useAuthFlow(platform)
 
   // The question, Edit profile and the "Profile saved" line belong to the
   // sign-in they came from: any change closes them, so none comes back on its
@@ -166,11 +150,13 @@ export default function AccountCard({
     }
   }
 
-  const signOutQuestion = confirmingSignOut ? (
+  // Asks in place of the button, wherever the card shows it.
+  const held = isRetrying || flow.busy !== null
+  const signOut = confirmingSignOut ? (
     <SignOutQuestion
       question={t('settings.accounts.signOutConfirm', { platform: PLATFORM_NAMES[platform] })}
       busy={isDisconnecting}
-      held={isRetrying || flow.isSubmitting}
+      held={held}
       onConfirm={() => {
         returnFocusToSignOut.current = true
         void handleDisconnect().finally(() => setConfirmingSignOut(false))
@@ -180,8 +166,17 @@ export default function AccountCard({
         setConfirmingSignOut(false)
       }}
     />
-  ) : null
-  const askSignOut = (): void => setConfirmingSignOut(true)
+  ) : (
+    <button
+      ref={signOutRef}
+      type="button"
+      onClick={() => setConfirmingSignOut(true)}
+      disabled={held}
+      className={ACCOUNT_BUTTON}
+    >
+      {t('settings.accounts.signOut')}
+    </button>
+  )
 
   const isConnected = !isError && authStatus?.state === 'authenticated'
   // `error` = the platform couldn't be reached / its reply couldn't be read
@@ -190,9 +185,8 @@ export default function AccountCard({
   // Retry + Sign out instead; identical path for both platforms.
   const isUnreachable = isError || authStatus?.state === 'error'
   // Both cards hold the same controls (Password, Connect, Sign out…), so each
-  // is a group named by its platform and its forms say which sign-in they are.
+  // is a group named by its platform.
   const nameId = useId()
-  const formAriaLabel = t('login.formAria', { platform: PLATFORM_NAMES[platform] })
 
   return (
     <div
@@ -226,41 +220,23 @@ export default function AccountCard({
             {/* With Edit profile: its own row, each button growing to fill it, one
                 line in English, two full-width lines where words are longer (Japanese).
                 Sign out's question takes the row's place until it is answered. */}
-            {signOutQuestion ??
-              (profileEditing ? (
-                <div className="flex basis-full flex-wrap gap-[var(--space-2)]">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setProfileSaved(false)
-                      setEditingProfile(true)
-                    }}
-                    disabled={isDisconnecting}
-                    className="flex-auto whitespace-nowrap rounded-control border border-[var(--border)] px-[var(--space-4)] py-[var(--space-2)] text-sm text-[var(--text)] hover:bg-[var(--surface-hover)] disabled:opacity-50 motion-safe:transition-colors"
-                  >
-                    {t('settings.accounts.profile.edit')}
-                  </button>
-                  <button
-                    ref={signOutRef}
-                    type="button"
-                    onClick={askSignOut}
-                    disabled={isDisconnecting}
-                    className="flex-auto whitespace-nowrap rounded-control border border-[var(--border)] px-[var(--space-4)] py-[var(--space-2)] text-sm text-[var(--text)] hover:bg-[var(--surface-hover)] disabled:opacity-50 motion-safe:transition-colors"
-                  >
-                    {t('settings.accounts.signOut')}
-                  </button>
-                </div>
-              ) : (
+            {profileEditing && !confirmingSignOut ? (
+              <div className="flex basis-full flex-wrap gap-[var(--space-2)] *:flex-auto *:whitespace-nowrap">
                 <button
-                  ref={signOutRef}
                   type="button"
-                  onClick={askSignOut}
-                  disabled={isDisconnecting}
-                  className="rounded-control border border-[var(--border)] px-[var(--space-4)] py-[var(--space-2)] text-sm text-[var(--text)] hover:bg-[var(--surface-hover)] disabled:opacity-50 motion-safe:transition-colors"
+                  onClick={() => {
+                    setProfileSaved(false)
+                    setEditingProfile(true)
+                  }}
+                  className={ACCOUNT_BUTTON}
                 >
-                  {t('settings.accounts.signOut')}
+                  {t('settings.accounts.profile.edit')}
                 </button>
-              ))}
+                {signOut}
+              </div>
+            ) : (
+              signOut
+            )}
           </div>
           <p role="status" className="text-xs text-[var(--text-dim)]">
             {profileSaved ? (
@@ -294,91 +270,36 @@ export default function AccountCard({
             </span>
           </p>
           <div className="mt-[var(--space-3)] flex items-center gap-[var(--space-3)]">
-            {signOutQuestion ?? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => void handleRetry()}
-                  disabled={isRetrying || isDisconnecting}
-                  className="rounded-control border border-[var(--border)] px-[var(--space-4)] py-[var(--space-2)] text-sm text-[var(--text)] hover:bg-[var(--surface-hover)] disabled:opacity-50 motion-safe:transition-colors"
-                >
-                  {isRetrying ? t('settings.accounts.retrying') : t('common.retry')}
-                </button>
-                <button
-                  ref={signOutRef}
-                  type="button"
-                  onClick={askSignOut}
-                  disabled={isRetrying || isDisconnecting}
-                  className="rounded-control border border-[var(--border)] px-[var(--space-4)] py-[var(--space-2)] text-sm text-[var(--text)] hover:bg-[var(--surface-hover)] disabled:opacity-50 motion-safe:transition-colors"
-                >
-                  {t('settings.accounts.signOut')}
-                </button>
-              </>
+            {confirmingSignOut ? null : (
+              <button
+                type="button"
+                onClick={() => void handleRetry()}
+                disabled={isRetrying}
+                className={ACCOUNT_BUTTON}
+              >
+                {t(isRetrying ? 'settings.accounts.retrying' : 'common.retry')}
+              </button>
             )}
+            {signOut}
           </div>
           <ErrorBanner errorKey={flow.errorKey} className="mt-[var(--space-3)]" />
         </div>
-      ) : flow.pending2fa === null ? (
-        <CredentialsForm
-          idPrefix={platform}
-          autocompleteSection={platform}
-          ariaLabel={formAriaLabel}
-          copy={accountCopy(platform)}
-          username={flow.username}
-          password={flow.password}
-          isSubmitting={flow.isSubmitting}
-          errorKey={flow.errorKey}
-          onUsernameChange={flow.setUsername}
-          onPasswordChange={flow.setPassword}
-          onSubmit={(e) => void flow.handleSubmit(e)}
-          inputFocusClass={config.focusClass}
-          submitClassName={`mt-[var(--space-1)] self-start rounded-control border px-[var(--space-4)] py-[var(--space-2)] text-sm font-semibold hover:opacity-90 disabled:opacity-50 motion-safe:transition-opacity ${config.actionClass}`}
-          formClassName="relative mt-[var(--space-4)]"
-          submitBusy={flow.isSubmitting && !flow.isImporting}
-          secondaryAction={
-            <ImportSignInAction
-              platform={platform}
-              isSubmitting={flow.isSubmitting}
-              isImporting={flow.isImporting}
-              onImport={() => void flow.handleImport()}
-            />
-          }
-        />
       ) : (
         <>
-          <TwoFactorForm
-            idPrefix={platform}
-            ariaLabel={formAriaLabel}
-            copy={accountCopy(platform)}
-            method={flow.pending2fa}
-            code={flow.twoFactorCode}
-            isSubmitting={flow.isSubmitting}
+          <SignInForm
+            platform={platform}
+            flow={flow}
+            submitKey="settings.accounts.connect"
+            sendingKey="settings.accounts.connecting"
+            submitClass={`self-start ${config.actionClass}`}
+            className="relative mt-[var(--space-4)]"
             locked={isDisconnecting}
-            errorKey={flow.errorKey}
-            onCodeChange={flow.setTwoFactorCode}
-            onSubmit={(e) => void flow.handleSubmit(e)}
-            onBack={flow.handleBack}
-            inputFocusClass={config.focusClass}
-            submitClassName={`rounded-control border px-[var(--space-4)] py-[var(--space-2)] text-sm font-semibold hover:opacity-90 disabled:opacity-50 motion-safe:transition-opacity ${config.actionClass}`}
-            formClassName="relative mt-[var(--space-4)]"
           />
           {/* A saved session that needs a fresh code stays saved (and asks again
               every launch) until it is verified or signed out, so it gets the
               same Sign out as the other saved-session states. */}
-          {authStatus?.state === 'needs-2fa' ? (
-            <div className="relative mt-[var(--space-3)]">
-              {signOutQuestion ?? (
-                <button
-                  ref={signOutRef}
-                  type="button"
-                  onClick={askSignOut}
-                  disabled={isDisconnecting || flow.isSubmitting}
-                  className="rounded-control border border-[var(--border)] px-[var(--space-4)] py-[var(--space-2)] text-sm text-[var(--text)] hover:bg-[var(--surface-hover)] disabled:opacity-50 motion-safe:transition-colors"
-                >
-                  {t('settings.accounts.signOut')}
-                </button>
-              )}
-            </div>
+          {authStatus?.state === 'needs-2fa' && flow.pending2fa !== null ? (
+            <div className="relative mt-[var(--space-3)]">{signOut}</div>
           ) : null}
         </>
       )}

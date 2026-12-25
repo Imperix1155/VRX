@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Every button that asks again says "Retry". Some said "Try again".
 - Avatars and the Dashboard's Wearing now say what is loading, missing or out of
   date in the same words as Groups and Search.
+- Settings → Accounts keeps the password you typed when a sign-in fails, as the
+  sign-in screen does.
+- The sign-in screen stays on the ChilloutVR tab while you use it, also when
+  VRChat asks for a code in the meantime.
 
 ### Fixed
 

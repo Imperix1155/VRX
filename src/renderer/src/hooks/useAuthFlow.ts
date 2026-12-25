@@ -1,163 +1,103 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import {
-  type AuthStatus,
-  type LoginResult,
-  type Platform,
-  type TwoFactorMethod
-} from '@shared/types'
-import { authStatusQueryKey } from '../queries/auth'
+import type { AuthStatus, LoginResult, Platform, TwoFactorMethod } from '@shared/types'
+import { authStatusQueryKey, useAuthStatus } from '../queries/auth'
+import { friendsQueryKey } from '../queries/friends'
 import { rememberLoginPlatform } from '../utils/lastLoginPlatform'
-
-/**
- * Shared credentials/2FA auth state machine (VRX-221) — the single owner of a
- * flow LoginScreen and AccountCard previously hand-implemented twice.
- *
- * Flow: credentials → login() → on needs2fa → method-aware code prompt →
- * verify2fa() (the second leg authenticates via the session cookie, so no
- * credentials are resent). Security invariants held here so no call site can
- * drop them:
- *
- * - The PASSWORD IS DROPPED from state the moment 2FA is requested (VRX-159).
- * - CVR has no 2FA today (the adapter rejects codes) — a `needs2fa` result on
- *   any platform but VRChat falls back to the generic error, never an
- *   unusable prompt. When CVR grows a second factor (the seam is documented
- *   in CvrAdapter.login), THIS is the single place to extend.
- * - Known adapter result codes map through the surface-provided function; bridge
- *   failures stay generic and neither case silently re-enables the form.
- */
-export interface UseAuthFlowOptions {
-  /** Maps a typed adapter result code (or bridge failure with no code) to this surface's copy. */
-  errorKeyForCode: (code?: string) => string
-  /**
-   * One-time seed for a VRChat needs-2fa reprompt. Prefer externalTwoFactor
-   * when the owning auth-status query can change while the surface is mounted.
-   */
-  initialTwoFactor?: TwoFactorMethod | null
-  /**
-   * Reactive 2FA method from the auth-status query (AccountCard: a restored
-   * session can drift into needs-2fa while the card is mounted).
-   */
-  externalTwoFactor?: TwoFactorMethod | null
-  /**
-   * AccountCard policy: the password never survives a submit — it is cleared
-   * right after the login IPC resolves, before query invalidations settle.
-   * (LoginScreen keeps it on a failed attempt so a typo doesn't force retyping.)
-   */
-  dropPasswordAfterSubmit?: boolean
-  /** Extra per-surface success work (AccountCard also settles the friends cache). */
-  onSuccess?: () => Promise<unknown> | void
-  /** Reports whether main cleared the session so the surface must preserve its terminal error. */
-  onSubmissionSettled?: (sessionCleared: boolean) => void
-}
+import { signInErrorKey } from '../utils/signInError'
 
 export interface AuthFlow {
   username: string
   setUsername: (value: string) => void
   password: string
   setPassword: (value: string) => void
-  twoFactorCode: string
-  setTwoFactorCode: (value: string) => void
-  /** The active 2FA method, or null when the credentials form should show. */
+  code: string
+  setCode: (value: string) => void
+  /** How VRChat sends the code it is asking for, or null for the password form. */
   pending2fa: TwoFactorMethod | null
   errorKey: string | null
   setErrorKey: (key: string | null) => void
-  isSubmitting: boolean
-  /** True while the running submission is a PC sign-in import. */
-  isImporting: boolean
-  handleSubmit: (e: React.FormEvent) => Promise<void>
+  /** What is being sent: what was typed, or the sign-in saved on this PC. */
+  busy: 'typed' | 'import' | null
+  submit: (event: React.FormEvent) => void
   /** Sign in with the session VRCX (VRChat) or ChilloutVR/CVRX saved on this PC. */
-  handleImport: () => Promise<void>
-  /** Escape hatch back to the full credentials form (keeps the username). */
-  handleBack: () => void
+  importSignIn: () => void
+  /** From the code back to the password form; the name stays. */
+  back: () => void
+  /** Forget everything typed and said. */
+  reset: () => void
 }
 
 /** The code as the platform expects it: authenticator apps copy "123 456",
  *  people type "123-456", and a Japanese IME types full-width digits and turns
  *  "-" into "ー". Any space or dash goes; the digits stay as typed. */
-function normalizeTwoFactorCode(code: string): string {
+function plainCode(code: string): string {
   return code.normalize('NFKC').replace(/[\s\p{Pd}\u2212\u30fc]+/gu, '')
 }
 
-export function useAuthFlow(
-  platform: Platform,
-  {
-    errorKeyForCode,
-    initialTwoFactor = null,
-    externalTwoFactor = null,
-    dropPasswordAfterSubmit = false,
-    onSuccess,
-    onSubmissionSettled
-  }: UseAuthFlowOptions
-): AuthFlow {
+/**
+ * Signing in to one platform, for the sign-in screen and the account cards:
+ * name and password, or the sign-in saved on this PC, then VRChat's code when
+ * it asks for one. The code goes with the session cookie, so the password is
+ * sent once. It leaves memory with the answer; only a plain refusal keeps it
+ * in its field, so a wrong name doesn't mean typing the password again.
+ *
+ * ChilloutVR has no second factor (see CvrAdapter.login): a `needs2fa` answer
+ * from it reads as a failed sign-in, never as a prompt nothing can answer.
+ */
+export function useAuthFlow(platform: Platform): AuthFlow {
   const queryClient = useQueryClient()
-
+  const status = useAuthStatus(platform).data
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
-  const [twoFactorCode, setTwoFactorCode] = useState('')
-  // 'credentials' = the user pressed Back — force the credentials form even if
-  // the auth-status query still reports needs-2fa.
-  const [twoFactorOverride, setTwoFactorOverride] = useState<
-    TwoFactorMethod | 'credentials' | null
-  >(initialTwoFactor)
+  const [code, setCode] = useState('')
   const [errorKey, setErrorKey] = useState<string | null>(null)
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const [isImporting, setIsImporting] = useState(false)
-  const [previousExternalTwoFactor, setPreviousExternalTwoFactor] =
-    useState<TwoFactorMethod | null>(externalTwoFactor)
+  const [busy, setBusy] = useState<AuthFlow['busy']>(null)
 
-  // A restored session can become needs-2fa while a credentials form is
-  // mounted. Adjust the dependent state before rendering that transition so
-  // no typed secret survives behind the code prompt. Back may then deliberately
-  // reopen a fresh credentials attempt.
-  if (externalTwoFactor !== previousExternalTwoFactor) {
-    setPreviousExternalTwoFactor(externalTwoFactor)
-    if (externalTwoFactor !== null) {
+  // The step an answer or Back chose. Null follows the saved session, which can
+  // need a fresh code at any time.
+  const [step, setStep] = useState<TwoFactorMethod | 'password' | null>(null)
+  const savedSessionNeeds =
+    status?.state === 'needs-2fa' ? (status.twoFactorMethod ?? 'totp') : null
+  const pending2fa = step === 'password' ? null : (step ?? savedSessionNeeds)
+  // When it does while the password form is open, nothing typed there stays
+  // behind the prompt.
+  const [previousNeeds, setPreviousNeeds] = useState(savedSessionNeeds)
+  if (savedSessionNeeds !== previousNeeds) {
+    setPreviousNeeds(savedSessionNeeds)
+    if (savedSessionNeeds !== null) {
       setPassword('')
-      setTwoFactorCode('')
+      setCode('')
     }
   }
 
-  const pending2fa =
-    twoFactorOverride === 'credentials' ? null : (twoFactorOverride ?? externalTwoFactor)
-
-  /** Shared settlement for a password login, a 2FA code and a PC sign-in import. */
-  async function run(request: () => Promise<LoginResult>): Promise<void> {
+  async function run(kind: 'typed' | 'import', request: () => Promise<LoginResult>): Promise<void> {
     setErrorKey(null)
-    setIsSubmitting(true)
-    let sessionWasCleared = false
+    setBusy(kind)
     try {
       const result = await request()
-
       if (result.ok) {
-        // LoginScreen reopens on the platform signed in to last.
+        setPassword('')
         rememberLoginPlatform(platform)
-        // Invalidate so the auth gate / card re-checks and transitions. The 2FA
-        // state is cleared only AFTER the invalidations settle: clearing it
-        // first would flash the credentials form while the gate refetches.
+        // The code prompt stays until the new status is in: closing it first
+        // would flash the password form. The friends may be another account's.
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: authStatusQueryKey(platform) }),
-          onSuccess?.()
+          queryClient.invalidateQueries({ queryKey: friendsQueryKey(platform) })
         ])
-        setTwoFactorOverride(null)
-        setTwoFactorCode('')
+        setStep(null)
+        setCode('')
       } else if (result.needs2fa && platform === 'vrchat') {
-        setTwoFactorOverride(result.method)
-        setPassword('') // drop the secret — the 2FA leg authenticates via the cookie
-        setTwoFactorCode('')
+        setPassword('')
+        setCode('')
+        setStep(result.method)
       } else {
-        // Plain adapter failures preserve their typed code for the surface
-        // mapper. A needs2fa result on CVR has no failure code and stays generic.
-        const errorCode = 'error' in result ? result.error : undefined
-        if ('sessionCleared' in result && result.sessionCleared === true) {
-          sessionWasCleared = true
-          // Main explicitly discarded the session, so neither completed 2FA nor
-          // a replacement-login failure can be retried against cached auth.
+        if (!result.needs2fa && result.sessionCleared) {
+          // Main dropped the session, so no code can finish it. The status says
+          // so at once: a form opened again must not ask for a code either.
           setPassword('')
-          setTwoFactorOverride('credentials')
-          setTwoFactorCode('')
-          // Replace stale needs-2fa data synchronously so a tab/card remount
-          // cannot seed another code prompt before any background refetch.
+          setCode('')
+          setStep('password')
           await queryClient.cancelQueries({ queryKey: authStatusQueryKey(platform) })
           queryClient.setQueryData<AuthStatus>(authStatusQueryKey(platform), {
             platform,
@@ -166,56 +106,43 @@ export function useAuthFlow(
             displayName: null
           })
         }
-        setErrorKey(errorKeyForCode(errorCode))
+        setErrorKey(signInErrorKey(platform, result.needs2fa ? undefined : result.error))
       }
     } catch {
-      // Bridge/IPC failure (e.g. the main handler threw) — surface it instead of
-      // silently re-enabling the button with no feedback.
-      setErrorKey(errorKeyForCode())
+      setErrorKey(signInErrorKey(platform))
     } finally {
-      if (dropPasswordAfterSubmit) setPassword('')
-      onSubmissionSettled?.(sessionWasCleared)
-      setIsSubmitting(false)
+      setBusy(null)
     }
   }
 
-  async function handleSubmit(e: React.FormEvent): Promise<void> {
-    e.preventDefault()
-    await run(() =>
-      pending2fa
-        ? window.vrx.verify2fa({ platform, code: normalizeTwoFactorCode(twoFactorCode) })
-        : window.vrx
-            // A pasted username or email often carries a space at either end;
-            // the password is sent exactly as typed.
-            .login({ platform, credentials: { username: username.trim(), password } })
-            // The secret leaves state the moment the login IPC settles — a
-            // separate microtask so the clear renders BEFORE the needs2fa
-            // transition can unmount the password input (pinned by
-            // AccountCard's held-invalidation test).
-            .finally(() => {
-              if (dropPasswordAfterSubmit) setPassword('')
-            })
+  function submit(event: React.FormEvent): void {
+    event.preventDefault()
+    void run('typed', () =>
+      pending2fa === null
+        ? // A pasted name often carries a space at either end; the password is
+          // sent exactly as typed.
+          window.vrx.login({ platform, credentials: { username: username.trim(), password } })
+        : window.vrx.verify2fa({ platform, code: plainCode(code) })
     )
   }
 
-  /**
-   * "Use my sign-in from this PC" (owner, 2026-10-20). An explicit press; main
-   * reads VRCX or ChilloutVR/CVRX read-only and validates before saving. A
-   * typed password is not sent and is dropped, since this attempt replaces it.
-   */
-  async function handleImport(): Promise<void> {
+  function importSignIn(): void {
+    // A typed password is not sent: this attempt replaces it.
     setPassword('')
-    setIsImporting(true)
-    try {
-      await run(() => window.vrx.importSession({ platform }))
-    } finally {
-      setIsImporting(false)
-    }
+    void run('import', () => window.vrx.importSession({ platform }))
   }
 
-  function handleBack(): void {
-    setTwoFactorOverride('credentials')
-    setTwoFactorCode('')
+  function back(): void {
+    setStep('password')
+    setCode('')
+    setErrorKey(null)
+  }
+
+  function reset(): void {
+    setUsername('')
+    setPassword('')
+    setCode('')
+    setStep(null)
     setErrorKey(null)
   }
 
@@ -224,15 +151,15 @@ export function useAuthFlow(
     setUsername,
     password,
     setPassword,
-    twoFactorCode,
-    setTwoFactorCode,
+    code,
+    setCode,
     pending2fa,
     errorKey,
     setErrorKey,
-    isSubmitting,
-    isImporting,
-    handleSubmit,
-    handleImport,
-    handleBack
+    busy,
+    submit,
+    importSignIn,
+    back,
+    reset
   }
 }

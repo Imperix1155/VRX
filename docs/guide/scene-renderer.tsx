@@ -2,7 +2,7 @@ import { createRoot } from 'react-dom/client'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { DEFAULT_SETTINGS } from '@shared/settings'
-import { PLATFORMS, type BackgroundGlow } from '@shared/types'
+import { PLATFORMS, type BackgroundGlow, type AuthStatus } from '@shared/types'
 import { isFriendJoinable } from '@shared/joinability'
 import AppShell from '@renderer/components/AppShell'
 import LoginScreen from '@renderer/components/LoginScreen'
@@ -129,10 +129,7 @@ function Scene({ name, variant }: { name: string; variant: string }): React.JSX.
   }, [name, variant])
   useApplyTheme()
   useApplyGlow()
-  if (name === 'login')
-    return (
-      <LoginScreen initialTwoFactor={variant === 'totp' || variant === 'email' ? variant : null} />
-    )
+  if (name === 'login') return <LoginScreen />
   if (name === 'drawer')
     return (
       <DrawerScene
@@ -183,29 +180,26 @@ export function mountScene(root: HTMLElement, params: URLSearchParams): void {
       gcTime: Infinity
     }
   })
-  // `needs-code`: a saved VRChat session waiting for a fresh sign-in code
-  // while ChilloutVR stays signed in. Its roster is empty, as the app keeps it.
-  const needsCode = name === 'dashboard' && variant === 'needs-code'
+  // A saved VRChat session waiting for a fresh code: on the sign-in screen, or
+  // with ChilloutVR signed in (its roster is empty, as the app keeps it).
+  const twoFactorMethod =
+    name === 'login' && (variant === 'totp' || variant === 'email')
+      ? variant
+      : name === 'dashboard' && variant === 'needs-code'
+        ? 'totp'
+        : null
+  const signedOut = name === 'login' || (name === 'setup' && variant === 'signed-out')
   for (const platform of PLATFORMS) {
-    queryClient.setQueryData(
+    const needsCode = twoFactorMethod !== null && platform === 'vrchat'
+    queryClient.setQueryData<AuthStatus>(
       authStatusQueryKey(platform),
-      // `signed-out` shows the setup sign-in step as a brand-new install sees it.
-      name === 'setup' && variant === 'signed-out'
-        ? { platform, state: 'unauthenticated' }
-        : needsCode && platform === 'vrchat'
-          ? {
-              platform,
-              state: 'needs-2fa',
-              accountId: null,
-              displayName: null,
-              twoFactorMethod: 'totp'
-            }
+      needsCode
+        ? { platform, state: 'needs-2fa', accountId: null, displayName: null, twoFactorMethod }
+        : signedOut
+          ? { platform, state: 'unauthenticated', accountId: null, displayName: null }
           : fixtureAuth(platform)
     )
-    queryClient.setQueryData(
-      friendsQueryKey(platform),
-      needsCode && platform === 'vrchat' ? [] : friends[platform]
-    )
+    queryClient.setQueryData(friendsQueryKey(platform), needsCode ? [] : friends[platform])
     queryClient.setQueryData(exploreQueryKey(platform), getPlatformSnapshot(platform))
   }
   const rosterFailure = name === 'friends' ? friendsFailureFor(variant) : null

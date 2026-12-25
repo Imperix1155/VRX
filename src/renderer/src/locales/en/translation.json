@@ -495,41 +495,10 @@
       "signOut": "Sign out",
       "signOutConfirm": "Sign out of {{platform}}?",
       "cancel": "Cancel",
-      "username": "Username or email",
-      "email": "Email address",
-      "usernamePlaceholder": "you@example.com",
-      "password": "Password",
-      "passwordPlaceholder": "••••••••",
       "connect": "Connect",
       "connecting": "Connecting…",
-      "twoFactor": {
-        "promptTotp": "Open your authenticator app and enter the 6-digit code.",
-        "promptEmail": "Enter the code sent to your email address.",
-        "code": "Verification code",
-        "placeholder": "000000",
-        "verify": "Verify",
-        "back": "Back"
-      },
       "error": {
-        "disconnect": "Could not sign out of this account. Please try again.",
-        "credentialPersistence": "Sign-in did not finish because VRX could not save your session on this computer. Check that the disk isn't full and VRX can write to its data folder, then try again.",
-        "invalidCredentials": "Those sign-in details didn't work. Check them and try again.",
-        "invalidCode": "That code didn't work. Check it, or use a newer one, then try again.",
-        "rateLimited": "Too many tries right now. Wait a minute, then try again.",
-        "offline": "Couldn't connect. Check your internet connection, then try again.",
-        "serviceDown": "The sign-in service isn't answering right now. Try again in a few minutes.",
-        "unknown": "Sign-in failed. Check your details and connection, then try again.",
-        "importNotFoundVrchat": "No VRCX sign-in found on this PC. If VRCX is open, quit it (also from the tray) and try again, or sign in with your password.",
-        "importNotFoundChilloutvr": "No ChilloutVR or CVRX sign-in found on this PC. Sign in with your password instead.",
-        "importRejectedVrchat": "VRChat no longer accepts the sign-in VRCX saved. Sign in with your password instead.",
-        "importRejectedChilloutvr": "ChilloutVR no longer accepts the sign-in saved on this PC. Sign in with your password instead."
-      },
-      "import": {
-        "vrchat": "Use my sign-in from VRCX",
-        "chilloutvr": "Use my sign-in from ChilloutVR",
-        "vrchatHint": "Quit VRCX first. Only reads it, never changes it.",
-        "chilloutvrHint": "Only reads it, never changes it.",
-        "looking": "Looking on this PC…"
+        "disconnect": "Could not sign out of this account. Please try again."
       },
       "needsCode": "{{platform}} needs a sign-in code.",
       "signedOutByPlatform": "{{platform}} signed you out. Sign in again to see your {{platform}} friends.",
@@ -1173,7 +1142,11 @@
       "rateLimited": "Too many tries right now. Wait a minute, then try again.",
       "offline": "Couldn't connect. Check your internet connection, then try again.",
       "serviceDown": "The sign-in service isn't answering right now. Try again in a few minutes.",
-      "unknown": "Sign-in failed. Check your details and connection, then try again."
+      "unknown": "Sign-in failed. Check your details and connection, then try again.",
+      "importNotFoundVrchat": "No VRCX sign-in found on this PC. If VRCX is open, quit it (also from the tray) and try again, or sign in with your password.",
+      "importNotFoundChilloutvr": "No ChilloutVR or CVRX sign-in found on this PC. Sign in with your password instead.",
+      "importRejectedVrchat": "VRChat no longer accepts the sign-in VRCX saved. Sign in with your password instead.",
+      "importRejectedChilloutvr": "ChilloutVR no longer accepts the sign-in saved on this PC. Sign in with your password instead."
     },
     "twoFactor": {
       "promptTotp": "Open your authenticator app and enter the 6-digit code.",
@@ -1190,7 +1163,14 @@
     },
     "formAria": "{{platform}} sign-in",
     "disclaimerShortChilloutvr": "Connects to ChilloutVR for you and keeps your sign-in encrypted on this device.",
-    "disclaimerChilloutvr": "Connects to ChilloutVR on your behalf. Sessions are encrypted on this device using OS-backed storage when available. Otherwise VRX uses a weaker local installation key: access to both the key and encrypted data permits session recovery."
+    "disclaimerChilloutvr": "Connects to ChilloutVR on your behalf. Sessions are encrypted on this device using OS-backed storage when available. Otherwise VRX uses a weaker local installation key: access to both the key and encrypted data permits session recovery.",
+    "import": {
+      "vrchat": "Use my sign-in from VRCX",
+      "chilloutvr": "Use my sign-in from ChilloutVR",
+      "vrchatHint": "Quit VRCX first. Only reads it, never changes it.",
+      "chilloutvrHint": "Only reads it, never changes it.",
+      "looking": "Looking on this PC…"
+    }
   },
   "stepper": {
     "decrease": "Decrease",

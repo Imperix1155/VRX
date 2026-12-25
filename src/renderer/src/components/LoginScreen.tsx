@@ -1,38 +1,27 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { PLATFORM_NAMES, PLATFORMS, type Platform, type TwoFactorMethod } from '@shared/types'
-import { useAuthFlow } from '../hooks/useAuthFlow'
+import { PLATFORM_NAMES, PLATFORMS, type Platform } from '@shared/types'
+import { useAuthFlow, type AuthFlow } from '../hooks/useAuthFlow'
 import { useAuthStatus } from '../queries/auth'
-import { ACCOUNT_CARD_CONFIG, importErrorKey } from '../utils/accountCard'
-import { mapLoginError } from '../utils/loginError'
+import { ACCOUNT_CARD_CONFIG } from '../utils/accountCard'
 import { readLastLoginPlatform } from '../utils/lastLoginPlatform'
 import SegmentedControl from './SegmentedControl'
-import CredentialsForm from './auth/CredentialsForm'
-import ImportSignInAction from './auth/ImportSignInAction'
-import TwoFactorForm from './auth/TwoFactorForm'
-import { loginCopy } from './auth/copy'
+import SignInForm from './auth/SignInForm'
 import FinePrint from './FinePrint'
+import Wordmark from './Wordmark'
 
 /**
- * Two-tab login screen (VRX-217): VRChat | ChilloutVR above ONE shared
- * credentials/2FA form (the `useAuthFlow` machine + auth components, VRX-221).
- * A CVR-only user can sign in here — previously LoginScreen hardcoded VRChat.
+ * The sign-in screen: one tab per platform over the one sign-in form, shown
+ * while neither platform is signed in.
  *
- * Tab control: the shared segmented radiogroup (roving tabindex, measured
- * sliding bubble) with the platform color on the WORD per the §9.1 filter
- * precedent — the tab words are the R12 non-color signifier, never a filled
- * color block. The screen opens on the platform signed in to last (VRChat on
- * first run), so neither platform is always first; the §8 center-neutral rule
- * is silent for a pure two-platform enum (no "both" option exists).
+ * The tabs are the shared segmented control with the platform's color on its
+ * word (DESIGN.md §9.1), never a filled block. The screen opens on the platform
+ * signed in to last, so neither one is always first; on a platform that just
+ * signed the user out; or on VRChat when its saved session needs a fresh code,
+ * right at the code prompt (Back leads to a full sign-in).
  *
- * The legacy-named `initialTwoFactor` prop (VRX-173) is the reactive
- * VRChat-only reprompt state from the auth gate. When the session needs a fresh
- * second factor, the VRChat tab opens DIRECTLY on the method-aware code prompt
- * (no password re-entry; Back remains the escape hatch to a full login).
- *
- * Switching tabs REMOUNTS the form (key={platform}): a fresh form for that
- * platform — no typed username/password/code/error ever carries across account
- * systems (CVR's "username" is an email).
+ * Each tab has its own form. Nothing typed carries over to the other platform
+ * or waits behind its tab: leaving one empties it.
  */
 
 const PLATFORM_TAB_LABEL_KEYS: Record<Platform, string> = {
@@ -48,110 +37,21 @@ const PLATFORM_TAB_TEXT_COLORS: Record<Platform, string> = {
   chilloutvr: 'var(--login-tab-cvr)'
 }
 
-// Solid platform submit button (the login screen's existing recipe, extended
-// per platform). Full literals only — Tailwind never sees interpolated classes.
+// The submit button is a solid block of the platform's color here. Full
+// literals only: Tailwind never sees interpolated classes.
 const PLATFORM_SUBMIT_CLASS: Record<Platform, string> = {
   vrchat: 'border-[var(--vrc)] bg-[var(--vrc)] text-[var(--text-on-vrc)]',
   // White on --cvr fails AA (2.92:1 dark / 3.77:1 light) — dark ink instead.
   chilloutvr: 'border-[var(--cvr)] bg-[var(--cvr)] text-[var(--text-on-cvr)]'
 }
-const SUBMIT_BASE_CLASS =
-  'rounded-control border px-[var(--space-4)] py-[var(--space-2)] text-sm font-semibold hover:opacity-90 disabled:opacity-50 motion-safe:transition-opacity'
-
-function PlatformLoginForm({
-  platform,
-  initialTwoFactor = null,
-  onSubmittingChange,
-  onTabsLockChange,
-  onSubmissionSettled
-}: {
-  platform: Platform
-  initialTwoFactor?: TwoFactorMethod | null
-  /** Lifts the flow's pending state so the screen can lock the platform tabs. */
-  onSubmittingChange: (isSubmitting: boolean) => void
-  /** Lifts whether the platform tabs must stay put: a request in flight or a
-   *  code prompt open. */
-  onTabsLockChange: (locked: boolean) => void
-  /** Records terminal session cleanup before the screen applies a deferred 2FA transition. */
-  onSubmissionSettled: (sessionCleared: boolean) => void
-}): React.JSX.Element {
-  const { t } = useTranslation()
-  const config = ACCOUNT_CARD_CONFIG[platform]
-  const flow = useAuthFlow(platform, {
-    errorKeyForCode: (code) => importErrorKey(platform, code) ?? mapLoginError(code),
-    // The needs-2fa reprompt seed is VRChat-only (CVR has no 2FA — a stray
-    // needs2fa there falls back to the generic error inside the hook).
-    externalTwoFactor: platform === 'vrchat' ? initialTwoFactor : null,
-    onSubmissionSettled
-  })
-  // Lock the tabs while the login/verify IPC is in flight: a tab switch would
-  // remount this form and strand the late result in the unmounted hook (and
-  // enabled tabs would allow two platform logins to run concurrently).
-  useEffect(() => {
-    onSubmittingChange(flow.isSubmitting)
-  }, [flow.isSubmitting, onSubmittingChange])
-  // The code prompt holds a sign-in that has already started: a tab switch
-  // would throw it away (and a new try sends the password again). Back is the
-  // way out, and it unlocks the tabs.
-  const tabsLocked = flow.isSubmitting || flow.pending2fa !== null
-  useEffect(() => {
-    onTabsLockChange(tabsLocked)
-  }, [tabsLocked, onTabsLockChange])
-
-  const formAriaLabel = t('login.formAria', { platform: PLATFORM_NAMES[platform] })
-  const submitClassName = `${SUBMIT_BASE_CLASS} ${PLATFORM_SUBMIT_CLASS[platform]}`
-
-  return flow.pending2fa === null ? (
-    <CredentialsForm
-      // Per-platform IDs + autocomplete sections partition password-manager
-      // autofill — the two tab forms must never cross-fill credentials.
-      idPrefix={`login-${platform}`}
-      autocompleteSection={platform}
-      copy={loginCopy(platform)}
-      username={flow.username}
-      password={flow.password}
-      isSubmitting={flow.isSubmitting}
-      errorKey={flow.errorKey}
-      onUsernameChange={flow.setUsername}
-      onPasswordChange={flow.setPassword}
-      onSubmit={(e) => void flow.handleSubmit(e)}
-      inputFocusClass={config.focusClass}
-      submitClassName={`mt-[var(--space-1)] ${submitClassName}`}
-      ariaLabel={formAriaLabel}
-      submitBusy={flow.isSubmitting && !flow.isImporting}
-      secondaryAction={
-        <ImportSignInAction
-          platform={platform}
-          isSubmitting={flow.isSubmitting}
-          isImporting={flow.isImporting}
-          onImport={() => void flow.handleImport()}
-        />
-      }
-    />
-  ) : (
-    <TwoFactorForm
-      idPrefix="login"
-      copy={loginCopy(platform)}
-      method={flow.pending2fa}
-      code={flow.twoFactorCode}
-      isSubmitting={flow.isSubmitting}
-      errorKey={flow.errorKey}
-      onCodeChange={flow.setTwoFactorCode}
-      onSubmit={(e) => void flow.handleSubmit(e)}
-      onBack={flow.handleBack}
-      inputFocusClass={config.focusClass}
-      submitClassName={submitClassName}
-      promptClassName="mb-[var(--space-1)]"
-      ariaLabel={formAriaLabel}
-    />
+/** Something typed, sent or said on this form that a change of tab would hide. */
+function isInUse(flow: AuthFlow): boolean {
+  return (
+    flow.busy !== null || flow.errorKey !== null || flow.username !== '' || flow.password !== ''
   )
 }
 
-export default function LoginScreen({
-  initialTwoFactor = null
-}: {
-  initialTwoFactor?: TwoFactorMethod | null
-}): React.JSX.Element {
+export default function LoginScreen(): React.JSX.Element {
   const { t } = useTranslation()
   // A platform that ended the session by itself (refused or expired) is named
   // above the form, so the sign-in screen doesn't appear without a reason.
@@ -163,41 +63,20 @@ export default function LoginScreen({
     : cvrAuth?.endedByPlatform
       ? 'chilloutvr'
       : null
-  // Opens on the last signed-in platform, except a VRChat 2FA reprompt, which
-  // needs the VRChat tab (initialTwoFactor is VRChat-only), or a platform that
-  // just signed the user out, which is the one to sign in to again.
+  const flows = { vrchat: useAuthFlow('vrchat'), chilloutvr: useAuthFlow('chilloutvr') }
+  const needsCode = flows.vrchat.pending2fa !== null
   const [platform, setPlatform] = useState<Platform>(() =>
-    initialTwoFactor === null ? (endedPlatform ?? readLastLoginPlatform()) : 'vrchat'
+    needsCode ? 'vrchat' : (endedPlatform ?? readLastLoginPlatform())
   )
-  // Lifted from the active form: true while its login/verify IPC is in flight.
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  // Lifted from the active form: true while a request runs or the code prompt is open.
-  const [tabsLocked, setTabsLocked] = useState(false)
-  const [previousInitialTwoFactor, setPreviousInitialTwoFactor] = useState<TwoFactorMethod | null>(
-    initialTwoFactor
-  )
-  const [lastSubmissionClearedSession, setLastSubmissionClearedSession] = useState(false)
-  const handleSubmittingChange = useCallback((nextIsSubmitting: boolean) => {
-    if (nextIsSubmitting) setLastSubmissionClearedSession(false)
-    setIsSubmitting(nextIsSubmitting)
-  }, [])
-  const handleSubmissionSettled = useCallback((sessionCleared: boolean) => {
-    setLastSubmissionClearedSession(sessionCleared)
-  }, [])
-
-  // A restored VRChat session can request 2FA while the user is looking at the
-  // CVR tab. Bring that new prompt forward once the active submit settles, but
-  // never remount away a terminal error from that submit. Do not switch on
-  // method -> null either: the mounted form owns that recovery error too.
-  if (!isSubmitting && initialTwoFactor !== previousInitialTwoFactor) {
-    if (initialTwoFactor === null) {
-      setPreviousInitialTwoFactor(null)
-    } else if (!lastSubmissionClearedSession) {
-      setPreviousInitialTwoFactor(initialTwoFactor)
-      setPlatform('vrchat')
-    }
+  // VRChat can also ask while the screen is open: a saved session whose check
+  // only now got through. Its tab comes forward unless the other one is in use;
+  // the prompt waits on its tab either way.
+  const [neededCode, setNeededCode] = useState(needsCode)
+  if (needsCode !== neededCode) {
+    setNeededCode(needsCode)
+    if (needsCode && !isInUse(flows.chilloutvr)) setPlatform('vrchat')
   }
-
+  const flow = flows[platform]
   const config = ACCOUNT_CARD_CONFIG[platform]
 
   return (
@@ -220,19 +99,9 @@ export default function LoginScreen({
           This wrapper isolates content above the ::before pseudo-element.
         */}
         <div className="relative">
-          {/* Brand mark (DESIGN.md §1: per-letter spans, VT323, platform colors),
-              the screen's heading, sized like the sidebar wordmark. */}
           <div className="mb-[var(--space-6)] text-center">
             <h1>
-              <span
-                className="inline-block font-mono text-[40px] leading-none tracking-[2px]"
-                role="img"
-                aria-label="VRX"
-              >
-                <span style={{ color: 'var(--vrc)' }}>V</span>
-                <span style={{ color: 'var(--bridge)' }}>R</span>
-                <span style={{ color: 'var(--cvr)' }}>X</span>
-              </span>
+              <Wordmark className="inline-flex text-[40px]" />
             </h1>
             <p className="mt-[var(--space-1)] text-[11px] tracking-[0.5px] text-[var(--text-faint)]">
               {t('login.subtitle')}
@@ -267,24 +136,24 @@ export default function LoginScreen({
               labelKeys={PLATFORM_TAB_LABEL_KEYS}
               textColors={PLATFORM_TAB_TEXT_COLORS}
               ariaLabel={t('login.tabs.aria')}
-              onChange={(nextPlatform) => {
-                if (nextPlatform === platform) return
-                setLastSubmissionClearedSession(false)
-                setPlatform(nextPlatform)
+              onChange={(next) => {
+                if (next === platform) return
+                flow.reset()
+                setPlatform(next)
               }}
-              disabled={tabsLocked}
+              // A request on its way would land on a tab nobody sees, and a code
+              // prompt holds a sign-in that already started. Back unlocks it.
+              disabled={flow.busy !== null || flow.pending2fa !== null}
             />
           </div>
 
-          {/* key: switching tabs = a fresh form for that platform — nothing typed
-              (not even the username) carries across account systems. */}
-          <PlatformLoginForm
+          <SignInForm
             key={platform}
             platform={platform}
-            initialTwoFactor={initialTwoFactor}
-            onSubmittingChange={handleSubmittingChange}
-            onTabsLockChange={setTabsLocked}
-            onSubmissionSettled={handleSubmissionSettled}
+            flow={flow}
+            submitKey="login.signIn"
+            sendingKey="login.signingIn"
+            submitClass={PLATFORM_SUBMIT_CLASS[platform]}
           />
 
           {/* One short line; the storage details are behind Show more, as in

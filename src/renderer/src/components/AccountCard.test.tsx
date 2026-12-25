@@ -86,8 +86,7 @@ describe.each([
   ['chilloutvr', 'Trinity']
 ] as const)('AccountCard — %s parity', (platform, displayName) => {
   // ChilloutVR signs in with an email, VRChat with a username (same as login).
-  const idLabel = (): string =>
-    msg(platform === 'chilloutvr' ? 'settings.accounts.email' : 'settings.accounts.username')
+  const idLabel = (): string => msg(platform === 'chilloutvr' ? 'login.email' : 'login.username')
 
   it('keeps initial IPC rejection visible with explicit retry, never a credential form', async () => {
     const bridge = bridgeFor({
@@ -99,9 +98,9 @@ describe.each([
     bridge.getAuthStatus.mockRejectedValueOnce(new Error('ipc failed'))
     renderCard(platform, bridge)
     const retry = await screen.findByRole('button', { name: msg('common.retry') })
-    expect(screen.queryByLabelText(msg('settings.accounts.password'))).toBeNull()
+    expect(screen.queryByLabelText(msg('login.password'))).toBeNull()
     fireEvent.click(retry)
-    expect(await screen.findByLabelText(msg('settings.accounts.password'))).toBeTruthy()
+    expect(await screen.findByLabelText(msg('login.password'))).toBeTruthy()
   })
 
   it('names the card and its sign-in form by platform, so the two cards never sound alike', async () => {
@@ -114,7 +113,7 @@ describe.each([
     const form = await within(card).findByRole('form', {
       name: msg('login.formAria', { platform: platformName })
     })
-    expect(within(form).getByLabelText(msg('settings.accounts.password'))).toBeTruthy()
+    expect(within(form).getByLabelText(msg('login.password'))).toBeTruthy()
   })
 
   it('shows a pending status without inviting a duplicate login while initial auth is unresolved', () => {
@@ -126,7 +125,7 @@ describe.each([
     })
     bridge.getAuthStatus.mockReturnValue(new Promise(() => {}))
     renderCard(platform, bridge)
-    expect(screen.queryByLabelText(msg('settings.accounts.password'))).toBeNull()
+    expect(screen.queryByLabelText(msg('login.password'))).toBeNull()
     expect(screen.getByRole('status').textContent).toBe(msg('boot.connecting'))
   })
 
@@ -140,7 +139,7 @@ describe.each([
     renderCard(platform, bridge)
 
     const username = await screen.findByLabelText(idLabel())
-    const password = screen.getByLabelText(msg('settings.accounts.password'))
+    const password = screen.getByLabelText(msg('login.password'))
     fireEvent.change(username, { target: { value: 'user@example.com' } })
     fireEvent.change(password, { target: { value: 'secret' } })
     fireEvent.click(screen.getByRole('button', { name: msg('settings.accounts.connect') }))
@@ -171,7 +170,7 @@ describe.each([
     fireEvent.change(await screen.findByLabelText(idLabel()), {
       target: { value: 'user@example.com' }
     })
-    const password = screen.getByLabelText<HTMLInputElement>(msg('settings.accounts.password'))
+    const password = screen.getByLabelText<HTMLInputElement>(msg('login.password'))
     fireEvent.change(password, { target: { value: 'secret' } })
     fireEvent.click(screen.getByRole('button', { name: msg('settings.accounts.connect') }))
 
@@ -201,13 +200,13 @@ describe.each([
     fireEvent.change(await screen.findByLabelText(idLabel()), {
       target: { value: 'user@example.com' }
     })
-    fireEvent.change(screen.getByLabelText(msg('settings.accounts.password')), {
+    fireEvent.change(screen.getByLabelText(msg('login.password')), {
       target: { value: 'secret' }
     })
     fireEvent.click(screen.getByRole('button', { name: msg('settings.accounts.connect') }))
 
     const alert = await screen.findByRole('alert')
-    expect(alert.textContent).toContain(msg('settings.accounts.error.credentialPersistence'))
+    expect(alert.textContent).toContain(msg('login.error.credentialPersistence'))
     expect(invalidate).not.toHaveBeenCalled()
   })
 
@@ -221,11 +220,11 @@ describe.each([
     const queryClient = renderCard(platform, bridge)
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
     const importButton = await screen.findByRole('button', {
-      name: msg(`settings.accounts.import.${platform}`)
+      name: msg(`login.import.${platform}`)
     })
     expect(bridge.importSession).not.toHaveBeenCalled()
-    expect(screen.getByText(msg(`settings.accounts.import.${platform}Hint`))).toBeTruthy()
-    const password = screen.getByLabelText<HTMLInputElement>(msg('settings.accounts.password'))
+    expect(screen.getByText(msg(`login.import.${platform}Hint`))).toBeTruthy()
+    const password = screen.getByLabelText<HTMLInputElement>(msg('login.password'))
     fireEvent.change(password, { target: { value: 'typed-secret' } })
 
     fireEvent.click(importButton)
@@ -251,13 +250,11 @@ describe.each([
     bridge.importSession?.mockResolvedValue({ ok: false, needs2fa: false, error: code })
     renderCard(platform, bridge)
 
-    fireEvent.click(
-      await screen.findByRole('button', { name: msg(`settings.accounts.import.${platform}`) })
-    )
+    fireEvent.click(await screen.findByRole('button', { name: msg(`login.import.${platform}`) }))
 
     const suffix = platform === 'vrchat' ? 'Vrchat' : 'Chilloutvr'
     const alert = await screen.findByRole('alert')
-    expect(alert.textContent).toContain(msg(`settings.accounts.error.${key}${suffix}`))
+    expect(alert.textContent).toContain(msg(`login.error.${key}${suffix}`))
     // The password form stays available as the main way in.
     expect(screen.getByRole('button', { name: msg('settings.accounts.connect') })).toBeTruthy()
   })
@@ -357,7 +354,7 @@ describe.each([
     // The session may be alive — a Connect form here would invite a duplicate
     // login. It must NOT render.
     expect(screen.queryByLabelText(idLabel())).toBeNull()
-    expect(screen.queryByLabelText(msg('settings.accounts.password'))).toBeNull()
+    expect(screen.queryByLabelText(msg('login.password'))).toBeNull()
   })
 
   it('Retry refetches auth status and converges the card when the platform recovers', async () => {
@@ -496,7 +493,7 @@ describe.each(['vrchat', 'chilloutvr'] as const)(
       })
       expect(
         await screen.findByLabelText(
-          msg(platform === 'chilloutvr' ? 'settings.accounts.email' : 'settings.accounts.username')
+          msg(platform === 'chilloutvr' ? 'login.email' : 'login.username')
         )
       ).toBeTruthy()
 
@@ -528,7 +525,7 @@ describe('AccountCard — VRChat two-factor flow', () => {
     const form = await screen.findByRole('form', {
       name: msg('login.formAria', { platform: 'VRChat' })
     })
-    expect(within(form).getByLabelText(msg('settings.accounts.twoFactor.code'))).toBeTruthy()
+    expect(within(form).getByLabelText(msg('login.twoFactor.code'))).toBeTruthy()
   })
 
   it('lets a saved session that needs a fresh code be signed out', async () => {
@@ -540,7 +537,7 @@ describe('AccountCard — VRChat two-factor flow', () => {
       twoFactorMethod: 'totp'
     })
     renderCard('vrchat', bridge)
-    expect(await screen.findByLabelText(msg('settings.accounts.twoFactor.code'))).toBeTruthy()
+    expect(await screen.findByLabelText(msg('login.twoFactor.code'))).toBeTruthy()
     bridge.getAuthStatus.mockResolvedValue({
       platform: 'vrchat',
       state: 'unauthenticated',
@@ -551,7 +548,7 @@ describe('AccountCard — VRChat two-factor flow', () => {
     await confirmSignOut('vrchat')
 
     await waitFor(() => expect(bridge.logout).toHaveBeenCalledWith({ platform: 'vrchat' }))
-    expect(await screen.findByLabelText(msg('settings.accounts.username'))).toBeTruthy()
+    expect(await screen.findByLabelText(msg('login.username'))).toBeTruthy()
   })
 
   it('keeps the question’s Sign out waiting while a code is being sent', async () => {
@@ -564,11 +561,11 @@ describe('AccountCard — VRChat two-factor flow', () => {
     })
     bridge.verify2fa.mockReturnValue(new Promise(() => {}))
     renderCard('vrchat', bridge)
-    fireEvent.change(await screen.findByLabelText(msg('settings.accounts.twoFactor.code')), {
+    fireEvent.change(await screen.findByLabelText(msg('login.twoFactor.code')), {
       target: { value: '654321' }
     })
     fireEvent.click(screen.getByRole('button', { name: msg('settings.accounts.signOut') }))
-    fireEvent.click(screen.getByRole('button', { name: msg('settings.accounts.twoFactor.verify') }))
+    fireEvent.click(screen.getByRole('button', { name: msg('login.twoFactor.verify') }))
     await waitFor(() => expect(bridge.verify2fa).toHaveBeenCalled())
 
     const question = screen.getByRole('group', { name: signOutQuestion('vrchat') })
@@ -588,13 +585,13 @@ describe('AccountCard — VRChat two-factor flow', () => {
     })
     bridge.logout.mockReturnValue(new Promise(() => {}))
     renderCard('vrchat', bridge)
-    fireEvent.change(await screen.findByLabelText(msg('settings.accounts.twoFactor.code')), {
+    fireEvent.change(await screen.findByLabelText(msg('login.twoFactor.code')), {
       target: { value: '654321' }
     })
     await confirmSignOut('vrchat')
     await waitFor(() => expect(bridge.logout).toHaveBeenCalled())
     const verify = screen
-      .getByLabelText(msg('settings.accounts.twoFactor.code'))
+      .getByLabelText(msg('login.twoFactor.code'))
       .closest('form')!
       .querySelector<HTMLButtonElement>('button[type="submit"]')!
     expect(verify.disabled).toBe(true)
@@ -618,28 +615,26 @@ describe('AccountCard — VRChat two-factor flow', () => {
     const queryClient = renderCard('vrchat', bridge)
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
 
-    fireEvent.change(await screen.findByLabelText(msg('settings.accounts.twoFactor.code')), {
+    fireEvent.change(await screen.findByLabelText(msg('login.twoFactor.code')), {
       target: { value: '654321' }
     })
-    fireEvent.click(screen.getByRole('button', { name: msg('settings.accounts.twoFactor.verify') }))
+    fireEvent.click(screen.getByRole('button', { name: msg('login.twoFactor.verify') }))
 
-    expect(await screen.findByLabelText(msg('settings.accounts.username'))).toBeTruthy()
-    expect(screen.queryByLabelText(msg('settings.accounts.twoFactor.code'))).toBeNull()
+    expect(await screen.findByLabelText(msg('login.username'))).toBeTruthy()
+    expect(screen.queryByLabelText(msg('login.twoFactor.code'))).toBeNull()
     expect((await screen.findByRole('alert')).textContent).toContain(
-      msg('settings.accounts.error.credentialPersistence')
+      msg('login.error.credentialPersistence')
     )
     expect(invalidate).not.toHaveBeenCalled()
 
-    fireEvent.change(screen.getByLabelText(msg('settings.accounts.username')), {
+    fireEvent.change(screen.getByLabelText(msg('login.username')), {
       target: { value: 'neo' }
     })
-    fireEvent.change(screen.getByLabelText(msg('settings.accounts.password')), {
+    fireEvent.change(screen.getByLabelText(msg('login.password')), {
       target: { value: 'redpill' }
     })
     fireEvent.click(screen.getByRole('button', { name: msg('settings.accounts.connect') }))
-    const freshCode = await screen.findByLabelText<HTMLInputElement>(
-      msg('settings.accounts.twoFactor.code')
-    )
+    const freshCode = await screen.findByLabelText<HTMLInputElement>(msg('login.twoFactor.code'))
     expect(freshCode.value).toBe('')
   })
 
@@ -675,16 +670,14 @@ describe('AccountCard — VRChat two-factor flow', () => {
       displayName: null,
       twoFactorMethod: 'totp'
     })
-    await screen.findByLabelText(msg('settings.accounts.twoFactor.code'))
+    await screen.findByLabelText(msg('login.twoFactor.code'))
 
-    fireEvent.change(await screen.findByLabelText(msg('settings.accounts.twoFactor.code')), {
+    fireEvent.change(await screen.findByLabelText(msg('login.twoFactor.code')), {
       target: { value: '654321' }
     })
-    fireEvent.click(screen.getByRole('button', { name: msg('settings.accounts.twoFactor.verify') }))
-    expect(await screen.findByLabelText(msg('settings.accounts.username'))).toBeTruthy()
-    expect((await screen.findByRole('alert')).textContent).toContain(
-      msg('settings.accounts.error.unknown')
-    )
+    fireEvent.click(screen.getByRole('button', { name: msg('login.twoFactor.verify') }))
+    expect(await screen.findByLabelText(msg('login.username'))).toBeTruthy()
+    expect((await screen.findByRole('alert')).textContent).toContain(msg('login.error.unknown'))
     expect(invalidate).not.toHaveBeenCalled()
 
     releaseStaleAuth({
@@ -705,8 +698,8 @@ describe('AccountCard — VRChat two-factor flow', () => {
         <AccountCard platform="vrchat" />
       </QueryClientProvider>
     )
-    expect(await screen.findByLabelText(msg('settings.accounts.username'))).toBeTruthy()
-    expect(screen.queryByLabelText(msg('settings.accounts.twoFactor.code'))).toBeNull()
+    expect(await screen.findByLabelText(msg('login.username'))).toBeTruthy()
+    expect(screen.queryByLabelText(msg('login.twoFactor.code'))).toBeNull()
   })
 
   it('turns an imported VRCX sign-in with an expired second factor into the code prompt', async () => {
@@ -719,14 +712,12 @@ describe('AccountCard — VRChat two-factor flow', () => {
     bridge.importSession?.mockResolvedValue({ ok: false, needs2fa: true, method: 'email' })
     renderCard('vrchat', bridge)
 
-    fireEvent.click(
-      await screen.findByRole('button', { name: msg('settings.accounts.import.vrchat') })
-    )
+    fireEvent.click(await screen.findByRole('button', { name: msg('login.import.vrchat') }))
 
-    const code = await screen.findByLabelText(msg('settings.accounts.twoFactor.code'))
-    expect(screen.getByText(msg('settings.accounts.twoFactor.promptEmail'))).toBeTruthy()
+    const code = await screen.findByLabelText(msg('login.twoFactor.code'))
+    expect(screen.getByText(msg('login.twoFactor.promptEmail'))).toBeTruthy()
     fireEvent.change(code, { target: { value: '123456' } })
-    fireEvent.click(screen.getByRole('button', { name: msg('settings.accounts.twoFactor.verify') }))
+    fireEvent.click(screen.getByRole('button', { name: msg('login.twoFactor.verify') }))
     await waitFor(() =>
       expect(bridge.verify2fa).toHaveBeenCalledWith({ platform: 'vrchat', code: '123456' })
     )
@@ -750,10 +741,10 @@ describe('AccountCard — VRChat two-factor flow', () => {
     bridge.login.mockResolvedValue({ ok: false, needs2fa: true, method: 'totp' })
     renderCard('vrchat', bridge)
 
-    fireEvent.change(await screen.findByLabelText(msg('settings.accounts.username')), {
+    fireEvent.change(await screen.findByLabelText(msg('login.username')), {
       target: { value: 'neo' }
     })
-    const password = screen.getByLabelText<HTMLInputElement>(msg('settings.accounts.password'))
+    const password = screen.getByLabelText<HTMLInputElement>(msg('login.password'))
     fireEvent.change(password, { target: { value: 'redpill' } })
     fireEvent.click(screen.getByRole('button', { name: msg('settings.accounts.connect') }))
 
@@ -761,28 +752,26 @@ describe('AccountCard — VRChat two-factor flow', () => {
     expect(password.value).toBe('redpill')
     releaseLogin({ ok: false, needs2fa: true, method: 'totp' })
 
-    await screen.findByLabelText(msg('settings.accounts.twoFactor.code'))
+    await screen.findByLabelText(msg('login.twoFactor.code'))
     // The password was dropped from state on the needs2fa transition. Pin it
     // via the REMOUNTED field (mirrors the LoginScreen pin): press Back and
     // the credentials form returns with the password EMPTY, username kept.
     // (The old stale-node `password.value` check cannot observe this: React
     // batches the password clear and the 2FA transition into ONE render, so
     // the detached node never re-renders the cleared value.)
-    fireEvent.click(screen.getByRole('button', { name: msg('settings.accounts.twoFactor.back') }))
-    const remounted = screen.getByLabelText<HTMLInputElement>(msg('settings.accounts.password'))
+    fireEvent.click(screen.getByRole('button', { name: msg('login.twoFactor.back') }))
+    const remounted = screen.getByLabelText<HTMLInputElement>(msg('login.password'))
     expect(remounted).not.toBe(password)
     expect(remounted.value).toBe('')
-    expect(screen.getByLabelText<HTMLInputElement>(msg('settings.accounts.username')).value).toBe(
-      'neo'
-    )
+    expect(screen.getByLabelText<HTMLInputElement>(msg('login.username')).value).toBe('neo')
 
     // Re-submit and complete the second leg: the code verifies via the session
     // cookie — the password is never resent.
     fireEvent.change(remounted, { target: { value: 'zion' } })
     fireEvent.click(screen.getByRole('button', { name: msg('settings.accounts.connect') }))
-    const code = await screen.findByLabelText(msg('settings.accounts.twoFactor.code'))
+    const code = await screen.findByLabelText(msg('login.twoFactor.code'))
     fireEvent.change(code, { target: { value: '123456' } })
-    fireEvent.click(screen.getByRole('button', { name: msg('settings.accounts.twoFactor.verify') }))
+    fireEvent.click(screen.getByRole('button', { name: msg('login.twoFactor.verify') }))
 
     await waitFor(() =>
       expect(bridge.verify2fa).toHaveBeenCalledWith({ platform: 'vrchat', code: '123456' })

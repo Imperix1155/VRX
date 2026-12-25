@@ -1066,12 +1066,8 @@ describe('Accounts sign-in from this PC', () => {
     })
     useUiStore.setState({ settingsCategory: 'accounts' })
     renderSettings()
-    expect(
-      await screen.findByRole('button', { name: msg('settings.accounts.import.vrchat') })
-    ).toBeTruthy()
-    expect(
-      await screen.findByRole('button', { name: msg('settings.accounts.import.chilloutvr') })
-    ).toBeTruthy()
+    expect(await screen.findByRole('button', { name: msg('login.import.vrchat') })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: msg('login.import.chilloutvr') })).toBeTruthy()
     // The old startup-import choice is gone. The only radios are the backup
     // switch, which stays off until someone turns it on.
     const groups = screen.queryAllByRole('radiogroup')

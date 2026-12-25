@@ -104,18 +104,9 @@ function App(): React.JSX.Element {
 
   if (isVrcPending || isCvrPending) return <BootSplash />
 
-  // Neither platform is connected. needs-2fa keeps the existing direct VRChat
-  // code-prompt route; otherwise LoginScreen starts on credentials as before.
-  // Keep this component mounted while auth settles: useAuthFlow consumes the
-  // method reactively, and terminal errors must survive the cache transition
-  // from needs-2fa to unauthenticated.
-  return (
-    <LoginScreen
-      initialTwoFactor={
-        vrcAuthStatus?.state === 'needs-2fa' ? (vrcAuthStatus.twoFactorMethod ?? 'totp') : null
-      }
-    />
-  )
+  // Kept mounted while a sign-in settles: its errors must outlive the status
+  // going from needs-2fa to unauthenticated.
+  return <LoginScreen />
 }
 
 export default App

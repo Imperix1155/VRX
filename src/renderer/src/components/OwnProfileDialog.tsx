@@ -13,7 +13,6 @@ import {
 import { PLATFORM_NAMES, type Platform } from '@shared/types'
 import { saveOwnProfile, useOwnProfile } from '../queries/ownProfile'
 import { ACCOUNT_CARD_CONFIG } from '../utils/accountCard'
-import { AUTH_INPUT_CLASS } from './auth/AuthInput'
 import LinkedDialog from './LinkedDialog'
 
 /** The same dot and word the friends list and drawer use for each status. */
@@ -218,7 +217,7 @@ function ProfileForm({
     }
   }
 
-  const inputClass = `${AUTH_INPUT_CLASS} ${config.focusClass}`
+  const inputClass = `w-full rounded-control border border-[var(--border)] bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-2)] text-sm text-[var(--text)] placeholder:text-[var(--text-faint)] hover:bg-[var(--control-fill-hover)] focus:outline-none focus:ring-1 disabled:opacity-50 motion-safe:transition-colors ${config.focusClass}`
   return (
     <form
       noValidate

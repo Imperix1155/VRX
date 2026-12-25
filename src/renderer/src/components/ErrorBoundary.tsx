@@ -1,6 +1,7 @@
 import { Component } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useCopy } from '../hooks/useCopy'
+import Wordmark from './Wordmark'
 
 type FallbackVariant = 'app' | 'panel'
 
@@ -41,18 +42,7 @@ function ErrorFallback({ error, variant = 'app' }: FallbackProps): React.JSX.Ele
         }`}
       >
         <div className="relative text-center">
-          {/* Brand mark (DESIGN.md §1) — full-screen app crash only, not per-panel. */}
-          {!isPanel && (
-            <div
-              className="mb-[var(--space-4)] inline-block font-mono text-4xl leading-none tracking-wider"
-              role="img"
-              aria-label="VRX"
-            >
-              <span style={{ color: 'var(--vrc)' }}>V</span>
-              <span style={{ color: 'var(--bridge)' }}>R</span>
-              <span style={{ color: 'var(--cvr)' }}>X</span>
-            </div>
-          )}
+          {!isPanel && <Wordmark className="mb-[var(--space-4)] inline-flex text-4xl" />}
 
           {/* Error glyph + heading (DESIGN.md R2/R10: color + non-color glyph) */}
           <p

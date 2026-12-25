@@ -14,6 +14,7 @@ import { useReorderEscape, useReorderMenu, useReorderMode } from '../hooks/useRe
 import { GripIcon, ReorderActions, ReorderMenu } from './ReorderControls'
 import { SidebarDoNotDisturb } from './DoNotDisturbCard'
 import { PageIcon } from './NavIcons'
+import Wordmark from './Wordmark'
 
 function SidebarUpdateButton(): React.JSX.Element | null {
   const { t } = useTranslation()
@@ -165,16 +166,7 @@ export default function Sidebar(): React.JSX.Element {
     <aside className="glass glass-panel flex flex-col" style={{ padding: '20px 16px' }}>
       {/* Brand mark (§1), with the Do not disturb button at its right */}
       <div className="relative" style={{ marginBottom: '18px' }}>
-        <div
-          className="font-mono text-[40px] leading-none tracking-[2px] flex gap-[1px] pb-0"
-          style={{ padding: '4px 6px 0' }}
-          role="img"
-          aria-label="VRX"
-        >
-          <span style={{ color: 'var(--vrc)' }}>V</span>
-          <span style={{ color: 'var(--bridge)' }}>R</span>
-          <span style={{ color: 'var(--cvr)' }}>X</span>
-        </div>
+        <Wordmark className="flex gap-[1px] px-[6px] pt-[4px] text-[40px]" />
         <div
           className="text-[11px] whitespace-nowrap text-[var(--text-faint)] tracking-[0.5px]"
           style={{ padding: '4px 6px 0' }}

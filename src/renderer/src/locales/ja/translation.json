@@ -492,41 +492,10 @@
       "signOut": "サインアウト",
       "signOutConfirm": "{{platform}} からサインアウトしますか？",
       "cancel": "キャンセル",
-      "username": "ユーザー名またはメールアドレス",
-      "email": "メールアドレス",
-      "usernamePlaceholder": "you@example.com",
-      "password": "パスワード",
-      "passwordPlaceholder": "••••••••",
       "connect": "接続",
       "connecting": "接続中…",
-      "twoFactor": {
-        "promptTotp": "認証アプリを開き、6桁のコードを入力してください。",
-        "promptEmail": "メールアドレスに送信されたコードを入力してください。",
-        "code": "確認コード",
-        "placeholder": "000000",
-        "verify": "確認",
-        "back": "戻る"
-      },
       "error": {
-        "disconnect": "このアカウントからサインアウトできませんでした。もう一度お試しください。",
-        "credentialPersistence": "この PC にセッションを保存できなかったため、サインインを完了できませんでした。ディスクの空き容量と、VRX がデータフォルダーに書き込めることを確認してから、もう一度お試しください。",
-        "invalidCredentials": "サインイン情報が正しくありません。確認してから、もう一度お試しください。",
-        "invalidCode": "コードが正しくありません。コードを確認するか、新しいコードでもう一度お試しください。",
-        "rateLimited": "試行回数が多すぎます。1 分ほど待ってから、もう一度お試しください。",
-        "offline": "接続できませんでした。インターネット接続を確認してから、もう一度お試しください。",
-        "serviceDown": "サインインサービスが応答していません。数分後にもう一度お試しください。",
-        "unknown": "サインインに失敗しました。入力内容と接続を確認して、もう一度お試しください。",
-        "importNotFoundVrchat": "この PC に VRCX のサインインが見つかりません。VRCX が開いている場合はトレイからも終了してもう一度試すか、パスワードでサインインしてください。",
-        "importNotFoundChilloutvr": "この PC に ChilloutVR または CVRX のサインインが見つかりません。パスワードでサインインしてください。",
-        "importRejectedVrchat": "VRCX が保存したサインインは VRChat で使えなくなっています。パスワードでサインインしてください。",
-        "importRejectedChilloutvr": "この PC に保存されたサインインは ChilloutVR で使えなくなっています。パスワードでサインインしてください。"
-      },
-      "import": {
-        "vrchat": "VRCX のサインインを使う",
-        "chilloutvr": "ChilloutVR のサインインを使う",
-        "vrchatHint": "先に VRCX を終了してください。読み取るだけで、変更はしません。",
-        "chilloutvrHint": "読み取るだけで、変更はしません。",
-        "looking": "この PC を確認しています…"
+        "disconnect": "このアカウントからサインアウトできませんでした。もう一度お試しください。"
       },
       "needsCode": "{{platform}} のサインインコードが必要です。",
       "signedOutByPlatform": "{{platform}}からサインアウトされました。{{platform}}のフレンドを表示するには、もう一度サインインしてください。",
@@ -1165,7 +1134,11 @@
       "rateLimited": "試行回数が多すぎます。1 分ほど待ってから、もう一度お試しください。",
       "offline": "接続できませんでした。インターネット接続を確認してから、もう一度お試しください。",
       "serviceDown": "サインインサービスが応答していません。数分後にもう一度お試しください。",
-      "unknown": "サインインに失敗しました。入力内容と接続を確認して、もう一度お試しください。"
+      "unknown": "サインインに失敗しました。入力内容と接続を確認して、もう一度お試しください。",
+      "importNotFoundVrchat": "この PC に VRCX のサインインが見つかりません。VRCX が開いている場合はトレイからも終了してもう一度試すか、パスワードでサインインしてください。",
+      "importNotFoundChilloutvr": "この PC に ChilloutVR または CVRX のサインインが見つかりません。パスワードでサインインしてください。",
+      "importRejectedVrchat": "VRCX が保存したサインインは VRChat で使えなくなっています。パスワードでサインインしてください。",
+      "importRejectedChilloutvr": "この PC に保存されたサインインは ChilloutVR で使えなくなっています。パスワードでサインインしてください。"
     },
     "twoFactor": {
       "promptTotp": "認証アプリを開き、6桁のコードを入力してください。",
@@ -1182,7 +1155,14 @@
     },
     "formAria": "{{platform}} にサインイン",
     "disclaimerShortChilloutvr": "VRXがあなたに代わってChilloutVRに接続し、サインイン情報はこの端末に暗号化して保存します。",
-    "disclaimerChilloutvr": "あなたに代わってChilloutVRに接続します。セッションはこの端末で、利用可能な場合はOSの暗号化機能を使って保存します。それ以外は保護が弱いローカルのインストールキーを使用します。キーと暗号化データの両方にアクセスされると、セッションを復元される可能性があります。"
+    "disclaimerChilloutvr": "あなたに代わってChilloutVRに接続します。セッションはこの端末で、利用可能な場合はOSの暗号化機能を使って保存します。それ以外は保護が弱いローカルのインストールキーを使用します。キーと暗号化データの両方にアクセスされると、セッションを復元される可能性があります。",
+    "import": {
+      "vrchat": "VRCX のサインインを使う",
+      "chilloutvr": "ChilloutVR のサインインを使う",
+      "vrchatHint": "先に VRCX を終了してください。読み取るだけで、変更はしません。",
+      "chilloutvrHint": "読み取るだけで、変更はしません。",
+      "looking": "この PC を確認しています…"
+    }
   },
   "stepper": {
     "decrease": "減らす",

@@ -27,6 +27,7 @@ import { useBackgroundPicturePicker } from '../../hooks/useBackgroundPicturePick
 import FinePrint from '../FinePrint'
 import { useAppBackground } from '../../queries/appBackground'
 import { SECONDARY_BUTTON } from './setupModel'
+import Wordmark from '../Wordmark'
 
 /**
  * The questions the welcome setup asks (owner, 2026-10-20). Each step edits the
@@ -94,16 +95,7 @@ export const WelcomeStep = forwardRef<HTMLHeadingElement>(function WelcomeStep(_
   ] as const
   return (
     <div className="flex flex-col items-center gap-[var(--space-3)] pt-[var(--space-2)]">
-      {/* Brand mark (DESIGN.md §1: per-letter spans, VT323, platform colors) */}
-      <div
-        className="inline-flex font-mono text-[64px] leading-none tracking-[2px]"
-        role="img"
-        aria-label="VRX"
-      >
-        <span style={{ color: 'var(--vrc)' }}>V</span>
-        <span style={{ color: 'var(--bridge)' }}>R</span>
-        <span style={{ color: 'var(--cvr)' }}>X</span>
-      </div>
+      <Wordmark className="inline-flex text-[64px]" />
       <StepHeading
         ref={ref}
         centered

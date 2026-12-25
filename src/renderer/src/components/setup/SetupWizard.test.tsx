@@ -157,7 +157,7 @@ describe('SetupWizard', () => {
     await screen.findByText(msg('setup.signin.lead'))
     expect((button('setup.continue') as HTMLButtonElement).disabled).toBe(true)
     // Both sign-in cards show, side by side, as in Settings → Accounts.
-    expect(screen.getAllByLabelText(msg('settings.accounts.password'))).toHaveLength(2)
+    expect(screen.getAllByLabelText(msg('login.password'))).toHaveLength(2)
   })
 
   it('treats an unreachable but live session as ready, like the app gate does', async () => {

@@ -183,7 +183,7 @@ describe.each(['vrchat', 'chilloutvr'] as const)('Edit profile — %s', (platfor
         displayName: null
       })
     })
-    expect(await screen.findByLabelText(msg('settings.accounts.password'))).toBeTruthy()
+    expect(await screen.findByLabelText(msg('login.password'))).toBeTruthy()
     act(() => {
       client.setQueryData(authStatusQueryKey(platform), {
         platform,

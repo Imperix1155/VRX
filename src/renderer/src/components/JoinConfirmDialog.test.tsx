@@ -990,11 +990,13 @@ describe('a game that is already open', () => {
       await answer(handoff)
       if (handoff === 'in-game') {
         expect(
-          within(dialog).getByText('ChilloutVR is open, so Join takes you there in the game.')
+          await within(dialog).findByText(
+            'ChilloutVR is open, so Join takes you there in the game.'
+          )
         ).toBeTruthy()
         expect(within(dialog).queryByRole('radiogroup', { hidden: true })).toBeNull()
       } else {
-        const picker = within(dialog).getByRole('radiogroup', { name: 'Launch mode' })
+        const picker = await within(dialog).findByRole('radiogroup', { name: 'Launch mode' })
         expect(picker).toBe(reserved)
         expect(picker.closest('[inert]')).toBeNull()
       }
@@ -1022,7 +1024,7 @@ describe('a game that is already open', () => {
       expect(joinInstance).not.toHaveBeenCalled()
 
       await answer(handoff)
-      expect((join as HTMLButtonElement).disabled).toBe(false)
+      await waitFor(() => expect((join as HTMLButtonElement).disabled).toBe(false))
       expect((dontAsk as HTMLButtonElement).disabled).toBe(false)
       if (handoff === 'launch') {
         fireEvent.click(within(dialog).getByRole('radio', { name: 'VR' }))
@@ -1108,7 +1110,7 @@ describe('a game that is already open', () => {
 
     await answer('in-game')
     expect(
-      within(dialog).getByText('ChilloutVR is open, so Join takes you there in the game.')
+      await within(dialog).findByText('ChilloutVR is open, so Join takes you there in the game.')
     ).toBeTruthy()
     expect(within(dialog).queryByRole('radiogroup', { hidden: true })).toBeNull()
   })
