@@ -1155,7 +1155,7 @@ Top to bottom:
 1. **Numbers.** A row of equal `.glass.glass-layer` cards, 14 px apart,
    padding 16 px by 18 px: "Friends online", "In game right now" and, while
    Hot Instances is on, "Hot instances". Each is a VT323 38 px number over a
-   12.5 px label. Three cards are 184 x 95 px each at the minimum window.
+   12.5 px label. Three cards are 172 x 95 px each at the minimum window.
    With Hot Instances off, the two that remain share that block equally.
    The block itself is the first cell of the six-column grid below, full
    width unless a right-click gives it another width.
