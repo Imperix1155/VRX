@@ -79,7 +79,8 @@ never a design rule.
 ## Security non-negotiables
 
 - Keep every BrowserWindow at `contextIsolation: true`, `sandbox: true` and
-  `nodeIntegration: false`. Guard every IPC handler with `isTrustedIpcSender`.
+  `nodeIntegration: false`. Register IPC only through `handle` and `listen`
+  (`src/main/ipc/handle.ts`), which check the sender.
 - Prefer OS-backed `safeStorage` for credentials. The local fallback uses
   authenticated encryption with a random installation key in private app
   files, only when OS encryption is unavailable or fails. Never encrypt with

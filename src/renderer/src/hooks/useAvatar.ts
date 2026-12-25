@@ -1,4 +1,6 @@
 import { useEffect, useState, type RefObject } from 'react'
+import type { IpcInvoke } from '@shared/ipc'
+import type { PictureRendition } from '@shared/types'
 import { canDraw } from '../utils/canDraw'
 import { apiImageQueue, DROPPED, isApiImageUrl, type QueuedResult } from './apiImageQueue'
 
@@ -70,26 +72,12 @@ const avatarData = new AvatarDataCache()
 const avatarRequests = new Map<string, Promise<QueuedResult>>()
 let nextWatcher = 0
 
-/**
- * `avatar` is the small copy for round friend pictures. `picture` is the sharp,
- * card-sized copy for world and avatar pictures on cards, tiles and banners.
- * Everything else keeps the original.
- */
-export type AvatarRendition = 'original' | 'avatar' | 'picture'
-
-function cacheKey(url: string, rendition: AvatarRendition): string {
+function cacheKey(url: string, rendition: PictureRendition): string {
   return rendition === 'original' ? url : `${rendition}\u0000${url}`
 }
 
-/** `getKeptAvatar` answers with a copy main already keeps (memory or disk), never a download. */
-function askMain(
-  method: 'getAvatar' | 'getKeptAvatar',
-  url: string,
-  rendition: AvatarRendition
-): Promise<string | null> {
-  return (rendition === 'original' ? window.vrx[method](url) : window.vrx[method](url, rendition))
-    .then((result) => result?.dataUrl ?? null)
-    .catch(() => null)
+function askMain(request: IpcInvoke['get-avatar']['req']): Promise<string | null> {
+  return window.vrx.getAvatar(request).catch(() => null)
 }
 
 /**
@@ -100,12 +88,12 @@ function askMain(
 async function readAvatar(
   key: string,
   url: string,
-  rendition: AvatarRendition
+  rendition: PictureRendition
 ): Promise<QueuedResult> {
   const result = isApiImageUrl(url)
-    ? ((await askMain('getKeptAvatar', url, rendition)) ??
-      (await apiImageQueue.enqueue(key, () => askMain('getAvatar', url, rendition))))
-    : await askMain('getAvatar', url, rendition)
+    ? ((await askMain({ url, rendition, keptOnly: true })) ??
+      (await apiImageQueue.enqueue(key, () => askMain({ url, rendition }))))
+    : await askMain({ url, rendition })
   if (typeof result !== 'string') return result
   if (!(await canDraw(result))) return null
   avatarData.set(key, result)
@@ -113,7 +101,7 @@ async function readAvatar(
 }
 
 /** One shared request per picture. */
-function requestAvatar(url: string, rendition: AvatarRendition): Promise<QueuedResult> {
+function requestAvatar(url: string, rendition: PictureRendition): Promise<QueuedResult> {
   const key = cacheKey(url, rendition)
   const kept = avatarData.get(key)
   if (kept !== undefined) return Promise.resolve(kept)
@@ -142,7 +130,7 @@ export interface AvatarImage {
 export function useAvatarImage(
   url: string | null,
   targetRef: RefObject<Element | null>,
-  rendition: AvatarRendition = 'original'
+  rendition: PictureRendition = 'original'
 ): AvatarImage {
   // An empty address is none.
   const key = url ? cacheKey(url, rendition) : null
@@ -214,7 +202,7 @@ export function useAvatarImage(
 export function useAvatar(
   url: string | null,
   targetRef: RefObject<Element | null>,
-  rendition: AvatarRendition = 'original'
+  rendition: PictureRendition = 'original'
 ): string | null {
   return useAvatarImage(url, targetRef, rendition).dataUrl
 }

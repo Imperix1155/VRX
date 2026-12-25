@@ -55,25 +55,3 @@ export type SaveOwnProfileResult =
        *  `invalid`: too long, or a status change on ChilloutVR. */
       reason: OwnProfileFailure | 'cooldown' | 'invalid'
     }
-
-export function isOwnStatus(value: unknown): value is OwnStatus {
-  return typeof value === 'string' && (OWN_STATUSES as readonly string[]).includes(value)
-}
-
-/**
- * Text as it is sent: line endings made `\n`, other control characters
- * removed, and the ends trimmed. Bios keep their line breaks; one-line fields
- * turn them into spaces. Null when it is still longer than `max`.
- */
-export function normalizeOwnProfileText(
-  value: unknown,
-  max: number,
-  multiline: boolean
-): string | null {
-  if (typeof value !== 'string') return null
-  let text = value.replace(/\r\n?/g, '\n')
-  if (!multiline) text = text.replace(/\n+/g, ' ')
-  // eslint-disable-next-line no-control-regex -- removing control characters is the point
-  text = text.replace(/[\u0000-\u0009\u000B-\u001F\u007F]/g, '').trim()
-  return text.length > max ? null : text
-}

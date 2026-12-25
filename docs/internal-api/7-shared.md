@@ -30,7 +30,7 @@ Pure types, values and helpers imported as `@shared/...` by main, preload and re
 | `RELEASES_URL` / `ALL_RELEASES_URL` / `releasesUrlFor(version)` | [`constants.ts`](../../src/shared/constants.ts) | `…/releases/latest` and `…/releases`. Manual download link when in-app updates are unsupported: a version with a `-` suffix (beta or rc) gets the full list, since `/latest` never shows test builds. |
 | `ISSUES_URL` | [`constants.ts`](../../src/shared/constants.ts) | `…/issues`. Settings → About → Legal's Report a problem button. |
 | `NEW_BUG_REPORT_URL` | [`constants.ts`](../../src/shared/constants.ts) | `…/issues/new`. Main's `bugReport.ts` adds the template and the app version, install type and system, then `open-bug-report` checks it with `isAllowedUrl`. |
-| `OWN_*` limits, `OWN_STATUSES`, `isOwnStatus`, `normalizeOwnProfileText` | [`ownProfile.ts`](../../src/shared/ownProfile.ts) | Bio 512, pronouns 32, status text 32 (each platform editor's own limit); 5 s between Saves; 30 s answer reuse. Text is sent with `\n` line endings, control characters removed and ends trimmed; one-line fields turn line breaks into spaces. |
+| `OWN_*` limits, `OWN_STATUSES` | [`ownProfile.ts`](../../src/shared/ownProfile.ts) | Bio 512, pronouns 32, status text 32 (each platform editor's own limit); 5 s between Saves; 30 s answer reuse. Main cleans the text before it is sent ([`OwnProfileService`](../../src/main/services/ownProfileService.ts)). |
 | `COMMUNITY_*` limits, `WORLD_LISTS`, `normalizeCommunityQuery` | [`community.ts`](../../src/shared/community.ts) | Search text 2 to 64 characters (or one kanji), 10 results per platform, lists of 12, profile lists of 24, 200 own groups, 8 badges, 5-minute cache, 2-second search spacing. |
 
 ## Settings

@@ -1,105 +1,62 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { IpcMainInvokeEvent } from 'electron'
 import type { AppBackgroundStore } from '../services/appBackground'
-
-const handlers = new Map<string, (event: unknown, req?: unknown) => unknown>()
-const trusted = vi.hoisted(() => ({ value: true }))
-
-vi.mock('electron', () => ({
-  ipcMain: {
-    handle: vi.fn((channel: string, fn: (event: unknown, req?: unknown) => unknown) => {
-      handlers.set(channel, fn)
-    })
-  }
-}))
-vi.mock('./security', () => ({ isTrustedIpcSender: vi.fn(() => trusted.value) }))
-
+import { ask, event, expectRefused } from './__testutils__/ipcTestKit'
 import { registerAppBackgroundHandlers } from './app-background'
 
-const event = { senderFrame: {} } as unknown as IpcMainInvokeEvent
-let store: {
-  load: ReturnType<typeof vi.fn>
-  importFrom: ReturnType<typeof vi.fn>
-  clear: ReturnType<typeof vi.fn>
+const PICTURE = 'data:image/jpeg;base64,AA'
+const store = {
+  load: vi.fn<AppBackgroundStore['load']>(),
+  importFrom: vi.fn<AppBackgroundStore['importFrom']>(),
+  clear: vi.fn<AppBackgroundStore['clear']>()
 }
-let pickFile: ReturnType<typeof vi.fn<(event: IpcMainInvokeEvent) => Promise<string | null>>>
+const pickFile = vi.fn<() => Promise<string | null>>()
 
 beforeEach(() => {
-  handlers.clear()
-  trusted.value = true
-  store = {
-    load: vi.fn().mockResolvedValue(null),
-    importFrom: vi.fn().mockResolvedValue({ ok: true, dataUrl: 'data:image/jpeg;base64,AA' }),
-    clear: vi.fn().mockResolvedValue(undefined)
-  }
-  pickFile = vi
-    .fn<(event: IpcMainInvokeEvent) => Promise<string | null>>()
-    .mockResolvedValue('/pictures/sunset.jpg')
-  registerAppBackgroundHandlers({
-    store: store as unknown as AppBackgroundStore,
-    pickFile
-  })
+  vi.resetAllMocks()
+  store.load.mockResolvedValue(null)
+  store.importFrom.mockResolvedValue({ ok: true, dataUrl: PICTURE })
+  pickFile.mockResolvedValue('/pictures/sunset.jpg')
+  registerAppBackgroundHandlers(store, pickFile)
 })
 
-describe('app background handlers', () => {
-  it('rejects untrusted senders on every channel', async () => {
-    trusted.value = false
-    for (const channel of ['get-app-background', 'choose-app-background', 'clear-app-background']) {
-      await expect(async () => handlers.get(channel)!(event)).rejects.toThrow(
-        'Untrusted IPC sender'
-      )
-    }
-    expect(pickFile).not.toHaveBeenCalled()
-    expect(store.clear).not.toHaveBeenCalled()
+describe('the background picture', () => {
+  it('is the kept one, or none', async () => {
+    expect(await ask('get-app-background')).toBeNull()
+    store.load.mockResolvedValue(PICTURE)
+    expect(await ask('get-app-background')).toBe(PICTURE)
   })
 
-  it('returns the kept picture or null', async () => {
-    await expect(handlers.get('get-app-background')!(event)).resolves.toBeNull()
-    store.load.mockResolvedValue('data:image/png;base64,AA')
-    await expect(handlers.get('get-app-background')!(event)).resolves.toEqual({
-      dataUrl: 'data:image/png;base64,AA'
-    })
+  it('comes only from the file picked in the dialog', async () => {
+    await expectRefused('choose-app-background', { path: '/etc/passwd' })
+    expect(await ask('choose-app-background')).toEqual({ ok: true, dataUrl: PICTURE })
+    expect(pickFile).toHaveBeenCalledExactlyOnceWith(event)
+    expect(store.importFrom).toHaveBeenCalledExactlyOnceWith('/pictures/sunset.jpg')
   })
 
-  it('imports only the file the dialog returned, ignoring any renderer input', async () => {
-    const result = await handlers.get('choose-app-background')!(event, { path: '/etc/passwd' })
-    expect(result).toEqual({ ok: true, dataUrl: 'data:image/jpeg;base64,AA' })
-    expect(store.importFrom).toHaveBeenCalledWith('/pictures/sunset.jpg')
-  })
-
-  it('reports a cancelled dialog without touching the store', async () => {
+  it('stays as it is after a cancelled dialog', async () => {
     pickFile.mockResolvedValue(null)
-    await expect(handlers.get('choose-app-background')!(event)).resolves.toEqual({
-      ok: false,
-      reason: 'cancelled'
-    })
+    expect(await ask('choose-app-background')).toEqual({ ok: false, reason: 'cancelled' })
     expect(store.importFrom).not.toHaveBeenCalled()
   })
 
-  it('joins a second press while the dialog is open, then allows a new one', async () => {
-    let finish: (path: string | null) => void = () => undefined
-    pickFile.mockImplementationOnce(
-      () => new Promise<string | null>((resolve) => (finish = resolve))
-    )
-    const first = handlers.get('choose-app-background')!(event)
-    const second = handlers.get('choose-app-background')!(event)
-    expect(second).toBe(first)
-    finish(null)
-    await first
-    await handlers.get('choose-app-background')!(event)
+  it('is picked in one dialog, however often the button is pressed', async () => {
+    const dialog = Promise.withResolvers<string | null>()
+    pickFile.mockReturnValueOnce(dialog.promise)
+    const presses = [ask('choose-app-background'), ask('choose-app-background')]
+    dialog.resolve(null)
+    await Promise.all(presses)
+    expect(pickFile).toHaveBeenCalledOnce()
+    await ask('choose-app-background')
     expect(pickFile).toHaveBeenCalledTimes(2)
   })
 
-  it('turns a dialog failure into a typed result', async () => {
+  it('says it could not be read when the dialog fails', async () => {
     pickFile.mockRejectedValue(new Error('dialog failed'))
-    await expect(handlers.get('choose-app-background')!(event)).resolves.toEqual({
-      ok: false,
-      reason: 'unreadable'
-    })
+    expect(await ask('choose-app-background')).toEqual({ ok: false, reason: 'unreadable' })
   })
 
-  it('clears the picture', async () => {
-    await expect(handlers.get('clear-app-background')!(event)).resolves.toBeUndefined()
-    expect(store.clear).toHaveBeenCalledTimes(1)
+  it('can be cleared', async () => {
+    await ask('clear-app-background')
+    expect(store.clear).toHaveBeenCalledOnce()
   })
 })

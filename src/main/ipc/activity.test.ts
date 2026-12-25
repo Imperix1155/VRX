@@ -1,22 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { IpcMainInvokeEvent } from 'electron'
 import type { History } from '../services/history'
-
-const handlers = new Map<string, (event: unknown, req?: unknown) => unknown>()
-const trusted = vi.hoisted(() => ({ value: true }))
-
-vi.mock('electron', () => ({
-  ipcMain: {
-    handle: vi.fn((channel: string, fn: (event: unknown, req?: unknown) => unknown) => {
-      handlers.set(channel, fn)
-    })
-  }
-}))
-vi.mock('./security', () => ({ isTrustedIpcSender: vi.fn(() => trusted.value) }))
-
+import { ask, expectRefused } from './__testutils__/ipcTestKit'
 import { registerActivityHandlers } from './activity'
 
-const event = { senderFrame: {} } as unknown as IpcMainInvokeEvent
 const entry = {
   id: 1,
   kind: 'online',
@@ -41,43 +27,15 @@ const history = {
   clearActivity: vi.fn(),
   clearRooms: vi.fn()
 }
-const everyCall = [
-  history.activity.list,
-  history.rooms.list,
-  history.rooms.people,
-  history.friendFacts,
-  history.clearActivity,
-  history.clearRooms
-]
-
 beforeEach(() => {
-  handlers.clear()
-  trusted.value = true
-  for (const call of everyCall) call.mockClear()
+  vi.clearAllMocks()
   registerActivityHandlers(history as unknown as History)
 })
 
 describe('activity handlers', () => {
-  it('rejects untrusted senders on every channel', () => {
-    trusted.value = false
-    for (const channel of [
-      'get-activity',
-      'get-friend-history',
-      'get-instance-visits',
-      'get-instance-visit-people',
-      'clear-instance-log',
-      'clear-activity'
-    ]) {
-      expect(() => handlers.get(channel)!(event, { platforms: ['vrchat'], filter: 'all' })).toThrow(
-        'Untrusted IPC sender'
-      )
-    }
-    for (const call of everyCall) expect(call).not.toHaveBeenCalled()
-  })
-
   const list = { platforms: ['vrchat'], filter: 'all', count: 300 }
 
-  it('reads the list the page asks for', () => {
+  it('reads the list the page asks for', async () => {
     const request = {
       platforms: ['vrchat', 'chilloutvr'],
       filter: 'world',
@@ -88,10 +46,7 @@ describe('activity handlers', () => {
       count: 600
     }
     expect(
-      handlers.get('get-activity')!(event, {
-        ...request,
-        query: { text: '  Night  ', from: 10, to: 20 }
-      })
+      await ask('get-activity', { ...request, query: { text: '  Night  ', from: 10, to: 20 } })
     ).toEqual({ rows: [entry], hasMore: false })
     expect(history.activity.list).toHaveBeenLastCalledWith({
       ...request,
@@ -131,14 +86,14 @@ describe('activity handlers', () => {
     ['a search that is too long', { ...list, query: { text: 'a'.repeat(101) } }],
     ['a date that is not a whole moment', { ...list, query: { from: 1.5 } }],
     ['a date that is text', { ...list, query: { to: '2026-01-01' } }]
-  ])('refuses a list request with %s and reads nothing', (_label, request) => {
-    expect(() => handlers.get('get-activity')!(event, request)).toThrow()
+  ])('refuses a list request with %s and reads nothing', async (_label, request) => {
+    await expectRefused('get-activity', request)
     expect(history.activity.list).not.toHaveBeenCalled()
   })
 
-  it("reads what is saved about one friend, or a linked person's two accounts", () => {
+  it("reads what is saved about one friend, or a linked person's two accounts", async () => {
     expect(
-      handlers.get('get-friend-history')!(event, {
+      await ask('get-friend-history', {
         friends: [
           { platform: 'vrchat', friendId: 'usr_a' },
           { platform: 'chilloutvr', friendId: 'id-1' }
@@ -147,17 +102,17 @@ describe('activity handlers', () => {
     ).toEqual([facts('vrchat', 'usr_a'), facts('chilloutvr', 'id-1')])
   })
 
-  it('reads the instance log the page asks for', () => {
+  it('reads the instance log the page asks for', async () => {
     const request = {
       platforms: ['vrchat'],
       query: { text: 'Lounge', from: 5, to: 9 },
       count: 300
     }
-    handlers.get('get-instance-visits')!(event, request)
+    await ask('get-instance-visits', request)
     expect(history.rooms.list).toHaveBeenCalledExactlyOnceWith(request)
-    handlers.get('get-instance-visit-people')!(event, { platform: 'vrchat', visitId: 7 })
+    await ask('get-instance-visit-people', { platform: 'vrchat', visitId: 7 })
     expect(history.rooms.people).toHaveBeenCalledExactlyOnceWith('vrchat', 7)
-    handlers.get('clear-instance-log')!(event, { platforms: ['chilloutvr'] })
+    await ask('clear-instance-log', { platforms: ['chilloutvr'] })
     expect(history.clearRooms).toHaveBeenCalledExactlyOnceWith(['chilloutvr'])
   })
 
@@ -175,9 +130,11 @@ describe('activity handlers', () => {
     ['clear-instance-log', { platforms: [] }],
     ['clear-instance-log', { platforms: ['steam'] }],
     ['clear-instance-log', undefined]
-  ])('refuses a bad %s request and touches nothing', (channel, request) => {
-    expect(() => handlers.get(channel)!(event, request)).toThrow()
-    for (const call of everyCall) expect(call).not.toHaveBeenCalled()
+  ] as const)('refuses a bad %s request and touches nothing', async (channel, request) => {
+    await expectRefused(channel, request)
+    for (const call of [history.rooms.list, history.rooms.people, history.clearRooms]) {
+      expect(call).not.toHaveBeenCalled()
+    }
   })
 
   it.each([
@@ -188,17 +145,15 @@ describe('activity handlers', () => {
     ['an unknown platform', { friends: [{ platform: 'steam', friendId: 'usr_a' }] }],
     ['an id that is not a plain id', { friends: [{ platform: 'vrchat', friendId: "a' OR 1" }] }],
     ['an id that is too long', { friends: [{ platform: 'vrchat', friendId: 'a'.repeat(129) }] }]
-  ])('refuses a friend history request with %s', (_label, request) => {
-    expect(() => handlers.get('get-friend-history')!(event, request)).toThrow()
+  ])('refuses a friend history request with %s', async (_label, request) => {
+    await expectRefused('get-friend-history', request)
     expect(history.friendFacts).not.toHaveBeenCalled()
   })
 
-  it('clears only the platforms and the kind the page shows', () => {
-    expect(
-      handlers.get('clear-activity')!(event, { platforms: ['chilloutvr'], filter: 'world' })
-    ).toBeUndefined()
+  it('clears only the platforms and the kind the page shows', async () => {
+    await ask('clear-activity', { platforms: ['chilloutvr'], filter: 'world' })
     expect(history.clearActivity).toHaveBeenCalledWith(['chilloutvr'], 'world')
-    handlers.get('clear-activity')!(event, { platforms: ['vrchat', 'chilloutvr'], filter: 'all' })
+    await ask('clear-activity', { platforms: ['vrchat', 'chilloutvr'], filter: 'all' })
     expect(history.clearActivity).toHaveBeenLastCalledWith(['vrchat', 'chilloutvr'], 'all')
   })
 
@@ -210,8 +165,8 @@ describe('activity handlers', () => {
     ['platforms that are not a list', { platforms: 'vrchat', filter: 'all' }],
     ['an unknown kind', { platforms: ['vrchat'], filter: 'renamed' }],
     ['no kind', { platforms: ['vrchat'] }]
-  ])('refuses %s and clears nothing', (_label, request) => {
-    expect(() => handlers.get('clear-activity')!(event, request)).toThrow()
+  ])('refuses %s and clears nothing', async (_label, request) => {
+    await expectRefused('clear-activity', request)
     expect(history.clearActivity).not.toHaveBeenCalled()
   })
 })

@@ -2,28 +2,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { IpcMainInvokeEvent } from 'electron'
 import type { DataExportResult } from '@shared/ipc'
 import type { DataExportSources } from '../services/dataExport'
-
-const handlers = new Map<string, (event: unknown, req?: unknown) => unknown>()
-const trusted = vi.hoisted(() => ({ value: true }))
-
-vi.mock('electron', () => ({
-  ipcMain: {
-    handle: vi.fn((channel: string, fn: (event: unknown, req?: unknown) => unknown) => {
-      handlers.set(channel, fn)
-    })
-  }
-}))
-vi.mock('./security', () => ({ isTrustedIpcSender: vi.fn(() => trusted.value) }))
-
+import { ask, event, expectRefused } from './__testutils__/ipcTestKit'
 import { registerDataExportHandlers } from './data-export'
 
-const event = { senderFrame: {} } as unknown as IpcMainInvokeEvent
 type SaveFile = (event: IpcMainInvokeEvent, name: string, content: string) => Promise<boolean>
 let saveFile: ReturnType<typeof vi.fn<SaveFile>>
 let signedIn: boolean
 let accountId: string
 let friendsLoaded: boolean
-let reads: number
 let favoritesLoaded: boolean
 let prepare: ReturnType<typeof vi.fn<() => Promise<void>>>
 const emptyFavorites = {
@@ -35,10 +21,7 @@ const emptyFavorites = {
 
 function sources(): DataExportSources {
   return {
-    accountId: (platform) => {
-      reads += 1
-      return signedIn && platform === 'vrchat' ? accountId : null
-    },
+    accountId: (platform) => (signedIn && platform === 'vrchat' ? accountId : null),
     friends: () =>
       friendsLoaded
         ? accountId === 'usr_me'
@@ -61,16 +44,12 @@ function changeAccount(next: string | null): void {
   if (next !== null) accountId = next
 }
 
-const run = (req?: unknown): Promise<DataExportResult> =>
-  handlers.get('export-data')!(event, req) as Promise<DataExportResult>
+const run = (): Promise<DataExportResult> => ask('export-data') as Promise<DataExportResult>
 
 beforeEach(() => {
-  handlers.clear()
-  trusted.value = true
   signedIn = true
   accountId = 'usr_me'
   friendsLoaded = true
-  reads = 0
   favoritesLoaded = false
   // The favorites read lands while the export waits for it.
   prepare = vi.fn<() => Promise<void>>(async () => {
@@ -81,13 +60,6 @@ beforeEach(() => {
 })
 
 describe('export-data handler', () => {
-  it('guards the sender before reading anything or opening a dialog', () => {
-    trusted.value = false
-    expect(() => handlers.get('export-data')!(event)).toThrow('Untrusted IPC sender')
-    expect(reads).toBe(0)
-    expect(saveFile).not.toHaveBeenCalled()
-  })
-
   it('saves what main built under a dated name and answers with counts only', async () => {
     expect(await run()).toEqual({
       ok: true,
@@ -97,7 +69,8 @@ describe('export-data handler', () => {
       gameFavoritesMissing: false
     })
     expect(saveFile).toHaveBeenCalledTimes(1)
-    const [, name, content] = saveFile.mock.calls[0]!
+    const [from, name, content] = saveFile.mock.calls[0]!
+    expect(from).toBe(event)
     expect(name).toBe('vrx-export-2026-11-11.json')
     const file = JSON.parse(content) as { vrchat: { friends: unknown[] }; chilloutvr: unknown }
     expect(file.vrchat.friends).toEqual([
@@ -106,12 +79,9 @@ describe('export-data handler', () => {
     expect(file.chilloutvr).toBeNull()
   })
 
-  it('takes no input: a request body cannot name a file or supply content', async () => {
-    await run({ path: 'elsewhere.json', content: '{}', name: 'x' })
-    const [, name, content] = saveFile.mock.calls[0]!
-    expect(name).toBe('vrx-export-2026-11-11.json')
-    expect(content).toContain('"app": "VRX"')
-    expect(content).not.toContain('elsewhere')
+  it('takes no input: a request cannot name a file or supply content', async () => {
+    await expectRefused('export-data', { path: 'elsewhere.json', content: '{}' })
+    expect(saveFile).not.toHaveBeenCalled()
   })
 
   it('opens no dialog and starts no read with no account', async () => {
@@ -147,12 +117,6 @@ describe('export-data handler', () => {
     })
     const file = JSON.parse(saveFile.mock.calls[0]![2]) as { vrchat: { gameFavorites: string } }
     expect(file.vrchat.gameFavorites).toBe('unavailable')
-  })
-
-  it('works without a prepare step', async () => {
-    handlers.clear()
-    registerDataExportHandlers({ sources: sources(), saveFile })
-    expect((await run()).ok).toBe(true)
   })
 
   it('answers stale and opens no dialog when the sign-in is replaced during the wait', async () => {
@@ -222,22 +186,16 @@ describe('export-data handler', () => {
   })
 
   it('shows one dialog at a time: presses while it is open join the first', async () => {
-    let finish: (saved: boolean) => void = () => undefined
-    saveFile.mockImplementation(
-      () =>
-        new Promise<boolean>((resolve) => {
-          finish = resolve
-        })
-    )
+    const dialog = Promise.withResolvers<boolean>()
+    saveFile.mockReturnValueOnce(dialog.promise)
     const first = run()
     const second = run()
     const third = run()
     await vi.waitFor(() => expect(saveFile).toHaveBeenCalledTimes(1))
-    finish(true)
+    dialog.resolve(true)
     const results = await Promise.all([first, second, third])
     expect(results.every((result) => result.ok)).toBe(true)
 
-    saveFile.mockResolvedValue(true)
     await run()
     expect(saveFile).toHaveBeenCalledTimes(2)
   })

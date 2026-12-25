@@ -1,63 +1,27 @@
-import { ipcMain, type IpcMainInvokeEvent } from 'electron'
-import type {
-  AutoBackupFolderResult,
-  AutoBackupRestoreResult,
-  AutoBackupStatus
-} from '@shared/autoBackup'
-import { isBackupId } from '../services/autoBackup'
-import { isTrustedIpcSender } from './security'
+import type { IpcMainInvokeEvent } from 'electron'
+import { z } from 'zod'
+import { isBackupId, type AutoBackup } from '../services/autoBackup'
+import { handle } from './handle'
+import { nothing } from './schemas'
 
-export interface AutoBackupHandlerOptions {
-  status: () => Promise<AutoBackupStatus>
-  /** The native folder dialog over the sender's window. Null when cancelled. */
-  pickFolder: (event: IpcMainInvokeEvent) => Promise<string | null>
-  /** `null` returns to VRX's own folder. A path never goes back to the renderer. */
-  setDirectory: (absolutePath: string | null) => Promise<AutoBackupFolderResult>
-  restore: (id: string) => Promise<AutoBackupRestoreResult>
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
-  const prototype: unknown = Object.getPrototypeOf(value)
-  return prototype === Object.prototype || prototype === null
-}
-
-/** The backup's directory name only. A slash, `..`, or any other field is refused. */
-function restoreId(raw: unknown): string | null {
-  if (!isPlainObject(raw)) return null
-  const keys = Object.keys(raw)
-  if (keys.length !== 1 || keys[0] !== 'id' || !Object.hasOwn(raw, 'id')) return null
-  return typeof raw.id === 'string' && isBackupId(raw.id) ? raw.id : null
-}
+/** The backup's directory name only, never a path. */
+const restoreRequest = z.strictObject({ id: z.string().refine(isBackupId) })
 
 /**
  * Scheduled local backups. The renderer never sends or receives a path.
  * Main owns the folder dialog and answers with a name or a reason.
  */
-export function registerAutoBackupHandlers(options: AutoBackupHandlerOptions): void {
-  ipcMain.handle('get-auto-backup', (event): Promise<AutoBackupStatus> => {
-    if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
-    return options.status()
+export function registerAutoBackupHandlers(
+  backups: Pick<AutoBackup, 'status' | 'setDirectory' | 'restore'>,
+  /** The native folder dialog over the sender's window. Null when cancelled. */
+  pickFolder: (event: IpcMainInvokeEvent) => Promise<string | null>
+): void {
+  handle('get-auto-backup', nothing, () => backups.status())
+  handle('choose-auto-backup-folder', nothing, async (_, event) => {
+    const picked = await pickFolder(event)
+    return picked === null ? { ok: false, reason: 'cancelled' } : backups.setDirectory(picked)
   })
-
-  ipcMain.handle('choose-auto-backup-folder', (event): Promise<AutoBackupFolderResult> => {
-    if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
-    return (async (): Promise<AutoBackupFolderResult> => {
-      const picked = await options.pickFolder(event)
-      if (picked === null) return { ok: false, reason: 'cancelled' }
-      return options.setDirectory(picked)
-    })()
-  })
-
-  ipcMain.handle('reset-auto-backup-folder', (event): Promise<AutoBackupFolderResult> => {
-    if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
-    return options.setDirectory(null)
-  })
-
-  ipcMain.handle('restore-auto-backup', (event, req: unknown): Promise<AutoBackupRestoreResult> => {
-    if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
-    const id = restoreId(req)
-    if (id === null) return Promise.resolve({ ok: false, reason: 'unknown' })
-    return options.restore(id)
-  })
+  // VRX's own folder again.
+  handle('reset-auto-backup-folder', nothing, () => backups.setDirectory(null))
+  handle('restore-auto-backup', restoreRequest, ({ id }) => backups.restore(id))
 }

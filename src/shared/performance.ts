@@ -38,18 +38,11 @@ export interface RawPerformanceProcess {
   cumulativeCpuSeconds: number | null
 }
 
-export interface PerformanceFacts {
-  version: string
-  channel: UpdateChannel
-  platform: string
-  arch: string
-  osRelease: string
-  packaged: boolean
-  mainHeapUsedBytes: number
-  windowReadyMs: number | null
-  firstRenderMs: number | null
-  sockets: Record<Platform, ConnectionHealth>
-}
+/** What does not come from the processes. */
+export type PerformanceFacts = Omit<
+  PerformanceSnapshot,
+  'totalWorkingSetKiB' | 'processes' | 'cpuIntervalMs'
+>
 
 interface CpuBaseline {
   at: number
@@ -135,22 +128,13 @@ export class PerformanceSampler {
     )
     this.baseline = { at, secondsByPid }
 
-    const info = this.facts()
-    const totalWorkingSetKiB = processes.reduce((sum, process) => sum + process.workingSetKiB, 0)
+    const facts = this.facts()
     return {
-      version: info.version,
-      channel: info.channel,
-      platform: info.platform,
-      arch: info.arch,
-      osRelease: info.osRelease,
-      packaged: info.packaged,
-      totalWorkingSetKiB,
+      ...facts,
+      mainHeapUsedBytes: wholeSize(facts.mainHeapUsedBytes),
+      totalWorkingSetKiB: processes.reduce((sum, process) => sum + process.workingSetKiB, 0),
       processes,
-      mainHeapUsedBytes: wholeSize(info.mainHeapUsedBytes),
-      windowReadyMs: info.windowReadyMs,
-      firstRenderMs: info.firstRenderMs,
-      cpuIntervalMs: intervalMs,
-      sockets: info.sockets
+      cpuIntervalMs: intervalMs
     }
   }
 }

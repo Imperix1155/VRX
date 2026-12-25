@@ -4,10 +4,8 @@ import type { AppBackgroundResult } from '@shared/ipc'
 /** Installation-wide, never persisted (only the friends namespace is). */
 export const appBackgroundKey = ['app-background'] as const
 
-export type AppBackgroundData = { dataUrl: string } | null
-
-/** The user's own background picture, read once from main. */
-export function useAppBackground(): UseQueryResult<AppBackgroundData, Error> {
+/** The user's own background picture as a `data:` URL, read once from main. */
+export function useAppBackground(): UseQueryResult<string | null, Error> {
   return useQuery({
     queryKey: appBackgroundKey,
     queryFn: () => window.vrx.getAppBackground()
@@ -22,10 +20,7 @@ export async function chooseAppBackground(client: QueryClient): Promise<AppBackg
   } catch {
     return { ok: false, reason: 'unreadable' }
   }
-  if (result.ok) {
-    const next: AppBackgroundData = { dataUrl: result.dataUrl }
-    client.setQueryData(appBackgroundKey, next)
-  }
+  if (result.ok) client.setQueryData(appBackgroundKey, result.dataUrl)
   return result
 }
 
@@ -36,7 +31,6 @@ export async function clearAppBackground(client: QueryClient): Promise<boolean> 
   } catch {
     return false
   }
-  const next: AppBackgroundData = null
-  client.setQueryData(appBackgroundKey, next)
+  client.setQueryData(appBackgroundKey, null)
   return true
 }

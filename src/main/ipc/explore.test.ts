@@ -1,22 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { IpcMainInvokeEvent } from 'electron'
 import type { ExploreService } from '../services/exploreService'
 import type { HomeWorldService } from '../services/homeWorldService'
+import type { WorldRatingService } from '../services/worldRatingService'
+import { ask, expectRefused } from './__testutils__/ipcTestKit'
+import {
+  registerExploreHandlers,
+  registerHomeWorldHandler,
+  registerWorldRatingHandlers
+} from './explore'
 
-const { handlers, trusted } = vi.hoisted(() => ({
-  handlers: new Map<string, (event: IpcMainInvokeEvent, request: unknown) => unknown>(),
-  trusted: { value: true }
-}))
-vi.mock('electron', () => ({
-  ipcMain: {
-    handle: (channel: string, handler: (event: IpcMainInvokeEvent, request: unknown) => unknown) =>
-      handlers.set(channel, handler)
-  }
-}))
-vi.mock('./security', () => ({ isTrustedIpcSender: () => trusted.value }))
-import { registerExploreHandlers, registerHomeWorldHandler } from './explore'
-
-const event = { senderFrame: {} } as IpcMainInvokeEvent
 const service = {
   setActive: vi.fn(),
   getSnapshot: vi.fn(),
@@ -25,103 +17,78 @@ const service = {
   getImage: vi.fn(),
   joinRoom: vi.fn()
 }
-const call = (channel: string, req: unknown): unknown => handlers.get(channel)!(event, req)
+const homeWorld = { setHomeWorld: vi.fn() }
+const ratings = { getWorldRating: vi.fn(), setWorldRating: vi.fn() }
+const methods = [service, homeWorld, ratings].flatMap((each) => Object.values(each))
+const world = { platform: 'vrchat', worldRef: 'world-ref' }
 
 beforeEach(() => {
-  handlers.clear()
-  trusted.value = true
   vi.clearAllMocks()
   registerExploreHandlers(service as unknown as ExploreService)
+  registerHomeWorldHandler(homeWorld as unknown as HomeWorldService)
+  registerWorldRatingHandlers(ratings as unknown as WorldRatingService)
 })
 
-describe('Explore IPC boundary', () => {
+describe('Explore over IPC', () => {
   it.each([
-    'set-explore-active',
-    'get-explore',
-    'get-explore-world',
-    'cancel-explore-world',
-    'get-explore-image',
-    'join-explore-room'
-  ])('guards %s before parsing or delegating', (channel) => {
-    trusted.value = false
-    expect(() => call(channel, null)).toThrow('Untrusted IPC sender')
-    for (const method of Object.values(service)) expect(method).not.toHaveBeenCalled()
+    ['get-explore', { platform: 'vrchat', reason: 'snapshot' }, service.getSnapshot, ['snapshot']],
+    ['get-explore-world', { ...world, reason: 'open' }, service.getWorld, ['world-ref', 'open']],
+    ['cancel-explore-world', world, service.cancelWorld, ['world-ref']],
+    ['get-explore-image', world, service.getImage, ['world-ref']],
+    [
+      'join-explore-room',
+      { platform: 'vrchat', selectionRef: 'room-ref', mode: 'vr' },
+      service.joinRoom,
+      ['room-ref', 'vr']
+    ],
+    ['set-home-world', world, homeWorld.setHomeWorld, ['world-ref']],
+    ['get-world-rating', world, ratings.getWorldRating, ['world-ref']],
+    [
+      'set-world-rating',
+      { ...world, value: 'like' },
+      ratings.setWorldRating,
+      ['world-ref', 'like']
+    ],
+    ['set-world-rating', { ...world, value: null }, ratings.setWorldRating, ['world-ref', null]]
+  ] as const)('%s passes on what was asked', async (channel, request, method, parts) => {
+    method.mockReturnValue('answer')
+    expect(await ask(channel, request)).toBe('answer')
+    expect(method).toHaveBeenCalledExactlyOnceWith('vrchat', ...parts)
   })
-  it('rejects arbitrary URLs, targets, unknown platforms and unbounded selection strings', () => {
-    for (const req of [
+
+  it('hears which platforms are shown', async () => {
+    await ask('set-explore-active', { platforms: ['vrchat', 'vrchat'] })
+    expect(service.setActive).toHaveBeenLastCalledWith(['vrchat'])
+    await ask('set-explore-active', { platforms: [] })
+    expect(service.setActive).toHaveBeenLastCalledWith([])
+  })
+
+  it('refuses unknown platforms, addresses, IDs of its own and unbounded references', async () => {
+    await expectRefused('set-explore-active', { platforms: ['vrchat', 'vrchat', 'vrchat'] })
+    await expectRefused('get-explore', { platform: 'steam', reason: 'manual' })
+    await expectRefused('get-explore', { platform: 'vrchat', reason: 'retry' })
+    const join = { platform: 'vrchat', selectionRef: 'room-ref', mode: 'vr' }
+    await expectRefused('join-explore-room', { ...join, selectionRef: 'x'.repeat(129) })
+    await expectRefused('join-explore-room', { ...join, mode: 'flat' })
+    await expectRefused('join-explore-room', { ...join, worldId: 'forged' })
+    await expectRefused('set-world-rating', world)
+    await expectRefused('set-world-rating', { ...world, value: 'love' })
+    for (const request of [
       null,
       {},
-      { platform: 'steam', reason: 'manual' },
-      { platform: 'vrchat', reason: 'retry' }
+      { ...world, platform: 'steam' },
+      { ...world, worldRef: '' },
+      { ...world, worldRef: 'x'.repeat(129) },
+      { ...world, worldId: 'wrld_x' },
+      { ...world, url: 'https://example.test' }
     ]) {
-      expect(() => call('get-explore', req)).toThrow()
+      await expectRefused('get-explore-world', { ...request, reason: 'open' })
+      await expectRefused('cancel-explore-world', request)
+      await expectRefused('get-explore-image', request)
+      await expectRefused('set-home-world', request)
+      await expectRefused('get-world-rating', request)
+      await expectRefused('set-world-rating', { ...request, value: 'like' })
     }
-    expect(() =>
-      call('get-explore-image', {
-        platform: 'vrchat',
-        worldRef: 'ref',
-        url: 'https://example.test'
-      })
-    ).toThrow()
-    expect(() =>
-      call('join-explore-room', { platform: 'vrchat', selectionRef: 'x'.repeat(129), mode: 'vr' })
-    ).toThrow()
-    expect(() =>
-      call('join-explore-room', {
-        platform: 'vrchat',
-        selectionRef: 'ref',
-        mode: 'vr',
-        worldId: 'forged'
-      })
-    ).toThrow()
-    expect(() =>
-      call('set-explore-active', { platforms: ['vrchat', 'vrchat', 'vrchat'] })
-    ).toThrow()
-    for (const method of Object.values(service)) expect(method).not.toHaveBeenCalled()
-  })
-  it('delegates cache-only reads and opaque action selections without inventing upstream targets', () => {
-    call('get-explore', { platform: 'vrchat', reason: 'snapshot' })
-    call('get-explore-world', { platform: 'chilloutvr', worldRef: 'world-ref', reason: 'open' })
-    call('cancel-explore-world', { platform: 'chilloutvr', worldRef: 'world-ref' })
-    call('get-explore-image', { platform: 'vrchat', worldRef: 'world-ref' })
-    call('join-explore-room', { platform: 'chilloutvr', selectionRef: 'room-ref', mode: 'vr' })
-    call('set-explore-active', { platforms: ['vrchat', 'vrchat'] })
-    expect(service.getSnapshot).toHaveBeenCalledWith('vrchat', 'snapshot')
-    expect(service.getWorld).toHaveBeenCalledWith('chilloutvr', 'world-ref', 'open')
-    expect(service.cancelWorld).toHaveBeenCalledWith('chilloutvr', 'world-ref')
-    expect(service.getImage).toHaveBeenCalledWith('vrchat', 'world-ref')
-    expect(service.joinRoom).toHaveBeenCalledWith('chilloutvr', 'room-ref', 'vr')
-    expect(service.setActive).toHaveBeenCalledWith(['vrchat'])
-  })
-})
-
-describe('Home world IPC boundary', () => {
-  const homeWorld = { setHomeWorld: vi.fn(() => Promise.resolve({ ok: true })) }
-  beforeEach(() => {
-    registerHomeWorldHandler(homeWorld as unknown as HomeWorldService)
-  })
-
-  it('guards set-home-world before parsing or delegating', () => {
-    trusted.value = false
-    expect(() => call('set-home-world', { platform: 'vrchat', worldRef: 'ref' })).toThrow(
-      'Untrusted IPC sender'
-    )
-    expect(homeWorld.setHomeWorld).not.toHaveBeenCalled()
-  })
-
-  it('takes only a platform and a bounded reference, never a world ID field', () => {
-    for (const req of [
-      null,
-      {},
-      { platform: 'steam', worldRef: 'ref' },
-      { platform: 'vrchat', worldRef: '' },
-      { platform: 'vrchat', worldRef: 'x'.repeat(129) },
-      { platform: 'vrchat', worldRef: 'ref', worldId: 'wrld_x' }
-    ]) {
-      expect(() => call('set-home-world', req)).toThrow()
-    }
-    expect(homeWorld.setHomeWorld).not.toHaveBeenCalled()
-    void call('set-home-world', { platform: 'chilloutvr', worldRef: 'ref' })
-    expect(homeWorld.setHomeWorld).toHaveBeenCalledWith('chilloutvr', 'ref')
+    for (const method of methods) expect(method).not.toHaveBeenCalled()
   })
 })

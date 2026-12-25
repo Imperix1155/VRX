@@ -5,6 +5,7 @@ import {
 import { RequestQueueFullError, RequestCancelledError } from './adapters/errors'
 import { assertRequestLease, type AvatarRequestLease } from './adapters/RequestLease'
 import { API_TIMEOUT_MS } from '@shared/constants'
+import type { PictureRendition } from '@shared/types'
 import { VRC_USER_AGENT } from './adapters/VrcApiClient'
 import type { ImageDiskStore, StoredImage } from './imageDiskStore'
 
@@ -47,14 +48,6 @@ export const AVATAR_MAX_BODY_BYTES = 3 * 1024 * 1024
 export const AVATAR_MAX_URL_LENGTH = 2048
 export const AVATAR_NEGATIVE_CACHE_MS = 30_000
 export const AVATAR_POSITIVE_CACHE_MS = 60 * 60 * 1000
-
-/**
- * `avatar` asks for a small copy sized for the round friend pictures (at most
- * 64 px on screen). `picture` is a card-sized copy for world and avatar
- * pictures, reached through `getPicture`, which also asks VRChat for the full
- * picture instead of its small thumbnail. Everything else uses `original`.
- */
-export type ImageRendition = 'original' | 'avatar' | 'picture'
 
 /** How long a full picture VRChat refused is skipped in favor of its thumbnail. */
 export const PICTURE_REFUSED_MS = 60 * 60 * 1000
@@ -106,7 +99,7 @@ export type AvatarRenditionMaker = (image: StoredImage) => StoredImage | null
 const AVATAR_RENDITION_KEY_SUFFIX = '#vrx-avatar'
 const PICTURE_RENDITION_KEY_SUFFIX = '#vrx-picture'
 
-function renditionKey(url: string, rendition: ImageRendition): string {
+function renditionKey(url: string, rendition: PictureRendition): string {
   if (rendition === 'avatar') return url + AVATAR_RENDITION_KEY_SUFFIX
   if (rendition === 'picture') return url + PICTURE_RENDITION_KEY_SUFFIX
   return url
@@ -306,7 +299,7 @@ export class AvatarCache {
    * kept in memory or on disk, or null. Makes no request, so the renderer can
    * show kept pictures at once and line up only real downloads.
    */
-  async peek(value: string, rendition: ImageRendition = 'original'): Promise<string | null> {
+  async peek(value: string, rendition: PictureRendition = 'original'): Promise<string | null> {
     if (rendition === 'picture') return this.peekKeptPicture(value)
     const parsed = parseAllowedAvatarUrl(value)
     if (parsed === null) return null
@@ -374,7 +367,7 @@ export class AvatarCache {
     this.fullPicturesPausedUntil = 0
   }
 
-  get(value: string, rendition: ImageRendition = 'original'): Promise<string | null> {
+  get(value: string, rendition: PictureRendition = 'original'): Promise<string | null> {
     const parsed = parseAllowedAvatarUrl(value)
     if (!parsed) return Promise.resolve(null)
     const url = parsed.href
@@ -419,7 +412,7 @@ export class AvatarCache {
    * Disk-tier lookup; a hit is also kept in memory. Never makes a request. An
    * `avatar` or `picture` miss can still be built from a stored original.
    */
-  private async readStored(url: string, rendition: ImageRendition): Promise<string | null> {
+  private async readStored(url: string, rendition: PictureRendition): Promise<string | null> {
     const store = this.storeFor(url)
     if (store === null) return null
     const key = renditionKey(url, rendition)
@@ -445,7 +438,7 @@ export class AvatarCache {
   }
 
   /** The image to keep for a rendition; the original when no smaller copy is made. */
-  private toRendition(image: StoredImage, rendition: ImageRendition): StoredImage {
+  private toRendition(image: StoredImage, rendition: PictureRendition): StoredImage {
     const make =
       rendition === 'avatar'
         ? this.makeAvatarRendition
@@ -462,7 +455,7 @@ export class AvatarCache {
 
   private async fetchAndCache(
     url: string,
-    rendition: ImageRendition,
+    rendition: PictureRendition,
     lease?: AvatarRequestLease
   ): Promise<string | null> {
     const stored = await this.readStored(url, rendition)

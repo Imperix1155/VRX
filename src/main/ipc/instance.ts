@@ -1,29 +1,38 @@
-import { ipcMain } from 'electron'
-import type { InstanceActionResult, IpcInvoke } from '@shared/ipc'
-import { PLATFORMS, type JoinMode, type Platform } from '@shared/types'
+import { z } from 'zod'
+import type { InstanceActionResult } from '@shared/ipc'
+import type { InstanceInfo, JoinMode, Platform } from '@shared/types'
 import { isFriendJoinable } from '@shared/joinability'
 import { hotInstanceKey } from '@shared/hotInstanceKey'
-import type { InstanceInfo } from '@shared/types'
+import log from '../logger'
 import type { AccountSession } from '../services/accountSession'
 import type { IPlatformAdapter } from '../services/adapters/IPlatformAdapter'
 import type { GameHandoff } from '../services/gameHandoff'
 import type { InboxService } from '../services/inbox'
 import type { FriendLists } from '../services/friendLists'
-import { isTrustedIpcSender } from './security'
-import { isAllowedLaunchUrl } from './url-allowlist'
 import type { JoinCoordinator } from '../services/joinCoordinator'
+import { handle } from './handle'
+import { joinMode, platform, platformRequest } from './schemas'
+import { isAllowedLaunchUrl } from './url-allowlist'
 
-const VALID_PLATFORMS: ReadonlySet<unknown> = new Set(PLATFORMS)
-const VALID_JOIN_MODES = new Set<JoinMode>(['desktop', 'vr'])
-const MAX_TARGET_FIELD_LENGTH = 2_048
-const MAX_FRIEND_ID_LENGTH = 128
-/** `invite:<platform record ID>`, as `InboxService` issues it. */
-const MAX_INVITE_ROW_ID_LENGTH = 160
-const INVITE_ROW_ID_PATTERN = /^invite:[A-Za-z0-9_:.-]+$/
+const targetPart = z.string().min(1).max(2_048)
+const joinRequest = z.strictObject({
+  platform,
+  friendId: z.string().min(1).max(128),
+  mode: joinMode,
+  expectedTarget: z.strictObject({ worldId: targetPart, instanceId: targetPart })
+})
+const inviteRequest = z.strictObject({
+  platform,
+  /** `invite:<platform record ID>`, as `InboxService` issues it. */
+  id: z
+    .string()
+    .max(160)
+    .regex(/^invite:[A-Za-z0-9_:.-]+$/),
+  mode: joinMode
+})
 
 export interface InstanceHandlerOptions {
   isJoinAllowed: () => boolean
-  log: (message: 'instance action denied', meta: { platform: Platform; reason: string }) => void
   joinCoordinator: JoinCoordinator
   /** Launch, or reach the game that is already open. */
   gameHandoff: GameHandoff
@@ -57,12 +66,12 @@ export function registerInstanceHandlers(
   friendLists: Pick<FriendLists, 'locate'>,
   options: InstanceHandlerOptions
 ): void {
-  const { accountSession, gameHandoff, inbox, isJoinAllowed, joinCoordinator, log } = options
+  const { accountSession, gameHandoff, inbox, isJoinAllowed, joinCoordinator } = options
   const denied = (
     platform: Platform,
     reason: Exclude<InstanceActionResult, { ok: true }>['reason']
   ): InstanceActionResult => {
-    log('instance action denied', { platform, reason })
+    log.warn('instance action denied', { platform, reason })
     return { ok: false, reason }
   }
   /** Capture the signed-in account now; the check fails once it changes. */
@@ -103,66 +112,30 @@ export function registerInstanceHandlers(
     }
   }
 
-  ipcMain.handle('join-instance', async (event, req: IpcInvoke['join-instance']['req']) => {
-    if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
-    if (
-      !req ||
-      !VALID_PLATFORMS.has(req.platform) ||
-      typeof req.friendId !== 'string' ||
-      !req.friendId ||
-      req.friendId.length > MAX_FRIEND_ID_LENGTH ||
-      !VALID_JOIN_MODES.has(req.mode) ||
-      typeof req.expectedTarget !== 'object' ||
-      req.expectedTarget === null ||
-      typeof req.expectedTarget.worldId !== 'string' ||
-      typeof req.expectedTarget.instanceId !== 'string' ||
-      !req.expectedTarget.worldId ||
-      !req.expectedTarget.instanceId ||
-      req.expectedTarget.worldId.length > MAX_TARGET_FIELD_LENGTH ||
-      req.expectedTarget.instanceId.length > MAX_TARGET_FIELD_LENGTH
-    ) {
-      throw new Error('Invalid join-instance request')
-    }
-    if (!isJoinAllowed()) return denied(req.platform, 'joining-disabled')
-    const located = friendLists.locate(req.platform, req.friendId)
-    if (!located.ok) return denied(req.platform, located.reason)
-    if (!isFriendJoinable(located.friend)) return denied(req.platform, 'not-joinable')
+  handle('join-instance', joinRequest, ({ platform, friendId, mode, expectedTarget }) => {
+    if (!isJoinAllowed()) return denied(platform, 'joining-disabled')
+    const located = friendLists.locate(platform, friendId)
+    if (!located.ok) return denied(platform, located.reason)
+    if (!isFriendJoinable(located.friend)) return denied(platform, 'not-joinable')
 
     // The place the page expected is only compared, never opened.
     const { instance } = located.friend
-    const { expectedTarget } = req
-    if (hotInstanceKey(req.platform, instance) !== hotInstanceKey(req.platform, expectedTarget)) {
-      return denied(req.platform, 'target-changed')
+    if (hotInstanceKey(platform, instance) !== hotInstanceKey(platform, expectedTarget)) {
+      return denied(platform, 'target-changed')
     }
-    return join(adapters[req.platform], instance, req.mode, req.friendId)
+    return join(adapters[platform], instance, mode, friendId)
   })
 
   // Join the instance an invite row leads to. The row's location was read and
   // shape-checked by the platform pipeline and never left main; the renderer
   // only names the row. From there it is the same path as a friend's Join.
-  ipcMain.handle('join-invite', async (event, req: IpcInvoke['join-invite']['req']) => {
-    if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
-    if (
-      !req ||
-      !VALID_PLATFORMS.has(req.platform) ||
-      typeof req.id !== 'string' ||
-      req.id.length > MAX_INVITE_ROW_ID_LENGTH ||
-      !INVITE_ROW_ID_PATTERN.test(req.id) ||
-      !VALID_JOIN_MODES.has(req.mode)
-    ) {
-      throw new Error('Invalid join-invite request')
-    }
-    if (!isJoinAllowed()) return denied(req.platform, 'joining-disabled')
+  handle('join-invite', inviteRequest, ({ platform, id, mode }) => {
+    if (!isJoinAllowed()) return denied(platform, 'joining-disabled')
     // Gone (hidden, replaced, or another account's), or it named no instance.
-    const target = inbox.inviteTarget(req.platform, req.id)
-    if (target === null) return denied(req.platform, 'stale')
-    return join(adapters[req.platform], inviteInstance(target.location), req.mode, target.senderId)
+    const target = inbox.inviteTarget(platform, id)
+    if (target === null) return denied(platform, 'stale')
+    return join(adapters[platform], inviteInstance(target.location), mode, target.senderId)
   })
 
-  ipcMain.handle('get-join-handoff', async (event, req: IpcInvoke['get-join-handoff']['req']) => {
-    if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
-    if (!req || !VALID_PLATFORMS.has(req.platform))
-      throw new Error('Invalid get-join-handoff request')
-    return gameHandoff.preview(req.platform)
-  })
+  handle('get-join-handoff', platformRequest, ({ platform }) => gameHandoff.preview(platform))
 }

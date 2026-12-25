@@ -393,9 +393,16 @@ export type LoginResult =
       sessionCleared?: true
     }
 
+// ─── Pictures ────────────────────────────────────────────────────────────────
+/** `avatar`: the small copy for round friend pictures. `picture`: the sharp,
+ *  card-sized copy for worlds and avatars. */
+export const PICTURE_RENDITIONS = ['original', 'avatar', 'picture'] as const
+export type PictureRendition = (typeof PICTURE_RENDITIONS)[number]
+
 // ─── Instance join (VRX-16) ──────────────────────────────────────────────────
 /** Wire launch mode consumed by buildJoinUrl; unlike the preference, it never includes `ask`. */
-export type JoinMode = 'desktop' | 'vr'
+export const JOIN_MODES = ['desktop', 'vr'] as const
+export type JoinMode = (typeof JOIN_MODES)[number]
 
 /** Persisted Join preference; unlike wire JoinMode, `ask` defers selection to action time. */
 export const JOIN_MODE_PREFERENCES = ['ask', 'vr', 'desktop'] as const

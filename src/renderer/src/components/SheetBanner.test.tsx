@@ -4,6 +4,7 @@ import { StrictMode } from 'react'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CommunityGroup } from '@shared/community'
+import type { IpcInvoke } from '@shared/ipc'
 import type { Platform } from '@shared/types'
 import '../i18n'
 import { translate as msg } from '../i18n/translate'
@@ -25,11 +26,7 @@ class InView implements Partial<IntersectionObserver> {
 
 /** What main has for each address; for any other it has no picture. */
 let pictures: Record<string, string>
-const getAvatar = vi.fn((url: string) =>
-  Promise.resolve(
-    pictures[url] === undefined ? null : { ok: true as const, dataUrl: pictures[url] }
-  )
-)
+const getAvatar = vi.fn(async ({ url }: IpcInvoke['get-avatar']['req']) => pictures[url] ?? null)
 const image = (within: HTMLElement): HTMLImageElement | null => within.querySelector('img')
 
 beforeEach(() => {
@@ -66,7 +63,7 @@ describe('SheetBanner', () => {
     }
     const banner = show('a', 'https://files.example/a-banner.png')
     await waitFor(() => expect(image(banner)?.src).toBe('data:image/png;base64,YmFubmVy'))
-    expect(getAvatar).not.toHaveBeenCalledWith('https://files.example/a-icon.png')
+    expect(getAvatar).toHaveBeenCalledOnce()
     expect(within(banner).getByRole('heading', { name: 'a' })).toBeTruthy()
   })
 

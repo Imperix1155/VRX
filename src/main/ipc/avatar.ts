@@ -1,25 +1,17 @@
-import { ipcMain } from 'electron'
-import type { IpcInvoke } from '@shared/ipc'
+import { z } from 'zod'
+import { PICTURE_RENDITIONS } from '@shared/types'
 import { AVATAR_MAX_URL_LENGTH, avatarCache } from '../services/avatarCache'
-import { isTrustedIpcSender } from './security'
+import { handle } from './handle'
+
+const pictureRequest = z.strictObject({
+  url: z.string().max(AVATAR_MAX_URL_LENGTH),
+  rendition: z.enum(PICTURE_RENDITIONS),
+  keptOnly: z.boolean().optional()
+})
 
 export function registerAvatarHandlers(): void {
-  ipcMain.handle('get-avatar', async (event, req: IpcInvoke['get-avatar']['req']) => {
-    if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
-    if (!req || typeof req.url !== 'string' || req.url.length > AVATAR_MAX_URL_LENGTH) {
-      throw new Error('Invalid avatar URL')
-    }
-    if (req.rendition !== undefined && req.rendition !== 'avatar' && req.rendition !== 'picture') {
-      throw new Error('Invalid avatar rendition')
-    }
-    if (req.keptOnly !== undefined && req.keptOnly !== true) {
-      throw new Error('Invalid avatar request')
-    }
-    const dataUrl = req.keptOnly
-      ? await avatarCache.peek(req.url, req.rendition ?? 'original')
-      : req.rendition === 'picture'
-        ? await avatarCache.getPicture(req.url)
-        : await avatarCache.get(req.url, req.rendition ?? 'original')
-    return dataUrl === null ? null : { ok: true, dataUrl }
+  handle('get-avatar', pictureRequest, ({ url, rendition, keptOnly }) => {
+    if (keptOnly) return avatarCache.peek(url, rendition)
+    return rendition === 'picture' ? avatarCache.getPicture(url) : avatarCache.get(url, rendition)
   })
 }

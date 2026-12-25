@@ -48,10 +48,9 @@ export interface BackgroundPicturePicker {
 /** Choose and remove state for one picker; see `components/BackgroundPicturePicker`. */
 export function useBackgroundPicturePicker(): BackgroundPicturePicker {
   const queryClient = useQueryClient()
-  const { data } = useAppBackground()
+  const { data: dataUrl = null } = useAppBackground()
   const [busy, setBusy] = useState(false)
   const [errorKey, setErrorKey] = useState<string | null>(null)
-  const dataUrl = data?.dataUrl ?? null
   const [fit, setFit] = useState<{ url: string; warning: BackgroundPictureWarning | null } | null>(
     null
   )

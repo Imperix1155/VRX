@@ -1,25 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { IpcMainInvokeEvent } from 'electron'
 import { AccountSession } from '../services/accountSession'
 import type { GameFavoritesService } from '../services/gameFavorites'
+import { ask, expectRefused } from './__testutils__/ipcTestKit'
 import type { FavoriteWorldsExplore } from './favorites'
-
-const handlers = new Map<string, (event: unknown, req: unknown) => unknown>()
-
-vi.mock('electron', () => ({
-  ipcMain: {
-    handle: vi.fn((channel: string, fn: (event: unknown, req: unknown) => unknown) => {
-      handlers.set(channel, fn)
-    })
-  }
-}))
-
-const trusted = vi.hoisted(() => ({ value: true }))
-vi.mock('./security', () => ({ isTrustedIpcSender: vi.fn(() => trusted.value) }))
-
 import { registerGameFavoritesHandlers } from './gameFavorites'
 
-const event = { senderFrame: {} } as unknown as IpcMainInvokeEvent
 const ME = { platform: 'vrchat', accountId: 'usr_me' } as const
 const evidence = {
   platform: 'vrchat' as const,
@@ -56,9 +41,7 @@ describe('game favorites handlers', () => {
   const accountSession = new AccountSession()
 
   beforeEach(() => {
-    handlers.clear()
-    trusted.value = true
-    for (const fn of [...Object.values(service), ...Object.values(explore)]) fn.mockClear()
+    vi.clearAllMocks()
     accountSession.setAccount('vrchat', 'usr_me')
     registerGameFavoritesHandlers(
       service as unknown as GameFavoritesService,
@@ -67,18 +50,8 @@ describe('game favorites handlers', () => {
     )
   })
 
-  it('rejects an untrusted sender before reading or writing', async () => {
-    trusted.value = false
-    await expect(
-      Promise.resolve().then(() => handlers.get('get-game-favorites')!(event, ME))
-    ).rejects.toThrow('Untrusted IPC sender')
-    expect(() => handlers.get('set-game-favorite')!(event, {})).toThrow('Untrusted IPC sender')
-    expect(service.get).not.toHaveBeenCalled()
-    expect(service.set).not.toHaveBeenCalled()
-  })
-
   it('hands favorite worlds out as Explore references, never raw ids alone', async () => {
-    const result = await handlers.get('get-game-favorites')!(event, { ...ME, refresh: true })
+    const result = await ask('get-game-favorites', { ...ME, refresh: true })
     expect(service.get).toHaveBeenCalledWith('vrchat', true)
     expect(result).toMatchObject({
       state: 'ready',
@@ -89,22 +62,23 @@ describe('game favorites handlers', () => {
 
   it('names a world by its reference and refuses an expired one', async () => {
     const add = { ...ME, kind: 'world', groupKey: 'world:worlds1', on: true }
-    await handlers.get('set-game-favorite')!(event, { ...add, worldRef: 'ref-a' })
+    await ask('set-game-favorite', { ...add, worldRef: 'ref-a' })
     expect(service.set).toHaveBeenCalledWith(
       expect.objectContaining({ kind: 'world', id: 'wrld_a', world: evidence })
     )
-    expect(
-      await handlers.get('set-game-favorite')!(event, { ...add, worldRef: 'ref-gone' })
-    ).toEqual({ ok: false, reason: 'stale' })
+    expect(await ask('set-game-favorite', { ...add, worldRef: 'ref-gone' })).toEqual({
+      ok: false,
+      reason: 'stale'
+    })
   })
 
   it('answers only for the account that is signed in', async () => {
     accountSession.setAccount('vrchat', 'usr_other')
-    expect(await handlers.get('get-game-favorites')!(event, ME)).toEqual({
+    expect(await ask('get-game-favorites', ME)).toEqual({
       state: 'not-authenticated'
     })
     const change = { ...ME, kind: 'friend', friendId: 'usr_a', groupKey: 'x', on: true }
-    expect(await handlers.get('set-game-favorite')!(event, change)).toEqual({
+    expect(await ask('set-game-favorite', change)).toEqual({
       ok: false,
       reason: 'stale'
     })
@@ -121,10 +95,7 @@ describe('game favorites handlers', () => {
       { ...friend, groupKey: '' },
       { ...friend, extra: 1 }
     ]) {
-      expect(await handlers.get('set-game-favorite')!(event, bad)).toEqual({
-        ok: false,
-        reason: 'invalid'
-      })
+      await expectRefused('set-game-favorite', bad)
     }
     expect(service.set).not.toHaveBeenCalled()
   })

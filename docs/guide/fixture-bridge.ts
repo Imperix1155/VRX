@@ -208,15 +208,15 @@ export function createFixtureBridge(variant: string): FixtureBridge {
       friendsFailureFor(variant)?.platform === platform
         ? Promise.reject(new Error('Synthetic roster refresh failed'))
         : Promise.resolve({ friends: friends[platform], revision: 0, isWhole: true }),
-    getAvatar: (url) => {
+    // Fixture pictures are data URLs; nothing is kept the way main keeps downloads.
+    getAvatar: ({ url, keptOnly }) => {
+      if (keptOnly) return Promise.resolve(null)
       // `pictures-loading` holds every picture on its way, so the waiting look
       // (Groups, Search tiles) can be inspected.
       if (variant === 'pictures-loading') return new Promise<never>(() => {})
       const dataUrl = worldImages[url] ?? (url.startsWith('data:image/') ? url : undefined)
-      return Promise.resolve(dataUrl ? { ok: true, dataUrl } : null)
+      return Promise.resolve(dataUrl ?? null)
     },
-    // Fixture pictures are data URLs; nothing is kept the way main keeps downloads.
-    getKeptAvatar: () => Promise.resolve(null),
     getAvatarLibrary: ({ platform }) =>
       Promise.resolve({
         ok: true,
@@ -455,7 +455,7 @@ export function createFixtureBridge(variant: string): FixtureBridge {
     openLogsFolder: () => Promise.resolve(),
     openBugReport: () => Promise.resolve(),
     testVrAlert: () => Promise.resolve({ ok: true as const }),
-    getAppBackground: () => Promise.resolve(picture === null ? null : { dataUrl: picture }),
+    getAppBackground: () => Promise.resolve(picture),
     chooseAppBackground: () => {
       picture = backgroundPicture
       return Promise.resolve({ ok: true, dataUrl: picture })

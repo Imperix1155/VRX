@@ -2,8 +2,8 @@
 
 ## Purpose
 
-The narrow, typed renderer-to-main boundary. `index.ts` registers every
-handler; each domain file validates its requests and calls main-owned
+The narrow, typed renderer-to-main boundary. `handle.ts` is the one way in;
+each domain file says what its requests look like and calls main-owned
 services. Persistence, network, cache and account-transition policy stay in
 services.
 
@@ -13,28 +13,32 @@ services.
   types. The catalog's
   [IPC section](../../../docs/internal-api/2-ipc-channels.md) lists each
   channel, its input, result and budget.
-- `index.ts` is the only registration point. It wraps each handler as sender
-  check, then per-channel limiter, then domain handler, and guards the
-  `renderer-hydrated` notification the same way.
+- `handle.ts` is the only user of `ipcMain`: `handle(channel, shape, answer)`
+  for a request, `listen(channel, hear)` for a notification. It checks the
+  sender, then the budget, then the shape, and only then calls the domain's
+  `answer`. `app.ts` calls each domain's `register…Handlers`.
 - `security.ts` owns `isTrustedIpcSender`, `rate-limit.ts` owns budgets and
-  denial shapes, and `url-allowlist.ts` owns the pure `isAllowedUrl` and
-  `isAllowedLaunchUrl` predicates.
-- The preload bridge ([`index.ts`](../../preload/index.ts),
-  [`index.d.ts`](../../preload/index.d.ts)) exposes typed methods and
+  denial shapes, `schemas.ts` holds the parts several requests share, and
+  `url-allowlist.ts` owns the pure `isAllowedUrl` and `isAllowedLaunchUrl`
+  predicates.
+- The preload bridge ([`index.ts`](../../preload/index.ts), built from
+  [`@shared/bridge`](../../shared/bridge.ts)) exposes typed methods and
   subscriptions only. It may normalize the `rate_limited` error, adds no
   authority or policy, and every subscription returns an unsubscribe.
 
 ## Local Contracts
 
-- **Trust.** Every handler first calls `isTrustedIpcSender(event.senderFrame)`
-  and throws for an untrusted sender; the `index.ts` shell repeats the check
-  before the limiter so untrusted calls never spend the budget. Dev trusts the
+- **Trust.** `handle` and `listen` ask `isTrustedIpcSender(event.senderFrame)`
+  first. Anyone else gets an error and spends no budget. Dev trusts the
   exact `ELECTRON_RENDERER_URL` origin. Built runs trust only the top-level
   `out/renderer/index.html` under the app path, never another file or a
   subframe.
-- **Validation.** Check shape before use: allowlisted platform, string types,
-  length caps, rejected prototype keys, strict zod schemas where a domain has
-  them. Log no request data; denial logs carry platform and reason only.
+- **Validation.** Every channel has a zod shape: strict objects, allowlisted
+  platforms, length caps; `nothing` where nothing is asked for. A request of
+  another shape is rejected with `Invalid <channel> request` and never reaches
+  the domain, which takes its request as typed. The window reads that as a
+  failure like any other. Log no request data; denial logs carry platform and
+  reason only.
 - **Budgets.** Every invoke and notification channel has an
   `IPC_RATE_LIMIT_BUDGETS` entry (`satisfies` enforces it). Windows are
   timer-free and monotonic and warn once per window. Action channels return
@@ -57,8 +61,8 @@ services.
   account gets `stale` and nothing launches. `join-invite`
   takes an inbox row key and nothing else: main reads where the invite leads
   from `InboxService.inviteTarget`, then follows the same URL build,
-  allowlist, account fence, coordinator and hand-off. A place or link in the
-  request is never read.
+  allowlist, account fence, coordinator and hand-off. A request with a place
+  or a link is refused.
 - **Links.** `open-url` opens only `isAllowedUrl` HTTPS links. Game schemes
   are reachable only from main-built join paths. `launch-game` (Quick launch)
   takes a platform and nothing else: main builds that game's Steam link,
@@ -85,19 +89,22 @@ services.
 ## Work Guidance
 
 - Add a channel only when no catalogued channel fits. Change `@shared/ipc`,
-  preload `index.ts` and `index.d.ts`, registration, the budget table, handler
-  tests, the design guide's `fixture-bridge.ts` and the catalog together.
+  `@shared/bridge`, the budget table, the handler and its tests, the design
+  guide's `fixture-bridge.ts` and the catalog together.
 - Keep URL predicates pure and tested without Electron. `get-app-status`
   returns the live `AppStatusService.snapshot()`, never a fixed value.
 
 ## Verification
 
-- Run the changed handler's tests, plus `index.test.ts` and
-  `src/preload/index.test.ts` when registration or the bridge changes, then
-  the root gate.
-- Cover trusted and untrusted senders, invalid shapes, stale leases, rate
-  limits and denial paths. URL or launch changes need exact allowlist and
-  target-mismatch cases.
+- Run the changed handler's tests, plus `handle.test.ts` and
+  `src/preload/index.test.ts` when `handle`, a budget or the bridge changes,
+  then the root gate. `handle.test.ts` also checks that every channel has one
+  handler and that `app.ts` registers every domain.
+- Tests ask as the window does, with `ask`, `event` and `expectRefused` from
+  `__testutils__/ipcTestKit.ts`, imported before the handlers. Sender checks,
+  budgets and denials are covered once, in `handle.test.ts`; a domain's tests
+  cover its request shape, stale accounts and what it passes on. URL or launch
+  changes need exact allowlist and target-mismatch cases.
 - Confirm no handler leaks credentials, raw errors, locations or URLs in logs.
 
 ## Child DOX Index

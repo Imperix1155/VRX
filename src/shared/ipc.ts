@@ -19,6 +19,7 @@ import type {
   JoinHandoff,
   JoinMode,
   LoginResult,
+  PictureRendition,
   Platform
 } from '@shared/types'
 import type { Settings } from '@shared/settings'
@@ -234,14 +235,11 @@ export interface IpcInvoke {
   'get-linked-profiles': { req: void; res: LinkedProfile[] }
   'change-linked-profile': { req: LinkChange; res: LinkResult }
   'get-friends': { req: { platform: Platform }; res: FriendsAnswer }
-  /**
-   * `rendition: 'avatar'` asks for the small copy used by round friend pictures;
-   * `'picture'` for a sharp, card-sized world or avatar picture.
-   */
+  /** A picture as a `data:` URL, or null without one. `keptOnly` answers from a
+   *  copy main already keeps, never with a download. */
   'get-avatar': {
-    /** `keptOnly`: answer only from a copy already kept; never a request. */
-    req: { url: string; rendition?: 'avatar' | 'picture'; keptOnly?: true }
-    res: { ok: true; dataUrl: string } | null
+    req: { url: string; rendition: PictureRendition; keptOnly?: boolean }
+    res: string | null
   }
   /** The signed-in user's own avatars and the one they wear now. Never on a timer. */
   'get-avatar-library': { req: { platform: Platform }; res: AvatarLibraryResult }
@@ -348,7 +346,7 @@ export interface IpcInvoke {
     res: { ok: true } | { ok: false; reason: 'failed' | 'rate-limited' }
   }
   /** The user's own background picture as a `data:` URL, or null when none is set. */
-  'get-app-background': { req: void; res: { dataUrl: string } | null }
+  'get-app-background': { req: void; res: string | null }
   /** Open the native picture dialog; main reads, re-encodes, and keeps the picked file. */
   'choose-app-background': { req: void; res: AppBackgroundResult }
   /** Forget the background picture. */

@@ -1,24 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { IpcMainInvokeEvent } from 'electron'
 import type { Favorites } from '../services/favorites'
-import type { FavoriteWorldsExplore } from './favorites'
+import { ask, expectRefused } from './__testutils__/ipcTestKit'
+import { registerFavoritesHandlers, type FavoriteWorldsExplore } from './favorites'
 
-const handlers = new Map<string, (event: unknown, req: unknown) => unknown>()
-
-vi.mock('electron', () => ({
-  ipcMain: {
-    handle: vi.fn((channel: string, fn: (event: unknown, req: unknown) => unknown) => {
-      handlers.set(channel, fn)
-    })
-  }
-}))
-
-const trusted = vi.hoisted(() => ({ value: true }))
-vi.mock('./security', () => ({ isTrustedIpcSender: vi.fn(() => trusted.value) }))
-
-import { registerFavoritesHandlers } from './favorites'
-
-const event = { senderFrame: {} } as unknown as IpcMainInvokeEvent
 const ME = { platform: 'vrchat', accountId: 'usr_me' } as const
 const evidence = {
   platform: 'vrchat' as const,
@@ -49,71 +33,43 @@ describe('favorites handlers', () => {
   }
 
   beforeEach(() => {
-    handlers.clear()
-    trusted.value = true
-    for (const fn of [...Object.values(favorites), ...Object.values(explore)]) fn.mockClear()
+    vi.clearAllMocks()
     registerFavoritesHandlers(
       favorites as unknown as Favorites,
       explore as unknown as FavoriteWorldsExplore
     )
   })
 
-  it('rejects an untrusted sender before reading or writing', () => {
-    trusted.value = false
-    for (const channel of [
-      'get-favorite-friends',
-      'set-favorite-friend',
-      'get-favorite-worlds',
-      'set-favorite-world'
-    ]) {
-      expect(() => handlers.get(channel)!(event, ME)).toThrow('Untrusted IPC sender')
-    }
-    expect(favorites.listFriends).not.toHaveBeenCalled()
-    expect(favorites.addWorld).not.toHaveBeenCalled()
-  })
-
-  it('rejects unknown platforms and malformed writes', () => {
-    const elsewhere = { ...ME, platform: 'steam' }
-    expect(() => handlers.get('get-favorite-friends')!(event, elsewhere)).toThrow('Invalid')
-    expect(() => handlers.get('get-favorite-friends')!(event, { platform: 'vrchat' })).toThrow(
-      'Invalid'
-    )
-    expect(() => handlers.get('get-favorite-worlds')!(event, null)).toThrow('Invalid')
-    expect(handlers.get('set-favorite-friend')!(event, ME)).toEqual({
-      ok: false,
-      reason: 'invalid'
-    })
+  it('rejects unknown platforms and malformed writes', async () => {
+    await expectRefused('get-favorite-friends', { ...ME, platform: 'steam' })
+    await expectRefused('get-favorite-friends', { platform: 'vrchat' })
+    await expectRefused('get-favorite-worlds', null)
+    await expectRefused('set-favorite-friend', ME)
     // A star names a reference, never a picture address.
-    expect(
-      handlers.get('set-favorite-world')!(event, {
-        ...ME,
-        on: true,
-        worldRef: 'ref-a',
-        thumbnailUrl: 'https://evil.example/x.png'
-      })
-    ).toEqual({ ok: false, reason: 'invalid' })
+    const star = { ...ME, on: true, worldRef: 'ref-a' }
+    await expectRefused('set-favorite-world', { ...star, thumbnailUrl: 'https://evil.example/x' })
     expect(favorites.setFriends).not.toHaveBeenCalled()
     expect(favorites.addWorld).not.toHaveBeenCalled()
   })
 
-  it('passes friend stars through', () => {
-    expect(handlers.get('get-favorite-friends')!(event, ME)).toEqual(['usr_a'])
+  it('passes friend stars through', async () => {
+    expect(await ask('get-favorite-friends', ME)).toEqual(['usr_a'])
     expect(favorites.listFriends).toHaveBeenCalledWith(ME)
-    handlers.get('set-favorite-friend')!(event, { ...ME, friendIds: ['usr_a'], on: true })
+    await ask('set-favorite-friend', { ...ME, friendIds: ['usr_a'], on: true })
     expect(favorites.setFriends).toHaveBeenCalledWith(expect.objectContaining(ME), ['usr_a'], true)
   })
 
-  it('lists favorite worlds as Explore worlds with unknown counts', () => {
-    expect(handlers.get('get-favorite-worlds')!(event, ME)).toMatchObject([
+  it('lists favorite worlds as Explore worlds with unknown counts', async () => {
+    expect(await ask('get-favorite-worlds', ME)).toMatchObject([
       { worldId: 'wrld_a', worldRef: 'ref-wrld_a', activity: { state: 'unknown' } }
     ])
     favorites.listWorlds.mockReturnValueOnce(null)
-    expect(handlers.get('get-favorite-worlds')!(event, ME)).toBeNull()
+    expect(await ask('get-favorite-worlds', ME)).toBeNull()
   })
 
-  it('stars a world from main’s own record and unstars by id', () => {
+  it('stars a world from main’s own record and unstars by id', async () => {
     const star = { ...ME, on: true }
-    expect(handlers.get('set-favorite-world')!(event, { ...star, worldRef: 'ref-a' })).toEqual({
+    expect(await ask('set-favorite-world', { ...star, worldRef: 'ref-a' })).toEqual({
       ok: true
     })
     expect(favorites.addWorld).toHaveBeenCalledWith(
@@ -124,11 +80,11 @@ describe('favorites handlers', () => {
         thumbnailUrl: 'https://files.example/a.png'
       })
     )
-    expect(handlers.get('set-favorite-world')!(event, { ...star, worldRef: 'expired' })).toEqual({
+    expect(await ask('set-favorite-world', { ...star, worldRef: 'expired' })).toEqual({
       ok: false,
       reason: 'stale'
     })
-    handlers.get('set-favorite-world')!(event, { ...ME, on: false, worldId: 'wrld_a' })
+    await ask('set-favorite-world', { ...ME, on: false, worldId: 'wrld_a' })
     expect(favorites.removeWorld).toHaveBeenCalledWith(expect.objectContaining(ME), 'wrld_a')
   })
 })

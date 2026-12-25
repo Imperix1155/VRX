@@ -1,11 +1,12 @@
-import { ipcMain, type IpcMainInvokeEvent } from 'electron'
+import type { IpcMainInvokeEvent } from 'electron'
 import type {
   HistoryBackupResult,
   HistoryRestoreResult,
   VrcxHistoryImportResult
 } from '@shared/historyTransfer'
 import { inHistoryTurn } from '../services/historyTransfer'
-import { isTrustedIpcSender } from './security'
+import { handle } from './handle'
+import { nothing } from './schemas'
 
 export interface HistoryTransferHandlerOptions {
   /** Bring VRCX's history in (`vrcxHistoryImport.ts`). */
@@ -30,34 +31,23 @@ export interface HistoryTransferHandlerOptions {
  * restore never lands in the middle of an import.
  */
 export function registerHistoryTransferHandlers(options: HistoryTransferHandlerOptions): void {
-  ipcMain.handle('import-vrcx-history', (event): Promise<VrcxHistoryImportResult> => {
-    if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
-    return inHistoryTurn(() => options.importVrcx(), { ok: false, reason: 'failed' })
-  })
+  const failed = { ok: false, reason: 'failed' } as const
 
-  ipcMain.handle('backup-history', (event): Promise<HistoryBackupResult> => {
-    if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
-    return inHistoryTurn(
-      async (): Promise<HistoryBackupResult> => {
-        if (!options.isKeeping()) return { ok: false, reason: 'off' }
-        const target = await options.pickBackupTarget(event)
-        if (target === null) return { ok: false, reason: 'cancelled' }
-        return options.backUp(target)
-      },
-      { ok: false, reason: 'failed' }
-    )
-  })
+  handle('import-vrcx-history', nothing, () => inHistoryTurn(options.importVrcx, failed))
 
-  ipcMain.handle('restore-history', (event): Promise<HistoryRestoreResult> => {
-    if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
-    return inHistoryTurn(
-      async (): Promise<HistoryRestoreResult> => {
-        if (!options.isKeeping()) return { ok: false, reason: 'off' }
-        const source = await options.pickBackupSource(event)
-        if (source === null) return { ok: false, reason: 'cancelled' }
-        return options.restore(source)
-      },
-      { ok: false, reason: 'failed' }
-    )
-  })
+  handle('backup-history', nothing, (_, event) =>
+    inHistoryTurn<HistoryBackupResult>(async () => {
+      if (!options.isKeeping()) return { ok: false, reason: 'off' }
+      const target = await options.pickBackupTarget(event)
+      return target === null ? { ok: false, reason: 'cancelled' } : options.backUp(target)
+    }, failed)
+  )
+
+  handle('restore-history', nothing, (_, event) =>
+    inHistoryTurn<HistoryRestoreResult>(async () => {
+      if (!options.isKeeping()) return { ok: false, reason: 'off' }
+      const source = await options.pickBackupSource(event)
+      return source === null ? { ok: false, reason: 'cancelled' } : options.restore(source)
+    }, failed)
+  )
 }

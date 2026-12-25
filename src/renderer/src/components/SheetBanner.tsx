@@ -1,5 +1,6 @@
 import { useRef } from 'react'
-import { useAvatar, useAvatarImage, type AvatarRendition } from '../hooks/useAvatar'
+import type { PictureRendition } from '@shared/types'
+import { useAvatar, useAvatarImage } from '../hooks/useAvatar'
 import { PILL_BASE } from '../utils/instancePill'
 import { PictureBackedPill } from './CardPictureBackdrop'
 
@@ -7,7 +8,7 @@ interface BannerPicture {
   url: string | null
   /** People and group icons keep the original; wide pictures use the copy
    *  their card already loaded. */
-  rendition: AvatarRendition
+  rendition: PictureRendition
 }
 
 /**

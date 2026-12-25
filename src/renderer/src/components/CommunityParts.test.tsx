@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { IpcInvoke } from '@shared/ipc'
 import { CommunityTile } from './CommunityParts'
 import { stubBridge } from '../test-utils/stubBridge'
 
@@ -34,8 +35,8 @@ describe('CommunityTile icon shape', () => {
   it('still shows the group banner when the icon download fails', async () => {
     const icon = 'https://files.vrchat.cloud/group/broken-icon.png'
     const bannerUrl = 'https://files.vrchat.cloud/group/banner.png'
-    const getAvatar = vi.fn((url: string) =>
-      Promise.resolve(url === icon ? null : { ok: true, dataUrl: 'data:image/png;base64,YmFubmVy' })
+    const getAvatar = vi.fn(async ({ url }: IpcInvoke['get-avatar']['req']) =>
+      url === icon ? null : 'data:image/png;base64,YmFubmVy'
     )
     window.vrx = stubBridge({ getAvatar })
 
@@ -56,8 +57,8 @@ describe('CommunityTile icon shape', () => {
       ).toBe('image')
     )
     // The icon was asked for first; the banner only after it answered.
-    expect(getAvatar.mock.calls.map(([url]) => url)).toEqual([icon, bannerUrl])
-    expect(getAvatar).toHaveBeenLastCalledWith(bannerUrl, 'picture')
+    expect(getAvatar.mock.calls.map(([{ url }]) => url)).toEqual([icon, bannerUrl])
+    expect(getAvatar).toHaveBeenLastCalledWith({ url: bannerUrl, rendition: 'picture' })
     // The first letter stands in for the missing icon.
     expect(
       container

@@ -4,8 +4,6 @@ import {
   OWN_PROFILE_REREAD_MS,
   OWN_PROFILE_SAVE_COOLDOWN_MS,
   OWN_STATUS_TEXT_MAX_LENGTH,
-  isOwnStatus,
-  normalizeOwnProfileText,
   type OwnProfile,
   type OwnProfileChanges,
   type OwnProfileFailure,
@@ -72,12 +70,15 @@ export class OwnProfileService {
     return this.sharedRead(session)
   }
 
-  async saveOwnProfile(platform: Platform, raw: unknown): Promise<SaveOwnProfileResult> {
+  async saveOwnProfile(
+    platform: Platform,
+    asked: OwnProfileChanges
+  ): Promise<SaveOwnProfileResult> {
     const session = this.sessions.open(this.options.adapters[platform])
     if (!session) return this.denied(platform, 'not-authenticated')
     const { adapter, lease, gate } = session
-    const checked = checkChanges(platform, raw)
-    if (checked === null) return this.denied(platform, 'invalid')
+    const cleaned = cleanChanges(platform, asked)
+    if (cleaned === null) return this.denied(platform, 'invalid')
     if (session.reading !== null || gate.isClosed) return this.denied(platform, 'cooldown')
     // Changes are compared with what the platform holds now. A session
     // renewed since the editor opened has no answer yet: read it first.
@@ -85,7 +86,7 @@ export class OwnProfileService {
       ? { ok: true, profile: session.profile }
       : await this.sharedRead(session)
     if (!current.ok) return current
-    const changes = onlyChanged(checked, current.profile)
+    const changes = onlyChanged(cleaned, current.profile)
     if (Object.keys(changes).length === 0) return current
     try {
       const answered = await gate.run(() => adapter.saveOwnProfile(changes, lease))
@@ -146,50 +147,43 @@ export class OwnProfileService {
   }
 }
 
-/**
- * The renderer's changes, checked and normalized: known fields only, text
- * within each platform editor's limit, and status fields on VRChat only.
- */
-function checkChanges(platform: Platform, raw: unknown): OwnProfileChanges | null {
-  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return null
-  const input = raw as Record<string, unknown>
-  const allowed =
-    platform === 'vrchat' ? ['bio', 'pronouns', 'status', 'statusText'] : ['bio', 'pronouns']
-  if (Object.keys(input).some((key) => !allowed.includes(key))) return null
-  const changes: OwnProfileChanges = {}
-  if (input.bio !== undefined) {
-    const bio = normalizeOwnProfileText(input.bio, OWN_BIO_MAX_LENGTH, true)
-    if (bio === null) return null
-    changes.bio = bio
+const TEXT_LIMITS = {
+  bio: OWN_BIO_MAX_LENGTH,
+  pronouns: OWN_PRONOUNS_MAX_LENGTH,
+  statusText: OWN_STATUS_TEXT_MAX_LENGTH
+}
+
+/** The changes as they are sent, or null for what the platform does not take:
+ *  too long a text, or a status on ChilloutVR. */
+function cleanChanges(platform: Platform, asked: OwnProfileChanges): OwnProfileChanges | null {
+  const { status, ...texts } = asked
+  const cleaned: OwnProfileChanges = status === undefined ? {} : { status }
+  for (const field of ['bio', 'pronouns', 'statusText'] as const) {
+    if (texts[field] === undefined) continue
+    const text = cleanText(texts[field], field === 'bio')
+    if (text.length > TEXT_LIMITS[field]) return null
+    cleaned[field] = text
   }
-  if (input.pronouns !== undefined) {
-    const pronouns = normalizeOwnProfileText(input.pronouns, OWN_PRONOUNS_MAX_LENGTH, false)
-    if (pronouns === null) return null
-    changes.pronouns = pronouns
-  }
-  if (input.status !== undefined) {
-    if (!isOwnStatus(input.status)) return null
-    changes.status = input.status
-  }
-  if (input.statusText !== undefined) {
-    const statusText = normalizeOwnProfileText(input.statusText, OWN_STATUS_TEXT_MAX_LENGTH, false)
-    if (statusText === null) return null
-    changes.statusText = statusText
-  }
-  return changes
+  const hasStatus = cleaned.status !== undefined || cleaned.statusText !== undefined
+  return hasStatus && platform !== 'vrchat' ? null : cleaned
+}
+
+/** Without control characters and trimmed. Only a bio keeps its line breaks. */
+function cleanText(typed: string, keepsLines: boolean): string {
+  return (
+    typed
+      .replace(/\r\n?/g, '\n')
+      .replace(/\n+/g, (lines) => (keepsLines ? lines : ' '))
+      // eslint-disable-next-line no-control-regex -- removing control characters is the point
+      .replace(/[\u0000-\u0009\u000B-\u001F\u007F]/g, '')
+      .trim()
+  )
 }
 
 function onlyChanged(changes: OwnProfileChanges, current: OwnProfile): OwnProfileChanges {
-  const changed: OwnProfileChanges = {}
-  if (changes.bio !== undefined && changes.bio !== current.bio) changed.bio = changes.bio
-  if (changes.pronouns !== undefined && changes.pronouns !== current.pronouns) {
-    changed.pronouns = changes.pronouns
-  }
-  if (changes.status !== undefined && changes.status !== current.status) {
-    changed.status = changes.status
-  }
-  if (changes.statusText !== undefined && changes.statusText !== current.statusText) {
-    changed.statusText = changes.statusText
-  }
-  return changed
+  return Object.fromEntries(
+    Object.entries(changes).filter(
+      ([field, value]) => current[field as keyof OwnProfileChanges] !== value
+    )
+  )
 }

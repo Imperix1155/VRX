@@ -1,17 +1,15 @@
-import { ipcMain } from 'electron'
 import { z } from 'zod'
-import type { IpcInvoke } from '@shared/ipc'
 import type { ExploreWorld } from '@shared/explore'
 import type { Platform } from '@shared/types'
 import type { ExploreWorldEvidence } from '../services/adapters/ExploreAdapter'
 import type { FavoriteWorld, Favorites } from '../services/favorites'
-import { account, friendIds, platformId } from './schemas'
-import { isTrustedIpcSender } from './security'
+import { handle } from './handle'
+import { account, exploreRef, friendIds, platformId } from './schemas'
 
-const listRequest = z.strictObject(account)
+const accountRequest = z.strictObject(account)
 const friendsRequest = z.strictObject({ ...account, friendIds, on: z.boolean() })
 const worldRequest = z.discriminatedUnion('on', [
-  z.strictObject({ ...account, on: z.literal(true), worldRef: z.string().min(1).max(128) }),
+  z.strictObject({ ...account, on: z.literal(true), worldRef: exploreRef }),
   z.strictObject({ ...account, on: z.literal(false), worldId: platformId })
 ])
 
@@ -44,40 +42,24 @@ export function registerFavoritesHandlers(
   favorites: Favorites,
   explore: FavoriteWorldsExplore
 ): void {
-  ipcMain.handle('get-favorite-friends', (event, req: IpcInvoke['get-favorite-friends']['req']) => {
-    if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
-    const parsed = listRequest.safeParse(req)
-    if (!parsed.success) throw new Error('Invalid get-favorite-friends request')
-    return favorites.listFriends(parsed.data)
-  })
+  handle('get-favorite-friends', accountRequest, (asked) => favorites.listFriends(asked))
 
-  ipcMain.handle('set-favorite-friend', (event, req: IpcInvoke['set-favorite-friend']['req']) => {
-    if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
-    const parsed = friendsRequest.safeParse(req)
-    if (!parsed.success) return { ok: false, reason: 'invalid' }
-    return favorites.setFriends(parsed.data, parsed.data.friendIds, parsed.data.on)
-  })
+  handle('set-favorite-friend', friendsRequest, ({ friendIds, on, ...asked }) =>
+    favorites.setFriends(asked, friendIds, on)
+  )
 
-  ipcMain.handle('get-favorite-worlds', (event, req: IpcInvoke['get-favorite-worlds']['req']) => {
-    if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
-    const parsed = listRequest.safeParse(req)
-    if (!parsed.success) throw new Error('Invalid get-favorite-worlds request')
-    const { platform } = parsed.data
-    const worlds = favorites.listWorlds(parsed.data)
+  handle('get-favorite-worlds', accountRequest, (asked) => {
+    const worlds = favorites.listWorlds(asked)
     return (
       worlds &&
       explore.adoptWorlds(
-        platform,
-        worlds.map((world, index) => asEvidence(platform, world, index))
+        asked.platform,
+        worlds.map((world, index) => asEvidence(asked.platform, world, index))
       )
     )
   })
 
-  ipcMain.handle('set-favorite-world', (event, req: IpcInvoke['set-favorite-world']['req']) => {
-    if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
-    const parsed = worldRequest.safeParse(req)
-    if (!parsed.success) return { ok: false, reason: 'invalid' }
-    const request = parsed.data
+  handle('set-favorite-world', worldRequest, (request) => {
     if (!request.on) return favorites.removeWorld(request, request.worldId)
     const evidence = explore.worldEvidence(request.platform, request.worldRef)
     // An expired reference is a stale view; the renderer reads again.

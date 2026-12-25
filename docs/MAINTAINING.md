@@ -101,19 +101,17 @@ when it fits.
    `IpcInvoke`.
 2. `src/main/ipc/rate-limit.ts`: add a budget to `IPC_RATE_LIMIT_BUDGETS`.
    The build fails until it has one.
-3. `src/main/ipc/<area>.ts`: write the handler. First line:
-   `if (!isTrustedIpcSender(event.senderFrame)) throw …`, as every other
-   handler does. Check the shape of the request before using it. Call a
-   service; keep policy out of the handler.
-4. `src/main/ipc/index.ts`: register it (a new file gets a `register…Handlers`
-   call there).
-5. `src/main/ipc/index.test.ts`: add the name to `EXPECTED_INVOKE_CHANNELS`
-   (the list is in alphabetical order).
-6. `src/preload/index.ts` and `src/preload/index.d.ts`: add the typed method
-   to `window.vrx`.
-7. `src/renderer/src/queries/`: call it from a query or mutation hook, never
+3. `src/main/ipc/<area>.ts`: write the handler with
+   `handle(channel, shape, answer)`. The shape is a zod schema of the request
+   (`nothing` when there is none); `handle` checks the sender, the budget and
+   the shape. Call a service; keep policy out of the handler.
+4. `src/main/app.ts`: a new file's `register…Handlers` is called there.
+   `src/main/ipc/handle.test.ts` fails while a channel has no handler or a
+   file is not registered.
+5. `src/shared/bridge.ts`: add the method of `window.vrx` to `BRIDGE_CALLS`.
+6. `src/renderer/src/queries/`: call it from a query or mutation hook, never
    straight from a component.
-8. `docs/internal-api/1-renderer-bridge.md` and `2-ipc-channels.md`: add the
+7. `docs/internal-api/1-renderer-bridge.md` and `2-ipc-channels.md`: add the
    rows.
 
 The window never sends a launch URL, a file path, an account or a world ID
@@ -186,7 +184,7 @@ test, skip it or loosen the rule to get a green run.
 | Mistake                                                     | What fails                                                                                          |
 | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | A text key in English but not Japanese, or the reverse      | `src/renderer/src/i18n/parity.test.ts`                                                              |
-| A channel with no budget, or one nobody registered          | The build (`rate-limit.ts`) and `src/main/ipc/index.test.ts`                                        |
+| A channel with no budget, or one nobody registered          | The build (`rate-limit.ts`) and `src/main/ipc/handle.test.ts`                                       |
 | The window imports Electron, Node or main-process code      | `npm run lint` (`no-restricted-imports` in `eslint.config.mjs`)                                     |
 | Main imports window code, or `src/shared` imports either    | `npm run lint`, same rule                                                                           |
 | `console.log` left in app code                              | `npm run lint` (`no-console`). Use the logger in `src/main/logger.ts`.                              |

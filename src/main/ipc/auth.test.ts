@@ -1,293 +1,94 @@
-/**
- * ipc/auth handler boundary tests (2026-07 audit W6).
- *
- * The handlers are captured via a mocked ipcMain.handle, then invoked directly
- * with hostile/malformed payloads. Pins: sender-guard rejection, platform
- * validation, credential shape validation (including the W3 twoFactorCode
- * type check), and clean delegation on the happy path.
- */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { IpcMainInvokeEvent } from 'electron'
-import { SESSION_IMPORT_NOT_FOUND, type LoginResult, type Platform } from '@shared/types'
+import type { LoginResult, Platform } from '@shared/types'
 import type { IPlatformAdapter } from '../services/adapters/IPlatformAdapter'
-import {
-  stubPlatformAdapter,
-  stubPlatformAdapters
-} from '../services/adapters/__testutils__/adapterTestKit'
+import { stubPlatformAdapters } from '../services/adapters/__testutils__/adapterTestKit'
+import { ask, expectRefused, log } from './__testutils__/ipcTestKit'
+import { registerAuthHandlers } from './auth'
 
-const handlers = new Map<string, (event: unknown, req: unknown) => unknown>()
-
-vi.mock('electron', () => ({
-  ipcMain: {
-    handle: vi.fn((channel: string, fn: (event: unknown, req: unknown) => unknown) => {
-      handlers.set(channel, fn)
-    })
-  }
-}))
-
-const trusted = vi.hoisted(() => ({ value: true }))
-vi.mock('./security', () => ({
-  isTrustedIpcSender: vi.fn(() => trusted.value)
-}))
-
-const log = vi.hoisted(() => ({ warn: vi.fn() }))
-vi.mock('../logger', () => ({ default: log }))
-
-import { registerAuthHandlers, type AuthHandlerOptions } from './auth'
-
-const event = { senderFrame: {} } as unknown as IpcMainInvokeEvent
-
-let adapter: IPlatformAdapter
+let adapters: Record<Platform, IPlatformAdapter>
+const importSession = vi.fn<(platform: Platform) => Promise<LoginResult>>()
+const onLogout = vi.fn()
+const VRCHAT = { platform: 'vrchat' }
+const credentials = { username: 'neo', password: 'redpill' }
 
 beforeEach(() => {
-  trusted.value = true
-  adapter = stubPlatformAdapter()
-  register()
+  vi.resetAllMocks()
+  adapters = stubPlatformAdapters()
+  registerAuthHandlers(adapters, { importSession, onLogout })
 })
 
-/** The handlers again, with the test's own `importSession` or `onLogout`. */
-function register(own: Partial<AuthHandlerOptions> = {}): void {
-  handlers.clear()
-  registerAuthHandlers(stubPlatformAdapters({ vrchat: adapter }), {
-    importSession: vi.fn().mockResolvedValue({ ok: true }),
-    onLogout: vi.fn(),
-    ...own
-  })
-}
-
-const call = (channel: string, req: unknown): unknown => handlers.get(channel)!(event, req)
-
-describe('login handler boundary', () => {
-  const validReq = {
-    platform: 'vrchat',
-    credentials: { username: 'neo', password: 'redpill' }
-  }
-
-  it('rejects an untrusted sender before touching the payload', () => {
-    trusted.value = false
-    expect(() => call('login', validReq)).toThrow('Untrusted IPC sender')
-    expect(adapter.login).not.toHaveBeenCalled()
+describe('signing in', () => {
+  it.each([
+    credentials,
+    { ...credentials, twoFactorCode: '123456' },
+    // Each as long as it may be.
+    { username: 'u'.repeat(256), password: 'p'.repeat(1_024), twoFactorCode: '1'.repeat(64) }
+  ])('hands the typed credentials to the platform', async (typed) => {
+    expect(await ask('login', { platform: 'chilloutvr', credentials: typed })).toEqual({ ok: true })
+    expect(adapters.chilloutvr.login).toHaveBeenCalledExactlyOnceWith(typed)
+    expect(adapters.vrchat.login).not.toHaveBeenCalled()
   })
 
   it.each([
-    ['null request', null],
-    ['unknown platform', { ...validReq, platform: 'steam' }],
-    ['missing credentials', { platform: 'vrchat' }],
-    ['non-string username', { platform: 'vrchat', credentials: { username: 1, password: 'x' } }],
-    ['non-string password', { platform: 'vrchat', credentials: { username: 'x', password: 1 } }],
-    [
-      'non-string twoFactorCode (W3)',
-      { platform: 'vrchat', credentials: { username: 'x', password: 'y', twoFactorCode: 123456 } }
-    ],
-    [
-      'overlong username',
-      { platform: 'vrchat', credentials: { username: 'u'.repeat(257), password: 'y' } }
-    ],
-    [
-      'overlong password',
-      { platform: 'vrchat', credentials: { username: 'x', password: 'p'.repeat(1_025) } }
-    ],
-    [
-      'overlong twoFactorCode',
-      {
-        platform: 'vrchat',
-        credentials: { username: 'x', password: 'y', twoFactorCode: '1'.repeat(65) }
-      }
-    ]
-  ])('rejects %s', (_label, req) => {
-    expect(() => call('login', req)).toThrow('Invalid login request')
-    expect(adapter.login).not.toHaveBeenCalled()
+    null,
+    { platform: 'steam', credentials },
+    VRCHAT,
+    { ...VRCHAT, credentials: { ...credentials, username: 1 } },
+    { ...VRCHAT, credentials: { ...credentials, password: 1 } },
+    { ...VRCHAT, credentials: { ...credentials, twoFactorCode: 123456 } },
+    { ...VRCHAT, credentials: { ...credentials, username: 'u'.repeat(257) } },
+    { ...VRCHAT, credentials: { ...credentials, password: 'p'.repeat(1_025) } },
+    { ...VRCHAT, credentials: { ...credentials, twoFactorCode: '1'.repeat(65) } }
+  ])('is refused in any other shape (%#)', async (request) => {
+    await expectRefused('login', request)
+    expect(adapters.vrchat.login).not.toHaveBeenCalled()
   })
 
-  it('accepts a valid request and delegates to the adapter', async () => {
-    await expect(call('login', validReq)).resolves.toEqual({ ok: true })
-    expect(adapter.login).toHaveBeenCalledWith(validReq.credentials)
+  it('takes a code on its own', async () => {
+    expect(await ask('verify-2fa', { ...VRCHAT, code: '123456' })).toEqual({ ok: true })
+    expect(adapters.vrchat.verify2fa).toHaveBeenCalledExactlyOnceWith('123456')
+    await expectRefused('verify-2fa', { ...VRCHAT, code: 123456 })
+    await expectRefused('verify-2fa', { ...VRCHAT, code: '1'.repeat(65) })
   })
 
-  it('passes a failed login through', async () => {
-    vi.mocked(adapter.login).mockResolvedValue({
-      ok: false,
-      needs2fa: false,
-      error: 'invalid_credentials'
-    })
-
-    await expect(call('login', validReq)).resolves.toMatchObject({ ok: false })
+  it('with the sign-in of another app names only the platform', async () => {
+    const failed = { ok: false, needs2fa: false, error: 'import_not_found' } as const
+    importSession.mockResolvedValue(failed)
+    expect(await ask('import-session', { platform: 'chilloutvr' })).toBe(failed)
+    expect(importSession).toHaveBeenCalledExactlyOnceWith('chilloutvr')
+    await expectRefused('import-session', { ...VRCHAT, path: '/elsewhere' })
   })
 
-  it('accepts an omitted twoFactorCode and a string one', async () => {
-    await call('login', validReq)
-    await call('login', {
-      platform: 'vrchat',
-      credentials: { ...validReq.credentials, twoFactorCode: '123456' }
-    })
-    expect(adapter.login).toHaveBeenCalledTimes(2)
+  it('has a state', async () => {
+    expect(await ask('get-auth-status', VRCHAT)).toMatchObject({ state: 'unauthenticated' })
+    await expectRefused('get-auth-status', { platform: 'evil' })
   })
 })
 
-describe('verify-2fa handler boundary', () => {
-  it('rejects an overlong code', () => {
-    expect(() => call('verify-2fa', { platform: 'vrchat', code: '1'.repeat(65) })).toThrow(
-      'Invalid verify-2fa request'
+describe('signing out', () => {
+  it('clears the one platform’s session, then tells main', async () => {
+    onLogout.mockImplementation(() =>
+      expect(adapters.chilloutvr.clearSession).toHaveBeenCalledOnce()
     )
-    expect(adapter.verify2fa).not.toHaveBeenCalled()
-  })
-
-  it('accepts credentials at their length limits', async () => {
-    await call('login', {
-      platform: 'vrchat',
-      credentials: {
-        username: 'u'.repeat(256),
-        password: 'p'.repeat(1_024),
-        twoFactorCode: '1'.repeat(64)
-      }
-    })
-    expect(adapter.login).toHaveBeenCalledTimes(1)
-  })
-
-  it('rejects a non-string code', () => {
-    expect(() => call('verify-2fa', { platform: 'vrchat', code: 123456 })).toThrow(
-      'Invalid verify-2fa request'
-    )
-    expect(adapter.verify2fa).not.toHaveBeenCalled()
-  })
-
-  it('delegates a valid code', async () => {
-    await expect(call('verify-2fa', { platform: 'vrchat', code: '123456' })).resolves.toEqual({
-      ok: true
-    })
-    expect(adapter.verify2fa).toHaveBeenCalledWith('123456')
-  })
-
-  it('rejects an untrusted sender', () => {
-    trusted.value = false
-    expect(() => call('verify-2fa', { platform: 'vrchat', code: '123456' })).toThrow(
-      'Untrusted IPC sender'
-    )
-  })
-})
-
-describe('get-auth-status handler boundary', () => {
-  it('rejects an invalid platform', () => {
-    expect(() => call('get-auth-status', { platform: 'evil' })).toThrow('Invalid platform')
-  })
-
-  it('rejects an untrusted sender', () => {
-    trusted.value = false
-    expect(() => call('get-auth-status', { platform: 'vrchat' })).toThrow('Untrusted IPC sender')
-  })
-
-  it('delegates to the adapter for a valid request', async () => {
-    await expect(call('get-auth-status', { platform: 'vrchat' })).resolves.toMatchObject({
-      state: 'unauthenticated'
-    })
-    expect(adapter.getAuthStatus).toHaveBeenCalledTimes(1)
-  })
-})
-
-describe('logout handler boundary', () => {
-  it('rejects an untrusted sender before touching the payload', () => {
-    trusted.value = false
-    const req = Object.defineProperty({}, 'platform', {
-      get: vi.fn(() => 'vrchat')
-    })
-
-    expect(() => call('logout', req)).toThrow('Untrusted IPC sender')
-    expect(Object.getOwnPropertyDescriptor(req, 'platform')?.get).not.toHaveBeenCalled()
-    expect(adapter.clearSession).not.toHaveBeenCalled()
-  })
-
-  it.each([null, {}, { platform: 'steam' }])('rejects a malformed request: %o', (req) => {
-    expect(() => call('logout', req)).toThrow('Invalid logout request')
-    expect(adapter.clearSession).not.toHaveBeenCalled()
-  })
-
-  it('delegates only to the requested platform adapter', () => {
-    const adapters = stubPlatformAdapters()
-    handlers.clear()
-    registerAuthHandlers(adapters, { importSession: vi.fn(), onLogout: vi.fn() })
-
-    expect(call('logout', { platform: 'chilloutvr' })).toBeUndefined()
-    expect(adapters.chilloutvr.clearSession).toHaveBeenCalledTimes(1)
+    await ask('logout', { platform: 'chilloutvr' })
+    expect(onLogout).toHaveBeenCalledExactlyOnceWith('chilloutvr')
     expect(adapters.vrchat.clearSession).not.toHaveBeenCalled()
+    await expectRefused('logout', {})
   })
 
-  it('reports a completed sign-out to onLogout, and never a failed one', () => {
-    const onLogout = vi.fn()
-    register({ onLogout })
-
-    expect(call('logout', { platform: 'vrchat' })).toBeUndefined()
-    expect(onLogout).toHaveBeenCalledWith('vrchat')
-
-    onLogout.mockClear()
-    vi.mocked(adapter.clearSession).mockImplementation(() => {
+  it('fails when the credentials could not be deleted', async () => {
+    vi.mocked(adapters.vrchat.clearSession).mockImplementation(() => {
       throw new Error('credential deletion failed')
     })
-    expect(() => call('logout', { platform: 'vrchat' })).toThrow('credential deletion failed')
+    await expect(ask('logout', VRCHAT)).rejects.toThrow('credential deletion failed')
     expect(onLogout).not.toHaveBeenCalled()
   })
 
-  it('keeps a sign-out successful when onLogout throws', () => {
-    register({
-      onLogout: () => {
-        throw new Error('disk busy')
-      }
+  it('succeeds even when what follows throws', async () => {
+    onLogout.mockImplementation(() => {
+      throw new Error('disk busy')
     })
-
-    expect(call('logout', { platform: 'vrchat' })).toBeUndefined()
+    await ask('logout', VRCHAT)
     expect(log.warn).toHaveBeenCalledWith('onLogout callback failed for vrchat: disk busy')
-  })
-
-  it('propagates credential deletion failure so the renderer invoke rejects', () => {
-    vi.mocked(adapter.clearSession).mockImplementation(() => {
-      throw new Error('credential deletion failed')
-    })
-
-    expect(() => call('logout', { platform: 'vrchat' })).toThrow('credential deletion failed')
-  })
-})
-
-describe('import-session handler boundary', () => {
-  let importSession = vi.fn<(platform: Platform) => Promise<LoginResult>>()
-
-  beforeEach(() => {
-    importSession = vi.fn<(platform: Platform) => Promise<LoginResult>>(() =>
-      Promise.resolve({ ok: true })
-    )
-    register({ importSession })
-  })
-
-  it('rejects an untrusted sender before any discovery', () => {
-    trusted.value = false
-    expect(() => call('import-session', { platform: 'vrchat' })).toThrow('Untrusted IPC sender')
-    expect(importSession).not.toHaveBeenCalled()
-  })
-
-  it.each([
-    ['null request', null],
-    ['unknown platform', { platform: 'steam' }],
-    ['missing platform', {}]
-  ])('rejects %s', (_label, req) => {
-    expect(() => call('import-session', req)).toThrow('Invalid import-session request')
-    expect(importSession).not.toHaveBeenCalled()
-  })
-
-  it('imports for the requested platform', async () => {
-    await expect(call('import-session', { platform: 'chilloutvr' })).resolves.toEqual({
-      ok: true
-    })
-    expect(importSession).toHaveBeenCalledWith('chilloutvr')
-  })
-
-  it('passes a failed import through', async () => {
-    importSession.mockResolvedValue({
-      ok: false,
-      needs2fa: false,
-      error: SESSION_IMPORT_NOT_FOUND
-    })
-    await expect(call('import-session', { platform: 'vrchat' })).resolves.toEqual({
-      ok: false,
-      needs2fa: false,
-      error: SESSION_IMPORT_NOT_FOUND
-    })
   })
 })

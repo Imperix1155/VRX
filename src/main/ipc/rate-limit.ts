@@ -1,21 +1,15 @@
 import type { IpcInvokeChannel, IpcNotificationChannel } from '@shared/ipc'
+import { isRecord } from '@shared/isRecord'
+import { PLATFORMS, type Platform } from '@shared/types'
+import log from '../logger'
 
-export type RateLimitedIpcChannel = IpcInvokeChannel | IpcNotificationChannel
+type IpcChannel = IpcInvokeChannel | IpcNotificationChannel
 
-export interface RateLimitBudget {
+interface Budget {
   readonly max: number
   readonly windowMs: number
-}
-
-export type RateLimitWarn = (
-  message: 'IPC rate limit exceeded',
-  meta: { channel: RateLimitedIpcChannel }
-) => void
-
-interface RateLimitOptions<TResult> {
-  clock?: () => number
-  deny: () => TResult
-  warn?: RateLimitWarn
+  /** Each platform has it for itself, so one's failing never uses up the other's. */
+  readonly perPlatform?: true
 }
 
 export const IPC_RATE_LIMIT_BUDGETS = {
@@ -32,10 +26,8 @@ export const IPC_RATE_LIMIT_BUDGETS = {
   'get-world-rating': { max: 60, windowMs: 60_000 },
   // Like and Dislike presses. Main allows one VRChat change at a time, 1 s apart.
   'set-world-rating': { max: 30, windowMs: 60_000 },
-  // Counted per platform (ipc/index.ts), so one platform's retries never use
-  // up the other's reads. A denial reads as a slow-down, and the renderer asks
-  // again after it.
-  'get-friends': { max: 12, windowMs: 30_000 },
+  // A denial reads as a slow-down, and the renderer asks again after it.
+  'get-friends': { max: 12, windowMs: 30_000, perPlatform: true },
   // Three complete 200-friend paints fit in one burst at the exact boundary.
   'get-avatar': { max: 600, windowMs: 10_000 },
   // The Avatars page reads on open and on Refresh; main coalesces repeats.
@@ -65,13 +57,13 @@ export const IPC_RATE_LIMIT_BUDGETS = {
   // Two platforms can mount, invalidate, and retry without approaching this cap.
   'get-auth-status': { max: 12, windowMs: 30_000 },
   // Credential submission is human-paced, with room for several corrections.
-  login: { max: 6, windowMs: 60_000 },
+  login: { max: 6, windowMs: 60_000, perPlatform: true },
   // Short-code retries are human-paced but get extra room for mistypes/expiry.
-  'verify-2fa': { max: 10, windowMs: 60_000 },
+  'verify-2fa': { max: 10, windowMs: 60_000, perPlatform: true },
   // "Use my sign-in from this PC" is a deliberate button press, like login.
-  'import-session': { max: 6, windowMs: 60_000 },
+  'import-session': { max: 6, windowMs: 60_000, perPlatform: true },
   // Sign-out is a deliberate human action and normally happens once.
-  logout: { max: 6, windowMs: 60_000 },
+  logout: { max: 6, windowMs: 60_000, perPlatform: true },
   // Existing 3s per-friend cooldown permits at most 20 successful joins/minute.
   'join-instance': { max: 20, windowMs: 60_000 },
   // Shares the join coordinator's 3 s cooldown with `join-instance`.
@@ -161,7 +153,7 @@ export const IPC_RATE_LIMIT_BUDGETS = {
   'clear-inbox': { max: 30, windowMs: 60_000 },
   // Presses that each send one write. Main sends one every 2 s on each platform.
   'person-action': { max: 60, windowMs: 60_000 }
-} as const satisfies Record<RateLimitedIpcChannel, RateLimitBudget>
+} satisfies Record<IpcChannel, Budget>
 
 /** Existing structured result channels keep their result shape on denial. */
 export function ipcRateLimitDenial(channel: IpcInvokeChannel): unknown {
@@ -202,52 +194,25 @@ export function ipcRateLimitDenial(channel: IpcInvokeChannel): unknown {
   }
 }
 
-/** Pure sliding window; production creates one closure per process and channel. */
-export function withRateLimit<TArgs extends unknown[], TResult>(
-  channel: RateLimitedIpcChannel,
-  budget: RateLimitBudget,
-  handler: (...args: TArgs) => TResult,
-  options: RateLimitOptions<TResult>
-): (...args: TArgs) => TResult {
-  const clock = options.clock ?? (() => performance.now())
-  const timestamps: number[] = []
-  let lastNow = Number.NEGATIVE_INFINITY
-  let nextWarningAt = Number.NEGATIVE_INFINITY
-
-  const isAllowed = (): boolean => {
-    try {
-      if (!Number.isFinite(budget.max) || budget.max <= 0) return true
-      if (!Number.isFinite(budget.windowMs) || budget.windowMs <= 0) return true
-
-      const now = clock()
-      if (!Number.isFinite(now) || now < lastNow) return true
-      lastNow = now
-
-      const cutoff = now - budget.windowMs
-      while (timestamps[0] !== undefined && timestamps[0] <= cutoff) timestamps.shift()
-
-      if (timestamps.length < budget.max) {
-        timestamps.push(now)
-        return true
-      }
-
-      if (now >= nextWarningAt) {
-        nextWarningAt = timestamps[0]! + budget.windowMs
-        try {
-          options.warn?.('IPC rate limit exceeded', { channel })
-        } catch {
-          // Logging must never make a denial crash the main process.
-        }
-      }
-      return false
-    } catch {
-      // A limiter fault must fail open so normal IPC behavior is preserved.
+/** Whether one more request may pass now, counted over the last `windowMs`. */
+export function withinBudget(channel: IpcChannel): (request?: unknown) => boolean {
+  const { max, windowMs, perPlatform }: Budget = IPC_RATE_LIMIT_BUDGETS[channel]
+  const passed = new Map<Platform | undefined, number[]>()
+  let warnAgainAt = -Infinity
+  return (request) => {
+    const named = perPlatform && isRecord(request) ? request.platform : undefined
+    const platform = PLATFORMS.find((each) => each === named)
+    const now = performance.now()
+    const recent = (passed.get(platform) ?? []).filter((at) => now - at < windowMs)
+    passed.set(platform, recent)
+    if (recent.length < max) {
+      recent.push(now)
       return true
     }
-  }
-
-  return (...args: TArgs): TResult => {
-    if (!isAllowed()) return options.deny()
-    return handler(...args)
+    if (now >= warnAgainAt) {
+      warnAgainAt = recent[0]! + windowMs
+      log.warn('IPC rate limit exceeded', { channel })
+    }
+    return false
   }
 }

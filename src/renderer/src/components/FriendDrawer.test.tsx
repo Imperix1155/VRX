@@ -906,9 +906,7 @@ describe('FriendDrawer (VRX-69)', () => {
 
     it('shows the fetched world image and instance pill without initial policy context or raw ID', async () => {
       const thumbnailUrl = 'https://example.com/world-251.png'
-      const getAvatar = vi
-        .fn()
-        .mockResolvedValue({ ok: true, dataUrl: 'data:image/png;base64,thumb' })
+      const getAvatar = vi.fn().mockResolvedValue('data:image/png;base64,thumb')
       window.vrx = { ...window.vrx, getAvatar }
       const { trigger } = stubIntersectionObserver()
 
@@ -922,7 +920,9 @@ describe('FriendDrawer (VRX-69)', () => {
       openDrawerFor('Alex')
 
       act(() => trigger())
-      await waitFor(() => expect(getAvatar).toHaveBeenCalledWith(thumbnailUrl))
+      await waitFor(() =>
+        expect(getAvatar).toHaveBeenCalledWith({ url: thumbnailUrl, rendition: 'original' })
+      )
 
       const scoped = within(dialog())
       const img = await waitFor(() => {

@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
-import type { IpcMainInvokeEvent } from 'electron'
 import type { Friend, Platform } from '@shared/types'
 import type { IpcInvoke } from '@shared/ipc'
 import type { IPlatformAdapter } from '../services/adapters/IPlatformAdapter'
@@ -13,23 +12,10 @@ import { InboxService } from '../services/inbox'
 import { buildJoinUrl as buildVrcJoinUrl } from '../services/adapters/vrchat/buildJoinUrl'
 import { buildCvrJoinUrl } from '../services/adapters/cvr/buildCvrJoinUrl'
 
-const handlers = new Map<string, (event: unknown, req: unknown) => unknown>()
-const openExternal = vi.fn()
-
-vi.mock('electron', () => ({
-  ipcMain: {
-    handle: vi.fn((channel: string, fn: (event: unknown, req: unknown) => unknown) => {
-      handlers.set(channel, fn)
-    })
-  }
-}))
-
-const trusted = vi.hoisted(() => ({ value: true }))
-vi.mock('./security', () => ({ isTrustedIpcSender: vi.fn(() => trusted.value) }))
-
+import { ask, expectRefused, log } from './__testutils__/ipcTestKit'
 import { registerInstanceHandlers } from './instance'
 
-const event = { senderFrame: {} } as unknown as IpcMainInvokeEvent
+const openExternal = vi.fn()
 const launchUrl = 'vrchat://launch?ref=vrchat.com&id=wrld_example:instance-1'
 
 function friend(overrides: Partial<Friend> = {}): Friend {
@@ -75,15 +61,10 @@ let running: Set<Platform>
 let handoffSettings: GameHandoffSettings
 let hostPlatform: NodeJS.Platform
 let sendToVrchat: Mock<SendToVrchat>
-const log = vi.fn()
-
-const call = (channel: string, req: unknown): unknown => handlers.get(channel)!(event, req)
 
 beforeEach(() => {
-  handlers.clear()
-  trusted.value = true
   openExternal.mockReset().mockResolvedValue(undefined)
-  log.mockReset()
+  log.warn.mockReset()
   now = 10_000
   allowJoinInstances = true
   running = new Set()
@@ -106,7 +87,6 @@ beforeEach(() => {
   })
   joinCoordinator = new JoinCoordinator(() => now)
   registerInstanceHandlers(adapters, friendLists, {
-    log,
     isJoinAllowed: () => allowJoinInstances,
     accountSession,
     inbox,
@@ -157,29 +137,24 @@ describe('join-instance handler', () => {
     hear(target)
     const key = hotInstanceKey('vrchat', target.instance!)
     const explore = joinCoordinator.acquire('vrchat', key)!
-    await expect(call('join-instance', joinReq(target))).resolves.toEqual({
+    await expect(ask('join-instance', joinReq(target))).resolves.toEqual({
       ok: false,
       reason: 'cooldown'
     })
     explore.complete()
     explore.release()
-    await expect(call('join-instance', joinReq(target))).resolves.toEqual({
+    await expect(ask('join-instance', joinReq(target))).resolves.toEqual({
       ok: false,
       reason: 'cooldown'
     })
     expect(openExternal).not.toHaveBeenCalled()
     now += 3_000
-    await expect(call('join-instance', joinReq(target))).resolves.toEqual({
+    await expect(ask('join-instance', joinReq(target))).resolves.toEqual({
       ok: true,
       handoff: 'launch'
     })
     expect(openExternal).toHaveBeenCalledTimes(1)
     expect(joinCoordinator.acquire('vrchat', key)).toBeNull()
-  })
-
-  it('guards the sender before validating', async () => {
-    trusted.value = false
-    await expect(call('join-instance', null)).rejects.toThrow('Untrusted IPC sender')
   })
 
   it.each([
@@ -218,14 +193,14 @@ describe('join-instance handler', () => {
       expectedTarget: { worldId: 'w', instanceId: '' }
     }
   ])('schema-rejects malformed request %j', async (req) => {
-    await expect(call('join-instance', req)).rejects.toThrow('Invalid join-instance request')
+    await expectRefused('join-instance', req)
   })
 
   it('blocks a valid join before looking the friend up or building a launch URL when disabled', async () => {
     allowJoinInstances = false
     const locate = vi.spyOn(friendLists, 'locate')
 
-    await expect(call('join-instance', joinReq(friend()))).resolves.toEqual({
+    await expect(ask('join-instance', joinReq(friend()))).resolves.toEqual({
       ok: false,
       reason: 'joining-disabled'
     })
@@ -234,34 +209,20 @@ describe('join-instance handler', () => {
     expect(openExternal).not.toHaveBeenCalled()
   })
 
-  it.each([
-    { field: 'worldId', expectedTarget: { worldId: 'w'.repeat(2_049), instanceId: 'i' } },
-    { field: 'instanceId', expectedTarget: { worldId: 'w', instanceId: 'i'.repeat(2_049) } }
-  ])('schema-rejects $field longer than 2,048 characters', async ({ expectedTarget }) => {
-    await expect(
-      call('join-instance', {
-        platform: 'vrchat',
-        friendId: 'usr_friend',
-        mode: 'vr',
-        expectedTarget
-      })
-    ).rejects.toThrow('Invalid join-instance request')
-  })
-
-  it('schema-rejects a friendId longer than 128 characters', async () => {
-    await expect(
-      call('join-instance', {
-        platform: 'vrchat',
-        friendId: 'u'.repeat(129),
-        mode: 'vr',
-        expectedTarget: { worldId: 'w', instanceId: 'i' }
-      })
-    ).rejects.toThrow('Invalid join-instance request')
+  it('schema-rejects a friend ID or a target that is too long', async () => {
+    const request = joinReq(friend())
+    const { expectedTarget } = request
+    const long = 'x'.repeat(2_049)
+    await expectRefused('join-instance', { ...request, friendId: 'u'.repeat(129) })
+    for (const field of ['worldId', 'instanceId']) {
+      const target = { ...expectedTarget, [field]: long }
+      await expectRefused('join-instance', { ...request, expectedTarget: target })
+    }
   })
 
   it('accepts expectedTarget fields of exactly 2,048 characters', async () => {
     await expect(
-      call('join-instance', {
+      ask('join-instance', {
         platform: 'vrchat',
         friendId: 'usr_friend',
         mode: 'vr',
@@ -271,14 +232,14 @@ describe('join-instance handler', () => {
   })
 
   it('returns stale and unknown-friend without launching', async () => {
-    await expect(call('join-instance', joinReq(friend()))).resolves.toEqual({
+    await expect(ask('join-instance', joinReq(friend()))).resolves.toEqual({
       ok: false,
       reason: 'stale'
     })
     vi.mocked(adapter.getFriends).mockResolvedValue({ friends: [], completeness: 'complete' })
     await friendLists.read('vrchat')
     await expect(
-      call('join-instance', joinReq(friend(), { friendId: 'usr_other' }))
+      ask('join-instance', joinReq(friend(), { friendId: 'usr_other' }))
     ).resolves.toEqual({ ok: false, reason: 'unknown-friend' })
     expect(openExternal).not.toHaveBeenCalled()
   })
@@ -286,7 +247,7 @@ describe('join-instance handler', () => {
   it('rejects a non-joinable friend and an invalid adapter URL', async () => {
     hear(friend({ instance: null }))
     await expect(
-      call(
+      ask(
         'join-instance',
         joinReq(friend({ instance: null }), {
           expectedTarget: { worldId: 'wrld_example', instanceId: 'instance-1' }
@@ -296,7 +257,7 @@ describe('join-instance handler', () => {
 
     hear(friend())
     vi.mocked(adapter.buildJoinUrl).mockReturnValue('https://evil.example')
-    await expect(call('join-instance', joinReq(friend()))).resolves.toEqual({
+    await expect(ask('join-instance', joinReq(friend()))).resolves.toEqual({
       ok: false,
       reason: 'invalid-url'
     })
@@ -312,14 +273,14 @@ describe('join-instance handler', () => {
       })
 
     update('ask-me')
-    await expect(call('join-instance', joinReq(friend()))).resolves.toEqual({
+    await expect(ask('join-instance', joinReq(friend()))).resolves.toEqual({
       ok: false,
       reason: 'not-joinable'
     })
     expect(openExternal).not.toHaveBeenCalled()
 
     update('online')
-    await expect(call('join-instance', joinReq(friend()))).resolves.toEqual({
+    await expect(ask('join-instance', joinReq(friend()))).resolves.toEqual({
       ok: true,
       handoff: 'launch'
     })
@@ -327,7 +288,7 @@ describe('join-instance handler', () => {
 
   it('builds, validates, launches, and returns a typed success', async () => {
     hear(friend())
-    await expect(call('join-instance', joinReq(friend(), { mode: 'desktop' }))).resolves.toEqual({
+    await expect(ask('join-instance', joinReq(friend(), { mode: 'desktop' }))).resolves.toEqual({
       ok: true,
       handoff: 'launch'
     })
@@ -344,8 +305,8 @@ describe('join-instance handler', () => {
           release = resolve
         })
     )
-    const first = call('join-instance', joinReq(friend()))
-    await expect(call('join-instance', joinReq(friend()))).resolves.toEqual({
+    const first = ask('join-instance', joinReq(friend()))
+    await expect(ask('join-instance', joinReq(friend()))).resolves.toEqual({
       ok: false,
       reason: 'cooldown'
     })
@@ -361,26 +322,26 @@ describe('join-instance handler', () => {
     })
     hear(friend(), friendB)
 
-    await expect(call('join-instance', joinReq(friend()))).resolves.toEqual({
+    await expect(ask('join-instance', joinReq(friend()))).resolves.toEqual({
       ok: true,
       handoff: 'launch'
     })
-    await expect(call('join-instance', joinReq(friendB))).resolves.toEqual({
+    await expect(ask('join-instance', joinReq(friendB))).resolves.toEqual({
       ok: true,
       handoff: 'launch'
     })
-    await expect(call('join-instance', joinReq(friend()))).resolves.toEqual({
+    await expect(ask('join-instance', joinReq(friend()))).resolves.toEqual({
       ok: false,
       reason: 'cooldown'
     })
 
     now += 2_999
-    await expect(call('join-instance', joinReq(friend()))).resolves.toEqual({
+    await expect(ask('join-instance', joinReq(friend()))).resolves.toEqual({
       ok: false,
       reason: 'cooldown'
     })
     now += 1
-    await expect(call('join-instance', joinReq(friend()))).resolves.toEqual({
+    await expect(ask('join-instance', joinReq(friend()))).resolves.toEqual({
       ok: true,
       handoff: 'launch'
     })
@@ -396,8 +357,8 @@ describe('join-instance handler', () => {
         })
     )
 
-    const first = call('join-instance', joinReq(friend()))
-    await expect(call('join-instance', joinReq(friend()))).resolves.toEqual({
+    const first = ask('join-instance', joinReq(friend()))
+    await expect(ask('join-instance', joinReq(friend()))).resolves.toEqual({
       ok: false,
       reason: 'cooldown'
     })
@@ -405,24 +366,24 @@ describe('join-instance handler', () => {
     await expect(first).resolves.toEqual({ ok: false, reason: 'launch-failed' })
 
     openExternal.mockResolvedValueOnce(undefined)
-    await expect(call('join-instance', joinReq(friend()))).resolves.toEqual({
+    await expect(ask('join-instance', joinReq(friend()))).resolves.toEqual({
       ok: true,
       handoff: 'launch'
     })
-    expect(log).toHaveBeenCalledWith('instance action denied', {
+    expect(log.warn).toHaveBeenCalledWith('instance action denied', {
       platform: 'vrchat',
       reason: 'launch-failed'
     })
-    expect(JSON.stringify(log.mock.calls)).not.toContain(launchUrl)
+    expect(JSON.stringify(log.warn.mock.calls)).not.toContain(launchUrl)
   })
 
   it('logs only platform and denial reason', async () => {
-    await call('join-instance', joinReq(friend()))
-    expect(log).toHaveBeenCalledWith('instance action denied', {
+    await ask('join-instance', joinReq(friend()))
+    expect(log.warn).toHaveBeenCalledWith('instance action denied', {
       platform: 'vrchat',
       reason: 'stale'
     })
-    expect(JSON.stringify(log.mock.calls)).not.toContain('instance-1')
+    expect(JSON.stringify(log.warn.mock.calls)).not.toContain('instance-1')
   })
 
   it('VRX-239 CAS: expected A while the friend is at B returns target-changed without building a URL; expected B succeeds from the main-owned B record', async () => {
@@ -437,14 +398,14 @@ describe('join-instance handler', () => {
     hear(atA)
     friendLists.consume({ type: 'friend-presence', platform: 'vrchat', friend: atB })
 
-    await expect(call('join-instance', joinReq(atA))).resolves.toEqual({
+    await expect(ask('join-instance', joinReq(atA))).resolves.toEqual({
       ok: false,
       reason: 'target-changed'
     })
     expect(adapter.buildJoinUrl).not.toHaveBeenCalled()
     expect(openExternal).not.toHaveBeenCalled()
 
-    await expect(call('join-instance', joinReq(atB, { mode: 'desktop' }))).resolves.toEqual({
+    await expect(ask('join-instance', joinReq(atB, { mode: 'desktop' }))).resolves.toEqual({
       ok: true,
       handoff: 'launch'
     })
@@ -481,7 +442,7 @@ describe('join in a game that is already open', () => {
 
   it('launches as before when the game is not open', async () => {
     hear(friend())
-    await expect(call('join-instance', joinReq(friend()))).resolves.toEqual({
+    await expect(ask('join-instance', joinReq(friend()))).resolves.toEqual({
       ok: true,
       handoff: 'launch'
     })
@@ -493,7 +454,7 @@ describe('join in a game that is already open', () => {
   it('hands the VRChat join to the open game on Windows, with no second launch', async () => {
     hear(friend())
     running.add('vrchat')
-    await expect(call('join-instance', joinReq(friend()))).resolves.toEqual({
+    await expect(ask('join-instance', joinReq(friend()))).resolves.toEqual({
       ok: true,
       handoff: 'in-game'
     })
@@ -506,7 +467,7 @@ describe('join in a game that is already open', () => {
     hear(friend())
     running.add('vrchat')
     sendToVrchat.mockResolvedValue(false)
-    await expect(call('join-instance', joinReq(friend()))).resolves.toEqual({
+    await expect(ask('join-instance', joinReq(friend()))).resolves.toEqual({
       ok: true,
       handoff: 'invite'
     })
@@ -518,14 +479,14 @@ describe('join in a game that is already open', () => {
     hear(friend())
     running.add('vrchat')
     hostPlatform = 'linux'
-    await expect(call('join-instance', joinReq(friend()))).resolves.toEqual({
+    await expect(ask('join-instance', joinReq(friend()))).resolves.toEqual({
       ok: true,
       handoff: 'invite'
     })
     now += 3_000
     hostPlatform = 'win32'
     handoffSettings = { joinOpenGame: true, vrchatOpenGameJoin: 'invite' }
-    await expect(call('join-instance', joinReq(friend()))).resolves.toEqual({
+    await expect(ask('join-instance', joinReq(friend()))).resolves.toEqual({
       ok: true,
       handoff: 'invite'
     })
@@ -538,27 +499,27 @@ describe('join in a game that is already open', () => {
     running.add('vrchat')
     hostPlatform = 'linux'
     vi.mocked(adapter.selfInvite).mockRejectedValueOnce(new Error('403 for wrld_example'))
-    await expect(call('join-instance', joinReq(friend()))).resolves.toEqual({
+    await expect(ask('join-instance', joinReq(friend()))).resolves.toEqual({
       ok: false,
       reason: 'invite-failed'
     })
-    await expect(call('join-instance', joinReq(friend()))).resolves.toEqual({
+    await expect(ask('join-instance', joinReq(friend()))).resolves.toEqual({
       ok: false,
       reason: 'cooldown'
     })
     expect(adapter.selfInvite).toHaveBeenCalledTimes(1)
     now += 3_000
-    await expect(call('join-instance', joinReq(friend()))).resolves.toEqual({
+    await expect(ask('join-instance', joinReq(friend()))).resolves.toEqual({
       ok: true,
       handoff: 'invite'
     })
-    expect(JSON.stringify(log.mock.calls)).not.toContain('wrld_example')
+    expect(JSON.stringify(log.warn.mock.calls)).not.toContain('wrld_example')
   })
 
   it('opens the ChilloutVR link, which the open game picks up', async () => {
     hearCvr()
     running.add('chilloutvr')
-    await expect(call('join-instance', joinReq(cvrFriend()))).resolves.toEqual({
+    await expect(ask('join-instance', joinReq(cvrFriend()))).resolves.toEqual({
       ok: true,
       handoff: 'in-game'
     })
@@ -570,7 +531,7 @@ describe('join in a game that is already open', () => {
     hear(friend())
     running.add('vrchat')
     handoffSettings = { joinOpenGame: false, vrchatOpenGameJoin: 'go' }
-    await expect(call('join-instance', joinReq(friend()))).resolves.toEqual({
+    await expect(ask('join-instance', joinReq(friend()))).resolves.toEqual({
       ok: true,
       handoff: 'launch'
     })
@@ -584,7 +545,7 @@ describe('join in a game that is already open', () => {
       accountSession.setAccount('vrchat', 'usr_other')
       return false
     })
-    await expect(call('join-instance', joinReq(friend()))).resolves.toEqual({
+    await expect(ask('join-instance', joinReq(friend()))).resolves.toEqual({
       ok: false,
       reason: 'stale'
     })
@@ -600,7 +561,7 @@ describe('join in a game that is already open', () => {
       accountSession.setAccount('chilloutvr', null)
       return check(platform)
     }
-    await expect(call('join-instance', joinReq(cvrFriend()))).resolves.toEqual({
+    await expect(ask('join-instance', joinReq(cvrFriend()))).resolves.toEqual({
       ok: false,
       reason: 'stale'
     })
@@ -610,29 +571,22 @@ describe('join in a game that is already open', () => {
   it('refuses a Join with no signed-in account', async () => {
     hear(friend())
     accountSession.setAccount('vrchat', null)
-    await expect(call('join-instance', joinReq(friend()))).resolves.toEqual({
+    await expect(ask('join-instance', joinReq(friend()))).resolves.toEqual({
       ok: false,
       reason: 'stale'
     })
     expect(openExternal).not.toHaveBeenCalled()
   })
 
-  it('previews the handoff for each platform and validates the request', async () => {
+  it('previews the handoff for each platform', async () => {
     running.add('vrchat')
     running.add('chilloutvr')
-    await expect(call('get-join-handoff', { platform: 'vrchat' })).resolves.toBe('in-game')
-    await expect(call('get-join-handoff', { platform: 'chilloutvr' })).resolves.toBe('in-game')
+    await expect(ask('get-join-handoff', { platform: 'vrchat' })).resolves.toBe('in-game')
+    await expect(ask('get-join-handoff', { platform: 'chilloutvr' })).resolves.toBe('in-game')
     hostPlatform = 'linux'
-    await expect(call('get-join-handoff', { platform: 'vrchat' })).resolves.toBe('invite')
+    await expect(ask('get-join-handoff', { platform: 'vrchat' })).resolves.toBe('invite')
     running.clear()
-    await expect(call('get-join-handoff', { platform: 'vrchat' })).resolves.toBe('launch')
-    await expect(call('get-join-handoff', { platform: 'steam' })).rejects.toThrow(
-      'Invalid get-join-handoff request'
-    )
-    trusted.value = false
-    await expect(call('get-join-handoff', { platform: 'vrchat' })).rejects.toThrow(
-      'Untrusted IPC sender'
-    )
+    await expect(ask('get-join-handoff', { platform: 'vrchat' })).resolves.toBe('launch')
   })
 })
 
@@ -681,11 +635,6 @@ describe('join-invite handler', () => {
     )
   })
 
-  it('guards the sender before validating', async () => {
-    trusted.value = false
-    await expect(call('join-invite', null)).rejects.toThrow('Untrusted IPC sender')
-  })
-
   it.each([
     null,
     {},
@@ -700,13 +649,13 @@ describe('join-invite handler', () => {
     { platform: 'vrchat', id: 42, mode: 'vr' }
   ])('rejects a malformed request: %o', async (bad) => {
     invite('vrchat', vrcLocation)
-    await expect(call('join-invite', bad)).rejects.toThrow('Invalid join-invite request')
+    await expectRefused('join-invite', bad)
     expect(openExternal).not.toHaveBeenCalled()
   })
 
   it("opens the game at the invite's own instance", async () => {
     invite('vrchat', vrcLocation)
-    await expect(call('join-invite', req())).resolves.toEqual({ ok: true, handoff: 'launch' })
+    await expect(ask('join-invite', req())).resolves.toEqual({ ok: true, handoff: 'launch' })
     expect(openExternal).toHaveBeenCalledExactlyOnceWith(vrcUrl)
     expect(adapter.selfInvite).not.toHaveBeenCalled()
   })
@@ -714,28 +663,25 @@ describe('join-invite handler', () => {
   it('opens ChilloutVR in the picked mode', async () => {
     invite('chilloutvr', cvrLocation)
     await expect(
-      call('join-invite', req({ platform: 'chilloutvr', mode: 'desktop' }))
+      ask('join-invite', req({ platform: 'chilloutvr', mode: 'desktop' }))
     ).resolves.toEqual({ ok: true, handoff: 'launch' })
     expect(openExternal).toHaveBeenCalledExactlyOnceWith(cvrUrl(false))
   })
 
   it('never takes a place from the request', async () => {
     invite('vrchat', vrcLocation)
-    await call('join-invite', {
-      ...req(),
-      worldId: 'wrld_other',
-      instanceId: '999',
-      url: 'vrchat://launch?id=wrld_other:999',
-      location: { worldId: 'wrld_other', instanceId: '999' }
-    })
-    expect(openExternal).toHaveBeenCalledExactlyOnceWith(vrcUrl)
+    const place = { worldId: 'wrld_other', instanceId: '999' }
+    await expectRefused('join-invite', { ...req(), ...place })
+    await expectRefused('join-invite', { ...req(), location: place })
+    await expectRefused('join-invite', { ...req(), url: 'vrchat://launch?id=wrld_other:999' })
+    expect(openExternal).not.toHaveBeenCalled()
   })
 
   it('is off with the join setting, before the row is even looked up', async () => {
     invite('vrchat', vrcLocation)
     allowJoinInstances = false
     const lookup = vi.spyOn(inbox, 'inviteTarget')
-    await expect(call('join-invite', req())).resolves.toEqual({
+    await expect(ask('join-invite', req())).resolves.toEqual({
       ok: false,
       reason: 'joining-disabled'
     })
@@ -744,16 +690,16 @@ describe('join-invite handler', () => {
   })
 
   it('reports stale for a row that is gone, hidden, on the other platform, or names no instance', async () => {
-    await expect(call('join-invite', req())).resolves.toEqual({ ok: false, reason: 'stale' })
+    await expect(ask('join-invite', req())).resolves.toEqual({ ok: false, reason: 'stale' })
     invite('vrchat', vrcLocation)
-    await expect(call('join-invite', req({ platform: 'chilloutvr' }))).resolves.toEqual({
+    await expect(ask('join-invite', req({ platform: 'chilloutvr' }))).resolves.toEqual({
       ok: false,
       reason: 'stale'
     })
     inbox.dismiss('vrchat', 'invite:not_1')
-    await expect(call('join-invite', req())).resolves.toEqual({ ok: false, reason: 'stale' })
+    await expect(ask('join-invite', req())).resolves.toEqual({ ok: false, reason: 'stale' })
     invite('vrchat', null, 'not_2')
-    await expect(call('join-invite', req({ id: 'invite:not_2' }))).resolves.toEqual({
+    await expect(ask('join-invite', req({ id: 'invite:not_2' }))).resolves.toEqual({
       ok: false,
       reason: 'stale'
     })
@@ -763,30 +709,30 @@ describe('join-invite handler', () => {
   it('reports stale once the account changed, and for the invite of an account that left', async () => {
     invite('vrchat', vrcLocation)
     accountSession.setAccount('vrchat', null)
-    await expect(call('join-invite', req())).resolves.toEqual({ ok: false, reason: 'stale' })
+    await expect(ask('join-invite', req())).resolves.toEqual({ ok: false, reason: 'stale' })
     accountSession.setAccount('vrchat', 'usr_other')
     inbox.clearPlatform('vrchat')
-    await expect(call('join-invite', req())).resolves.toEqual({ ok: false, reason: 'stale' })
+    await expect(ask('join-invite', req())).resolves.toEqual({ ok: false, reason: 'stale' })
     expect(openExternal).not.toHaveBeenCalled()
   })
 
   it('refuses a location the launch allowlist would not take', async () => {
     invite('vrchat', { worldId: 'wrld_example', instanceId: '123&x=1' })
-    await expect(call('join-invite', req())).resolves.toEqual({ ok: false, reason: 'invalid-url' })
+    await expect(ask('join-invite', req())).resolves.toEqual({ ok: false, reason: 'invalid-url' })
     invite('chilloutvr', { worldId: '', instanceId: 'i+nope' }, 'inv-2')
     await expect(
-      call('join-invite', req({ platform: 'chilloutvr', id: 'invite:inv-2' }))
+      ask('join-invite', req({ platform: 'chilloutvr', id: 'invite:inv-2' }))
     ).resolves.toEqual({ ok: false, reason: 'invalid-url' })
     expect(openExternal).not.toHaveBeenCalled()
   })
 
   it('launches once per press and waits out the shared cooldown', async () => {
     invite('vrchat', vrcLocation)
-    await expect(call('join-invite', req())).resolves.toEqual({ ok: true, handoff: 'launch' })
-    await expect(call('join-invite', req())).resolves.toEqual({ ok: false, reason: 'cooldown' })
+    await expect(ask('join-invite', req())).resolves.toEqual({ ok: true, handoff: 'launch' })
+    await expect(ask('join-invite', req())).resolves.toEqual({ ok: false, reason: 'cooldown' })
     expect(openExternal).toHaveBeenCalledTimes(1)
     now += 3_000
-    await expect(call('join-invite', req())).resolves.toEqual({ ok: true, handoff: 'launch' })
+    await expect(ask('join-invite', req())).resolves.toEqual({ ok: true, handoff: 'launch' })
     expect(openExternal).toHaveBeenCalledTimes(2)
   })
 
@@ -794,9 +740,9 @@ describe('join-invite handler', () => {
     invite('vrchat', vrcLocation)
     let finish: () => void = () => undefined
     openExternal.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)))
-    const first = call('join-invite', req())
+    const first = ask('join-invite', req())
     await vi.waitFor(() => expect(openExternal).toHaveBeenCalledTimes(1))
-    await expect(call('join-invite', req())).resolves.toEqual({ ok: false, reason: 'cooldown' })
+    await expect(ask('join-invite', req())).resolves.toEqual({ ok: false, reason: 'cooldown' })
     finish()
     await expect(first).resolves.toEqual({ ok: true, handoff: 'launch' })
   })
@@ -804,31 +750,31 @@ describe('join-invite handler', () => {
   it('returns launch-failed without leaking the rejection, and can be tried again', async () => {
     invite('vrchat', vrcLocation)
     openExternal.mockRejectedValueOnce(new Error('no handler for vrchat://secret'))
-    await expect(call('join-invite', req())).resolves.toEqual({
+    await expect(ask('join-invite', req())).resolves.toEqual({
       ok: false,
       reason: 'launch-failed'
     })
-    await expect(call('join-invite', req())).resolves.toEqual({ ok: true, handoff: 'launch' })
+    await expect(ask('join-invite', req())).resolves.toEqual({ ok: true, handoff: 'launch' })
   })
 
   it('hands the join to a VRChat that is already open', async () => {
     invite('vrchat', vrcLocation)
     running.add('vrchat')
-    await expect(call('join-invite', req())).resolves.toEqual({ ok: true, handoff: 'in-game' })
+    await expect(ask('join-invite', req())).resolves.toEqual({ ok: true, handoff: 'in-game' })
     expect(sendToVrchat).toHaveBeenCalledWith(vrcUrl, expect.any(Function))
     expect(openExternal).not.toHaveBeenCalled()
   })
 
   it('keeps the row after a Join, and logs only platform and reason', async () => {
     invite('vrchat', vrcLocation)
-    await call('join-invite', req())
+    await ask('join-invite', req())
     expect(inbox.snapshot().items).toHaveLength(1)
-    await call('join-invite', req())
-    expect(log).toHaveBeenCalledWith('instance action denied', {
+    await ask('join-invite', req())
+    expect(log.warn).toHaveBeenCalledWith('instance action denied', {
       platform: 'vrchat',
       reason: 'cooldown'
     })
-    expect(JSON.stringify(log.mock.calls)).not.toContain('wrld_example')
-    expect(JSON.stringify(log.mock.calls)).not.toContain('not_1')
+    expect(JSON.stringify(log.warn.mock.calls)).not.toContain('wrld_example')
+    expect(JSON.stringify(log.warn.mock.calls)).not.toContain('not_1')
   })
 })

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 /**
- * Guard every ipcMain.handle() against spoofed senders.
+ * Whether a message comes from VRX's own page.
  * - Dev: exact origin match against the Vite dev server URL (avoids startsWith
  *   prefix ambiguity, e.g. localhost:5173.evil).
  * - Prod and built preview: only the app's own top-level renderer entry

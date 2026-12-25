@@ -55,7 +55,12 @@ describe('design guide account isolation', () => {
       await bridge.downloadUpdate()
       await bridge.installUpdate()
       expect(fetch).not.toHaveBeenCalled()
-      expect(await bridge.getAvatar('https://example.invalid/private-image')).toBeNull()
+      expect(
+        await bridge.getAvatar({
+          url: 'https://example.invalid/private-image',
+          rendition: 'original'
+        })
+      ).toBeNull()
     } finally {
       vi.unstubAllGlobals()
     }

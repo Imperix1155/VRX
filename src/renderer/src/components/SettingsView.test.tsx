@@ -1201,7 +1201,7 @@ describe('SettingsView — background picture', () => {
 
   it('removes the picture and returns focus to Choose picture', async () => {
     const bridge = setPictureBridge({
-      getAppBackground: vi.fn().mockResolvedValue({ dataUrl: PICTURE })
+      getAppBackground: vi.fn().mockResolvedValue(PICTURE)
     })
     renderSettings()
     fireEvent.click(
@@ -1257,7 +1257,7 @@ describe('SettingsView — background picture', () => {
   }
 
   it('warns about a tall picture and says nothing about a wide, sharp one', async () => {
-    setPictureBridge({ getAppBackground: vi.fn().mockResolvedValue({ dataUrl: PICTURE }) })
+    setPictureBridge({ getAppBackground: vi.fn().mockResolvedValue(PICTURE) })
     renderSettings()
     await screen.findByTestId('background-picture-thumb')
     expect(screen.queryByTestId('background-picture-warning')).toBeNull()
@@ -1273,7 +1273,7 @@ describe('SettingsView — background picture', () => {
   it('warns about a small picture and drops the warning once the picture changes', async () => {
     const SECOND = 'data:image/jpeg;base64,BBBB'
     setPictureBridge({
-      getAppBackground: vi.fn().mockResolvedValue({ dataUrl: PICTURE }),
+      getAppBackground: vi.fn().mockResolvedValue(PICTURE),
       chooseAppBackground: vi.fn().mockResolvedValue({ ok: true, dataUrl: SECOND })
     })
     renderSettings()

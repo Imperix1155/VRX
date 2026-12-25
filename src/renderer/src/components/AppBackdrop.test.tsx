@@ -3,14 +3,14 @@ import { act, cleanup, fireEvent } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { QueryClient } from '@tanstack/react-query'
 import { DEFAULT_SETTINGS } from '@shared/settings'
-import { appBackgroundKey, type AppBackgroundData } from '../queries/appBackground'
+import { appBackgroundKey } from '../queries/appBackground'
 import { useSettingsStore } from '../stores/settings'
 import AppBackdrop from './AppBackdrop'
 import { emptyClient, render } from '../test-utils/render'
 
 const PICTURE = 'data:image/jpeg;base64,AAAA'
 
-function renderBackdrop(data: AppBackgroundData): QueryClient {
+function renderBackdrop(data: string | null): QueryClient {
   const client = emptyClient()
   client.setQueryData(appBackgroundKey, data)
   render(<AppBackdrop />, client)
@@ -34,7 +34,7 @@ describe('AppBackdrop', () => {
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, backgroundPictureFade: 'high' }
     })
-    renderBackdrop({ dataUrl: PICTURE })
+    renderBackdrop(PICTURE)
     const backdrop = document.querySelector('.app-backdrop')!
     expect(backdrop.getAttribute('aria-hidden')).toBe('true')
     expect(backdrop.getAttribute('data-fade')).toBe('high')
@@ -44,11 +44,10 @@ describe('AppBackdrop', () => {
   })
 
   it('drops the picture and the canvas flag when it is removed', async () => {
-    const client = renderBackdrop({ dataUrl: PICTURE })
-    const next: AppBackgroundData = null
+    const client = renderBackdrop(PICTURE)
     // Query notifications are batched onto a timer.
     await act(async () => {
-      client.setQueryData(appBackgroundKey, next)
+      client.setQueryData(appBackgroundKey, null)
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
     expect(document.querySelector('.app-backdrop')).toBeNull()
@@ -56,7 +55,7 @@ describe('AppBackdrop', () => {
   })
 
   it('falls back to the normal canvas when the picture cannot be shown', () => {
-    renderBackdrop({ dataUrl: PICTURE })
+    renderBackdrop(PICTURE)
     fireEvent.error(document.querySelector('.app-backdrop img')!)
     expect(document.querySelector('.app-backdrop')).toBeNull()
     expect(document.documentElement.hasAttribute('data-app-background')).toBe(false)

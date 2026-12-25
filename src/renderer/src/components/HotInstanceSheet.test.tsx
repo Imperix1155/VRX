@@ -124,7 +124,7 @@ function stubIntersectionObserver(): { trigger: () => void } {
 describe('HotInstanceSheet', () => {
   beforeEach(() => {
     window.vrx = stubBridge({
-      getAvatar: vi.fn().mockResolvedValue({ ok: true, dataUrl: 'data:image/png;base64,group' })
+      getAvatar: vi.fn().mockResolvedValue('data:image/png;base64,group')
     })
     useSettingsStore.setState({ settings: DEFAULT_SETTINGS, unsaved: null })
   })
@@ -140,7 +140,10 @@ describe('HotInstanceSheet', () => {
 
     act(() => trigger())
     await waitFor(() =>
-      expect(window.vrx.getAvatar).toHaveBeenCalledWith('https://example.com/group.png')
+      expect(window.vrx.getAvatar).toHaveBeenCalledWith({
+        url: 'https://example.com/group.png',
+        rendition: 'original'
+      })
     )
 
     const card = screen.getByTestId('hot-sheet-group-card')
@@ -174,7 +177,10 @@ describe('HotInstanceSheet', () => {
 
     act(() => trigger())
     await waitFor(() =>
-      expect(window.vrx.getAvatar).toHaveBeenCalledWith('https://files.chilloutvr.net/g/cvr.png')
+      expect(window.vrx.getAvatar).toHaveBeenCalledWith({
+        url: 'https://files.chilloutvr.net/g/cvr.png',
+        rendition: 'original'
+      })
     )
 
     const card = screen.getByTestId('hot-sheet-group-card')

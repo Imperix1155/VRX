@@ -15,6 +15,8 @@ export const BRIDGE_CALLS = {
   /** Set or clear that rating. `value: null` clears it. */
   setWorldRating: 'set-world-rating',
   getFriends: 'get-friends',
+  /** A picture by its address; main decides which hosts it reads from. */
+  getAvatar: 'get-avatar',
   getAvatarLibrary: 'get-avatar-library',
   getCurrentAvatar: 'get-current-avatar',
   getAvatarDetails: 'get-avatar-details',
@@ -128,7 +130,6 @@ export const BRIDGE_EVENTS = {
 
 type Calls = typeof BRIDGE_CALLS
 type Events = typeof BRIDGE_EVENTS
-type Rendition = 'avatar' | 'picture'
 
 export type VrxBridge = {
   -readonly [Name in keyof Calls]: (
@@ -139,9 +140,6 @@ export type VrxBridge = {
     callback: (event: IpcEvents[Events[Name]]) => void
   ) => () => void
 } & {
-  getAvatar: (url: string, rendition?: Rendition) => Promise<IpcInvoke['get-avatar']['res']>
-  /** A picture main already keeps in memory or on disk; never a download. */
-  getKeptAvatar: (url: string, rendition?: Rendition) => Promise<IpcInvoke['get-avatar']['res']>
   /** The settings-backed document attributes are ready for the first reveal. */
   notifyRendererHydrated: () => void
   /** Native hot-instance toast click → Dashboard (VRX-85). */

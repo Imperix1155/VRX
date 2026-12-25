@@ -42,13 +42,6 @@ const vrx = {
     BRIDGE_EVENTS,
     (channel) => (callback: (event: never) => void) => subscribe(channel, callback)
   ),
-  getAvatar: (url, rendition) =>
-    invoke('get-avatar', rendition === undefined ? { url } : { url, rendition }),
-  getKeptAvatar: (url, rendition) =>
-    invoke(
-      'get-avatar',
-      rendition === undefined ? { url, keptOnly: true } : { url, rendition, keptOnly: true }
-    ),
   notifyRendererHydrated: () => notify('renderer-hydrated', undefined),
   onNavigateToDashboard: (callback) => {
     // Stop buffering: from here the renderer's own listener receives pushes

@@ -25,7 +25,6 @@ import {
   screen,
   session,
   Notification as NativeNotification,
-  type IpcMainEvent,
   type WebContents
 } from 'electron'
 import { join } from 'path'
@@ -42,7 +41,35 @@ import { VrcAdapter } from './services/adapters/VrcAdapter'
 import { CvrAdapter } from './services/adapters/CvrAdapter'
 import { PLATFORMS, type Platform } from '@shared/types'
 import { INSTANCE_LOG_MAX_SAVED_VISITS } from '@shared/constants'
-import { registerIpcHandlers } from './ipc'
+import { registerActivityHandlers } from './ipc/activity'
+import { registerAlertPicksHandlers } from './ipc/alert-picks'
+import { registerAppBackgroundHandlers } from './ipc/app-background'
+import { registerAuthHandlers } from './ipc/auth'
+import { registerAutoBackupHandlers } from './ipc/auto-backup'
+import { registerAvatarHandlers } from './ipc/avatar'
+import { registerAvatarLibraryHandlers } from './ipc/avatar-library'
+import { registerCommunityHandlers } from './ipc/community'
+import { registerDataExportHandlers } from './ipc/data-export'
+import {
+  registerExploreHandlers,
+  registerHomeWorldHandler,
+  registerWorldRatingHandlers
+} from './ipc/explore'
+import { registerFavoritesHandlers } from './ipc/favorites'
+import { registerFriendsHandlers } from './ipc/friends'
+import { registerGameFavoritesHandlers } from './ipc/gameFavorites'
+import { listen } from './ipc/handle'
+import { registerHistoryTransferHandlers } from './ipc/history-transfer'
+import { registerInboxHandlers } from './ipc/inbox'
+import { registerInstanceHandlers } from './ipc/instance'
+import { registerLaunchHandlers } from './ipc/launch'
+import { registerLinksHandlers } from './ipc/links'
+import { registerNotesHandlers } from './ipc/notes'
+import { registerOwnProfileHandlers } from './ipc/own-profile'
+import { registerPersonActionHandler } from './ipc/person-actions'
+import { registerSettingsHandlers } from './ipc/settings'
+import { registerStatusHandlers } from './ipc/status'
+import { registerUpdaterHandlers } from './ipc/updater'
 import { applyWindowTheme, watchSystemTheme, windowBackgroundColor } from './windowTheme'
 import {
   AVATAR_ALLOWED_MIME_TYPES,
@@ -75,7 +102,6 @@ import { StoredJson } from './services/storedJson'
 import { FriendAlertPicks } from './services/friendAlertPicks'
 import { Favorites } from './services/favorites'
 import { LinkGraphStore } from './services/linkGraphStore'
-import { isTrustedIpcSender } from './ipc/security'
 import { createShowGate, type ShowGate } from './showGate'
 import { AppStatusService } from './services/appStatus'
 import { createCvrSocket, createVrcSocket } from './socketFactory'
@@ -136,12 +162,6 @@ const rendererHydrationGates = new WeakMap<WebContents, ShowGate>()
 // starting it again, an alert click). Only that one window is ever held.
 let startInTray = false
 const rendererRecoveries = new WeakMap<WebContents, RendererRecovery>()
-
-const onRendererHydrated = (event: IpcMainEvent): void => {
-  if (!isTrustedIpcSender(event.senderFrame)) return
-  startupTiming.noteFirstRender(Date.now())
-  rendererHydrationGates.get(event.sender)?.hydrated()
-}
 
 function createWindow(): BrowserWindow {
   // VRX-243 / DESIGN.md §8 no-scroll rule: control surfaces (Settings) must
@@ -820,127 +840,10 @@ app
       onGone: (platform) => sendToWindows('identity-boundary', { platform })
     })
 
-    registerIpcHandlers(adapters, {
-      explore,
-      homeWorld,
-      worldRating,
-      inbox,
-      personActions,
-      vrOverlayAlerts,
-      avatarLibrary,
-      community,
-      ownProfile,
-      // Settings → Appearance background picture (appBackground.ts).
-      appBackground: {
-        store: new AppBackgroundStore({
-          directory: join(app.getPath('userData'), APP_BACKGROUND_DIRECTORY),
-          decode: (bytes) => nativeImage.createFromBuffer(bytes),
-          fromBitmap: (bitmap, size) => nativeImage.createFromBitmap(bitmap, size),
-          log: warn
-        }),
-        pickFile: (event) =>
-          pickPath(event, {
-            title: mt('appBackground.dialogTitle'),
-            properties: ['openFile'],
-            filters: [
-              { name: mt('appBackground.dialogFilter'), extensions: ['png', 'jpg', 'jpeg'] }
-            ]
-          })
-      },
-      // Settings → Accounts → Export: built from what VRX already holds.
-      dataExport: {
-        sources: {
-          accountId: signedInId,
-          friends: (platform) => friendLists.friends(platform),
-          favoriteFriendIds: (account) => favorites.listFriends(account) ?? [],
-          favoriteWorlds: (account) => favorites.listWorlds(account) ?? [],
-          notes: (account) => socialStore.read(account, 'notes') ?? {},
-          gameFavorites: (platform) => {
-            if (!settingsStore.current().useGameFavorites) return 'off'
-            const view = gameFavorites.peek(platform)
-            return view === null ? 'unavailable' : { ...view, worldNames: view.worldEvidence }
-          },
-          linkedProfiles: () => linkGraph.list(),
-          now: () => new Date()
-        },
-        // The same once-per-sign-in read the Friends page starts; an answer
-        // already in memory returns at once, and nothing is ever refreshed.
-        prepare: async () => {
-          if (!settingsStore.current().useGameFavorites) return
-          let timer: ReturnType<typeof setTimeout> | undefined
-          const reads = PLATFORMS.map((platform) =>
-            gameFavorites.get(platform).catch(() => undefined)
-          )
-          await Promise.race([
-            Promise.all(reads),
-            new Promise((resolve) => {
-              timer = setTimeout(resolve, DATA_EXPORT_FAVORITES_WAIT_MS)
-            })
-          ])
-          clearTimeout(timer)
-        },
-        saveFile: async (event, suggestedName, content) => {
-          const path = await pickSavePath(event, {
-            title: mt('dataExport.dialogTitle'),
-            defaultPath: join(app.getPath('documents'), suggestedName),
-            filters: [{ name: mt('dataExport.dialogFilter'), extensions: ['json'] }]
-          })
-          if (path === null) return false
-          await writeFile(path, content, 'utf8')
-          return true
-        }
-      },
-      // Activity → Kept: bring in VRCX history, back up, restore.
-      historyTransfer: {
-        importVrcx: async () => {
-          const result = await importVrcxHistory({
-            database: history.database,
-            isKeeping: () => history.isInFile(),
-            accountId: () => signedInId('vrchat'),
-            keepCutoff: () => history.cutoff(),
-            maxVisits: INSTANCE_LOG_MAX_SAVED_VISITS,
-            readVrcx,
-            pause: () => new Promise((resolve) => setImmediate(resolve))
-          })
-          history.imported()
-          return result
-        },
-        isKeeping: () => history.isInFile(),
-        pickBackupTarget: (event) =>
-          pickSavePath(event, {
-            title: mt('historyTransfer.backupTitle'),
-            defaultPath: join(app.getPath('documents'), historyBackupFileName(new Date())),
-            filters: [{ name: mt('historyTransfer.dialogFilter'), extensions: ['sqlite3'] }]
-          }),
-        pickBackupSource: (event) =>
-          pickPath(event, {
-            title: mt('historyTransfer.restoreTitle'),
-            defaultPath: app.getPath('documents'),
-            properties: ['openFile'],
-            filters: [{ name: mt('historyTransfer.dialogFilter'), extensions: ['sqlite3'] }]
-          }),
-        backUp: (targetPath) => backUpHistory(historyTransfer, targetPath),
-        restore: (sourcePath) => restoreHistory(historyTransfer, sourcePath)
-      },
-      autoBackup: {
-        status: () => autoBackup.status(),
-        pickFolder: (event) =>
-          pickPath(event, {
-            title: mt('autoBackup.folderTitle'),
-            properties: ['openDirectory', 'createDirectory']
-          }),
-        setDirectory: (absolutePath) => autoBackup.setDirectory(absolutePath),
-        restore: (id) => autoBackup.restore(id)
-      },
-      accountSession,
-      accountNotes,
-      gameFavorites,
-      alertPicks,
-      favorites,
-      linkGraph,
-      appStatus,
-      loginItem,
-      history,
+    // Every channel the window can ask on (`src/shared/ipc.ts`).
+    registerFriendsHandlers(friendLists)
+    registerAvatarHandlers()
+    registerAuthHandlers(adapters, {
       importSession: createSessionImporter({
         discoverVrchat: () => importVrcxSession(readVrcx),
         discoverChilloutvr: () =>
@@ -957,17 +860,132 @@ app
         if (platform !== 'vrchat') return
         vrcMetadataStore.clearAll()
         void avatarCache.clearStoredImages()
-      },
-      friendLists,
-      onRendererHydrated,
-      gameLauncher,
-      instance: {
-        joinCoordinator,
-        gameHandoff,
-        inbox,
-        isJoinAllowed: () => settingsStore.current().allowJoinInstances,
-        log: warn
       }
+    })
+    registerNotesHandlers(accountNotes)
+    registerAlertPicksHandlers(alertPicks)
+    registerLinksHandlers(linkGraph)
+    registerInstanceHandlers(adapters, friendLists, {
+      accountSession,
+      joinCoordinator,
+      gameHandoff,
+      inbox,
+      isJoinAllowed: () => settingsStore.current().allowJoinInstances
+    })
+    registerExploreHandlers(explore)
+    registerHomeWorldHandler(homeWorld)
+    registerWorldRatingHandlers(worldRating)
+    registerFavoritesHandlers(favorites, explore)
+    registerGameFavoritesHandlers(gameFavorites, explore, accountSession)
+    registerAvatarLibraryHandlers(avatarLibrary)
+    registerCommunityHandlers(community)
+    registerOwnProfileHandlers(ownProfile)
+    registerInboxHandlers(inbox)
+    registerPersonActionHandler(personActions)
+    registerActivityHandlers(history)
+    registerStatusHandlers(appStatus, loginItem)
+    registerLaunchHandlers(gameLauncher, vrOverlayAlerts)
+    registerSettingsHandlers()
+    registerUpdaterHandlers()
+    // Settings → Appearance background picture (appBackground.ts).
+    registerAppBackgroundHandlers(
+      new AppBackgroundStore({
+        directory: join(app.getPath('userData'), APP_BACKGROUND_DIRECTORY),
+        decode: (bytes) => nativeImage.createFromBuffer(bytes),
+        fromBitmap: (bitmap, size) => nativeImage.createFromBitmap(bitmap, size),
+        log: warn
+      }),
+      (event) =>
+        pickPath(event, {
+          title: mt('appBackground.dialogTitle'),
+          properties: ['openFile'],
+          filters: [{ name: mt('appBackground.dialogFilter'), extensions: ['png', 'jpg', 'jpeg'] }]
+        })
+    )
+    // Settings → Accounts → Export: built from what VRX already holds.
+    registerDataExportHandlers({
+      sources: {
+        accountId: signedInId,
+        friends: (platform) => friendLists.friends(platform),
+        favoriteFriendIds: (account) => favorites.listFriends(account) ?? [],
+        favoriteWorlds: (account) => favorites.listWorlds(account) ?? [],
+        notes: (account) => socialStore.read(account, 'notes') ?? {},
+        gameFavorites: (platform) => {
+          if (!settingsStore.current().useGameFavorites) return 'off'
+          const view = gameFavorites.peek(platform)
+          return view === null ? 'unavailable' : { ...view, worldNames: view.worldEvidence }
+        },
+        linkedProfiles: () => linkGraph.list(),
+        now: () => new Date()
+      },
+      // The same once-per-sign-in read the Friends page starts; an answer
+      // already in memory returns at once, and nothing is ever refreshed.
+      prepare: async () => {
+        if (!settingsStore.current().useGameFavorites) return
+        let timer: ReturnType<typeof setTimeout> | undefined
+        const reads = PLATFORMS.map((platform) =>
+          gameFavorites.get(platform).catch(() => undefined)
+        )
+        await Promise.race([
+          Promise.all(reads),
+          new Promise((resolve) => {
+            timer = setTimeout(resolve, DATA_EXPORT_FAVORITES_WAIT_MS)
+          })
+        ])
+        clearTimeout(timer)
+      },
+      saveFile: async (event, suggestedName, content) => {
+        const path = await pickSavePath(event, {
+          title: mt('dataExport.dialogTitle'),
+          defaultPath: join(app.getPath('documents'), suggestedName),
+          filters: [{ name: mt('dataExport.dialogFilter'), extensions: ['json'] }]
+        })
+        if (path === null) return false
+        await writeFile(path, content, 'utf8')
+        return true
+      }
+    })
+    // Activity → Kept: bring in VRCX history, back up, restore.
+    registerHistoryTransferHandlers({
+      importVrcx: async () => {
+        const result = await importVrcxHistory({
+          database: history.database,
+          isKeeping: () => history.isInFile(),
+          accountId: () => signedInId('vrchat'),
+          keepCutoff: () => history.cutoff(),
+          maxVisits: INSTANCE_LOG_MAX_SAVED_VISITS,
+          readVrcx,
+          pause: () => new Promise((resolve) => setImmediate(resolve))
+        })
+        history.imported()
+        return result
+      },
+      isKeeping: () => history.isInFile(),
+      pickBackupTarget: (event) =>
+        pickSavePath(event, {
+          title: mt('historyTransfer.backupTitle'),
+          defaultPath: join(app.getPath('documents'), historyBackupFileName(new Date())),
+          filters: [{ name: mt('historyTransfer.dialogFilter'), extensions: ['sqlite3'] }]
+        }),
+      pickBackupSource: (event) =>
+        pickPath(event, {
+          title: mt('historyTransfer.restoreTitle'),
+          defaultPath: app.getPath('documents'),
+          properties: ['openFile'],
+          filters: [{ name: mt('historyTransfer.dialogFilter'), extensions: ['sqlite3'] }]
+        }),
+      backUp: (targetPath) => backUpHistory(historyTransfer, targetPath),
+      restore: (sourcePath) => restoreHistory(historyTransfer, sourcePath)
+    })
+    registerAutoBackupHandlers(autoBackup, (event) =>
+      pickPath(event, {
+        title: mt('autoBackup.folderTitle'),
+        properties: ['openDirectory', 'createDirectory']
+      })
+    )
+    listen('renderer-hydrated', (event) => {
+      startupTiming.noteFirstRender(Date.now())
+      rendererHydrationGates.get(event.sender)?.hydrated()
     })
 
     const teardownAdapterEvents = wireAdapterEvents({

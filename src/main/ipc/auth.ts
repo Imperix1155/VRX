@@ -1,20 +1,25 @@
-import { ipcMain } from 'electron'
+import { z } from 'zod'
 import {
   MAX_PASSWORD_LENGTH,
   MAX_TWO_FACTOR_CODE_LENGTH,
   MAX_USERNAME_LENGTH
 } from '@shared/constants'
-import type { IpcInvoke } from '@shared/ipc'
-import { PLATFORMS, type LoginResult, type Platform } from '@shared/types'
+import type { LoginResult, Platform } from '@shared/types'
 import type { IPlatformAdapter } from '../services/adapters/IPlatformAdapter'
 import log from '../logger'
-import { isTrustedIpcSender } from './security'
+import { handle } from './handle'
+import { platform, platformRequest } from './schemas'
 
-const VALID_PLATFORMS: ReadonlySet<unknown> = new Set(PLATFORMS)
-
-function isBoundedString(value: unknown, maxLength: number): value is string {
-  return typeof value === 'string' && value.length <= maxLength
-}
+const code = z.string().max(MAX_TWO_FACTOR_CODE_LENGTH)
+const loginRequest = z.strictObject({
+  platform,
+  credentials: z.strictObject({
+    username: z.string().max(MAX_USERNAME_LENGTH),
+    password: z.string().max(MAX_PASSWORD_LENGTH),
+    twoFactorCode: code.optional()
+  })
+})
+const codeRequest = z.strictObject({ platform, code })
 
 export interface AuthHandlerOptions {
   /**
@@ -29,57 +34,21 @@ export interface AuthHandlerOptions {
 
 export function registerAuthHandlers(
   adapters: Record<Platform, IPlatformAdapter>,
-  options: AuthHandlerOptions
+  { importSession, onLogout }: AuthHandlerOptions
 ): void {
-  ipcMain.handle('get-auth-status', (event, req: IpcInvoke['get-auth-status']['req']) => {
-    if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
-    if (!req || !VALID_PLATFORMS.has(req.platform)) throw new Error('Invalid platform')
-    return adapters[req.platform].getAuthStatus()
-  })
-
-  ipcMain.handle('login', (event, req: IpcInvoke['login']['req']) => {
-    if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
-    if (
-      !req ||
-      !VALID_PLATFORMS.has(req.platform) ||
-      !isBoundedString(req.credentials?.username, MAX_USERNAME_LENGTH) ||
-      !isBoundedString(req.credentials?.password, MAX_PASSWORD_LENGTH) ||
-      (req.credentials.twoFactorCode !== undefined &&
-        !isBoundedString(req.credentials.twoFactorCode, MAX_TWO_FACTOR_CODE_LENGTH))
-    ) {
-      throw new Error('Invalid login request')
-    }
-    return adapters[req.platform].login(req.credentials)
-  })
-
-  ipcMain.handle('verify-2fa', (event, req: IpcInvoke['verify-2fa']['req']) => {
-    if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
-    if (
-      !req ||
-      !VALID_PLATFORMS.has(req.platform) ||
-      !isBoundedString(req.code, MAX_TWO_FACTOR_CODE_LENGTH)
-    ) {
-      throw new Error('Invalid verify-2fa request')
-    }
-    return adapters[req.platform].verify2fa(req.code)
-  })
-
-  ipcMain.handle('import-session', (event, req: IpcInvoke['import-session']['req']) => {
-    if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
-    if (!req || !VALID_PLATFORMS.has(req.platform))
-      throw new Error('Invalid import-session request')
-    return options.importSession(req.platform)
-  })
-
-  ipcMain.handle('logout', (event, req: IpcInvoke['logout']['req']) => {
-    if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
-    if (!req || !VALID_PLATFORMS.has(req.platform)) throw new Error('Invalid logout request')
-    adapters[req.platform].clearSession()
+  handle('get-auth-status', platformRequest, ({ platform }) => adapters[platform].getAuthStatus())
+  handle('login', loginRequest, ({ platform, credentials }) =>
+    adapters[platform].login(credentials)
+  )
+  handle('verify-2fa', codeRequest, ({ platform, code }) => adapters[platform].verify2fa(code))
+  handle('import-session', platformRequest, ({ platform }) => importSession(platform))
+  handle('logout', platformRequest, ({ platform }) => {
+    adapters[platform].clearSession()
     try {
-      options.onLogout(req.platform)
+      onLogout(platform)
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
-      log.warn(`onLogout callback failed for ${req.platform}: ${message}`)
+      log.warn(`onLogout callback failed for ${platform}: ${message}`)
     }
   })
 }

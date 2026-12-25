@@ -1,14 +1,11 @@
-import { ipcMain } from 'electron'
 import { z } from 'zod'
 import { FRIEND_NOTE_MAX_LENGTH } from '@shared/accountNotes'
-import type { IpcInvoke } from '@shared/ipc'
 import type { AccountNoteService } from '../services/accountNotes'
+import { handle } from './handle'
 import { account, platformId } from './schemas'
-import { isTrustedIpcSender } from './security'
 
 const target = { ...account, friendId: platformId }
-const getRequest = z.strictObject(target)
-const setRequest = z.strictObject({
+const saveRequest = z.strictObject({
   ...target,
   note: z.string().refine((note) => note.trimEnd().length <= FRIEND_NOTE_MAX_LENGTH)
 })
@@ -18,24 +15,7 @@ const syncRequest = z.strictObject({
 })
 
 export function registerNotesHandlers(notes: AccountNoteService): void {
-  ipcMain.handle('get-friend-note', (event, req: IpcInvoke['get-friend-note']['req']) => {
-    if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
-    const parsed = getRequest.safeParse(req)
-    if (!parsed.success) throw new Error('Invalid get-friend-note request')
-    return notes.read(parsed.data)
-  })
-
-  ipcMain.handle('set-friend-note', (event, req: IpcInvoke['set-friend-note']['req']) => {
-    if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
-    const parsed = setRequest.safeParse(req)
-    if (!parsed.success) return { ok: false, reason: 'invalid' }
-    return notes.save(parsed.data, parsed.data.note)
-  })
-
-  ipcMain.handle('sync-friend-note', (event, req: IpcInvoke['sync-friend-note']['req']) => {
-    if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
-    const parsed = syncRequest.safeParse(req)
-    if (!parsed.success) return { ok: false, reason: 'invalid' }
-    return notes.sync(parsed.data)
-  })
+  handle('get-friend-note', z.strictObject(target), (friend) => notes.read(friend))
+  handle('set-friend-note', saveRequest, ({ note, ...friend }) => notes.save(friend, note))
+  handle('sync-friend-note', syncRequest, (request) => notes.sync(request))
 }

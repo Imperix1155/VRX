@@ -9,9 +9,8 @@ import { useSettingsStore } from '../stores/settings'
  * decorative: hidden from assistive technology.
  */
 export default function AppBackdrop(): React.JSX.Element | null {
-  const { data } = useAppBackground()
+  const { data: dataUrl = null } = useAppBackground()
   const fade = useSettingsStore((s) => s.settings.backgroundPictureFade)
-  const dataUrl = data?.dataUrl ?? null
   // A picture the renderer cannot decode falls back to the normal canvas.
   const [brokenUrl, setBrokenUrl] = useState<string | null>(null)
   const shown = dataUrl !== null && dataUrl !== brokenUrl

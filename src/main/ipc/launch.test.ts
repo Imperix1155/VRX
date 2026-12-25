@@ -1,119 +1,117 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { IpcMainInvokeEvent } from 'electron'
-
-const handlers = new Map<string, (event: unknown, req: unknown) => unknown>()
-const openExternal = vi.hoisted(() => vi.fn())
-const openPath = vi.hoisted(() => vi.fn())
-const logFile = vi.hoisted(() => ({ path: '/data/VRX/logs/main.log' }))
-
-vi.mock('electron', () => ({
-  app: { getVersion: () => '1.3.0-dev.1', isPackaged: true },
-  ipcMain: {
-    handle: vi.fn((channel: string, fn: (event: unknown, req: unknown) => unknown) => {
-      handlers.set(channel, fn)
-    })
-  },
-  shell: { openExternal, openPath }
-}))
-
-vi.mock('node:os', () => ({ release: () => '10.0.22631', arch: () => 'x64' }))
-
-vi.mock('../logger', () => ({ getLogFilePath: () => logFile.path }))
-
-vi.mock('./security', () => ({ isTrustedIpcSender: vi.fn(() => true) }))
-
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { GameLaunchResult } from '@shared/ipc'
+import { ask, expectRefused, getLogFilePath, log, shell } from './__testutils__/ipcTestKit'
 import { OPEN_REPEAT_MS, registerLaunchHandlers } from './launch'
-import { isTrustedIpcSender } from './security'
 
-const event = { senderFrame: {} } as unknown as IpcMainInvokeEvent
-
-let now = 0
+const start = vi.fn<() => Promise<GameLaunchResult>>()
+const test = vi.fn<() => Promise<void>>()
 
 beforeEach(() => {
-  handlers.clear()
-  openExternal.mockReset().mockResolvedValue(undefined)
-  openPath.mockReset().mockResolvedValue('')
-  logFile.path = '/data/VRX/logs/main.log'
-  now = 0
-  registerLaunchHandlers(() => now)
+  vi.resetAllMocks()
+  vi.useFakeTimers({ toFake: ['performance'] })
+  shell.openPath.mockResolvedValue('')
+  getLogFilePath.mockReturnValue('/data/VRX/logs/main.log')
+  registerLaunchHandlers({ start }, { test })
+})
+afterEach(() => {
+  vi.useRealTimers()
 })
 
-describe('open-url handler', () => {
+describe('open-url', () => {
+  it('opens an address VRX may open', async () => {
+    await ask('open-url', { url: 'https://vrchat.com/home' })
+    expect(shell.openExternal).toHaveBeenCalledExactlyOnceWith('https://vrchat.com/home')
+  })
+
   it.each([
     'vrchat://launch?ref=vrchat.com&id=wrld_example:1',
-    'chilloutvr://instance/join?instanceId=i%2Bbab275f822c020a0-152002-e81321-1fe976f9&startInVR=true'
-  ])('makes custom schemes unreachable from the renderer-facing path', async (url) => {
-    await expect(handlers.get('open-url')!(event, { url })).rejects.toThrow('URL not allowed')
-    expect(openExternal).not.toHaveBeenCalled()
-  })
-
-  it('still opens allowlisted HTTPS URLs', async () => {
-    const url = 'https://vrchat.com/home'
-    await expect(handlers.get('open-url')!(event, { url })).resolves.toBeUndefined()
-    expect(openExternal).toHaveBeenCalledWith(url)
+    'chilloutvr://instance/join?instanceId=i%2Bbab275f822c020a0-152002-e81321-1fe976f9&startInVR=true',
+    'https://example.com',
+    ''
+  ])('refuses %s', async (url) => {
+    await expectRefused('open-url', { url })
+    expect(shell.openExternal).not.toHaveBeenCalled()
   })
 })
 
-describe('open-logs-folder handler', () => {
-  it("opens the logger's own directory, ignoring any renderer payload", async () => {
-    await expect(
-      handlers.get('open-logs-folder')!(event, { path: '/etc' })
-    ).resolves.toBeUndefined()
-    expect(openPath).toHaveBeenCalledWith('/data/VRX/logs')
+describe('open-logs-folder', () => {
+  it('opens the logger’s own folder, and no other', async () => {
+    await expectRefused('open-logs-folder', { path: '/etc' })
+    await ask('open-logs-folder')
+    expect(shell.openPath).toHaveBeenCalledExactlyOnceWith('/data/VRX/logs')
   })
 
-  it('rejects when the OS cannot open the folder', async () => {
-    openPath.mockResolvedValue('Failed to open path')
-    await expect(handlers.get('open-logs-folder')!(event, undefined)).rejects.toThrow(
-      'Could not open logs folder'
-    )
-  })
-
-  it('rejects before the logger is initialised', async () => {
-    logFile.path = ''
-    await expect(handlers.get('open-logs-folder')!(event, undefined)).rejects.toThrow(
-      'Log file unavailable'
-    )
-    expect(openPath).not.toHaveBeenCalled()
+  it('fails when there is no folder yet or it cannot be opened, and may be tried again at once', async () => {
+    getLogFilePath.mockReturnValueOnce('')
+    await expect(ask('open-logs-folder')).rejects.toThrow('Log file unavailable')
+    shell.openPath.mockResolvedValueOnce('Failed to open path')
+    await expect(ask('open-logs-folder')).rejects.toThrow('Could not open logs folder')
+    await ask('open-logs-folder')
+    expect(shell.openPath).toHaveBeenCalledTimes(2)
   })
 })
 
-describe('open-bug-report handler', () => {
-  it('opens the prefilled bug report form, ignoring any renderer payload', async () => {
-    await expect(
-      handlers.get('open-bug-report')!(event, { url: 'https://example.com' })
-    ).resolves.toBeUndefined()
-    expect(openExternal).toHaveBeenCalledOnce()
-    const url = new URL(openExternal.mock.calls[0]?.[0] as string)
+describe('open-bug-report', () => {
+  it('opens the form main filled in', async () => {
+    await expectRefused('open-bug-report', { url: 'https://example.com' })
+    await ask('open-bug-report')
+    expect(shell.openExternal).toHaveBeenCalledOnce()
+    const url = new URL(shell.openExternal.mock.calls[0]![0] as string)
     expect(url.origin + url.pathname).toBe('https://github.com/Imperix1155/VRX/issues/new')
     expect(url.searchParams.get('template')).toBe('bug_report.yml')
-    expect(url.searchParams.get('version')).toBe('1.3.0-dev.1')
+    expect(url.searchParams.get('version')).toBe('1.2.3')
   })
 
-  it('refuses an untrusted sender before opening anything', async () => {
-    vi.mocked(isTrustedIpcSender).mockReturnValueOnce(false)
-    await expect(handlers.get('open-bug-report')!(event, undefined)).rejects.toThrow(
-      'Untrusted IPC sender'
-    )
-    expect(openExternal).not.toHaveBeenCalled()
+  it('fails when no browser opens', async () => {
+    shell.openExternal.mockRejectedValue(new Error('no browser'))
+    await expect(ask('open-bug-report')).rejects.toThrow('no browser')
+  })
+})
+
+it('opens one tab and one folder for a double click', async () => {
+  const press = async (): Promise<void> => {
+    await Promise.all([ask('open-bug-report'), ask('open-logs-folder')])
+  }
+  // The second press comes while the first is still opening.
+  await Promise.all([press(), press()])
+  await press()
+  expect(shell.openExternal).toHaveBeenCalledOnce()
+  expect(shell.openPath).toHaveBeenCalledOnce()
+  vi.advanceTimersByTime(OPEN_REPEAT_MS)
+  await press()
+  expect(shell.openExternal).toHaveBeenCalledTimes(2)
+  expect(shell.openPath).toHaveBeenCalledTimes(2)
+})
+
+describe('launch-game', () => {
+  it.each(['vrchat', 'chilloutvr'])('starts %s, and is told only which', async (platform) => {
+    start.mockResolvedValue({ ok: true, state: 'started' })
+    expect(await ask('launch-game', { platform })).toEqual({ ok: true, state: 'started' })
+    expect(start).toHaveBeenCalledExactlyOnceWith(platform)
+    expect(log.warn).not.toHaveBeenCalled()
+    await expectRefused('launch-game', { platform, url: 'steam://rungameid/1' })
   })
 
-  it('opens one tab and one folder for a double click', async () => {
-    await handlers.get('open-bug-report')!(event, undefined)
-    await handlers.get('open-bug-report')!(event, undefined)
-    await handlers.get('open-logs-folder')!(event, undefined)
-    await handlers.get('open-logs-folder')!(event, undefined)
-    expect(openExternal).toHaveBeenCalledOnce()
-    expect(openPath).toHaveBeenCalledOnce()
-    now += OPEN_REPEAT_MS
-    await handlers.get('open-bug-report')!(event, undefined)
-    await handlers.get('open-logs-folder')!(event, undefined)
-    expect(openExternal).toHaveBeenCalledTimes(2)
-    expect(openPath).toHaveBeenCalledTimes(2)
+  it('logs a refusal with the platform and the reason only', async () => {
+    const denial = { ok: false, reason: 'launch-failed' } as const
+    start.mockResolvedValue(denial)
+    expect(await ask('launch-game', { platform: 'chilloutvr' })).toEqual(denial)
+    expect(log.warn).toHaveBeenCalledExactlyOnceWith('game launch denied', {
+      platform: 'chilloutvr',
+      reason: 'launch-failed'
+    })
+  })
+})
+
+describe('test-vr-alert', () => {
+  it('sends the one alert main wrote', async () => {
+    await expectRefused('test-vr-alert', { host: '10.0.0.1' })
+    expect(await ask('test-vr-alert')).toEqual({ ok: true })
+    expect(test).toHaveBeenCalledExactlyOnceWith()
   })
 
-  it('reports the failure when the OS cannot open a browser ', async () => {
-    openExternal.mockRejectedValue(new Error('no browser'))
-    await expect(handlers.get('open-bug-report')!(event, undefined)).rejects.toThrow()
+  it('says only that it failed', async () => {
+    test.mockRejectedValue(new Error('EACCES'))
+    expect(await ask('test-vr-alert')).toEqual({ ok: false, reason: 'failed' })
   })
 })

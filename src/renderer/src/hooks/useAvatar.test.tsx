@@ -10,7 +10,10 @@ import {
   useAvatar,
   useAvatarImage
 } from './useAvatar'
+import type { IpcInvoke } from '@shared/ipc'
 import { stubBridge } from '../test-utils/stubBridge'
+
+type Asked = IpcInvoke['get-avatar']['req']
 
 type ObserverCallback = ConstructorParameters<typeof IntersectionObserver>[0]
 
@@ -58,9 +61,7 @@ afterEach(() => {
 
 describe('useAvatar', () => {
   it('waits for near-visibility, then shares one bridge request per URL', async () => {
-    const getAvatar = vi
-      .fn()
-      .mockResolvedValue({ ok: true, dataUrl: 'data:image/png;base64,YXZhdGFy' })
+    const getAvatar = vi.fn().mockResolvedValue('data:image/png;base64,YXZhdGFy')
     window.vrx = stubBridge({ getAvatar })
     const url = 'https://files.vrchat.cloud/avatar/hook-test.png'
 
@@ -86,14 +87,8 @@ describe('useAvatar', () => {
   })
 
   it('asks for the small avatar copy separately from the full picture', async () => {
-    const getAvatar = vi.fn((_url: string, rendition?: 'avatar') =>
-      Promise.resolve({
-        ok: true,
-        dataUrl:
-          rendition === 'avatar'
-            ? 'data:image/jpeg;base64,c21hbGw='
-            : 'data:image/png;base64,YmlnZw=='
-      })
+    const getAvatar = vi.fn(async ({ rendition }: Asked) =>
+      rendition === 'avatar' ? 'data:image/jpeg;base64,c21hbGw=' : 'data:image/png;base64,YmlnZw=='
     )
     window.vrx = stubBridge({ getAvatar })
     const url = 'https://files.vrchat.cloud/avatar/rendition-test.png'
@@ -101,13 +96,13 @@ describe('useAvatar', () => {
     render(<Harness url={url} rendition="avatar" />)
     observers.at(-1)?.intersect(true)
     await waitFor(() => expect(screen.getByTestId('target').textContent).toContain('image/jpeg'))
-    expect(getAvatar).toHaveBeenLastCalledWith(url, 'avatar')
+    expect(getAvatar).toHaveBeenLastCalledWith({ url, rendition: 'avatar' })
     cleanup()
 
     render(<Harness url={url} />)
     observers.at(-1)?.intersect(true)
     await waitFor(() => expect(screen.getByTestId('target').textContent).toContain('image/png'))
-    expect(getAvatar).toHaveBeenLastCalledWith(url)
+    expect(getAvatar).toHaveBeenLastCalledWith({ url, rendition: 'original' })
     expect(getAvatar).toHaveBeenCalledTimes(2)
   })
 
@@ -115,7 +110,7 @@ describe('useAvatar', () => {
     const getAvatar = vi
       .fn()
       .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({ ok: true, dataUrl: 'data:image/png;base64,cmV0cnk=' })
+      .mockResolvedValueOnce('data:image/png;base64,cmV0cnk=')
     window.vrx = stubBridge({ getAvatar })
     const url = 'https://files.vrchat.cloud/avatar/retry-after-null.png'
 
@@ -131,10 +126,7 @@ describe('useAvatar', () => {
   })
 
   it('bounds successful renderer entries with least-recently-used eviction', async () => {
-    const getAvatar = vi.fn(async (url: string) => ({
-      ok: true as const,
-      dataUrl: `data:image/png;base64,${url}`
-    }))
+    const getAvatar = vi.fn(async ({ url }: Asked) => `data:image/png;base64,${url}`)
     window.vrx = stubBridge({ getAvatar })
     const urls = Array.from(
       { length: 201 },
@@ -157,8 +149,8 @@ describe('useAvatar', () => {
   it('counts a picture that cannot be drawn as none, and does not keep it', async () => {
     const getAvatar = vi
       .fn()
-      .mockResolvedValueOnce({ ok: true, dataUrl: 'data:image/png;base64,broken' })
-      .mockResolvedValueOnce({ ok: true, dataUrl: 'data:image/png;base64,d2hvbGU=' })
+      .mockResolvedValueOnce('data:image/png;base64,broken')
+      .mockResolvedValueOnce('data:image/png;base64,d2hvbGU=')
     window.vrx = stubBridge({ getAvatar })
     const url = 'https://files.vrchat.cloud/avatar/damaged.png'
 
@@ -191,7 +183,7 @@ describe('useAvatar', () => {
       }
       expect(getAvatar).toHaveBeenCalledTimes(AVATAR_MAX_RETRIES + 1)
 
-      getAvatar.mockResolvedValue({ ok: true, dataUrl: 'data:image/png;base64,b2s=' })
+      getAvatar.mockResolvedValue('data:image/png;base64,b2s=')
       view.unmount()
       render(<Harness url={url} />)
       observers.at(-1)!.intersect(true)
@@ -241,11 +233,8 @@ const apiUrl = (name: string): string => `https://api.vrchat.cloud/api/1/image/f
 
 describe('useAvatar with VRChat API-host pictures', () => {
   it('shows a picture main already keeps without lining up a download', async () => {
-    const getAvatar = vi.fn()
-    const getKeptAvatar = vi
-      .fn()
-      .mockResolvedValue({ ok: true, dataUrl: 'data:image/png;base64,a2VwdA==' })
-    window.vrx = stubBridge({ getAvatar, getKeptAvatar })
+    const getAvatar = vi.fn().mockResolvedValue('data:image/png;base64,a2VwdA==')
+    window.vrx = stubBridge({ getAvatar })
     const url = apiUrl('kept')
 
     render(<StatusHarness url={url} />)
@@ -254,24 +243,24 @@ describe('useAvatar with VRChat API-host pictures', () => {
     await waitFor(() =>
       expect(screen.getByTestId('status-file_kept').textContent).toContain('data:image')
     )
-    expect(getKeptAvatar).toHaveBeenCalledWith(url)
-    expect(getAvatar).not.toHaveBeenCalled()
+    const asked = { url, rendition: 'original', keptOnly: true }
+    expect(getAvatar).toHaveBeenCalledExactlyOnceWith(asked)
 
     // Back on the page later: shown on the first render, without a fade.
     cleanup()
     render(<StatusHarness url={url} />)
     expect(screen.getByTestId('status-file_kept').textContent).toContain(' instant')
-    expect(getKeptAvatar).toHaveBeenCalledTimes(1)
+    expect(getAvatar).toHaveBeenCalledTimes(1)
   })
 
   it('never downloads a picture whose tile left before its turn', async () => {
-    const answers = new Map<string, (value: { ok: true; dataUrl: string }) => void>()
-    const getAvatar = vi.fn(
-      (url: string) =>
-        new Promise<{ ok: true; dataUrl: string }>((resolve) => answers.set(url, resolve))
+    const answers = new Map<string, (picture: string) => void>()
+    const download = vi.fn(
+      (url: string) => new Promise<string>((resolve) => answers.set(url, resolve))
     )
-    const getKeptAvatar = vi.fn().mockResolvedValue(null)
-    window.vrx = stubBridge({ getAvatar, getKeptAvatar })
+    window.vrx = stubBridge({
+      getAvatar: async ({ url, keptOnly }: Asked) => (keptOnly ? null : download(url))
+    })
     const [one, two, three] = [apiUrl('one'), apiUrl('two'), apiUrl('three')]
 
     const first = render(<StatusHarness url={one} />)
@@ -280,18 +269,17 @@ describe('useAvatar with VRChat API-host pictures', () => {
     observers.at(-1)?.intersect(true)
     const third = render(<StatusHarness url={three} />)
     observers.at(-1)?.intersect(true)
-    await waitFor(() => expect(getAvatar).toHaveBeenCalledTimes(2))
-    expect(getAvatar.mock.calls.map(([url]) => url)).toEqual([one, two])
+    await waitFor(() => expect(download.mock.calls).toEqual([[one], [two]]))
 
     // The user opens another page before the third picture's turn.
     third.unmount()
-    answers.get(one)!({ ok: true, dataUrl: 'data:image/png;base64,b25l' })
-    answers.get(two)!({ ok: true, dataUrl: 'data:image/png;base64,dHdv' })
+    answers.get(one)!('data:image/png;base64,b25l')
+    answers.get(two)!('data:image/png;base64,dHdv')
     await waitFor(() =>
       expect(screen.getByTestId('status-file_two').textContent).toContain('data:image')
     )
     await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(getAvatar).toHaveBeenCalledTimes(2)
+    expect(download).toHaveBeenCalledTimes(2)
     first.unmount()
     second.unmount()
   })

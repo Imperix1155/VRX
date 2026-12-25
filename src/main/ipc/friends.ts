@@ -1,22 +1,16 @@
-import { ipcMain } from 'electron'
-import type { IpcInvoke } from '@shared/ipc'
-import { PLATFORMS } from '@shared/types'
 import {
   CircuitOpenError,
   RateLimitError,
   RequestQueueFullError
 } from '../services/adapters/errors'
 import type { FriendLists } from '../services/friendLists'
-import { isTrustedIpcSender } from './security'
-
-const VALID_PLATFORMS: ReadonlySet<unknown> = new Set(PLATFORMS)
+import { handle } from './handle'
+import { platformRequest } from './schemas'
 
 export function registerFriendsHandlers(friendLists: Pick<FriendLists, 'read'>): void {
-  ipcMain.handle('get-friends', async (event, req: IpcInvoke['get-friends']['req']) => {
-    if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
-    if (!req || !VALID_PLATFORMS.has(req.platform)) throw new Error('Invalid platform')
+  handle('get-friends', platformRequest, async ({ platform }) => {
     try {
-      return await friendLists.read(req.platform)
+      return await friendLists.read(platform)
     } catch (error) {
       // Error properties do not survive Electron's invoke wrapping. Reuse the
       // preload-normalized marker that the query client never retries.

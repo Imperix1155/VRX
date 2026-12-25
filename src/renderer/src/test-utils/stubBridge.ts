@@ -10,8 +10,6 @@ export function stubBridge(parts: Partial<Record<keyof VrxBridge, unknown>> = {}
   return {
     ...each(BRIDGE_CALLS, unanswered),
     ...each(BRIDGE_EVENTS, silent),
-    getAvatar: unanswered,
-    getKeptAvatar: unanswered,
     notifyRendererHydrated: () => undefined,
     onNavigateToDashboard: silent,
     ...parts

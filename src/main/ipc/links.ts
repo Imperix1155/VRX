@@ -1,11 +1,9 @@
-import { ipcMain } from 'electron'
 import { z } from 'zod'
-import type { LinkChange, LinkedProfile, LinkResult } from '@shared/linkedProfiles'
 import { linkPatchSchema, type LinkGraphStore } from '../services/linkGraphStore'
-import { platform, platformId } from './schemas'
-import { isTrustedIpcSender } from './security'
+import { handle } from './handle'
+import { nothing, platform, platformId } from './schemas'
 
-const changeRequest = z.discriminatedUnion('kind', [
+const change = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('link'),
     friendIds: z.strictObject({ vrchat: platformId, chilloutvr: platformId }),
@@ -17,14 +15,6 @@ const changeRequest = z.discriminatedUnion('kind', [
 
 /** Linked friends. Local to VRX: nothing here reaches a platform. */
 export function registerLinksHandlers(links: Pick<LinkGraphStore, 'list' | 'apply'>): void {
-  ipcMain.handle('get-linked-profiles', (event): LinkedProfile[] => {
-    if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
-    return links.list()
-  })
-
-  ipcMain.handle('change-linked-profile', (event, req: LinkChange): LinkResult => {
-    if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
-    const parsed = changeRequest.safeParse(req)
-    return parsed.success ? links.apply(parsed.data) : { ok: false, reason: 'failed' }
-  })
+  handle('get-linked-profiles', nothing, () => links.list())
+  handle('change-linked-profile', change, (asked) => links.apply(asked))
 }

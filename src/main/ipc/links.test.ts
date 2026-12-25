@@ -1,19 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LinkChange } from '@shared/linkedProfiles'
+import { ask, expectRefused } from './__testutils__/ipcTestKit'
 import { registerLinksHandlers } from './links'
 
-const { handlers, trusted } = vi.hoisted(() => ({
-  handlers: new Map<string, (...args: unknown[]) => unknown>(),
-  trusted: vi.fn(() => true)
-}))
-vi.mock('electron', () => ({
-  ipcMain: { handle: (name: string, fn: (...args: unknown[]) => unknown) => handlers.set(name, fn) }
-}))
-vi.mock('./security', () => ({ isTrustedIpcSender: trusted }))
-
 const links = { list: vi.fn(), apply: vi.fn() }
-const invoke = (channel: string, request?: unknown): unknown =>
-  handlers.get(channel)!({ senderFrame: {} }, request)
 
 const link: LinkChange = {
   kind: 'link',
@@ -23,25 +13,16 @@ const link: LinkChange = {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  trusted.mockReturnValue(true)
   registerLinksHandlers(links)
 })
 
 describe('linked friends over IPC', () => {
-  it('answers only the VRX window', () => {
-    trusted.mockReturnValue(false)
-    expect(() => invoke('get-linked-profiles')).toThrow('Untrusted IPC sender')
-    expect(() => invoke('change-linked-profile', link)).toThrow('Untrusted IPC sender')
-    expect(links.list).not.toHaveBeenCalled()
-    expect(links.apply).not.toHaveBeenCalled()
-  })
-
-  it('lists everyone linked, and says so when it cannot', () => {
+  it('lists everyone linked, and says so when it cannot', async () => {
     links.list.mockReturnValueOnce(['everyone']).mockImplementationOnce(() => {
       throw new Error('locked')
     })
-    expect(invoke('get-linked-profiles')).toEqual(['everyone'])
-    expect(() => invoke('get-linked-profiles')).toThrow('locked')
+    expect(await ask('get-linked-profiles')).toEqual(['everyone'])
+    await expect(ask('get-linked-profiles')).rejects.toThrow('locked')
   })
 
   it.each<LinkChange>([
@@ -51,9 +32,9 @@ describe('linked friends over IPC', () => {
     { kind: 'update', personId: 'one', patch: { customName: 'Al', sharedNote: '' } },
     { kind: 'update', personId: 'one', patch: { preferredPlatform: 'vrchat' } },
     { kind: 'update', personId: 'one', patch: { pictureMode: 'merged' } }
-  ])('hands on the change %j', (change) => {
+  ])('hands on the change %j', async (change) => {
     links.apply.mockReturnValue('answer')
-    expect(invoke('change-linked-profile', change)).toBe('answer')
+    expect(await ask('change-linked-profile', change)).toBe('answer')
     expect(links.apply).toHaveBeenCalledExactlyOnceWith(change)
   })
 
@@ -71,8 +52,8 @@ describe('linked friends over IPC', () => {
     // Main's own: the window can't set them.
     { kind: 'update', personId: 'one', patch: { defaultName: 'Al' } },
     { kind: 'update', personId: 'one', patch: { members: [] } }
-  ])('turns down %j', (request) => {
-    expect(invoke('change-linked-profile', request)).toEqual({ ok: false, reason: 'failed' })
+  ])('turns down %j', async (request) => {
+    await expectRefused('change-linked-profile', request)
     expect(links.apply).not.toHaveBeenCalled()
   })
 })

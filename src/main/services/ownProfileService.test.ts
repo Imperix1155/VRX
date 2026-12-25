@@ -163,17 +163,14 @@ describe('OwnProfileService saves', () => {
     })
   })
 
-  it('refuses status on ChilloutVR, unknown fields and over-long text', async () => {
+  it('refuses status on ChilloutVR and over-long text', async () => {
     const { service, cvr, vrc } = setup()
     for (const [platform, changes] of [
       ['chilloutvr', { status: 'dnd' }],
       ['chilloutvr', { statusText: 'x' }],
-      ['vrchat', { displayName: 'x' }],
-      ['vrchat', { status: 'offline' }],
       ['vrchat', { bio: 'x'.repeat(513) }],
       ['vrchat', { pronouns: 'x'.repeat(33) }],
-      ['vrchat', { statusText: 'x'.repeat(33) }],
-      ['vrchat', null]
+      ['vrchat', { statusText: 'x'.repeat(33) }]
     ] as const) {
       await expect(service.saveOwnProfile(platform, changes)).resolves.toEqual({
         ok: false,
