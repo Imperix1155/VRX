@@ -39,6 +39,8 @@ export interface HistoryOptions {
   /** The signed-in account's id on a platform, or null when none is known. */
   accountId: (platform: Platform) => string | null
   settings: () => Pick<Settings, 'showActivityPage' | 'activityKeepFor'>
+  /** Whether `settings` stands in for a file that cannot be read. */
+  isSettingsFallback: () => boolean
   /** A friend's name from the friends list VRX already holds. */
   friendName: (platform: Platform, platformUserId: string) => string | null
   /** Who was in a ChilloutVR room, from the read VRX already made. */
@@ -53,6 +55,14 @@ export interface HistoryOptions {
   clock?: () => number
 }
 
+interface Choice {
+  /** The Activity page is on, so its lists are filled. */
+  listed: boolean
+  keptFor: ActivityKeepFor
+  /** What happens now is saved. */
+  saving: boolean
+}
+
 export class History {
   readonly database: HistoryDatabase
   readonly activity: ActivityFeed
@@ -64,13 +74,15 @@ export class History {
   private readonly vrchatRooms: VrchatGameLog
   private readonly now: () => number
   /** The choice `settingsApplied` last acted on. */
-  private applied: { listed: boolean; keptFor: ActivityKeepFor }
+  private applied: Choice
   private pruneTimer: ReturnType<typeof setInterval> | undefined
   private notice: ReturnType<typeof setTimeout> | undefined
 
   constructor(private readonly options: HistoryOptions) {
     const { database, accountId, friendName } = options
     const now = options.now ?? Date.now
+    const isListed = (): boolean => this.choice().listed
+    const isSaving = (): boolean => this.choice().saving
     const readKey = (platform: Platform): string | null => {
       const id = accountId(platform)
       return id === null ? null : accountKey(platform, id)
@@ -78,9 +90,8 @@ export class History {
     const saved: HistoryAccess = {
       database,
       readKey,
-      saveKey: (platform) => (this.isKept() ? readKey(platform) : null)
+      saveKey: (platform) => (isSaving() ? readKey(platform) : null)
     }
-    const isListed = (): boolean => options.settings().showActivityPage
     const onChanged = (): void => this.tellSoon()
 
     this.database = database
@@ -103,12 +114,12 @@ export class History {
     this.vrchatRooms = new VrchatGameLog({
       directories: options.vrchatLogDirectories,
       accountId: () => accountId('vrchat'),
-      isEnabled: () => this.isKept(),
+      isEnabled: isSaving,
       isGameRunning: options.isVrchatRunning,
       sink: this.rooms
     })
     this.cvrRooms = new CvrInstanceWatch({
-      isEnabled: () => this.isKept(),
+      isEnabled: isSaving,
       ownId: () => accountId('chilloutvr'),
       members: options.cvrRoomMembers,
       nameOf: (platformUserId) => friendName('chilloutvr', platformUserId),
@@ -208,17 +219,16 @@ export class History {
     const before = this.applied
     this.applied = this.choice()
     if (isDeepStrictEqual(this.applied, before)) return
-    const wasKept = before.keptFor !== 'session'
     if (!this.applied.listed) {
       this.activity.forget()
       this.friends.forget()
     }
-    if (this.isKept() && !wasKept) {
+    if (this.applied.saving && !before.saving) {
       this.activity.saveAll()
       this.friends.saveAll()
     }
     this.prune()
-    if (this.isKept() !== wasKept) this.restartRooms()
+    if (this.applied.saving !== before.saving) this.restartRooms()
     this.tellNow()
   }
 
@@ -240,11 +250,15 @@ export class History {
     this.tellNow()
   }
 
-  private choice(): { listed: boolean; keptFor: ActivityKeepFor } {
+  private choice(): Choice {
     const { showActivityPage, activityKeepFor } = this.options.settings()
+    const keptFor = showActivityPage ? activityKeepFor : 'session'
     return {
       listed: showActivityPage,
-      keptFor: showActivityPage ? activityKeepFor : 'session'
+      keptFor,
+      // The user may have chosen to save nothing: until that can be read,
+      // nothing is added, and nothing saved goes.
+      saving: keptFor !== 'session' && !this.options.isSettingsFallback()
     }
   }
 

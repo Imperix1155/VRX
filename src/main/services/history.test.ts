@@ -21,6 +21,7 @@ let dir: string
 let gameLogs: string
 let now: number
 let settings: ReturnType<HistoryOptions['settings']>
+let isSettingsFallback: boolean
 let accounts: Record<Platform, string | null>
 const onChanged = vi.fn()
 const running = new Set<History>()
@@ -30,6 +31,7 @@ beforeEach(() => {
   gameLogs = join(dir, 'game-logs')
   now = 1_000 * DAY_MS
   settings = { showActivityPage: true, activityKeepFor: '90d' }
+  isSettingsFallback = false
   accounts = { vrchat: 'usr_me', chilloutvr: 'me-1' }
   onChanged.mockClear()
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
@@ -47,6 +49,7 @@ function launch(): History {
     database: new HistoryDatabase({ path: join(dir, HISTORY_FILE_NAME) }),
     accountId: (platform) => accounts[platform],
     settings: () => settings,
+    isSettingsFallback: () => isSettingsFallback,
     friendName: () => null,
     cvrRoomMembers: () => null,
     vrchatLogDirectories: [gameLogs],
@@ -312,6 +315,46 @@ describe('what Kept keeps', () => {
     history.signedIn('vrchat')
     expect(rooms(history, 'vrchat')).toEqual(['Pug Lounge'])
     await isRead()
+  })
+})
+
+describe('a settings file that cannot be read', () => {
+  it('adds nothing and deletes nothing until the real choice is known', () => {
+    const before = launch()
+    comesOnline(before, 'usr_a')
+    isInRoom(before, 'Museum')
+    quit(before)
+
+    // Defaults stand in, with Kept at Forever (services/settings.ts).
+    settings = { showActivityPage: true, activityKeepFor: 'forever' }
+    isSettingsFallback = true
+    now += 500 * DAY_MS
+    const history = launch()
+    comesOnline(history, 'usr_b')
+    isInRoom(history, 'Beach')
+    expect(listed(history)).toEqual(['usr_b', 'usr_a'])
+    expect([saved(history), rooms(history)]).toEqual([['usr_a'], ['Museum']])
+    // A choice made meanwhile deletes what it says, and still nothing is added.
+    choose(history, { activityKeepFor: '1y' })
+    comesOnline(history, 'usr_c')
+    expect([listed(history), saved(history)]).toEqual([['usr_c', 'usr_b'], []])
+
+    // The next save could read the file again.
+    isSettingsFallback = false
+    choose(history, {})
+    expect(saved(history)).toEqual(['usr_c', 'usr_b'])
+    isInRoom(history, 'Beach')
+    expect(rooms(history)).toEqual(['Beach (now)'])
+  })
+
+  it('leaves nothing behind when the choice turns out to be to save nothing', () => {
+    settings = { showActivityPage: true, activityKeepFor: 'forever' }
+    isSettingsFallback = true
+    const history = launch()
+    comesOnline(history, 'usr_a')
+    isSettingsFallback = false
+    choose(history, { showActivityPage: false })
+    expect([listed(history), saved(history), savedFriends(history)]).toEqual([[], [], []])
   })
 })
 

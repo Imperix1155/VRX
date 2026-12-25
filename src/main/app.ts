@@ -682,6 +682,7 @@ app
       }),
       accountId: signedInId,
       settings: getSettingsSnapshot,
+      isSettingsFallback,
       friendName,
       cvrRoomMembers: (instanceId) => cvrAdapter.instanceMembers(instanceId),
       vrchatLogDirectories: vrchatLogDirectories(process.platform, app.getPath('home')),
