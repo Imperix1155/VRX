@@ -1,7 +1,6 @@
 import { ipcMain, type IpcMainEvent } from 'electron'
 import log from '../logger'
 import type { IpcInvokeChannel } from '@shared/ipc'
-import type { Settings } from '@shared/settings'
 import type { Friend, Platform } from '@shared/types'
 import type { IPlatformAdapter, RosterCompleteness } from '../services/adapters/IPlatformAdapter'
 import { registerActivityHandlers } from './activity'
@@ -123,8 +122,6 @@ export interface IpcHandlerOptions extends AuthHandlerOptions {
   onRendererHydrated: (event: IpcMainEvent) => void
   /** Each roster read, after the location authority is seeded. */
   onFriendRoster?: (platform: Platform, friends: Friend[], completeness: RosterCompleteness) => void
-  /** After each settings save attempt, with the in-memory settings. */
-  onSettingsApplied?: (settings: Settings) => void
   rateLimit?: IpcRateLimitOptions
 }
 
@@ -210,7 +207,7 @@ export function registerIpcHandlers(
     registerActivityHandlers(options.history)
     registerLaunchHandlers()
     registerGameLaunchHandlers(options.gameLauncher, (message, meta) => log.warn(message, meta))
-    registerSettingsHandlers(options.onSettingsApplied)
+    registerSettingsHandlers()
     registerAppBackgroundHandlers(options.appBackground)
     registerDataExportHandlers(options.dataExport)
     registerHistoryTransferHandlers(options.historyTransfer)

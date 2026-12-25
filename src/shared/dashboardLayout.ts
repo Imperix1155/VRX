@@ -46,18 +46,12 @@ export interface PackedCell extends DashboardCell {
   placed: number
 }
 
-export interface DashboardRow {
-  cells: PackedCell[]
-}
-
 function isDashboardSpan(value: unknown): value is DashboardSpan {
   return value === 2 || value === 3 || value === 4 || value === 6
 }
 
 export function isDashboardBlock(value: unknown): value is DashboardBlock {
-  return (
-    value === DASHBOARD_STATS || (DASHBOARD_SECTIONS as readonly string[]).includes(String(value))
-  )
+  return value === DASHBOARD_STATS || DASHBOARD_SECTIONS.some((section) => section === value)
 }
 
 /** The next width in `DASHBOARD_SPANS`, or the same width at either end. */
@@ -116,112 +110,62 @@ export function defaultDashboardLayout(): DashboardCell[] {
   return normalizeDashboardLayout([])
 }
 
-function placeRow(row: readonly DashboardCell[], columns: number): PackedCell[] {
-  const requested = row.map((cell) => Math.min(columns, cell.span))
-  let leftover = columns - requested.reduce((sum, span) => sum + span, 0)
-  const growers = row
-    .map((cell, index) => (cell.alone === 'fill' ? index : -1))
-    .filter((index) => index >= 0)
-  const extra = requested.map(() => 0)
-  if (leftover > 0 && growers.length > 0) {
-    let turn = 0
-    while (leftover > 0) {
-      const index = growers[turn % growers.length]
-      if (index === undefined) break
-      extra[index] = (extra[index] ?? 0) + 1
-      leftover -= 1
-      turn += 1
-    }
-  }
-  return row.map((cell, index) => ({
-    ...cell,
-    placed: (requested[index] ?? cell.span) + (extra[index] ?? 0)
-  }))
-}
-
-/** One block as Reorder draws it: the width it asked for, plus the columns Expand to fill would add beside it. */
-export interface EditBlock {
-  section: DashboardBlock
-  span: DashboardSpan
-  alone: DashboardAlone
-  /** Columns the block itself is drawn at. */
-  requested: number
-  /** Columns beside it that Expand to fill would take on the dashboard. */
-  hatch: number
-}
-
-/**
- * The edit-mode grid. Blocks keep the width they asked for, so a label and
- * the shape agree and a right-hand edge can still be dragged outward. The
- * hatch is the space Expand to fill would take; the dashboard applies that
- * hatch when Reorder closes.
- */
-export function packEditRows(
-  layout: readonly DashboardCell[],
-  columns: number = DASHBOARD_COLUMNS
-): { cells: EditBlock[] }[] {
-  const aloneOf = new Map(layout.map((cell) => [cell.section, cell.alone]))
-  const rows = packDashboardRows(
-    layout.map((cell) => ({ ...cell, alone: 'keep' })),
-    () => true,
-    columns
-  )
-  return rows.map((row) => {
-    const requested = row.cells.map((cell) => cell.placed)
-    const hatch = requested.map(() => 0)
-    // One fill region after the last block. A hatch between blocks pins the
-    // right-hand edge to the row boundary, so it cannot be dragged outward.
-    const anyoneFills = row.cells.some((cell) => aloneOf.get(cell.section) === 'fill')
-    if (columns > 1 && anyoneFills && hatch.length > 0) {
-      const leftover = columns - requested.reduce((sum, span) => sum + span, 0)
-      if (leftover > 0) hatch[hatch.length - 1] = leftover
-    }
-    return {
-      cells: row.cells.map((cell, index) => ({
-        section: cell.section,
-        span: cell.span,
-        alone: aloneOf.get(cell.section) ?? 'fill',
-        requested: requested[index] ?? cell.span,
-        hatch: hatch[index] ?? 0
-      }))
-    }
+/** The spare columns of a row, shared evenly among the cells that expand, the
+ *  first ones taking what does not divide. */
+function fillRow(row: readonly DashboardCell[]): PackedCell[] {
+  let spare = DASHBOARD_COLUMNS - row.reduce((sum, cell) => sum + cell.span, 0)
+  let growers = row.filter((cell) => cell.alone === 'fill').length
+  return row.map((cell) => {
+    if (cell.alone === 'keep') return { ...cell, placed: cell.span }
+    const share = Math.ceil(spare / growers)
+    spare -= share
+    growers -= 1
+    return { ...cell, placed: cell.span + share }
   })
 }
 
 /**
- * Place the visible cells. `columns` is 6 across the dashboard and 1 when
- * the pane is too narrow for a row (everything stacks). A cell that expands
- * takes the spare columns on its row. A cell that keeps its width does not.
+ * The shown cells in rows. A cell that expands takes the spare columns on its
+ * row, a cell that keeps its width does not. A pane too narrow for a row stacks
+ * every cell.
  */
-export function packDashboardRows(
-  layout: readonly DashboardCell[],
-  visible: (section: DashboardBlock) => boolean = () => true,
-  columns: number = DASHBOARD_COLUMNS
-): DashboardRow[] {
-  const visibleCells = layout.filter((cell) => visible(cell.section))
-  if (columns <= 1) {
-    return visibleCells.map((cell) => ({ cells: [{ ...cell, placed: 1 }] }))
-  }
-  const groups: DashboardCell[][] = []
-  let group: DashboardCell[] = []
-  let used = 0
-  for (const cell of visibleCells) {
-    const span = Math.min(columns, cell.span)
-    if (group.length > 0 && used + span > columns) {
-      groups.push(group)
-      group = []
-      used = 0
+export function packDashboardRows(cells: readonly DashboardCell[], narrow = false): PackedCell[][] {
+  if (narrow) return cells.map((cell) => [{ ...cell, placed: 1 }])
+  const rows: DashboardCell[][] = []
+  let free = 0
+  for (const cell of cells) {
+    if (cell.span > free) {
+      rows.push([])
+      free = DASHBOARD_COLUMNS
     }
-    group.push({ ...cell })
-    used += span
-    if (used >= columns) {
-      groups.push(group)
-      group = []
-      used = 0
-    }
+    rows.at(-1)!.push(cell)
+    free -= cell.span
   }
-  if (group.length > 0) groups.push(group)
-  return groups.map((row) => ({ cells: placeRow(row, columns) }))
+  return rows.map(fillRow)
+}
+
+/** One block as Reorder draws it: the width it asked for, and the columns after
+ *  it that Expand to fill takes on the dashboard. */
+export interface EditBlock extends DashboardCell {
+  hatch: number
+}
+
+/**
+ * The edit-mode grid, block by block. Each keeps the width it asked for, so a
+ * label and the shape agree, and all of a row's expansion is drawn after its
+ * last block, so the edges between blocks can still be dragged. The dashboard
+ * applies it when Reorder closes.
+ */
+export function dashboardEditBlocks(cells: readonly DashboardCell[], narrow = false): EditBlock[] {
+  return packDashboardRows(cells, narrow).flatMap((row) => {
+    const extra = narrow ? 0 : row.reduce((sum, cell) => sum + cell.placed - cell.span, 0)
+    return row.map(({ section, span, alone }, index) => ({
+      section,
+      span,
+      alone,
+      hatch: index === row.length - 1 ? extra : 0
+    }))
+  })
 }
 
 /**
@@ -270,8 +214,8 @@ export function placeBeside(
   const first = next[anchorIndex]
   const second = next[anchorIndex + 1]
   const together = (): boolean =>
-    packDashboardRows(next).some(({ cells }) => {
-      const sections = cells.map((cell) => cell.section)
+    packDashboardRows(next).some((row) => {
+      const sections = row.map((cell) => cell.section)
       return sections.includes(dragged) && sections.includes(anchor)
     })
   for (const [left, right] of PAIR_SPANS) {
@@ -290,16 +234,16 @@ export function placeOnOwnRow(
   layout: readonly DashboardCell[],
   dragged: DashboardBlock,
   index: number,
-  columns: number = DASHBOARD_COLUMNS
+  narrow = false
 ): DashboardCell[] {
   const next = layout.filter((cell) => cell.section !== dragged).map((cell) => ({ ...cell }))
   const moving = layout.find((cell) => cell.section === dragged)
   if (moving === undefined) return next
   const cell = { ...moving }
   next.splice(index, 0, cell)
-  const row = packDashboardRows(next, () => true, columns).find(({ cells }) =>
+  const row = packDashboardRows(next, narrow).find((cells) =>
     cells.some(({ section }) => section === dragged)
   )
-  if (row !== undefined && row.cells.length > 1) cell.span = 6
+  if (row !== undefined && row.length > 1) cell.span = 6
   return next
 }

@@ -1189,7 +1189,7 @@ short Dashboard. "Quick reorder" off leaves the right-click alone.
 an edit grid of the same columns, whatever it was showing (the sections,
 loading, an error with Retry or the signed-out card)
 ([`DashboardReorderList.tsx`](../src/renderer/src/components/DashboardReorderList.tsx),
-`packEditRows`): a "REORDER SECTIONS" heading, "Reset order" and "Done",
+`dashboardEditBlocks`): a "REORDER SECTIONS" heading, "Reset order" and "Done",
 then one block per section drawn at the width it asked for, with a skeleton
 of that section. The header is one line: the drag grip and name on the left,
 and on the right the width label. Hot Instances and Popular now also put

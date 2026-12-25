@@ -10,8 +10,14 @@ import { SettingsStore } from './settings'
 vi.mock('electron', () => ({ app: {} }))
 vi.mock('../logger', () => ({ default: { warn: vi.fn() } }))
 
-/** Defaults standing in for lost choices: no saved history is deleted for its age. */
-const STAND_IN: Settings = { ...DEFAULT_SETTINGS, activityKeepFor: 'forever' }
+/** Defaults standing in for lost choices: no saved history is deleted for its
+ *  age, and nothing written in VRX goes to an account. */
+const STAND_IN: Settings = {
+  ...DEFAULT_SETTINGS,
+  activityKeepFor: 'forever',
+  saveNotesToAccounts: false,
+  useGameFavorites: false
+}
 
 /** Waits out the moment between a change and its write. */
 const written = (): Promise<unknown> => vi.advanceTimersByTimeAsync(250)
@@ -121,11 +127,15 @@ describe('a file that cannot be read', () => {
     expect(file.writes).toBe(0)
   })
 
-  it('is tried again when the window loads its settings again', () => {
+  it('is tried again when the window loads its settings again, and main hears what it holds', () => {
     const { file, store } = locked()
+    store.onChange = vi.fn()
     expect(store.forWindow().fallback).toBe(true)
+    expect(store.onChange).not.toHaveBeenCalled()
     file.readError = null
     expect(store.forWindow()).toMatchObject({ settings: { theme: 'light' }, fallback: false })
+    expect(store.onChange).toHaveBeenCalledExactlyOnceWith(store.current())
+    expect(store.current().theme).toBe('light')
   })
 })
 
@@ -136,6 +146,29 @@ describe('saving', () => {
     store.current()
     return { file, store }
   }
+
+  it('tells main of every change at once, also one the file refuses', async () => {
+    const { file, store } = opened()
+    store.onChange = vi.fn()
+    const saved = store.save({ theme: 'light' })
+    expect(store.onChange).toHaveBeenLastCalledWith({ ...DEFAULT_SETTINGS, theme: 'light' })
+    await written()
+    await saved
+    file.writeError = new Error('ENOSPC')
+    const refused = expect(store.save({ theme: 'dark' })).rejects.toThrow('ENOSPC')
+    expect(store.onChange).toHaveBeenLastCalledWith({ ...DEFAULT_SETTINGS, theme: 'dark' })
+    await written()
+    await refused
+    expect(store.onChange).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps the version its own, whatever a change says', async () => {
+    const { file, store } = opened()
+    const saved = store.save({ theme: 'light', version: 99 })
+    await written()
+    await expect(saved).resolves.toMatchObject({ theme: 'light', version: SETTINGS_VERSION })
+    expect(file.value).toEqual(store.current())
+  })
 
   it('applies a change at once and turns quick ones into one write', async () => {
     const { file, store } = opened()

@@ -5,7 +5,7 @@ import {
   type FriendAlert,
   type HotInstanceAlert
 } from '../../../main/services/friendAlerts'
-import { getDashboardStats, getHotInstances, pickOnePerPlatform } from './dashboardAggregations'
+import { getHotInstances, pickOnePerPlatform } from './dashboardAggregations'
 
 // ─── Shared fixtures ──────────────────────────────────────────────────────────
 
@@ -59,51 +59,6 @@ const cvrFriend = (
   statusDescription: null,
   trustRank: null,
   instance: inst
-})
-
-// ─── getDashboardStats ────────────────────────────────────────────────────────
-
-describe('getDashboardStats', () => {
-  it('returns zeros for an empty list', () => {
-    const stats = getDashboardStats([], 0)
-    expect(stats).toEqual({ onlineCount: 0, inGameCount: 0, hotCount: 0 })
-  })
-
-  it('counts active as online but not in-game', () => {
-    const stats = getDashboardStats([vrcFriend('a', 'active')], 0)
-    expect(stats.onlineCount).toBe(1)
-    expect(stats.inGameCount).toBe(0)
-  })
-
-  it('counts in-game as both online and in-game', () => {
-    const stats = getDashboardStats([vrcFriend('a', 'in-game', instance('wrld_1'))], 0)
-    expect(stats.onlineCount).toBe(1)
-    expect(stats.inGameCount).toBe(1)
-  })
-
-  it('does not count offline friends', () => {
-    const stats = getDashboardStats([vrcFriend('a', 'offline')], 0)
-    expect(stats.onlineCount).toBe(0)
-    expect(stats.inGameCount).toBe(0)
-  })
-
-  it('passes hotCount through directly', () => {
-    const stats = getDashboardStats([], 5)
-    expect(stats.hotCount).toBe(5)
-  })
-
-  it('aggregates across platforms', () => {
-    const friends: Friend[] = [
-      vrcFriend('a', 'in-game', instance('w1')),
-      vrcFriend('b', 'active'),
-      cvrFriend('c', 'in-game', instance('w2')),
-      cvrFriend('d', 'offline')
-    ]
-    const stats = getDashboardStats(friends, 2)
-    expect(stats.onlineCount).toBe(3)
-    expect(stats.inGameCount).toBe(2)
-    expect(stats.hotCount).toBe(2)
-  })
 })
 
 // ─── getHotInstances ──────────────────────────────────────────────────────────

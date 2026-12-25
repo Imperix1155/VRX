@@ -197,7 +197,7 @@ export default function TopBar(): React.JSX.Element {
   })
 
   // Real online count for the §8 status indicator. Online = active OR in-game
-  // presence (same definition as the dashboard's getDashboardStats). The friends
+  // presence, as on the Dashboard's "Friends online" card. The friends
   // queries are already cached (Friends/Dashboard views), so this re-uses them
   // rather than fetching again. Scoped to the platform filter (VRX-66) so the
   // count reflects whichever platform(s) the user is currently viewing.

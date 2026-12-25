@@ -35,11 +35,8 @@ import {
   type DashboardBlock,
   type PackedCell
 } from '@shared/dashboardLayout'
-import {
-  getDashboardStats,
-  getHotInstances,
-  pickOnePerPlatform
-} from '../utils/dashboardAggregations'
+import type { PresenceState } from '@shared/types'
+import { getHotInstances, pickOnePerPlatform } from '../utils/dashboardAggregations'
 import { useContentWidth, useDashboardNarrow } from '../hooks/usePictureColumns'
 import { dashboardCardColumns, dashboardSectionCards } from '../utils/pictureColumns'
 import { useGlance } from '../hooks/useGlance'
@@ -162,7 +159,9 @@ function DashboardContent(): React.JSX.Element {
   // One row. A full-width picture section uses every column that fits.
   // Compact cards, and any section sharing the row, stop at two.
   const paneWidth = useContentWidth()
-  const stats = getDashboardStats(friends, allHotCount)
+  const countOf = (state: PresenceState): number =>
+    friends.filter(({ presence }) => presence.state === state).length
+  const inGameCount = countOf('in-game')
   // "Hide empty sections" (owner, 2026-10-27): a section with nothing to show
   // steps aside. It does not change the other section's cards.
   const hotShown = hotEnabled && !(hideEmpty && allHotCount === 0)
@@ -183,9 +182,10 @@ function DashboardContent(): React.JSX.Element {
         return hotShown
     }
   }
-  const cells = packDashboardRows(layout, sectionVisible, narrow ? 1 : DASHBOARD_COLUMNS).flatMap(
-    (row) => row.cells
-  )
+  const cells = packDashboardRows(
+    layout.filter(({ section }) => sectionVisible(section)),
+    narrow
+  ).flat()
   const hotPlaced = cells.find((cell) => cell.section === 'hot')?.placed ?? DASHBOARD_COLUMNS
   const hotColumns = dashboardCardColumns(dashboardSectionWidth(paneWidth, hotPlaced, narrow))
   const shownHot = pickOnePerPlatform(
@@ -242,10 +242,13 @@ function DashboardContent(): React.JSX.Element {
             style={{ gridColumn: cellGridColumn(span, narrow) }}
           >
             <div className="fit-row fit-row--stats">
-              <StatCard value={stats.onlineCount} labelKey="dashboard.statOnlineLabel" />
-              <StatCard value={stats.inGameCount} labelKey="dashboard.statInGameLabel" />
+              <StatCard
+                value={inGameCount + countOf('active')}
+                labelKey="dashboard.statOnlineLabel"
+              />
+              <StatCard value={inGameCount} labelKey="dashboard.statInGameLabel" />
               {hotEnabled ? (
-                <StatCard value={stats.hotCount} labelKey="dashboard.statHotLabel" />
+                <StatCard value={allHotCount} labelKey="dashboard.statHotLabel" />
               ) : null}
             </div>
           </div>

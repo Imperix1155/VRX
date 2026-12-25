@@ -5,7 +5,7 @@ import {
   defaultDashboardLayout,
   normalizeDashboardLayout,
   packDashboardRows,
-  packEditRows,
+  dashboardEditBlocks,
   placeBeside,
   placeOnOwnRow,
   spanFromGridX,
@@ -13,11 +13,11 @@ import {
 } from './dashboardLayout'
 
 function placedOf(rows: ReturnType<typeof packDashboardRows>): number[][] {
-  return rows.map((row) => row.cells.map((cell) => cell.placed))
+  return rows.map((row) => row.map((cell) => cell.placed))
 }
 
 function sectionsOf(rows: ReturnType<typeof packDashboardRows>): string[][] {
-  return rows.map((row) => row.cells.map((cell) => cell.section))
+  return rows.map((row) => row.map((cell) => cell.section))
 }
 
 function cell(
@@ -43,8 +43,8 @@ describe('dashboard layout', () => {
   })
 
   it('expands into the space a hidden partner left', () => {
-    const layout = [cell('invites', 3), cell('hot', 3), cell('popular', 6)]
-    const rows = packDashboardRows(layout, (section) => section !== 'invites')
+    expect(placedOf(packDashboardRows([cell('invites', 3), cell('hot', 3)]))).toEqual([[3, 3]])
+    const rows = packDashboardRows([cell('hot', 3), cell('popular', 6)])
     expect(sectionsOf(rows)).toEqual([['hot'], ['popular']])
     expect(placedOf(rows)).toEqual([[6], [6]])
   })
@@ -83,8 +83,8 @@ describe('dashboard layout', () => {
   })
 
   it('draws a lone half block at half width and marks the rest as fill', () => {
-    const rows = packEditRows([cell('popular', 3)])
-    expect(rows[0]?.cells[0]).toMatchObject({ requested: 3, hatch: 3, span: 3 })
+    const rows = dashboardEditBlocks([cell('popular', 3)])
+    expect(rows).toEqual([{ ...cell('popular', 3), hatch: 3 }])
   })
 
   it('puts a full block beside another by making both half', () => {
@@ -133,22 +133,23 @@ describe('dashboard layout', () => {
     }
     // A narrow pane stacks every block, so no width has to change.
     const halves = [cell('quick-launch', 3), cell('hot', 3)]
-    expect(placeOnOwnRow(halves, 'hot', 0, 1).map((item) => item.span)).toEqual([3, 3])
+    expect(placeOnOwnRow(halves, 'hot', 0, true).map((item) => item.span)).toEqual([3, 3])
   })
 
   it('packs blocks to the left and leaves the fill after the last one', () => {
-    const rows = packEditRows([cell('quick-launch', 3), cell('hot', 2)])
-    expect(rows).toHaveLength(1)
-    expect(rows[0]?.cells.map((item) => [item.section, item.requested, item.hatch])).toEqual([
-      ['quick-launch', 3, 0],
-      ['hot', 2, 1]
+    const rows = dashboardEditBlocks([cell('quick-launch', 3), cell('hot', 2)])
+    expect(rows).toEqual([
+      { ...cell('quick-launch', 3), hatch: 0 },
+      { ...cell('hot', 2), hatch: 1 }
     ])
   })
 
   it('stacks every block when the pane is narrow', () => {
-    const rows = packDashboardRows([cell('quick-launch', 3), cell('wearing-now', 3)], () => true, 1)
+    const halves = [cell('quick-launch', 3), cell('wearing-now', 3)]
+    const rows = packDashboardRows(halves, true)
     expect(sectionsOf(rows)).toEqual([['quick-launch'], ['wearing-now']])
     expect(placedOf(rows)).toEqual([[1], [1]])
+    expect(dashboardEditBlocks(halves, true).map((item) => item.hatch)).toEqual([0, 0])
   })
 
   it('measures a block as an exact share of the pane', () => {
@@ -181,6 +182,8 @@ describe('dashboard layout', () => {
         { section: 'nope', span: 2 },
         { section: 'hot', span: 4 },
         { section: 'invites', span: 9 },
+        { section: ['popular'], span: 2 },
+        { section: { toString: null }, span: 2 },
         'popular'
       ]).map((item) => [item.section, item.span, item.alone])
     ).toEqual([

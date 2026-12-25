@@ -1,6 +1,6 @@
 /**
  * Reorder draws the dashboard grid at the width each block asked for
- * (`packEditRows`). The hatched area beside a block is what Expand to fill
+ * (`dashboardEditBlocks`). The hatched area beside a block is what Expand to fill
  * adds on the real dashboard. Dragging lifts a block and keeps the point
  * you grabbed under the pointer. Dragging the right edge follows the pointer,
  * with a translucent box of the snapped width. Up and down move a focused
@@ -9,11 +9,10 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  DASHBOARD_COLUMNS,
   cellGridColumn,
   cycleDashboardSpan,
+  dashboardEditBlocks,
   dashboardSectionWidth,
-  packEditRows,
   placeBeside,
   placeOnOwnRow,
   spanFromGridX,
@@ -188,8 +187,7 @@ export default function DashboardReorderList(): React.JSX.Element {
   const previewRef = useRef<DashboardCell[] | null>(null)
 
   const shown = preview ?? layout
-  const columns = narrow ? 1 : DASHBOARD_COLUMNS
-  const rows = packEditRows(shown, columns)
+  const blocks = dashboardEditBlocks(shown, narrow)
 
   useEffect(() => () => stopGesture.current?.(), [])
 
@@ -350,7 +348,7 @@ export default function DashboardReorderList(): React.JSX.Element {
           ? null
           : target.kind === 'beside'
             ? placeBeside(session.origin, session.section, target.anchor, target.side)
-            : placeOnOwnRow(session.origin, session.section, target.index, columns)
+            : placeOnOwnRow(session.origin, session.section, target.index, narrow)
     }
     const onUp = (ev: PointerEvent): void => {
       if (ev.pointerId !== session.pointerId) return
@@ -417,200 +415,194 @@ export default function DashboardReorderList(): React.JSX.Element {
         className="dashboard-grid relative list-none"
         data-narrow={narrow ? '' : undefined}
       >
-        {rows.flatMap((row) =>
-          row.cells.flatMap((cell) => {
-            const name = blockName(cell.section, translate)
-            const compactSection =
-              cell.section === 'hot' || cell.section === 'popular' ? cell.section : null
-            const compactOn = compactSection !== null ? compactSettings[compactSection] : false
-            const off =
-              cell.section !== 'stats' && !settings[SECTION_SETTINGS[cell.section].setting]
-            const isResizing = resizing === cell.section
-            const placeholder = dragging === cell.section
-            const widthLabel = t(WIDTH_KEYS[isResizing && liveSpan !== null ? liveSpan : cell.span])
-            const snapWidth =
-              isResizing && liveSpan !== null && gridBox !== null
-                ? dashboardSectionWidth(gridBox.width, liveSpan, narrow)
-                : null
-            // From the left edge, the block's right edge stays put, and the
-            // block never hangs out of its cell on the left.
-            const fromLeft = gesture?.edge === 'start'
-            const cellWidth = snapWidth ?? gesture?.blockWidth ?? 0
-            const shownWidth =
-              liveWidth !== null && fromLeft ? Math.min(liveWidth, cellWidth) : liveWidth
-            const items = [
-              <li
-                key={cell.section}
-                data-reorder-section={cell.section}
-                data-span={cell.requested}
-                data-asked={cell.span}
-                data-drop-placeholder={placeholder ? '' : undefined}
-                data-drop-side={
-                  drop?.kind === 'beside' && drop.anchor === cell.section ? drop.side : undefined
-                }
-                className="reorder-block relative min-w-0"
-                style={{ gridColumn: cellGridColumn(cell.requested, narrow) }}
-              >
-                {snapWidth !== null ? (
-                  <div
-                    data-snap-preview=""
-                    aria-hidden="true"
-                    className="pointer-events-none absolute top-0 bottom-0 left-0 z-10 rounded-[var(--radius-panel)] border-2 border-dashed border-[var(--text)] bg-[color-mix(in_srgb,var(--text)_16%,transparent)]"
-                    style={{ width: snapWidth }}
-                  />
-                ) : null}
+        {blocks.flatMap((cell) => {
+          const name = blockName(cell.section, translate)
+          const compactSection =
+            cell.section === 'hot' || cell.section === 'popular' ? cell.section : null
+          const compactOn = compactSection !== null ? compactSettings[compactSection] : false
+          const off = cell.section !== 'stats' && !settings[SECTION_SETTINGS[cell.section].setting]
+          const isResizing = resizing === cell.section
+          const placeholder = dragging === cell.section
+          const widthLabel = t(WIDTH_KEYS[isResizing && liveSpan !== null ? liveSpan : cell.span])
+          const snapWidth =
+            isResizing && liveSpan !== null && gridBox !== null
+              ? dashboardSectionWidth(gridBox.width, liveSpan, narrow)
+              : null
+          // From the left edge, the block's right edge stays put, and the
+          // block never hangs out of its cell on the left.
+          const fromLeft = gesture?.edge === 'start'
+          const cellWidth = snapWidth ?? gesture?.blockWidth ?? 0
+          const shownWidth =
+            liveWidth !== null && fromLeft ? Math.min(liveWidth, cellWidth) : liveWidth
+          const items = [
+            <li
+              key={cell.section}
+              data-reorder-section={cell.section}
+              data-asked={cell.span}
+              data-drop-placeholder={placeholder ? '' : undefined}
+              data-drop-side={
+                drop?.kind === 'beside' && drop.anchor === cell.section ? drop.side : undefined
+              }
+              className="reorder-block relative min-w-0"
+              style={{ gridColumn: cellGridColumn(cell.span, narrow) }}
+            >
+              {snapWidth !== null ? (
                 <div
-                  data-dragging={placeholder ? 'true' : undefined}
-                  onPointerDown={(event) => begin('move', cell.section, event)}
-                  style={
-                    isResizing && shownWidth !== null
-                      ? {
-                          width: shownWidth,
-                          maxWidth: 'none',
-                          marginLeft: fromLeft ? cellWidth - shownWidth : undefined
-                        }
-                      : undefined
-                  }
-                  className={[
-                    'glass glass-layer reorder-item relative flex min-h-[112px] w-full flex-col items-stretch gap-[var(--space-2)] overflow-visible px-[var(--space-4)] py-[var(--space-3)] pr-[var(--space-8)] text-left text-sm font-medium text-[var(--text)]',
-                    'has-[[data-reorder-item]:focus-visible]:ring-2 has-[[data-reorder-item]:focus-visible]:ring-[var(--text-dim)]',
-                    placeholder ? 'border-2 border-dashed opacity-40' : '',
-                    isResizing ? 'z-[2] outline outline-2 outline-[var(--text)]' : ''
-                  ].join(' ')}
-                >
-                  {/* As wide as the padding, so it never lies over the grip. One
+                  data-snap-preview=""
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-0 bottom-0 left-0 z-10 rounded-[var(--radius-panel)] border-2 border-dashed border-[var(--text)] bg-[color-mix(in_srgb,var(--text)_16%,transparent)]"
+                  style={{ width: snapWidth }}
+                />
+              ) : null}
+              <div
+                data-dragging={placeholder ? 'true' : undefined}
+                onPointerDown={(event) => begin('move', cell.section, event)}
+                style={
+                  isResizing && shownWidth !== null
+                    ? {
+                        width: shownWidth,
+                        maxWidth: 'none',
+                        marginLeft: fromLeft ? cellWidth - shownWidth : undefined
+                      }
+                    : undefined
+                }
+                className={[
+                  'glass glass-layer reorder-item relative flex min-h-[112px] w-full flex-col items-stretch gap-[var(--space-2)] overflow-visible px-[var(--space-4)] py-[var(--space-3)] pr-[var(--space-8)] text-left text-sm font-medium text-[var(--text)]',
+                  'has-[[data-reorder-item]:focus-visible]:ring-2 has-[[data-reorder-item]:focus-visible]:ring-[var(--text-dim)]',
+                  placeholder ? 'border-2 border-dashed opacity-40' : '',
+                  isResizing ? 'z-[2] outline outline-2 outline-[var(--text)]' : ''
+                ].join(' ')}
+              >
+                {/* As wide as the padding, so it never lies over the grip. One
                       column shows every block at full width: nothing to resize. */}
-                  {narrow ? null : (
-                    <>
-                      <span
-                        data-resize-handle="start"
-                        aria-hidden="true"
-                        className="absolute inset-y-0 left-0 z-20 w-[var(--space-4)] cursor-ew-resize"
-                        onPointerDown={(event) => begin('resize', cell.section, event, 'start')}
-                      >
-                        <span className="absolute inset-y-2 left-[6px] w-[3px] rounded-full bg-[var(--text-faint)]" />
-                      </span>
-                      <span
-                        data-resize-handle="end"
-                        aria-hidden="true"
-                        className="absolute inset-y-0 right-0 z-20 w-8 cursor-ew-resize"
-                        onPointerDown={(event) => begin('resize', cell.section, event, 'end')}
-                      >
-                        <span className="absolute inset-y-2 right-[6px] w-[3px] rounded-full bg-[var(--text-faint)]" />
-                      </span>
-                    </>
-                  )}
-                  <span
-                    data-reorder-header=""
-                    className="flex min-w-0 items-center gap-[var(--space-1)] overflow-visible"
+                {narrow ? null : (
+                  <>
+                    <span
+                      data-resize-handle="start"
+                      aria-hidden="true"
+                      className="absolute inset-y-0 left-0 z-20 w-[var(--space-4)] cursor-ew-resize"
+                      onPointerDown={(event) => begin('resize', cell.section, event, 'start')}
+                    >
+                      <span className="absolute inset-y-2 left-[6px] w-[3px] rounded-full bg-[var(--text-faint)]" />
+                    </span>
+                    <span
+                      data-resize-handle="end"
+                      aria-hidden="true"
+                      className="absolute inset-y-0 right-0 z-20 w-8 cursor-ew-resize"
+                      onPointerDown={(event) => begin('resize', cell.section, event, 'end')}
+                    >
+                      <span className="absolute inset-y-2 right-[6px] w-[3px] rounded-full bg-[var(--text-faint)]" />
+                    </span>
+                  </>
+                )}
+                <span
+                  data-reorder-header=""
+                  className="flex min-w-0 items-center gap-[var(--space-1)] overflow-visible"
+                >
+                  <button
+                    type="button"
+                    aria-label={name}
+                    aria-describedby={hintId}
+                    ref={(element) => {
+                      if (element) buttons.current.set(cell.section, element)
+                      else buttons.current.delete(cell.section)
+                    }}
+                    data-reorder-item=""
+                    onKeyDown={(event) => {
+                      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+                      if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+                        event.preventDefault()
+                        const index = shown.findIndex((item) => item.section === cell.section)
+                        move(cell.section, index + (event.key === 'ArrowUp' ? -1 : 1))
+                      } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+                        event.preventDefault()
+                        resize(
+                          cell.section,
+                          cycleDashboardSpan(cell.span, event.key === 'ArrowRight' ? 1 : -1)
+                        )
+                      }
+                    }}
+                    className="flex min-w-[2.75rem] flex-1 items-center gap-[var(--space-2)] overflow-hidden bg-transparent p-0 text-left text-sm font-medium text-[var(--text)] focus-visible:outline-none"
                   >
+                    <GripIcon className="text-[var(--text-faint)]" />
+                    <span data-reorder-title="" className="min-w-[1.25rem] flex-1 truncate">
+                      {name}
+                    </span>
+                  </button>
+                  {compactSection !== null && !placeholder ? (
                     <button
                       type="button"
-                      aria-label={name}
-                      aria-describedby={hintId}
-                      ref={(element) => {
-                        if (element) buttons.current.set(cell.section, element)
-                        else buttons.current.delete(cell.section)
+                      data-compact-toggle={compactSection}
+                      aria-pressed={compactOn}
+                      aria-label={`${t('settings.dashboard.sections.compact')} · ${t(compactOn ? 'common.on' : 'common.off')}`}
+                      className={[
+                        'glass-chip relative z-30 shrink-0 cursor-pointer rounded-full border px-[8px] text-[11px] leading-[18px] font-semibold whitespace-nowrap',
+                        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)]',
+                        compactOn
+                          ? 'border-[var(--text-dim)] text-[var(--text)]'
+                          : 'border-[var(--border)] text-[var(--text-dim)]'
+                      ].join(' ')}
+                      onPointerDown={(event) => event.stopPropagation()}
+                      onClick={() => {
+                        if (compactSection === null) return
+                        updateSettings({
+                          dashboardCompact: {
+                            ...compactSettings,
+                            [compactSection]: !compactOn
+                          }
+                        })
+                        setAnnouncement(
+                          t('settings.dashboard.sections.compactChanged', {
+                            name,
+                            state: t(compactOn ? 'common.off' : 'common.on')
+                          })
+                        )
                       }}
-                      data-reorder-item=""
-                      onKeyDown={(event) => {
-                        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-                        if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-                          event.preventDefault()
-                          const index = shown.findIndex((item) => item.section === cell.section)
-                          move(cell.section, index + (event.key === 'ArrowUp' ? -1 : 1))
-                        } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-                          event.preventDefault()
-                          resize(
-                            cell.section,
-                            cycleDashboardSpan(cell.span, event.key === 'ArrowRight' ? 1 : -1)
-                          )
-                        }
-                      }}
-                      className="flex min-w-[2.75rem] flex-1 items-center gap-[var(--space-2)] overflow-hidden bg-transparent p-0 text-left text-sm font-medium text-[var(--text)] focus-visible:outline-none"
                     >
-                      <GripIcon className="text-[var(--text-faint)]" />
-                      <span data-reorder-title="" className="min-w-[1.25rem] flex-1 truncate">
-                        {name}
+                      <span className="reorder-compact-full">
+                        {t('settings.dashboard.sections.compact')}
+                        {' · '}
+                        {t(compactOn ? 'common.on' : 'common.off')}
+                      </span>
+                      <span className="reorder-compact-short">
+                        {t(compactOn ? 'common.on' : 'common.off')}
                       </span>
                     </button>
-                    {compactSection !== null && !placeholder ? (
-                      <button
-                        type="button"
-                        data-compact-toggle={compactSection}
-                        aria-pressed={compactOn}
-                        aria-label={`${t('settings.dashboard.sections.compact')} · ${t(compactOn ? 'common.on' : 'common.off')}`}
-                        className={[
-                          'glass-chip relative z-30 shrink-0 cursor-pointer rounded-full border px-[8px] text-[11px] leading-[18px] font-semibold whitespace-nowrap',
-                          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text-dim)]',
-                          compactOn
-                            ? 'border-[var(--text-dim)] text-[var(--text)]'
-                            : 'border-[var(--border)] text-[var(--text-dim)]'
-                        ].join(' ')}
-                        onPointerDown={(event) => event.stopPropagation()}
-                        onClick={() => {
-                          if (compactSection === null) return
-                          updateSettings({
-                            dashboardCompact: {
-                              ...compactSettings,
-                              [compactSection]: !compactOn
-                            }
-                          })
-                          setAnnouncement(
-                            t('settings.dashboard.sections.compactChanged', {
-                              name,
-                              state: t(compactOn ? 'common.off' : 'common.on')
-                            })
-                          )
-                        }}
-                      >
-                        <span className="reorder-compact-full">
-                          {t('settings.dashboard.sections.compact')}
-                          {' · '}
-                          {t(compactOn ? 'common.on' : 'common.off')}
-                        </span>
-                        <span className="reorder-compact-short">
-                          {t(compactOn ? 'common.on' : 'common.off')}
-                        </span>
-                      </button>
-                    ) : null}
-                    <span
-                      data-reorder-width=""
-                      className="shrink-0 text-xs font-normal whitespace-nowrap text-[var(--text-dim)]"
-                    >
-                      {widthLabel}
-                    </span>
-                  </span>
-                  {off ? (
-                    <span
-                      data-reorder-off=""
-                      className="glass-chip w-fit shrink-0 rounded-full border border-[var(--border)] px-[8px] text-[11px] leading-[18px] font-semibold text-[var(--text-dim)]"
-                    >
-                      {t('common.off')}
-                    </span>
                   ) : null}
-                  {placeholder ? null : (
-                    <BlockSkeleton section={cell.section} compact={compactOn} />
-                  )}
-                </div>
+                  <span
+                    data-reorder-width=""
+                    className="shrink-0 text-xs font-normal whitespace-nowrap text-[var(--text-dim)]"
+                  >
+                    {widthLabel}
+                  </span>
+                </span>
+                {off ? (
+                  <span
+                    data-reorder-off=""
+                    className="glass-chip w-fit shrink-0 rounded-full border border-[var(--border)] px-[8px] text-[11px] leading-[18px] font-semibold text-[var(--text-dim)]"
+                  >
+                    {t('common.off')}
+                  </span>
+                ) : null}
+                {placeholder ? null : <BlockSkeleton section={cell.section} compact={compactOn} />}
+              </div>
+            </li>
+          ]
+          if (cell.hatch > 0) {
+            items.push(
+              <li
+                key={`${cell.section}-fill`}
+                data-auto-fill={cell.section}
+                aria-hidden="true"
+                className="dashboard-auto-fill flex items-end px-[var(--space-3)] py-[var(--space-2)] text-[11px] text-[var(--text-dim)]"
+                style={{ gridColumn: cellGridColumn(cell.hatch, narrow) }}
+              >
+                {t('reorder.autoFills')}
               </li>
-            ]
-            if (cell.hatch > 0) {
-              items.push(
-                <li
-                  key={`${cell.section}-fill`}
-                  data-auto-fill={cell.section}
-                  aria-hidden="true"
-                  className="dashboard-auto-fill flex items-end px-[var(--space-3)] py-[var(--space-2)] text-[11px] text-[var(--text-dim)]"
-                  style={{ gridColumn: cellGridColumn(cell.hatch, narrow) }}
-                >
-                  {t('reorder.autoFills')}
-                </li>
-              )
-            }
-            return items
-          })
-        )}
+            )
+          }
+          return items
+        })}
         {drop?.kind === 'row' ? (
           <span
             data-drop-row=""

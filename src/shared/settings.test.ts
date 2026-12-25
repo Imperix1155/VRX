@@ -367,9 +367,11 @@ describe('files from an older VRX', () => {
       'popular 2',
       'quick-launch'
     ])
-    expect(parseSettings({ version: 35, dashboardLayout: 'hot' }).dashboardLayout).toEqual(
-      defaultDashboardLayout()
-    )
+    for (const dashboardLayout of ['hot', [{ section: 'hot', span: { valueOf: null } }]]) {
+      expect(
+        blocks(parseSettings({ version: 35, dashboardLayout }).dashboardLayout).sort()
+      ).toEqual(blocks(defaultDashboardLayout()).sort())
+    }
   })
 
   it.each([

@@ -26,11 +26,16 @@ const SAVE_DELAY_MS = 250
 const FRESH_INSTALL_SETTINGS: Settings = { ...DEFAULT_SETTINGS, setupPending: true }
 
 /**
- * Defaults standing in for choices VRX cannot read. How long to keep history is
- * the one default that deletes something, so it is Forever here: nothing saved
- * goes until the user says so again.
+ * Defaults standing in for choices VRX cannot read. Until the user says so
+ * again, no saved history is deleted, and notes and stars stay in VRX and do not
+ * go to the user's accounts.
  */
-const STAND_IN_SETTINGS: Settings = { ...DEFAULT_SETTINGS, activityKeepFor: 'forever' }
+const STAND_IN_SETTINGS: Settings = {
+  ...DEFAULT_SETTINGS,
+  activityKeepFor: 'forever',
+  saveNotesToAccounts: false,
+  useGameFavorites: false
+}
 
 export class SettingsStore {
   private settings: Settings | null = null
@@ -42,6 +47,9 @@ export class SettingsStore {
    *  or nothing in it after one that failed. */
   private unsaved: { timer?: NodeJS.Timeout; written?: PromiseWithResolvers<Settings> } | null =
     null
+  /** Told whenever VRX starts running on other settings, for what follows one of
+   *  them in main (the window theme, the updater, the startup entry). */
+  onChange: (settings: Settings) => void = () => undefined
 
   constructor(private readonly file: JsonFileStorage) {}
 
@@ -57,9 +65,12 @@ export class SettingsStore {
 
   /** What the window starts from. */
   forWindow(): LoadedSettings {
-    const settings = this.unreadable ? this.load() : this.current()
+    if (this.unreadable) {
+      this.load()
+      if (!this.unreadable) this.onChange(this.current())
+    }
     return {
-      settings,
+      settings: this.current(),
       unsaved: this.unsaved !== null,
       fallback: this.unreadable,
       reset: this.startedOver
@@ -73,7 +84,9 @@ export class SettingsStore {
   async save(patch: Partial<Settings>): Promise<Settings> {
     // The file may be readable by now, and the change belongs on what it holds.
     if (this.unreadable) this.load()
-    this.settings = parseSettings({ ...this.current(), ...patch })
+    const { version } = this.current()
+    this.settings = parseSettings({ ...this.current(), ...patch, version })
+    this.onChange(this.settings)
     if (this.unreadable) throw new Error('settings: the file cannot be read')
     clearTimeout(this.unsaved?.timer)
     const written = this.unsaved?.written ?? Promise.withResolvers<Settings>()

@@ -36,6 +36,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   deletes nothing, since a choice made then can't be saved.
 - VRX stays in your computer's startup list when its settings file can't be
   read. Changing any setting then used to take it out.
+- Notes and stars stay in VRX when your settings file can't be read, or was
+  damaged and started over, until you turn on saving them to your accounts
+  again. You may have turned that off, and VRX used to go by the default, on.
 - ChilloutVR: while you are signed out, VRX no longer wakes up every minute to
   retry a live connection it has no account for.
 - A saved history file that another program holds open is left where it is.

@@ -794,7 +794,7 @@ describe('Dashboard reorder list', () => {
     })
     const item = popular.closest('li')
     expect(item).toBeInstanceOf(HTMLElement)
-    expect(item?.getAttribute('data-span')).toBe('3')
+    expect(item?.getAttribute('data-asked')).toBe('3')
     expect(item?.style.gridColumn).toContain('span 3')
     expect(item?.querySelector('[data-reorder-width]')?.textContent).toBe(t('reorder.width.3'))
     expect(document.querySelector('[data-auto-fill="popular"]')).not.toBeNull()
@@ -830,7 +830,11 @@ describe('Dashboard reorder list', () => {
       fireEvent.keyDown(button, { key: 'ArrowLeft' })
     }
     const cells = within(screen.getByRole('list')).getAllByRole('listitem')
-    expect(cells.slice(1, 4).map((cell) => cell.getAttribute('data-span'))).toEqual(['2', '2', '2'])
+    expect(cells.slice(1, 4).map((cell) => cell.getAttribute('data-asked'))).toEqual([
+      '2',
+      '2',
+      '2'
+    ])
     expect(
       settings()
         .dashboardLayout.slice(1, 4)

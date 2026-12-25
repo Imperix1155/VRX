@@ -8,35 +8,6 @@ import type { DashboardSection, Friend, InstanceInfo, Platform } from '@shared/t
 import { hotInstanceKey, isHotInstanceMember } from '@shared/hotInstanceKey'
 import { policySpaceFor, type PolicySpace } from './instancePolicySpace'
 
-// ─── Stats ────────────────────────────────────────────────────────────────────
-
-export interface DashboardStats {
-  /** Friends whose presence.state is 'active' or 'in-game' (= online). */
-  onlineCount: number
-  /** Friends whose presence.state is 'in-game'. */
-  inGameCount: number
-  /** Number of distinct hot instances (exact-instance groups ≥ threshold). */
-  hotCount: number
-}
-
-/**
- * Derives the three stat-card numbers from a merged friends list.
- * `hotCount` depends on `getHotInstances` so callers can pass the already-
- * computed list (avoids a second groupBy pass).
- */
-export function getDashboardStats(friends: Friend[], hotInstancesCount: number): DashboardStats {
-  let onlineCount = 0
-  let inGameCount = 0
-
-  for (const f of friends) {
-    const state = f.presence.state
-    if (state === 'active' || state === 'in-game') onlineCount++
-    if (state === 'in-game') inGameCount++
-  }
-
-  return { onlineCount, inGameCount, hotCount: hotInstancesCount }
-}
-
 // ─── Hot instances ────────────────────────────────────────────────────────────
 
 /** One hot instance: friends in the very same instance, and what is known about it. */

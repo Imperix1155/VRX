@@ -267,7 +267,7 @@ const MIGRATIONS: Readonly<Record<number, (file: SettingsFile) => SettingsFile>>
     dashboardLayout:
       Array.isArray(file.dashboardLayout) &&
       file.dashboardLayout.map((cell: unknown) =>
-        isRecord(cell) ? { ...cell, span: Number(cell.span) * 2 } : cell
+        isRecord(cell) && typeof cell.span === 'number' ? { ...cell, span: cell.span * 2 } : cell
       )
   }),
   // Hot Instances and Popular now each get a short-cards switch. Until then the

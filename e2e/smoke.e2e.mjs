@@ -293,8 +293,6 @@ describe('VRX smoke test', () => {
     const sections = page.locator('[data-dashboard-reorder] [data-reorder-item]')
     const sectionIds = () =>
       rows.evaluateAll((els) => els.map((el) => el.getAttribute('data-reorder-section')))
-    const sectionSpans = () =>
-      rows.evaluateAll((els) => els.map((el) => el.getAttribute('data-span')))
     const sectionAsked = () =>
       rows.evaluateAll((els) => els.map((el) => el.getAttribute('data-asked')))
     // Default: numbers, then every section full width. Hot Instances above Popular now.
@@ -306,7 +304,7 @@ describe('VRX smoke test', () => {
       'hot',
       'popular'
     ])
-    expect(await sectionSpans()).toEqual(['6', '6', '6', '6', '6', '6'])
+    expect(await sectionAsked()).toEqual(['6', '6', '6', '6', '6', '6'])
     await sections.nth(5).focus()
     await page.keyboard.press('ArrowUp')
     await expect
@@ -317,7 +315,6 @@ describe('VRX smoke test', () => {
     await sections.nth(2).focus()
     await page.keyboard.press('ArrowLeft')
     await expect.poll(sectionAsked).toEqual(['6', '6', '4', '6', '6', '6'])
-    await expect.poll(sectionSpans).toEqual(['6', '6', '4', '6', '6', '6'])
 
     // The whole page answers a right-click, the empty space under this short
     // list included: there it offers the way out. Esc folds the menu only.

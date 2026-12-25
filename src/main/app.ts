@@ -665,6 +665,14 @@ app
       onChanged: () => sendToWindows('auto-backup-changed')
     })
     autoBackup.start()
+    settingsStore.onChange = (changed) => {
+      doNotDisturbWatch.sync()
+      applyWindowTheme(changed.theme)
+      applyUpdaterSettings(changed)
+      followStartWithComputer(changed)
+      history.settingsApplied()
+      void autoBackup.check()
+    }
     // The inbox: socket-delivered invites and requests, memory only.
     const inbox = new InboxService({
       now: () => Date.now(),
@@ -987,14 +995,6 @@ app
           }),
         setDirectory: (absolutePath) => autoBackup.setDirectory(absolutePath),
         restore: (id) => autoBackup.restore(id)
-      },
-      onSettingsApplied: (saved) => {
-        doNotDisturbWatch.sync()
-        applyWindowTheme(saved.theme)
-        applyUpdaterSettings(saved)
-        followStartWithComputer(saved)
-        history.settingsApplied()
-        void autoBackup.check()
       },
       accountSession,
       accountNotes,
