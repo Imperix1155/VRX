@@ -57,7 +57,7 @@ export class CvrInstanceWatch {
     if (event.type !== 'presence-snapshot' || event.platform !== 'chilloutvr') return
     if (!this.options.isEnabled()) {
       // Start over once it is kept again: the next list opens the room anew.
-      this.forget()
+      this.reset()
       return
     }
     const ownId = this.options.ownId()?.toLowerCase() ?? null
@@ -69,7 +69,7 @@ export class CvrInstanceWatch {
       // Offline, in no room, or the platform does not list the user.
       if (this.instanceId !== null) {
         this.options.sink.exit('chilloutvr', now)
-        this.forget()
+        this.reset()
       }
       return
     }
@@ -77,7 +77,7 @@ export class CvrInstanceWatch {
     // the name is only the instance's label.
     const worldName = instance.worldId === instance.instanceId ? null : instance.worldName
     if (instance.instanceId !== this.instanceId) {
-      this.forget()
+      this.reset()
       this.instanceId = instance.instanceId
       this.enteredAt = now
       this.worldNamed = worldName !== null
@@ -128,12 +128,8 @@ export class CvrInstanceWatch {
     }
   }
 
-  /** An account boundary: the next list belongs to whoever signs in. */
-  resetPlatform(): void {
-    this.forget()
-  }
-
-  private forget(): void {
+  /** Start over: another account's list comes next, or the log is kept again. */
+  reset(): void {
     this.instanceId = null
     this.enteredAt = 0
     this.worldNamed = false

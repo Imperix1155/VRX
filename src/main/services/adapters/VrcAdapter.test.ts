@@ -9,7 +9,6 @@ import {
   markVrcSessionEstablished as markSessionEstablished,
   instantAdmission
 } from './__testutils__/adapterTestKit'
-import { AccountSession } from '../accountSession'
 import { fakeStore, creds, DrivableVrcSocket } from './__testutils__/vrcAdapterTestKit'
 
 describe('VRChat dispatch cancellation', () => {
@@ -440,53 +439,47 @@ describe('VrcAdapter', () => {
     vi.unstubAllGlobals()
   })
 
-  describe('AccountSession boundary ordering', () => {
-    function wiring(
-      accountSession: AccountSession,
-      boundary = vi.fn()
-    ): {
-      onIdentity: (accountId: string | null) => void
-      onSessionBoundary: () => void
+  describe('the account it tells main about', () => {
+    function told(cookie?: string): {
+      adapter: VrcAdapter
+      store: ReturnType<typeof fakeStore>
+      identities: Array<string | null>
     } {
-      return {
-        onIdentity: (accountId) => accountSession.setIdentity('vrchat', accountId),
-        onSessionBoundary: () => {
-          expect(accountSession.resolve('vrchat')).toBeNull()
-          boundary()
-        }
-      }
+      const identities: Array<string | null> = []
+      const store = fakeStore(cookie)
+      const adapter = new VrcAdapter(store, instantAdmission(), {
+        onIdentity: (accountId) => identities.push(accountId)
+      })
+      return { adapter, store, identities }
     }
 
-    it('clears AccountSession before a login-over-existing boundary', async () => {
-      const accountSession = new AccountSession()
-      const fetchMock = vi.fn((_url: RequestInfo | URL, options?: RequestInit) => {
-        const headers = (options?.headers ?? {}) as Record<string, string>
-        if (headers.Authorization !== undefined) {
+    it('says nothing while a stored session is only restored', () => {
+      expect(told('auth=account-a').identities).toEqual([])
+    })
+
+    it('is nobody in between when another account signs in', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((_url: RequestInfo | URL, options?: RequestInit) => {
+          const headers = (options?.headers ?? {}) as Record<string, string>
           return Promise.resolve(
-            jsonResponse(
-              { id: 'ACCOUNT002', displayName: 'Account B' },
-              { setCookies: ['auth=account-b'] }
-            )
+            headers.Authorization === undefined
+              ? jsonResponse({ id: 'ACCOUNT001', displayName: 'Account A' })
+              : jsonResponse(
+                  { id: 'ACCOUNT002', displayName: 'Account B' },
+                  { setCookies: ['auth=account-b'] }
+                )
           )
-        }
-        return Promise.resolve(jsonResponse({ id: 'ACCOUNT001', displayName: 'Account A' }))
-      })
-      vi.stubGlobal('fetch', fetchMock)
-      const boundary = vi.fn()
-      const adapter = new VrcAdapter(
-        fakeStore('auth=account-a'),
-        instantAdmission(),
-        wiring(accountSession, boundary)
+        })
       )
+      const { adapter, identities } = told('auth=account-a')
 
       expect(await adapter.getAuthStatus()).toMatchObject({ accountId: 'ACCOUNT001' })
       await expect(adapter.login(creds)).resolves.toEqual({ ok: true })
-      expect(accountSession.resolve('vrchat')?.platformAccountId).toBe('ACCOUNT002')
-      expect(boundary).toHaveBeenCalledTimes(2)
+      expect(identities).toEqual(['ACCOUNT001', null, 'ACCOUNT002'])
     })
 
-    it('clears AccountSession before logout', async () => {
-      const accountSession = new AccountSession()
+    it('is nobody after signing out', async () => {
       vi.stubGlobal(
         'fetch',
         vi
@@ -498,77 +491,59 @@ describe('VrcAdapter', () => {
             )
           )
       )
-      const boundary = vi.fn()
-      const adapter = new VrcAdapter(
-        fakeStore(),
-        instantAdmission(),
-        wiring(accountSession, boundary)
-      )
+      const { adapter, identities } = told()
 
       await adapter.login(creds)
       expect(() => adapter.clearSession()).not.toThrow()
-      expect(accountSession.resolve('vrchat')).toBeNull()
-      expect(boundary).toHaveBeenCalledTimes(2)
+      expect(identities).toEqual([null, 'ACCOUNT001', null])
     })
 
-    it('clears AccountSession before dead-cookie invalidation', async () => {
-      const accountSession = new AccountSession()
-      const fetchMock = vi
-        .fn()
-        .mockResolvedValueOnce(jsonResponse({ id: 'ACCOUNT001', displayName: 'Account A' }))
-        .mockResolvedValueOnce(jsonResponse({}, { status: 401 }))
-      vi.stubGlobal('fetch', fetchMock)
-      const boundary = vi.fn()
-      const adapter = new VrcAdapter(
-        fakeStore('auth=account-a'),
-        instantAdmission(),
-        wiring(accountSession, boundary)
+    it('is nobody once VRChat rejects the cookie', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi
+          .fn()
+          .mockResolvedValueOnce(jsonResponse({ id: 'ACCOUNT001', displayName: 'Account A' }))
+          .mockResolvedValueOnce(jsonResponse({}, { status: 401 }))
       )
+      const { adapter, identities } = told('auth=account-a')
 
       await adapter.getAuthStatus()
       await expect(adapter.getAuthStatus()).resolves.toMatchObject({ state: 'unauthenticated' })
-      expect(accountSession.resolve('vrchat')).toBeNull()
-      expect(boundary).toHaveBeenCalledTimes(2)
+      expect(identities).toEqual(['ACCOUNT001', null])
     })
 
-    it('clears AccountSession before the verifyTwoFactor boundary', async () => {
-      const accountSession = new AccountSession()
-      const fetchMock = vi
-        .fn()
-        .mockResolvedValueOnce(jsonResponse({ id: 'ACCOUNT001', displayName: 'Account A' }))
-        .mockResolvedValueOnce(jsonResponse({ requiresTwoFactorAuth: ['totp'] }))
-        .mockResolvedValueOnce(
-          jsonResponse({ verified: true }, { setCookies: ['twoFactorAuth=fresh'] })
-        )
-        .mockResolvedValueOnce(jsonResponse({ id: 'ACCOUNT001', displayName: 'Account A' }))
-      vi.stubGlobal('fetch', fetchMock)
-      const boundary = vi.fn()
-      const adapter = new VrcAdapter(
-        fakeStore('auth=account-a'),
-        instantAdmission(),
-        wiring(accountSession, boundary)
+    it('is nobody from an expired second factor until the code is accepted (#367)', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi
+          .fn()
+          .mockResolvedValueOnce(jsonResponse({ id: 'ACCOUNT001', displayName: 'Account A' }))
+          .mockResolvedValueOnce(jsonResponse({ requiresTwoFactorAuth: ['totp'] }))
+          .mockResolvedValueOnce(
+            jsonResponse({ verified: true }, { setCookies: ['twoFactorAuth=fresh'] })
+          )
+          .mockResolvedValueOnce(jsonResponse({ id: 'ACCOUNT001', displayName: 'Account A' }))
       )
+      const { adapter, identities } = told('auth=account-a; twoFactorAuth=old')
 
       await adapter.getAuthStatus()
-      // #367: an expired second factor revokes the published identity at once,
-      // not only when verifyTwoFactor starts.
+      // Revoked at once, not only when verifyTwoFactor starts.
       await expect(adapter.getAuthStatus()).resolves.toMatchObject({ state: 'needs-2fa' })
-      expect(accountSession.resolve('vrchat')).toBeNull()
+      expect(identities).toEqual(['ACCOUNT001', null])
       await expect(adapter.verify2fa('123456')).resolves.toEqual({ ok: true })
-      expect(accountSession.resolve('vrchat')?.platformAccountId).toBe('ACCOUNT001')
-      expect(boundary).toHaveBeenCalledTimes(3)
+      expect(identities).toEqual(['ACCOUNT001', null, null, 'ACCOUNT001'])
+      expect(adapter.getAuthCookieHeader()).toBe('auth=account-a; twoFactorAuth=fresh')
+      expect(adapter.getAvatarRequestLease()).not.toBeNull()
     })
 
     it('revokes consumer authority when an established session needs 2FA again (#367)', async () => {
-      const accountSession = new AccountSession()
-      const store = fakeStore('auth=account-a; twoFactorAuth=old')
       const fetchMock = vi
         .fn()
         .mockResolvedValueOnce(jsonResponse({ id: 'ACCOUNT001', displayName: 'Account A' }))
         .mockResolvedValue(jsonResponse({ requiresTwoFactorAuth: ['totp'] }))
       vi.stubGlobal('fetch', fetchMock)
-      const boundary = vi.fn()
-      const adapter = new VrcAdapter(store, instantAdmission(), wiring(accountSession, boundary))
+      const { adapter, store, identities } = told('auth=account-a; twoFactorAuth=old')
 
       await expect(adapter.getAuthStatus()).resolves.toMatchObject({ state: 'authenticated' })
       expect(adapter.getAuthCookieHeader()).not.toBeNull()
@@ -580,35 +555,28 @@ describe('VrcAdapter', () => {
         twoFactorMethod: 'totp'
       })
       // Account-scoped authority is gone…
-      expect(accountSession.resolve('vrchat')).toBeNull()
+      expect(identities).toEqual(['ACCOUNT001', null])
       expect(adapter.getAuthCookieHeader()).toBeNull()
       expect(adapter.getAvatarRequestLease()).toBeNull()
-      expect(boundary).toHaveBeenCalledTimes(2)
       // …but the verification credential survives (no logout, no disk delete).
       expect(store.deleted).toBe(deletedBefore)
 
-      // Repeated needs-2fa polls do not publish further boundaries.
+      // Repeated needs-2fa polls say nothing new.
       await adapter.getAuthStatus()
-      expect(boundary).toHaveBeenCalledTimes(2)
+      expect(identities).toEqual(['ACCOUNT001', null])
     })
 
-    it('publishes no boundary when a restored cookie first needs 2FA at boot (#367)', async () => {
-      const accountSession = new AccountSession()
-      const store = fakeStore('auth=account-a; twoFactorAuth=old')
+    it('says nothing when a restored cookie first needs 2FA at boot (#367)', async () => {
       vi.stubGlobal(
         'fetch',
         vi.fn().mockResolvedValue(jsonResponse({ requiresTwoFactorAuth: ['totp'] }))
       )
-      const boundary = vi.fn()
-      const adapter = new VrcAdapter(store, instantAdmission(), wiring(accountSession, boundary))
+      const { adapter, store, identities } = told('auth=account-a; twoFactorAuth=old')
       const deletedBefore = store.deleted
-      // Adopting the restored cookie is the only boundary so far.
-      const boundariesAtBoot = boundary.mock.calls.length
 
       await expect(adapter.getAuthStatus()).resolves.toMatchObject({ state: 'needs-2fa' })
       // Nothing was ever published, so there is nothing to revoke.
-      expect(boundary).toHaveBeenCalledTimes(boundariesAtBoot)
-      expect(accountSession.resolve('vrchat')).toBeNull()
+      expect(identities).toEqual([])
       expect(store.deleted).toBe(deletedBefore)
     })
 
@@ -642,32 +610,6 @@ describe('VrcAdapter', () => {
       } finally {
         unsubscribe()
       }
-    })
-
-    it('restores consumer authority after the reprompt is verified (#367)', async () => {
-      const accountSession = new AccountSession()
-      const fetchMock = vi
-        .fn()
-        .mockResolvedValueOnce(jsonResponse({ id: 'ACCOUNT001', displayName: 'Account A' }))
-        .mockResolvedValueOnce(jsonResponse({ requiresTwoFactorAuth: ['totp'] }))
-        .mockResolvedValueOnce(
-          jsonResponse({ verified: true }, { setCookies: ['twoFactorAuth=fresh'] })
-        )
-        .mockResolvedValueOnce(jsonResponse({ id: 'ACCOUNT001', displayName: 'Account A' }))
-      vi.stubGlobal('fetch', fetchMock)
-      const adapter = new VrcAdapter(
-        fakeStore('auth=account-a; twoFactorAuth=old'),
-        instantAdmission(),
-        wiring(accountSession)
-      )
-
-      await adapter.getAuthStatus()
-      await adapter.getAuthStatus()
-      expect(adapter.getAuthCookieHeader()).toBeNull()
-      await expect(adapter.verify2fa('123456')).resolves.toEqual({ ok: true })
-      expect(accountSession.resolve('vrchat')?.platformAccountId).toBe('ACCOUNT001')
-      expect(adapter.getAuthCookieHeader()).toBe('auth=account-a; twoFactorAuth=fresh')
-      expect(adapter.getAvatarRequestLease()).not.toBeNull()
     })
   })
 

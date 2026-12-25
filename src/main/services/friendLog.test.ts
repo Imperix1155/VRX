@@ -254,14 +254,14 @@ describe('FriendLog', () => {
     )
 
     // Another account signs in on VRChat: its first list is its own start.
-    log.resetPlatform('vrchat')
+    log.clearPlatform('vrchat')
     world.accounts.vrchat = 'vrchat:usr_other'
     log.rosterRead('vrchat', roster(friend('usr_z', 'Zed')), 'complete')
     expect(world.changes).toEqual([])
     expect(log.facts('vrchat', 'usr_a').since).toBeNull()
 
     // Back to the first account: its saved list is still there.
-    log.resetPlatform('vrchat')
+    log.clearPlatform('vrchat')
     world.accounts.vrchat = 'vrchat:usr_me'
     log.rosterRead('vrchat', roster(friend('usr_a', 'Alice')), 'complete')
     expect(world.changes).toEqual([])

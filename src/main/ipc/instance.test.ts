@@ -817,7 +817,7 @@ describe('join-invite handler', () => {
     accountSession.setIdentity('vrchat', null)
     await expect(call('join-invite', req())).resolves.toEqual({ ok: false, reason: 'stale' })
     accountSession.setIdentity('vrchat', 'usr_other')
-    inbox.resetPlatform('vrchat')
+    inbox.clearPlatform('vrchat')
     await expect(call('join-invite', req())).resolves.toEqual({ ok: false, reason: 'stale' })
     expect(openExternal).not.toHaveBeenCalled()
   })

@@ -692,7 +692,7 @@ describe('FriendAlerts hot-instance crossings (VRX-85)', () => {
   it('clears hot-instance counts at an account boundary', () => {
     const { engine, alerts } = harness()
     engine.consume(presenceEvent(friend('in-game', instance('party'), 'usr_old', 'Old')))
-    engine.resetPlatform('vrchat')
+    engine.clearPlatform('vrchat')
     engine.consume(presenceEvent(friend('in-game', instance('party'), 'usr_new_1', 'New One')))
     engine.consume(presenceEvent(friend('offline', null, 'usr_new_2', 'New Two')))
     expect(hotAlerts(alerts)).toEqual([])
@@ -753,14 +753,14 @@ describe('FriendAlerts hot-instance crossings (VRX-85)', () => {
 
   it('silently baselines threshold-1 first presence and two never-seen friends after reset', () => {
     const thresholdOne = harness({ threshold: 1 })
-    thresholdOne.engine.resetPlatform('vrchat')
+    thresholdOne.engine.clearPlatform('vrchat')
     thresholdOne.engine.consume(
       presenceEvent(friend('in-game', instance('party'), 'usr_first', 'First'))
     )
     expect(hotAlerts(thresholdOne.alerts)).toEqual([])
 
     const thresholdTwo = harness({ threshold: 2 })
-    thresholdTwo.engine.resetPlatform('vrchat')
+    thresholdTwo.engine.clearPlatform('vrchat')
     thresholdTwo.engine.consume(presenceEvent(friend('in-game', instance('party'), 'usr_1', 'One')))
     thresholdTwo.engine.consume(presenceEvent(friend('in-game', instance('party'), 'usr_2', 'Two')))
     expect(hotAlerts(thresholdTwo.alerts)).toEqual([])

@@ -11,18 +11,16 @@ describe('AppStatusService', () => {
     })
   })
 
-  it('records known connection health and degrades unknown values to down', () => {
+  it('follows each platform’s connection and nothing else', () => {
     const status = new AppStatusService()
 
-    status.recordConnection('vrchat', 'live')
-    status.recordConnection('chilloutvr', 'reconnecting')
-    expect(status.snapshot().ws).toEqual({
-      vrchat: 'live',
-      chilloutvr: 'reconnecting'
-    })
+    status.consume({ type: 'connection', platform: 'vrchat', health: 'live' })
+    status.consume({ type: 'connection', platform: 'chilloutvr', health: 'reconnecting' })
+    status.consume({ type: 'auth-invalidated', platform: 'vrchat' })
+    expect(status.snapshot().ws).toEqual({ vrchat: 'live', chilloutvr: 'reconnecting' })
 
-    status.recordConnection('vrchat', 'future-health')
-    expect(status.snapshot().ws.vrchat).toBe('down')
+    status.consume({ type: 'connection', platform: 'vrchat', health: 'down' })
+    expect(status.snapshot().ws).toEqual({ vrchat: 'down', chilloutvr: 'reconnecting' })
   })
 
   it('stamps successful reconciles independently with the injected clock', () => {

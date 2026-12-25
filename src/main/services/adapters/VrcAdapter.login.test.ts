@@ -1345,8 +1345,10 @@ describe('VrcAdapter', () => {
           sockets.push(socket)
           return socket
         },
-        onSessionBoundary: () => engine.resetPlatform('vrchat'),
-        onIdentity: (accountId) => identities.push(accountId)
+        onIdentity: (accountId) => {
+          identities.push(accountId)
+          if (accountId === null) engine.clearPlatform('vrchat')
+        }
       })
 
       expect(await adapter.getAuthStatus()).toMatchObject({ displayName: 'Account A' })

@@ -232,7 +232,7 @@ describe('InboxService', () => {
 
     // A boundary forgets the hold along with everything else.
     r.inbox.answered('chilloutvr', 'friend-request:g1')
-    r.inbox.resetPlatform('chilloutvr')
+    r.inbox.clearPlatform('chilloutvr')
     r.inbox.consume(add('chilloutvr', request))
     expect(r.inbox.snapshot().items).toHaveLength(1)
   })
@@ -244,7 +244,7 @@ describe('InboxService', () => {
     r.inbox.dismiss('vrchat', 'invite:not_1')
     r.inbox.consume(add('vrchat', entry({ sourceId: 'not_2', senderId: 'usr_b' })))
 
-    r.inbox.resetPlatform('vrchat')
+    r.inbox.clearPlatform('vrchat')
     expect(r.inbox.snapshot().items.map((item) => item.platform)).toEqual(['chilloutvr'])
     // The new account may legitimately receive the same record ID.
     r.inbox.consume(add('vrchat', entry()))
@@ -480,7 +480,7 @@ describe('InboxService friend request lookup', () => {
     it('drops the instance at an account boundary', () => {
       const r = rig()
       r.inbox.consume(add('vrchat', entry({ location })))
-      r.inbox.resetPlatform('vrchat')
+      r.inbox.clearPlatform('vrchat')
       expect(r.inbox.inviteTarget('vrchat', 'invite:not_1')).toBeNull()
     })
   })

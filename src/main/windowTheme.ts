@@ -1,6 +1,7 @@
-import { BrowserWindow, nativeTheme } from 'electron'
+import { nativeTheme } from 'electron'
 import type { Theme } from '@shared/types'
 import log from './logger'
+import { openWindows } from './windows'
 
 /** The renderer's `--bg-base` per theme, painted before and around the page. */
 export const WINDOW_BACKGROUND = { dark: '#08080b', light: '#e7ecf3' } as const
@@ -19,10 +20,7 @@ export function windowBackgroundColor(): string {
 export function applyWindowTheme(theme: Theme): void {
   try {
     nativeTheme.themeSource = theme
-    const color = windowBackgroundColor()
-    for (const window of BrowserWindow.getAllWindows()) {
-      if (!window.isDestroyed()) window.setBackgroundColor(color)
-    }
+    paintWindows()
   } catch (error) {
     log.warn('window theme sync failed', { error: String(error) })
   }
@@ -30,10 +28,10 @@ export function applyWindowTheme(theme: Theme): void {
 
 /** Keep `system` windows matched when the OS switches between light and dark. */
 export function watchSystemTheme(): void {
-  nativeTheme.on('updated', () => {
-    const color = windowBackgroundColor()
-    for (const window of BrowserWindow.getAllWindows()) {
-      if (!window.isDestroyed()) window.setBackgroundColor(color)
-    }
-  })
+  nativeTheme.on('updated', paintWindows)
+}
+
+function paintWindows(): void {
+  const color = windowBackgroundColor()
+  for (const window of openWindows()) window.setBackgroundColor(color)
 }

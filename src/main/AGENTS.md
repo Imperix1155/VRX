@@ -24,7 +24,8 @@ them there, not here.
   `services/adapters/` owns platform HTTP and WebSocket transport, shared
   request admission and reconnect (VRChat and ChilloutVR child contracts).
 - Top-level modules own cross-cutting concerns: event fan-out
-  (`adapterWiring.ts`), navigation guards, native notifications and XSOverlay
+  (`adapterWiring.ts`), what a sign-out forgets (`accountBoundary.ts`), pushes
+  and dialogs (`windows.ts`), navigation guards, native notifications and XSOverlay
   (`vrOverlayAlerts.ts`), tray, updater and its feed, logging and redaction,
   main-process copy (`i18n.ts`), sockets, wake reconnect, the windowless
   roster catch-up, the window show gate and minimum size, and the fatal error
@@ -128,18 +129,16 @@ them there, not here.
 
 **Events, alerts and activity**
 
-- `adapterWiring.ts` feeds each event to app status, `LocationAuthority`,
-  `FriendAlerts`, `ActivityFeed`, `FriendLog`, `CvrInstanceWatch`,
-  `InboxService`, then the broadcast, isolating each consumer. `inbox` events go only to `InboxService`. With no window open,
-  `RosterCatchUp` makes the one reconnect roster read an open window would.
-  Broadcasts stamp `rosterRevision`; event revisions never move per-friend
-  location fences.
-- A session boundary clears that platform's alerts, locations, inbox (unless
-  `identityRetained`), history held in memory, Explore, avatars, community, game favorites, note sync,
-  home world, world rating, friend actions, social actions and own-profile state, then sends
-  `identity-boundary`. A VRChat data-path 401
-  sets `identityRetained`: clear main state, send no boundary; the following
-  `auth-invalidated` quarantines the renderer.
+- `adapterWiring.ts` feeds each event to the inbox, then to `app.ts`'s ordered
+  list, isolating each; the windows come last. `inbox` events go only to
+  `InboxService`. With no window open, `RosterCatchUp` makes the one reconnect
+  roster read an open window would. Broadcasts stamp `rosterRevision`; event
+  revisions never move per-friend location fences.
+- `accountBoundary.ts` holds the two lists of what main forgets. What a session
+  read goes on `auth-invalidated` (a VRChat data-path 401 keeps the account).
+  Everything about an account goes when it does (`onIdentity(null)`), then
+  `identity-boundary` is sent. Whatever holds account data has `clearPlatform`
+  and stands in a list.
 - Alerts read settings when they fire, and every alert defaults off. Ask Me
   and Do Not Disturb friends never count toward hot alerts, and no alert,
   activity row or XSOverlay message names their world

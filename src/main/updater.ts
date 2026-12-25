@@ -7,17 +7,13 @@
  * - Jittered periodic re-check (~4 h + up to 30 min) via a setTimeout chain.
  * - State transitions broadcast to every renderer window on `updater:state-changed`.
  */
-import {
-  app,
-  autoUpdater as nativeAutoUpdater,
-  BrowserWindow,
-  type Event as ElectronEvent
-} from 'electron'
+import { app, autoUpdater as nativeAutoUpdater, type Event as ElectronEvent } from 'electron'
 import { CancellationError, CancellationToken } from 'builder-util-runtime'
 import type { AppUpdater, UpdateInfo, ProgressInfo } from 'electron-updater'
 import log from './logger'
 import { getSettingsSnapshot } from './services/settings'
 import { normalizeUpdateChannel, updateFeedFor, versionAllowedOnChannel } from './updateFeed'
+import { sendToWindows } from './windows'
 import type { UpdateChannel } from '@shared/types'
 import type { UpdaterFailure, UpdaterSnapshot, UpdaterState } from '@shared/ipc'
 
@@ -65,7 +61,8 @@ export interface UpdaterServiceDeps {
   autoUpdater: AppUpdater
   getSettings: () => AutoUpdateSettings
   log: UpdaterLogger
-  browserWindow: typeof BrowserWindow
+  /** Tells every window about a new state. */
+  broadcast: (snapshot: UpdaterSnapshot) => void
   /** Electron's native macOS updater, used only to prove Squirrel finished staging. */
   nativeStageUpdater?: NativeStageUpdater
 }
@@ -476,7 +473,7 @@ export class UpdaterService {
     const merged = { ...this.state, ...next }
     if (this.isEqualSnapshot(this.state, merged)) return
     this.state = merged
-    this.broadcast()
+    this.deps.broadcast(this.snapshot())
   }
 
   private isEqualSnapshot(a: UpdaterSnapshot, b: UpdaterSnapshot): boolean {
@@ -487,15 +484,6 @@ export class UpdaterService {
       a.progressPercent === b.progressPercent &&
       a.failure === b.failure
     )
-  }
-
-  private broadcast(): void {
-    const { browserWindow } = this.deps
-    for (const win of browserWindow.getAllWindows()) {
-      if (!win.isDestroyed()) {
-        win.webContents.send('updater:state-changed', this.snapshot())
-      }
-    }
   }
 
   private scheduleNextCheck(): void {
@@ -786,7 +774,7 @@ export function initAutoUpdater(): Promise<UpdaterService> {
       autoUpdater: electronUpdater.autoUpdater,
       getSettings: getSettingsSnapshot,
       log,
-      browserWindow: BrowserWindow,
+      broadcast: (snapshot) => sendToWindows('updater:state-changed', snapshot),
       nativeStageUpdater: process.platform === 'darwin' ? nativeAutoUpdater : undefined
     })
     return updaterService

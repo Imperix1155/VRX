@@ -129,7 +129,7 @@ export class InstanceLog {
 
   /** An account boundary: what follows belongs to whoever signs in. The room
    *  the previous account was in ends at the last moment seen in it. */
-  resetPlatform(platform: Platform): void {
+  clearPlatform(platform: Platform): void {
     const visit = this.current.get(platform)
     if (visit === undefined) return
     this.current.delete(platform)

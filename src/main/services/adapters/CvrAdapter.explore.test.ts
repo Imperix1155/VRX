@@ -274,7 +274,7 @@ describe('CvrAdapter Explore capability', () => {
     const adapter = established(new CvrAdapter(store(), instantAdmission()))
     const stale = context(adapter)
     const internal = adapter as unknown as {
-      bumpSessionGeneration(): void
+      endSession(): void
       emit(event: unknown): void
       runExploreRequest<T>(
         requestContext: ExploreRequestContext,
@@ -282,7 +282,7 @@ describe('CvrAdapter Explore capability', () => {
       ): Promise<T>
     }
     const emit = vi.spyOn(internal, 'emit')
-    internal.bumpSessionGeneration()
+    internal.endSession()
 
     await expect(
       internal.runExploreRequest(stale, () => Promise.reject(new CVRAuthError('expired')))

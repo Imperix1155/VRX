@@ -1,9 +1,6 @@
 import type { AccountRevision, Platform } from '@shared/types'
 
-/**
- * Main-process registry of the identity currently authenticated per platform.
- * During `onSessionBoundary`, AccountSession never answers the outgoing account.
- */
+/** Main's record of the account signed in per platform (`AccountBoundary` sets it). */
 export class AccountSession {
   private readonly sessions: Record<Platform, { identity: string | null; epoch: number }> = {
     vrchat: { identity: null, epoch: 0 },

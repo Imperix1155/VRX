@@ -1,6 +1,4 @@
-import type { AppStatus, ConnectionHealth, Platform } from '@shared/types'
-
-const CONNECTION_HEALTH = new Set<ConnectionHealth>(['live', 'reconnecting', 'down'])
+import type { AdapterEvent, AppStatus, ConnectionHealth, Platform } from '@shared/types'
 
 function defaultHealth(): Record<Platform, ConnectionHealth> {
   return { vrchat: 'down', chilloutvr: 'down' }
@@ -17,10 +15,8 @@ export class AppStatusService {
 
   constructor(private readonly clock: () => number = Date.now) {}
 
-  recordConnection(platform: Platform, health: unknown): void {
-    this.ws[platform] = CONNECTION_HEALTH.has(health as ConnectionHealth)
-      ? (health as ConnectionHealth)
-      : 'down'
+  consume(event: AdapterEvent): void {
+    if (event.type === 'connection') this.ws[event.platform] = event.health
   }
 
   recordReconcile(platform: Platform): void {

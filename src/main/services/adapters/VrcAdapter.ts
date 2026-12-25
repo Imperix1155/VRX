@@ -158,12 +158,11 @@ export interface VrcLiveWiring {
   socketFactory?: (url: string) => PipelineSocket
   log?: (level: 'info' | 'warn' | 'debug', message: string, meta?: unknown) => void
   /**
-   * Main-process hook for clearing account-scoped consumers such as FriendAlerts.
-   * `identityRetained` marks a data-path 401: the same account may only need 2FA
-   * again, so it is a session fence, not an account switch.
+   * The account signed in now, once its session is saved, or null when nobody
+   * is any more: a sign-out, another sign-in, a session VRChat ended, or a
+   * second factor asked for again. The adapter has already dropped what it
+   * held for the account before. Never called while the adapter is made.
    */
-  onSessionBoundary?: (boundary: { identityRetained: boolean }) => void
-  /** Publishes the current platform identity after adapter state settles. */
   onIdentity?: (accountId: string | null) => void
   /** A known VRChat status from a reply, a save or a `user-update`. A read
    *  brings the `ownStatusTicket()` taken as its request was sent. */
@@ -462,10 +461,10 @@ export class VrcAdapter
     private readonly live?: VrcLiveWiring
   ) {
     super(admission)
-    // Session restore — adopt any persisted cookie; tolerate a missing/locked store.
+    // Session restore — take up any persisted cookie; tolerate a missing/locked store.
     try {
       const stored = this.credentials.load()
-      if (stored && isValidVrcSessionCookie(stored)) this.adoptSession(stored)
+      if (stored && isValidVrcSessionCookie(stored)) this.setCookie(stored)
     } catch {
       /* no usable persisted session */
     }
@@ -523,11 +522,7 @@ export class VrcAdapter
       this.authPersistencePending = true
       installedTentativeCookie = true
       this.setCookie(authCookie)
-      this.displayName = null
-      this.accountId = null
-      this.pendingTwoFactorMethod = null
-      this.live?.onIdentity?.(null)
-      this.bumpSessionGeneration(false)
+      this.endAccount()
     }
 
     let body: unknown
@@ -576,8 +571,7 @@ export class VrcAdapter
         return { ok: false, needs2fa: false, error: 'unexpected_response' }
       }
       this.authPersistencePending = true
-      this.live?.onIdentity?.(null)
-      this.bumpSessionGeneration(false)
+      this.endAccount()
     }
     this.displayName = parsed.data.displayName
     this.accountId = parsed.data.id
@@ -647,11 +641,7 @@ export class VrcAdapter
     // below awaits, so no other operation can observe a half-installed session.
     this.authPersistencePending = true
     this.setCookie(cookie)
-    this.displayName = null
-    this.accountId = null
-    this.pendingTwoFactorMethod = null
-    this.live?.onIdentity?.(null)
-    this.bumpSessionGeneration(false)
+    this.endAccount()
 
     if ('requiresTwoFactorAuth' in parsed.data) {
       // Same rule as a password login's challenge: the previous account's disk
@@ -775,14 +765,9 @@ export class VrcAdapter
     }
     this.authPersistencePending = true
     if (combined.length) this.setCookie(combined.join('; '))
-    this.pendingTwoFactorMethod = null
-
     // A failed refresh must not expose an own-account name cached before this
     // 2FA boundary (including a name from a different prior account).
-    this.displayName = null
-    this.accountId = null
-    this.live?.onIdentity?.(null)
-    this.bumpSessionGeneration(false)
+    this.endAccount()
     await this.refreshDisplayName('interactive', operationId)
     if (!this.isAuthOperationCurrent(operationId)) {
       return this.supersededTwoFactorResult(operationId, wasAuthPersistencePending, true)
@@ -794,7 +779,7 @@ export class VrcAdapter
     if (!this.persist()) return this.persistenceFailure()
     this.authPersistencePending = false
     this.adoptStoredMetadata()
-    if (this.accountId !== null) this.live?.onIdentity?.(this.accountId)
+    this.live?.onIdentity?.(this.accountId)
     this.restartPipeline()
     return { ok: true }
   }
@@ -935,8 +920,8 @@ export class VrcAdapter
       if ('requiresTwoFactorAuth' in parsed.data) {
         // Remember the method so a verify2fa() from the reprompt hits the right
         // endpoint (email OTP vs TOTP) — login() isn't part of this flow.
-        this.pendingTwoFactorMethod = mapTwoFactorMethod(parsed.data.requiresTwoFactorAuth)
         this.revokeConsumersForTwoFactorReprompt()
+        this.pendingTwoFactorMethod = mapTwoFactorMethod(parsed.data.requiresTwoFactorAuth)
         return this.status('needs-2fa', this.pendingTwoFactorMethod)
       }
 
@@ -2442,27 +2427,19 @@ export class VrcAdapter
     this.setAuthCookie(cookie) // sync to VrcApiClient for the authed get/post path
   }
 
-  private adoptSession(cookie: string): void {
-    this.cancelAuthOperations()
-    this.authPersistencePending = false
-    this.setCookie(cookie)
-    this.live?.onIdentity?.(null)
-    this.bumpSessionGeneration()
-  }
-
   /**
    * Data-path 401: the cookie may be dead or only need 2FA again, so identity and
    * cookie stay for the 2FA-aware getAuthStatus to decide. In-flight work is
-   * fenced by the new generation and the renderer quarantines on auth-invalidated.
-   * Not an account switch, so no renderer identity boundary follows.
+   * fenced by the new generation; main drops what the session read and the
+   * renderer quarantines on auth-invalidated.
    *
-   * The pipeline stops rather than restarts: a restart would send the rejected
-   * cookie straight back to /auth. The renderer's status check on
-   * auth-invalidated restarts it once the session is confirmed.
+   * Nothing restarts the pipeline here: that would send the rejected cookie
+   * straight back to /auth. The renderer's status check on auth-invalidated
+   * starts a new one once the session is confirmed.
    */
   private invalidateDataPathSession(): void {
     const hadPipeline = this.pipeline !== null
-    this.bumpSessionGeneration(false, true)
+    this.endSession()
     // Stopping a running socket already reported it down; say so here too
     // when none was running, so the status never keeps an older "live".
     if (!hadPipeline) this.reportPipelineDown()
@@ -2512,11 +2489,23 @@ export class VrcAdapter
   }
 
   /**
-   * Fence every account boundary before replacing or stopping the live pipeline.
-   * Any late callback from the stopped object keeps its captured old generation
-   * and is dropped by createPipeline's event handler.
+   * Nobody is signed in any more: another sign-in took over, the session ended,
+   * or VRChat asks for the second factor again. Main hears of it last.
    */
-  private bumpSessionGeneration(restartPipeline = true, identityRetained = false): void {
+  private endAccount(): void {
+    this.displayName = null
+    this.accountId = null
+    this.pendingTwoFactorMethod = null
+    this.endSession()
+    this.live?.onIdentity?.(null)
+  }
+
+  /**
+   * Fence everything the session was doing, forget what it read and stop its
+   * pipeline. Any late callback from the stopped object keeps its captured old
+   * generation and is dropped by createPipeline's event handler.
+   */
+  private endSession(): void {
     this.sessionAbort.abort()
     this.authBucketRevision += 1
     this.freshAuthBuckets = null
@@ -2540,13 +2529,7 @@ export class VrcAdapter
     this.pendingWorldResolutions.clear()
     this.liveWorldLookups = 0
     this.deferredLiveWorlds = []
-    this.live?.onSessionBoundary?.({ identityRetained })
-
-    if (restartPipeline) {
-      this.restartPipeline()
-    } else {
-      this.stopPipeline()
-    }
+    this.stopPipeline()
   }
 
   /**
@@ -2611,10 +2594,7 @@ export class VrcAdapter
   private revokeConsumersForTwoFactorReprompt(): void {
     if (!this.sessionPersistenceEstablished && this.accountId === null) return
     this.sessionPersistenceEstablished = false
-    this.displayName = null
-    this.accountId = null
-    this.live?.onIdentity?.(null)
-    this.bumpSessionGeneration(false)
+    this.endAccount()
   }
 
   protected override onCircuitOpened(): void {
@@ -2641,22 +2621,17 @@ export class VrcAdapter
   clearSession(): void {
     this.credentials.delete()
     this.sessionEndedByPlatform = false
+    this.cancelAuthOperations()
     this.clearSessionState()
     this.emit({ type: 'auth-invalidated', platform: 'vrchat' })
   }
 
-  private clearSessionState(restartPipeline = true, cancelAuthOperations = true): void {
-    const wasPersistencePending = this.authPersistencePending
-    if (cancelAuthOperations) this.cancelAuthOperations()
+  private clearSessionState(): void {
     this.authPersistencePending = false
     this.sessionPersistenceEstablished = false
     this.cookie = null
     this.setAuthCookie(null)
-    this.displayName = null
-    this.accountId = null
-    this.pendingTwoFactorMethod = null
-    this.live?.onIdentity?.(null)
-    this.bumpSessionGeneration(restartPipeline && !wasPersistencePending)
+    this.endAccount()
   }
 
   /** Automatic auth invalidation must clear memory even when safeStorage is
@@ -2666,7 +2641,7 @@ export class VrcAdapter
     // Do not cancel a newer interactive login that has not installed its
     // replacement cookie yet; explicit clearSession remains the cancellation
     // boundary for active and queued auth operations.
-    this.clearSessionState(true, false)
+    this.clearSessionState()
     // VRChat ended it, not the user: the app says so until a sign-in or sign-out.
     this.sessionEndedByPlatform = true
     try {
@@ -2729,7 +2704,7 @@ export class VrcAdapter
 
   /** Clear memory and best-effort remove any pre-existing stored credential. */
   private clearSessionAfterTerminalAuthFailure(): void {
-    this.clearSessionState(false, false)
+    this.clearSessionState()
     try {
       this.credentials.delete()
     } catch {

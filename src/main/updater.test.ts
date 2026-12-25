@@ -6,7 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AppUpdater, UpdateInfo, ProgressInfo } from 'electron-updater'
-import type { BrowserWindow, App } from 'electron'
+import type { App } from 'electron'
 import {
   UpdaterService,
   type UpdaterSnapshot,
@@ -82,34 +82,11 @@ function createMockAutoUpdater(): {
   }
 }
 
-function createMockBrowserWindow(): {
-  win: {
-    isDestroyed: MockFn
-    webContents: { send: (channel: string, payload: unknown) => void }
-  }
-  sent: Array<{ channel: string; payload: unknown }>
-} {
-  const sent: Array<{ channel: string; payload: unknown }> = []
-  const win = {
-    isDestroyed: vi.fn(() => false),
-    webContents: {
-      send: (channel: string, payload: unknown) => sent.push({ channel, payload })
-    }
-  }
-  return { win, sent }
-}
-
 function createMockApp(packaged: boolean, version = '0.14.0'): App {
   return {
     isPackaged: packaged,
     getVersion: () => version
   } as unknown as App
-}
-
-function createMockBrowserWindowCtor(windows: BrowserWindow[]): typeof BrowserWindow {
-  return {
-    getAllWindows: vi.fn(() => windows)
-  } as unknown as typeof BrowserWindow
 }
 
 function createMockNativeStageUpdater(): {
@@ -182,7 +159,6 @@ describe('UpdaterService', () => {
       packaged?: boolean
       autoUpdate?: boolean
       updateChannel?: unknown
-      windows?: BrowserWindow[]
       nativeStageUpdater?: NonNullable<UpdaterServiceDeps['nativeStageUpdater']>
     } = {}
   ): {
@@ -196,24 +172,35 @@ describe('UpdaterService', () => {
     quitAndInstall: MockFn
     log: { info: MockFn; warn: MockFn; error: MockFn; debug: MockFn }
     settings: { autoUpdate: boolean; updateChannel?: unknown }
+    /** The states the windows were told about. */
+    sent: UpdaterSnapshot[]
   } {
     const { autoUpdater, checkForUpdates, downloadUpdate, quitAndInstall } = createMockAutoUpdater()
     const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
     const app = createMockApp(options.packaged ?? true, options.version)
-    const windows = options.windows ?? []
     const settings: { autoUpdate: boolean; updateChannel?: unknown } = {
       autoUpdate: options.autoUpdate ?? false
     }
     if (options.updateChannel !== undefined) settings.updateChannel = options.updateChannel
+    const sent: UpdaterSnapshot[] = []
     const service = new UpdaterService({
       app,
       autoUpdater,
       getSettings: () => settings,
       log,
-      browserWindow: createMockBrowserWindowCtor(windows),
+      broadcast: (snapshot) => sent.push(snapshot),
       nativeStageUpdater: options.nativeStageUpdater
     })
-    return { service, autoUpdater, checkForUpdates, downloadUpdate, quitAndInstall, log, settings }
+    return {
+      service,
+      autoUpdater,
+      checkForUpdates,
+      downloadUpdate,
+      quitAndInstall,
+      log,
+      settings,
+      sent
+    }
   }
 
   function startResolvedNativeDownload(feedURL?: string): ReturnType<typeof createService> & {
@@ -484,16 +471,12 @@ describe('UpdaterService', () => {
     expect(service.snapshot().state).toBe('unsupported')
   })
 
-  it('broadcasts state to every non-destroyed window on every transition', () => {
-    const { win, sent } = createMockBrowserWindow()
-    const { autoUpdater } = createService({ windows: [win as unknown as BrowserWindow] })
+  it('broadcasts its state on every transition', () => {
+    const { autoUpdater, sent } = createService()
 
     autoUpdater.emit('update-available', { version: '0.15.0' } as UpdateInfo)
 
-    expect(sent).toHaveLength(1)
-    expect(sent[0]!.channel).toBe('updater:state-changed')
-    expect((sent[0]!.payload as UpdaterSnapshot).state).toBe('update-available')
-    expect((sent[0]!.payload as UpdaterSnapshot).availableVersion).toBe('0.15.0')
+    expect(sent).toMatchObject([{ state: 'update-available', availableVersion: '0.15.0' }])
   })
 
   it('manual check no-ops when not packaged', async () => {
@@ -1456,8 +1439,7 @@ describe('UpdaterService', () => {
   })
 
   it('does not broadcast duplicate download-progress payloads', async () => {
-    const { win, sent } = createMockBrowserWindow()
-    const { service, autoUpdater } = createService({ windows: [win as unknown as BrowserWindow] })
+    const { service, autoUpdater, sent } = createService()
     await service.check()
     autoUpdater.emit('update-available', { version: '0.15.0' } as UpdateInfo)
 
@@ -1468,15 +1450,12 @@ describe('UpdaterService', () => {
     autoUpdater.emit('update-downloaded', { version: '0.15.0' } as UpdateInfo)
     await promise
 
-    const progressBroadcasts = sent
-      .slice(beforeDownload)
-      .filter((s) => (s.payload as UpdaterSnapshot).progressPercent === 42)
+    const progressBroadcasts = sent.slice(beforeDownload).filter((s) => s.progressPercent === 42)
     expect(progressBroadcasts).toHaveLength(1)
   })
 
   it('broadcasts when update-available version changes, but not on identical refresh', async () => {
-    const { win, sent } = createMockBrowserWindow()
-    const { service, autoUpdater } = createService({ windows: [win as unknown as BrowserWindow] })
+    const { service, autoUpdater, sent } = createService()
     await service.check()
     const before = sent.length
     autoUpdater.emit('update-available', { version: '0.15.0' } as UpdateInfo)

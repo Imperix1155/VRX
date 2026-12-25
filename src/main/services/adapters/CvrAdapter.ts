@@ -138,15 +138,6 @@ const EXPLORE_ROOM_ID_LIMIT = 100
 const cvrExploreWorldId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const cvrExploreRoomId = /^i\+[0-9a-f]{16}-[0-9a-f]{6}-[0-9a-f]{6}-[0-9a-f]{8}$/i
 
-/**
- * A sign-in or imported-session request: interactive, and never sent again on
- * its own. A request ChilloutVR asks to slow down ends that try, since
- * resending would only stretch the limit (docs/api-policy.md).
- */
-function signInRequestOptions(lease: RequestLease): AdapterRequestOptions {
-  return { priority: 'interactive', lease, retry: 'none' }
-}
-
 function recordValue(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -186,12 +177,11 @@ export interface CvrLiveWiring {
   socketFactory?: (url: string, headers: Record<string, string>) => PipelineSocket
   log?: (level: 'info' | 'warn' | 'debug', message: string, meta?: unknown) => void
   /**
-   * Main-process hook for clearing account-scoped consumers such as FriendAlerts.
-   * `identityRetained` marks a mid-session access-key rotation for the same
-   * account: requests are still fenced, but nothing account-scoped changed.
+   * The account signed in now, once its session is saved, or null when nobody
+   * is any more: a sign-out, another account's sign-in, a session ChilloutVR
+   * ended. The adapter has already dropped what it held for the account before.
+   * Never called while the adapter is made.
    */
-  onSessionBoundary?: (boundary: { identityRetained: boolean }) => void
-  /** Publishes the current platform identity after adapter state settles. */
   onIdentity?: (accountId: string | null) => void
 }
 
@@ -323,26 +313,18 @@ export class CvrAdapter
     private readonly live?: CvrLiveWiring
   ) {
     super(admission)
-    // Session restore (VRX-174) — adopt any persisted session; tolerate a
+    // Session restore (VRX-174) — take up any persisted session; tolerate a
     // missing/locked store. Validation is lazy: the first getAuthStatus()
     // reauthenticates server-side before 'authenticated' is ever reported.
     try {
       const stored = this.store.load()
-      if (stored && isValidCvrSession(stored.username, stored.accessKey)) this.adoptSession(stored)
+      if (stored && isValidCvrSession(stored.username, stored.accessKey)) this.setSession(stored)
     } catch {
       /* no usable persisted session */
     }
   }
 
   async login(creds: Credentials): Promise<LoginResult> {
-    const operationGeneration = ++this.loginOperationGeneration
-    this.loginAbort.abort()
-    this.loginAbort = new AbortController()
-    const lease: RequestLease = {
-      generation: operationGeneration,
-      signal: this.loginAbort.signal,
-      isCurrent: () => this.isLoginOperationCurrent(operationGeneration)
-    }
     // ── CVR-2FA SEAM (owner directive 2026-07-28, VRX-229 review) ──────────
     // ChilloutVR has NO second factor as of 2026-07 (verified: the auth
     // response carries no 2FA field; docs/api-volatility.md row). If CVR ever
@@ -377,55 +359,9 @@ export class CvrAdapter
       return { ok: false, needs2fa: false, error: 'invalid_credentials' }
     }
 
-    // A deliberate login must always reach the wire — background/data-call
-    // failures (e.g. a stale restored session on boot) can open the shared
-    // circuit breaker and otherwise fast-fail this as "cannot connect" for the
-    // 60s reset window even with correct credentials (VRX-190 follow-up).
-    this.resetCircuit()
-
-    let response: Response
-    try {
-      response = await this.authenticateRaw(2, email, password, signInRequestOptions(lease))
-    } catch (error) {
-      return this.unansweredSignIn(operationGeneration, error, 'cvr login: request failed')
-    }
-    if (!this.isLoginOperationCurrent(operationGeneration)) return this.supersededLoginResult()
-
-    if (response.status === 401 || response.status === 403) {
-      return { ok: false, needs2fa: false, error: 'invalid_credentials' }
-    }
-    if (!response.ok) return { ok: false, needs2fa: false, error: `http_${response.status}` }
-
-    let body: unknown
-    try {
-      body = await response.json()
-    } catch {
-      if (!this.isLoginOperationCurrent(operationGeneration)) return this.supersededLoginResult()
-      return { ok: false, needs2fa: false, error: 'bad_response' }
-    }
-    if (!this.isLoginOperationCurrent(operationGeneration)) return this.supersededLoginResult()
-    const parsed = cvrCurrentUserSchema.safeParse(body)
-    if (!parsed.success) return { ok: false, needs2fa: false, error: 'unexpected_response' }
-    if (!isValidCvrSession(parsed.data.data.username, parsed.data.data.accessKey)) {
-      return { ok: false, needs2fa: false, error: 'invalid_credentials' }
-    }
-
-    // The accessKey — not the password — is the session from here on. The
-    // password is never stored, logged, or persisted (VRX-37 AC).
-    if (!this.isLoginOperationCurrent(operationGeneration)) return this.supersededLoginResult()
-    this.adoptSession({
-      username: parsed.data.data.username,
-      accessKey: parsed.data.data.accessKey
-    })
-    this.accountId = parsed.data.data.userId
-    if (!this.isLoginOperationCurrent(operationGeneration)) return this.supersededLoginResult()
-    if (!this.persist()) return this.persistenceFailure()
-    // A fresh login is consumer-ready only after its owner-bound credential is
-    // durable; subsequent status checks may then trust it without re-authing.
-    this.validated = true
-    this.live?.onIdentity?.(this.accountId)
-    this.restartPipeline()
-    return { ok: true }
+    // The password signs in once and is never stored, logged, or persisted: the
+    // accessKey it returns is the session from here on (VRX-37 AC).
+    return this.signIn(2, email, password, 'invalid_credentials', 'cvr login: request failed')
   }
 
   verify2fa(): Promise<LoginResult> {
@@ -436,67 +372,88 @@ export class CvrAdapter
   /**
    * "Use my sign-in from this PC": an access key read from the game's
    * auto-login profile or CVRX. It is a login like any other, so it supersedes
-   * older login work, but it authenticates by ACCESS_KEY (AuthType 1). Nothing
-   * is installed or persisted until CVR accepts the key and names its owner; a
-   * rejected or unreadable reply leaves the current session untouched.
+   * older login work, but it authenticates by ACCESS_KEY (AuthType 1).
    */
-  async importSession(imported: CVRCredentials): Promise<LoginResult> {
-    const operationGeneration = ++this.loginOperationGeneration
-    this.loginAbort.abort()
-    this.loginAbort = new AbortController()
-    const lease: RequestLease = {
-      generation: operationGeneration,
-      signal: this.loginAbort.signal,
-      isCurrent: () => this.isLoginOperationCurrent(operationGeneration)
-    }
-    if (!isValidCvrSession(imported.username, imported.accessKey)) {
+  async importSession({ username, accessKey }: CVRCredentials): Promise<LoginResult> {
+    if (!isValidCvrSession(username, accessKey)) {
       return { ok: false, needs2fa: false, error: SESSION_IMPORT_NOT_FOUND }
     }
-    // Deliberate, like login: a breaker opened by background trouble must not
-    // fast-fail this press.
+    return this.signIn(
+      1,
+      username,
+      accessKey,
+      SESSION_IMPORT_REJECTED,
+      'cvr session import: request failed'
+    )
+  }
+
+  /**
+   * One sign-in the user asked for. The one started last wins. Nothing is
+   * installed or persisted until ChilloutVR accepts it and names its owner; any
+   * other answer leaves the current session untouched. `refused` is the error
+   * for credentials it turned down, `logLine` is fixed text for one that got no
+   * answer.
+   */
+  private async signIn(
+    authType: 1 | 2,
+    name: string,
+    secret: string,
+    refused: string,
+    logLine: string
+  ): Promise<LoginResult> {
+    const operation = ++this.loginOperationGeneration
+    this.loginAbort.abort()
+    this.loginAbort = new AbortController()
+    const lease = {
+      generation: operation,
+      signal: this.loginAbort.signal,
+      isCurrent: () => operation === this.loginOperationGeneration
+    }
+    const failed = (error: string): LoginResult => ({
+      ok: false,
+      needs2fa: false,
+      error: lease.isCurrent() ? error : 'unexpected_response'
+    })
+    // A deliberate login must always reach the wire — background/data-call
+    // failures (e.g. a stale restored session on boot) can open the shared
+    // circuit breaker and otherwise fast-fail this as "cannot connect" for the
+    // 60s reset window even with correct credentials (VRX-190 follow-up).
     this.resetCircuit()
 
     let response: Response
     try {
-      response = await this.authenticateRaw(
-        1,
-        imported.username,
-        imported.accessKey,
-        signInRequestOptions(lease)
-      )
+      // Never sent again on its own: a request ChilloutVR asks to slow down ends
+      // the try, since resending would only stretch the limit (docs/api-policy.md).
+      response = await this.authenticateRaw(authType, name, secret, {
+        priority: 'interactive',
+        retry: 'none',
+        lease
+      })
     } catch (error) {
-      return this.unansweredSignIn(operationGeneration, error, 'cvr session import: request failed')
+      // Raw exception fields can carry request context and must never reach the log.
+      if (lease.isCurrent()) this.live?.log?.('warn', logLine)
+      return failed(signInFailure(error))
     }
-    if (!this.isLoginOperationCurrent(operationGeneration)) return this.supersededLoginResult()
-
-    if (response.status === 401 || response.status === 403) {
-      return { ok: false, needs2fa: false, error: SESSION_IMPORT_REJECTED }
-    }
-    if (!response.ok) return { ok: false, needs2fa: false, error: `http_${response.status}` }
+    if (response.status === 401 || response.status === 403) return failed(refused)
+    if (!response.ok) return failed(`http_${response.status}`)
 
     let body: unknown
     try {
       body = await response.json()
     } catch {
-      if (!this.isLoginOperationCurrent(operationGeneration)) return this.supersededLoginResult()
-      return { ok: false, needs2fa: false, error: 'bad_response' }
+      return failed('bad_response')
     }
-    if (!this.isLoginOperationCurrent(operationGeneration)) return this.supersededLoginResult()
     const parsed = cvrCurrentUserSchema.safeParse(body)
-    if (!parsed.success) return { ok: false, needs2fa: false, error: 'unexpected_response' }
-    const { username, accessKey, userId } = parsed.data.data
-    if (!isValidCvrSession(username, accessKey)) {
-      return { ok: false, needs2fa: false, error: SESSION_IMPORT_REJECTED }
+    if (!lease.isCurrent() || !parsed.success) return failed('unexpected_response')
+    const user = parsed.data.data
+    if (!isValidCvrSession(user.username, user.accessKey)) return failed(refused)
+    if (this.openSession(user)) return { ok: true }
+    return {
+      ok: false,
+      needs2fa: false,
+      error: CREDENTIAL_PERSISTENCE_FAILED,
+      sessionCleared: true
     }
-
-    // CVR may rotate the key on reauth; the one it returned is the session.
-    this.adoptSession({ username, accessKey })
-    this.accountId = userId
-    if (!this.persist()) return this.persistenceFailure()
-    this.validated = true
-    this.live?.onIdentity?.(this.accountId)
-    this.restartPipeline()
-    return { ok: true }
   }
 
   async getAuthStatus(): Promise<AuthStatus> {
@@ -579,27 +536,9 @@ export class CvrAdapter
       this.invalidateSession(false)
       return this.status('unauthenticated')
     }
-    // CVR may ROTATE the accessKey on reauth — persist the rotation, or the next
-    // restore would present the stale key and silently log the user out.
-    const credentialsRotated = accessKey !== validated.accessKey || username !== validated.username
-    if (credentialsRotated) {
-      this.adoptSession({ username, accessKey })
-    }
-    this.displayName = username
-    this.accountId = parsed.data.data.userId
-    // Every validated restore must durably bind the credential to its owner.
-    // Otherwise this process would report authenticated even though the next
-    // launch cannot safely establish which account owns the stored session.
-    if (!this.persist()) {
-      this.persistenceFailure()
-      return this.status('unauthenticated')
-    }
-    // Restored sessions become consumer-ready only after validation and the
-    // owner binding have both committed successfully.
-    this.validated = true
-    this.live?.onIdentity?.(this.accountId)
-    this.restartPipeline()
-    return this.status('authenticated')
+    // CVR may ROTATE the accessKey on reauth — the one it returned is saved, or the
+    // next restore would present the stale key and silently log the user out.
+    return this.status(this.openSession(parsed.data.data) ? 'authenticated' : 'unauthenticated')
   }
 
   /**
@@ -1554,90 +1493,60 @@ export class CvrAdapter
     }
   }
 
-  /** The caller starts the live connection once the session is proven and saved. */
-  private adoptSession(credentials: CVRCredentials, identityRetained = false): void {
-    this.sessionEndedByPlatform = false
-    this.session = credentials
-    this.setCredentials(credentials)
-    this.displayName = credentials.username
-    this.accountId = null
-    this.validated = false
-    // A same-account rotation keeps its identity, so account-scoped state
-    // (note revisions, the linked-profile lease) stays valid.
-    if (!identityRetained) this.live?.onIdentity?.(null)
-    this.bumpSessionGeneration(identityRetained)
-  }
-
-  private persist(): boolean {
-    if (!this.session) return false
-    try {
-      this.store.save(this.session, this.accountId)
-      return true
-    } catch {
-      return false
-    }
-  }
-
-  private isLoginOperationCurrent(operationGeneration: number): boolean {
-    return operationGeneration === this.loginOperationGeneration
+  private setSession(session: CVRCredentials): void {
+    this.session = session
+    this.setCredentials(session)
   }
 
   /**
-   * The result of a sign-in or imported-session request that got no answer.
-   * The log line is fixed text: raw exception fields can carry request
-   * context and must never reach the log.
+   * ChilloutVR accepted this session and named its owner: save it under them,
+   * then open it to everything that waits for one. False when it could not be
+   * saved: it would be gone after a restart, so nobody is signed in then.
    */
-  private unansweredSignIn(
-    operationGeneration: number,
-    error: unknown,
-    logLine: string
-  ): LoginResult {
-    if (!this.isLoginOperationCurrent(operationGeneration)) return this.supersededLoginResult()
-    this.live?.log?.('warn', logLine)
-    return { ok: false, needs2fa: false, error: signInFailure(error) }
-  }
-
-  private supersededLoginResult(): LoginResult {
-    return { ok: false, needs2fa: false, error: 'unexpected_response' }
-  }
-
-  /** A successful login must survive restart; discard an unpersisted session. */
-  private persistenceFailure(): LoginResult {
-    this.clearSessionState(false)
+  private openSession(user: CVRCredentials & { userId: string }): boolean {
+    const { username, accessKey, userId } = user
+    if (accessKey !== this.session?.accessKey || username !== this.session.username) {
+      // A new key for the account already signed in only fences its requests:
+      // its roster, notes and dialogs stay valid.
+      if (userId === this.accountId) this.endSession()
+      else this.endAccount()
+      this.setSession({ username, accessKey })
+    }
+    this.sessionEndedByPlatform = false
+    this.displayName = username
+    this.accountId = userId
     try {
-      this.store.delete()
+      this.store.save({ username, accessKey }, userId)
     } catch {
-      /* best-effort cleanup after a failed save */
+      this.clearSessionState()
+      try {
+        this.store.delete()
+      } catch {
+        /* best-effort cleanup after a failed save */
+      }
+      this.live?.log?.('warn', 'cvr adapter: credential persistence failed')
+      return false
     }
-    this.live?.log?.('warn', 'cvr adapter: credential persistence failed')
-    return {
-      ok: false,
-      needs2fa: false,
-      error: CREDENTIAL_PERSISTENCE_FAILED,
-      sessionCleared: true
-    }
+    this.validated = true
+    this.live?.onIdentity?.(userId)
+    this.restartPipeline()
+    return true
   }
 
   clearSession(): void {
     if (this.store.signOut) this.store.signOut()
     else this.store.delete()
     this.sessionEndedByPlatform = false
+    this.loginOperationGeneration += 1
+    this.loginAbort.abort()
     this.clearSessionState()
     this.emit({ type: 'auth-invalidated', platform: 'chilloutvr' })
   }
 
-  private clearSessionState(cancelLoginOperations = true): void {
-    if (cancelLoginOperations) {
-      this.loginOperationGeneration += 1
-      this.loginAbort.abort()
-    }
+  private clearSessionState(): void {
     this.session = null
     this.setCredentials(null)
-    this.displayName = null
-    this.accountId = null
-    this.validated = false
-    this.live?.onIdentity?.(null)
-    this.bumpSessionGeneration()
+    this.endAccount()
   }
 
   /**
@@ -1714,22 +1623,11 @@ export class CvrAdapter
       return
     }
     if (accessKey === checked.accessKey && username === checked.username) return
-    // CVR rotated the key on reauth: adopt and persist it exactly as restore
-    // validation does, or the old key would die under the running session.
-    // The same account keeps its roster, notes and dialogs (identityRetained).
-    const sameAccount = username === checked.username && parsed.data.data.userId === this.accountId
-    this.adoptSession({ username, accessKey }, sameAccount)
-    this.displayName = username
-    this.accountId = parsed.data.data.userId
-    if (!this.persist()) {
-      this.persistenceFailure()
-      this.emit({ type: 'auth-invalidated', platform: 'chilloutvr' })
-      return
-    }
-    this.validated = true
-    this.forbiddenConfirmedGeneration = this.sessionGeneration
-    this.live?.onIdentity?.(this.accountId)
-    this.restartPipeline()
+    // CVR rotated the key on reauth: take it up exactly as restore validation
+    // does, or the old key would die under the running session.
+    if (this.openSession(parsed.data.data))
+      this.forbiddenConfirmedGeneration = this.sessionGeneration
+    else this.emit({ type: 'auth-invalidated', platform: 'chilloutvr' })
   }
 
   /** Automatic 401 invalidation is best-effort on disk: the dead session must
@@ -1738,7 +1636,7 @@ export class CvrAdapter
     // Automatic invalidation clears only the old session. A newer interactive
     // login may still be awaiting its response and must remain eligible to
     // install the replacement. Explicit clearSession cancels it.
-    this.clearSessionState(false)
+    this.clearSessionState()
     // ChilloutVR ended it, not the user: the app says so until a sign-in or sign-out.
     this.sessionEndedByPlatform = true
     try {
@@ -1790,8 +1688,19 @@ export class CvrAdapter
     this.pipeline.start()
   }
 
-  /** Reset every account-scoped cache and stop the live connection. */
-  private bumpSessionGeneration(identityRetained = false): void {
+  /** Nobody is signed in any more, or somebody else is about to be. Main hears
+   *  of it last. */
+  private endAccount(): void {
+    this.displayName = null
+    this.accountId = null
+    this.endSession()
+    this.live?.onIdentity?.(null)
+  }
+
+  /** Fence everything the session was doing, forget what it read and stop its
+   *  live connection. */
+  private endSession(): void {
+    this.validated = false
     this.sessionAbort.abort()
     this.rosterRefresh.clear()
     this.userReads.clear()
@@ -1806,8 +1715,6 @@ export class CvrAdapter
     this.lastSnapshot = null
     this.pendingResolutions.clear()
     this.rosterWarmStarted = false
-    this.live?.onSessionBoundary?.({ identityRetained })
-
     this.stopPipeline()
   }
 

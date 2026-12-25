@@ -130,12 +130,12 @@ Linked-profile lease: [`links.ts`](../../src/main/ipc/links.ts) issues a random 
 
 ## Push channels (main broadcasts, renderer listens)
 
-Rule: push channels go from main to renderer only and are never registered as invoke handlers. Main sends each push to every non-destroyed window. Preload removes the listener on unsubscribe.
+Rule: push channels go from main to renderer only and are never registered as invoke handlers. Main sends each push to every open window with [`sendToWindows`](../../src/main/windows.ts), typed by `IpcEvents`. Preload removes the listener on unsubscribe.
 
 | Channel | Producer | Bridge | Payload and consumers |
 | --- | --- | --- | --- |
-| `friend-event` | [`app.ts`](../../src/main/app.ts) broadcast, last consumer in `wireAdapterEvents` | `onFriendEvent` | `FriendEvent`: an `AdapterEvent` plus `rosterRevision` from `LocationAuthority.captureEventRevision()`. `useLiveFriendEvents` applies it to the friends cache. [Live adapter events](3-adapter-events.md#3-live-adapter-events-adapterevent) lists the events. |
-| `identity-boundary` | [`app.ts`](../../src/main/app.ts) `onSessionBoundary` for each adapter | `onIdentityBoundary` | `{ platform }`. The account changed or signed out: the renderer clears that platform's roster and notes, closes or fences account-bound dialogs, then refetches. Not sent for a VRChat data-path 401 or a ChilloutVR same-account key rotation (`identityRetained`). |
+| `friend-event` | [`app.ts`](../../src/main/app.ts), last consumer in `wireAdapterEvents` | `onFriendEvent` | `FriendEvent`: an `AdapterEvent` plus `rosterRevision` from `LocationAuthority.captureEventRevision()`. `useLiveFriendEvents` applies it to the friends cache. [Live adapter events](3-adapter-events.md#3-live-adapter-events-adapterevent) lists the events. |
+| `identity-boundary` | [`AccountBoundary`](../../src/main/accountBoundary.ts) `onGone`, wired in `app.ts` | `onIdentityBoundary` | `{ platform }`. The account changed or signed out: the renderer clears that platform's roster and notes, closes or fences account-bound dialogs, then refetches. Not sent for a VRChat data-path 401 or a ChilloutVR same-account key rotation: the account stays. |
 | `explore-changed` | [`ExploreService`](../../src/main/services/exploreService.ts) `onChanged`, wired in `app.ts` | `onExploreChanged` | `{ platform }`. Snapshot invalidation. `useExploreCoordinator` refreshes the platform and `useExploreWorldSelection` refreshes an open world sheet. |
 | `linked-profiles-changed` | [`links.ts`](../../src/main/ipc/links.ts) `onChanged`, wired in `app.ts` | `onLinkedProfilesChanged` | No payload. Sent after a committed change or a default-name refresh. [`queries/linkedProfiles.ts`](../../src/renderer/src/queries/linkedProfiles.ts) refetches. |
 | `activity-changed` | `ActivityFeed` and `InstanceLog` `onChanged`, and the end of a history import or restore; coalesced to `ACTIVITY_PUSH_COALESCE_MS` in `app.ts` | `onActivityChanged` | No payload. [`queries/activity.ts`](../../src/renderer/src/queries/activity.ts) re-reads `get-activity` and invalidates the instance log and friend history queries. |

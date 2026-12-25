@@ -196,7 +196,7 @@ describe('InstanceLog', () => {
     const log = world.log()
     log.enter('vrchat', { instanceId: 'wrld_a:1', worldName: 'Pug Lounge', at: 1_000 })
     log.join('vrchat', { platformUserId: 'usr_a', displayName: 'Alice', at: 2_000 })
-    log.resetPlatform('vrchat')
+    log.clearPlatform('vrchat')
     expect(log.page(all).visits[0]).toMatchObject({ leftAt: 2_000, current: false })
   })
 

@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
@@ -20,6 +21,15 @@ const findMatchingBrace = (text: string, openingBrace: number): number => {
 }
 
 const stripComments = (text: string): string => text.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')
+
+/** The options object app.ts passes in `call({ … })`. */
+const optionsOf = (call: string): string => {
+  const executableSource = stripComments(source)
+  const start = executableSource.indexOf(`${call}({`)
+  expect(start).toBeGreaterThan(-1)
+  const openingBrace = start + call.length + 1
+  return executableSource.slice(openingBrace + 1, findMatchingBrace(executableSource, openingBrace))
+}
 
 describe('main native notification wiring', () => {
   it('keeps cold/GC Windows activations focused without treating every activation as a click', () => {
@@ -162,50 +172,60 @@ describe('main join policy wiring', () => {
 
 describe('main friend-action wiring', () => {
   it('takes an unfriend VRX sent off main’s roster, so Add friend follows it', () => {
-    const executableSource = stripComments(source)
-    const social = executableSource.slice(executableSource.indexOf('new SocialActionService({'))
-    const socialOptions = social.slice(0, social.indexOf('\n    })'))
-    expect(socialOptions).toMatch(
-      /unfriended: \(platform, userId\) => \{\s*locationAuthority\.consume\(\{ type: 'friend-removed', platform, platformUserId: userId \}\)\s*friendActionsBoundary\.current\?\.forgetRequest\(platform, userId\)\s*\}/
+    expect(optionsOf('new SocialActionService')).toMatch(
+      /unfriended: \(platform, userId\) => \{\s*locationAuthority\.consume\(\{ type: 'friend-removed', platform, platformUserId: userId \}\)\s*friendActions\.forgetRequest\(platform, userId\)\s*\}/
     )
-    const friendActions = executableSource.slice(
-      executableSource.indexOf('new FriendActionsService({')
-    )
-    const friendOptions = friendActions.slice(0, friendActions.indexOf('\n    })'))
-    expect(friendOptions).toContain(
+    expect(optionsOf('new FriendActionsService')).toContain(
       'isFriend: (platform, userId) => locationAuthority.hasFriend(platform, userId)'
     )
   })
 })
 
-describe('main identity-boundary fan-out', () => {
-  it.each(['vrchat', 'chilloutvr'] as const)(
-    'broadcasts the %s boundary only to non-destroyed windows',
-    (platform) => {
-      const resetCall = `resetPlatform('${platform}')`
-      const resetIndex = source.indexOf(resetCall)
-      const boundaryStart = source.lastIndexOf('onSessionBoundary:', resetIndex)
-      const boundaryEnd = source.indexOf('\n      }', resetIndex)
-      const boundary = source.slice(boundaryStart, boundaryEnd)
-
-      expect(boundary).toContain('BrowserWindow.getAllWindows()')
-      expect(boundary).toContain('if (!window.isDestroyed())')
-      expect(boundary).toContain(
-        `window.webContents.send('identity-boundary', { platform: '${platform}' })`
-      )
-    }
-  )
-
-  it('does not broadcast a VRChat identity boundary for an identity-retaining 401', () => {
-    const resetIndex = source.indexOf(`resetPlatform('vrchat')`)
-    const boundaryStart = source.lastIndexOf('onSessionBoundary:', resetIndex)
-    const boundaryEnd = source.indexOf('\n      }', resetIndex)
-    const boundary = source.slice(boundaryStart, boundaryEnd)
-    expect(boundary).toContain('onSessionBoundary: ({ identityRetained }) =>')
-    expect(boundary.indexOf('if (!identityRetained)')).toBeGreaterThan(-1)
-    expect(boundary.indexOf('if (!identityRetained)')).toBeLessThan(
-      boundary.indexOf(`send('identity-boundary'`)
+describe('main account boundary wiring', () => {
+  it.each(['vrchat', 'chilloutvr'])('hears who is signed in from the %s adapter', (platform) => {
+    expect(stripComments(source)).toContain(
+      `onIdentity: (accountId) => accountBoundary.identity('${platform}', accountId)`
     )
+  })
+
+  it('forgets whatever main holds about an account when it goes', () => {
+    const parts = optionsOf('new AccountBoundary')
+    const folder = fileURLToPath(new URL('.', import.meta.url))
+    const checked: string[] = []
+    for (const name of readdirSync(folder, { recursive: true, encoding: 'utf8' })) {
+      if (!name.endsWith('.ts') || name.endsWith('.test.ts')) continue
+      // Each class that can forget a platform, by the name app.ts gives its one instance.
+      for (const text of readFileSync(join(folder, name), 'utf8').split(/^export class /m)) {
+        if (!/^ {2}clearPlatform\(platform: Platform\): void/m.test(text)) continue
+        const className = text.slice(0, text.search(/\W/))
+        const instance = new RegExp(`const (\\w+) = new ${className}\\(`).exec(source)?.[1]
+        if (instance === undefined) continue
+        expect(parts, className).toMatch(new RegExp(`\\b${instance}\\b`))
+        checked.push(className)
+      }
+    }
+    expect(checked).toContain('LocationAuthority')
+    expect(checked.length).toBeGreaterThan(10)
+  })
+
+  it('brings saved activity back the moment the account is known, and tells the windows it went', () => {
+    // Waiting for the friends list to be read first left the Activity page
+    // saying "No activity yet" for many seconds after every launch.
+    const options = optionsOf('new AccountBoundary')
+    expect(options).toContain('onSignedIn: (platform) => activityFeed.hydrate(platform)')
+    expect(options).toContain(
+      "onGone: (platform) => sendToWindows('identity-boundary', { platform })"
+    )
+  })
+
+  it('has main take in each event before a window can ask about it', () => {
+    const consumers = optionsOf('wireAdapterEvents')
+    const order = [...consumers.matchAll(/^ {8}(\w+)(?=,|:)/gm)].map((match) => match[1])
+    expect(order[0]).toBe('appStatus')
+    expect(order.slice(-2)).toEqual(['accountBoundary', 'windows'])
+    // A reconnect empties the alerts and the list; the roster read teaches them again.
+    expect(order.indexOf('rosterCatchUp')).toBeGreaterThan(order.indexOf('friendAlerts'))
+    expect(order.indexOf('rosterCatchUp')).toBeGreaterThan(order.indexOf('activityFeed'))
   })
 })
 
@@ -217,32 +237,12 @@ describe('main credential wiring', () => {
   it.each([
     ['vrchat', 'VRCHAT_PRIMARY'],
     ['chilloutvr', 'CHILLOUTVR_PRIMARY']
-  ])('saves the %s credential without a credential-owner sidecar (#371)', (platform, key) => {
+  ])('saves the %s credential without a credential-owner sidecar (#371)', (_platform, key) => {
     expect(source).toMatch(
       new RegExp(`save: \\(\\w+\\) =>\\s*saveCredential\\(CREDENTIAL_KEYS\\.${key},`)
     )
     expect(source).not.toContain('recordCredentialOwner')
-    expect(stripComments(source)).toMatch(
-      new RegExp(
-        `onIdentity: \\(accountId\\) => \\{\\s*accountSession\\.setIdentity\\('${platform}', accountId\\)`
-      )
-    )
   })
-
-  it.each(['vrchat', 'chilloutvr'])(
-    "brings %s's saved activity back the moment its account is known",
-    (platform) => {
-      // Saved activity is read per account. Waiting for the friends list to be
-      // read first left the Activity page saying "No activity yet" for many
-      // seconds after every launch. The identity must be set before the read.
-      expect(stripComments(source)).toMatch(
-        new RegExp(
-          `onIdentity: \\(accountId\\) => \\{\\s*accountSession\\.setIdentity\\('${platform}', accountId\\)\\s*` +
-            `if \\(accountId !== null\\) activityBoundary\\.current\\?\\.hydrate\\('${platform}'\\)\\s*\\}`
-        )
-      )
-    }
-  )
 
   it('never discovers an external session at startup, only from the explicit button', () => {
     const executableSource = stripComments(source)

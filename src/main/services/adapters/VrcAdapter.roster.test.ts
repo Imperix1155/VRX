@@ -9,7 +9,6 @@ import {
   instantAdmission
 } from './__testutils__/adapterTestKit'
 import { OwnAlertStatus } from '../../ownAlertStatus'
-import { AccountSession } from '../accountSession'
 import { applyFriendEvent } from '../../../renderer/src/utils/applyFriendEvent'
 import type { MetadataResolver } from './MetadataResolver'
 import type { WorldMeta } from './vrchat/WorldResolver'
@@ -342,16 +341,16 @@ describe('VrcAdapter', () => {
         return Promise.resolve(jsonResponse({ error: 'unexpected' }, { status: 500 }))
       })
       vi.stubGlobal('fetch', fetchMock)
-      const boundary = vi.fn()
+      const onIdentity = vi.fn()
       const adapter = new VrcAdapter(fakeStore('auth=account-a'), instantAdmission(), {
-        onSessionBoundary: boundary
+        onIdentity
       })
       markSessionEstablished(adapter)
 
       const roster = adapter.getFriends()
       await vi.waitFor(() => expect(accountAStarted).toBe(true))
       expect(await adapter.login({ username: 'account-b', password: 'pw' })).toEqual({ ok: true })
-      const boundariesAfterLogin = boundary.mock.calls.length
+      expect(onIdentity.mock.calls).toEqual([[null], ['ACCOUNTB1']])
       releaseAccountA(jsonResponse({ error: 'expired account A' }, { status: 401 }))
 
       await expect(roster).rejects.toThrow('Session ended')
@@ -364,7 +363,7 @@ describe('VrcAdapter', () => {
         ],
         completeness: 'complete'
       })
-      expect(boundary).toHaveBeenCalledTimes(boundariesAfterLogin)
+      expect(onIdentity).toHaveBeenCalledTimes(2)
     })
 
     it('does not retry an old roster through a tentative replacement cookie', async () => {
@@ -661,17 +660,14 @@ describe('VrcAdapter', () => {
       expect(events).toContainEqual({ type: 'auth-invalidated', platform: 'vrchat' })
     })
 
-    it('marks a data-path 401 boundary as identity-retaining, unlike a login', async () => {
-      // The renderer treats identity-boundary as an account switch (it refetches
-      // the roster and drops note drafts). A data-path 401 keeps the account, so
-      // main must be able to tell the two apart.
-      const accountSession = new AccountSession()
-      const boundaries: Array<{ identityRetained: boolean }> = []
+    it('keeps the account at a data-path 401, unlike a sign-out', async () => {
+      // Main and the renderer take nobody for an account switch (the roster is
+      // read again and note drafts go). Here the session may only need a code.
+      const identities: Array<string | null> = []
       const events: AdapterEvent[] = []
       const adapter = new VrcAdapter(fakeStore('auth=x'), instantAdmission(), {
         socketFactory: () => ({ on: () => {}, close: () => {} }),
-        onIdentity: (accountId) => accountSession.setIdentity('vrchat', accountId),
-        onSessionBoundary: (boundary) => boundaries.push(boundary)
+        onIdentity: (accountId) => identities.push(accountId)
       })
       vi.stubGlobal(
         'fetch',
@@ -679,10 +675,9 @@ describe('VrcAdapter', () => {
       )
       await expect(adapter.getAuthStatus()).resolves.toMatchObject({ state: 'authenticated' })
       adapter.subscribe((e) => events.push(e))
-      boundaries.length = 0
 
       // Only the roster read is rejected. The pipeline stops instead of sending
-      // the rejected cookie straight back to /auth, so one boundary follows.
+      // the rejected cookie straight back to /auth.
       const fetchMock = vi.fn((url: string) =>
         Promise.resolve(
           url.endsWith('/auth')
@@ -693,16 +688,14 @@ describe('VrcAdapter', () => {
       vi.stubGlobal('fetch', fetchMock)
       await expect(adapter.getFriends()).rejects.toBeInstanceOf(AuthError)
       await new Promise((resolve) => setTimeout(resolve, 0))
-      expect(boundaries).toEqual([{ identityRetained: true }])
       // Only the first pipeline's own exchange; no second one after the 401.
       expect(fetchMock.mock.calls.filter(([url]) => url.endsWith('/auth'))).toHaveLength(1)
       expect(events).toContainEqual({ type: 'connection', platform: 'vrchat', health: 'down' })
       expect(events).toContainEqual({ type: 'auth-invalidated', platform: 'vrchat' })
-      expect(accountSession.resolve('vrchat')?.platformAccountId).toBe('ACCOUNT001')
+      expect(identities).toEqual(['ACCOUNT001'])
 
-      boundaries.length = 0
       adapter.clearSession()
-      expect(boundaries).toEqual([{ identityRetained: false }])
+      expect(identities).toEqual(['ACCOUNT001', null])
     })
 
     it('a 403 on the buckets probe does NOT emit auth-invalidated (ordinary denial on a live session, VRX-42)', async () => {

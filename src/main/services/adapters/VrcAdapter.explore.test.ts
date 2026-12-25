@@ -321,8 +321,8 @@ describe('VrcAdapter Explore capability', () => {
     markVrcSessionEstablished(adapter)
 
     await adapter.getExploreRoom({ worldId, instanceId: roomId }, context(adapter))
-    const internal = adapter as unknown as { bumpSessionGeneration(): void }
-    internal.bumpSessionGeneration()
+    const internal = adapter as unknown as { endSession(): void }
+    internal.endSession()
     await adapter.getExploreRoom({ worldId, instanceId: roomId }, context(adapter))
 
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
@@ -441,8 +441,8 @@ describe('VrcAdapter Explore capability', () => {
     const first = adapter.getExploreRoom({ worldId, instanceId: roomId }, context(adapter))
     await vi.waitFor(() => expect(releaseLate).toBeTypeOf('function'))
 
-    const internal = adapter as unknown as { bumpSessionGeneration(): void }
-    internal.bumpSessionGeneration()
+    const internal = adapter as unknown as { endSession(): void }
+    internal.endSession()
     releaseLate!(
       jsonResponse({
         categories: [
@@ -507,7 +507,7 @@ describe('VrcAdapter Explore capability', () => {
     markVrcSessionEstablished(adapter)
     const stale = context(adapter)
     const internal = adapter as unknown as {
-      bumpSessionGeneration(): void
+      endSession(): void
       emit(event: unknown): void
       runExploreRequest<T>(
         requestContext: ExploreRequestContext,
@@ -515,7 +515,7 @@ describe('VrcAdapter Explore capability', () => {
       ): Promise<T>
     }
     const emit = vi.spyOn(internal, 'emit')
-    internal.bumpSessionGeneration()
+    internal.endSession()
 
     await expect(
       internal.runExploreRequest(stale, () => Promise.reject(new AuthError('expired', 401)))

@@ -29,7 +29,7 @@ describe('OwnAlertStatus', () => {
     const held = new OwnAlertStatus()
     held.observe('ask-me')
     const asOf = held.ticket()
-    held.clear()
+    held.clearPlatform('vrchat')
     held.observe('dnd', asOf)
     expect(held.current()).toBeNull()
   })

@@ -32,41 +32,45 @@ the epoch. Setting the same identity again changes nothing.
 signed in, validated and saved, and `null` otherwise. `sameRevision` compares
 two of them.
 
-The adapters feed `AccountSession` through their `onIdentity` callback:
+## Session and account boundaries
 
-- They publish `null` before every identity-clearing session boundary, so a
-  boundary handler can never read the outgoing account.
-- They publish the user id only after sign-in, two-factor verification, or
-  restore validation has succeeded **and** the credential has been saved.
+Two things can end, and main forgets different things for each:
 
-## Session boundaries
+- A **session** ends when the platform turns it away, a new sign-in replaces it,
+  or the user signs out. The adapter advances its session generation, aborts its
+  session signal, clears per-session caches and stops its socket.
+- An **account** goes when nobody is signed in any more, another sign-in took
+  over, or VRChat asks for the second factor again.
 
-A session boundary happens when an adapter adopts a new session cookie or key,
-signs out, loses its session, or (VRChat) is asked for a second factor again.
-Each adapter then advances its session generation, aborts its session signal,
-clears per-session caches, and restarts or stops its socket.
+Each adapter has one callback for the account, `onIdentity`:
 
-`main/app.ts` handles each adapter's `onSessionBoundary`:
+- `null` as soon as the account goes, after the adapter dropped what it held.
+- The user id only after sign-in, two-factor verification, or restore validation
+  has succeeded **and** the credential has been saved. It is said again each time
+  the same session is confirmed.
 
-| Consumer                                                                                                                                                                                                                | VRChat                                                  | ChilloutVR                                   |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | -------------------------------------------- |
-| `FriendAlerts`                                                                                                                                                                                                          | `resetPlatform`                                         | `resetPlatform`                              |
-| `ActivityFeed`                                                                                                                                                                                                          | `resetPlatform` (keeps entries for a retained identity) | `resetPlatform`                              |
-| `InboxService`                                                                                                                                                                                                          | `resetPlatform`, unless the identity is retained        | `resetPlatform`                              |
-| `LocationAuthority`, `ExploreService`, `AvatarLibraryService`, `CommunityService`, `OwnProfileService`, `SocialActionService`, `AccountNoteService`, `GameFavoritesService`, `HomeWorldService`, `FriendActionsService` | `clearPlatform`                                         | `clearPlatform`                              |
-| `AvatarCache`                                                                                                                                                                                                           | Drops cached failures; successful images stay           | Not touched                                  |
-| Renderer `identity-boundary`                                                                                                                                                                                            | Sent, except for an identity-retaining data-path 401    | Sent, except for a same-account key rotation |
+It is never called while the adapter is made: a stored session names nobody until
+its platform has confirmed it.
 
-A VRChat data-path 401 sets `identityRetained`. The same account may only need
-its second factor again, so `AccountSession` keeps the identity and epoch, and
-main clears its own state but sends no `identity-boundary`. The `auth-invalidated` event that follows quarantines the
-renderer instead.
+[`AccountBoundary`](../../src/main/accountBoundary.ts) turns that callback and the
+`auth-invalidated` event into what main forgets. `app.ts` gives it two lists:
 
-ChilloutVR sets `identityRetained` when it confirms a data-path 403 by signing
-in again and gets a new access key for the same account. Requests are still
-fenced, but nothing account-scoped changed, so main clears nothing for
-ChilloutVR and sends no `identity-boundary`. Every other ChilloutVR boundary
-clears every row in the table and sends it.
+| List           | Holds                                                                                                                             | Forgotten                                        |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `sessionParts` | What was read or is being done through a session: friend locations, Explore, avatars, profiles, favorites, notes, pending actions | On `auth-invalidated`, and when the account goes |
+| `accountParts` | What stays for as long as the account is signed in: alerts, the inbox, the Activity list, friend and room history in memory       | Only when the account goes                       |
+
+When the account goes, `AccountSession` answers `null` first, then both lists are
+cleared with `clearPlatform`, then every window gets `identity-boundary`. When an
+account is signed in, its saved activity comes back into the list.
+
+A VRChat data-path 401 ends only the session. The same account may just need its
+second factor again, so the identity and its epoch stay, and `auth-invalidated`
+quarantines the renderer instead of an `identity-boundary`.
+
+ChilloutVR confirms a data-path 403 by signing in again, and may get a new access
+key for the same account. The adapter fences its requests, but nobody else needs
+to know: main hears the same user id again and forgets nothing.
 
 In the renderer, `useLiveFriendEvents` handles `identity-boundary` for that
 platform only. It drops buffered live state, cancels and removes friend-note
@@ -225,11 +229,12 @@ another account does not change settings.
   by credential slot.
 - Every write of account-scoped data carries the epoch captured when the data
   was read, and the store compares it with `AccountSession` before writing.
-- Publish `null` identity before a clearing boundary. Publish a new identity
-  only after the credential is saved.
+- Publish `null` as soon as an account goes, and a new identity only after its
+  credential is saved.
 - Never accept an account id from the renderer. Main qualifies the account.
-- A new account-scoped consumer must be cleared from `onSessionBoundary` and,
-  if it has renderer state, from the `identity-boundary` handler.
+- A new service that holds something about an account has `clearPlatform` and
+  stands in one of `AccountBoundary`'s two lists (`index.test.ts` checks). If it
+  has renderer state, the `identity-boundary` handler clears that.
 - A new persisted store needs a bounded schema and a format version. It must
   refuse to overwrite a newer format or a file it failed to load, and update
   memory only after the write succeeds.

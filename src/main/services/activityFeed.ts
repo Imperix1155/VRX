@@ -192,14 +192,9 @@ export class ActivityFeed {
     }
   }
 
-  /**
-   * A session boundary. The transition baseline always resets; entries leave
-   * memory unless the same account is still signed in. Saved entries stay
-   * under their account.
-   */
-  resetPlatform(platform: Platform, { keepEntries = false }: { keepEntries?: boolean } = {}): void {
-    this.engine.resetPlatform(platform)
-    if (keepEntries) return
+  /** An account boundary: its entries leave memory. Saved ones stay under it. */
+  clearPlatform(platform: Platform): void {
+    this.engine.clearPlatform(platform)
     const platformEntries = this.platformEntries(platform)
     if (platformEntries.length === 0) return
     platformEntries.length = 0

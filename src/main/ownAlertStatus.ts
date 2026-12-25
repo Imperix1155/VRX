@@ -1,9 +1,10 @@
 import type { OwnStatus } from '@shared/ownProfile'
+import type { Platform } from '@shared/types'
 
 /**
- * The signed-in VRChat status used to mute alerts. Every read, save, and live
- * update that names a status goes through here, and only a session boundary
- * clears it.
+ * The signed-in VRChat status used to mute alerts; ChilloutVR has none. Every
+ * read, save, and live update that names a status goes through here, and only
+ * the end of the session clears it.
  */
 export class OwnAlertStatus {
   private status: OwnStatus | null = null
@@ -25,7 +26,8 @@ export class OwnAlertStatus {
     return this.lastTicket
   }
 
-  clear(): void {
+  clearPlatform(platform: Platform): void {
+    if (platform !== 'vrchat') return
     this.status = null
     this.heldTicket = this.ticket()
   }

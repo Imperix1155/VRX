@@ -143,7 +143,7 @@ describe('CvrAdapter', () => {
 
       await adapter.getAuthStatus()
       expect(store.saved).toEqual([{ username: 'trinity', accessKey: 'key-2' }])
-      expect(identities).toEqual([null, null, 'a1b2c3d4-0000-0000-0000-000000000001'])
+      expect(identities).toEqual([null, 'a1b2c3d4-0000-0000-0000-000000000001'])
     })
 
     it('rejects and clears a non-printable session returned by reauth', async () => {

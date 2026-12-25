@@ -237,11 +237,11 @@ describe('ActivityFeed', () => {
     expect(feed.list()).toHaveLength(2)
 
     onChanged.mockClear()
-    feed.resetPlatform('vrchat', { keepEntries: true })
+    feed.consume({ type: 'auth-invalidated', platform: 'vrchat' })
     expect(feed.list()).toHaveLength(2)
     expect(onChanged).not.toHaveBeenCalled()
 
-    feed.resetPlatform('vrchat')
+    feed.clearPlatform('vrchat')
     expect(feed.list().map((entry) => entry.platform)).toEqual(['chilloutvr'])
     expect(onChanged).toHaveBeenCalledTimes(1)
 

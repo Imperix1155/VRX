@@ -383,7 +383,7 @@ describe('ActivityFeed with a saved copy', () => {
     comeOnline(feed, 'usr_a')
     expect(feed.list()).toHaveLength(1)
 
-    feed.resetPlatform('vrchat')
+    feed.clearPlatform('vrchat')
     expect(feed.list()).toEqual([])
     world.accounts.vrchat = 'vrchat:usr_other'
     feed.hydrate('vrchat')
@@ -392,7 +392,7 @@ describe('ActivityFeed with a saved copy', () => {
     comeOnline(feed, 'usr_z')
     expect(feed.list().map((item) => item.platformUserId)).toEqual(['usr_z'])
 
-    feed.resetPlatform('vrchat')
+    feed.clearPlatform('vrchat')
     world.accounts.vrchat = 'vrchat:usr_me'
     feed.hydrate('vrchat')
     expect(feed.list().map((item) => item.platformUserId)).toEqual(['usr_a'])

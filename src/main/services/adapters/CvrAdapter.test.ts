@@ -4,7 +4,6 @@ import { CvrAdapter } from './CvrAdapter'
 import { ApiAdmissionController } from './ApiAdmissionController'
 import { CVRRateLimitError } from './errors'
 import { jsonResponse, instantAdmission } from './__testutils__/adapterTestKit'
-import { AccountSession } from '../accountSession'
 import {
   fakeStore,
   authPayload,
@@ -190,125 +189,78 @@ describe('CvrAdapter', () => {
     vi.unstubAllGlobals()
   })
 
-  describe('AccountSession boundary ordering', () => {
-    function wiring(
-      accountSession: AccountSession,
-      boundary = vi.fn()
-    ): {
-      onIdentity: (accountId: string | null) => void
-      onSessionBoundary: () => void
+  describe('the account it tells main about', () => {
+    function told(session?: { username: string; accessKey: string }): {
+      adapter: CvrAdapter
+      identities: Array<string | null>
     } {
-      return {
-        onIdentity: (accountId) => accountSession.setIdentity('chilloutvr', accountId),
-        onSessionBoundary: () => {
-          expect(accountSession.resolve('chilloutvr')).toBeNull()
-          boundary()
-        }
-      }
+      const identities: Array<string | null> = []
+      const adapter = new CvrAdapter(fakeStore(session), instantAdmission(), {
+        onIdentity: (accountId) => identities.push(accountId)
+      })
+      return { adapter, identities }
+    }
+    const neo = authPayload().userId as string
+    const other = {
+      username: 'morpheus',
+      accessKey: 'key-2',
+      userId: 'a1b2c3d4-0000-0000-0000-000000000002'
     }
 
-    it('clears AccountSession before restored-session adoption', () => {
-      const accountSession = new AccountSession()
-      accountSession.setIdentity('chilloutvr', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')
-      const boundary = vi.fn()
-
-      new CvrAdapter(fakeStore({ username: 'restored', accessKey: 'key-a' }), instantAdmission(), {
-        onIdentity: (accountId) => accountSession.setIdentity('chilloutvr', accountId),
-        onSessionBoundary: () => {
-          expect(accountSession.resolve('chilloutvr')).toBeNull()
-          boundary()
-        }
-      })
-
-      expect(boundary).toHaveBeenCalledTimes(1)
+    it('says nothing while a stored session is only restored', () => {
+      expect(told({ username: 'restored', accessKey: 'key-a' }).identities).toEqual([])
     })
 
-    it('clears AccountSession before fresh-login adoption', async () => {
-      const accountSession = new AccountSession()
-      const fetchMock = vi
-        .fn()
-        .mockResolvedValueOnce(jsonResponse(envelope(authPayload())))
-        .mockResolvedValueOnce(
-          jsonResponse(
-            envelope(
-              authPayload({
-                username: 'morpheus',
-                accessKey: 'key-2',
-                userId: 'a1b2c3d4-0000-0000-0000-000000000002'
-              })
-            )
-          )
-        )
-      vi.stubGlobal('fetch', fetchMock)
-      const boundary = vi.fn()
-      const adapter = new CvrAdapter(
-        fakeStore(),
-        instantAdmission(),
-        wiring(accountSession, boundary)
+    it('is nobody in between when another account signs in', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi
+          .fn()
+          .mockResolvedValueOnce(jsonResponse(envelope(authPayload())))
+          .mockResolvedValueOnce(jsonResponse(envelope(authPayload(other))))
       )
+      const { adapter, identities } = told()
 
       await adapter.login(creds)
       await expect(adapter.login(creds)).resolves.toEqual({ ok: true })
-      expect(accountSession.resolve('chilloutvr')?.platformAccountId).toBe(
-        'a1b2c3d4-0000-0000-0000-000000000002'
-      )
-      expect(boundary).toHaveBeenCalledTimes(2)
+      expect(identities).toEqual([null, neo, null, other.userId])
     })
 
-    it('clears AccountSession before access-key rotation adoption', async () => {
-      const accountSession = new AccountSession()
+    it('names a restored session’s owner once ChilloutVR confirms it', async () => {
       vi.stubGlobal(
         'fetch',
         vi.fn().mockResolvedValue(jsonResponse(envelope(authPayload({ accessKey: 'rotated-key' }))))
       )
-      const boundary = vi.fn()
-      const adapter = new CvrAdapter(
-        fakeStore({ username: 'trinity', accessKey: 'old-key' }),
-        instantAdmission(),
-        wiring(accountSession, boundary)
-      )
-      accountSession.setIdentity('chilloutvr', authPayload().userId as string)
+      const { adapter, identities } = told({ username: 'trinity', accessKey: 'old-key' })
 
       await expect(adapter.getAuthStatus()).resolves.toMatchObject({ state: 'authenticated' })
-      expect(boundary).toHaveBeenCalledTimes(2)
+      expect(identities.at(-1)).toBe(neo)
     })
 
-    it('clears AccountSession before non-emitting invalidation', async () => {
-      const accountSession = new AccountSession()
+    it('is nobody once ChilloutVR rejects the stored key', async () => {
       vi.stubGlobal(
         'fetch',
         vi.fn().mockResolvedValue(jsonResponse({ message: 'denied' }, { status: 401 }))
       )
-      const boundary = vi.fn()
-      const adapter = new CvrAdapter(
-        fakeStore({ username: 'trinity', accessKey: 'dead-key' }),
-        instantAdmission(),
-        wiring(accountSession, boundary)
-      )
-      accountSession.setIdentity('chilloutvr', authPayload().userId as string)
+      const { adapter, identities } = told({ username: 'trinity', accessKey: 'dead-key' })
 
       await expect(adapter.getAuthStatus()).resolves.toMatchObject({ state: 'unauthenticated' })
-      expect(boundary).toHaveBeenCalledTimes(2)
+      expect(identities).toEqual([null])
     })
 
-    it('clears AccountSession before emitting invalidation', async () => {
-      const accountSession = new AccountSession()
-      const fetchMock = vi
-        .fn()
-        .mockResolvedValueOnce(jsonResponse(envelope(authPayload())))
-        .mockResolvedValueOnce(jsonResponse({ message: 'denied' }, { status: 401 }))
-      vi.stubGlobal('fetch', fetchMock)
-      const boundary = vi.fn()
-      const adapter = new CvrAdapter(
-        fakeStore(),
-        instantAdmission(),
-        wiring(accountSession, boundary)
+    it('is nobody once a read is answered with a 401', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi
+          .fn()
+          .mockResolvedValueOnce(jsonResponse(envelope(authPayload())))
+          .mockResolvedValueOnce(jsonResponse({ message: 'denied' }, { status: 401 }))
       )
+      const { adapter, identities } = told()
 
       await adapter.login(creds)
       await expect(adapter.getFriends()).rejects.toBeInstanceOf(Error)
-      expect(accountSession.resolve('chilloutvr')).toBeNull()
-      expect(boundary).toHaveBeenCalledTimes(2)
+      expect(identities).toEqual([null, neo, null])
     })
   })
 

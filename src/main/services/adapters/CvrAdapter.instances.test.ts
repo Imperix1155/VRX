@@ -864,7 +864,7 @@ describe('CvrAdapter', () => {
       unsub()
     })
 
-    it('adoptSession A→B drops a late A resolution and a late A socket event everywhere', async () => {
+    it('a sign-in A→B drops a late A resolution and a late A socket event everywhere', async () => {
       let releaseAccountAResolution!: (response: Response) => void
       const heldResolution = new Promise<Response>((resolve) => {
         releaseAccountAResolution = resolve
@@ -896,7 +896,9 @@ describe('CvrAdapter', () => {
         instantAdmission(),
         {
           socketFactory: () => rigs[dial++]!.socket,
-          onSessionBoundary: () => friendAlerts.resetPlatform('chilloutvr')
+          onIdentity: (accountId) => {
+            if (accountId === null) friendAlerts.clearPlatform('chilloutvr')
+          }
         }
       )
       markSessionEstablishedForTest(adapter)

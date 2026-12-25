@@ -73,7 +73,7 @@ describe('VrcAdapter', () => {
       const events: AdapterEvent[] = []
       const unsubscribe = adapter.subscribe((event) => {
         events.push(event)
-        if (event.type === 'connection') status.recordConnection(event.platform, event.health)
+        status.consume(event)
       })
       await vi.waitFor(() => expect(sockets).toHaveLength(1))
       sockets[0]!.fire('open')
@@ -320,8 +320,7 @@ describe('VrcAdapter', () => {
           const socket = new DrivableVrcSocket()
           sockets.push(socket)
           return socket
-        },
-        onSessionBoundary: () => engine.resetPlatform('vrchat')
+        }
       })
       markSessionEstablished(adapter)
       vi.stubGlobal(
@@ -400,7 +399,7 @@ describe('VrcAdapter', () => {
         isEnabled: () => true,
         resolveName: () => 'Late Friend'
       })
-      const reset = vi.spyOn(engine, 'resetPlatform')
+      const reset = vi.spyOn(engine, 'clearPlatform')
       const events: AdapterEvent[] = []
       const appStatus = new AppStatusService()
       const adapter = new VrcAdapter(fakeStore(), instantAdmission(), {
@@ -409,16 +408,16 @@ describe('VrcAdapter', () => {
           sockets.push(socket)
           return socket
         },
-        onSessionBoundary: () => engine.resetPlatform('vrchat')
+        onIdentity: (accountId) => {
+          if (accountId === null) engine.clearPlatform('vrchat')
+        }
       })
 
       expect(await adapter.login(creds)).toMatchObject({ needs2fa: true })
       const before = (adapter as unknown as { sessionGeneration: number }).sessionGeneration
       const unsub = adapter.subscribe((event) => {
         events.push(event)
-        if (event.type === 'connection') {
-          appStatus.recordConnection(event.platform, event.health)
-        }
+        appStatus.consume(event)
         engine.consume(event)
       })
       expect(sockets).toEqual([])
@@ -855,7 +854,7 @@ describe('live pipeline world enrichment (VRX-254)', () => {
       .pendingWorldResolutions
     expect(pending.has(worldId)).toBe(false)
 
-    // Re-login: bumpSessionGeneration creates a new pipeline because the handler
+    // Re-login creates a new pipeline because the handler
     // is still subscribed, so the same world can be re-fetched on the next event.
     await adapter.login({ username: 'new', password: 'pw' })
     // The 401 stopped the old pipeline without a restart, so this is the second.

@@ -5,26 +5,17 @@ import { AvatarLibraryService } from './services/avatarLibraryService'
 import { CurrentAvatarService } from './services/currentAvatarService'
 import { CommunityService } from './services/communityService'
 import { OwnProfileService } from './services/ownProfileService'
-import type { CommunityAdapter } from './services/adapters/CommunityAdapter'
-import type { OwnProfileAdapter } from './services/adapters/OwnProfileAdapter'
-import type { SocialActionAdapter } from './services/adapters/SocialActionAdapter'
 import { SocialActionService } from './services/socialActionService'
 import { AccountNoteService } from './services/accountNotes'
-import type { AccountNoteAdapter } from './services/adapters/AccountNoteAdapter'
 import { GameFavoritesService } from './services/gameFavorites'
-import type { GameFavoritesAdapter } from './services/adapters/GameFavoritesAdapter'
 import { HomeWorldService } from './services/homeWorldService'
-import type { HomeWorldAdapter } from './services/adapters/HomeWorldAdapter'
 import { WorldRatingService } from './services/worldRatingService'
-import type { WorldRatingAdapter } from './services/adapters/WorldRatingAdapter'
 import { JoinCoordinator } from './services/joinCoordinator'
 import { LoginItem } from './services/loginItem'
 import { startupTiming } from './services/startupTiming'
 import { DATA_EXPORT_FAVORITES_WAIT_MS } from './services/dataExport'
 import { GameHandoff, RunningGames, processNameListerFor } from './services/gameHandoff'
 import { GameLauncher } from './services/gameLauncher'
-import type { ExploreAdapter } from './services/adapters/ExploreAdapter'
-import type { AvatarLibraryAdapter } from './services/adapters/AvatarLibraryAdapter'
 import {
   app,
   shell,
@@ -65,9 +56,8 @@ import {
 import { VrcAdapter, type VrcCredentialStore } from './services/adapters/VrcAdapter'
 import { CvrAdapter, type CvrCredentialStore } from './services/adapters/CvrAdapter'
 import type { CVRCredentials } from './services/adapters/CvrApiClient'
-import type { IPlatformAdapter, RosterCompleteness } from './services/adapters/IPlatformAdapter'
+import type { RosterCompleteness } from './services/adapters/IPlatformAdapter'
 import type { ActivityKeepFor } from '@shared/activity'
-import type { BroadcastAdapterEvent } from '@shared/ipc'
 import type { Friend, Platform } from '@shared/types'
 import {
   ACTIVITY_PRUNE_INTERVAL_MS,
@@ -88,6 +78,7 @@ import { VRC_METADATA_DIRECTORY, VrcMetadataStore } from './services/vrcMetadata
 import { isAllowedUrl } from './ipc/url-allowlist'
 import { installNavigationGuards } from './navigationGuards'
 import { createTray } from './tray'
+import { openWindows, pickPath, pickSavePath, sendToWindows } from './windows'
 import { isQuitShortcut } from './quitShortcut'
 import { keepMinimumSizeOnScreen } from './windowMinimumSize'
 import { FriendAlerts } from './services/friendAlerts'
@@ -101,7 +92,6 @@ import { VrchatGameLog, vrchatLogDirectories } from './services/vrchatGameLog'
 import { HISTORY_FILE_NAME, HistoryDatabase } from './services/historyDatabase'
 import { InboxService } from './services/inbox'
 import { FriendActionsService } from './services/friendActions'
-import type { FriendActionsAdapter } from './services/adapters/FriendActionsAdapter'
 import { PendingNavigation } from './pendingNavigation'
 import { LocationAuthority } from './services/locationAuthority'
 import { AccountSession, accountKey } from './services/accountSession'
@@ -125,6 +115,7 @@ import {
 import { createVrOverlayAlerts } from './vrOverlayAlerts'
 import { DoNotDisturbGameWatch } from './doNotDisturbWatch'
 import { OwnAlertStatus } from './ownAlertStatus'
+import { AccountBoundary } from './accountBoundary'
 import { wireAdapterEvents } from './adapterWiring'
 import { reconnectLiveOnWake } from './wakeReconnect'
 import { RosterCatchUp } from './rosterCatchUp'
@@ -333,7 +324,7 @@ function createWindow(): BrowserWindow {
 function getOrCreateMainWindow(): BrowserWindow {
   if (currentWindow !== null && !currentWindow.isDestroyed()) return currentWindow
 
-  const existing = BrowserWindow.getAllWindows().find((candidate) => !candidate.isDestroyed())
+  const existing = openWindows()[0]
   if (existing !== undefined) {
     currentWindow = existing
     return existing
@@ -524,23 +515,10 @@ app
     // Live-pipeline wiring (VRX-146): the real socket carries the required
     // User-Agent (same policy as REST — VRX-129); logs route through the
     // redaction hook. The adapter itself stays electron-free.
-    const friendAlertBoundary: { current?: FriendAlerts } = {}
-    const activityBoundary: { current?: ActivityFeed } = {}
-    // Friends list history and the instance log, reset together at an account boundary.
-    const historyBoundary: { current?: { resetPlatform: (platform: Platform) => void } } = {}
-    const inboxBoundary: { current?: InboxService } = {}
-    const exploreBoundary: { current?: ExploreService } = {}
-    const avatarLibraryBoundary: { current?: AvatarLibraryService } = {}
-    const communityBoundary: { current?: CommunityService } = {}
-    const ownProfileBoundary: { current?: OwnProfileService } = {}
-    const socialBoundary: { current?: SocialActionService } = {}
-    const accountNotesBoundary: { current?: AccountNoteService } = {}
-    const gameFavoritesBoundary: { current?: GameFavoritesService } = {}
-    const homeWorldBoundary: { current?: HomeWorldService } = {}
-    const worldRatingBoundary: { current?: WorldRatingService } = {}
-    const friendActionsBoundary: { current?: FriendActionsService } = {}
     const accountSession = new AccountSession()
-    const warn = (message: string, detail?: string): void => log.warn(message, detail)
+    const logAt = (level: 'debug' | 'info' | 'warn', message: string, meta?: unknown): void =>
+      log[level](message, meta)
+    const warn = (message: string, meta?: unknown): void => log.warn(message, meta)
     const socialStore = new SocialStore(accountSession, new StoredJson('social'), warn)
     const alertPicks = new FriendAlertPicks(accountSession, socialStore)
     // Favorite friends and worlds: local stars, never sent to a platform.
@@ -548,7 +526,7 @@ app
     const linkGraph = new LinkGraphStore(new StoredJson('link-graph'), warn)
     const locationAuthority = new LocationAuthority({
       clock: () => performance.now(),
-      log: (level, message, meta) => log[level](message, meta)
+      log: logAt
     })
     const vrcAdmission = new ApiAdmissionController()
     const cvrAdmission = new ApiAdmissionController()
@@ -556,7 +534,7 @@ app
     // else; keep them per account so the first roster after launch has them.
     const vrcMetadataStore = new VrcMetadataStore({
       directory: join(app.getPath('userData'), VRC_METADATA_DIRECTORY),
-      log: (message, meta) => log.warn(message, meta)
+      log: warn
     })
     // The signed-in VRChat status alerts may follow. The adapter reports it
     // from live updates, reads and saves. ChilloutVR has no status.
@@ -567,50 +545,10 @@ app
       // handshakeTimeout bounds a black-holed connect so the reconnect backoff
       // can retry instead of waiting for the OS default (~1-2 min).
       socketFactory: createVrcSocket,
-      log: (level, message, meta) => log[level](message, meta),
+      log: logAt,
       onOwnStatus: (status, asOf) => ownAlertStatus.observe(status, asOf),
       ownStatusTicket: () => ownAlertStatus.ticket(),
-      onIdentity: (accountId) => {
-        accountSession.setIdentity('vrchat', accountId)
-        // The account is known: its saved activity comes back now, not only
-        // once the friends list has been read, which can be many seconds later.
-        if (accountId !== null) activityBoundary.current?.hydrate('vrchat')
-      },
-      onSessionBoundary: ({ identityRetained }) => {
-        ownAlertStatus.clear()
-        friendAlertBoundary.current?.resetPlatform('vrchat')
-        // The same account after a data-path 401 keeps its activity and inbox.
-        activityBoundary.current?.resetPlatform('vrchat', { keepEntries: identityRetained })
-        if (!identityRetained) {
-          inboxBoundary.current?.resetPlatform('vrchat')
-          historyBoundary.current?.resetPlatform('vrchat')
-        }
-        locationAuthority.clearPlatform('vrchat')
-        exploreBoundary.current?.clearPlatform('vrchat')
-        avatarLibraryBoundary.current?.clearPlatform('vrchat')
-        communityBoundary.current?.clearPlatform('vrchat')
-        ownProfileBoundary.current?.clearPlatform('vrchat')
-        socialBoundary.current?.clearPlatform('vrchat')
-        accountNotesBoundary.current?.clearPlatform('vrchat')
-        gameFavoritesBoundary.current?.clearPlatform('vrchat')
-        homeWorldBoundary.current?.clearPlatform('vrchat')
-        worldRatingBoundary.current?.clearPlatform('vrchat')
-        friendActionsBoundary.current?.clearPlatform('vrchat')
-        // A data-path 401 keeps the same account and is followed by
-        // auth-invalidated, which quarantines the renderer. Sending an identity
-        // boundary too would read as an account switch: it refetched the dead
-        // roster and wiped unsaved note drafts.
-        if (!identityRetained) {
-          for (const window of BrowserWindow.getAllWindows()) {
-            if (!window.isDestroyed()) {
-              window.webContents.send('identity-boundary', { platform: 'vrchat' })
-            }
-          }
-        }
-        // VRX-202: auth changed — cached avatar FAILURES (401s from the old
-        // auth state) are stale; successes are auth-invariant and stay.
-        avatarCache.clearNegativeEntries()
-      }
+      onIdentity: (accountId) => accountBoundary.identity('vrchat', accountId)
     })
     // CVR session = { username, accessKey } persisted as ONE encrypted credential
     // (VRX-37/174/56). Startup only restores VRX's own stored session; it never
@@ -656,42 +594,11 @@ app
       captureRosterRevision: () => locationAuthority.captureSeedRevision('chilloutvr'),
       // Same black-hole guard as the VRChat pipeline (audit OP-A4).
       socketFactory: createCvrSocket,
-      log: (level, message, meta) => log[level](message, meta),
-      onIdentity: (accountId) => {
-        accountSession.setIdentity('chilloutvr', accountId)
-        // The account is known: its saved activity comes back now, not only
-        // once the friends list has been read, which can be many seconds later.
-        if (accountId !== null) activityBoundary.current?.hydrate('chilloutvr')
-      },
-      onSessionBoundary: ({ identityRetained }) => {
-        // A same-account key rotation changes nothing account-scoped. Clearing
-        // here would make Join report stale until the next roster read, and the
-        // renderer boundary would refetch the roster and drop note drafts.
-        if (identityRetained) return
-        friendAlertBoundary.current?.resetPlatform('chilloutvr')
-        activityBoundary.current?.resetPlatform('chilloutvr')
-        inboxBoundary.current?.resetPlatform('chilloutvr')
-        historyBoundary.current?.resetPlatform('chilloutvr')
-        locationAuthority.clearPlatform('chilloutvr')
-        exploreBoundary.current?.clearPlatform('chilloutvr')
-        avatarLibraryBoundary.current?.clearPlatform('chilloutvr')
-        communityBoundary.current?.clearPlatform('chilloutvr')
-        friendActionsBoundary.current?.clearPlatform('chilloutvr')
-        ownProfileBoundary.current?.clearPlatform('chilloutvr')
-        socialBoundary.current?.clearPlatform('chilloutvr')
-        accountNotesBoundary.current?.clearPlatform('chilloutvr')
-        gameFavoritesBoundary.current?.clearPlatform('chilloutvr')
-        homeWorldBoundary.current?.clearPlatform('chilloutvr')
-        worldRatingBoundary.current?.clearPlatform('chilloutvr')
-        for (const window of BrowserWindow.getAllWindows()) {
-          if (!window.isDestroyed()) {
-            window.webContents.send('identity-boundary', { platform: 'chilloutvr' })
-          }
-        }
-      }
+      log: logAt,
+      onIdentity: (accountId) => accountBoundary.identity('chilloutvr', accountId)
     })
 
-    const adapters = new Map<Platform, IPlatformAdapter>([
+    const adapters = new Map<Platform, VrcAdapter | CvrAdapter>([
       ['vrchat', vrcAdapter],
       ['chilloutvr', cvrAdapter]
     ])
@@ -747,14 +654,13 @@ app
       resolveName: (platform, platformUserId) =>
         platform === 'chilloutvr' ? cvrAdapter.resolveFriendName(platformUserId) : null
     })
-    friendAlertBoundary.current = friendAlerts
 
     // Saved history (historyDatabase.ts): one file in VRX's own data folder.
     // A file that cannot be used never stops the app; the session then keeps
     // history in memory only.
     const historyDatabase = new HistoryDatabase({
       path: join(app.getPath('userData'), HISTORY_FILE_NAME),
-      log: (message, meta) => log.warn(message, meta)
+      log: warn
     })
     const historyAccountKeyFor = (platform: Platform): string | null => {
       const resolved = accountSession.resolve(platform)
@@ -778,9 +684,7 @@ app
       if (activityPushTimer !== null) return
       activityPushTimer = setTimeout(() => {
         activityPushTimer = null
-        for (const window of BrowserWindow.getAllWindows()) {
-          if (!window.isDestroyed()) window.webContents.send('activity-changed')
-        }
+        sendToWindows('activity-changed')
       }, ACTIVITY_PUSH_COALESCE_MS)
       activityPushTimer.unref()
     }
@@ -820,10 +724,6 @@ app
     const historyPruneTimer = setInterval(pruneHistory, ACTIVITY_PRUNE_INTERVAL_MS)
     historyPruneTimer.unref()
     let appliedActivityKeepFor = getSettingsSnapshot().activityKeepFor
-    activityBoundary.current = activityFeed
-    // An account restored before this point brings its saved activity now.
-    activityFeed.hydrate('vrchat')
-    activityFeed.hydrate('chilloutvr')
     // The friends list's own history (friendLog.ts): new friends, people no
     // longer on the list, name changes. It reads the lists VRX already reads.
     const friendLog = new FriendLog({
@@ -843,9 +743,7 @@ app
       } catch {
         // An unreadable or newer settings file: the save throws, not rejects.
       }
-      for (const window of BrowserWindow.getAllWindows()) {
-        if (!window.isDestroyed()) window.webContents.send('do-not-disturb-changed', patch)
-      }
+      sendToWindows('do-not-disturb-changed', patch)
     }
     const doNotDisturbWatch = new DoNotDisturbGameWatch({
       choice: () => getSettingsSnapshot().doNotDisturb,
@@ -875,7 +773,7 @@ app
     // Saving came on, or went off: both sources start over from what they see.
     const restartInstanceSources = (): void => {
       vrchatGameLog.reset()
-      cvrInstanceWatch.resetPlatform()
+      cvrInstanceWatch.reset()
     }
     // Moving history (historyTransfer.ts, vrcxHistoryImport.ts): a backup
     // file for a new computer, and VRCX's history brought in on a press.
@@ -886,18 +784,13 @@ app
       afterRestore: () => {
         // What is in memory belonged to the rows just replaced.
         for (const platform of ['vrchat', 'chilloutvr'] as const) {
-          friendLog.resetPlatform(platform)
-          instanceLog.resetPlatform(platform)
+          friendLog.clearPlatform(platform)
+          instanceLog.clearPlatform(platform)
         }
         pruneHistory()
         activityFeed.reload()
         restartInstanceSources()
         pushActivityChanged()
-      }
-    }
-    const pushAutoBackupChanged = (): void => {
-      for (const window of BrowserWindow.getAllWindows()) {
-        if (!window.isDestroyed()) window.webContents.send('auto-backup-changed')
       }
     }
     const autoBackup = createAutoBackup({
@@ -927,30 +820,17 @@ app
       inTurn: inHistoryTurn,
       beforeCopy: () => flushPendingSettingsSave(),
       log: (message) => log.info(message),
-      onChanged: pushAutoBackupChanged
+      onChanged: () => sendToWindows('auto-backup-changed')
     })
     autoBackup.start()
-    historyBoundary.current = {
-      resetPlatform: (platform) => {
-        friendLog.resetPlatform(platform)
-        instanceLog.resetPlatform(platform)
-        if (platform === 'vrchat') vrchatGameLog.reset()
-        else cvrInstanceWatch.resetPlatform()
-      }
-    }
     // The inbox: socket-delivered invites and requests, memory only.
     const inbox = new InboxService({
       now: () => Date.now(),
       clock: () => performance.now(),
-      onChanged: () => {
-        for (const window of BrowserWindow.getAllWindows()) {
-          if (!window.isDestroyed()) window.webContents.send('inbox-changed')
-        }
-      },
+      onChanged: () => sendToWindows('inbox-changed'),
       notify: (item) => showAlert({ type: 'inbox', item }),
       isAlertEnabled: (kind) => isInboxAlertEnabled(kind, getSettingsSnapshot())
     })
-    inboxBoundary.current = inbox
 
     // VRX-202: the avatar fetcher needs the live VRChat auth cookie (the image
     // endpoint 401s unauthenticated). Each operation captures its own session lease.
@@ -963,7 +843,7 @@ app
         directory: join(app.getPath('userData'), IMAGE_DISK_DIRECTORY),
         allowedMimeTypes: AVATAR_ALLOWED_MIME_TYPES,
         maxBodyBytes: AVATAR_MAX_BODY_BYTES,
-        log: (message, meta) => log.warn(message, meta)
+        log: warn
       })
     )
     // Friend pictures show at most 64 px; keep a small copy instead of the
@@ -997,10 +877,7 @@ app
           : undefined
     })
     const explore = new ExploreService({
-      adapters: new Map<Platform, ExploreAdapter & Pick<IPlatformAdapter, 'buildJoinUrl'>>([
-        ['vrchat', vrcAdapter],
-        ['chilloutvr', cvrAdapter]
-      ]),
+      adapters,
       accountSession,
       admissions: new Map([
         ['vrchat', vrcAdmission],
@@ -1018,133 +895,92 @@ app
           () => (platform === 'vrchat' ? vrcAdapter : cvrAdapter).selfInvite(location),
           stillCurrent
         ),
-      onChanged: (platform) => {
-        for (const window of BrowserWindow.getAllWindows()) {
-          if (!window.isDestroyed()) window.webContents.send('explore-changed', { platform })
-        }
-      }
+      onChanged: (platform) => sendToWindows('explore-changed', { platform })
     })
-    exploreBoundary.current = explore
     exploreWindowService = explore
     // The Avatars page: own avatars, the worn one, and a user-clicked switch.
     const avatarLibrary = new AvatarLibraryService({
-      adapters: new Map<Platform, AvatarLibraryAdapter>([
-        ['vrchat', vrcAdapter],
-        ['chilloutvr', cvrAdapter]
-      ]),
-      log: (message, meta) => log.warn(message, meta)
+      adapters,
+      log: warn
     })
-    avatarLibraryBoundary.current = avatarLibrary
     // The Dashboard's "Wearing now": only the worn avatar, one request a read.
     const currentAvatar = new CurrentAvatarService({
-      adapters: new Map<Platform, AvatarLibraryAdapter>([
-        ['vrchat', vrcAdapter],
-        ['chilloutvr', cvrAdapter]
-      ]),
-      log: (message, meta) => log.warn(message, meta)
+      adapters,
+      log: warn
     })
 
     // Profiles, search, Explore's other lists, players online, and groups.
     // Read-only; world results borrow Explore's references and sheet.
     const community = new CommunityService({
-      adapters: new Map<Platform, CommunityAdapter>([
-        ['vrchat', vrcAdapter],
-        ['chilloutvr', cvrAdapter]
-      ]),
+      adapters,
       adoptWorlds: (platform, evidence) => explore.adoptWorlds(platform, evidence),
       isFriend: (platform, userId) => locationAuthority.hasFriend(platform, userId),
-      log: (message, meta) => log.warn(message, meta)
+      log: warn
     })
-    communityBoundary.current = community
     // Settings → Accounts: the user's own bio, pronouns and VRChat status.
     // Read when the editor opens, written only on Save.
     const ownProfile = new OwnProfileService({
-      adapters: new Map<Platform, OwnProfileAdapter>([
-        ['vrchat', vrcAdapter],
-        ['chilloutvr', cvrAdapter]
-      ]),
-      log: (message, meta) => log.warn(message, meta)
+      adapters,
+      log: warn
     })
-    ownProfileBoundary.current = ownProfile
     // Friend notes on the user's own accounts: a check when a drawer opens,
     // a save after an edit, and the user's choice when both copies changed.
     const accountNotes = new AccountNoteService({
-      adapters: new Map<Platform, AccountNoteAdapter>([
-        ['vrchat', vrcAdapter],
-        ['chilloutvr', cvrAdapter]
-      ]),
+      adapters,
       socialStore,
       accountSession,
       isFriend: (platform, userId) => locationAuthority.hasFriend(platform, userId),
       isEnabled: () => getSettingsSnapshot().saveNotesToAccounts,
-      log: (message, meta) => log.warn(message, meta)
+      log: warn
     })
-    accountNotesBoundary.current = accountNotes
     // Favorites in the user's own accounts, beside VRX's stars: one read per
     // sign-in and one write per press, as VRCX and CVRX do.
     const gameFavorites = new GameFavoritesService({
-      adapters: new Map<Platform, GameFavoritesAdapter>([
-        ['vrchat', vrcAdapter],
-        ['chilloutvr', cvrAdapter]
-      ]),
+      adapters,
       accountSession,
       isFriend: (platform, userId) => locationAuthority.hasFriend(platform, userId),
       isEnabled: () => getSettingsSnapshot().useGameFavorites,
-      log: (message, meta) => log.warn(message, meta)
+      log: warn
     })
-    gameFavoritesBoundary.current = gameFavorites
     // "Set as home world" from a world sheet: one write, by Explore reference.
     const homeWorld = new HomeWorldService({
-      adapters: new Map<Platform, HomeWorldAdapter>([
-        ['vrchat', vrcAdapter],
-        ['chilloutvr', cvrAdapter]
-      ]),
+      adapters,
       resolveWorld: (platform, worldRef) => explore.worldIdFor(platform, worldRef),
-      log: (message, meta) => log.warn(message, meta)
+      log: warn
     })
-    homeWorldBoundary.current = homeWorld
     // The signed-in user's own VRChat world rating, by the same Explore reference.
     const worldRating = new WorldRatingService({
-      adapters: new Map<Platform, WorldRatingAdapter>([['vrchat', vrcAdapter]]),
+      adapters: new Map([['vrchat', vrcAdapter]]),
       resolveWorld: (platform, worldRef) => explore.worldIdFor(platform, worldRef),
-      log: (message, meta) => log.warn(message, meta)
+      log: warn
     })
-    worldRatingBoundary.current = worldRating
 
     // The profile's Unfriend, Block and Unblock: confirmed, one person at a time.
     const social = new SocialActionService({
-      adapters: new Map<Platform, SocialActionAdapter>([
-        ['vrchat', vrcAdapter],
-        ['chilloutvr', cvrAdapter]
-      ]),
+      adapters,
       isFriend: (platform, userId) => locationAuthority.hasFriend(platform, userId),
       isKnownPerson: (platform, userId) => community.knowsPerson(platform, userId),
       // The platform's own message confirms an unfriend a moment later. Main's
       // roster follows VRX's own at once, and a request to them may go again.
       unfriended: (platform, userId) => {
         locationAuthority.consume({ type: 'friend-removed', platform, platformUserId: userId })
-        friendActionsBoundary.current?.forgetRequest(platform, userId)
+        friendActions.forgetRequest(platform, userId)
       },
-      log: (message, meta) => log.warn(message, meta)
+      log: warn
     })
-    socialBoundary.current = social
     // Accept or decline a friend request, or send one: one press, one write.
     const friendActions = new FriendActionsService({
-      adapters: new Map<Platform, FriendActionsAdapter>([
-        ['vrchat', vrcAdapter],
-        ['chilloutvr', cvrAdapter]
-      ]),
+      adapters,
       inbox,
       wasListed: (platform, userId) => community.knowsPerson(platform, userId),
       isFriend: (platform, userId) => locationAuthority.hasFriend(platform, userId),
-      log: (message, meta) => log.warn(message, meta)
+      log: warn
     })
-    friendActionsBoundary.current = friendActions
 
     // With no window open (macOS after closing it), main runs the reconnect
     // roster read itself (rosterCatchUp.ts), the same read `get-friends` serves.
     const rosterCatchUp = new RosterCatchUp({
-      hasWindow: () => BrowserWindow.getAllWindows().some((window) => !window.isDestroyed()),
+      hasWindow: () => openWindows().length > 0,
       readRoster: (platform) => readFriendRoster(platform),
       logFailure: (platform) => log.warn('roster catch-up failed', { platform })
     })
@@ -1171,6 +1007,45 @@ app
       onFriendRoster
     )
 
+    const accountBoundary = new AccountBoundary({
+      accountSession,
+      sessionParts: [
+        ownAlertStatus,
+        locationAuthority,
+        explore,
+        avatarLibrary,
+        community,
+        ownProfile,
+        social,
+        accountNotes,
+        gameFavorites,
+        homeWorld,
+        worldRating,
+        friendActions,
+        // VRX-202: pictures refused for the old session may load in the next.
+        {
+          clearPlatform: (platform) => {
+            if (platform === 'vrchat') avatarCache.clearNegativeEntries()
+          }
+        }
+      ],
+      accountParts: [
+        friendAlerts,
+        inbox,
+        activityFeed,
+        friendLog,
+        instanceLog,
+        {
+          clearPlatform: (platform) =>
+            platform === 'vrchat' ? vrchatGameLog.reset() : cvrInstanceWatch.reset()
+        }
+      ],
+      // Saved activity comes back now, not only once the friends list has been
+      // read, which can be many seconds later.
+      onSignedIn: (platform) => activityFeed.hydrate(platform),
+      onGone: (platform) => sendToWindows('identity-boundary', { platform })
+    })
+
     registerIpcHandlers(adapters, {
       explore,
       homeWorld,
@@ -1189,22 +1064,16 @@ app
           directory: join(app.getPath('userData'), APP_BACKGROUND_DIRECTORY),
           decode: (bytes) => nativeImage.createFromBuffer(bytes),
           fromBitmap: (bitmap, size) => nativeImage.createFromBitmap(bitmap, size),
-          log: (message, meta) => log.warn(message, meta)
+          log: warn
         }),
-        pickFile: async (event) => {
-          const owner = BrowserWindow.fromWebContents(event.sender)
-          const options: Electron.OpenDialogOptions = {
+        pickFile: (event) =>
+          pickPath(event, {
             title: mt('appBackground.dialogTitle'),
             properties: ['openFile'],
             filters: [
               { name: mt('appBackground.dialogFilter'), extensions: ['png', 'jpg', 'jpeg'] }
             ]
-          }
-          const picked = owner
-            ? await dialog.showOpenDialog(owner, options)
-            : await dialog.showOpenDialog(options)
-          return picked.canceled ? null : (picked.filePaths[0] ?? null)
-        }
+          })
       },
       // Settings → Accounts → Export: built from what VRX already holds.
       dataExport: {
@@ -1243,17 +1112,13 @@ app
           clearTimeout(timer)
         },
         saveFile: async (event, suggestedName, content) => {
-          const owner = BrowserWindow.fromWebContents(event.sender)
-          const options: Electron.SaveDialogOptions = {
+          const path = await pickSavePath(event, {
             title: mt('dataExport.dialogTitle'),
             defaultPath: join(app.getPath('documents'), suggestedName),
             filters: [{ name: mt('dataExport.dialogFilter'), extensions: ['json'] }]
-          }
-          const picked = owner
-            ? await dialog.showSaveDialog(owner, options)
-            : await dialog.showSaveDialog(options)
-          if (picked.canceled || !picked.filePath) return false
-          await writeFile(picked.filePath, content, 'utf8')
+          })
+          if (path === null) return false
+          await writeFile(path, content, 'utf8')
           return true
         }
       },
@@ -1270,52 +1135,34 @@ app
             pause: () => new Promise((resolve) => setImmediate(resolve))
           })
           // The friends list in memory still holds the days it knew before.
-          friendLog.resetPlatform('vrchat')
+          friendLog.clearPlatform('vrchat')
           pushActivityChanged()
           return result
         },
         isKeeping: isKeepingInstanceLog,
-        pickBackupTarget: async (event) => {
-          const owner = BrowserWindow.fromWebContents(event.sender)
-          const options: Electron.SaveDialogOptions = {
+        pickBackupTarget: (event) =>
+          pickSavePath(event, {
             title: mt('historyTransfer.backupTitle'),
             defaultPath: join(app.getPath('documents'), historyBackupFileName(new Date())),
             filters: [{ name: mt('historyTransfer.dialogFilter'), extensions: ['sqlite3'] }]
-          }
-          const picked = owner
-            ? await dialog.showSaveDialog(owner, options)
-            : await dialog.showSaveDialog(options)
-          return picked.canceled || !picked.filePath ? null : picked.filePath
-        },
-        pickBackupSource: async (event) => {
-          const owner = BrowserWindow.fromWebContents(event.sender)
-          const options: Electron.OpenDialogOptions = {
+          }),
+        pickBackupSource: (event) =>
+          pickPath(event, {
             title: mt('historyTransfer.restoreTitle'),
             defaultPath: app.getPath('documents'),
             properties: ['openFile'],
             filters: [{ name: mt('historyTransfer.dialogFilter'), extensions: ['sqlite3'] }]
-          }
-          const picked = owner
-            ? await dialog.showOpenDialog(owner, options)
-            : await dialog.showOpenDialog(options)
-          return picked.canceled ? null : (picked.filePaths[0] ?? null)
-        },
+          }),
         backUp: (targetPath) => backUpHistory(historyTransfer, targetPath),
         restore: (sourcePath) => restoreHistory(historyTransfer, sourcePath)
       },
       autoBackup: {
         status: () => autoBackup.status(),
-        pickFolder: async (event) => {
-          const owner = BrowserWindow.fromWebContents(event.sender)
-          const options: Electron.OpenDialogOptions = {
+        pickFolder: (event) =>
+          pickPath(event, {
             title: mt('autoBackup.folderTitle'),
             properties: ['openDirectory', 'createDirectory']
-          }
-          const picked = owner
-            ? await dialog.showOpenDialog(owner, options)
-            : await dialog.showOpenDialog(options)
-          return picked.canceled ? null : (picked.filePaths[0] ?? null)
-        },
+          }),
         setDirectory: (absolutePath) => autoBackup.setDirectory(absolutePath),
         restore: (id) => autoBackup.restore(id)
       },
@@ -1353,14 +1200,7 @@ app
       gameFavorites,
       alertPicks,
       favorites,
-      links: {
-        linkGraph,
-        onChanged: () => {
-          for (const window of BrowserWindow.getAllWindows()) {
-            if (!window.isDestroyed()) window.webContents.send('linked-profiles-changed')
-          }
-        }
-      },
+      links: { linkGraph, onChanged: () => sendToWindows('linked-profiles-changed') },
       appStatus,
       loginItem,
       activity: activityFeed,
@@ -1393,45 +1233,32 @@ app
         inbox,
         isJoinAllowed: () => getSettingsSnapshot().allowJoinInstances,
         clock: () => performance.now(),
-        log: (_level, message, meta) => log.warn(message, meta)
+        log: (_level, message, meta) => warn(message, meta)
       }
     })
 
-    // Broadcast live adapter events to every window over the typed push
-    // channel ('friend-event', @shared/ipc). The renderer applies them to the
-    // TanStack cache — presence is PUSHED, never polled
-    // (docs/api-policy.md, Live presence and recovery). Both
-    // platforms share one broadcaster; the renderer keys events by platform.
-    const broadcast = (event: BroadcastAdapterEvent): void => {
-      if (event.type === 'auth-invalidated') {
-        explore.clearPlatform(event.platform)
-        avatarLibrary.clearPlatform(event.platform)
-        community.clearPlatform(event.platform)
-        ownProfile.clearPlatform(event.platform)
-        social.clearPlatform(event.platform)
-        accountNotes.clearPlatform(event.platform)
-        gameFavorites.clearPlatform(event.platform)
-        homeWorld.clearPlatform(event.platform)
-        worldRating.clearPlatform(event.platform)
-        friendActions.clearPlatform(event.platform)
-      }
-      const published = { ...event, rosterRevision: locationAuthority.captureEventRevision() }
-      for (const window of BrowserWindow.getAllWindows()) {
-        // Guard a window torn down between enumeration and send.
-        if (!window.isDestroyed()) window.webContents.send('friend-event', published)
-      }
-    }
     const teardownAdapterEvents = wireAdapterEvents({
       sources: [vrcAdapter, cvrAdapter],
-      appStatus,
-      locationAuthority,
-      friendAlerts,
-      activityFeed,
-      friendLog,
-      instanceWatch: cvrInstanceWatch,
       inbox,
-      rosterCatchUp,
-      broadcast
+      consumers: {
+        appStatus,
+        locationAuthority,
+        friendAlerts,
+        activityFeed,
+        friendLog,
+        cvrInstanceWatch,
+        rosterCatchUp,
+        accountBoundary,
+        // Last, so main already knows what a window asks about next. Presence
+        // is pushed, never polled (docs/api-policy.md, Live presence and recovery).
+        windows: {
+          consume: (event) =>
+            sendToWindows('friend-event', {
+              ...event,
+              rosterRevision: locationAuthority.captureEventRevision()
+            })
+        }
+      }
     })
     // A socket can look open after sleep while its connection is gone.
     const stopWakeReconnect = reconnectLiveOnWake(powerMonitor, [vrcAdapter, cvrAdapter], {
@@ -1514,7 +1341,7 @@ app
       // dock icon is clicked and there are no other windows open. The tray
       // resolves windows at click time, so updating `currentWindow` + rewiring
       // the menu listeners is all the rebinding it needs (Codex, PR #118).
-      if (BrowserWindow.getAllWindows().length === 0) {
+      if (openWindows().length === 0) {
         currentWindow = createWindow()
         trayHandle?.wireWindow(currentWindow)
       } else if (

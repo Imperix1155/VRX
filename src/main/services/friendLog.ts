@@ -157,7 +157,7 @@ export class FriendLog {
   }
 
   /** An account boundary: the next list belongs to whoever signs in. */
-  resetPlatform(platform: Platform): void {
+  clearPlatform(platform: Platform): void {
     this.states.delete(platform)
   }
 

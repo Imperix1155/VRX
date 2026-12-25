@@ -203,7 +203,7 @@ export class InboxService {
   }
 
   /** Account boundary: nothing from the old account may stay. */
-  resetPlatform(platform: Platform): void {
+  clearPlatform(platform: Platform): void {
     const hadItems = this.platforms[platform].items.size > 0
     this.platforms[platform] = emptyInbox()
     if (hadItems) this.options.onChanged()

@@ -106,7 +106,7 @@ export class FriendAlerts {
   consume(event: AdapterEvent): void {
     switch (event.type) {
       case 'connection':
-        if (event.health === 'live') this.resetPlatform(event.platform)
+        if (event.health === 'live') this.clearPlatform(event.platform)
         return
       case 'friend-presence':
         this.rememberName(event.friend)
@@ -176,7 +176,7 @@ export class FriendAlerts {
         // offline transition (the offline alert setting is default-off).
         return
       case 'auth-invalidated':
-        this.resetPlatform(event.platform)
+        this.clearPlatform(event.platform)
         return
     }
   }
@@ -210,7 +210,7 @@ export class FriendAlerts {
   }
 
   /** Clear all alert state at an authentication/account boundary. */
-  resetPlatform(platform: Platform): void {
+  clearPlatform(platform: Platform): void {
     this.platformPresence(platform).clear()
     this.platformNames(platform).clear()
     this.platformInstances(platform).clear()

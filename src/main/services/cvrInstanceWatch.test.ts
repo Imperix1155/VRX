@@ -188,7 +188,7 @@ describe('CvrInstanceWatch', () => {
     expect(sink.exit).toHaveBeenCalledExactlyOnceWith('chilloutvr', 3_000)
 
     watch.consume(snapshot([[ME, instance('i-3')]]))
-    watch.resetPlatform()
+    watch.reset()
     setOwnId(null)
     watch.consume(snapshot([[ME, instance('i-3')]]))
     expect(sink.enter).toHaveBeenCalledTimes(3)
