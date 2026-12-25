@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { LinkProfileStorage } from './linkProfileStorage'
 import { LinkGraphStore } from './linkGraphStore'
+import { applyTo } from './__testutils__/linkGraph'
 import type { LinkProfileFile } from '@shared/linkedProfiles'
 
 vi.mock('electron', () => ({
@@ -46,7 +47,7 @@ describe('strict link profile storage', () => {
     expect(files).not.toContain('link-graph.json')
     expect(readFileSync(join(dir, kept!), 'utf8')).toBe('{"storeFormatVersion":2,"people":{')
     expect(graph.snapshot().profiles).toEqual([])
-    graph.apply({
+    applyTo(graph, {
       kind: 'replace',
       members: [...members],
       defaultName: 'Fresh',
@@ -63,13 +64,13 @@ describe('strict link profile storage', () => {
       const dir = directory()
       const storage = new LinkProfileStorage(dir)
       const graph = new LinkGraphStore(storage, () => 'original')
-      const original = graph.apply({
+      const original = applyTo(graph, {
         kind: 'replace',
         members: [...members],
         defaultName: 'Original',
         preferredPlatform: 'vrchat',
         expectedPeople: []
-      })!
+      })
       const before = readFileSync(join(dir, 'link-graph.json'))
       const large: LinkProfileFile = { storeFormatVersion: 2, revision: 2, people: {} }
       for (let index = 0; index < 5000; index += 1) {
@@ -160,13 +161,13 @@ describe('strict link profile storage', () => {
   it('failed replacement rename preserves the entire old profile after restart', () => {
     const dir = directory()
     const graph = new LinkGraphStore(new LinkProfileStorage(dir), () => 'person')
-    const person = graph.apply({
+    const person = applyTo(graph, {
       kind: 'replace',
       members: [...members],
       defaultName: 'A',
       preferredPlatform: 'vrchat',
       expectedPeople: []
-    })!
+    })
     const before = readFileSync(join(dir, 'link-graph.json'), 'utf8')
     const broken = new LinkGraphStore(
       new LinkProfileStorage(dir, {
@@ -176,7 +177,7 @@ describe('strict link profile storage', () => {
       })
     )
     expect(() =>
-      broken.apply({ kind: 'unlink', personId: person.id, expectedRevision: 1 })
+      applyTo(broken, { kind: 'unlink', personId: person.id, expectedRevision: 1 })
     ).toThrow()
     expect(readFileSync(join(dir, 'link-graph.json'), 'utf8')).toBe(before)
     expect(new LinkGraphStore(new LinkProfileStorage(dir)).list()).toEqual([person])
@@ -194,7 +195,7 @@ describe('strict link profile storage', () => {
       () => 'person'
     )
     expect(
-      graph.apply({
+      applyTo(graph, {
         kind: 'replace',
         members: [...members],
         defaultName: 'A',
@@ -213,7 +214,7 @@ describe('strict link profile storage', () => {
       const graph = new LinkGraphStore(new LinkProfileStorage(dir))
       expect(graph.list()).toEqual([])
       expect(() =>
-        graph.apply({
+        applyTo(graph, {
           kind: 'replace',
           members: [...members],
           defaultName: 'A',

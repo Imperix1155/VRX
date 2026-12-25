@@ -14,7 +14,7 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import type { LinkProfileFile } from '@shared/linkedProfiles'
-import type { LinkGraphFile, LinkGraphStorage } from './linkGraphStore'
+import type { LinkGraphStorage } from './linkGraphStore'
 
 interface StorageOperations {
   rename: typeof renameSync
@@ -71,7 +71,7 @@ export class LinkProfileStorage implements LinkGraphStorage {
     }
   }
 
-  write(value: LinkGraphFile | LinkProfileFile): void {
+  write(value: LinkProfileFile): void {
     const bytes = Buffer.from(JSON.stringify(value, null, 2) + '\n')
     if (bytes.length > MAX_FILE_BYTES) throw new Error('link storage: file too large')
     mkdirSync(this.directory, { recursive: true })

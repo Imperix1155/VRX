@@ -156,15 +156,6 @@ export interface LinkedPersonMember {
   friendId: string
 }
 
-/** A user-created link uniting one VRChat + one CVR friend as a single logical person. */
-export interface LinkedPerson {
-  id: string
-  /** Exactly one VRChat + one ChilloutVR friend; each reference remains account-qualified. */
-  members: [LinkedPersonMember, LinkedPersonMember]
-  /** Optional user-set display name for the merged person. */
-  displayName: string | null
-}
-
 // ─── Multi-account (VRX-24) ───────────────────────────────────────────────────
 /** Versioned envelope for data owned by one canonical platform account. */
 export interface AccountScoped<T> {

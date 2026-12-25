@@ -201,7 +201,6 @@ Turning off a Dashboard section keeps its child preferences, such as the thresho
 | Symbol | File | Purpose |
 | --- | --- | --- |
 | `LinkedPersonMember` | [`types.ts`](../../src/shared/types.ts) | One friend qualified by platform, platform account id and friend id. Never a bare upstream id. |
-| `LinkedPerson` | [`types.ts`](../../src/shared/types.ts) | Version 1 linked-person record, read only to migrate older `link-graph.json` files. |
 | `LinkedProfile` / `LinkProfileFile` | [`linkedProfiles.ts`](../../src/shared/linkedProfiles.ts) | Version 2 person: two members, custom and default names, preferred platform, picture mode (`preferred` \| `merged`), shared note and revision. The file adds a document revision. |
 | `LinkChange` | [`linkedProfiles.ts`](../../src/shared/linkedProfiles.ts) | Main-side mutation: `replace` (link two members, confirming expected people), `unlink` or `update`, each with expected revisions. |
 | `LinkRequest` / `FriendRef` | [`linkedProfiles.ts`](../../src/shared/linkedProfiles.ts) | Renderer-side request. `replace` names friends by `{ platform, friendId }`; main adds account ownership. |

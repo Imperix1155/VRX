@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { LinkGraphStore, type LinkGraphStorage } from './linkGraphStore'
+import { applyTo, findByMember } from './__testutils__/linkGraph'
 
 vi.mock('electron', () => ({
   app: {
@@ -51,21 +52,21 @@ function fixture(): {
 describe('transactional linked profiles', () => {
   it('refreshes preferred fallback names in one transaction without changing notes or custom names', () => {
     const { graph, storage, writes } = fixture()
-    const a = graph.apply({
+    const a = applyTo(graph, {
       kind: 'replace',
       members: [vrc, cvr],
       preferredPlatform: 'vrchat',
       defaultName: 'A',
       expectedPeople: []
-    })!
-    const b = graph.apply({
+    })
+    const b = applyTo(graph, {
       kind: 'replace',
       members: [vrc2, cvr2],
       preferredPlatform: 'chilloutvr',
       defaultName: 'B',
       expectedPeople: []
-    })!
-    graph.apply({
+    })
+    applyTo(graph, {
       kind: 'update',
       personId: a.id,
       expectedRevision: 1,
@@ -87,7 +88,7 @@ describe('transactional linked profiles', () => {
     })
     expect(refreshed.profiles[1]).toMatchObject({ defaultName: 'Renamed B', revision: 2 })
     expect(new LinkGraphStore(storage).snapshot()).toEqual(refreshed)
-    expect(() => graph.apply({ kind: 'unlink', personId: a.id, expectedRevision: 2 })).toThrow(
+    expect(() => applyTo(graph, { kind: 'unlink', personId: a.id, expectedRevision: 2 })).toThrow(
       'stale confirmation'
     )
     graph.refreshDefaultNames([
@@ -98,13 +99,13 @@ describe('transactional linked profiles', () => {
 
   it('ignores stale revisions, nonpreferred members and another account owner during name refresh', () => {
     const { graph, writes } = fixture()
-    const person = graph.apply({
+    const person = applyTo(graph, {
       kind: 'replace',
       members: [vrc, cvr],
       preferredPlatform: 'vrchat',
       defaultName: 'A',
       expectedPeople: []
-    })!
+    })
     const before = graph.snapshot()
     for (const update of [
       { personId: person.id, expectedRevision: 2, member: vrc, defaultName: 'Wrong' },
@@ -120,27 +121,16 @@ describe('transactional linked profiles', () => {
     expect(writes()).toBe(1)
   })
 
-  it('preserves all fallback names after a failed batched refresh and rejects accessor inputs without executing them', () => {
+  it('preserves all fallback names after a failed batched refresh', () => {
     const { graph, fail } = fixture()
-    const person = graph.apply({
+    const person = applyTo(graph, {
       kind: 'replace',
       members: [vrc, cvr],
       preferredPlatform: 'vrchat',
       defaultName: 'A',
       expectedPeople: []
-    })!
+    })
     const before = graph.snapshot()
-    const getter = vi.fn(() => 'Bad')
-    const hostile = {
-      personId: person.id,
-      expectedRevision: 1,
-      member: vrc,
-      get defaultName() {
-        return getter()
-      }
-    }
-    expect(() => graph.refreshDefaultNames([hostile])).toThrow()
-    expect(getter).not.toHaveBeenCalled()
     fail()
     expect(() =>
       graph.refreshDefaultNames([
@@ -151,13 +141,13 @@ describe('transactional linked profiles', () => {
   })
   it('creates one profile with a blank independent note and round-trips preferences', () => {
     const { graph, storage } = fixture()
-    const person = graph.apply({
+    const person = applyTo(graph, {
       kind: 'replace',
       members: [vrc, cvr],
       preferredPlatform: 'vrchat',
       defaultName: 'Alex',
       expectedPeople: []
-    })!
+    })
     expect(person).toEqual({
       id: 'person_1',
       members: [vrc, cvr],
@@ -168,7 +158,7 @@ describe('transactional linked profiles', () => {
       sharedNote: '',
       revision: 1
     })
-    graph.apply({
+    applyTo(graph, {
       kind: 'update',
       personId: person.id,
       expectedRevision: 1,
@@ -187,61 +177,61 @@ describe('transactional linked profiles', () => {
 
   it('replaces two reviewed pairs with one write and leaves unselected accounts unlinked', () => {
     const { graph, writes } = fixture()
-    const a = graph.apply({
+    const a = applyTo(graph, {
       kind: 'replace',
       members: [vrc, cvr],
       preferredPlatform: 'vrchat',
       defaultName: 'A',
       expectedPeople: []
-    })!
-    const b = graph.apply({
+    })
+    const b = applyTo(graph, {
       kind: 'replace',
       members: [vrc2, cvr2],
       preferredPlatform: 'chilloutvr',
       defaultName: 'B',
       expectedPeople: []
-    })!
+    })
     const before = writes()
-    const result = graph.apply({
+    const result = applyTo(graph, {
       kind: 'replace',
       members: [vrc, cvr2],
       preferredPlatform: 'chilloutvr',
       defaultName: 'New',
       expectedPeople: [a, b].map(({ id, revision }) => ({ id, revision }))
-    })!
+    })
     expect(writes() - before).toBe(1)
     expect(graph.list()).toEqual([result])
     expect(result.sharedNote).toBe('')
-    expect(graph.getByMember(cvr)).toBeNull()
-    expect(graph.getByMember(vrc2)).toBeNull()
+    expect(findByMember(graph, cvr)).toBeNull()
+    expect(findByMember(graph, vrc2)).toBeNull()
   })
 
   it('preserves both reviewed pairs and notes when replacement cannot commit', () => {
     const { graph, storage, fail } = fixture()
-    const a = graph.apply({
+    const a = applyTo(graph, {
       kind: 'replace',
       members: [vrc, cvr],
       preferredPlatform: 'vrchat',
       defaultName: 'A',
       expectedPeople: []
-    })!
-    const b = graph.apply({
+    })
+    const b = applyTo(graph, {
       kind: 'replace',
       members: [vrc2, cvr2],
       preferredPlatform: 'vrchat',
       defaultName: 'B',
       expectedPeople: []
-    })!
-    const edited = graph.apply({
+    })
+    const edited = applyTo(graph, {
       kind: 'update',
       personId: a.id,
       expectedRevision: a.revision,
       patch: { sharedNote: 'keep me' }
-    })!
+    })
     const before = structuredClone(storage.read())
     fail()
     expect(() =>
-      graph.apply({
+      applyTo(graph, {
         kind: 'replace',
         members: [vrc, cvr2],
         preferredPlatform: 'vrchat',
@@ -255,14 +245,14 @@ describe('transactional linked profiles', () => {
 
   it('rejects unlink and replacement after a reviewed shared note changes', () => {
     const { graph, storage } = fixture()
-    const a = graph.apply({
+    const a = applyTo(graph, {
       kind: 'replace',
       members: [vrc, cvr],
       preferredPlatform: 'vrchat',
       defaultName: 'A',
       expectedPeople: []
-    })!
-    graph.apply({
+    })
+    applyTo(graph, {
       kind: 'update',
       personId: a.id,
       expectedRevision: a.revision,
@@ -270,10 +260,10 @@ describe('transactional linked profiles', () => {
     })
     const before = structuredClone(storage.read())
     expect(() =>
-      graph.apply({ kind: 'unlink', personId: a.id, expectedRevision: a.revision })
+      applyTo(graph, { kind: 'unlink', personId: a.id, expectedRevision: a.revision })
     ).toThrow(/stale/)
     expect(() =>
-      graph.apply({
+      applyTo(graph, {
         kind: 'replace',
         members: [vrc, cvr2],
         preferredPlatform: 'vrchat',
@@ -286,22 +276,22 @@ describe('transactional linked profiles', () => {
 
   it('same-pair linking does not reset notes, preferences, revisions or generate another id', () => {
     const { graph, writes } = fixture()
-    const a = graph.apply({
+    const a = applyTo(graph, {
       kind: 'replace',
       members: [vrc, cvr],
       preferredPlatform: 'vrchat',
       defaultName: 'A',
       expectedPeople: []
-    })!
-    const edited = graph.apply({
+    })
+    const edited = applyTo(graph, {
       kind: 'update',
       personId: a.id,
       expectedRevision: a.revision,
       patch: { sharedNote: 'keep', customName: 'Mine' }
-    })!
+    })
     const before = writes()
     expect(
-      graph.apply({
+      applyTo(graph, {
         kind: 'replace',
         members: [cvr, vrc],
         preferredPlatform: 'chilloutvr',

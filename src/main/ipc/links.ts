@@ -190,7 +190,7 @@ export function registerLinksHandlers(options: LinksHandlerOptions): void {
     }
     let committed: LinkProfileSnapshot
     try {
-      committed = linkGraph.apply(qualified, true)
+      committed = linkGraph.apply(qualified)
     } catch (error) {
       if (error instanceof z.ZodError) return { ok: false, reason: 'invalid' }
       if (error instanceof Error && error.message === 'link graph: stale confirmation')
