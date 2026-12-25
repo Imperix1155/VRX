@@ -17,3 +17,21 @@ export function stubBridge(parts: Partial<Record<keyof VrxBridge, unknown>> = {}
     ...parts
   } as VrxBridge
 }
+
+/** One of main's push channels: `on` is what the window listens with, `push` is main. */
+export function pushChannel<T>(): {
+  on: (listener: (payload: T) => void) => () => void
+  push: (payload: T) => void
+  /** How many places in the window listen right now. */
+  listeners: () => number
+} {
+  const listeners = new Set<(payload: T) => void>()
+  return {
+    on: (listener) => {
+      listeners.add(listener)
+      return () => void listeners.delete(listener)
+    },
+    push: (payload) => [...listeners].forEach((listener) => listener(payload)),
+    listeners: () => listeners.size
+  }
+}

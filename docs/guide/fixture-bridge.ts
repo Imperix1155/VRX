@@ -221,7 +221,7 @@ export function createFixtureBridge(variant: string): FixtureBridge {
     getFriends: ({ platform }) =>
       friendsFailureFor(variant)?.platform === platform
         ? Promise.reject(new Error('Synthetic roster refresh failed'))
-        : Promise.resolve(friends[platform]),
+        : Promise.resolve({ friends: friends[platform], revision: 0, isWhole: true }),
     getAvatar: (url) => {
       // `pictures-loading` holds every picture on its way, so the waiting look
       // (Groups, Search tiles) can be inspected.

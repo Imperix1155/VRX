@@ -235,9 +235,7 @@ export function deserializePersistedQueryCache(serialized: string): PersistedCli
     const now = Date.now()
     const freshQueries = valid.filter(
       (query) =>
-        counts.get(query.queryKey[1]) === 1 &&
-        query.state.dataUpdatedAt > 0 &&
-        now - query.state.dataUpdatedAt <= MAX_QUERY_AGE_MS
+        counts.get(query.queryKey[1]) === 1 && now - query.state.dataUpdatedAt <= MAX_QUERY_AGE_MS
     )
     return {
       ...parsed.data,

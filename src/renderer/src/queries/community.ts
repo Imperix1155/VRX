@@ -27,7 +27,7 @@ import type { RelationshipResult, SocialAction, SocialActionResult } from '@shar
 import type { Friend, Platform } from '@shared/types'
 import { keepShown, type Kept } from '../utils/community'
 import { signedInAccount, useSignedInAccount } from './auth'
-import { friendsQueryKey, isRosterPlaceholder } from './friends'
+import { friendsQueryKey } from './friends'
 
 type CommunityKind =
   | 'profile'
@@ -39,17 +39,6 @@ type CommunityKind =
   | 'my-groups'
   | 'relationship'
 
-const KINDS: readonly CommunityKind[] = [
-  'profile',
-  'profile-worlds',
-  'profile-groups',
-  'community-search',
-  'world-list',
-  'players-online',
-  'my-groups',
-  'relationship'
-]
-
 /** Account-keyed, so an old account's answers can never show under a new one. */
 export function communityQueryKey(
   kind: CommunityKind,
@@ -58,13 +47,6 @@ export function communityQueryKey(
   detail: string = ''
 ): readonly [CommunityKind, Platform, string | null, string] {
   return [kind, platform, accountId, detail] as const
-}
-
-/** Every community entry of one platform, any account (cleared at an identity boundary). */
-export function communityQueryKeysForPlatform(
-  platform: Platform
-): ReadonlyArray<readonly [CommunityKind, Platform]> {
-  return KINDS.map((kind) => [kind, platform] as const)
 }
 
 /** How often, and how many times, a friend main doesn't know yet is asked again. */
@@ -358,9 +340,9 @@ export function useFollowFriendship(platform: Platform, userId: string): void {
     const rosterKey = friendsQueryKey(platform)
     const id = platform === 'chilloutvr' ? userId.toLowerCase() : userId
     const onList = (): boolean | null => {
-      const state = client.getQueryState<Friend[]>(rosterKey)
-      if (state?.data === undefined || isRosterPlaceholder(state)) return null
-      return state.data.some(
+      const friends = client.getQueryData<Friend[]>(rosterKey)
+      if (friends === undefined) return null
+      return friends.some(
         (friend) =>
           friend.platform === platform &&
           (platform === 'chilloutvr'

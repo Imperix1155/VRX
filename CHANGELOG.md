@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - One sheet, friend details, panel or menu is open at a time, also when you open
   them with the keyboard. Escape closes the newest one first.
 - A sheet also slides in the first time you open one.
+- After VRX reconnects, you can join a friend as soon as VRX hears where they
+  are. It used to wait for the whole friends list.
 - Identities: the list to choose an account from leaves out the one that is
   linked already. The question before you replace or end a link shows the shared
   note as you typed it, also when it could not be saved. It used to send you
@@ -58,6 +60,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   through. VRX used to lose track of some of them.
 - A favorite you add while Refresh is running stays. It could disappear from VRX
   until the next Refresh.
+- A world or group name VRX knows no longer turns into "Unknown World" for a
+  moment, once a day or after a restart, while VRX looks it up again.
 - Like and Dislike on a world keep keyboard focus while your rating is saved.
 - Favorite groups you never named are called "Group 1" and so on in VRX's own
   language. They were always in English.
@@ -126,6 +130,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     on screen when something new happens, and a search no longer flashes
     "Loading" with each new entry.
   - A friend's History has a Retry button when it can't be loaded.
+  - VRX says that someone left your friends list only after two readings of the
+    list without them. It could count the same one twice.
   - Turning the Activity page off, pressing Clear, or choosing a shorter Keep
     activity for while another program holds the history file open deletes the
     saved history as soon as the file is free, or when VRX closes. It used to

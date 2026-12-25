@@ -3,7 +3,7 @@
  *
  * Builds one JSON document from what VRX already holds for the signed-in
  * accounts. Nothing here asks a platform for anything: the friends list is the
- * roster VRX last read, the notes and stars come from this computer's store,
+ * one VRX has now, the notes and stars come from this computer's store,
  * and in-game favorite groups come from what is loaded. The handler first
  * waits (up to DATA_EXPORT_FAVORITES_WAIT_MS) for the one favorites read VRX
  * makes per sign-in, the same read the Friends page starts; when the groups
@@ -15,7 +15,7 @@
  */
 import type { GameFavoriteGroup, GameFavoriteKind } from '@shared/gameFavorites'
 import type { LinkedProfile } from '@shared/linkedProfiles'
-import type { AccountRef, Platform } from '@shared/types'
+import type { AccountRef, Friend, Platform } from '@shared/types'
 
 export const DATA_EXPORT_FORMAT = 1
 /** Longest an export waits for the once-per-sign-in favorites read. */
@@ -90,8 +90,8 @@ export interface ExportFavoriteGroups {
 export interface DataExportSources {
   /** The signed-in account for a platform, or null. Used to scope the data, never written. */
   accountId: (platform: Platform) => string | null
-  /** Everyone on the loaded friends list, or null before it first arrives. */
-  roster: (platform: Platform) => { id: string; name: string }[] | null
+  /** Everyone on the friends list, or null before it first arrives. */
+  friends: (platform: Platform) => readonly Pick<Friend, 'platformUserId' | 'displayName'>[] | null
   favoriteFriendIds: (account: AccountRef) => string[]
   favoriteWorlds: (account: AccountRef) => { worldId: string; name: string }[]
   notes: (account: AccountRef) => Record<string, string>
@@ -129,7 +129,7 @@ function groupNames(keys: readonly string[] = [], groups: readonly NamedGroup[])
 
 function exportPlatform(account: AccountRef, sources: DataExportSources): ExportedPlatform {
   const { platform } = account
-  const roster = sources.roster(platform)
+  const friends = sources.friends(platform)
   const notes = sources.notes(account)
   const loaded = sources.gameFavorites(platform)
   const game = typeof loaded === 'string' ? null : loaded
@@ -143,7 +143,7 @@ function exportPlatform(account: AccountRef, sources: DataExportSources): Export
     }
     return row
   }
-  for (const friend of roster ?? []) person(friend.id).name = friend.name
+  for (const friend of friends ?? []) person(friend.platformUserId).name = friend.displayName
   for (const id of sources.favoriteFriendIds(account)) person(id).favorite = true
   for (const id of Object.keys(notes)) {
     const note = notes[id]
@@ -185,7 +185,7 @@ function exportPlatform(account: AccountRef, sources: DataExportSources): Export
   }
 
   return {
-    friendsListLoaded: roster !== null,
+    friendsListLoaded: friends !== null,
     gameFavorites: typeof loaded === 'string' ? loaded : 'included',
     friends: [...people.values()].sort(byNameThenId),
     favoriteWorlds: [...worlds.values()].sort(byNameThenId)

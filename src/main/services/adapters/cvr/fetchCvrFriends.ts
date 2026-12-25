@@ -50,7 +50,7 @@ function normalize(raw: RawCvrFriend, platformUserId: string): CvrFriend {
     platform: 'chilloutvr',
     platformUserId,
     displayName: raw.name,
-    avatarUrl: raw.imageUrl ?? null,
+    avatarUrl: raw.imageUrl || null,
     presence: { state: 'offline' },
     status: null,
     statusDescription: null,

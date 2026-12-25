@@ -1,26 +1,22 @@
 // @vitest-environment jsdom
-/**
- * useLiveFriendEvents — CVR presence-snapshot race (2026-07-08).
- *
- * CVR pushes the ONLINE_FRIENDS snapshot on WS connect, which BEATS the slower
- * REST roster fetch. If the snapshot is only applied live it hits an empty cache
- * and is dropped — leaving every friend offline (the bug the owner saw). The fix
- * buffers the latest snapshot per platform and re-applies it when the roster
- * fetch resolves. These tests pin that, and the no-re-apply-loop guard.
- */
-import { screen, cleanup, act, waitFor, fireEvent } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+/** What the window does with main's pushes, next to the lists it shows. How a push
+ *  and an answer that cross come together is in `queries/friends.test.tsx`. */
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import type { QueryClient } from '@tanstack/react-query'
-import { useEffect } from 'react'
-import type { Friend } from '@shared/types'
-import { friendsQueryKey, useFriends } from '../queries/friends'
-import { authStatusQueryKey } from '../queries/auth'
-import { QUERY_CACHE_STORAGE_KEY } from '../queries/cache'
-import { appStatusQueryKey } from '../queries/appStatus'
-import { useProfileSelection } from '../stores/profileSelection'
-import { useFriendsStore } from '../stores/friends'
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import { cvrFriend, vrcFriend } from '@shared/__testutils__/friends'
+import type { BroadcastAdapterEvent, FriendEvent, FriendsAnswer } from '@shared/ipc'
+import type { AuthState, Friend, Platform } from '@shared/types'
 import FriendsList from '../components/FriendsList'
 import i18n from '../i18n'
+import { appStatusQueryKey } from '../queries/appStatus'
+import { QUERY_CACHE_STORAGE_KEY } from '../queries/cache'
+import { friendsQueryKey, useFriends } from '../queries/friends'
+import { useFriendsStore } from '../stores/friends'
+import { useProfileSelection } from '../stores/profileSelection'
+import { friendsAnswer, withPresence } from '../test-utils/friendFixture'
+import { emptyClient, newClient, render, setAuth } from '../test-utils/render'
+import { pushChannel, stubBridge } from '../test-utils/stubBridge'
 import {
   ROSTER_CHANGED_MAX_WAIT_MS,
   ROSTER_CHANGED_SETTLE_MS,
@@ -29,546 +25,170 @@ import {
   rosterSlowDownRetryMs,
   useLiveFriendEvents
 } from './useLiveFriendEvents'
-import { stubBridge } from '../test-utils/stubBridge'
-import { emptyClient, render } from '../test-utils/render'
 
-const G1 = '11111111-1111-1111-1111-111111111111'
-
-function cvrFriend(state: 'in-game' | 'offline'): Friend {
-  return {
-    platformUserId: G1,
-    platform: 'chilloutvr',
-    displayName: 'K',
-    avatarUrl: null,
-    presence: { state },
-    status: null,
-    statusDescription: null,
-    instance: null,
-    trustRank: null
-  } as unknown as Friend
-}
-
-function vrcFriend(displayName: string): Friend {
-  return {
-    ...cvrFriend('offline'),
-    platformUserId: `usr_${displayName.toLowerCase()}`,
-    platform: 'vrchat',
-    displayName
-  }
-}
-
-const snapshotEvent = {
+const ada = vrcFriend({ platformUserId: 'ada', displayName: 'Ada' })
+const kai = cvrFriend({ platformUserId: 'kai', displayName: 'Kai' })
+const kaiInGame = withPresence(kai, 'in-game')
+const kaiIsInGame: BroadcastAdapterEvent = {
   type: 'presence-snapshot',
   platform: 'chilloutvr',
-  entries: [{ platformUserId: G1, presence: { state: 'in-game' }, instance: null }]
+  entries: [{ platformUserId: 'kai', presence: { state: 'in-game' }, instance: null }]
 }
 
-let fireFriendEvent: ((e: unknown) => void) | undefined
-let fireIdentityBoundary: ((payload: { platform: 'vrchat' | 'chilloutvr' }) => void) | undefined
-const unsubscribeFriendEvent = vi.fn()
-const unsubscribeIdentityBoundary = vi.fn()
+let getFriends: Mock<(request: { platform: Platform }) => Promise<FriendsAnswer>>
+let getAuthStatus: Mock
+let events: ReturnType<typeof pushChannel<FriendEvent>>
+let boundary: ReturnType<typeof pushChannel<{ platform: Platform }>>
+let revision: number
 
-function installBridge(overrides: Record<string, unknown> = {}): void {
-  const onFriendEvent = (cb: (e: unknown) => void): (() => void) => {
-    fireFriendEvent = cb
-    return () => {
-      fireFriendEvent = undefined
-      unsubscribeFriendEvent()
-    }
-  }
-  const onIdentityBoundary = (
-    cb: (payload: { platform: 'vrchat' | 'chilloutvr' }) => void
-  ): (() => void) => {
-    fireIdentityBoundary = cb
-    return () => {
-      fireIdentityBoundary = undefined
-      unsubscribeIdentityBoundary()
-    }
-  }
-  window.vrx = stubBridge({ onFriendEvent, onIdentityBoundary, ...overrides })
-}
+const push = (event: BroadcastAdapterEvent): void =>
+  act(() => events.push({ ...event, revision: (revision += 1) }))
+const sessionDied = (platform: Platform): void => push({ type: 'auth-invalidated', platform })
+const live = (platform: Platform): void => push({ type: 'connection', platform, health: 'live' })
+const otherAccount = (platform: Platform): void => act(() => boundary.push({ platform }))
 
-function Probe(): React.JSX.Element {
+const reads = (platform: Platform): number =>
+  getFriends.mock.calls.filter(([request]) => request.platform === platform).length
+const list = (client: QueryClient, platform: Platform): Friend[] | undefined =>
+  client.getQueryData(friendsQueryKey(platform))
+const saved = (): string | null => window.localStorage.getItem(QUERY_CACHE_STORAGE_KEY)
+/** Lets answers and what waits on them through. Works with fake timers too. */
+const settle = (): Promise<void> =>
+  act(async () => {
+    for (let i = 0; i < 20; i++) await Promise.resolve()
+  })
+
+/** The app as far as the friends lists go. */
+function App(): null {
   useLiveFriendEvents()
-  return <></>
+  useFriends('vrchat')
+  useFriends('chilloutvr')
+  return null
 }
 
-const mount = (client: QueryClient): void => {
-  render(<Probe />, client)
+/** The app with these lists already in it, so that nothing is read at first. */
+function open(lists: Partial<Record<Platform, Friend[]>>, client = newClient()): QueryClient {
+  for (const [platform, friends] of Object.entries(lists)) {
+    client.setQueryData(['friends', platform], friends)
+  }
+  render(<App />, client)
+  return client
 }
 
-function FriendsProbe({
-  onData
-}: {
-  onData: (friends: Friend[] | undefined) => void
-}): React.JSX.Element {
-  useLiveFriendEvents()
-  const friends = useFriends('vrchat').data
-  useEffect(() => onData(friends), [friends, onData])
-  return <></>
-}
-
-const mountFriends = (
-  client: QueryClient,
-  onData: (friends: Friend[] | undefined) => void
-): ReturnType<typeof render> => render(<FriendsProbe onData={onData} />, client)
+beforeEach(() => {
+  revision = 0
+  events = pushChannel()
+  boundary = pushChannel()
+  getFriends = vi.fn(({ platform }) =>
+    Promise.resolve(friendsAnswer(platform === 'vrchat' ? [ada] : [kai]))
+  )
+  getAuthStatus = vi.fn(() => new Promise(() => undefined))
+  window.vrx = stubBridge({
+    getFriends,
+    getAuthStatus,
+    onFriendEvent: events.on,
+    onIdentityBoundary: boundary.on
+  })
+})
 
 afterEach(() => {
   cleanup()
-  fireFriendEvent = undefined
-  fireIdentityBoundary = undefined
-  unsubscribeFriendEvent.mockClear()
-  unsubscribeIdentityBoundary.mockClear()
+  vi.useRealTimers()
   window.localStorage.clear()
   useFriendsStore.setState({ search: '', platformFilter: 'all' })
   useProfileSelection.getState().select(null)
 })
 
-describe('useLiveFriendEvents — CVR presence-snapshot race', () => {
-  it('buffers a snapshot that beats the roster, then applies it once the roster fetch resolves', async () => {
-    installBridge()
-    const client = emptyClient()
-    mount(client)
-
-    // Snapshot arrives BEFORE the roster is cached → dropped live, but buffered.
-    act(() => fireFriendEvent!(snapshotEvent))
-    expect(client.getQueryData(friendsQueryKey('chilloutvr'))).toBeUndefined()
-
-    // Roster fetch resolves (a non-manual 'success') → buffered snapshot re-applies.
-    await act(async () => {
-      await client.fetchQuery({
-        staleTime: 0,
-        queryKey: friendsQueryKey('chilloutvr'),
-        queryFn: () => Promise.resolve([cvrFriend('offline')])
-      })
-    })
-
-    const cached = client.getQueryData<Friend[]>(friendsQueryKey('chilloutvr'))
-    expect(cached?.[0]?.presence.state).toBe('in-game') // presence applied, not stuck offline
+describe('live events and the connection', () => {
+  it('puts an event on the list it is about', () => {
+    const client = open({ vrchat: [ada], chilloutvr: [kai] })
+    push(kaiIsInGame)
+    expect(list(client, 'chilloutvr')).toEqual([kaiInGame])
+    expect(list(client, 'vrchat')).toEqual([ada])
   })
 
-  it('applies a snapshot immediately when the roster is already cached (normal path, no re-apply loop)', () => {
-    installBridge()
-    const client = emptyClient()
-    client.setQueryData(friendsQueryKey('chilloutvr'), [cvrFriend('offline')])
-    mount(client)
-
-    // If the re-apply subscription re-triggered on our own setQueryData writes,
-    // this would recurse/hang; it completes because manual writes are filtered.
-    act(() => fireFriendEvent!(snapshotEvent))
-
-    const cached = client.getQueryData<Friend[]>(friendsQueryKey('chilloutvr'))
-    expect(cached?.[0]?.presence.state).toBe('in-game')
-  })
-
-  it('drops the buffer on a WS drop so a REST reconcile cannot resurrect stale in-game presence (Codex)', async () => {
-    installBridge()
-    const client = emptyClient()
-    mount(client)
-
-    // Snapshot buffered + roster loaded → presence applied (buffer is now active).
-    act(() => fireFriendEvent!(snapshotEvent))
-    await act(async () => {
-      await client.fetchQuery({
-        staleTime: 0,
-        queryKey: friendsQueryKey('chilloutvr'),
-        queryFn: () => Promise.resolve([cvrFriend('offline')])
-      })
-    })
-    expect(client.getQueryData<Friend[]>(friendsQueryKey('chilloutvr'))?.[0]?.presence.state).toBe(
-      'in-game'
-    )
-
-    // WS drops — the buffered snapshot is now stale and must be discarded.
-    act(() => fireFriendEvent!({ type: 'connection', platform: 'chilloutvr', health: 'down' }))
-
-    // A periodic REST reconcile during the outage returns everyone offline.
-    await act(async () => {
-      await client.fetchQuery({
-        staleTime: 0,
-        queryKey: friendsQueryKey('chilloutvr'),
-        queryFn: () => Promise.resolve([cvrFriend('offline')])
-      })
-    })
-
-    // Stale in-game must NOT come back — the friend stays offline while we're blind.
-    expect(client.getQueryData<Friend[]>(friendsQueryKey('chilloutvr'))?.[0]?.presence.state).toBe(
-      'offline'
-    )
-  })
-
-  it('on auth-invalidated: re-checks auth AND drops the stale friend roster (VRX-195)', () => {
-    installBridge()
-    const client = emptyClient()
-    // A cached CVR roster from before the session died.
-    client.setQueryData(friendsQueryKey('chilloutvr'), [cvrFriend('in-game')])
-    const invalidate = vi.spyOn(client, 'invalidateQueries')
-    mount(client)
-
-    act(() => fireFriendEvent!({ type: 'auth-invalidated', platform: 'chilloutvr' }))
-
-    // (1) auth is re-checked so the Accounts card flips to reconnect.
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: authStatusQueryKey('chilloutvr') })
-    // (2) the now-unauthorized roster is emptied without removing the mounted query.
-    expect(client.getQueryData<Friend[]>(friendsQueryKey('chilloutvr'))).toEqual([])
-  })
-
-  it('on auth-invalidated: persists the corrected empty roster (VRX-155)', () => {
-    installBridge()
-    const client = emptyClient()
-    window.localStorage.setItem(QUERY_CACHE_STORAGE_KEY, '{"clientState":{}}')
-    mount(client)
-
-    act(() => fireFriendEvent!({ type: 'auth-invalidated', platform: 'chilloutvr' }))
-
-    expect(window.localStorage.getItem(QUERY_CACHE_STORAGE_KEY)).toContain('"data":[]')
-  })
-
-  it('quarantines a dead-session platform: a LATE snapshot after auth-invalidated is not applied (Codex)', async () => {
-    installBridge()
-    const client = emptyClient()
-    mount(client)
-
-    act(() => fireFriendEvent!({ type: 'auth-invalidated', platform: 'chilloutvr' }))
-    // A late ONLINE_FRIENDS from the still-open dead socket must be ignored (not buffered).
-    act(() => fireFriendEvent!(snapshotEvent))
-    // A roster fetch resolves (reconcile / reconnect attempt) — while quarantined
-    // even a successful roster is forced back to [], so there's nothing for the
-    // stale snapshot to re-apply onto.
-    await act(async () => {
-      await client.fetchQuery({
-        staleTime: 0,
-        queryKey: friendsQueryKey('chilloutvr'),
-        queryFn: () => Promise.resolve([cvrFriend('offline')])
-      })
-    })
-
-    // Quarantined → roster stays empty; the stale snapshot was never applied.
-    expect(client.getQueryData<Friend[]>(friendsQueryKey('chilloutvr'))).toEqual([])
-  })
-
-  it('quarantines a late friends-query SUCCESS: a fetch resolving after auth-invalidated is forced back to [] (Codex)', async () => {
-    installBridge()
-    const client = emptyClient()
-    mount(client)
-
-    act(() => fireFriendEvent!({ type: 'auth-invalidated', platform: 'chilloutvr' }))
-    // A late / in-flight friends request resolves SUCCESSFULLY with the old roster.
-    await act(async () => {
-      await client.fetchQuery({
-        staleTime: 0,
-        queryKey: friendsQueryKey('chilloutvr'),
-        queryFn: () => Promise.resolve([cvrFriend('in-game')])
-      })
-    })
-
-    // The quarantine invariant forces the roster back to [] — the stale/
-    // unauthorized data never survives across the auth boundary.
-    expect(client.getQueryData<Friend[]>(friendsQueryKey('chilloutvr'))).toEqual([])
-  })
-
-  it('lifts the quarantine even when re-auth is written via setQueryData (manual), not only a refetch (Codex)', async () => {
-    installBridge()
-    const client = emptyClient()
-    mount(client)
-
-    act(() => fireFriendEvent!({ type: 'auth-invalidated', platform: 'chilloutvr' }))
-    expect(client.getQueryData(friendsQueryKey('chilloutvr'))).toEqual([]) // quarantined
-
-    // Re-login writes auth-status directly (a MANUAL setQueryData, not an
-    // invalidate/refetch). The lift must still fire so the platform can't get
-    // stuck quarantined regardless of HOW the login flow writes auth-status.
-    act(() => {
-      client.setQueryData(authStatusQueryKey('chilloutvr'), { state: 'authenticated' as const })
-    })
-
-    // Quarantine lifted → a real (non-manual) friends fetch now POPULATES instead
-    // of being forced back to []. If the manual auth write had NOT lifted it, the
-    // quarantine invariant would force this fetch empty.
-    await act(async () => {
-      await client.fetchQuery({
-        staleTime: 0,
-        queryKey: friendsQueryKey('chilloutvr'),
-        queryFn: () => Promise.resolve([cvrFriend('offline')])
-      })
-    })
-    expect(client.getQueryData<Friend[]>(friendsQueryKey('chilloutvr'))?.[0]?.presence.state).toBe(
-      'offline'
-    )
-  })
-
-  it('lifts the quarantine when the platform RE-AUTHENTICATES (auth-status success), not only on connection:live (Codex)', async () => {
-    installBridge()
-    const client = emptyClient()
-    mount(client)
-
-    act(() => fireFriendEvent!({ type: 'auth-invalidated', platform: 'chilloutvr' }))
-    expect(client.getQueryData(friendsQueryKey('chilloutvr'))).toEqual([]) // quarantined
-
-    // Re-login: the auth query resolves to `authenticated` (no connection:live yet).
-    await act(async () => {
-      await client.fetchQuery({
-        staleTime: 0,
-        queryKey: authStatusQueryKey('chilloutvr'),
-        queryFn: () => Promise.resolve({ state: 'authenticated' as const })
-      })
-    })
-    // Quarantine lifted → a friends fetch now POPULATES (not forced back to []).
-    await act(async () => {
-      await client.fetchQuery({
-        staleTime: 0,
-        queryKey: friendsQueryKey('chilloutvr'),
-        queryFn: () => Promise.resolve([cvrFriend('offline')])
-      })
-    })
-
-    expect(client.getQueryData<Friend[]>(friendsQueryKey('chilloutvr'))?.[0]?.presence.state).toBe(
-      'offline'
-    )
-  })
-
-  it('resets community answers once the same account is back after a 401, and only then', () => {
-    installBridge()
-    const client = emptyClient()
-    const vrcSearch = ['community-search', 'vrchat', 'usr_me', 'tea'] as const
-    const vrcProfile = ['profile', 'vrchat', 'usr_me', 'usr_x'] as const
-    const cvrSearch = ['community-search', 'chilloutvr', 'cvr-me', 'tea'] as const
-    const vrcGameFavorites = ['game-favorites', 'vrchat', 'usr_me'] as const
-    const cvrGameFavorites = ['game-favorites', 'chilloutvr', 'cvr-me'] as const
-    client.setQueryData(vrcSearch, { ok: true })
-    client.setQueryData(vrcProfile, { ok: true })
-    client.setQueryData(cvrSearch, { ok: true })
-    client.setQueryData(vrcGameFavorites, { state: 'ready' })
-    client.setQueryData(cvrGameFavorites, { state: 'ready' })
-    mount(client)
-
-    act(() => fireFriendEvent!({ type: 'auth-invalidated', platform: 'vrchat' }))
-    // Still shown while the session is checked again.
-    expect(client.getQueryData(vrcSearch)).toEqual({ ok: true })
-
-    act(() => {
-      client.setQueryData(authStatusQueryKey('vrchat'), {
-        state: 'authenticated' as const,
-        accountId: 'usr_me'
-      })
-    })
-    expect(client.getQueryData(vrcSearch)).toBeUndefined()
-    expect(client.getQueryData(vrcProfile)).toBeUndefined()
-    expect(client.getQueryData(cvrSearch)).toEqual({ ok: true })
-    // Main forgot the game favorites at the 401, so they are read again too.
-    expect(client.getQueryData(vrcGameFavorites)).toBeUndefined()
-    expect(client.getQueryData(cvrGameFavorites)).toEqual({ state: 'ready' })
-
-    // A later status check does not reset fresh answers again.
-    client.setQueryData(vrcSearch, { ok: true })
-    act(() => {
-      client.setQueryData(authStatusQueryKey('vrchat'), {
-        state: 'authenticated' as const,
-        accountId: 'usr_me',
-        checkedAt: 1
-      })
-    })
-    expect(client.getQueryData(vrcSearch)).toEqual({ ok: true })
-  })
-
-  it('does NOT lift the quarantine on connection:live alone — socket-open is not proof of re-auth (Codex)', async () => {
-    installBridge()
-    const client = emptyClient()
-    mount(client)
-
-    act(() => fireFriendEvent!({ type: 'auth-invalidated', platform: 'chilloutvr' }))
-    const invalidate = vi.spyOn(client, 'invalidateQueries')
-    // A socket opens (an in-flight reconnect can open with a STALE token before
-    // the server rejects it) → 'live' fires, but that is NOT proof of re-auth.
-    act(() => fireFriendEvent!({ type: 'connection', platform: 'chilloutvr', health: 'live' }))
-    act(() => fireFriendEvent!(snapshotEvent))
-    // 'live' while quarantined must re-verify auth, NOT refetch friends — a friends
-    // invalidation would wake the useFriends observer → hit the dead session → 401
-    // → auth-invalidated churn (CodeRabbit). Only auth-status is invalidated here.
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: authStatusQueryKey('chilloutvr') })
-    expect(invalidate).not.toHaveBeenCalledWith({ queryKey: friendsQueryKey('chilloutvr') })
-    // A friends fetch resolving after 'live' is STILL forced back to [] — the
-    // quarantine held; only an authenticated auth-status releases it (test above).
-    await act(async () => {
-      await client.fetchQuery({
-        staleTime: 0,
-        queryKey: friendsQueryKey('chilloutvr'),
-        queryFn: () => Promise.resolve([cvrFriend('offline')])
-      })
-    })
-
-    expect(client.getQueryData<Friend[]>(friendsQueryKey('chilloutvr'))).toEqual([])
-  })
-
-  it('ignores a roster-changed from a lingering dead socket while quarantined (no refetch → no 401 loop) (Codex)', () => {
-    installBridge()
-    const client = emptyClient()
-    mount(client)
-
-    const invalidate = vi.spyOn(client, 'invalidateQueries')
-    act(() => fireFriendEvent!({ type: 'auth-invalidated', platform: 'chilloutvr' }))
-    // The old socket lingers and emits a roster change AFTER the session died.
-    act(() => fireFriendEvent!({ type: 'roster-changed', platform: 'chilloutvr' }))
-
-    // It must NOT invalidate (→ refetch → 401) the friends query while quarantined
-    // — auth-invalidated only ever invalidates auth-status, never friends.
-    expect(invalidate).not.toHaveBeenCalledWith({ queryKey: friendsQueryKey('chilloutvr') })
-    expect(client.getQueryData<Friend[]>(friendsQueryKey('chilloutvr'))).toEqual([])
-  })
-})
-
-describe('useLiveFriendEvents — connection health', () => {
-  it('writes each pushed socket change into the app status the top bar reads', () => {
-    installBridge()
-    const client = emptyClient()
-    mount(client)
-
-    act(() => fireFriendEvent!({ type: 'connection', platform: 'vrchat', health: 'live' }))
+  it('shows each change of a connection in the top bar at once', () => {
+    const client = open({ vrchat: [ada], chilloutvr: [kai] })
+    live('vrchat')
     // Nothing said about the other platform yet: it is still connecting.
     expect(client.getQueryData(appStatusQueryKey)).toEqual({
       vrchat: 'live',
       chilloutvr: 'reconnecting'
     })
-    act(() => fireFriendEvent!({ type: 'connection', platform: 'chilloutvr', health: 'down' }))
+    push({ type: 'connection', platform: 'chilloutvr', health: 'down' })
     expect(client.getQueryData(appStatusQueryKey)).toEqual({ vrchat: 'live', chilloutvr: 'down' })
   })
-})
 
-describe('useLiveFriendEvents — roster-changed bursts', () => {
-  afterEach(() => {
-    vi.useRealTimers()
+  it('reads the list again once the connection is live, and not when it is lost', async () => {
+    open({ vrchat: [ada], chilloutvr: [kai] })
+    push({ type: 'connection', platform: 'vrchat', health: 'reconnecting' })
+    await settle()
+    expect(reads('vrchat')).toBe(0)
+    live('vrchat')
+    await waitFor(() => expect(reads('vrchat')).toBe(1))
+    expect(reads('chilloutvr')).toBe(0)
   })
 
-  it('turns a burst of roster changes into one re-read, and keeps re-reading while it lasts', () => {
-    vi.useFakeTimers()
-    installBridge()
-    const client = emptyClient()
-    mount(client)
-    const invalidate = vi.spyOn(client, 'invalidateQueries')
-    const rosterReads = (): number =>
-      invalidate.mock.calls.filter(
-        ([filters]) =>
-          JSON.stringify(filters?.queryKey) === JSON.stringify(friendsQueryKey('chilloutvr'))
-      ).length
-
-    act(() => {
-      for (let i = 0; i < 60; i++)
-        fireFriendEvent!({ type: 'roster-changed', platform: 'chilloutvr' })
-    })
-    expect(rosterReads()).toBe(0)
-    act(() => {
-      vi.advanceTimersByTime(ROSTER_CHANGED_SETTLE_MS)
-    })
-    expect(rosterReads()).toBe(1)
-
-    // A steady trickle still re-reads now and then instead of never.
-    act(() => {
-      for (let t = 0; t < ROSTER_CHANGED_MAX_WAIT_MS + 1_000; t += 200) {
-        fireFriendEvent!({ type: 'roster-changed', platform: 'chilloutvr' })
-        vi.advanceTimersByTime(200)
-      }
-    })
-    expect(rosterReads()).toBe(2)
-    act(() => {
-      vi.advanceTimersByTime(ROSTER_CHANGED_SETTLE_MS)
-    })
-    expect(rosterReads()).toBe(3)
-  })
-
-  it('drops a waiting re-read when the platform signs out', () => {
-    vi.useFakeTimers()
-    installBridge()
-    const client = emptyClient()
-    mount(client)
-    const invalidate = vi.spyOn(client, 'invalidateQueries')
-    act(() => fireFriendEvent!({ type: 'roster-changed', platform: 'chilloutvr' }))
-    act(() => fireFriendEvent!({ type: 'auth-invalidated', platform: 'chilloutvr' }))
-    act(() => {
-      vi.advanceTimersByTime(ROSTER_CHANGED_MAX_WAIT_MS)
-    })
-    expect(invalidate).not.toHaveBeenCalledWith({ queryKey: friendsQueryKey('chilloutvr') })
+  it('asks again also while the first list is still being read, which may miss the change', async () => {
+    getFriends.mockReturnValue(new Promise(() => undefined))
+    open({})
+    expect(reads('vrchat')).toBe(1)
+    live('vrchat')
+    await waitFor(() => expect(reads('vrchat')).toBe(2))
   })
 })
 
-describe('useLiveFriendEvents — a friends read refused for a slow-down', () => {
-  afterEach(() => {
-    vi.useRealTimers()
-  })
+describe('"the friends list changed"', () => {
+  const change = (): void => push({ type: 'roster-changed', platform: 'chilloutvr' })
 
-  it('reads once more after the slow-down, and not once a read lands', async () => {
+  it('is one read for a burst, and one now and then while they keep coming', async () => {
     vi.useFakeTimers()
-    installBridge()
-    const client = emptyClient()
-    mount(client)
-    const invalidate = vi.spyOn(client, 'invalidateQueries')
-    const reads = (): number =>
-      invalidate.mock.calls.filter(
-        ([filters]) =>
-          JSON.stringify(filters?.queryKey) === JSON.stringify(friendsQueryKey('chilloutvr'))
-      ).length
+    open({ vrchat: [ada], chilloutvr: [kai] })
+    for (let i = 0; i < 60; i++) change()
+    await settle()
+    expect(reads('chilloutvr')).toBe(0)
+    act(() => void vi.advanceTimersByTime(ROSTER_CHANGED_SETTLE_MS))
+    await settle()
+    expect(reads('chilloutvr')).toBe(1)
 
-    await act(async () => {
-      await client
-        .fetchQuery({
-          staleTime: 0,
-          queryKey: friendsQueryKey('chilloutvr'),
-          queryFn: () => Promise.reject(new Error('rate_limited'))
-        })
-        .catch(() => undefined)
-    })
-    act(() => {
-      vi.advanceTimersByTime(ROSTER_SLOW_DOWN_RETRY_MS - 1)
-    })
-    expect(reads()).toBe(0)
-    act(() => {
-      vi.advanceTimersByTime(1)
-    })
-    expect(reads()).toBe(1)
-
-    // A refusal followed by a read that lands some other way waits for nothing.
-    await act(async () => {
-      await client
-        .fetchQuery({
-          staleTime: 0,
-          queryKey: friendsQueryKey('chilloutvr'),
-          queryFn: () => Promise.reject(new Error('rate_limited'))
-        })
-        .catch(() => undefined)
-      await client.fetchQuery({
-        staleTime: 0,
-        queryKey: friendsQueryKey('chilloutvr'),
-        queryFn: () => Promise.resolve([])
-      })
-    })
-    act(() => {
-      vi.advanceTimersByTime(ROSTER_SLOW_DOWN_RETRY_MS)
-    })
-    expect(reads()).toBe(1)
-  })
-
-  it('waits twice as long after each refusal in a row, and starts over once a read lands', async () => {
-    vi.useFakeTimers()
-    installBridge()
-    const client = emptyClient()
-    mount(client)
-    const invalidate = vi.spyOn(client, 'invalidateQueries')
-    const reads = (): number =>
-      invalidate.mock.calls.filter(
-        ([filters]) =>
-          JSON.stringify(filters?.queryKey) === JSON.stringify(friendsQueryKey('vrchat'))
-      ).length
-    const refuse = async (): Promise<void> => {
-      await act(async () => {
-        await client
-          .fetchQuery({
-            staleTime: 0,
-            queryKey: friendsQueryKey('vrchat'),
-            queryFn: () => Promise.reject(new Error('rate_limited'))
-          })
-          .catch(() => undefined)
-      })
+    for (let t = 0; t < ROSTER_CHANGED_MAX_WAIT_MS + 1_000; t += 200) {
+      change()
+      act(() => void vi.advanceTimersByTime(200))
     }
+    await settle()
+    expect(reads('chilloutvr')).toBe(2)
+    act(() => void vi.advanceTimersByTime(ROSTER_CHANGED_SETTLE_MS))
+    await settle()
+    expect(reads('chilloutvr')).toBe(3)
+  })
 
+  it('is no read any more once the session is gone', async () => {
+    vi.useFakeTimers()
+    open({ vrchat: [ada], chilloutvr: [kai] })
+    change()
+    sessionDied('chilloutvr')
+    act(() => void vi.advanceTimersByTime(ROSTER_CHANGED_MAX_WAIT_MS))
+    await settle()
+    expect(reads('chilloutvr')).toBe(0)
+  })
+})
+
+describe('a read refused for a slow-down', () => {
+  const later = async (ms: number): Promise<void> => {
+    act(() => void vi.advanceTimersByTime(ms))
+    await settle()
+  }
+  /** Refused, until told otherwise. */
+  async function openRefused(): Promise<QueryClient> {
+    vi.useFakeTimers()
+    getFriends.mockRejectedValue(new Error('rate_limited'))
+    const client = open({ chilloutvr: [kai] })
+    await settle()
+    expect(reads('vrchat')).toBe(1)
+    return client
+  }
+
+  it('is made again after a while, twice as long after each refusal, until one lands', async () => {
     expect([0, 1, 2, 3, 4, 5, 30].map(rosterSlowDownRetryMs)).toEqual([
       30_000,
       60_000,
@@ -578,577 +198,237 @@ describe('useLiveFriendEvents — a friends read refused for a slow-down', () =>
       ROSTER_SLOW_DOWN_RETRY_MAX_MS,
       ROSTER_SLOW_DOWN_RETRY_MAX_MS
     ])
+    const client = await openRefused()
+    await later(ROSTER_SLOW_DOWN_RETRY_MS - 1)
+    expect(reads('vrchat')).toBe(1)
+    await later(1)
+    expect(reads('vrchat')).toBe(2)
 
-    await refuse()
-    act(() => {
-      vi.advanceTimersByTime(ROSTER_SLOW_DOWN_RETRY_MS)
-    })
-    expect(reads()).toBe(1)
+    await later(ROSTER_SLOW_DOWN_RETRY_MS * 2 - 1)
+    expect(reads('vrchat')).toBe(2)
+    getFriends.mockResolvedValueOnce(friendsAnswer([ada]))
+    await later(1)
+    expect(reads('vrchat')).toBe(3)
+    expect(list(client, 'vrchat')).toEqual([ada])
 
-    // Refused again: the second wait is twice the first.
-    await refuse()
-    act(() => {
-      vi.advanceTimersByTime(ROSTER_SLOW_DOWN_RETRY_MS * 2 - 1)
-    })
-    expect(reads()).toBe(1)
-    act(() => {
-      vi.advanceTimersByTime(1)
-    })
-    expect(reads()).toBe(2)
+    // It landed, so nothing waits any more, and the next refusal waits 30 s again.
+    await later(ROSTER_SLOW_DOWN_RETRY_MAX_MS / 10)
+    expect(reads('vrchat')).toBe(3)
+    live('vrchat')
+    await settle()
+    expect(reads('vrchat')).toBe(4)
+    await later(ROSTER_SLOW_DOWN_RETRY_MS)
+    expect(reads('vrchat')).toBe(5)
+  })
 
-    // A read that lands clears the count, so the next refusal waits 30 s again.
-    await act(async () => {
-      await client.fetchQuery({
-        staleTime: 0,
-        queryKey: friendsQueryKey('vrchat'),
-        queryFn: () => Promise.resolve([])
-      })
-    })
-    await refuse()
-    act(() => {
-      vi.advanceTimersByTime(ROSTER_SLOW_DOWN_RETRY_MS)
-    })
-    expect(reads()).toBe(3)
+  it('is not made again once a read landed some other way', async () => {
+    const client = await openRefused()
+    getFriends.mockResolvedValue(friendsAnswer([ada]))
+    live('vrchat')
+    await settle()
+    expect(list(client, 'vrchat')).toEqual([ada])
+    await later(ROSTER_SLOW_DOWN_RETRY_MS)
+    expect(reads('vrchat')).toBe(2)
+  })
+
+  it('still waits its turn when something else about the platform comes in', async () => {
+    const client = await openRefused()
+    act(() => void client.setQueryData(['players-online', 'vrchat', 'vrchat-me'], { ok: true }))
+    await later(ROSTER_SLOW_DOWN_RETRY_MS)
+    expect(reads('vrchat')).toBe(2)
+  })
+
+  it('is not made for the next account, which starts with a short wait again', async () => {
+    const client = await openRefused()
+    await later(ROSTER_SLOW_DOWN_RETRY_MS)
+    expect(reads('vrchat')).toBe(2)
+    otherAccount('vrchat')
+    await later(ROSTER_SLOW_DOWN_RETRY_MS * 2)
+    expect(reads('vrchat')).toBe(2)
+
+    act(() => setAuth(client, 'vrchat'))
+    await settle()
+    expect(reads('vrchat')).toBe(3)
+    await later(ROSTER_SLOW_DOWN_RETRY_MS)
+    expect(reads('vrchat')).toBe(4)
+  })
+
+  it('is the only one that is: any other failure waits for the user', async () => {
+    vi.useFakeTimers()
+    getFriends.mockRejectedValue(new Error('read failed'))
+    open({ chilloutvr: [kai] })
+    await settle()
+    await later(ROSTER_SLOW_DOWN_RETRY_MS)
+    expect(reads('vrchat')).toBe(1)
   })
 })
 
-describe('useLiveFriendEvents — identity boundary', () => {
-  it('drops cached friend notes while the drawer hook is unmounted', () => {
-    installBridge()
-    const client = emptyClient()
-    const vrcNoteKey = ['friend-note', 'vrchat', 'usr_a', 0] as const
-    const cvrNoteKey = ['friend-note', 'chilloutvr', G1, 0] as const
-    client.setQueryData(vrcNoteKey, { note: 'Account A private note' })
-    client.setQueryData(cvrNoteKey, { note: 'Other platform note' })
-    mount(client)
-
-    act(() => fireIdentityBoundary!({ platform: 'vrchat' }))
-
-    expect(client.getQueryData(vrcNoteKey)).toBeUndefined()
-    expect(client.getQueryData(cvrNoteKey)).toEqual({ note: 'Other platform note' })
+describe('a session that died', () => {
+  it('takes the list with it at once, on disk too, and has the sign-in checked', () => {
+    const client = open({ vrchat: [ada], chilloutvr: [kai] })
+    sessionDied('chilloutvr')
+    expect(list(client, 'chilloutvr')).toBeUndefined()
+    expect(list(client, 'vrchat')).toEqual([ada])
+    expect(saved()).toContain('Ada')
+    expect(saved()).not.toContain('Kai')
+    expect(getAuthStatus.mock.calls).toEqual([[{ platform: 'chilloutvr' }]])
   })
 
-  it("drops the outgoing account's alert picks and keeps the other platform's", () => {
-    installBridge()
-    const client = emptyClient()
-    const vrcPicksKey = ['alert-picks', 'vrchat', 'usr_me'] as const
-    const cvrPicksKey = ['alert-picks', 'chilloutvr', 'cvr-me'] as const
-    client.setQueryData(vrcPicksKey, { friendIds: ['usr_a'] })
-    client.setQueryData(cvrPicksKey, { friendIds: ['cvr_a'] })
-    mount(client)
+  it('lets nothing back in until somebody is signed in again', async () => {
+    let answer!: (friends: FriendsAnswer) => void
+    getFriends.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    const client = open({ vrchat: [ada] })
+    sessionDied('chilloutvr')
+    await act(async () => answer(friendsAnswer([kai])))
+    push(kaiIsInGame)
+    act(() => setAuth(client, 'chilloutvr', 'error'))
+    await settle()
+    expect(list(client, 'chilloutvr')).toBeUndefined()
+    expect(reads('chilloutvr')).toBe(1)
 
-    act(() => fireIdentityBoundary!({ platform: 'vrchat' }))
-
-    expect(client.getQueryData(vrcPicksKey)).toBeUndefined()
-    expect(client.getQueryData(cvrPicksKey)).toEqual({ friendIds: ['cvr_a'] })
+    act(() => setAuth(client, 'chilloutvr'))
+    await waitFor(() => expect(list(client, 'chilloutvr')).toEqual([kai]))
+    push(kaiIsInGame)
+    expect(list(client, 'chilloutvr')).toEqual([kaiInGame])
   })
 
-  it("drops the outgoing account's avatars and keeps the other platform's", () => {
-    installBridge()
-    const client = emptyClient()
-    const vrcLibraryKey = ['avatar-library', 'vrchat', 'usr_me'] as const
-    const vrcDetailsKey = ['avatar-details', 'vrchat', 'usr_me', 'avtr_x'] as const
-    const cvrLibraryKey = ['avatar-library', 'chilloutvr', 'cvr-me'] as const
-    const vrcCurrentKey = ['current-avatar', 'vrchat', 'usr_me'] as const
-    client.setQueryData(vrcLibraryKey, { ok: true })
-    client.setQueryData(vrcDetailsKey, { ok: true })
-    client.setQueryData(vrcCurrentKey, { ok: true })
-    client.setQueryData(cvrLibraryKey, { ok: true })
-    mount(client)
+  it('has all that was read through it read again, once, when the account is back', () => {
+    const client = newClient()
+    const search = ['community-search', 'vrchat', 'vrchat-me', 'tea']
+    client.setQueryData(search, { ok: true })
+    open({ vrchat: [ada], chilloutvr: [kai] }, client)
+    sessionDied('vrchat')
+    expect(client.getQueryData(search)).toBeUndefined()
 
-    act(() => fireIdentityBoundary!({ platform: 'vrchat' }))
+    // Asked before the sign-in was back, so it was turned away.
+    client.setQueryData(search, { ok: false, reason: 'not-authenticated' })
+    act(() => setAuth(client, 'vrchat'))
+    expect(client.getQueryData(search)).toBeUndefined()
 
-    expect(client.getQueryData(vrcLibraryKey)).toBeUndefined()
-    expect(client.getQueryData(vrcDetailsKey)).toBeUndefined()
-    expect(client.getQueryData(vrcCurrentKey)).toBeUndefined()
-    expect(client.getQueryData(cvrLibraryKey)).toEqual({ ok: true })
+    // A later check of the sign-in leaves the new answers alone.
+    client.setQueryData(search, { ok: true })
+    act(() => setAuth(client, 'vrchat'))
+    expect(client.getQueryData(search)).toEqual({ ok: true })
   })
+})
 
-  it('clears a mounted useFriends observer immediately and refetches the new account (real QueryClient)', async () => {
-    const accountA = [vrcFriend('Account A')]
-    let resolveAccountB: ((friends: Friend[]) => void) | undefined
-    const getFriends = vi
-      .fn()
-      .mockResolvedValueOnce(accountA)
-      .mockImplementationOnce(() => new Promise<Friend[]>((resolve) => (resolveAccountB = resolve)))
-    installBridge({
-      getAuthStatus: vi.fn().mockResolvedValue({ state: 'authenticated' }),
-      getFriends
-    })
-    const client = emptyClient()
-    const observeData = vi.fn<(friends: Friend[] | undefined) => void>()
-    client.setQueryData(authStatusQueryKey('vrchat'), { state: 'authenticated' })
-    mountFriends(client, observeData)
-
-    await waitFor(() => expect(observeData).toHaveBeenLastCalledWith(accountA))
-
-    await act(async () => {
-      fireIdentityBoundary!({ platform: 'vrchat' })
-      await Promise.resolve()
-    })
-
-    // The mounted observer stays settled at [] while the boundary invalidation
-    // triggers the new account's refetch.
-    expect(client.getQueryData(friendsQueryKey('vrchat'))).toEqual([])
-    expect(getFriends).toHaveBeenCalledTimes(2)
-
-    await act(async () => resolveAccountB?.([vrcFriend('Account B')]))
-  })
-
-  it('never reapplies account A snapshot when account B roster resolves before connection live (real QueryClient)', async () => {
-    installBridge()
-    const client = emptyClient()
-    mount(client)
-
-    act(() => fireFriendEvent!(snapshotEvent))
-    act(() => fireIdentityBoundary!({ platform: 'chilloutvr' }))
-    await act(async () => {
-      await client.fetchQuery({
-        staleTime: 0,
-        queryKey: friendsQueryKey('chilloutvr'),
-        queryFn: () => Promise.resolve([cvrFriend('offline')])
-      })
-    })
-
-    expect(client.getQueryData<Friend[]>(friendsQueryKey('chilloutvr'))?.[0]?.presence.state).toBe(
-      'offline'
-    )
-  })
-
-  it('keeps the sign-in placeholder a placeholder when a live event lands before the roster', () => {
-    installBridge()
-    const client = emptyClient()
-    client.setQueryData(friendsQueryKey('chilloutvr'), [cvrFriend('offline')])
-    mount(client)
-
-    act(() => fireIdentityBoundary!({ platform: 'chilloutvr' }))
-    act(() => fireFriendEvent!(snapshotEvent))
-
-    // The Dashboard says Loading, and a failed first read is "missing", only
-    // while the empty roster keeps its 0 stamp.
-    const state = client.getQueryState(friendsQueryKey('chilloutvr'))
-    expect(state?.data).toEqual([])
-    expect(state?.dataUpdatedAt).toBe(0)
-  })
-
-  it('stamps a live event on a roster that loaded as usual', () => {
-    installBridge()
-    const client = emptyClient()
-    client.setQueryData(friendsQueryKey('chilloutvr'), [cvrFriend('offline')])
-    mount(client)
-
-    act(() => fireFriendEvent!(snapshotEvent))
-
-    expect(client.getQueryState(friendsQueryKey('chilloutvr'))?.dataUpdatedAt).toBeGreaterThan(0)
-  })
-
-  it('isolates a VRChat boundary from ChilloutVR cache and snapshot buffer', async () => {
-    installBridge()
-    const client = emptyClient()
-    mount(client)
-
-    act(() => fireFriendEvent!(snapshotEvent))
-    act(() => fireIdentityBoundary!({ platform: 'vrchat' }))
-    await act(async () => {
-      await client.fetchQuery({
-        staleTime: 0,
-        queryKey: friendsQueryKey('chilloutvr'),
-        queryFn: () => Promise.resolve([cvrFriend('offline')])
-      })
-    })
-
-    expect(client.getQueryData(friendsQueryKey('vrchat'))).toEqual([])
-    expect(client.getQueryData<Friend[]>(friendsQueryKey('chilloutvr'))?.[0]?.presence.state).toBe(
-      'in-game'
-    )
-  })
-
-  it('subscribes to identity boundaries once and unsubscribes on unmount', () => {
-    const onIdentityBoundary = vi.fn(
-      (callback: (payload: { platform: 'vrchat' | 'chilloutvr' }) => void) => {
-        fireIdentityBoundary = callback
-        return unsubscribeIdentityBoundary
+describe('another account', () => {
+  it('starts with nothing of the one before, and leaves the other platform alone', () => {
+    const client = newClient()
+    const kept = ['friend-note', 'alert-picks', 'avatar-library', 'favorite-worlds', 'profile']
+    for (const name of kept) {
+      for (const platform of ['vrchat', 'chilloutvr'] as const) {
+        client.setQueryData([name, platform, `${platform}-me`], { name })
       }
-    )
-    installBridge({ onIdentityBoundary })
-    const client = emptyClient()
-
-    const mounted = render(<Probe />, client)
-
-    expect(onIdentityBoundary).toHaveBeenCalledOnce()
-    mounted.unmount()
-    expect(unsubscribeIdentityBoundary).toHaveBeenCalledOnce()
+    }
+    open({ vrchat: [ada], chilloutvr: [kai] }, client)
+    otherAccount('vrchat')
+    for (const name of kept) {
+      expect(client.getQueryData([name, 'vrchat', 'vrchat-me']), name).toBeUndefined()
+      expect(client.getQueryData([name, 'chilloutvr', 'chilloutvr-me']), name).toEqual({ name })
+    }
+    expect(list(client, 'vrchat')).toBeUndefined()
+    expect(list(client, 'chilloutvr')).toEqual([kai])
+    expect(saved()).not.toContain('Ada')
+    expect(saved()).toContain('Kai')
+    // Its sign-in says so itself, and Explore looks after its own worlds.
+    expect(client.getQueryData(['auth-status', 'vrchat'])).toBeTruthy()
   })
 
-  it('persists the corrected empty roster on identity boundary (VRX-155)', () => {
-    installBridge()
-    const client = emptyClient()
-    window.localStorage.setItem(QUERY_CACHE_STORAGE_KEY, '{"clientState":{}}')
-    mount(client)
+  it('never sees the list that was read for the one before', async () => {
+    const answers: ((answer: FriendsAnswer) => void)[] = []
+    getFriends.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+    const client = open({ chilloutvr: [kai] })
+    otherAccount('vrchat')
+    act(() => setAuth(client, 'vrchat'))
+    await waitFor(() => expect(answers).toHaveLength(2))
+    await act(async () => answers[0]!(friendsAnswer([ada])))
+    expect(list(client, 'vrchat')).toBeUndefined()
+    const bea = vrcFriend({ platformUserId: 'bea', displayName: 'Bea' })
+    await act(async () => answers[1]!(friendsAnswer([bea])))
+    expect(list(client, 'vrchat')).toEqual([bea])
+  })
 
-    act(() => fireIdentityBoundary!({ platform: 'vrchat' }))
-
-    expect(window.localStorage.getItem(QUERY_CACHE_STORAGE_KEY)).toContain('"data":[]')
+  it('is nothing to a window that is gone', async () => {
+    vi.useFakeTimers()
+    getFriends.mockRejectedValue(new Error('rate_limited'))
+    const client = newClient()
+    client.setQueryDefaults(['friends'], { gcTime: Infinity })
+    client.setQueryData(friendsQueryKey('chilloutvr'), [kai])
+    const { unmount } = render(<App />, client)
+    await settle()
+    push({ type: 'roster-changed', platform: 'chilloutvr' })
+    unmount()
+    otherAccount('chilloutvr')
+    sessionDied('chilloutvr')
+    act(() => setAuth(client, 'chilloutvr', 'unauthenticated'))
+    act(() => void vi.advanceTimersByTime(0))
+    expect(list(client, 'chilloutvr')).toEqual([kai])
+    expect(vi.getTimerCount()).toBe(0)
   })
 })
 
-describe('useLiveFriendEvents — auth-status quarantine guard (VRX-155)', () => {
-  it('refetches the roster when auth recovers from an error status', () => {
-    installBridge()
-    const client = emptyClient()
-    mount(client)
-    const invalidate = vi.spyOn(client, 'invalidateQueries')
+describe('the sign-in', () => {
+  it('has a list that failed read again once it can be checked, and only then', async () => {
+    const client = open({ chilloutvr: [kai] })
+    await waitFor(() => expect(list(client, 'vrchat')).toEqual([ada]))
+    act(() => setAuth(client, 'vrchat', 'error'))
+    act(() => setAuth(client, 'vrchat'))
+    await settle()
+    expect(reads('vrchat')).toBe(1)
 
-    act(() => {
-      client.setQueryData(authStatusQueryKey('vrchat'), { state: 'error' as const })
-    })
-    expect(invalidate).not.toHaveBeenCalledWith({ queryKey: friendsQueryKey('vrchat') })
-
-    act(() => {
-      client.setQueryData(authStatusQueryKey('vrchat'), { state: 'authenticated' as const })
-    })
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: friendsQueryKey('vrchat') })
-
-    // A later authenticated refresh is not a recovery and does not refetch again.
-    invalidate.mockClear()
-    act(() => {
-      client.setQueryData(authStatusQueryKey('vrchat'), { state: 'authenticated' as const })
-    })
-    expect(invalidate).not.toHaveBeenCalledWith({ queryKey: friendsQueryKey('vrchat') })
+    getFriends.mockRejectedValueOnce(new Error('read failed'))
+    live('vrchat')
+    await waitFor(() => expect(client.getQueryState(['friends', 'vrchat'])?.status).toBe('error'))
+    act(() => setAuth(client, 'vrchat', 'error'))
+    await settle()
+    expect(reads('vrchat')).toBe(2)
+    act(() => setAuth(client, 'vrchat'))
+    await waitFor(() => expect(reads('vrchat')).toBe(3))
   })
 
-  it('does not fabricate an empty roster for a never-signed-in platform when auth settles unauthenticated', () => {
-    installBridge()
-    const client = emptyClient()
-    mount(client)
-
-    act(() => {
-      client.setQueryData(authStatusQueryKey('chilloutvr'), {
-        state: 'unauthenticated',
-        accountId: null,
-        displayName: null
-      })
-    })
-
-    // Absent means "nothing known"; [] would be a false "signed in, zero friends" signal.
-    expect(client.getQueryData(friendsQueryKey('chilloutvr'))).toBeUndefined()
-    expect(window.localStorage.getItem(QUERY_CACHE_STORAGE_KEY)).toBeNull()
-  })
-
-  it('still clears a hydrated disk roster to [] and persists when auth settles to needs-2fa', () => {
-    installBridge()
-    const client = emptyClient()
-    client.setQueryData(friendsQueryKey('vrchat'), [vrcFriend('Hydrated')])
-    window.localStorage.setItem(QUERY_CACHE_STORAGE_KEY, '{"clientState":{}}')
-    mount(client)
-
-    act(() => {
-      client.setQueryData(authStatusQueryKey('vrchat'), {
-        state: 'needs-2fa',
-        twoFactorMethod: 'totp',
-        accountId: null,
-        displayName: null
-      })
-    })
-
-    expect(client.getQueryData(friendsQueryKey('vrchat'))).toEqual([])
-    expect(window.localStorage.getItem(QUERY_CACHE_STORAGE_KEY)).toContain('"data":[]')
-  })
-
-  it('keeps the all-platform FriendsList loading while the other platform fetch is still pending', async () => {
-    function FriendsListProbe(): React.JSX.Element {
-      useLiveFriendEvents()
-      return <FriendsList />
+  it.each(['needs-2fa', 'unauthenticated'] as AuthState[])(
+    'takes a list from disk away when it turns out to be %s',
+    (state) => {
+      const client = emptyClient()
+      open({ vrchat: [ada] }, client)
+      expect(list(client, 'vrchat')).toEqual([ada])
+      act(() => setAuth(client, 'vrchat', state))
+      expect(list(client, 'vrchat')).toBeUndefined()
+      expect(saved()).not.toContain('Ada')
     }
+  )
+})
 
-    installBridge({
-      getFriends: vi.fn(() => new Promise<Friend[]>(() => {}))
-    })
-    const client = emptyClient()
-    useFriendsStore.setState({ platformFilter: 'all', search: '' })
-    useProfileSelection.getState().select(null)
+describe('the friends page with one platform signed out', () => {
+  function Page(): React.JSX.Element {
+    useLiveFriendEvents()
+    return <FriendsList />
+  }
+  const other = { vrchat: 'chilloutvr', chilloutvr: 'vrchat' } as const
 
-    render(<FriendsListProbe />, client)
-
-    await act(async () => {
-      client.setQueryData(authStatusQueryKey('vrchat'), {
-        state: 'authenticated',
-        accountId: 'vrc-account',
-        displayName: 'VRC'
-      })
-      client.setQueryData(authStatusQueryKey('chilloutvr'), {
-        state: 'unauthenticated',
-        accountId: null,
-        displayName: null
-      })
-      await Promise.resolve()
-    })
-
-    // The VRChat fetch is still pending; CVR has no fabricated roster. The list
-    // must stay in loading, not flash a false empty state.
+  it('keeps loading while the other list is on its way', async () => {
+    getFriends.mockReturnValue(new Promise(() => undefined))
+    render(<Page />, newClient({ chilloutvr: 'unauthenticated' }))
     expect(await screen.findByText(i18n.t('common.loading'))).toBeTruthy()
     expect(screen.queryByText(i18n.t('friends.empty'))).toBeNull()
   })
-})
 
-describe('useLiveFriendEvents — roster request ordering', () => {
-  it.each(['complete', 'partial'] as const)(
-    'keeps a first-load removal in a delayed %s roster',
-    async (completeness) => {
-      const client = emptyClient()
-      const friend = vrcFriend('Alice')
-      client.setQueryData(authStatusQueryKey('vrchat'), {
-        state: 'authenticated',
-        accountId: 'self',
-        displayName: 'Self'
-      })
-      let resolve!: (value: Friend[] | { friends: Friend[]; completeness: 'partial' }) => void
-      installBridge({
-        getFriends: () =>
-          new Promise((done) => {
-            resolve = done
-          })
-      })
-      const mounted = mountFriends(client, () => {})
-      await waitFor(() => expect(resolve).toBeTypeOf('function'))
-      act(() =>
-        fireFriendEvent!({
-          type: 'friend-removed',
-          platform: 'vrchat',
-          platformUserId: friend.platformUserId
-        })
-      )
-      expect(client.getQueryData(friendsQueryKey('vrchat'))).toBeUndefined()
-      await act(async () => {
-        resolve(
-          completeness === 'complete' ? [friend] : { friends: [friend], completeness: 'partial' }
-        )
-      })
-      await waitFor(() => expect(client.getQueryData(friendsQueryKey('vrchat'))).toEqual([]))
-      mounted.unmount()
-      client.clear()
-    }
-  )
-
-  it('preserves partial-roster omissions while applying newer live removals', async () => {
-    const client = emptyClient()
-    const alice = vrcFriend('Alice')
-    const omitted = vrcFriend('Omitted')
-    client.setQueryData(authStatusQueryKey('vrchat'), {
-      state: 'authenticated',
-      accountId: 'self',
-      displayName: 'Self'
-    })
-    client.setQueryData(friendsQueryKey('vrchat'), [alice, omitted])
-    let resolve!: (value: { friends: Friend[]; completeness: 'partial' }) => void
-    installBridge({
-      getFriends: () =>
-        new Promise((done) => {
-          resolve = done
-        })
-    })
-    const mounted = mountFriends(client, () => {})
-    let pending!: Promise<void>
-    act(() => {
-      pending = client.invalidateQueries({ queryKey: friendsQueryKey('vrchat') })
-    })
-    await waitFor(() => expect(resolve).toBeTypeOf('function'))
-    act(() =>
-      fireFriendEvent!({
-        type: 'friend-removed',
-        platform: 'vrchat',
-        platformUserId: alice.platformUserId
-      })
-    )
-    await act(async () => {
-      resolve({ friends: [alice], completeness: 'partial' })
-      await pending
-    })
-    expect(client.getQueryData(friendsQueryKey('vrchat'))).toEqual([omitted])
-    mounted.unmount()
-    client.clear()
-  })
-
-  it.each(['friend-offline', 'friend-removed'] as const)(
-    'keeps a newer %s when an older roster completes',
-    async (type) => {
-      const client = emptyClient()
-      const friend: Friend = {
-        ...vrcFriend('Alice'),
-        platform: 'vrchat',
-        presence: { state: 'active' }
-      }
-      client.setQueryData(authStatusQueryKey('vrchat'), {
-        platform: 'vrchat',
-        state: 'authenticated',
-        accountId: 'self',
-        displayName: 'Self'
-      })
-      client.setQueryData(friendsQueryKey('vrchat'), [friend])
-      let resolve!: (friends: Friend[]) => void
-      const getFriends = vi.fn(
-        () =>
-          new Promise<Friend[]>((done) => {
-            resolve = done
-          })
-      )
-      installBridge({ getFriends })
-      const mounted = mountFriends(client, () => {})
-      let pending!: Promise<void>
-      act(() => {
-        pending = client.invalidateQueries({ queryKey: friendsQueryKey('vrchat') })
-      })
-      await waitFor(() => expect(getFriends).toHaveBeenCalledTimes(1))
-      act(() =>
-        fireFriendEvent!({ type, platform: 'vrchat', platformUserId: friend.platformUserId })
-      )
-      const expected =
-        type === 'friend-removed' ? [] : [{ ...friend, presence: { state: 'offline' } }]
-      expect(client.getQueryData(friendsQueryKey('vrchat'))).toEqual(expected)
-      await act(async () => {
-        resolve([friend])
-        await pending
-      })
-      expect(client.getQueryData(friendsQueryKey('vrchat'))).toEqual(expected)
-      mounted.unmount()
-      client.clear()
-    }
-  )
-})
-
-describe('all-platform FriendsList recovery with one signed-out platform', () => {
   it.each(['vrchat', 'chilloutvr'] as const)(
-    'shows %s load failure and refreshes only that authenticated platform',
+    'says when the %s list failed, and reads only that one again',
     async (platform) => {
-      const other = platform === 'vrchat' ? 'chilloutvr' : 'vrchat'
-      const getFriends = vi.fn().mockRejectedValue(new Error('synthetic unavailable roster'))
-      installBridge({ getFriends })
-      const client = emptyClient()
-      client.setQueryData(authStatusQueryKey(platform), {
-        platform,
-        state: 'authenticated',
-        accountId: 'self',
-        displayName: 'Self'
-      })
-      client.setQueryData(authStatusQueryKey(other), {
-        platform: other,
-        state: 'unauthenticated',
-        accountId: null,
-        displayName: null
-      })
-      function FriendsListProbe(): React.JSX.Element {
-        useLiveFriendEvents()
-        return <FriendsList />
-      }
-      const mounted = render(<FriendsListProbe />, client)
-      await waitFor(() =>
-        expect(client.getQueryState(friendsQueryKey(platform))?.status).toBe('error')
-      )
+      getFriends.mockRejectedValue(new Error('read failed'))
+      const client = newClient({ [other[platform]]: 'unauthenticated' })
+      render(<Page />, client)
       expect(await screen.findByText(i18n.t('friends.error'))).toBeTruthy()
       expect(screen.queryByText(i18n.t('common.loading'))).toBeNull()
-      expect(client.getQueryData(friendsQueryKey(other))).toBeUndefined()
-      expect(getFriends.mock.calls).toEqual([[{ platform }]])
 
-      getFriends.mockResolvedValue([])
+      getFriends.mockResolvedValue(friendsAnswer([]))
       fireEvent.click(screen.getByRole('button', { name: i18n.t('common.refresh') }))
-      await waitFor(() => expect(screen.getByText(i18n.t('friends.empty'))).toBeTruthy())
+      expect(await screen.findByText(i18n.t('friends.empty'))).toBeTruthy()
       expect(screen.queryByText(i18n.t('friends.error'))).toBeNull()
       expect(getFriends.mock.calls).toEqual([[{ platform }], [{ platform }]])
-      expect(client.getQueryData(friendsQueryKey(other))).toBeUndefined()
-      mounted.unmount()
-      client.clear()
+      expect(list(client, other[platform])).toBeUndefined()
     }
   )
-})
-
-it.each(['identity', 'auth-invalidated'] as const)(
-  'abandons pending VRChat transport at %s boundary without publishing old data',
-  async (boundary) => {
-    const old = vrcFriend('Old account')
-    const next = vrcFriend('Next account')
-    let resolveOld!: (friends: Friend[]) => void
-    let resolveNext!: (friends: Friend[]) => void
-    const getFriends = vi
-      .fn()
-      .mockImplementationOnce(
-        () =>
-          new Promise<Friend[]>((resolve) => {
-            resolveOld = resolve
-          })
-      )
-      .mockImplementationOnce(
-        () =>
-          new Promise<Friend[]>((resolve) => {
-            resolveNext = resolve
-          })
-      )
-    installBridge({
-      getFriends,
-      getAuthStatus: vi
-        .fn()
-        .mockResolvedValue({ state: boundary === 'identity' ? 'authenticated' : 'unauthenticated' })
-    })
-    const client = emptyClient()
-    client.setQueryData(authStatusQueryKey('vrchat'), { state: 'authenticated' })
-    const mounted = mountFriends(client, () => {})
-    await waitFor(() => expect(resolveOld).toBeTypeOf('function'))
-    await act(async () => {
-      if (boundary === 'identity') fireIdentityBoundary!({ platform: 'vrchat' })
-      else fireFriendEvent!({ type: 'auth-invalidated', platform: 'vrchat' })
-    })
-    if (boundary === 'identity') await waitFor(() => expect(resolveNext).toBeTypeOf('function'))
-    act(() =>
-      fireFriendEvent!({
-        type: 'friend-offline',
-        platform: 'vrchat',
-        platformUserId: next.platformUserId
-      })
-    )
-    await act(async () => resolveOld([old]))
-    expect(client.getQueryData(friendsQueryKey('vrchat'))).toEqual([])
-    if (boundary === 'identity') {
-      await act(async () => resolveNext([next]))
-      await waitFor(() =>
-        expect(client.getQueryData<Friend[]>(friendsQueryKey('vrchat'))?.[0]?.presence.state).toBe(
-          'offline'
-        )
-      )
-      expect(getFriends).toHaveBeenCalledTimes(2)
-    } else expect(getFriends).toHaveBeenCalledOnce()
-    mounted.unmount()
-    client.clear()
-  }
-)
-
-it('ignores an older push delivered after the newer native roster reply', async () => {
-  const client = emptyClient()
-  const friend: Friend = {
-    ...vrcFriend('Alice'),
-    platform: 'vrchat',
-    presence: { state: 'active' }
-  }
-  client.setQueryData(authStatusQueryKey('vrchat'), { state: 'authenticated', accountId: 'self' })
-  installBridge({
-    getFriends: async () => ({
-      friends: [friend],
-      completeness: 'complete',
-      provenance: { baseRevision: 3, overrides: [] }
-    })
-  })
-  const mounted = mountFriends(client, () => {})
-  await waitFor(() => expect(client.getQueryData(friendsQueryKey('vrchat'))).toEqual([friend]))
-  const event = {
-    type: 'friend-offline' as const,
-    platform: 'vrchat' as const,
-    platformUserId: friend.platformUserId,
-    rosterRevision: 2
-  }
-  act(() => fireFriendEvent!(event))
-  expect(client.getQueryData(friendsQueryKey('vrchat'))).toEqual([friend])
-  act(() => fireFriendEvent!({ ...event, rosterRevision: 4 }))
-  expect(client.getQueryData<Friend[]>(friendsQueryKey('vrchat'))?.[0]?.presence.state).toBe(
-    'offline'
-  )
-  mounted.unmount()
-  client.clear()
 })

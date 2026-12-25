@@ -42,8 +42,7 @@ import { settingsStore } from './services/settings'
 import { credentialStore } from './services/credentials'
 import { VrcAdapter } from './services/adapters/VrcAdapter'
 import { CvrAdapter } from './services/adapters/CvrAdapter'
-import type { RosterCompleteness } from './services/adapters/IPlatformAdapter'
-import { PLATFORMS, type Friend, type Platform } from '@shared/types'
+import { PLATFORMS, type Platform } from '@shared/types'
 import { INSTANCE_LOG_MAX_SAVED_VISITS } from '@shared/constants'
 import { registerIpcHandlers } from './ipc'
 import { applyWindowTheme, watchSystemTheme, windowBackgroundColor } from './windowTheme'
@@ -63,6 +62,7 @@ import { openWindows, pickPath, pickSavePath, sendToWindows } from './windows'
 import { isQuitShortcut } from './quitShortcut'
 import { keepMinimumSizeOnScreen } from './windowMinimumSize'
 import { FriendAlerts } from './services/friendAlerts'
+import { FriendLists } from './services/friendLists'
 import { FriendMoves } from './services/friendMoves'
 import { History } from './services/history'
 import { isOffLimitsFolder } from './services/offLimitsFolder'
@@ -71,7 +71,6 @@ import { HISTORY_FILE_NAME, HistoryDatabase } from './services/historyDatabase'
 import { InboxService } from './services/inbox'
 import { FriendActionsService } from './services/friendActions'
 import { PendingNavigation } from './pendingNavigation'
-import { LocationAuthority } from './services/locationAuthority'
 import { AccountSession } from './services/accountSession'
 import { SocialStore } from './services/socialStore'
 import { StoredJson } from './services/storedJson'
@@ -81,7 +80,6 @@ import { LinkGraphStore } from './services/linkGraphStore'
 import { isTrustedIpcSender } from './ipc/security'
 import { createShowGate, type ShowGate } from './showGate'
 import { AppStatusService } from './services/appStatus'
-import { createFriendRosterReader } from './services/friendRoster'
 import { createCvrSocket, createVrcSocket } from './socketFactory'
 import { createFriendNotificationNotifier, createShowAlert } from './friendNotifications'
 import { createVrOverlayAlerts } from './vrOverlayAlerts'
@@ -90,7 +88,7 @@ import { OwnAlertStatus } from './ownAlertStatus'
 import { AccountBoundary } from './accountBoundary'
 import { wireAdapterEvents } from './adapterWiring'
 import { reconnectLiveOnWake } from './wakeReconnect'
-import { RosterCatchUp } from './rosterCatchUp'
+import { rosterCatchUp } from './rosterCatchUp'
 import { importCvrSession } from './services/cvrSessionImport'
 import { createVrcxReader } from './services/vrcxDatabase'
 import { importVrcxSession } from './services/vrcxSessionImport'
@@ -489,14 +487,10 @@ app
     const alertPicks = new FriendAlertPicks(accountSession, socialStore)
     // Favorite friends and worlds: local stars, never sent to a platform.
     const favorites = new Favorites(socialStore)
-    const locationAuthority = new LocationAuthority({
-      clock: () => performance.now(),
-      log: logAt
-    })
     // The user's linked people, kept on this computer.
     const linkGraph = new LinkGraphStore(
       accountSession,
-      (platform, friendId) => locationAuthority.friendName(platform, friendId),
+      (platform, friendId) => friendLists.nameOf(platform, friendId),
       new StoredJson('link-graph'),
       warn
     )
@@ -514,7 +508,6 @@ app
     const credentials = new StoredJson('credentials')
     const vrcAdapter = new VrcAdapter(credentialStore(credentials, 'vrchat'), vrcAdmission, {
       metadataStore: vrcMetadataStore,
-      captureRosterRevision: () => locationAuthority.captureSeedRevision('vrchat'),
       // handshakeTimeout bounds a black-holed connect so the reconnect backoff
       // can retry instead of waiting for the OS default (~1-2 min).
       socketFactory: createVrcSocket,
@@ -527,7 +520,6 @@ app
     // (Username/AccessKey/User-Agent/Platform — same as REST, VRX-129), so the
     // socketFactory forwards them verbatim; logs route through the redaction hook.
     const cvrAdapter = new CvrAdapter(credentialStore(credentials, 'chilloutvr'), cvrAdmission, {
-      captureRosterRevision: () => locationAuthority.captureSeedRevision('chilloutvr'),
       // Same black-hole guard as the VRChat pipeline (audit OP-A4).
       socketFactory: createCvrSocket,
       log: logAt,
@@ -538,6 +530,14 @@ app
       ['vrchat', vrcAdapter],
       ['chilloutvr', cvrAdapter]
     ])
+    const friendLists = new FriendLists(adapters, (platform, friends, completeness) => {
+      // Settle requests first: it cannot throw, and another's failure must not skip it.
+      inbox.settleRoster(platform, friends)
+      history.friends.rosterRead(platform, friends, completeness)
+      if (linkGraph.refreshNames()) sendToWindows('linked-profiles-changed')
+    })
+    const isFriend = (platform: Platform, userId: string): boolean =>
+      friendLists.isFriend(platform, userId)
     const appStatus = new AppStatusService()
 
     const showFriendAlert = createFriendNotificationNotifier({
@@ -577,13 +577,7 @@ app
       }
     })
 
-    // Only ChilloutVR sends presence without a name.
-    const friendName = (platform: Platform, platformUserId: string): string | null =>
-      platform === 'chilloutvr' ? cvrAdapter.resolveFriendName(platformUserId) : null
-    const friendMoves = new FriendMoves({
-      nameOf: friendName,
-      hotThreshold: () => settingsStore.current().hotInstanceThreshold
-    })
+    const friendMoves = new FriendMoves(() => settingsStore.current().hotInstanceThreshold)
     const friendAlerts = new FriendAlerts({
       notify: showAlert,
       clock: () => performance.now()
@@ -619,7 +613,7 @@ app
       accountId: signedInId,
       settings: () => settingsStore.current(),
       isSettingsFallback: () => settingsStore.isStandIn(),
-      friendName,
+      friendName: (platform, friendId) => friendLists.nameOf(platform, friendId),
       cvrRoomMembers: (instanceId) => cvrAdapter.instanceMembers(instanceId),
       vrchatLogDirectories: vrchatLogDirectories(process.platform, app.getPath('home')),
       isVrchatRunning: () => runningGames.isRunning('vrchat'),
@@ -764,7 +758,7 @@ app
     const community = new CommunityService({
       adapters,
       adoptWorlds: (platform, evidence) => explore.adoptWorlds(platform, evidence),
-      isFriend: (platform, userId) => locationAuthority.hasFriend(platform, userId),
+      isFriend,
       log: warn
     })
     // Settings → Accounts: the user's own bio, pronouns and VRChat status.
@@ -779,7 +773,7 @@ app
       adapters,
       socialStore,
       accountSession,
-      isFriend: (platform, userId) => locationAuthority.hasFriend(platform, userId),
+      isFriend,
       isEnabled: () => settingsStore.current().saveNotesToAccounts,
       log: warn
     })
@@ -787,7 +781,7 @@ app
     // sign-in and one write per press, as VRCX and CVRX do.
     const gameFavorites = new GameFavoritesService({
       adapters,
-      isFriend: (platform, userId) => locationAuthority.hasFriend(platform, userId),
+      isFriend,
       isEnabled: () => settingsStore.current().useGameFavorites,
       log: warn
     })
@@ -807,12 +801,12 @@ app
     // The profile's Unfriend, Block and Unblock: confirmed, one person at a time.
     const social = new SocialActionService({
       adapters,
-      isFriend: (platform, userId) => locationAuthority.hasFriend(platform, userId),
+      isFriend,
       isKnownPerson: (platform, userId) => community.knowsPerson(platform, userId),
       // The platform's own message confirms an unfriend a moment later. Main's
-      // roster follows VRX's own at once, and a request to them may go again.
+      // list follows VRX's own at once, and a request to them may go again.
       unfriended: (platform, userId) => {
-        locationAuthority.consume({ type: 'friend-removed', platform, platformUserId: userId })
+        friendLists.consume({ type: 'friend-removed', platform, platformUserId: userId })
         friendActions.forgetRequest(platform, userId)
       },
       log: warn
@@ -822,37 +816,15 @@ app
       adapters,
       inbox,
       wasListed: (platform, userId) => community.knowsPerson(platform, userId),
-      isFriend: (platform, userId) => locationAuthority.hasFriend(platform, userId),
+      isFriend,
       log: warn
     })
-
-    // With no window open (macOS after closing it), main runs the reconnect
-    // roster read itself (rosterCatchUp.ts), the same read `get-friends` serves.
-    const rosterCatchUp = new RosterCatchUp({
-      hasWindow: () => openWindows().length > 0,
-      readRoster: (platform) => readFriendRoster(platform),
-      logFailure: (platform) => log.warn('roster catch-up failed', { platform })
-    })
-    // Each roster read, after the location authority is seeded.
-    const onFriendRoster = (
-      platform: Platform,
-      friends: Friend[],
-      completeness: RosterCompleteness
-    ): void => {
-      // Settle requests first: it cannot throw, and another's failure must not skip it.
-      inbox.settleRoster(platform, friends)
-      rosterCatchUp.rosterRead(platform)
-      friendMoves.seedRoster(platform, friends)
-      history.friends.rosterRead(platform, friends, completeness)
-      if (linkGraph.refreshNames()) sendToWindows('linked-profiles-changed')
-    }
-    const readFriendRoster = createFriendRosterReader(adapters, locationAuthority, onFriendRoster)
 
     const accountBoundary = new AccountBoundary({
       accountSession,
       sessionParts: [
         ownAlertStatus,
-        locationAuthority,
+        friendLists,
         explore,
         avatarLibrary,
         community,
@@ -911,7 +883,7 @@ app
       dataExport: {
         sources: {
           accountId: signedInId,
-          roster: (platform) => locationAuthority.roster(platform),
+          friends: (platform) => friendLists.friends(platform),
           favoriteFriendIds: (account) => favorites.listFriends(account) ?? [],
           favoriteWorlds: (account) => favorites.listWorlds(account) ?? [],
           notes: (account) => socialStore.read(account, 'notes') ?? {},
@@ -1018,9 +990,8 @@ app
         vrcMetadataStore.clearAll()
         void avatarCache.clearStoredImages()
       },
-      locationAuthority,
+      friendLists,
       onRendererHydrated,
-      onFriendRoster,
       gameLauncher,
       instance: {
         joinCoordinator,
@@ -1035,24 +1006,21 @@ app
     const teardownAdapterEvents = wireAdapterEvents({
       sources: [vrcAdapter, cvrAdapter],
       inbox,
+      friendLists,
       friendMoves,
       consumers: {
         appStatus,
-        locationAuthority,
         friendAlerts,
         activity: history.activity,
         friendLog: history.friends,
         cvrRooms: history.cvrRooms,
-        rosterCatchUp,
+        rosterCatchUp: rosterCatchUp(friendLists, () => openWindows().length > 0),
         accountBoundary,
         // Last, so main already knows what a window asks about next. Presence
         // is pushed, never polled (docs/api-policy.md, Live presence and recovery).
         windows: {
           consume: (event) =>
-            sendToWindows('friend-event', {
-              ...event,
-              rosterRevision: locationAuthority.captureEventRevision()
-            })
+            sendToWindows('friend-event', { ...event, revision: friendLists.revision })
         }
       }
     })

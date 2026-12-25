@@ -1,4 +1,3 @@
-import { RosterRefresh, type RosterReadHooks } from './RosterRefresh'
 import { UserReadShare } from './UserReadShare'
 import { ApiAdmissionController } from './ApiAdmissionController'
 import { z } from 'zod'
@@ -39,7 +38,7 @@ import { fetchFriends } from './vrchat/fetchFriends'
 import { toBucketSets, type VrcCurrentUserBucketSets } from './vrchat/parsePresence'
 import { MetadataResolver, resolveAll, type MetadataSnapshotEntry } from './MetadataResolver'
 import { createWorldResolver, type WorldMeta } from './vrchat/WorldResolver'
-import { createGroupResolver, upgradeStoredGroups, type GroupMeta } from './vrchat/GroupResolver'
+import { createGroupResolver, type GroupMeta } from './vrchat/GroupResolver'
 import { buildJoinUrl as buildVrcJoinUrl } from './vrchat/buildJoinUrl'
 import { hasUnsafeCredentialCharacters, isValidVrcSessionCookie } from './credentialValidation'
 import type {
@@ -142,8 +141,6 @@ import {
 import { isAvatarId, isUserId, isWorldId, vrcLocation } from '@shared/platformIds'
 
 export interface VrcLiveWiring {
-  /** Captures main's location fence when a physical roster read begins. */
-  captureRosterRevision?: () => number
   socketFactory?: (url: string) => PipelineSocket
   log?: (level: 'info' | 'warn' | 'debug', message: string, meta?: unknown) => void
   /**
@@ -308,12 +305,6 @@ export class VrcAdapter
     GameFavoritesAdapter,
     FriendActionsAdapter
 {
-  private readonly rosterRefresh = new RosterRefresh(
-    (hooks) => this.readFriends(hooks),
-    () => this.admission.cooldownRemainingMs,
-    () => this.live?.captureRosterRevision?.(),
-    () => this.admission.rateLimitRevision
-  )
   /** One person's `/users/{id}` answer for the profile and the note check. */
   private readonly userReads = new UserReadShare()
   private sessionAbort = new AbortController()
@@ -356,7 +347,7 @@ export class VrcAdapter
   /**
    * WorldIds with an enrichment fetch in flight (the CvrAdapter
    * `pendingResolutions` pattern): `peek()` stays undefined until a resolve
-   * COMPLETES, so without this guard two overlapping `getFriends()` calls
+   * COMPLETES, so without this guard two `getFriends()` calls close together
    * (launch + an early manual Refresh) would double-fetch every still-unresolved
    * world through the shared 1 req/s slot. Batch-scoped: each kick sweeps its
    * own ids in `finally`, so failed/private worlds become retryable after the
@@ -1838,11 +1829,7 @@ export class VrcAdapter
     }
   }
 
-  getFriends(): Promise<FriendRoster> {
-    return this.rosterRefresh.get(this.captureSessionLease())
-  }
-
-  private async readFriends(hooks?: RosterReadHooks): Promise<FriendRoster> {
+  async getFriends(begun?: () => void): Promise<FriendRoster> {
     this.assertDurableSession()
     const generation = this.sessionGeneration
     const rateLimitRevision = this.admission.rateLimitRevision
@@ -1853,7 +1840,7 @@ export class VrcAdapter
     // once instead of twice.
     const buckets =
       this.pipeline !== null && !this.pipelineLive ? undefined : this.takeFreshAuthBuckets()
-    const firstRequestSent = buckets ? undefined : hooks?.startsEmpty()
+    if (buckets) begun?.()
     try {
       const result = await fetchFriends(
         (path, schema) => {
@@ -1869,7 +1856,7 @@ export class VrcAdapter
             beforeDispatch: () => {
               // The own status is in the first answer.
               statusAsOf ??= this.live?.ownStatusTicket?.()
-              firstRequestSent?.()
+              begun?.()
             }
           })
         },
@@ -1901,14 +1888,10 @@ export class VrcAdapter
         throw new Error('Session ended')
       }
       const roster = friends.map((friend) => this.withKnownNames(friend))
-      if (!result.rateLimit && rateLimitRevision === this.admission.rateLimitRevision) {
+      if (rateLimitRevision === this.admission.rateLimitRevision) {
         this.kickRosterMetadata(roster, generation)
       }
-      return {
-        friends: roster,
-        completeness: result.completeness,
-        ...(result.rateLimit ? { rateLimit: result.rateLimit } : {})
-      }
+      return { friends: roster, completeness: result.completeness }
     } catch (error) {
       // Staleness is checked before auth invalidation or any other outcome.
       // The old account's failure is irrelevant to a replacement session; a
@@ -1918,9 +1901,9 @@ export class VrcAdapter
       }
 
       // A data-path 401 in the roster fetch — the /auth/user buckets probe or a
-      // friend page — means the cookie is dead/2FA-expired. Signal the renderer
-      // to re-check auth + quarantine so a stale "connected" card flips to reconnect
-      // and the stale roster is dropped (VRX-195/197). We do NOT clearSession:
+      // friend page — means the cookie is dead/2FA-expired. Tell the renderer to
+      // re-check auth and forget what it shows, so a stale "connected" card flips
+      // to reconnect (VRX-195/197). We do NOT clearSession:
       // VRChat's getAuthStatus is 2FA-aware and decides needs-2fa vs
       // unauthenticated; a blunt clear would force a full re-login. 401 ONLY —
       // a 403 is an ordinary denial on a live session, never an invalidation
@@ -1942,8 +1925,8 @@ export class VrcAdapter
    * cannot replay roster-time presence, location or profile.
    *
    * Residual auth window (documented in api-volatility.md): getFriends returns
-   * before these requests settle, so a background 401 invalidates the session
-   * asynchronously after the caller may already have seeded LocationAuthority.
+   * before these requests settle, so a background 401 can invalidate the
+   * session after main took the list in (`friendLists.ts`).
    */
   private kickRosterMetadata(friends: Friend[], generation: number): void {
     if (this.admission.cooldownRemainingMs > 0) return
@@ -2092,8 +2075,8 @@ export class VrcAdapter
       if (generation !== this.sessionGeneration) {
         throw new Error('Session ended') // eslint-disable-line preserve-caught-error -- the previous account's error stays behind the session boundary
       }
-      // A data-path 401 means the cookie is dead/2FA-expired. Signal the renderer
-      // to re-check auth + quarantine so a stale "connected" card flips to reconnect.
+      // A data-path 401 means the cookie is dead/2FA-expired. Tell the renderer to
+      // re-check auth, so a stale "connected" card flips to reconnect.
       // We do NOT clearSession: getAuthStatus is 2FA-aware and decides needs-2fa vs
       // unauthenticated; a blunt clear would force a full re-login.
       if (error instanceof AuthError && error.status === 401) {
@@ -2151,7 +2134,6 @@ export class VrcAdapter
         this.authBucketRevision += 1
         this.freshAuthBuckets = null
         if (event.type === 'connection') this.pipelineLive = event.health === 'live'
-        if (event.type === 'connection' && event.health === 'live') this.rosterRefresh.invalidate()
         this.emit(this.enrichPipelineEvent(event, generation))
       },
       socketFactory:
@@ -2357,8 +2339,8 @@ export class VrcAdapter
   /**
    * Data-path 401: the cookie may be dead or only need 2FA again, so identity and
    * cookie stay for the 2FA-aware getAuthStatus to decide. In-flight work is
-   * fenced by the new generation; main drops what the session read and the
-   * renderer quarantines on auth-invalidated.
+   * fenced by the new generation; main and the renderer forget what the session
+   * read on auth-invalidated.
    *
    * Nothing restarts the pipeline here: that would send the rejected cookie
    * straight back to /auth. The renderer's status check on auth-invalidated
@@ -2392,7 +2374,7 @@ export class VrcAdapter
     }
     if (stored === null) return
     this.worldResolver.seed(stored.worlds)
-    this.groupResolver.seed(upgradeStoredGroups(stored.groups))
+    this.groupResolver.seed(stored.groups)
   }
 
   private scheduleMetadataSave(): void {
@@ -2436,7 +2418,6 @@ export class VrcAdapter
     this.sessionAbort.abort()
     this.authBucketRevision += 1
     this.freshAuthBuckets = null
-    this.rosterRefresh.clear()
     this.userReads.clear()
     this.blockList = null
     this.blockListRead = null

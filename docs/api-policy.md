@@ -199,7 +199,7 @@ cooldown, so none of those re-reads reaches the platform before it ends.
   queued requests, and stops later pages. A cooldown expiring never resumes
   the old batch.
   Completed data still publishes. An interrupted roster is marked partial, and
-  friends it missed stay from the cache.
+  the friends it missed stay on the list.
 - **A sign-in is never sent again on its own.** A password sign-in, a 2FA
   code, and "Use my sign-in from this PC" each send their details or code in
   one request. A 429 ends that try, and the sign-in form says to wait a
@@ -259,19 +259,19 @@ net, not a presence poll. A VRChat reconcile re-reads every online and offline
 roster page, so a short cadence costs the most for large friend lists. The
 timer skips its read while the window is hidden or minimized; live events and
 the read after a reconnect still arrive.
-Concurrent roster requests in one session share a single run. Events that
-arrive during that run add at most one final read. An event that arrives
-before the run has sent its first request adds nothing, because every answer
-the run gets is newer than the event; this is why a launch with a saved
-sign-in reads the friend list once, not twice, when the socket connects
-before the first page is asked. That one read counts as the catch-up for the
-new connection, so joins are allowed as soon as it lands. An event that arrives once
-that final read is out makes the next roster request wait for it and read once
-more, so the change is not missed; a 429 or cooldown during the run skips
-that read. The open window runs the reconnect read. With no window open
-(macOS keeps VRX running after its window closes), main runs that one read
-itself, except for a platform whose session failed a check, until a read
-works again. The timer and manual refresh still need the window.
+Whoever asks for a friends list while it is being read shares that read. If it
+may miss a change, the next one who asks waits for it and has the list read once
+more: the live connection opened, or ChilloutVR said the list changed, after the
+read had sent its first request. At most one read waits, and a 429 there leaves
+what the first one brought. A change before the first request adds nothing,
+because every answer the read gets is newer; this is why a launch with a saved
+sign-in reads the friends list once, not twice, when the socket connects before
+the first page is asked. That one read counts as the catch-up for the new
+connection, so every friend can be joined as soon as it lands, and a friend the
+new connection has told about can be joined even before.
+The open window asks for the read after a reconnect. With no window open (macOS
+keeps VRX running after its window closes), main has the list read itself.
+The timer and manual refresh still need the window.
 
 Sign-in status is checked on demand, never on a timer and never because a page
 opened: the renderer keeps a settled status until a sign-in, sign-out or

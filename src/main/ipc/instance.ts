@@ -8,7 +8,7 @@ import type { AccountSession } from '../services/accountSession'
 import type { IPlatformAdapter } from '../services/adapters/IPlatformAdapter'
 import { GameHandoff } from '../services/gameHandoff'
 import type { InboxService } from '../services/inbox'
-import type { LocationAuthority } from '../services/locationAuthority'
+import type { FriendLists } from '../services/friendLists'
 import { isTrustedIpcSender } from './security'
 import { isAllowedLaunchUrl } from './url-allowlist'
 import { JoinCoordinator } from '../services/joinCoordinator'
@@ -71,7 +71,7 @@ function launchOnlyHandoff(): GameHandoff {
 
 export function registerInstanceHandlers(
   adapters: Map<Platform, IPlatformAdapter>,
-  authority: LocationAuthority,
+  friendLists: Pick<FriendLists, 'locate'>,
   options: InstanceHandlerOptions
 ): void {
   const log = options.log ?? (() => undefined)
@@ -147,12 +147,12 @@ export function registerInstanceHandlers(
     if (!options.isJoinAllowed()) return denied(req.platform, 'joining-disabled')
     const adapter = adapters.get(req.platform)
     if (!adapter) throw new Error(`No adapter registered for platform: ${req.platform}`)
-    const resolved = authority.resolve(req.platform, req.friendId)
-    if (!resolved.ok) return denied(req.platform, resolved.reason)
-    if (!isFriendJoinable(resolved.friend)) return denied(req.platform, 'not-joinable')
+    const located = friendLists.locate(req.platform, req.friendId)
+    if (!located.ok) return denied(req.platform, located.reason)
+    if (!isFriendJoinable(located.friend)) return denied(req.platform, 'not-joinable')
 
     // The place the page expected is only compared, never opened.
-    const instance = resolved.friend.instance
+    const { instance } = located.friend
     const { expectedTarget } = req
     if (hotInstanceKey(req.platform, instance) !== hotInstanceKey(req.platform, expectedTarget)) {
       return denied(req.platform, 'target-changed')

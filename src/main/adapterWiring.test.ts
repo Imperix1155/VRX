@@ -7,12 +7,11 @@ import { wireAdapterEvents } from './adapterWiring'
 import { stubPlatformAdapter } from './services/adapters/__testutils__/adapterTestKit'
 import { savedHistory } from './services/__testutils__/savedHistory'
 import { ActivityFeed } from './services/activityFeed'
-import { vrcFriend } from './services/__testutils__/friends'
+import { cvrFriend, vrcFriend } from '@shared/__testutils__/friends'
 import { FriendAlerts, type FriendAlert } from './services/friendAlerts'
+import { FriendLists, type FriendsChange } from './services/friendLists'
 import { FriendMoves, NO_NEWS, type FriendNews } from './services/friendMoves'
-import { createFriendRosterReader } from './services/friendRoster'
-import { LocationAuthority } from './services/locationAuthority'
-import { RosterCatchUp } from './rosterCatchUp'
+import { rosterCatchUp } from './rosterCatchUp'
 
 vi.mock('./logger', () => ({
   default: {
@@ -44,7 +43,10 @@ function fakeAdapter(): {
 }
 
 /** Friends did nothing. */
-const quiet = { consume: (): FriendNews => NO_NEWS }
+const quiet = {
+  friendLists: { consume: (): FriendsChange => ({ before: [], after: [] }) },
+  friendMoves: { between: (): FriendNews => NO_NEWS }
+}
 
 /** A consumer that writes down what it heard, then throws `failure` if given. */
 function listener(name: string, heard: string[], failure?: unknown): { consume: AdapterListener } {
@@ -77,7 +79,7 @@ describe('wireAdapterEvents', () => {
     wireAdapterEvents({
       sources: [vrc.adapter, cvr.adapter],
       inbox: listener('inbox', heard),
-      friendMoves: quiet,
+      ...quiet,
       consumers: { first: listener('first', heard), second: listener('second', heard) }
     })
 
@@ -99,19 +101,23 @@ describe('wireAdapterEvents', () => {
       moves: [],
       hot: [{ platform: 'vrchat', instanceId: '100', friendCount: 2, worldName: null }]
     }
-    const consume = vi.fn(() => news)
+    const change: FriendsChange = { before: [], after: [cvrFriend()] }
+    const consume = vi.fn(() => change)
+    const between = vi.fn(() => news)
     const first = { consume: vi.fn() }
     const second = { consume: vi.fn() }
     const source = fakeAdapter()
     wireAdapterEvents({
       sources: [source.adapter],
       inbox: { consume: vi.fn() },
-      friendMoves: { consume },
+      friendLists: { consume },
+      friendMoves: { between },
       consumers: { first, second }
     })
 
     source.emit(offline)
     expect(consume).toHaveBeenCalledExactlyOnceWith(offline)
+    expect(between).toHaveBeenCalledExactlyOnceWith('chilloutvr', change)
     expect(first.consume).toHaveBeenLastCalledWith(offline, news)
     expect(second.consume).toHaveBeenLastCalledWith(offline, news)
 
@@ -128,7 +134,7 @@ describe('wireAdapterEvents', () => {
     wireAdapterEvents({
       sources: [source.adapter],
       inbox: listener('inbox', heard),
-      friendMoves: quiet,
+      ...quiet,
       consumers: { other: listener('other', heard) }
     })
 
@@ -144,7 +150,7 @@ describe('wireAdapterEvents', () => {
     const teardown = wireAdapterEvents({
       sources: [vrc.adapter, cvr.adapter],
       inbox: listener('inbox', heard),
-      friendMoves: quiet,
+      ...quiet,
       consumers: {}
     })
 
@@ -163,7 +169,7 @@ describe('wireAdapterEvents', () => {
     wireAdapterEvents({
       sources: [source.adapter],
       inbox: listener('inbox', heard, new Error('inbox boom')),
-      friendMoves: quiet,
+      ...quiet,
       consumers: {
         first: listener('first', heard, 'stringy failure'),
         // String() itself throws for null-prototype objects; without a total
@@ -196,7 +202,7 @@ describe('wireAdapterEvents', () => {
     wireAdapterEvents({
       sources: [source.adapter],
       inbox: listener('inbox', heard),
-      friendMoves: quiet,
+      ...quiet,
       consumers: {
         first: listener('first', heard, new Error('boom')),
         last: listener('last', heard)
@@ -212,7 +218,6 @@ describe('wireAdapterEvents roster catch-up', () => {
   it('with no window open, a reconnect reads the roster so the next change still alerts', async () => {
     const source = fakeAdapter()
     const alerts: FriendAlert[] = []
-    const friendMoves = new FriendMoves({ nameOf: () => null, hotThreshold: () => 2 })
     const friendAlerts = new FriendAlerts({
       notify: (alert) => {
         alerts.push(alert)
@@ -229,35 +234,25 @@ describe('wireAdapterEvents roster catch-up', () => {
     const adapter = stubPlatformAdapter({
       getFriends: vi.fn().mockResolvedValue({ friends: [vrcFriend()], completeness: 'complete' })
     })
-    const locationAuthority = new LocationAuthority()
-    // The same hand-off as app.ts `onFriendRoster`.
-    const readRoster = createFriendRosterReader(
-      new Map([['vrchat', adapter]]),
-      locationAuthority,
-      (platform, friends) => friendMoves.seedRoster(platform, friends)
-    )
+    const friendLists = new FriendLists(new Map([['vrchat', adapter]]), () => undefined)
     wireAdapterEvents({
       sources: [source.adapter],
       inbox: { consume: vi.fn() },
-      friendMoves,
+      friendLists,
+      friendMoves: new FriendMoves(() => 2),
       consumers: {
-        locationAuthority,
         friendAlerts,
         activityFeed,
-        rosterCatchUp: new RosterCatchUp({
-          hasWindow: () => false,
-          readRoster,
-          logFailure: vi.fn()
-        })
+        rosterCatchUp: rosterCatchUp(friendLists, () => false)
       }
     })
-    await readRoster('vrchat')
+    await friendLists.read('vrchat')
     vi.mocked(adapter.getFriends).mockClear()
 
     // macOS keeps VRX running with its window closed; the socket reconnects.
     source.emit({ type: 'connection', platform: 'vrchat', health: 'live' })
-    expect(adapter.getFriends).toHaveBeenCalledOnce()
     await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(adapter.getFriends).toHaveBeenCalledOnce()
     const friend = vrcFriend({ presence: { state: 'active' } })
     source.emit({ type: 'friend-presence', platform: 'vrchat', friend })
 

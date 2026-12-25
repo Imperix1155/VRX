@@ -28,7 +28,7 @@ export default function HotInstancesView(): React.JSX.Element {
   const { t } = useTranslation()
   const threshold = useSettingsStore((s) => s.settings.hotInstanceThreshold)
   // The same sources and loading rules as the Dashboard.
-  const { friends, hasData, isLoading, retry, sourceFailures, isAuthStatusPending, notConnected } =
+  const { friends, hasData, isLoading, failures, refetch, isAuthStatusPending, notConnected } =
     useFriendSummary()
   const hotInstances = getHotInstances(friends, threshold)
   const sheet = useHotInstanceSheet(hotInstances)
@@ -45,17 +45,16 @@ export default function HotInstancesView(): React.JSX.Element {
     return <p className="text-sm text-[var(--text-dim)]">{t('common.loading')}</p>
   }
   if (notConnected) return <NotConnectedCard page="friends" platform={notConnected} />
-  // Same gate as the Dashboard: a sign-in's empty placeholder is not a roster.
   if (!hasData) {
     if (isLoading) {
       return <p className="text-sm text-[var(--text-dim)]">{t('common.loading')}</p>
     }
-    return <LoadFailed message={t('dashboard.error')} onRetry={retry} />
+    return <LoadFailed message={t('dashboard.error')} onRetry={refetch} />
   }
 
   return (
     <div>
-      <FriendsSourceNotice failures={sourceFailures} wording="summary" />
+      <FriendsSourceNotice failures={failures} wording="summary" />
       {/* The top bar holds the page's heading; this one, for screen readers
           only, puts the cards' headings under it in order (§8). */}
       <section aria-labelledby="hot-instances-heading">

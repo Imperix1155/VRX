@@ -331,7 +331,9 @@ describe('a note at an account change', () => {
     await answer(0)
     expect(sent()).toEqual(['Sent for the first account'])
     expect(drawer.result.current).toMatchObject({ isEditing: false, saveFailed: false })
-    expect(client.getQueryCache().findAll({ queryKey: ['friend-note'] })).toHaveLength(1)
+    // Nothing of the first account's stays in memory.
+    const kept = client.getQueriesData({ queryKey: ['friend-note'] })
+    expect(kept.filter(([, note]) => note !== undefined)).toHaveLength(1)
 
     write(drawer, 'Typed on the second account')
     expect(saves[1]).toMatchObject({ accountId: 'someone-else', friendId: 'usr_a' })

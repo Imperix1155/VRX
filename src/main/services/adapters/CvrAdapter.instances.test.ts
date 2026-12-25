@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cvrFriend } from '@shared/__testutils__/friends'
 import type { AdapterEvent } from '@shared/types'
 import { CvrAdapter } from './CvrAdapter'
 import { ApiAdmissionController } from './ApiAdmissionController'
 import { jsonResponse, instantAdmission } from './__testutils__/adapterTestKit'
-import { FriendMoves, type FriendMove } from '../friendMoves'
+import { friendNews } from '../__testutils__/friendNews'
+import type { FriendMove } from '../friendMoves'
 import {
   fakeStore,
   authPayload,
@@ -15,12 +17,17 @@ import { FakeSocket } from './__testutils__/fakeSocket'
 
 /** What a friend would be told to have done, from the adapter's own events. */
 function friendMoves(): { moves: FriendMove[]; hear: (event: AdapterEvent) => void } {
-  const engine = new FriendMoves({ nameOf: () => 'Known Friend', hotThreshold: () => 2 })
+  const newsOf = friendNews()
+  const friend = cvrFriend({
+    platformUserId: 'a1b2c3d4-0000-0000-0000-000000000001',
+    displayName: 'Known Friend'
+  })
+  newsOf({ type: 'friend-added', platform: 'chilloutvr', friend })
   const moves: FriendMove[] = []
   return {
     moves,
     hear: (event) => {
-      if (event.type !== 'inbox') moves.push(...engine.consume(event).moves)
+      if (event.type !== 'inbox') moves.push(...newsOf(event).moves)
     }
   }
 }
@@ -786,7 +793,7 @@ describe('CvrAdapter', () => {
       unsub()
     })
 
-    it('a late resolution cannot re-emit the pre-quarantine roster after auth dies (VRX-195 guard)', async () => {
+    it('a late resolution cannot say again who was online before auth died (VRX-195 guard)', async () => {
       // fetch: the instance resolution is HELD until after the 401 clears the
       // session — then released. No re-emit may follow.
       let releaseResolution!: (r: Response) => void
@@ -840,7 +847,7 @@ describe('CvrAdapter', () => {
       releaseResolution(jsonResponse(envelope(instanceDetail)))
       await new Promise((r) => setTimeout(r, 20))
       const snapshotsAfter = events.filter((e) => e.type === 'presence-snapshot').length
-      expect(snapshotsAfter).toBe(snapshotsBefore) // no post-quarantine re-emit
+      expect(snapshotsAfter).toBe(snapshotsBefore)
       unsub()
     })
 

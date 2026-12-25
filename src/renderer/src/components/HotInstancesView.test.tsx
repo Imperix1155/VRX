@@ -119,13 +119,8 @@ describe('HotInstancesView', () => {
     expect(screen.getByRole('dialog', { name: 'Lake' })).toBeTruthy()
   })
 
-  it("shows loading, not the empty state, while a sign-in's placeholder roster loads", () => {
-    useFriendsMock.mockImplementation(() => ({
-      data: [],
-      isPending: false,
-      isFetching: true,
-      dataUpdatedAt: 0
-    }))
+  it('shows loading, not the empty state, while no list is there yet', () => {
+    useFriendsMock.mockImplementation(() => ({ data: undefined, isPending: true, isEnabled: true }))
     render(<HotInstancesView />)
     expect(screen.getByText(msg('common.loading'))).toBeTruthy()
     expect(screen.queryByText(msg('dashboard.emptyHeading'))).toBeNull()
@@ -134,11 +129,10 @@ describe('HotInstancesView', () => {
   it('names a platform whose roster failed while the other loaded', () => {
     useFriendsMock.mockImplementation((platform: string) =>
       platform === 'vrchat'
-        ? { data: crowd('Lake', 3), isPending: false, dataUpdatedAt: 5 }
-        : { data: [], isPending: false, isError: true, dataUpdatedAt: 0, refetch: vi.fn() }
+        ? { data: crowd('Lake', 3), isEnabled: true }
+        : { data: undefined, isError: true, isEnabled: true, refetch: vi.fn() }
     )
     render(<HotInstancesView />)
-    // A failed first read keeps only the placeholder, so it is missing, not stale.
     expect(
       screen.getByText(msg('dashboard.sourceState.missing', { platform: 'ChilloutVR' }))
     ).toBeTruthy()

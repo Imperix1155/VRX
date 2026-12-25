@@ -3,33 +3,12 @@
  * for 24 hours within one account (see MetadataResolver).
  */
 
-import { z } from 'zod'
-import {
-  MetadataResolver,
-  type MetadataResolverOptions,
-  type MetadataSnapshotEntry
-} from '../MetadataResolver'
+import { imageUrl, record, text } from '../avatarItemFields'
+import { MetadataResolver, type MetadataResolverOptions } from '../MetadataResolver'
 import { profileThumbnail } from './fetchFriends'
 
 /** The Hot Instances group card shows the icon about 200 px wide. */
 const GROUP_CARD_ICON_WIDTH = 512
-
-/**
- * The full uploaded icon can be over the 3 MiB image limit, so use VRChat's
- * bounded rendition, as friend pictures and the Groups page do.
- */
-function boundedIcon(url: string | null): string | null {
-  return profileThumbnail(url, GROUP_CARD_ICON_WIDTH) ?? null
-}
-
-const rawGroupSchema = z.object({
-  /** Group display name is the only critical field; a missing/blank name is unusable. */
-  name: z
-    .string()
-    .transform((s) => s.trim())
-    .refine((s) => s.length > 0, { message: 'group name must be non-empty' }),
-  iconUrl: z.string().nullable().catch(null).optional()
-})
 
 export interface GroupMeta {
   name: string
@@ -49,19 +28,13 @@ export function createGroupResolver(
     ...cache,
     ttlMs: GROUP_CACHE_TTL_MS,
     fetch: async (groupId) => {
-      const parsed = rawGroupSchema.safeParse(await fetcher(groupId))
-      if (!parsed.success) return null
-      return { name: parsed.data.name, iconUrl: boundedIcon(parsed.data.iconUrl ?? null) }
+      const group = record(await fetcher(groupId))
+      const name = text(group?.name)
+      if (name === null) return null
+      // The full uploaded icon can be over the 3 MiB image limit, so VRX asks for
+      // VRChat's bounded rendition, as for friend pictures and the Groups page.
+      const icon = profileThumbnail(imageUrl(group?.iconUrl), GROUP_CARD_ICON_WIDTH)
+      return { name, iconUrl: icon ?? null }
     }
   })
-}
-
-/** Older builds stored the full-size icon link; upgrade it on the way in. */
-export function upgradeStoredGroups(
-  entries: readonly MetadataSnapshotEntry<GroupMeta>[]
-): MetadataSnapshotEntry<GroupMeta>[] {
-  return entries.map((entry) => ({
-    ...entry,
-    meta: { ...entry.meta, iconUrl: boundedIcon(entry.meta.iconUrl) }
-  }))
 }

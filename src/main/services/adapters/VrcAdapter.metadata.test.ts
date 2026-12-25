@@ -109,7 +109,8 @@ describe('VrcAdapter stored world names', () => {
 
     await adapter.getAuthStatus()
     await adapter.getFriends()
-    await vi.waitFor(() => expect(worldRequests(fetchMock)).toBe(1))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(worldRequests(fetchMock)).toBe(1)
     await vi.advanceTimersByTimeAsync(VRC_METADATA_SAVE_DELAY_MS - 1)
     expect(save).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1)

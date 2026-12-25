@@ -32,7 +32,10 @@ vi.mock('../hooks/useGlance', () => ({
 
 const loaded: QueryStub = { data: [], isPending: false }
 function stubQueries(vrc: QueryStub = loaded, cvr: QueryStub = loaded): void {
-  useFriendsMock.mockImplementation((platform: string) => (platform === 'vrchat' ? vrc : cvr))
+  useFriendsMock.mockImplementation((platform: string) => ({
+    isEnabled: true,
+    ...(platform === 'vrchat' ? vrc : cvr)
+  }))
 }
 
 const launchLabel = (platform: Platform): string =>

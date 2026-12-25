@@ -14,7 +14,7 @@ import { z } from 'zod'
 import { MAX_FRIENDS } from '@shared/constants'
 import type { VrcFriend } from '@shared/types'
 import { AuthError, RateLimitError, RequestCancelledError, RequestQueueFullError } from '../errors'
-import type { FriendRoster, RosterCompleteness } from '../IPlatformAdapter'
+import type { RosterCompleteness } from '../IPlatformAdapter'
 import { parsePresence, toBucketSets } from './parsePresence'
 import type { VrcCurrentUserBucketSets } from './parsePresence'
 import { parseTrustRank } from './parseTrustRank'
@@ -167,7 +167,6 @@ export interface FetchFriendsResult {
   failedPages: number
   /** Number of individual records skipped for failing the friend schema (W4). */
   skippedRecords: number
-  rateLimit?: FriendRoster['rateLimit']
 }
 
 // ─── Paginator ────────────────────────────────────────────────────────────────
@@ -297,14 +296,12 @@ export async function fetchFriends(
   const friends: VrcFriend[] = []
   const counters = { failedPages: 0, skippedRecords: 0 }
 
-  let rateLimit: FriendRoster['rateLimit']
   try {
     await fetchPass(fetcher, false, buckets, friends, counters)
     await fetchPass(fetcher, true, buckets, friends, counters)
   } catch (error) {
     if (!(error instanceof RateLimitError) || friends.length === 0) throw error
     counters.failedPages++
-    rateLimit = { retryAfterMs: error.retryAfterMs }
   }
 
   // The two passes are offset-paginated seconds apart, so a friend who changes
@@ -326,7 +323,6 @@ export async function fetchFriends(
     presence: 'complete',
     completeness,
     failedPages: counters.failedPages,
-    skippedRecords: counters.skippedRecords,
-    ...(rateLimit ? { rateLimit } : {})
+    skippedRecords: counters.skippedRecords
   }
 }

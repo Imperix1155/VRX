@@ -1,8 +1,8 @@
 import { ipcMain, type IpcMainEvent } from 'electron'
 import log from '../logger'
 import type { IpcInvokeChannel } from '@shared/ipc'
-import type { Friend, Platform } from '@shared/types'
-import type { IPlatformAdapter, RosterCompleteness } from '../services/adapters/IPlatformAdapter'
+import type { Platform } from '@shared/types'
+import type { IPlatformAdapter } from '../services/adapters/IPlatformAdapter'
 import { registerActivityHandlers } from './activity'
 import { registerAppStatusHandlers } from './app-status'
 import { registerPerformanceHandlers } from './performance'
@@ -54,7 +54,7 @@ import { registerVrAlertHandlers } from './vr-alerts'
 import type { VrOverlayAlerts } from '../vrOverlayAlerts'
 import { isTrustedIpcSender } from './security'
 import type { AuthHandlerOptions } from './auth'
-import type { LocationAuthority } from '../services/locationAuthority'
+import type { FriendLists } from '../services/friendLists'
 import type { InstanceHandlerOptions } from './instance'
 import type { AccountSession } from '../services/accountSession'
 import type { AccountNoteService } from '../services/accountNotes'
@@ -94,7 +94,7 @@ interface IpcRateLimitOptions {
 
 export interface IpcHandlerOptions extends AuthHandlerOptions {
   accountSession: AccountSession
-  locationAuthority: LocationAuthority
+  friendLists: FriendLists
   accountNotes: AccountNoteService
   alertPicks: FriendAlertPicks
   favorites: Favorites
@@ -121,8 +121,6 @@ export interface IpcHandlerOptions extends AuthHandlerOptions {
   friendActions: FriendActionsService
   vrOverlayAlerts: Pick<VrOverlayAlerts, 'test'>
   onRendererHydrated: (event: IpcMainEvent) => void
-  /** Each roster read, after the location authority is seeded. */
-  onFriendRoster?: (platform: Platform, friends: Friend[], completeness: RosterCompleteness) => void
   rateLimit?: IpcRateLimitOptions
 }
 
@@ -173,13 +171,13 @@ export function registerIpcHandlers(
   }
 
   try {
-    registerFriendsHandlers(adapters, options.locationAuthority, options.onFriendRoster)
+    registerFriendsHandlers(options.friendLists)
     registerAvatarHandlers()
     registerAuthHandlers(adapters, options)
     registerNotesHandlers(options.accountNotes)
     registerAlertPicksHandlers(options.alertPicks)
     registerLinksHandlers(options.linkGraph)
-    registerInstanceHandlers(adapters, options.locationAuthority, {
+    registerInstanceHandlers(adapters, options.friendLists, {
       ...options.instance,
       accountSession: options.accountSession
     })

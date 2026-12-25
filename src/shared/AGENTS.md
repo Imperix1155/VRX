@@ -90,10 +90,11 @@ through `@shared`.
 - `ExploreImageResult` is a `data:` result, terminal `null`, or a typed
   `deferred` admission result. It grants no URL or session authority.
   Synthetic references belong only in tests and guide fixtures.
-- VRChat `get-friends` replies carry completeness and provenance. Partial
-  replies list the covered IDs; only complete snapshots advance absence
-  freshness. CVR complete snapshots remain arrays. `FriendEvent` carries a
-  main-owned `rosterRevision`, never a timestamp or renderer value.
+- `friendsList.ts` alone says how a friends list changes: main's `FriendLists`
+  and each window's copy both use it. A `get-friends` answer is main's list with
+  the `revision` of the newest live event on it, and each `FriendEvent` carries
+  its own. `isWhole: false` means friends may be missing, so a window keeps those
+  it knows.
 - `CREDENTIAL_PERSISTENCE_FAILED`, `SESSION_IMPORT_NOT_FOUND`, and
   `SESSION_IMPORT_REJECTED` are the login errors with dedicated copy.
   `AUTH_IDENTITY_UNAVAILABLE` is terminal with generic copy. `sessionCleared`

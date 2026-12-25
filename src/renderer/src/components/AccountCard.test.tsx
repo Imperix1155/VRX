@@ -2,18 +2,15 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import type { QueryClient } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { PLATFORM_NAMES, type AuthStatus, type Friend, type Platform } from '@shared/types'
+import { PLATFORM_NAMES, type AuthStatus, type Platform } from '@shared/types'
 import {
   AUTH_IDENTITY_UNAVAILABLE,
   CREDENTIAL_PERSISTENCE_FAILED,
   SESSION_IMPORT_NOT_FOUND,
   SESSION_IMPORT_REJECTED
 } from '@shared/types'
-import { friendsQueryKey } from '../queries/friends'
 import { authStatusQueryKey } from '../queries/auth'
-import { deserializePersistedQueryCache, QUERY_CACHE_STORAGE_KEY } from '../queries/cache'
 
-import { fullFriend } from '../test-utils/friendFixture'
 import { translate as msg } from '../i18n/translate'
 import AccountCard from './AccountCard'
 import { emptyClient, render } from '../test-utils/render'
@@ -59,17 +56,6 @@ function bridgeFor(status: AuthStatus): TestBridge {
     logout: vi.fn().mockResolvedValue(undefined),
     importSession: vi.fn().mockResolvedValue({ ok: true })
   }
-}
-
-function storedFriends(platform: Platform): Friend[] | undefined {
-  const raw = window.localStorage.getItem(QUERY_CACHE_STORAGE_KEY)
-  if (raw === null) return undefined
-  // Route through the REAL restore path — asserting raw bytes could pass on an
-  // envelope an actual hydrate would reject (round-4 F-E).
-  const restored = deserializePersistedQueryCache(raw)
-  return restored.clientState.queries.find(
-    (query) => query.queryKey[0] === 'friends' && query.queryKey[1] === platform
-  )?.state?.data as Friend[] | undefined
 }
 
 afterEach(() => {
@@ -269,7 +255,7 @@ describe.each([
       state = { platform, state: 'unauthenticated', accountId: null, displayName: null }
       return Promise.resolve()
     })
-    const queryClient = renderCard(platform, bridge)
+    renderCard(platform, bridge)
 
     const connected = await screen.findByText(
       msg('settings.accounts.connectedAs', { name: displayName })
@@ -279,58 +265,10 @@ describe.each([
     expect(connected.parentElement?.className).not.toContain('--st-online-text')
     const disconnect = screen.getByRole('button', { name: msg('settings.accounts.signOut') })
     expect(disconnect).toHaveProperty('disabled', false)
-    // Cached social data for this platform must be emptied on logout (a later
-    // login may be a different account) without removing the mounted query.
-    queryClient.setQueryData(friendsQueryKey(platform), [{ displayName: 'Stale Friend' }])
     await confirmSignOut(platform)
 
     await waitFor(() => expect(bridge.logout).toHaveBeenCalledWith({ platform }))
     expect(await screen.findByLabelText(idLabel())).toBeTruthy()
-    expect(queryClient.getQueryData(friendsQueryKey(platform))).toEqual([])
-    // The settled [] observer must not wake a doomed unauthenticated refetch.
-    expect(queryClient.isFetching({ queryKey: friendsQueryKey(platform) })).toBe(0)
-  })
-
-  it('persists the cleared roster synchronously on logout and leaves the other platform untouched', async () => {
-    const other = platform === 'vrchat' ? 'chilloutvr' : 'vrchat'
-    let state: AuthStatus = {
-      platform,
-      state: 'authenticated',
-      accountId: `${platform}-account`,
-      displayName
-    }
-    const bridge = bridgeFor(state)
-    bridge.getAuthStatus.mockImplementation(() => Promise.resolve(state))
-    bridge.logout.mockImplementation(() => {
-      state = { platform, state: 'unauthenticated', accountId: null, displayName: null }
-      return Promise.resolve()
-    })
-    const queryClient = renderCard(platform, bridge)
-
-    await screen.findByText(msg('settings.accounts.connectedAs', { name: displayName }))
-    const staleFriend = fullFriend('Stale Friend', platform)
-    const otherFriend = fullFriend('Other Friend', other)
-    queryClient.setQueryData(friendsQueryKey(platform), [staleFriend])
-    queryClient.setQueryData(friendsQueryKey(other), [otherFriend])
-    await confirmSignOut(platform)
-
-    await waitFor(() => expect(bridge.logout).toHaveBeenCalledWith({ platform }))
-    expect(queryClient.getQueryData(friendsQueryKey(platform))).toEqual([])
-    expect(queryClient.getQueryData(friendsQueryKey(other))).toEqual([otherFriend])
-    // The synchronous persist must land immediately, not wait for a later
-    // throttled cache event that may never come before quit — asserted through
-    // the real restore path with schema-complete friends.
-    // The cleared roster is written at once as the empty placeholder, which a
-    // restore never brings back (so the stale friend can't return either).
-    const raw = JSON.parse(window.localStorage.getItem(QUERY_CACHE_STORAGE_KEY) ?? '{}') as {
-      clientState?: {
-        queries?: { queryKey: unknown[]; state: { data: unknown; dataUpdatedAt: number } }[]
-      }
-    }
-    const written = raw.clientState?.queries?.find((query) => query.queryKey[1] === platform)
-    expect(written?.state).toMatchObject({ data: [], dataUpdatedAt: 0 })
-    expect(storedFriends(platform)).toBeUndefined()
-    expect(storedFriends(other)?.map((f) => f.displayName)).toEqual(['Other Friend'])
   })
 
   it('shows the unreachable banner with Retry and Sign out — never the Connect form — on error (VRX-201)', async () => {

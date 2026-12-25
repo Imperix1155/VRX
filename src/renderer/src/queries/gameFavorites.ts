@@ -13,13 +13,6 @@ import { useSettingsStore } from '../stores/settings'
 import { signedInAccount, useSignedInAccount } from './auth'
 import { friendKey } from '../utils/friendKey'
 
-/** Prefix key for every account's game favorites on one platform (boundary clearing). */
-export function gameFavoritesPlatformKey(
-  platform: Platform
-): readonly ['game-favorites', Platform] {
-  return ['game-favorites', platform] as const
-}
-
 function gameFavoritesKey(
   platform: Platform,
   accountId: string | null

@@ -283,7 +283,7 @@ let hydrated: ReturnType<typeof vi.fn>
 function options(): IpcHandlerOptions {
   return {
     accountSession: {},
-    locationAuthority: {},
+    friendLists: {},
     socialStore: {},
     alertPicks: {},
     favorites: {},

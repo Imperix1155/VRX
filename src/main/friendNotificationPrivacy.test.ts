@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { vrcFriend } from '@shared/__testutils__/friends'
 import { VrcAdapter } from './services/adapters/VrcAdapter'
 import type { MetadataResolver } from './services/adapters/MetadataResolver'
 import type { WorldMeta } from './services/adapters/vrchat/WorldResolver'
 import { FriendAlerts, type FriendAlert } from './services/friendAlerts'
-import { FriendMoves } from './services/friendMoves'
+import { friendNews } from './services/__testutils__/friendNews'
 import {
   instantAdmission,
   jsonResponse,
@@ -24,7 +25,7 @@ describe('live pipeline notification privacy', () => {
     'masks hidden cached world metadata in the arrival alert (%s)',
     async (status) => {
       const alerts: FriendAlert[] = []
-      const moves = new FriendMoves({ nameOf: () => null, hotThreshold: () => 2 })
+      const newsOf = friendNews()
       const friendAlerts = new FriendAlerts({
         clock: () => 0,
         notify: (alert) => {
@@ -49,18 +50,19 @@ describe('live pipeline notification privacy', () => {
       )
       markVrcSessionEstablished(adapter)
       const unsubscribe = adapter.subscribe((event) => {
-        if (event.type !== 'inbox') friendAlerts.consume(event, moves.consume(event))
+        if (event.type !== 'inbox') friendAlerts.consume(event, newsOf(event))
       })
       try {
         await vi.waitFor(() => expect(dial).toHaveBeenCalled())
         socket.fire('open')
+        const friend = vrcFriend({ platformUserId: 'usr_synthetic' })
+        newsOf({ type: 'friend-added', platform: 'vrchat', friend })
         const resolver = (adapter as unknown as { worldResolver: MetadataResolver<WorldMeta> })
           .worldResolver
         await resolver.resolve('wrld_synthetic')
         const user = { id: 'usr_synthetic', displayName: 'Synthetic Friend', status, tags: [] }
         const send = (type: string, content: unknown): void =>
           socket.fire('message', JSON.stringify({ type, content: JSON.stringify(content) }))
-        send('friend-offline', { userId: user.id })
         send('friend-online', { userId: user.id, user, location: 'wrld_synthetic:12345' })
         // One arrival, one toast: "joined" speaks for "came online" too.
         expect(alerts.map((alert) => alert.type)).toEqual(['in-game'])

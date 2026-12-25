@@ -1,4 +1,3 @@
-import { RosterRefresh, type RosterReadHooks } from './RosterRefresh'
 import { UserReadShare } from './UserReadShare'
 import { ApiAdmissionController } from './ApiAdmissionController'
 import type {
@@ -157,8 +156,6 @@ function isKnownCvrNonPublicRoom(raw: Record<string, unknown>): boolean {
  *  electron-free: the real socketFactory (ws + upgrade headers) and the
  *  electron-log bridge live in main/app.ts; tests inject fakes. */
 export interface CvrLiveWiring {
-  /** Captures main's location fence when a physical roster read begins. */
-  captureRosterRevision?: () => number
   socketFactory?: (url: string, headers: Record<string, string>) => PipelineSocket
   log?: (level: 'info' | 'warn' | 'debug', message: string, meta?: unknown) => void
   /**
@@ -208,12 +205,6 @@ export class CvrAdapter
     GameFavoritesAdapter,
     FriendActionsAdapter
 {
-  private readonly rosterRefresh = new RosterRefresh(
-    (hooks) => this.readFriends(hooks),
-    () => this.admission.cooldownRemainingMs,
-    () => this.live?.captureRosterRevision?.(),
-    () => this.admission.rateLimitRevision
-  )
   /** One person's `/users/{id}` answer for the profile, note and block checks. */
   private readonly userReads = new UserReadShare()
   private sessionAbort = new AbortController()
@@ -247,15 +238,8 @@ export class CvrAdapter
   // ── Live pipeline state (VRX-58) — one shared socket per account ──
   private pipeline: CvrPipeline | null = null
   private readonly subscribers = new Set<(event: AdapterEvent) => void>()
-  // Snapshot entries intentionally carry ids only. Keep the latest successful
-  // REST roster's names in main so native notifications can resolve readable
-  // copy without fabricating profile fields on AdapterEvent.
-  private readonly friendNames = new Map<string, string>()
   /** Friend id → categories, from the last roster read and VRX's own writes. */
   private readonly friendCategories = new Map<string, string[]>()
-  /** Monotonic order fence: only the newest same-generation roster may write names. */
-  private friendNamesRequestSequence = 0
-  private friendNamesCommittedSequence = 0
 
   // ── Instance enrichment (VRX-59) ──
   // The WS wire has no world id/thumbnail and only the creator-set instance
@@ -274,8 +258,6 @@ export class CvrAdapter
    *  as undefined, so without this every rapid delta snapshot would stack another
    *  callback on the same promise → N×M duplicate re-emits (Sol review, High). */
   private readonly pendingResolutions = new Set<string>()
-  /** One best-effort REST name warm per session; failures remain retryable. */
-  private rosterWarmStarted = false
 
   constructor(
     private readonly store: CredentialStore,
@@ -1079,22 +1061,14 @@ export class CvrAdapter
     }
   }
 
-  getFriends(): Promise<FriendRoster> {
-    return this.rosterRefresh.get(this.captureSessionLease())
-  }
-
-  private async readFriends(hooks?: RosterReadHooks): Promise<FriendRoster> {
+  /** Who the friends are; where they are arrives over the live connection. */
+  async getFriends(begun?: () => void): Promise<FriendRoster> {
     this.assertDurableSession()
-    // Static roster only (VRX-57); live presence arrives via the pipeline below.
-    // The list is one request and rests on nothing saved, so a change that
-    // lands before it is sent needs no second read.
-    const firstRequestSent = hooks?.startsEmpty()
     const generation = this.sessionGeneration
-    const requestSequence = ++this.friendNamesRequestSequence
     let result: { friends: Friend[]; skippedRecords: number; categories: Map<string, string[]> }
     try {
       result = await fetchCvrFriends((path, schema) =>
-        this.get(path, schema, { retry: 'none', beforeDispatch: firstRequestSent })
+        this.get(path, schema, { retry: 'none', beforeDispatch: begun })
       )
     } catch (error) {
       // A replacement account needs a fresh caller-owned operation.
@@ -1130,20 +1104,8 @@ export class CvrAdapter
       )
     }
 
-    // Public callers coalesce. Retain the internal ordering fence so an older
-    // successful read can never overwrite the
-    // name cache established by a newer SUCCESSFUL request — track the highest
-    // committed sequence, not the highest started one, so a failed newer
-    // request can't forbid the only successful roster from populating names.
-    if (requestSequence > this.friendNamesCommittedSequence) {
-      this.friendNamesCommittedSequence = requestSequence
-      this.friendNames.clear()
-      for (const friend of result.friends) {
-        this.friendNames.set(friend.platformUserId, friend.displayName)
-      }
-      this.friendCategories.clear()
-      for (const [id, categories] of result.categories) this.friendCategories.set(id, categories)
-    }
+    this.friendCategories.clear()
+    for (const [id, categories] of result.categories) this.friendCategories.set(id, categories)
     return {
       friends: result.friends,
       completeness: result.skippedRecords === 0 ? 'complete' : 'partial'
@@ -1161,10 +1123,6 @@ export class CvrAdapter
     return this.instanceResolver.peek(instanceId)?.members ?? null
   }
 
-  /** Resolve an id-only CVR presence entry against the latest REST roster. */
-  resolveFriendName(platformUserId: string): string | null {
-    return this.friendNames.get(platformUserId) ?? null
-  }
   buildJoinUrl(instance: InstanceInfo, mode: JoinMode): string | null {
     return buildCvrJoinUrl(instance.instanceId, mode)
   }
@@ -1250,21 +1208,13 @@ export class CvrAdapter
    */
   private handlePipelineEvent(event: AdapterEvent, generation = this.sessionGeneration): void {
     if (generation !== this.sessionGeneration) return
-    if (
-      event.type === 'roster-changed' ||
-      (event.type === 'connection' && event.health === 'live')
-    ) {
-      this.rosterRefresh.invalidate()
-    }
-
-    if (event.type === 'connection' && event.platform === 'chilloutvr') {
+    if (event.type === 'connection') {
       // Every socket boundary invalidates the enrichment source, including
       // `live`: a resolution from the previous connection must never re-emit
       // its old full set into the fresh baseline window.
       this.lastSnapshot = null
       this.pendingResolutions.clear()
       this.emit(event)
-      if (event.health === 'live') this.warmFriendNames()
       return
     }
     if (event.type !== 'presence-snapshot') {
@@ -1530,18 +1480,6 @@ export class CvrAdapter
     if (emit) this.emit({ type: 'auth-invalidated', platform: 'chilloutvr' })
   }
 
-  private warmFriendNames(): void {
-    if (this.rosterWarmStarted || this.admission.cooldownRemainingMs > 0) return
-    this.rosterWarmStarted = true
-    const generation = this.sessionGeneration
-    // Name warming is best-effort and never delays the socket. getFriends fences
-    // its cache write; this generation check also makes the warm's result a no-op
-    // after an account switch. A failure re-opens the gate for the next live edge.
-    void this.getFriends().catch(() => {
-      if (generation === this.sessionGeneration) this.rosterWarmStarted = false
-    })
-  }
-
   protected override onCircuitOpened(): void {
     this.live?.log?.(
       'warn',
@@ -1585,18 +1523,13 @@ export class CvrAdapter
   private endSession(): void {
     this.validated = false
     this.sessionAbort.abort()
-    this.rosterRefresh.clear()
     this.userReads.clear()
     this.sessionAbort = new AbortController()
     this.sessionGeneration += 1
-    this.friendNames.clear()
     this.friendCategories.clear()
-    this.friendNamesRequestSequence = 0
-    this.friendNamesCommittedSequence = 0
     this.instanceResolver.clear()
     this.lastSnapshot = null
     this.pendingResolutions.clear()
-    this.rosterWarmStarted = false
     this.stopPipeline()
   }
 

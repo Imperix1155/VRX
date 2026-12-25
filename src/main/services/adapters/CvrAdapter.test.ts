@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AdapterEvent, InstanceInfo } from '@shared/types'
+import type { InstanceInfo } from '@shared/types'
 import { CvrAdapter } from './CvrAdapter'
 import { ApiAdmissionController } from './ApiAdmissionController'
 import { CVRRateLimitError } from './errors'
@@ -14,37 +14,27 @@ import {
 import { FakeSocket } from './__testutils__/fakeSocket'
 
 describe('CvrAdapter', () => {
-  it('coalesces simultaneous CVR name warming and renderer roster reads', async () => {
+  it('says that a friends list read has begun when its request goes out, not before', async () => {
     let release!: () => void
-    const held = new Promise<void>((resolve) => {
+    const turn = new Promise<void>((resolve) => {
       release = resolve
     })
-    const fetchMock = vi.fn(async () => {
-      await held
-      return jsonResponse({
-        message: 'ok',
-        data: [
-          {
-            id: 'a1b2c3d4-0000-0000-0000-000000000001',
-            name: 'Shared',
-            imageUrl: null,
-            categories: []
-          }
-        ]
-      })
-    })
+    const admission = instantAdmission(() => turn)
+    // An earlier request holds the request spacing, so the read waits its turn.
+    await admission.acquire()
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ message: 'ok', data: [] }))
     vi.stubGlobal('fetch', fetchMock)
     const adapter = markSessionEstablishedForTest(
-      new CvrAdapter(fakeStore({ username: 'u', accessKey: 'k' }), instantAdmission())
+      new CvrAdapter(fakeStore({ username: 'u', accessKey: 'k' }), admission)
     )
-    const drive = adapter as unknown as { handlePipelineEvent(event: AdapterEvent): void }
-    drive.handlePipelineEvent({ type: 'connection', platform: 'chilloutvr', health: 'live' })
-    const callers = Array.from({ length: 20 }, () => adapter.getFriends())
+    const begun = vi.fn(() => expect(fetchMock).not.toHaveBeenCalled())
+    const roster = adapter.getFriends(begun)
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(begun).not.toHaveBeenCalled()
     release()
-    const results = await Promise.all(callers)
+    await expect(roster).resolves.toEqual({ friends: [], completeness: 'complete' })
+    expect(begun).toHaveBeenCalledOnce()
     expect(fetchMock).toHaveBeenCalledOnce()
-    expect(results.every((result) => result === results[0])).toBe(true)
-    expect(adapter.resolveFriendName('a1b2c3d4-0000-0000-0000-000000000001')).toBe('Shared')
   })
   it('stops roster 429 on its first physical attempt and suppresses repeat refreshes', async () => {
     const fetchMock = vi.fn().mockImplementation(() =>

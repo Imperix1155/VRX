@@ -15,7 +15,7 @@ export function useJoinHandoff(platform: Platform, openId: number): JoinHandoff 
   const joinOpenGame = useSettingsStore((s) => s.settings.joinOpenGame)
   const vrchatOpenGameJoin = useSettingsStore((s) => s.settings.vrchatOpenGameJoin)
   const { data, isPending } = useQuery({
-    queryKey: ['join-handoff', platform, openId, vrchatOpenGameJoin],
+    queryKey: ['join-handoff', openId, platform, vrchatOpenGameJoin],
     queryFn: () => window.vrx.getJoinHandoff({ platform }),
     enabled: joinOpenGame,
     gcTime: 0

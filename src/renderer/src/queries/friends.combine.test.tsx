@@ -1,328 +1,129 @@
 // @vitest-environment jsdom
+/** The two platforms' lists as one, under the platform filter. */
 import { renderHook } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import type { Friend } from '@shared/types'
+import { cvrFriend, vrcFriend } from '@shared/__testutils__/friends'
 import type { PlatformFilter } from '../stores/friends'
-import { useCombineFriendQueries, type CombinedFriendsView, type FriendQuery } from './friends'
+import { useCombinedFriends, type CombinedFriends, type FriendQuery } from './friends'
 
-function combined(filter: PlatformFilter, vrc: FriendQuery, cvr: FriendQuery): CombinedFriendsView {
-  return renderHook(() => useCombineFriendQueries(filter, vrc, cvr)).result.current
-}
+const ada = vrcFriend({})
+const kai = cvrFriend({})
 
-function query(overrides: Partial<FriendQuery> = {}): FriendQuery {
+function query(facts: Partial<FriendQuery>): FriendQuery {
   return {
     data: undefined,
     isPending: false,
     isError: false,
     isFetching: false,
-    refetch: async () => ({}) as never,
-    ...overrides
+    isEnabled: true,
+    refetch: vi.fn(),
+    ...facts
   }
 }
+const loading = (): FriendQuery => query({ isPending: true, isFetching: true })
+const failed = (): FriendQuery => query({ isError: true })
+/** Nobody is signed in, so it is never asked and stays pending for good. */
+const signedOut = (): FriendQuery => query({ isPending: true, isEnabled: false })
 
-const vrcFriend: Friend = {
-  platform: 'vrchat',
-  platformUserId: 'usr_vrc',
-  displayName: 'VRChat Friend',
-  avatarUrl: null,
-  presence: { state: 'offline' },
-  status: null,
-  statusDescription: null,
-  trustRank: 'known',
-  instance: null
-}
+const combined = (filter: PlatformFilter, vrc: FriendQuery, cvr: FriendQuery): CombinedFriends =>
+  renderHook(() => useCombinedFriends(filter, vrc, cvr)).result.current
+/** Which platforms failed, and whether anything of theirs still shows. */
+const failures = (view: CombinedFriends): string[] =>
+  view.failures.map(({ platform, kind }) => `${platform} ${kind}`)
 
-const cvrFriend: Friend = {
-  platform: 'chilloutvr',
-  platformUserId: 'usr_cvr',
-  displayName: 'CVR Friend',
-  avatarUrl: null,
-  presence: { state: 'offline' },
-  status: null,
-  statusDescription: null,
-  trustRank: null,
-  instance: null
-}
-
-describe('useCombineFriendQueries', () => {
-  it('returns the same friends array reference on rerender when data is unchanged', () => {
-    const vrc = query({ data: [vrcFriend] })
-    const cvr = query({ data: [cvrFriend] })
-
-    const { result, rerender } = renderHook(
-      ({ vrc, cvr }) => useCombineFriendQueries('all', vrc, cvr),
-      { initialProps: { vrc, cvr } }
-    )
-    const first = result.current.friends
-
-    rerender({ vrc, cvr })
-    expect(result.current.friends).toBe(first)
+describe('the friends', () => {
+  it('are those of the platforms the filter shows, VRChat first', () => {
+    const lists = [query({ data: [ada] }), query({ data: [kai] })] as const
+    expect(combined('all', ...lists).friends).toEqual([ada, kai])
+    expect(combined('vrchat', ...lists).friends).toEqual([ada])
+    expect(combined('chilloutvr', ...lists).friends).toEqual([kai])
   })
 
-  it('keeps the friends reference stable when only isFetching flips (background refetch)', () => {
-    const vrc = query({ data: [vrcFriend] })
-    const cvr = query({ data: [cvrFriend] })
-
-    const { result, rerender } = renderHook(
-      ({ vrc, cvr }) => useCombineFriendQueries('all', vrc, cvr),
-      { initialProps: { vrc, cvr } }
-    )
-    const first = result.current.friends
-
-    rerender({
-      vrc: { ...vrc, isFetching: true },
-      cvr: { ...cvr, isFetching: true }
-    })
-    expect(result.current.friends).toBe(first)
-  })
-
-  it('produces a new friends array when the data itself changes', () => {
-    const vrc = query({ data: [vrcFriend] })
-    const cvr = query({ data: [cvrFriend] })
-
-    const { result, rerender } = renderHook(
-      ({ vrc, cvr }) => useCombineFriendQueries('all', vrc, cvr),
-      { initialProps: { vrc, cvr } }
-    )
-    const first = result.current.friends
-
-    rerender({
-      vrc: { ...vrc, data: [vrcFriend, { ...cvrFriend, platform: 'vrchat' }] },
-      cvr
-    })
-    expect(result.current.friends).not.toBe(first)
-  })
-})
-
-describe('combined query enablement', () => {
-  it('ignores disabled pending/error state and does not bypass its auth gate on refresh', () => {
-    const vrc = query({ isError: true, refetch: vi.fn() })
-    const cvr = Object.assign(query({ isPending: true, refetch: vi.fn() }), { isEnabled: false })
-    const view = combined('all', vrc, cvr)
-    expect(view).toMatchObject({ isPending: false, isError: true })
-    view.refetch()
-    expect(vrc.refetch).toHaveBeenCalledOnce()
-    expect(cvr.refetch).not.toHaveBeenCalled()
-
-    const disabledError = Object.assign(query({ isError: true }), { isEnabled: false })
-    expect(combined('all', query({ data: [] }), disabledError)).toMatchObject({
-      friends: [],
-      isError: false,
-      isPending: false
+  it('show as soon as one list is there', () => {
+    expect(combined('all', query({ data: [ada] }), loading())).toMatchObject({
+      friends: [ada],
+      isLoading: true
     })
   })
 
-  it('keeps an enabled paused first load pending instead of treating idle as signed out', () => {
-    const vrc = Object.assign(query({ isPending: true, isFetching: false }), { isEnabled: true })
-    const cvr = Object.assign(query({ isError: true }), { isEnabled: false })
-    const { result } = renderHook(() => useCombineFriendQueries('all', vrc, cvr))
-    expect(result.current).toMatchObject({ isPending: true, isError: false })
+  it('are unknown, not nobody, until then', () => {
+    expect(combined('all', loading(), loading()).friends).toBeUndefined()
+    expect(combined('all', failed(), signedOut()).friends).toBeUndefined()
+    expect(combined('all', query({ data: [] }), query({ data: [] })).friends).toEqual([])
+  })
+
+  it('stay the same array while neither list changed', () => {
+    const vrc = query({ data: [ada] })
+    const cvr = query({ data: [kai] })
+    const { result, rerender } = renderHook(
+      (queries: { vrc: FriendQuery; cvr: FriendQuery }) =>
+        useCombinedFriends('all', queries.vrc, queries.cvr),
+      { initialProps: { vrc, cvr } }
+    )
+    const before = result.current.friends
+    rerender({ vrc: { ...vrc, isFetching: true }, cvr: { ...cvr, isError: true } })
+    expect(result.current.friends).toBe(before)
+    rerender({ vrc: { ...vrc, data: [] }, cvr })
+    expect(result.current.friends).toEqual([kai])
   })
 })
 
-describe('per-platform source failures (issue 368)', () => {
-  it('reports a platform that never loaded while the other shows friends', () => {
-    const cvrRefetch = vi.fn(async () => ({}) as never)
-    const view = combined(
-      'all',
-      query({ data: [vrcFriend] }),
-      query({ isError: true, refetch: cvrRefetch })
-    )
-    expect(view.isError).toBe(false)
-    expect(view.friends).toEqual([vrcFriend])
-    expect(view.sourceFailures.map((f) => [f.platform, f.kind])).toEqual([
-      ['chilloutvr', 'missing']
-    ])
-    view.sourceFailures[0]?.retry()
-    expect(cvrRefetch).toHaveBeenCalledOnce()
+describe('loading', () => {
+  it('lasts while a shown list is on its way, also when the other one failed', () => {
+    expect(combined('all', failed(), loading()).isLoading).toBe(true)
+    expect(combined('vrchat', failed(), loading()).isLoading).toBe(false)
+    expect(combined('all', failed(), failed()).isLoading).toBe(false)
   })
 
-  it('reports a stale platform that kept its last good data after a failed refetch', () => {
-    const view = combined(
-      'all',
-      query({ data: [vrcFriend], isError: true }),
-      query({ data: [cvrFriend] })
-    )
-    expect(view.isError).toBe(false)
-    expect(view.sourceFailures.map((f) => [f.platform, f.kind])).toEqual([['vrchat', 'stale']])
-  })
-
-  it('calls a failed first read after a sign-in missing: the placeholder kept nothing', () => {
-    const view = combined(
-      'all',
-      query({ data: [], dataUpdatedAt: 0, isError: true }),
-      query({ data: [cvrFriend], dataUpdatedAt: 5 })
-    )
-    expect(view.sourceFailures.map((f) => [f.platform, f.kind])).toEqual([['vrchat', 'missing']])
-  })
-
-  it('reports a stale single-platform view', () => {
-    const view = combined(
-      'chilloutvr',
-      query({ isError: true }),
-      query({ data: [cvrFriend], isError: true })
-    )
-    expect(view.sourceFailures.map((f) => [f.platform, f.kind])).toEqual([['chilloutvr', 'stale']])
-  })
-
-  it('reports every stale platform when all scoped queries failed but kept data', () => {
-    const view = combined(
-      'all',
-      query({ data: [vrcFriend], isError: true }),
-      query({ data: [cvrFriend], isError: true })
-    )
-    expect(view.friends).toEqual([vrcFriend, cvrFriend])
-    expect(view.sourceFailures.map((f) => [f.platform, f.kind])).toEqual([
-      ['vrchat', 'stale'],
-      ['chilloutvr', 'stale']
-    ])
-  })
-
-  it('carries each platform own fetching state, not the combined one', () => {
-    const view = combined(
-      'all',
-      query({ data: [vrcFriend], isFetching: true }),
-      query({ isError: true })
-    )
-    expect(view.isFetching).toBe(true)
-    expect(view.sourceFailures.map((f) => [f.platform, f.isFetching])).toEqual([
-      ['chilloutvr', false]
-    ])
-  })
-
-  it('still names the failed platform when the other loaded an empty roster', () => {
-    const view = combined('all', query({ data: [] }), query({ isError: true }))
-    expect(view.friends).toBeUndefined()
-    expect(view.isError).toBe(true)
-    expect(view.sourceFailures.map((f) => [f.platform, f.kind])).toEqual([
-      ['chilloutvr', 'missing']
-    ])
-  })
-
-  it('stays empty when the whole view is in its error state', () => {
-    const view = combined('all', query({ isError: true }), query({ isError: true }))
-    expect(view.isError).toBe(true)
-    expect(view.sourceFailures).toEqual([])
-  })
-
-  it('ignores disabled (signed-out) platforms and platforms outside the filter', () => {
-    const disabled = combined(
-      'all',
-      query({ data: [vrcFriend] }),
-      query({ isError: true, isEnabled: false })
-    )
-    expect(disabled.sourceFailures).toEqual([])
-    const filtered = combined('vrchat', query({ data: [vrcFriend] }), query({ isError: true }))
-    expect(filtered.sourceFailures).toEqual([])
-  })
-
-  it('matches between the hook and the pure combiner', () => {
-    const vrc = query({ data: [vrcFriend] })
-    const cvr = query({ isError: true })
-    const { result } = renderHook(() => useCombineFriendQueries('all', vrc, cvr))
-    expect(result.current.sourceFailures.map((f) => [f.platform, f.kind])).toEqual([
-      ['chilloutvr', 'missing']
-    ])
+  it('does not wait for a platform nobody is signed in to', () => {
+    expect(combined('all', query({ data: [] }), signedOut()).isLoading).toBe(false)
   })
 })
 
-describe('the platform filter', () => {
-  it('vrchat filter passes only the VRChat query through', () => {
-    const view = combined('vrchat', query({ data: [vrcFriend] }), query({ data: [cvrFriend] }))
-    expect(view.friends).toEqual([vrcFriend])
+describe('a list that failed', () => {
+  it('is missing, or old when it had been read before', () => {
+    expect(failures(combined('all', query({ data: [ada] }), failed()))).toEqual([
+      'chilloutvr missing'
+    ])
+    expect(
+      failures(combined('all', query({ data: [ada], isError: true }), query({ data: [kai] })))
+    ).toEqual(['vrchat stale'])
   })
 
-  it('chilloutvr filter passes only the ChilloutVR query through', () => {
-    const view = combined('chilloutvr', query({ data: [vrcFriend] }), query({ data: [cvrFriend] }))
-    expect(view.friends).toEqual([cvrFriend])
+  it('counts only where the filter shows it and somebody is signed in', () => {
+    expect(failures(combined('vrchat', query({ data: [ada] }), failed()))).toEqual([])
+    const old = query({ isError: true, isEnabled: false })
+    expect(failures(combined('all', query({ data: [ada] }), old))).toEqual([])
   })
 
-  it('all filter concatenates VRChat-then-ChilloutVR in order', () => {
-    const view = combined('all', query({ data: [vrcFriend] }), query({ data: [cvrFriend] }))
-    expect(view.friends).toEqual([vrcFriend, cvrFriend])
-  })
-
-  it('all filter with both empty yields an empty list (not undefined → shows empty state)', () => {
-    const view = combined('all', query({ data: [] }), query({ data: [] }))
-    expect(view.friends).toEqual([])
-  })
-
-  it('all filter shows loaded data even while the other platform is still pending', () => {
-    const view = combined(
-      'all',
-      query({ data: [vrcFriend] }),
-      query({ data: undefined, isPending: true })
-    )
-    expect(view.friends).toEqual([vrcFriend])
-    expect(view.isPending).toBe(false)
-  })
-
-  it('all filter keeps loading while one query is pending even if the other errored', () => {
-    // No data yet + one platform still loading → stay in the loading state (not a
-    // blank frame) until the first data arrives (CodeRabbit VRX-66).
-    const view = combined('all', query({ isError: true }), query({ isPending: true }))
-    expect(view.friends).toBeUndefined()
-    expect(view.isError).toBe(false) // not EVERY scoped query errored → no error yet
-    expect(view.isPending).toBe(true)
-  })
-
-  it('all filter surfaces error only when every scoped query erred with no data', () => {
-    const view = combined('all', query({ isError: true }), query({ isError: true }))
-    expect(view.isError).toBe(true)
-    expect(view.isPending).toBe(false) // both settled (errored) → not loading
-    expect(view.friends).toBeUndefined()
-  })
-
-  it('all filter surfaces error (NOT empty) when one platform succeeds empty and the other errors', () => {
-    // VRX-196: a failing platform must not hide behind the other's empty-but-
-    // successful list — otherwise the user sees a false "no friends".
-    const view = combined('all', query({ data: [] }), query({ isError: true }))
-    expect(view.friends).toBeUndefined()
-    expect(view.isError).toBe(true)
-  })
-
-  it('all filter keeps the empty state when both succeed empty (genuinely no friends, no error)', () => {
-    const view = combined('all', query({ data: [] }), query({ data: [] }))
-    expect(view.friends).toEqual([])
-    expect(view.isError).toBe(false)
-  })
-
-  it('all filter keeps showing data on a partial failure (one has friends, other errors)', () => {
-    const view = combined('all', query({ data: [vrcFriend] }), query({ isError: true }))
-    expect(view.friends).toEqual([vrcFriend])
-    expect(view.isError).toBe(false)
-  })
-
-  it('all filter keeps stale cached data AND flags isError on a background refetch failure (SWR)', () => {
-    // The stale-while-revalidate contract FriendsList depends on: when both
-    // platforms have cached data but a background refetch failed, keep showing
-    // the data (friends defined) and surface the error separately — the render's
-    // `isError && !friends` guard then suppresses the error text (CodeRabbit).
-    const view = combined(
-      'all',
-      query({ data: [vrcFriend], isError: true }),
-      query({ data: [cvrFriend], isError: true })
-    )
-    expect(view.friends).toEqual([vrcFriend, cvrFriend])
-    expect(view.isError).toBe(true)
-    expect(view.isPending).toBe(false)
-  })
-
-  it('isFetching is true if ANY scoped query is fetching; refetch fans out to all scoped', () => {
-    const vrc = query({ data: [vrcFriend], isFetching: true, refetch: vi.fn() })
-    const cvr = query({ data: [cvrFriend], refetch: vi.fn() })
-    const view = combined('all', vrc, cvr)
-    expect(view.isFetching).toBe(true)
-    view.refetch()
-    expect(vrc.refetch).toHaveBeenCalledOnce()
+  it('is tried again alone, and says itself whether that is under way', () => {
+    const vrc = query({ data: [ada], isFetching: true })
+    const cvr = failed()
+    const [failure] = combined('all', vrc, cvr).failures
+    expect(failure?.isFetching).toBe(false)
+    failure?.retry()
     expect(cvr.refetch).toHaveBeenCalledOnce()
+    expect(vrc.refetch).not.toHaveBeenCalled()
+  })
+})
+
+describe('Refresh', () => {
+  it('is busy while any shown list is being read', () => {
+    const reading = query({ data: [kai], isFetching: true })
+    expect(combined('all', query({ data: [ada] }), reading).isFetching).toBe(true)
+    expect(combined('vrchat', query({ data: [ada] }), reading).isFetching).toBe(false)
   })
 
-  it('single-platform refetch does not touch the out-of-scope query', () => {
-    const vrc = query({ data: [vrcFriend], refetch: vi.fn() })
-    const cvr = query({ data: [cvrFriend], refetch: vi.fn() })
+  it('reads the shown lists, but none nobody is signed in to', () => {
+    const vrc = query({ data: [ada] })
+    const cvr = query({ data: [kai] })
     combined('vrchat', vrc, cvr).refetch()
     expect(vrc.refetch).toHaveBeenCalledOnce()
     expect(cvr.refetch).not.toHaveBeenCalled()
+    combined('all', vrc, cvr).refetch()
+    expect(cvr.refetch).toHaveBeenCalledOnce()
+    const other = signedOut()
+    combined('all', vrc, other).refetch()
+    expect(other.refetch).not.toHaveBeenCalled()
   })
 })

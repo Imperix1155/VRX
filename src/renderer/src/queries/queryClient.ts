@@ -1,5 +1,4 @@
 import { QueryClient, type QueryKey } from '@tanstack/react-query'
-import { FriendEventReplayOverflowError } from './friendEventReplay'
 
 /** Main refused a call because there were too many in its window. */
 export function isRateLimitedError(error: unknown): boolean {
@@ -30,11 +29,10 @@ export const queryClient = new QueryClient({
 
 // A failed friends list is tried once more: it is the heaviest read VRX makes
 // (every VRChat page), and three failures in a row would pause the whole
-// platform for a minute. A refusal by VRX itself (too many calls, an
-// overflowing live journal) would only be repeated.
+// platform for a minute. A refusal by VRX itself (too many calls) would only be
+// repeated.
 queryClient.setQueryDefaults(['friends'], {
-  retry: (failures, error) =>
-    failures < 1 && !isRateLimitedError(error) && !(error instanceof FriendEventReplayOverflowError)
+  retry: (failures, error) => failures < 1 && !isRateLimitedError(error)
 })
 
 /** Main said this changed. An answer still on its way may be from before that,

@@ -40,7 +40,7 @@ import type { JoinableFriend } from '@shared/joinability'
 
 const useFriendsMock = vi.hoisted(() => vi.fn())
 const avatarData = vi.hoisted(() => ({ current: null as string | null }))
-// Keep the real `scopeByPlatformFilter` (pure) — only the hook is stubbed.
+// Only the hook is stubbed; what combines the two lists is real.
 vi.mock('../queries/friends', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../queries/friends')>()),
   useFriends: useFriendsMock
@@ -76,12 +76,14 @@ type QueryStub = {
   isFetching?: boolean
   isError?: boolean
   isEnabled?: boolean
-  dataUpdatedAt?: number
   refetch?: ReturnType<typeof vi.fn>
 }
 
 function stubQueries(vrc: QueryStub, cvr: QueryStub): void {
-  useFriendsMock.mockImplementation((platform: string) => (platform === 'vrchat' ? vrc : cvr))
+  useFriendsMock.mockImplementation((platform: string) => ({
+    isEnabled: true,
+    ...(platform === 'vrchat' ? vrc : cvr)
+  }))
 }
 
 function makeFriend(overrides: Partial<VrcFriend> = {}): Friend {
@@ -247,31 +249,14 @@ describe('DashboardView states (W5)', () => {
     expect(screen.queryByText(msg('dashboard.emptyHeading'))).toBeNull()
   })
 
-  it("shows loading, not 0 / 0 / 0, while a sign-in's empty placeholder roster loads", () => {
-    // What a sign-in or account switch leaves: [] stamped 0, with the fetch running.
-    const placeholder = { data: [], isPending: false, isFetching: true, dataUpdatedAt: 0 }
-    stubQueries(placeholder, placeholder)
-    render(<DashboardView />)
+  it('does not wait for a platform nobody is signed in to', () => {
+    const signedOut = { data: undefined, isPending: true, isEnabled: false }
+    stubQueries({ data: undefined, isPending: true }, signedOut)
+    const { rerender } = render(<DashboardView />)
     expect(screen.getByText(msg('common.loading'))).toBeTruthy()
-    expect(screen.queryByText(msg('dashboard.statOnlineLabel'))).toBeNull()
-  })
-
-  it("does not count a signed-out platform's placeholder as data while the other loads", () => {
-    stubQueries(
-      { data: [], isPending: false, isFetching: true, dataUpdatedAt: 0 },
-      { data: [], isPending: false, isEnabled: false, dataUpdatedAt: 0 }
-    )
-    render(<DashboardView />)
-    expect(screen.getByText(msg('common.loading'))).toBeTruthy()
-    expect(screen.queryByText(msg('dashboard.statOnlineLabel'))).toBeNull()
-  })
-
-  it('shows the error when the first roster after a sign-in fails', () => {
-    const failed = { data: [], isPending: false, isError: true, dataUpdatedAt: 0 }
-    stubQueries(failed, failed)
-    render(<DashboardView />)
+    stubQueries({ data: undefined, isPending: false, isError: true }, signedOut)
+    rerender(<DashboardView />)
     expect(screen.getByText(msg('dashboard.error'))).toBeTruthy()
-    expect(screen.queryByText(msg('dashboard.statOnlineLabel'))).toBeNull()
   })
 
   it('names a platform that failed while the other loaded, with its own Retry', () => {
@@ -279,7 +264,7 @@ describe('DashboardView states (W5)', () => {
     const cvrRefetch = vi.fn()
     stubQueries(
       { data: undefined, isPending: false, isError: true, refetch: vrcRefetch },
-      { data: [], isPending: false, dataUpdatedAt: 5, refetch: cvrRefetch }
+      { data: [], isPending: false, refetch: cvrRefetch }
     )
     render(<DashboardView />)
     const platform = 'VRChat'
@@ -295,8 +280,8 @@ describe('DashboardView states (W5)', () => {
 
   it('dims the line for a platform that kept its last roster after a failed refresh', () => {
     stubQueries(
-      { data: [makeFriend()], isPending: false, isError: true, dataUpdatedAt: 5 },
-      { data: [], isPending: false, dataUpdatedAt: 5 }
+      { data: [makeFriend()], isPending: false, isError: true },
+      { data: [], isPending: false }
     )
     render(<DashboardView />)
     const line = screen.getByText(msg('dashboard.sourceState.stale', { platform: 'VRChat' }))

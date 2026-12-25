@@ -15,7 +15,7 @@ import { PLATFORMS, type Friend } from '@shared/types'
 import { resetNoteEditsForTests } from '../hooks/useNoteEditor'
 import { usePersonNote } from '../hooks/usePersonNote'
 import i18n from '../i18n'
-import { EMPTY_ROSTER_PLACEHOLDER, friendsQueryKey, useFriends } from '../queries/friends'
+import { friendsQueryKey, useFriends } from '../queries/friends'
 import { linkedProfilesKey, useLinkedProfiles } from '../queries/linkedProfiles'
 import { fullFriend, linkedPerson, withPresence } from '../test-utils/friendFixture'
 import { clientWrapper, newClient, render } from '../test-utils/render'
@@ -114,19 +114,14 @@ describe('identities of someone who is not linked', () => {
     expect(navigate).not.toHaveBeenCalled()
   })
 
-  it.each(['not read yet', 'signed out'])(
-    'says why linking is off: the other list is %s',
-    (state) => {
-      const key = friendsQueryKey('chilloutvr')
-      if (state === 'signed out') client.setQueryData(key, [], EMPTY_ROSTER_PLACEHOLDER)
-      else client.removeQueries({ queryKey: key })
-      open()
-      expect(button('Link an account').disabled).toBe(true)
-      expect(button('Link an account').getAttribute('aria-describedby')).toBe(
-        screen.getByText('Both platforms must be signed in and available to link.').id
-      )
-    }
-  )
+  it('says why linking is off while the other list is not there', () => {
+    client.removeQueries({ queryKey: friendsQueryKey('chilloutvr') })
+    open()
+    expect(button('Link an account').disabled).toBe(true)
+    expect(button('Link an account').getAttribute('aria-describedby')).toBe(
+      screen.getByText('Both platforms must be signed in and available to link.').id
+    )
+  })
 
   it('waits for the links, which the question has to know', async () => {
     client.removeQueries({ queryKey: linkedProfilesKey })
@@ -183,7 +178,7 @@ describe('identities of a linked person', () => {
 
   it('replaces nothing with one platform signed out', () => {
     link(linkedPerson(alex, null))
-    client.setQueryData(friendsQueryKey('chilloutvr'), [], EMPTY_ROSTER_PLACEHOLDER)
+    client.removeQueries({ queryKey: friendsQueryKey('chilloutvr') })
     open()
     expect(replace('vrchat').disabled).toBe(true)
     expect(replace('chilloutvr').disabled).toBe(true)
@@ -382,7 +377,7 @@ describe('the question before two accounts are linked', () => {
 describe('the question before a link ends', () => {
   function ask(sharedNote = ''): void {
     link(linkedPerson(alex, null, { sharedNote }))
-    client.setQueryData(friendsQueryKey('chilloutvr'), [], EMPTY_ROSTER_PLACEHOLDER)
+    client.removeQueries({ queryKey: friendsQueryKey('chilloutvr') })
     open()
     press('Unlink accounts')
   }

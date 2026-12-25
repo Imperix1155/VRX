@@ -4,9 +4,8 @@ import { mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { writeFile } from 'atomically'
 import { z } from 'zod'
-import { WORLD_CACHE_TTL_MS } from '@shared/constants'
 import { METADATA_CACHE_MAX, type MetadataSnapshotEntry } from './adapters/MetadataResolver'
-import { GROUP_CACHE_TTL_MS, type GroupMeta } from './adapters/vrchat/GroupResolver'
+import type { GroupMeta } from './adapters/vrchat/GroupResolver'
 import type { WorldMeta } from './adapters/vrchat/WorldResolver'
 import { errorCode } from './errorCode'
 
@@ -15,56 +14,38 @@ import { errorCode } from './errorCode'
  * caches) for one signed-in account.
  *
  * Every VRChat lookup waits in the one-request-per-second line, so after a
- * launch friends' world and group names used to fill in one by one. Entries
- * keep their original 24-hour expiry, so nothing is served for longer than the
- * in-memory caches already allow.
+ * launch friends' world and group names used to fill in one by one. A name past
+ * its time is kept too: it shows while it is looked up again.
  *
  * Contract:
  *  - One JSON file per account under the injected directory (an app.getPath()
  *    child), named by the SHA-256 of the account id; the file repeats that hash
  *    and is ignored if it differs. Account data never crosses accounts.
- *  - Reads are bounded and validated record by record; invalid records are
- *    dropped, an invalid file is ignored. A write replaces the whole file at
- *    once.
+ *  - Reads are validated record by record; invalid records are dropped, an
+ *    invalid file is ignored. A write replaces the whole file at once.
  *  - `clearAll()` deletes every account's file (explicit VRChat sign-out).
  *  - Failures degrade to "nothing stored". The log callback never receives
  *    account ids, names, or paths.
  */
 
 export const VRC_METADATA_DIRECTORY = 'vrchat-metadata'
-export const VRC_METADATA_MAX_WORLDS = METADATA_CACHE_MAX
-export const VRC_METADATA_MAX_GROUPS = METADATA_CACHE_MAX
-/** Generous upper bound: a full file is well under 1 MiB. */
-export const VRC_METADATA_MAX_FILE_BYTES = 2 * 1024 * 1024
 
 /** An account's file, also one VRX was still writing when it closed. */
 const FILE_NAME_RE = /^[0-9a-f]{64}\./
-const MAX_TEXT = 512
-const MAX_URL = 2048
 
-const idSchema = z.string().min(1).max(128)
-const textSchema = z.string().min(1).max(MAX_TEXT)
-const urlSchema = z.string().max(MAX_URL).startsWith('https://')
-const expiresAtSchema = z.number().finite()
+const id = z.string().min(1).max(128)
+const name = z.string().min(1).max(512)
+const picture = z.string().max(2048).startsWith('https://').nullable()
+const expiresAt = z.number().finite()
 
-const worldRecordSchema = z.object({
-  id: idSchema,
-  meta: z.object({
-    name: textSchema,
-    thumbnailUrl: urlSchema.nullable()
-  }),
-  expiresAt: expiresAtSchema
-})
-const groupRecordSchema = z.object({
-  id: idSchema,
-  meta: z.object({ name: textSchema, iconUrl: urlSchema.nullable() }),
-  expiresAt: expiresAtSchema
-})
+const worldSchema = z.object({ id, meta: z.object({ name, thumbnailUrl: picture }), expiresAt })
+const groupSchema = z.object({ id, meta: z.object({ name, iconUrl: picture }), expiresAt })
+const records = z.array(z.unknown()).max(METADATA_CACHE_MAX)
 const fileSchema = z.object({
   version: z.literal(1),
-  account: z.string().regex(/^[0-9a-f]{64}$/),
-  worlds: z.array(z.unknown()).max(VRC_METADATA_MAX_WORLDS),
-  groups: z.array(z.unknown()).max(VRC_METADATA_MAX_GROUPS)
+  account: z.string(),
+  worlds: records,
+  groups: records
 })
 
 export interface VrcMetadataSnapshot {
@@ -74,27 +55,22 @@ export interface VrcMetadataSnapshot {
 
 export interface VrcMetadataStoreOptions {
   directory: string
-  now?: () => number
   log?: (message: string, meta?: Record<string, unknown>) => void
 }
 
-/** Keep the entries that expire last; the caps match the in-memory caches. */
-function newest<T extends { expiresAt: number }>(entries: readonly T[], limit: number): T[] {
-  return entries.length <= limit
-    ? [...entries]
-    : [...entries].sort((left, right) => right.expiresAt - left.expiresAt).slice(0, limit)
-}
+const valid = <T>(entries: unknown[], schema: z.ZodType<T>): T[] =>
+  entries.flatMap((entry) => {
+    const parsed = schema.safeParse(entry)
+    return parsed.success ? [parsed.data] : []
+  })
 
 export class VrcMetadataStore {
   private readonly directory: string
-  private readonly now: () => number
   private readonly log: (message: string, meta?: Record<string, unknown>) => void
-  private generation = 0
-  private tail: Promise<void> = Promise.resolve()
+  private signOuts = 0
 
   constructor(options: VrcMetadataStoreOptions) {
     this.directory = options.directory
-    this.now = options.now ?? Date.now
     this.log = options.log ?? ((): void => {})
   }
 
@@ -104,71 +80,42 @@ export class VrcMetadataStore {
 
   /** Synchronous so the first roster after sign-in is already enriched. */
   load(accountId: string): VrcMetadataSnapshot | null {
-    const key = VrcMetadataStore.accountKey(accountId)
-    let raw: string
+    const account = VrcMetadataStore.accountKey(accountId)
+    let file: unknown
     try {
-      const file = readFileSync(join(this.directory, `${key}.json`))
-      if (file.byteLength > VRC_METADATA_MAX_FILE_BYTES) return null
-      raw = file.toString('utf8')
+      file = JSON.parse(readFileSync(this.path(account), 'utf8'))
     } catch (error) {
       if (errorCode(error) !== 'ENOENT')
         this.log('vrchat metadata read failed', { code: errorCode(error) })
       return null
     }
-    let parsed: z.infer<typeof fileSchema>
+    const parsed = fileSchema.safeParse(file)
+    if (!parsed.success || parsed.data.account !== account) return null
+    const { worlds, groups } = parsed.data
+    return { worlds: valid(worlds, worldSchema), groups: valid(groups, groupSchema) }
+  }
+
+  async save(accountId: string, { worlds, groups }: VrcMetadataSnapshot): Promise<void> {
+    const { signOuts } = this
+    const account = VrcMetadataStore.accountKey(accountId)
+    const path = this.path(account)
     try {
-      const result = fileSchema.safeParse(JSON.parse(raw))
-      if (!result.success || result.data.account !== key) return null
-      parsed = result.data
-    } catch {
-      return null
+      await mkdir(this.directory, { recursive: true, mode: 0o700 })
+      const body = JSON.stringify({ version: 1, account, worlds, groups })
+      await writeFile(path, body, { mode: 0o600 })
+      // A sign-out in the meantime wins.
+      if (signOuts !== this.signOuts) await rm(path, { force: true })
+    } catch (error) {
+      this.log('vrchat metadata write failed', { code: errorCode(error) })
     }
-    const now = this.now()
-    const live = (expiresAt: number, ttl: number): boolean =>
-      expiresAt > now && expiresAt <= now + ttl
-    const worlds: MetadataSnapshotEntry<WorldMeta>[] = []
-    for (const record of parsed.worlds) {
-      const world = worldRecordSchema.safeParse(record)
-      if (world.success && live(world.data.expiresAt, WORLD_CACHE_TTL_MS)) worlds.push(world.data)
-    }
-    const groups: MetadataSnapshotEntry<GroupMeta>[] = []
-    for (const record of parsed.groups) {
-      const group = groupRecordSchema.safeParse(record)
-      if (group.success && live(group.data.expiresAt, GROUP_CACHE_TTL_MS)) groups.push(group.data)
-    }
-    return { worlds, groups }
   }
 
-  save(accountId: string, snapshot: VrcMetadataSnapshot): Promise<void> {
-    const generation = this.generation
-    const key = VrcMetadataStore.accountKey(accountId)
-    const body = JSON.stringify({
-      version: 1,
-      account: key,
-      worlds: newest(snapshot.worlds, VRC_METADATA_MAX_WORLDS),
-      groups: newest(snapshot.groups, VRC_METADATA_MAX_GROUPS)
-    })
-    return this.serialize(async () => {
-      if (generation !== this.generation) return
-      if (Buffer.byteLength(body) > VRC_METADATA_MAX_FILE_BYTES) return
-      const path = join(this.directory, `${key}.json`)
-      try {
-        await mkdir(this.directory, { recursive: true, mode: 0o700 })
-        await writeFile(path, body, { mode: 0o600 })
-        // A sign-out in the meantime wins.
-        if (generation !== this.generation) await rm(path, { force: true })
-      } catch (error) {
-        this.log('vrchat metadata write failed', { code: errorCode(error) })
-      }
-    })
-  }
-
-  /** Explicit VRChat sign-out: delete every stored account file and fence pending saves. */
+  /** Explicit VRChat sign-out: every account's file goes, also one being saved. */
   clearAll(): void {
-    this.generation += 1
+    this.signOuts += 1
     try {
-      for (const name of readdirSync(this.directory)) {
-        if (FILE_NAME_RE.test(name)) rmSync(join(this.directory, name), { force: true })
+      for (const file of readdirSync(this.directory)) {
+        if (FILE_NAME_RE.test(file)) rmSync(join(this.directory, file), { force: true })
       }
     } catch (error) {
       if (errorCode(error) !== 'ENOENT')
@@ -176,9 +123,7 @@ export class VrcMetadataStore {
     }
   }
 
-  private serialize(task: () => Promise<void>): Promise<void> {
-    const run = this.tail.then(task, task)
-    this.tail = run.catch(() => {})
-    return run
+  private path(account: string): string {
+    return join(this.directory, `${account}.json`)
   }
 }

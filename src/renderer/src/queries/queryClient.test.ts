@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { friendsQueryKey } from './friends'
 import { queryClient } from './queryClient'
-import { FriendEventReplayOverflowError } from './friendEventReplay'
 
 describe('queryClient retry policy', () => {
   it('retries a failed friends read once, and a refused one never', () => {
@@ -14,7 +13,6 @@ describe('queryClient retry policy', () => {
       expect(retry(0, new Error('network failed'))).toBe(true)
       expect(retry(1, new Error('network failed'))).toBe(false)
       expect(retry(0, new Error('rate_limited'))).toBe(false)
-      expect(retry(0, new FriendEventReplayOverflowError())).toBe(false)
     }
   })
 })

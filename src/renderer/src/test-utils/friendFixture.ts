@@ -1,6 +1,7 @@
 import type { LinkedProfile } from '@shared/linkedProfiles'
 import type { Friend, PresenceState } from '@shared/types'
 import type { ResolvedProfile } from '../utils/projectLinkedFriends'
+import type { FriendsAnswer } from '@shared/ipc'
 
 /**
  * Schema-complete, platform-true Friend fixture for persisted-cache tests.
@@ -71,4 +72,12 @@ export function detailsOf(friend: Friend): ResolvedProfile {
     header: friend,
     name: friend.displayName
   }
+}
+
+/** What main answers a window that asks for its list. */
+export function friendsAnswer(
+  friends: Friend[],
+  more: Partial<Omit<FriendsAnswer, 'friends'>> = {}
+): FriendsAnswer {
+  return { friends, revision: 0, isWhole: true, ...more }
 }

@@ -13,7 +13,7 @@ import {
   type FriendListSection,
   type FriendSort
 } from '@shared/types'
-import { useFriends, useCombineFriendQueries } from '../queries/friends'
+import { useCombinedFriends, useFriends } from '../queries/friends'
 import { useAppliedSearch } from '../hooks/useAppliedSearch'
 import { useNotConnectedGate } from '../hooks/useNotConnectedGate'
 import { useFriendsStore } from '../stores/friends'
@@ -136,8 +136,11 @@ export default function FriendsList(): React.JSX.Element {
     () => [...(vrcFriends.data ?? []), ...(cvrFriends.data ?? [])],
     [vrcFriends.data, cvrFriends.data]
   )
-  const { friends, isPending, isError, isFetching, isLoadingPlaceholder, refetch, sourceFailures } =
-    useCombineFriendQueries(platformFilter, vrcFriends, cvrFriends)
+  const { friends, isLoading, isFetching, failures, refetch } = useCombinedFriends(
+    platformFilter,
+    vrcFriends,
+    cvrFriends
+  )
 
   // Presence-section grouping (VRX-67): In-Game → Online → Offline, alphabetical
   // within each section — SUPERSEDES the old flat online-first ordering. Counts
@@ -195,6 +198,16 @@ export default function FriendsList(): React.JSX.Element {
     })
     return sortFriendRows(rows, friendSort, { latestActivity })
   }, [isListed, allFriends, people, platformFilter, searchQuery, friendSort, latestActivity])
+  /** What stands in place of the rows while there are none. */
+  const isEmpty = filteredFriends?.length === 0
+  const emptyKey =
+    isEmpty && searchActive
+      ? 'friends.searchNoResults'
+      : isLoading && (isEmpty || !isListed)
+        ? 'common.loading'
+        : isEmpty && failures.length === 0
+          ? 'friends.empty'
+          : null
   const personCount = new Set(filteredFriends?.map(({ personKey }) => personKey)).size
   const stableRows = useStableLinkedRows(
     filteredFriends ?? EMPTY_LINKED_ROWS,
@@ -696,8 +709,8 @@ export default function FriendsList(): React.JSX.Element {
         <RefreshButton busy={isFetching} onRefresh={() => void refetch()} />
       </div>
       <LinkedProfilesLoadError query={links} />
-      {!isAuthStatusPending && !notConnected ? (
-        <FriendsSourceNotice failures={sourceFailures} />
+      {isListed && !isAuthStatusPending && !notConnected ? (
+        <FriendsSourceNotice failures={failures} />
       ) : null}
       <div className="mb-[var(--space-3)]">
         <SearchBox
@@ -716,26 +729,11 @@ export default function FriendsList(): React.JSX.Element {
         <NotConnectedCard page="friends" platform={notConnected} />
       ) : (
         <>
-          {isPending && <p className="text-sm text-[var(--text-dim)]">{t('common.loading')}</p>}
-          {/* Stale-while-revalidate: only surface the error when there's no cached data;
-          a background refetch failure keeps showing the last good list. */}
-          {/* A platform-named source notice replaces the generic error when another
-          platform did load (issue 368). */}
-          {isError && !friends && sourceFailures.length === 0 && (
+          {/* The notice above names a platform that failed once another one did load. */}
+          {!isListed && !isLoading && failures.length > 0 ? (
             <p className="text-sm text-[var(--error)]">{t('friends.error')}</p>
-          )}
-          {/* The [] placeholder a sign-in or account switch leaves says loading
-          while the new roster loads; a verified empty roster that is merely
-          refreshing keeps saying there are no friends yet. */}
-          {filteredFriends && filteredFriends.length === 0 && (
-            <p className="text-sm text-[var(--text-dim)]">
-              {searchActive
-                ? t('friends.searchNoResults')
-                : isLoadingPlaceholder
-                  ? t('common.loading')
-                  : t('friends.empty')}
-            </p>
-          )}
+          ) : null}
+          {emptyKey ? <p className="text-sm text-[var(--text-dim)]">{t(emptyKey)}</p> : null}
           {/* Empty filtered results show only the line above, never three
           zero-count section headers under it. */}
           {friends && friends.length > 0 && sections && filteredFriends?.length !== 0 && (

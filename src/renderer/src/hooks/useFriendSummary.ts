@@ -1,55 +1,34 @@
 import type { Friend, Platform } from '@shared/types'
-import {
-  isRosterPlaceholder,
-  scopeByPlatformFilter,
-  useCombineFriendQueries,
-  useFriends,
-  type FriendSourceFailure
-} from '../queries/friends'
+import { useCombinedFriends, useFriends, type CombinedFriends } from '../queries/friends'
 import { useFriendsStore, type PlatformFilter } from '../stores/friends'
 import { useNotConnectedGate } from './useNotConnectedGate'
 
-export interface FriendSummary {
+export interface FriendSummary extends Omit<CombinedFriends, 'friends'> {
   platformFilter: PlatformFilter
-  /** Friends of the platforms the global filter shows. */
   friends: Friend[]
-  /** A real roster arrived for a shown platform; the sign-in placeholder does not count. */
+  /** One of the lists is there. */
   hasData: boolean
-  /** No roster yet, and a shown, signed-in platform is still loading rather than failed. */
-  isLoading: boolean
-  /** Asks every shown, signed-in platform again (the error line's Retry). */
-  retry: () => void
-  /** A shown platform that failed while another loaded (its own line). */
-  sourceFailures: FriendSourceFailure[]
   isAuthStatusPending: boolean
   /** The platform the filter shows alone, while it is not signed in. */
   notConnected: Platform | null
 }
 
-/**
- * What the Dashboard and Hot Instances read from both friend lists under the
- * global platform filter. The empty roster a sign-in or account switch leaves
- * is not data: until the real one lands they say Loading (or the error), never
- * 0 / 0 / 0. A signed-out platform's disabled query stays pending forever and
- * refetch bypasses its gate, so only enabled queries drive loading and Retry.
- */
+const NOBODY: Friend[] = []
+
+/** What the Dashboard and Hot Instances read from both friends lists under the
+ *  global platform filter. */
 export function useFriendSummary(): FriendSummary {
-  const vrcQuery = useFriends('vrchat')
-  const cvrQuery = useFriends('chilloutvr')
   const platformFilter = useFriendsStore((s) => s.platformFilter)
-  const scoped = scopeByPlatformFilter(platformFilter, vrcQuery, cvrQuery)
-  const enabled = scoped.filter((q) => q.isEnabled !== false)
-  const gate = useNotConnectedGate(platformFilter)
-  const { sourceFailures } = useCombineFriendQueries(platformFilter, vrcQuery, cvrQuery)
-  return {
+  const combined = useCombinedFriends(
     platformFilter,
-    friends: scoped.flatMap((q) => q.data ?? []),
-    hasData: scoped.some((q) => q.data != null && !isRosterPlaceholder(q)),
-    isLoading: enabled.some((q) => q.isPending || (isRosterPlaceholder(q) && !q.isError)),
-    retry: () => {
-      for (const q of enabled) void q.refetch()
-    },
-    sourceFailures,
-    ...gate
+    useFriends('vrchat'),
+    useFriends('chilloutvr')
+  )
+  return {
+    ...combined,
+    platformFilter,
+    friends: combined.friends ?? NOBODY,
+    hasData: combined.friends !== undefined,
+    ...useNotConnectedGate(platformFilter)
   }
 }

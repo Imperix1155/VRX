@@ -137,8 +137,8 @@ function DashboardContent(): React.JSX.Element {
     friends,
     hasData,
     isLoading,
-    retry,
-    sourceFailures,
+    failures,
+    refetch,
     isAuthStatusPending,
     notConnected
   } = useFriendSummary()
@@ -357,9 +357,8 @@ function DashboardContent(): React.JSX.Element {
     ) : null
 
   if (!hasData) {
-    // Loading while ANY scoped query is still pending or holds a placeholder
-    // that has not failed (don't flash an error while the other platform may
-    // yet deliver); error only when every scoped source has settled with nothing.
+    // Loading while any shown list is still on its way (don't flash an error
+    // while the other platform may yet deliver); error once all of them failed.
     if (isLoading) {
       return (
         <div>
@@ -373,7 +372,7 @@ function DashboardContent(): React.JSX.Element {
     // only recovery is the background re-sync (hourly by default) or a view remount.
     return (
       <div>
-        <LoadFailed message={t('dashboard.error')} onRetry={retry} />
+        <LoadFailed message={t('dashboard.error')} onRetry={refetch} />
         {sectionGrid}
         {popularObserver}
       </div>
@@ -385,7 +384,7 @@ function DashboardContent(): React.JSX.Element {
       {/* The source line sits above the grid so Popular now keeps its slot.
           The number cards are the grid's first block. */}
       <div>
-        <FriendsSourceNotice failures={sourceFailures} wording="summary" />
+        <FriendsSourceNotice failures={failures} wording="summary" />
       </div>
 
       {/* Stays the second child of the root so Popular now is reused when

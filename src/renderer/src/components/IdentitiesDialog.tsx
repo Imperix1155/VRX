@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import type { LinkChange, LinkedProfile, LinkFailure, LinkPatch } from '@shared/linkedProfiles'
 import { PLATFORM_NAMES, PLATFORMS, type Friend, type Platform } from '@shared/types'
-import { isRosterPlaceholder, useFriends } from '../queries/friends'
+import { useFriends } from '../queries/friends'
 import { changeLinkedProfile, useLinkedProfiles } from '../queries/linkedProfiles'
 import { failureOf } from '../queries/queryClient'
 import {
@@ -52,8 +52,7 @@ export default function IdentitiesDialog({
   const find = (platform: Platform, id?: string | null): Friend | undefined =>
     lists[platform].data?.find(({ platformUserId }) => platformUserId === id)
   /** Whether that platform's friends are known, to choose one. */
-  const canChoose = (platform: Platform): boolean =>
-    lists[platform].data !== undefined && !isRosterPlaceholder(lists[platform])
+  const canChoose = (platform: Platform): boolean => lists[platform].data !== undefined
 
   // `on` is the platform to choose a friend on, `friendId` the one chosen.
   const [step, setStep] = useState<{ on?: Platform; friendId?: string; unlink?: true }>({})

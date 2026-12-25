@@ -13,7 +13,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AuthState, AuthStatus, Friend } from '@shared/types'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import { useSettingsStore } from '../stores/settings'
-import { fullFriend } from '../test-utils/friendFixture'
+import { friendsAnswer, fullFriend } from '../test-utils/friendFixture'
 import { useFriends, friendsQueryKey } from './friends'
 import { stubBridge } from '../test-utils/stubBridge'
 import { emptyClient, clientWrapper } from '../test-utils/render'
@@ -34,7 +34,7 @@ function renderFriends(): {
   getFriends: ReturnType<typeof vi.fn>
   queryClient: QueryClient
 } {
-  const getFriends = vi.fn().mockResolvedValue([])
+  const getFriends = vi.fn().mockResolvedValue(friendsAnswer([]))
   window.vrx = stubBridge({ getFriends })
   const queryClient = emptyClient()
   const { result } = renderHook(() => useFriends('vrchat'), { wrapper: clientWrapper(queryClient) })
@@ -50,26 +50,6 @@ afterEach(() => {
 })
 
 describe('useFriends enabled gate', () => {
-  it('retains omitted cached friends in the mounted query after a partial refresh', async () => {
-    mockAuthState('authenticated')
-    const { result, getFriends, queryClient } = renderFriends()
-    await waitFor(() => expect(result.current.isPending).toBe(false))
-    const omitted = { ...fullFriend('Omitted', 'vrchat'), presence: { state: 'in-game' as const } }
-    const fresh = fullFriend('Fresh', 'vrchat')
-    // Subscribe to data as the production list does; reading only isPending
-    // would leave TanStack's tracked observer unsubscribed from data changes.
-    expect(result.current.data).toEqual([])
-    await act(() => queryClient.setQueryData(friendsQueryKey('vrchat'), [omitted]))
-    await waitFor(() => expect(result.current.data).toEqual([omitted]))
-    getFriends.mockResolvedValue({ friends: [fresh], completeness: 'partial' })
-    await act(async () => {
-      await result.current.refetch()
-    })
-    expect(queryClient.getQueryData(friendsQueryKey('vrchat'))).toEqual([fresh, omitted])
-    await waitFor(() => expect(result.current.data).toEqual([fresh, omitted]))
-    expect(getFriends).toHaveBeenCalledTimes(2)
-    queryClient.clear()
-  })
   it.each(['authenticated', 'error'] as const)('fetches under auth state %s', async (state) => {
     mockAuthState(state)
     const { result, getFriends } = renderFriends()
@@ -136,14 +116,35 @@ describe('useFriends while the OS reports offline', () => {
   })
 })
 
+describe('useFriends when the network comes back', () => {
+  async function goOfflineFor(minutes: number): Promise<{ reads: number }> {
+    vi.useFakeTimers()
+    mockAuthState('authenticated')
+    const { getFriends } = renderFriends()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+      onlineManager.setOnline(false)
+      // The computer sleeps: the clock moves on and no timer runs.
+      vi.setSystemTime(Date.now() + minutes * 60_000)
+      onlineManager.setOnline(true)
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    return { reads: getFriends.mock.calls.length }
+  }
+
+  it('reads a list again that is older than the interval', async () => {
+    expect(await goOfflineFor(61)).toEqual({ reads: 2 })
+  })
+
+  it('keeps a younger one', async () => {
+    expect(await goOfflineFor(59)).toEqual({ reads: 1 })
+  })
+})
+
 describe('useFriends background reconcile cadence (VRX-77)', () => {
   it('draws its ±10% jitter once per run and counts down to that run', async () => {
     vi.useFakeTimers()
-    const randomValues = [0, 0.999]
-    let randomIndex = 0
-    vi.spyOn(Math, 'random').mockImplementation(
-      () => randomValues[randomIndex++ % randomValues.length]!
-    )
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0)
     mockAuthState('authenticated')
     useSettingsStore.setState({
       settings: { ...DEFAULT_SETTINGS, reconcileInterval: '5m' },
@@ -155,6 +156,7 @@ describe('useFriends background reconcile cadence (VRX-77)', () => {
     })
     expect(getFriends).toHaveBeenCalledTimes(1)
     // First run drew -10%: due at 270 s.
+    random.mockReturnValue(0.999)
     await act(async () => {
       await vi.advanceTimersByTimeAsync(269_999)
     })
@@ -181,7 +183,7 @@ describe('useFriends background reconcile cadence (VRX-77)', () => {
       settings: { ...DEFAULT_SETTINGS, reconcileInterval: '1h' },
       unsaved: null
     })
-    const getFriends = vi.fn().mockResolvedValue([fullFriend('usr_a', 'vrchat')])
+    const getFriends = vi.fn().mockResolvedValue(friendsAnswer([fullFriend('usr_a', 'vrchat')]))
     window.vrx = stubBridge({ getFriends })
     const queryClient = emptyClient()
     const view = renderHook(() => useFriends('vrchat'), { wrapper: clientWrapper(queryClient) })
@@ -260,7 +262,7 @@ describe('useFriends background reconcile cadence (VRX-77)', () => {
       settings: { ...DEFAULT_SETTINGS, reconcileInterval: 'manual' },
       unsaved: null
     })
-    const getFriends = vi.fn().mockResolvedValue([])
+    const getFriends = vi.fn().mockResolvedValue(friendsAnswer([]))
     window.vrx = stubBridge({ getFriends })
     const queryClient = emptyClient()
     const first = renderHook(() => useFriends('vrchat'), { wrapper: clientWrapper(queryClient) })
@@ -315,158 +317,5 @@ describe('useFriends background reconcile cadence (VRX-77)', () => {
       await vi.advanceTimersByTimeAsync(300_000)
     })
     expect(getFriends).toHaveBeenCalledTimes(2)
-  })
-})
-
-describe('useFriends cold-start merge (VRX-258)', () => {
-  it('keeps cached world names when the REST refetch returns the same worldId without names', async () => {
-    mockAuthState('authenticated')
-    useSettingsStore.setState({
-      settings: { ...DEFAULT_SETTINGS, reconcileInterval: 'manual' },
-      unsaved: null
-    })
-
-    const instance = {
-      worldId: 'wrld_same',
-      instanceId: 'i1',
-      worldName: 'Known World' as const,
-      thumbnailUrl: 'https://example.com/know.jpg' as const,
-      type: 'public' as const,
-      openness: 'public' as const,
-      isGroup: false,
-      groupName: null,
-      groupId: null,
-      groupImageUrl: null,
-      region: 'us',
-      userCount: null
-    }
-
-    const seeded: Friend[] = [
-      {
-        ...fullFriend('Seeded', 'vrchat'),
-        platformUserId: 'usr_same',
-        status: 'online',
-        presence: { state: 'in-game' },
-        instance
-      } as Friend
-    ]
-
-    const fetched: Friend[] = [
-      {
-        ...fullFriend('Refetched', 'vrchat'),
-        platformUserId: 'usr_same',
-        status: 'ask-me',
-        presence: { state: 'in-game' },
-        instance: { ...instance, instanceId: 'i2', worldName: null, thumbnailUrl: null }
-      } as Friend
-    ]
-
-    const getFriends = vi.fn().mockResolvedValue(fetched)
-    window.vrx = stubBridge({ getFriends })
-    const queryClient = emptyClient()
-    queryClient.setQueryData(['friends', 'vrchat'], seeded)
-
-    const { result } = renderHook(() => useFriends('vrchat'), {
-      wrapper: clientWrapper(queryClient)
-    })
-
-    // With manual reconcile + seeded cache, the observer mounts on the known data
-    // and does not fetch yet.
-    await waitFor(() => expect(result.current.isSuccess).toBe(true))
-    expect(result.current.data![0]!.displayName).toBe('Seeded')
-    expect(getFriends).not.toHaveBeenCalled()
-
-    // An explicit invalidation simulates the hydrate-driven background refetch.
-    await act(async () => {
-      await queryClient.invalidateQueries({ queryKey: ['friends', 'vrchat'] })
-    })
-    await waitFor(() => expect(getFriends).toHaveBeenCalledWith({ platform: 'vrchat' }))
-
-    const data = result.current.data!
-    expect(data[0]!.displayName).toBe('Refetched')
-    expect(data[0]!.status).toBe('ask-me')
-    expect(data[0]!.instance!.instanceId).toBe('i2')
-    expect(data[0]!.instance!.worldName).toBe('Known World')
-    expect(data[0]!.instance!.thumbnailUrl).toBe('https://example.com/know.jpg')
-  })
-})
-
-/**
- * VRX-258 regression: a live `world-metadata` event that resolves a world name
- * while a REST refetch is in flight must survive the REST write.
- *
- * Gotchas carried over from the review probe:
- *  - The `// @vitest-environment jsdom` docblock at the top of this file is
- *    required; without it the mount hits "window is not defined".
- *  - Do NOT `await queryClient.invalidateQueries(...)` when the refetch is
- *    deliberately blocked on a pending promise — that promise only settles once
- *    the refetch settles, so awaiting it deadlocks and the test times out.
- */
-describe('useFriends world-name survival during in-flight refetch (VRX-258)', () => {
-  function friendWith(worldName: string | null): Friend {
-    const inst = {
-      worldId: 'wrld_D',
-      instanceId: 'i1',
-      worldName,
-      thumbnailUrl: null as string | null,
-      type: 'public' as const,
-      openness: 'public' as const,
-      isGroup: false,
-      groupName: null,
-      groupId: null,
-      groupImageUrl: null,
-      region: 'us',
-      userCount: null
-    }
-    return {
-      ...fullFriend('Racer', 'vrchat'),
-      platformUserId: 'usr_race',
-      status: 'online',
-      presence: { state: 'in-game' },
-      instance: inst
-    } as Friend
-  }
-
-  it('keeps a world name written mid-fetch when the cache is read after the fetch resolves', async () => {
-    mockAuthState('authenticated')
-    useSettingsStore.setState({
-      settings: { ...DEFAULT_SETTINGS, reconcileInterval: 'manual' },
-      unsaved: null
-    })
-
-    const queryClient = emptyClient()
-    queryClient.setQueryData(friendsQueryKey('vrchat'), [friendWith(null)])
-
-    let release!: (v: Friend[]) => void
-    const pending = new Promise<Friend[]>((r) => {
-      release = r
-    })
-    const getFriends = vi.fn().mockReturnValue(pending)
-    window.vrx = stubBridge({ getFriends })
-
-    renderHook(() => useFriends('vrchat'), { wrapper: clientWrapper(queryClient) })
-
-    // Trigger the refetch, but do not await it — the promise is blocked.
-    void queryClient.invalidateQueries({ queryKey: friendsQueryKey('vrchat') })
-    await waitFor(() => expect(getFriends).toHaveBeenCalled())
-
-    // WorldResolver warms up mid-fetch; a live world-metadata write lands.
-    queryClient.setQueryData(friendsQueryKey('vrchat'), [friendWith("D's Name")])
-    expect(
-      queryClient.getQueryData<Friend[]>(friendsQueryKey('vrchat'))![0]!.instance!.worldName
-    ).toBe("D's Name")
-
-    // REST resolves with a still-null name (resolver was cold at fetch start).
-    release([friendWith(null)])
-    // Wait for the fetch to SETTLE (the queryFn result written), not merely to
-    // have started — an earlier form re-checked the call count, which was
-    // already true, so the final read could race the cache write.
-    await waitFor(() =>
-      expect(queryClient.getQueryState(friendsQueryKey('vrchat'))!.fetchStatus).toBe('idle')
-    )
-
-    const after = queryClient.getQueryData<Friend[]>(friendsQueryKey('vrchat'))![0]!.instance!
-      .worldName
-    expect(after).toBe("D's Name")
   })
 })

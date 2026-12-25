@@ -13,7 +13,7 @@ import { cleanup, render, act, screen } from '@testing-library/react'
 import type { QueryClient } from '@tanstack/react-query'
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Friend } from '@shared/types'
+import type { Friend, Platform } from '@shared/types'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import { useSettingsStore } from '../stores/settings'
 import { useLiveFriendEvents } from '../hooks/useLiveFriendEvents'
@@ -23,31 +23,10 @@ import FriendsList from '../components/FriendsList'
 import '../i18n'
 import { friendsQueryKey, useFriends } from './friends'
 import { buildPersistOptions, onPersistRestore, QUERY_CACHE_STORAGE_KEY } from './cache'
-import { stubBridge } from '../test-utils/stubBridge'
-import { emptyClient } from '../test-utils/render'
-
-const useAuthStatusMock = vi.hoisted(() => vi.fn())
-vi.mock('./auth', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./auth')>()),
-  useAuthStatus: useAuthStatusMock
-}))
-
-function mockAuthState(cvrState: 'authenticated' | 'unauthenticated' = 'authenticated'): void {
-  useAuthStatusMock.mockImplementation((platform: 'vrchat' | 'chilloutvr') => {
-    const state = platform === 'vrchat' ? 'authenticated' : cvrState
-    return {
-      data: {
-        platform,
-        state,
-        accountId: state === 'authenticated' ? `${platform}-account` : null,
-        displayName: state === 'authenticated' ? `${platform} account` : null
-      },
-      isPending: false,
-      isSuccess: true,
-      isFetching: false
-    }
-  })
-}
+import { stubBridge, pushChannel } from '../test-utils/stubBridge'
+import { newClient, setAuth } from '../test-utils/render'
+import type { FriendsAnswer, FriendEvent } from '@shared/ipc'
+import { friendsAnswer } from '../test-utils/friendFixture'
 
 function seededFriend(platform: 'vrchat' | 'chilloutvr', name: string): Friend {
   return {
@@ -86,25 +65,15 @@ function FriendsListProbe(): React.JSX.Element {
   return <FriendsList />
 }
 
-let fireFriendEvent: ((e: unknown) => void) | undefined
-let fireIdentityBoundary: ((payload: { platform: 'vrchat' | 'chilloutvr' }) => void) | undefined
+const events = pushChannel<FriendEvent>()
+const boundary = pushChannel<{ platform: Platform }>()
 
-function installBridge(overrides: Record<string, unknown> = {}): void {
-  const onFriendEvent = (cb: (e: unknown) => void): (() => void) => {
-    fireFriendEvent = cb
-    return () => {
-      fireFriendEvent = undefined
-    }
-  }
-  const onIdentityBoundary = (
-    cb: (payload: { platform: 'vrchat' | 'chilloutvr' }) => void
-  ): (() => void) => {
-    fireIdentityBoundary = cb
-    return () => {
-      fireIdentityBoundary = undefined
-    }
-  }
-  window.vrx = stubBridge({ onFriendEvent, onIdentityBoundary, ...overrides })
+function installBridge(getFriends: () => Promise<FriendsAnswer>): void {
+  window.vrx = stubBridge({
+    getFriends,
+    onFriendEvent: events.on,
+    onIdentityBoundary: boundary.on
+  })
 }
 
 function mountBoundary(
@@ -173,7 +142,6 @@ function storedFriends(platform: 'vrchat' | 'chilloutvr'): Friend[] | undefined 
 
 beforeEach(() => {
   vi.useFakeTimers()
-  mockAuthState()
   useSettingsStore.setState({
     settings: { ...DEFAULT_SETTINGS, reconcileInterval: '5m' },
     unsaved: null
@@ -187,23 +155,19 @@ afterEach(() => {
   cleanup()
   vi.useRealTimers()
   vi.restoreAllMocks()
-  useAuthStatusMock.mockReset()
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS, unsaved: null })
   window.localStorage.clear()
-  fireFriendEvent = undefined
-  fireIdentityBoundary = undefined
 })
 
 describe('persisted cache boundaries', () => {
   it.each(['identity-boundary', 'auth-invalidated'] as const)(
-    '%s keeps mounted observers settled and preserves the other platform in memory and storage',
-    async (boundary) => {
+    '%s takes the list out of memory and storage at once, and only that one',
+    async (end) => {
       const accountAVrc = [seededFriend('vrchat', 'VrcAccountA')]
       const accountBCvr = [seededFriend('chilloutvr', 'CvrAccountB')]
-      const getFriends = vi.fn(() => new Promise<Friend[]>(() => {}))
-      installBridge({ getFriends })
+      installBridge(() => new Promise(() => {}))
 
-      const queryClient = emptyClient()
+      const queryClient = newClient()
       queryClient.setQueryData(friendsQueryKey('vrchat'), accountAVrc)
       queryClient.setQueryData(friendsQueryKey('chilloutvr'), accountBCvr)
       const observed: Array<{
@@ -220,43 +184,39 @@ describe('persisted cache boundaries', () => {
       expect(observed.at(-1)?.cvr).toEqual(accountBCvr)
 
       await act(async () => {
-        if (boundary === 'identity-boundary') fireIdentityBoundary!({ platform: 'vrchat' })
-        else fireFriendEvent!({ type: 'auth-invalidated', platform: 'vrchat' })
+        if (end === 'identity-boundary') boundary.push({ platform: 'vrchat' })
+        else events.push({ type: 'auth-invalidated', platform: 'vrchat', revision: 1 })
         await vi.advanceTimersByTimeAsync(0)
       })
 
-      expect(observed.at(-1)).toMatchObject({ vrc: [], cvr: accountBCvr, vrcPending: false })
-      expect(queryClient.getQueryData(friendsQueryKey('vrchat'))).toEqual([])
+      expect(observed.at(-1)).toEqual({ vrc: undefined, cvr: accountBCvr, vrcPending: true })
       expect(queryClient.getQueryData(friendsQueryKey('chilloutvr'))).toEqual(accountBCvr)
       // The boundary write is synchronous: disk matches memory before the
       // provider's 1s throttled writer has had a chance to flush.
       expect(storedContainsDisplayName('VrcAccountA')).toBe(false)
-      expect(storedFriends('vrchat')).toEqual([])
+      expect(storedFriends('vrchat')).toBeUndefined()
       expect(storedFriends('chilloutvr')).toEqual(accountBCvr)
 
       await act(async () => {
         await vi.advanceTimersByTimeAsync(1200)
       })
-      expect(storedFriends('vrchat')).toEqual([])
+      expect(storedFriends('vrchat')).toBeUndefined()
       expect(storedFriends('chilloutvr')).toEqual(accountBCvr)
     }
   )
 
   it('does not strand the default all-platform FriendsList in loading after a boundary', async () => {
-    mockAuthState('unauthenticated')
     const accountAVrc = [seededFriend('vrchat', 'VrcAccountA')]
     let calls = 0
-    installBridge({
-      // The first read (mount) never settles; the post-boundary read finds an
-      // empty roster after a second.
-      getFriends: vi.fn(() => {
-        calls += 1
-        return calls === 1
-          ? new Promise<Friend[]>(() => {})
-          : new Promise<Friend[]>((resolve) => setTimeout(() => resolve([]), 1000))
-      })
+    // The first read (mount) never settles; the one for the next account finds
+    // an empty list after a second.
+    installBridge(() => {
+      calls += 1
+      return calls === 1
+        ? new Promise(() => {})
+        : new Promise((resolve) => setTimeout(() => resolve(friendsAnswer([])), 1000))
     })
-    const queryClient = emptyClient()
+    const queryClient = newClient({ chilloutvr: 'unauthenticated' })
     queryClient.setQueryData(friendsQueryKey('vrchat'), accountAVrc)
     mountFriendsList(queryClient)
 
@@ -266,11 +226,10 @@ describe('persisted cache boundaries', () => {
     expect(screen.getByText('VrcAccountA')).toBeTruthy()
 
     await act(async () => {
-      fireIdentityBoundary!({ platform: 'vrchat' })
+      boundary.push({ platform: 'vrchat' })
+      setAuth(queryClient, 'vrchat', 'authenticated', 'someone-else')
       await vi.advanceTimersByTimeAsync(0)
     })
-
-    // The [] placeholder is not a verified empty roster while the new one loads.
     expect(screen.getByText('Loading…')).toBeTruthy()
     expect(screen.queryByText('No friends yet')).toBeNull()
 

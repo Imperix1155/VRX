@@ -28,6 +28,8 @@ import {
 } from './cache'
 import { stubBridge } from '../test-utils/stubBridge'
 import { emptyClient } from '../test-utils/render'
+import type { FriendsAnswer } from '@shared/ipc'
+import { friendsAnswer } from '../test-utils/friendFixture'
 
 const useAuthStatusMock = vi.hoisted(() => vi.fn())
 vi.mock('./auth', async (importOriginal) => ({
@@ -169,7 +171,7 @@ describe('PersistQueryClientProvider hydrate', () => {
     )
 
     // Hang the fetch so we can inspect the post-restore, pre-fetch state.
-    const getFriends = vi.fn().mockImplementation(() => new Promise<Friend[]>(() => {}))
+    const getFriends = vi.fn(() => new Promise<FriendsAnswer>(() => {}))
     window.vrx = stubBridge({ getFriends })
 
     const queryClient = emptyClient()
@@ -191,9 +193,7 @@ describe('PersistQueryClientProvider hydrate', () => {
 
     const seeded = [seededFriend('Seeded')]
     const fetched = [seededFriend('Refetched')]
-    const getFriends = vi
-      .fn()
-      .mockImplementation(() => Promise.resolve().then<Friend[]>(() => fetched))
+    const getFriends = vi.fn(() => Promise.resolve(friendsAnswer(fetched)))
     window.vrx = stubBridge({ getFriends })
 
     // Seed data is FRESH: only 60 seconds old against a 5-minute staleTime.
@@ -246,7 +246,7 @@ describe('PersistQueryClientProvider hydrate', () => {
     } as unknown as Friend
 
     // Hang the refetch so we inspect the pure hydrated state.
-    const getFriends = vi.fn().mockImplementation(() => new Promise<Friend[]>(() => {}))
+    const getFriends = vi.fn(() => new Promise<FriendsAnswer>(() => {}))
     window.vrx = stubBridge({ getFriends })
     await seedPersistedCache(
       buildPersistedPayload([cvrGroupFriend], {
@@ -269,85 +269,18 @@ describe('PersistQueryClientProvider hydrate', () => {
     )
   })
 
-  it('paints the seeded list immediately, then refetches and replaces presence/status but preserves known world names for the same world', async () => {
-    useSettingsStore.setState({
-      settings: { ...DEFAULT_SETTINGS, reconcileInterval: '5m' },
-      unsaved: null
-    })
-
-    const instanceBase = {
-      worldId: 'wrld_same',
-      instanceId: 'i1',
-      worldName: 'Known World' as const,
-      thumbnailUrl: 'https://example.com/know.jpg' as const,
-      type: 'public' as const,
-      openness: 'public' as const,
-      isGroup: false,
-      groupName: null,
-      groupId: null,
-      groupImageUrl: null,
-      region: 'us',
-      userCount: null
-    }
-
-    const seeded = [
-      {
-        ...seededFriend('Seeded'),
-        platformUserId: 'usr_same',
-        status: 'online' as const,
-        instance: instanceBase
-      } as Friend
-    ]
-
-    const fetched = [
-      {
-        ...seededFriend('Refetched'),
-        platformUserId: 'usr_same',
-        status: 'ask-me' as const,
-        presence: { state: 'in-game' as const },
-        instance: { ...instanceBase, instanceId: 'i2', worldName: null, thumbnailUrl: null }
-      } as Friend
-    ]
-
-    // Resolve after a microtask so React has time to render the hydrated seed
-    // before the refetch replaces it.
-    const getFriends = vi
-      .fn()
-      .mockImplementation(() => Promise.resolve().then<Friend[]>(() => fetched))
-    window.vrx = stubBridge({ getFriends })
-
-    // Seed data is older than the 5-minute staleTime so it is stale on hydrate.
-    const payload = buildPersistedPayload(seeded, {
-      dataUpdatedAt: Date.now() - 6 * 60 * 1000
-    })
-    await seedPersistedCache(payload)
-
-    const queryClient = emptyClient()
-    const observed: (Friend[] | undefined)[] = []
-    const onData = (friends: Friend[] | undefined): void => {
-      observed.push(friends)
-    }
-    mountHydrate(queryClient, onData)
-
-    // Hydrated data appears first.
-    await waitFor(() =>
-      expect(observed.some((list) => list?.[0]?.displayName === 'Seeded')).toBe(true)
+  it('paints the seeded list at once, and main’s list replaces it', async () => {
+    // Older than the staleTime, so it is stale on hydrate.
+    await seedPersistedCache(
+      buildPersistedPayload([seededFriend('Seeded')], { dataUpdatedAt: Date.now() - 6 * 60 * 1000 })
     )
+    const getFriends = vi.fn(() => Promise.resolve(friendsAnswer([seededFriend('Refetched')])))
+    window.vrx = stubBridge({ getFriends })
+    const observed: (Friend[] | undefined)[] = []
+    mountHydrate(emptyClient(), (friends) => observed.push(friends))
 
-    // Refetch replaces presence/status wholesale, but known world names survive
-    // when the worldId is unchanged.
-    await waitFor(() => {
-      const data = queryClient.getQueryData<Friend[]>(friendsQueryKey('vrchat'))
-      const friend = data?.[0]
-      expect(friend?.displayName).toBe('Refetched')
-      expect(friend?.status).toBe('ask-me')
-      expect(friend?.presence.state).toBe('in-game')
-      expect(friend?.instance?.instanceId).toBe('i2')
-      expect(friend?.instance?.worldName).toBe('Known World')
-      expect(friend?.instance?.thumbnailUrl).toBe('https://example.com/know.jpg')
-    })
-
-    expect(getFriends).toHaveBeenCalledWith({ platform: 'vrchat' })
+    await waitFor(() => expect(observed.at(-1)?.[0]?.displayName).toBe('Refetched'))
+    expect(observed.some((list) => list?.[0]?.displayName === 'Seeded')).toBe(true)
   })
 
   it('discards a current-buster payload when a persisted friend is malformed', async () => {
@@ -359,7 +292,7 @@ describe('PersistQueryClientProvider hydrate', () => {
       } as unknown as Friend
     ])
     await seedPersistedCache(payload)
-    const getFriends = vi.fn().mockResolvedValue([])
+    const getFriends = vi.fn().mockResolvedValue(friendsAnswer([]))
     window.vrx = stubBridge({ getFriends })
     const queryClient = emptyClient()
 

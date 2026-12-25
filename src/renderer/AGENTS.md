@@ -65,37 +65,26 @@ or launch authority.
   maximum age, keyed to the app version and `CACHE_SCHEMA_VERSION`. Bump that
   version when the persisted shape changes. Images and notes never persist.
 
-**Friends rosters**
+**Friends lists**
 
-- `useFriends` runs only while auth is `authenticated` or `error`. The
-  reconcile cadence comes from settings, with jitter; WebSocket events are the
-  live path. An absent cache differs from a known empty roster. A partial
-  roster keeps cached omissions; only a complete roster makes an absence
-  authoritative. `mergeKnownInstanceMetadata` fills missing world or group
-  metadata only for the same world or group; fresh values win.
-- VRChat deltas journal on the pending IPC transport (`friendEventReplay.ts`),
-  shared across query cancellation because main coalesces reads. They replay in
-  structural sharing before publication, never in a key-only success listener,
-  comparing each event's `rosterRevision` with its row's physical-read
-  provenance. Malformed provenance is a refresh error: partial `coveredIds`
-  must equal the unique returned IDs and override IDs must be returned rows.
-  Rejection keeps the prior cache and fences.
-- One bounded fence per query client also orders late pushes. Partial coverage
-  merges listed IDs only; complete snapshots replace all fences. Accumulation
-  beyond twice `MAX_FRIENDS` is rejected without evicting evidence. Account
-  boundaries discard transports and fences. CVR snapshot replay is separate.
-- Combined Friends state ignores disabled platforms for pending, error,
-  fetching, and refresh, and keeps memoized array identity.
+- Main owns them (`FriendLists`); a window shows a copy. The answer and the live
+  events come on separate pipes: a read puts on its answer only events newer than
+  the answer's `revision`, and `applyLiveEvent` skips those the answer had. A list
+  that isn't whole keeps the friends it left out.
+- A list that was not read, or was forgotten, has no data. Never stand in an empty
+  one: an empty list says the user has no friends.
+- `useFriends` runs only while auth is `authenticated` or `error`. The reconcile
+  cadence comes from settings, with jitter; live events are the live path.
+- `useCombinedFriends` ignores platforms nobody is signed in to, and keeps the
+  same array while no list changed.
 
 **Account-bound data**
 
-- Friend, linked-profile, Explore, note, note-sync, alert-pick, favorite,
-  game-favorite, avatar, community and own-profile queries cancel
-  old work and clear data and fences at identity or auth boundaries. Community
-  answers and game favorites kept through a data-path 401 reset when the same
-  account returns, since main forgot them at the 401. Avatar
-  libraries otherwise stay in memory for the session, keyed by account. An old reply never publishes
-  under the replacement account.
+- Everything kept under `[name, platform, …]` is an account's, but for
+  `auth-status` and `explore`; an account in the key comes third. When the session
+  ends or the account goes, `useLiveFriendEvents` puts it all back to "no data",
+  drops what is on its way, and reads what is on screen anew once somebody is
+  signed in. A query that isn't an account's must not carry the platform second.
 - Main names a linked person's friends only for the accounts signed in, so the
   window never compares accounts itself. Note drafts stay in memory; saves are
   serialized and retried only explicitly.

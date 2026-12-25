@@ -61,29 +61,6 @@ describe('VRChat dispatch cancellation', () => {
     }
   )
 
-  it('coalesces simultaneous VRChat roster reads into one physical pagination', async () => {
-    const fetchMock = vi.fn((input: RequestInfo | URL) =>
-      Promise.resolve(
-        jsonResponse(
-          (typeof input === 'string'
-            ? input
-            : input instanceof URL
-              ? input.href
-              : input.url
-          ).endsWith('/auth/user')
-            ? { onlineFriends: [], activeFriends: [], offlineFriends: [] }
-            : []
-        )
-      )
-    )
-    vi.stubGlobal('fetch', fetchMock)
-    const adapter = new VrcAdapter(fakeStore('auth=a'), instantAdmission())
-    markSessionEstablished(adapter)
-    const results = await Promise.all(Array.from({ length: 20 }, () => adapter.getFriends()))
-    expect(fetchMock).toHaveBeenCalledTimes(3)
-    expect(results.every((result) => result === results[0])).toBe(true)
-  })
-
   it.each(['online', 'offline'] as const)(
     'stops roster continuation after a shared immediate 429 during the %s page',
     async (stage) => {
@@ -129,8 +106,7 @@ describe('VRChat dispatch cancellation', () => {
       expect(fetchMock).toHaveBeenCalledTimes(expectedCalls)
       expect(result).toMatchObject({
         friends: [{ platformUserId: 'usr_friend' }],
-        completeness: stage === 'online' ? 'partial' : 'complete',
-        ...(stage === 'online' ? { rateLimit: { retryAfterMs: 0 } } : {})
+        completeness: stage === 'online' ? 'partial' : 'complete'
       })
       expect(world).not.toHaveBeenCalled()
       expect(group).not.toHaveBeenCalled()
@@ -257,10 +233,7 @@ describe('VRChat dispatch cancellation', () => {
     markSessionEstablished(adapter)
     const roster = await adapter.getFriends()
     expect(roster.friends).toHaveLength(100)
-    expect(roster).toMatchObject({
-      completeness: 'partial',
-      rateLimit: { retryAfterMs: expect.any(Number) }
-    })
+    expect(roster.completeness).toBe('partial')
     expect(fetchMock).toHaveBeenCalledTimes(3)
     expect(admission.pendingCount).toBe(0)
     await expect(adapter.getFriends()).rejects.toBeInstanceOf(RateLimitError)

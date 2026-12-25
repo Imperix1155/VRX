@@ -48,6 +48,7 @@ describe('FriendsList partial roster notice (issue 368)', () => {
             isPending: false,
             isError: false,
             isFetching: false,
+            isEnabled: true,
             refetch: vrcRefetch
           }
         : {
@@ -55,6 +56,7 @@ describe('FriendsList partial roster notice (issue 368)', () => {
             isPending: false,
             isError: true,
             isFetching: false,
+            isEnabled: true,
             refetch: cvrRefetch
           }
     )
@@ -73,12 +75,20 @@ describe('FriendsList partial roster notice (issue 368)', () => {
     const cvrRefetch = vi.fn()
     useFriendsMock.mockImplementation((platform: string) =>
       platform === 'vrchat'
-        ? { data: [], isPending: false, isError: false, isFetching: false, refetch: vi.fn() }
+        ? {
+            data: [],
+            isPending: false,
+            isError: false,
+            isFetching: false,
+            isEnabled: true,
+            refetch: vi.fn()
+          }
         : {
             data: undefined,
             isPending: false,
             isError: true,
             isFetching: false,
+            isEnabled: true,
             refetch: cvrRefetch
           }
     )
@@ -99,9 +109,17 @@ describe('FriendsList partial roster notice (issue 368)', () => {
             isPending: false,
             isError: false,
             isFetching: true,
+            isEnabled: true,
             refetch: vi.fn()
           }
-        : { data: undefined, isPending: false, isError: true, isFetching: false, refetch: vi.fn() }
+        : {
+            data: undefined,
+            isPending: false,
+            isError: true,
+            isFetching: false,
+            isEnabled: true,
+            refetch: vi.fn()
+          }
     )
     render(<FriendsList />)
     const retry = screen.getByRole('button', { name: 'Retry ChilloutVR' })

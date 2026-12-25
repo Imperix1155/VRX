@@ -2,10 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 import type { ActivityEntry, ActivityKind, ActivityListRequest } from '@shared/activity'
 import type { BroadcastAdapterEvent } from '@shared/ipc'
 import type { InstanceInfo, Platform } from '@shared/types'
-import { instanceInfo, vrcFriend } from './__testutils__/friends'
+import { instanceInfo, vrcFriend } from '@shared/__testutils__/friends'
 import { savedHistory, type SavedHistory } from './__testutils__/savedHistory'
 import { ActivityFeed } from './activityFeed'
-import { FriendMoves, NO_NEWS, type FriendMove, type Place } from './friendMoves'
+import { friendNews } from './__testutils__/friendNews'
+import { NO_NEWS, type FriendMove, type Place } from './friendMoves'
 
 /** An event that names no world. */
 const QUIET: BroadcastAdapterEvent = { type: 'roster-changed', platform: 'vrchat' }
@@ -130,8 +131,8 @@ describe('ActivityFeed', () => {
 
   it('never records a world or a move of a friend who hides where they are', () => {
     const { feed, saved } = setup()
-    const moves = new FriendMoves({ nameOf: () => null, hotThreshold: () => 2 })
-    moves.seedRoster('vrchat', [vrcFriend()])
+    const newsOf = friendNews()
+    newsOf({ type: 'friend-added', platform: 'vrchat', friend: vrcFriend() })
     for (const [status, room] of [
       ['ask-me', '1'],
       ['dnd', '2']
@@ -142,7 +143,7 @@ describe('ActivityFeed', () => {
         instance: instanceInfo({ worldId: `wrld_${room}`, instanceId: room })
       })
       const event = { type: 'friend-presence', platform: 'vrchat', friend } as const
-      feed.consume(event, moves.consume(event))
+      feed.consume(event, newsOf(event))
     }
     named(feed, 'wrld_1', 'Secret Room')
 

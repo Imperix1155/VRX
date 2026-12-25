@@ -2,13 +2,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { WORLD_CACHE_TTL_MS } from '@shared/constants'
-import type { MetadataSnapshotEntry } from './adapters/MetadataResolver'
+import { METADATA_CACHE_MAX, type MetadataSnapshotEntry } from './adapters/MetadataResolver'
 import type { GroupMeta } from './adapters/vrchat/GroupResolver'
 import type { WorldMeta } from './adapters/vrchat/WorldResolver'
-import { VRC_METADATA_MAX_WORLDS, VrcMetadataStore } from './vrcMetadataStore'
+import { VrcMetadataStore } from './vrcMetadataStore'
 
-const world = (id: string, expiresAt: number): MetadataSnapshotEntry<WorldMeta> => ({
+const world = (id: string, expiresAt = 1_000): MetadataSnapshotEntry<WorldMeta> => ({
   id,
   meta: {
     name: `World ${id}`,
@@ -16,19 +15,17 @@ const world = (id: string, expiresAt: number): MetadataSnapshotEntry<WorldMeta> 
   },
   expiresAt
 })
-const group = (id: string, expiresAt: number): MetadataSnapshotEntry<GroupMeta> => ({
+const group = (id: string): MetadataSnapshotEntry<GroupMeta> => ({
   id,
   meta: { name: `Group ${id}`, iconUrl: null },
-  expiresAt
+  expiresAt: 1_000
 })
 
 let directory: string
-let now: number
-const store = (): VrcMetadataStore => new VrcMetadataStore({ directory, now: () => now })
+const store = (): VrcMetadataStore => new VrcMetadataStore({ directory })
 
 beforeEach(async () => {
   directory = join(await mkdtemp(join(tmpdir(), 'vrx-metadata-')), 'vrchat-metadata')
-  now = 1_000_000
 })
 afterEach(async () => {
   await rm(join(directory, '..'), { recursive: true, force: true })
@@ -36,48 +33,48 @@ afterEach(async () => {
 
 describe('VrcMetadataStore', () => {
   it('round-trips one account and keeps accounts apart', async () => {
-    const soon = now + 1000
-    await store().save('usr_a', { worlds: [world('wrld_1', soon)], groups: [group('grp_1', soon)] })
-    expect(store().load('usr_a')).toEqual({
-      worlds: [world('wrld_1', soon)],
-      groups: [group('grp_1', soon)]
-    })
+    const known = { worlds: [world('wrld_1'), world('wrld_2', 2_000)], groups: [group('grp_1')] }
+    await store().save('usr_a', known)
+    expect(store().load('usr_a')).toEqual(known)
     expect(store().load('usr_b')).toBeNull()
   })
 
   it("rejects one account's file renamed to another account", async () => {
-    await store().save('usr_a', { worlds: [world('wrld_1', now + 1000)], groups: [] })
+    await store().save('usr_a', { worlds: [world('wrld_1')], groups: [] })
     const a = join(directory, `${VrcMetadataStore.accountKey('usr_a')}.json`)
     const b = join(directory, `${VrcMetadataStore.accountKey('usr_b')}.json`)
     await writeFile(b, await readFile(a))
     expect(store().load('usr_b')).toBeNull()
   })
 
-  it('drops expired, too-far-future and malformed records but keeps the rest', async () => {
-    const key = VrcMetadataStore.accountKey('usr_a')
+  /** Writes this file for `usr_a` by hand. */
+  const put = async (file: object): Promise<void> => {
     await store().save('usr_a', { worlds: [], groups: [] })
-    await writeFile(
-      join(directory, `${key}.json`),
-      JSON.stringify({
-        version: 1,
-        account: key,
-        worlds: [
-          world('wrld_ok', now + 1000),
-          world('wrld_old', now),
-          world('wrld_future', now + WORLD_CACHE_TTL_MS + 1),
-          { ...world('wrld_bad', now + 1000), meta: { name: 42 } },
-          {
-            ...world('wrld_http', now + 1000),
-            meta: { ...world('x', 0).meta, thumbnailUrl: 'http://x' }
-          }
-        ],
-        groups: [group('grp_ok', now + 1000), 'nonsense']
-      })
-    )
-    expect(store().load('usr_a')).toEqual({
-      worlds: [world('wrld_ok', now + 1000)],
-      groups: [group('grp_ok', now + 1000)]
+    const account = VrcMetadataStore.accountKey('usr_a')
+    const body = JSON.stringify({ version: 1, account, worlds: [], groups: [], ...file })
+    await writeFile(join(directory, `${account}.json`), body)
+  }
+
+  it('drops malformed records but keeps the rest', async () => {
+    const { meta } = world('wrld_x')
+    await put({
+      worlds: [
+        world('wrld_ok'),
+        { ...world('wrld_bad'), meta: { ...meta, name: 42 } },
+        { ...world('wrld_http'), meta: { ...meta, thumbnailUrl: 'http://x' } },
+        { ...world('wrld_when'), expiresAt: 'soon' }
+      ],
+      groups: [group('grp_ok'), 'nonsense']
     })
+    expect(store().load('usr_a')).toEqual({ worlds: [world('wrld_ok')], groups: [group('grp_ok')] })
+  })
+
+  it('takes in no more than the caches hold', async () => {
+    const worlds = Array.from({ length: METADATA_CACHE_MAX }, (_, at) => world(`wrld_${at}`))
+    await put({ worlds })
+    expect(store().load('usr_a')?.worlds).toHaveLength(METADATA_CACHE_MAX)
+    await put({ worlds: [...worlds, world('wrld_more')] })
+    expect(store().load('usr_a')).toBeNull()
   })
 
   it('ignores an unreadable, malformed or wrong-version file', async () => {
@@ -89,21 +86,11 @@ describe('VrcMetadataStore', () => {
     }
   })
 
-  it('keeps only the newest worlds past the cap', async () => {
-    const worlds = Array.from({ length: VRC_METADATA_MAX_WORLDS + 5 }, (_, index) =>
-      world(`wrld_${index}`, now + 1000 + index)
-    )
-    await store().save('usr_a', { worlds, groups: [] })
-    const loaded = store().load('usr_a')!
-    expect(loaded.worlds).toHaveLength(VRC_METADATA_MAX_WORLDS)
-    expect(loaded.worlds.some((entry) => entry.id === 'wrld_0')).toBe(false)
-  })
-
   it('clearAll deletes every account and fences a save already queued', async () => {
     const disk = store()
-    await disk.save('usr_a', { worlds: [world('wrld_1', now + 1000)], groups: [] })
+    await disk.save('usr_a', { worlds: [world('wrld_1')], groups: [] })
     await writeFile(join(directory, 'unrelated.txt'), 'x')
-    const late = disk.save('usr_b', { worlds: [world('wrld_2', now + 1000)], groups: [] })
+    const late = disk.save('usr_b', { worlds: [world('wrld_2')], groups: [] })
     disk.clearAll()
     await late
     expect(store().load('usr_a')).toBeNull()

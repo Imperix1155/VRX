@@ -106,7 +106,7 @@ describe('fetchFriends', () => {
     }
     const result = await fetchFriends(fetcher)
     expect(result.friends).toHaveLength(100)
-    expect(result).toMatchObject({ completeness: 'partial', rateLimit: { retryAfterMs: 60_000 } })
+    expect(result.completeness).toBe('partial')
     expect(paths).toHaveLength(3)
     expect(paths.some((path) => path.includes('offline=true'))).toBe(false)
   })

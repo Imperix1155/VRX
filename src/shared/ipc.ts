@@ -163,19 +163,13 @@ export type InstanceActionResult =
         | 'joining-disabled'
     }
 
-/** Main-owned ordering, shared by physical roster reads and published live events. */
-export interface FriendRosterProvenance {
-  baseRevision: number
-  /** Present only for partial results: IDs actually read, before renderer cache merging. */
-  coveredIds?: string[]
-  /** Partial follow-ups replace only these rows; omitted rows keep the base fence. */
-  overrides: Array<{ revision: number; friendIds: string[] }>
-}
-
-export interface FriendRosterResponse {
+/** A platform's friends list as main has it: what was read, and the live events since. */
+export interface FriendsAnswer {
   friends: Friend[]
-  completeness: 'complete' | 'partial'
-  provenance?: FriendRosterProvenance
+  /** The newest event that is already in the list (`FriendEvent.revision`). */
+  revision: number
+  /** Nobody is missing: a whole list was read since this account signed in. */
+  isWhole: boolean
 }
 
 /** What the window starts from. Main holds the settings and their file. */
@@ -192,7 +186,8 @@ export interface LoadedSettings {
 /** Inbox events stay in main (the inbox service); they never reach `friend-event`. */
 export type BroadcastAdapterEvent = Exclude<AdapterEvent, { type: 'inbox' }>
 
-export type FriendEvent = BroadcastAdapterEvent & { rosterRevision?: number }
+/** Main numbers the events as they come, both platforms' together. */
+export type FriendEvent = BroadcastAdapterEvent & { revision: number }
 
 /**
  * Request/response channels — renderer asks, main answers:
@@ -238,11 +233,7 @@ export interface IpcInvoke {
   /** The people the user linked, as the accounts signed in now see them. */
   'get-linked-profiles': { req: void; res: LinkedProfile[] }
   'change-linked-profile': { req: LinkChange; res: LinkResult }
-  'get-friends': {
-    req: { platform: Platform }
-    // VRChat carries physical-read ordering; legacy/CVR complete results remain arrays.
-    res: Friend[] | FriendRosterResponse
-  }
+  'get-friends': { req: { platform: Platform }; res: FriendsAnswer }
   /**
    * `rendition: 'avatar'` asks for the small copy used by round friend pictures;
    * `'picture'` for a sharp, card-sized world or avatar picture.
@@ -307,7 +298,7 @@ export interface IpcInvoke {
       friendId: string
       mode: JoinMode
       /** Compare-and-swap precondition: the target the user saw and accepted.
-       *  Main compares this against the CURRENT authority target and rejects
+       *  Main compares this with where the friend is now and rejects
        *  with `target-changed` if they no longer match — it is NEVER used as
        *  launch input. */
       expectedTarget: { worldId: string; instanceId: string }

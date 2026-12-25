@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LinkedProfile } from '@shared/linkedProfiles'
-import type { AccountRef, Platform } from '@shared/types'
+import type { AccountRef, Friend, Platform } from '@shared/types'
 import {
   buildDataExport,
   dataExportFileName,
@@ -12,9 +12,15 @@ import {
 const VRC_ME = 'usr_me'
 const CVR_ME = 'cvr-me'
 
+type Person = Pick<Friend, 'platformUserId' | 'displayName'>
+const person = (platformUserId: string, displayName: string): Person => ({
+  platformUserId,
+  displayName
+})
+
 interface World {
   accounts: Record<Platform, string | null>
-  rosters: Record<Platform, { id: string; name: string }[] | null>
+  friends: Record<Platform, Person[] | null>
   stars: Record<Platform, string[]>
   worlds: Record<Platform, { worldId: string; name: string }[]>
   notes: Record<Platform, Record<string, string>>
@@ -26,12 +32,9 @@ interface World {
 function world(overrides: Partial<World> = {}): World {
   return {
     accounts: { vrchat: VRC_ME, chilloutvr: CVR_ME },
-    rosters: {
-      vrchat: [
-        { id: 'usr_b', name: 'Bea' },
-        { id: 'usr_a', name: 'Ari' }
-      ],
-      chilloutvr: [{ id: 'cvr-c', name: 'Cy' }]
+    friends: {
+      vrchat: [person('usr_b', 'Bea'), person('usr_a', 'Ari')],
+      chilloutvr: [person('cvr-c', 'Cy')]
     },
     stars: { vrchat: ['usr_a'], chilloutvr: [] },
     worlds: { vrchat: [{ worldId: 'wrld_1', name: 'Sky' }], chilloutvr: [] },
@@ -46,7 +49,7 @@ function world(overrides: Partial<World> = {}): World {
 function sources(w: World): DataExportSources {
   return {
     accountId: (platform) => w.accounts[platform],
-    roster: (platform) => w.rosters[platform],
+    friends: (platform) => w.friends[platform],
     favoriteFriendIds: ({ platform }) => w.stars[platform],
     favoriteWorlds: ({ platform }) => w.worlds[platform],
     notes: (account) => {
@@ -133,12 +136,12 @@ describe('buildDataExport', () => {
   })
 
   it('waits for a friends list: not ready while none has arrived', () => {
-    const w = world({ rosters: { vrchat: null, chilloutvr: null } })
+    const w = world({ friends: { vrchat: null, chilloutvr: null } })
     expect(buildDataExport(sources(w))).toEqual({ ok: false, reason: 'not-ready' })
   })
 
   it('exports when one list has arrived, and marks the one that has not', () => {
-    const w = world({ rosters: { vrchat: null, chilloutvr: [{ id: 'cvr-c', name: 'Cy' }] } })
+    const w = world({ friends: { vrchat: null, chilloutvr: [person('cvr-c', 'Cy')] } })
     const { file, counts } = built(w)
     expect(file.vrchat?.friendsListLoaded).toBe(false)
     // Notes and stars still come along, without a name.
@@ -245,7 +248,7 @@ describe('buildDataExport', () => {
 
   it('handles an ordinary large account', () => {
     const w = world()
-    w.rosters.vrchat = Array.from({ length: 5_000 }, (_, i) => ({ id: `usr_${i}`, name: `N${i}` }))
+    w.friends.vrchat = Array.from({ length: 5_000 }, (_, i) => person(`usr_${i}`, `N${i}`))
     const { counts } = built(w)
     expect(counts.friends).toBe(5_001)
   })

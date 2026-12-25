@@ -22,7 +22,7 @@ type SaveFile = (event: IpcMainInvokeEvent, name: string, content: string) => Pr
 let saveFile: ReturnType<typeof vi.fn<SaveFile>>
 let signedIn: boolean
 let accountId: string
-let rosterLoaded: boolean
+let friendsLoaded: boolean
 let reads: number
 let favoritesLoaded: boolean
 let prepare: ReturnType<typeof vi.fn<() => Promise<void>>>
@@ -39,11 +39,11 @@ function sources(): DataExportSources {
       reads += 1
       return signedIn && platform === 'vrchat' ? accountId : null
     },
-    roster: () =>
-      rosterLoaded
+    friends: () =>
+      friendsLoaded
         ? accountId === 'usr_me'
-          ? [{ id: 'usr_a', name: 'Ari' }]
-          : [{ id: 'usr_b', name: 'Bo' }]
+          ? [{ platformUserId: 'usr_a', displayName: 'Ari' }]
+          : [{ platformUserId: 'usr_b', displayName: 'Bo' }]
         : null,
     favoriteFriendIds: () => (accountId === 'usr_me' ? ['usr_a'] : []),
     favoriteWorlds: () => [],
@@ -69,7 +69,7 @@ beforeEach(() => {
   trusted.value = true
   signedIn = true
   accountId = 'usr_me'
-  rosterLoaded = true
+  friendsLoaded = true
   reads = 0
   favoritesLoaded = false
   // The favorites read lands while the export waits for it.
@@ -122,7 +122,7 @@ describe('export-data handler', () => {
   })
 
   it('opens no dialog before a friends list has arrived', async () => {
-    rosterLoaded = false
+    friendsLoaded = false
     expect(await run()).toEqual({ ok: false, reason: 'not-ready' })
     expect(saveFile).not.toHaveBeenCalled()
     expect(prepare).not.toHaveBeenCalled()

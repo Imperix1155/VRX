@@ -95,23 +95,22 @@ export class MetadataResolver<T> {
     this.inFlight.clear()
   }
 
-  /** Unexpired successful entries, oldest first (for the launch-to-launch store). */
+  /** Every answer there is, oldest first, for the next launch. */
   snapshot(): MetadataSnapshotEntry<T>[] {
-    const now = this.clock()
     return [...this.cache].flatMap(([id, { value, expiresAt }]) =>
-      value !== null && expiresAt > now ? [{ id, meta: value, expiresAt }] : []
+      value === null ? [] : [{ id, meta: value, expiresAt }]
     )
   }
 
   /**
-   * Adopt stored entries for the current account. Unexpired entries only, and
-   * never over an entry this session already has. Does not notify `onChange`.
+   * Takes in what an earlier launch knew about this account's places, but for
+   * those this session asked about already. Does not notify `onChange`.
    */
   seed(entries: readonly MetadataSnapshotEntry<T>[]): void {
-    const now = this.clock()
+    // Saved while the clock was ahead, one would never be looked up again.
+    const latest = this.clock() + this.options.ttlMs
     for (const { id, meta, expiresAt } of entries) {
-      if (expiresAt <= now || expiresAt > now + this.options.ttlMs || this.cache.has(id)) continue
-      this.store(id, meta, expiresAt)
+      if (!this.cache.has(id)) this.store(id, meta, Math.min(expiresAt, latest))
     }
   }
 
@@ -135,19 +134,11 @@ export class MetadataResolver<T> {
     return value
   }
 
-  /** At the ceiling: drop the expired entries, then the oldest until one fits. */
+  /** The oldest answer makes room for a new one. */
   private store(id: string, value: T | null, expiresAt: number): void {
-    if (this.cache.size >= this.maxEntries && !this.cache.has(id)) {
-      const now = this.clock()
-      for (const [key, existing] of this.cache) {
-        if (existing.expiresAt <= now) this.cache.delete(key)
-      }
-      for (const oldest of this.cache.keys()) {
-        if (this.cache.size < this.maxEntries) break
-        this.cache.delete(oldest)
-      }
-    }
+    this.cache.delete(id)
     this.cache.set(id, { value, expiresAt })
+    if (this.cache.size > this.maxEntries) this.cache.delete(this.cache.keys().next().value!)
   }
 }
 

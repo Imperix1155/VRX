@@ -77,31 +77,6 @@ describe('CvrAdapter', () => {
       })
     })
 
-    it('caches display names from the latest successful roster for id-only live snapshots', async () => {
-      const adapter = sessioned()
-      vi.stubGlobal(
-        'fetch',
-        vi.fn().mockResolvedValue(
-          jsonResponse({
-            message: 'ok',
-            data: [
-              {
-                id: 'A1B2C3D4-0000-0000-0000-000000000001',
-                name: 'Neo',
-                imageUrl: null,
-                categories: []
-              }
-            ]
-          })
-        )
-      )
-
-      await adapter.getFriends()
-
-      expect(adapter.resolveFriendName('a1b2c3d4-0000-0000-0000-000000000001')).toBe('Neo')
-      expect(adapter.resolveFriendName('missing')).toBeNull()
-    })
-
     it('rejects an account-A roster success after B is adopted and allows a fresh read', async () => {
       const accountAId = 'a1b2c3d4-0000-0000-0000-000000000001'
       const accountBId = 'a1b2c3d4-0000-0000-0000-000000000002'
@@ -154,8 +129,6 @@ describe('CvrAdapter', () => {
         ],
         completeness: 'complete'
       })
-      expect(adapter.resolveFriendName(accountAId)).toBeNull()
-      expect(adapter.resolveFriendName(accountBId)).toBe('Account B Friend')
       expect(friendsCalls).toBe(2)
     })
 
@@ -202,7 +175,6 @@ describe('CvrAdapter', () => {
       })
       expect(store.deleted).toBe(0)
       expect((await adapter.getAuthStatus()).state).toBe('authenticated')
-      expect(adapter.resolveFriendName(accountBId)).toBe('Account B Friend')
     })
 
     it('aborts an in-flight roster after logout without retrying or double-invalidating', async () => {
@@ -232,88 +204,6 @@ describe('CvrAdapter', () => {
         { type: 'auth-invalidated', platform: 'chilloutvr' }
       ])
       unsubscribe()
-    })
-
-    it('keeps the newest same-generation roster name cache when an older request settles last', async () => {
-      const id = 'a1b2c3d4-0000-0000-0000-000000000001'
-      let releaseOlder!: (response: Response) => void
-      const older = new Promise<Response>((resolve) => {
-        releaseOlder = resolve
-      })
-      let calls = 0
-      vi.stubGlobal(
-        'fetch',
-        vi.fn(() => {
-          calls += 1
-          return calls === 1
-            ? older
-            : Promise.resolve(
-                jsonResponse({
-                  message: 'ok',
-                  data: [{ id, name: 'Newer roster name', imageUrl: null, categories: [] }]
-                })
-              )
-        })
-      )
-      const adapter = sessioned()
-      const read = (): Promise<import('./IPlatformAdapter').FriendRoster> =>
-        (
-          adapter as unknown as {
-            readFriends(): Promise<import('./IPlatformAdapter').FriendRoster>
-          }
-        ).readFriends()
-
-      const first = read()
-      await vi.waitFor(() => expect(calls).toBe(1))
-      await read()
-      expect(adapter.resolveFriendName(id)).toBe('Newer roster name')
-
-      releaseOlder(
-        jsonResponse({
-          message: 'ok',
-          data: [{ id, name: 'Older roster name', imageUrl: null, categories: [] }]
-        })
-      )
-      await first
-      expect(adapter.resolveFriendName(id)).toBe('Newer roster name')
-    })
-
-    it('lets the only SUCCESSFUL roster populate names when a newer request failed', async () => {
-      const id = 'a1b2c3d4-0000-0000-0000-000000000001'
-      let releaseOlder!: (response: Response) => void
-      const older = new Promise<Response>((resolve) => {
-        releaseOlder = resolve
-      })
-      let calls = 0
-      vi.stubGlobal(
-        'fetch',
-        vi.fn(() => {
-          calls += 1
-          return calls === 1 ? older : Promise.reject(new TypeError('network down'))
-        })
-      )
-      const adapter = sessioned()
-      const read = (): Promise<import('./IPlatformAdapter').FriendRoster> =>
-        (
-          adapter as unknown as {
-            readFriends(): Promise<import('./IPlatformAdapter').FriendRoster>
-          }
-        ).readFriends()
-
-      const first = read()
-      await vi.waitFor(() => expect(calls).toBe(1))
-      await expect(read()).rejects.toThrow()
-
-      // The newer request FAILED — a committed-sequence fence (not a started-
-      // sequence one) must still allow the older success to land.
-      releaseOlder(
-        jsonResponse({
-          message: 'ok',
-          data: [{ id, name: 'Only successful roster', imageUrl: null, categories: [] }]
-        })
-      )
-      await first
-      expect(adapter.resolveFriendName(id)).toBe('Only successful roster')
     })
 
     it('throws rather than returning a misleading empty list when every entry is malformed', async () => {
@@ -642,35 +532,6 @@ describe('CvrAdapter', () => {
       expect((await adapter.getAuthStatus()).state).toBe('authenticated')
       await vi.waitFor(() => expect(dials).toBe(1))
       unsub()
-    })
-
-    it('a failed CVR roster warm clears its gate so the next live edge retries', async () => {
-      const fetchMock = vi
-        .fn()
-        .mockResolvedValueOnce(jsonResponse({ message: 'oops' }, { status: 500 }))
-        .mockResolvedValueOnce(jsonResponse({ message: 'ok', data: [] }))
-      vi.stubGlobal('fetch', fetchMock)
-      const adapter = new CvrAdapter(
-        fakeStore({ username: 'u', accessKey: 'k' }),
-        instantAdmission()
-      )
-      markSessionEstablishedForTest(adapter)
-      const drive = adapter as unknown as {
-        handlePipelineEvent: (event: AdapterEvent) => void
-      }
-      const live: AdapterEvent = {
-        type: 'connection',
-        platform: 'chilloutvr',
-        health: 'live'
-      }
-
-      drive.handlePipelineEvent(live)
-      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
-      await vi.waitFor(() =>
-        expect((adapter as unknown as { rosterWarmStarted: boolean }).rosterWarmStarted).toBe(false)
-      )
-      drive.handlePipelineEvent(live)
-      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
     })
   })
 })

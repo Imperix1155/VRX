@@ -182,13 +182,12 @@ describe('main settings wiring', () => {
 })
 
 describe('main friend-action wiring', () => {
-  it('takes an unfriend VRX sent off main’s roster, so Add friend follows it', () => {
+  it('takes an unfriend VRX sent off main’s friends list, so Add friend follows it', () => {
     expect(optionsOf('new SocialActionService')).toMatch(
-      /unfriended: \(platform, userId\) => \{\s*locationAuthority\.consume\(\{ type: 'friend-removed', platform, platformUserId: userId \}\)\s*friendActions\.forgetRequest\(platform, userId\)\s*\}/
+      /unfriended: \(platform, userId\) => \{\s*friendLists\.consume\(\{ type: 'friend-removed', platform, platformUserId: userId \}\)\s*friendActions\.forgetRequest\(platform, userId\)\s*\}/
     )
-    expect(optionsOf('new FriendActionsService')).toContain(
-      'isFriend: (platform, userId) => locationAuthority.hasFriend(platform, userId)'
-    )
+    expect(optionsOf('new FriendActionsService')).toMatch(/\bisFriend,/)
+    expect(source).toContain('friendLists.isFriend(platform, userId)')
   })
 })
 
@@ -215,7 +214,7 @@ describe('main account boundary wiring', () => {
         checked.push(className)
       }
     }
-    expect(checked).toContain('LocationAuthority')
+    expect(checked).toContain('FriendLists')
     expect(checked.length).toBeGreaterThan(10)
   })
 

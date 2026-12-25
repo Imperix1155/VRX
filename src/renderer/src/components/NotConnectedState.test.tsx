@@ -53,7 +53,10 @@ const platforms = [
 ] as const
 
 function setQueries(vrc: Record<string, unknown>, cvr: Record<string, unknown>): void {
-  useFriendsMock.mockImplementation((platform: Platform) => (platform === 'vrchat' ? vrc : cvr))
+  useFriendsMock.mockImplementation((platform: Platform) => ({
+    isEnabled: true,
+    ...(platform === 'vrchat' ? vrc : cvr)
+  }))
 }
 
 function failedQuery(): Record<string, unknown> {

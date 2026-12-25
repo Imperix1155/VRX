@@ -429,19 +429,11 @@ describe('getHotInstances', () => {
 describe('an alert and the cards count the same friends (VRX-237)', () => {
   type Hot = { instanceId: string; friendCount: number }
 
-  /** What main tells as hot when these friends, offline until now, show up. */
+  /** What main tells as hot when these friends were all offline before. */
   function alerted(friends: Friend[]): Hot[] {
-    const moves = new FriendMoves({ nameOf: () => null, hotThreshold: () => 2 })
-    moves.seedRoster(
-      'vrchat',
-      friends.map((friend) => vrcFriend(friend.platformUserId, 'offline'))
-    )
-    return friends
-      .flatMap((friend) => {
-        const event = { type: 'friend-presence', platform: 'vrchat', friend } as const
-        return moves.consume(event).hot
-      })
-      .map(({ instanceId, friendCount }) => ({ instanceId, friendCount }))
+    const before = friends.map((friend) => vrcFriend(friend.platformUserId, 'offline'))
+    const { hot } = new FriendMoves(() => 2).between('vrchat', { before, after: friends })
+    return hot.map(({ instanceId, friendCount }) => ({ instanceId, friendCount }))
   }
 
   const carded = (friends: Friend[]): Hot[] =>

@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import type { QueryClient } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { ExploreRoom, ExploreWorld } from '@shared/explore'
+import type { FriendsAnswer } from '@shared/ipc'
 import type { JoinableFriend } from '@shared/joinability'
 import { DEFAULT_SETTINGS, type Settings } from '@shared/settings'
 import type { AdapterEvent, Friend, InstanceInfo, JoinHandoff, Platform } from '@shared/types'
@@ -12,6 +13,7 @@ import { friendsQueryKey } from '../queries/friends'
 import { useFriendsStore } from '../stores/friends'
 import { useProfileSelection } from '../stores/profileSelection'
 import { useSettingsStore } from '../stores/settings'
+import { friendsAnswer } from '../test-utils/friendFixture'
 import { newClient, render } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
 import FriendsList from './FriendsList'
@@ -408,7 +410,7 @@ describe('VR or desktop', () => {
     '"don’t ask again" is not kept after a Join that failed (%s)',
     async (reason) => {
       joinInstance.mockResolvedValue({ ok: false, reason })
-      getFriends.mockResolvedValue([alex])
+      getFriends.mockResolvedValue(friendsAnswer([alex]))
       ask()
       await press(/^Don't ask again/)
       await waitFor(() => expect(screen.queryByText('Waiting for updated location…')).toBeNull())
@@ -539,7 +541,7 @@ describe('a friend who does not stay put', () => {
   ] as [string, Friend[], string | null][])(
     'waits for a list that is behind main, then shows that the friend %s',
     async (_, now, text) => {
-      let read!: (friends: Friend[]) => void
+      let read!: (answer: FriendsAnswer) => void
       getFriends.mockReturnValue(new Promise((resolve) => (read = resolve)))
       joinInstance.mockResolvedValue({ ok: false, reason: 'target-changed' })
       ask()
@@ -548,7 +550,7 @@ describe('a friend who does not stay put', () => {
       expect(isHeld('Join')).toBe(true)
       expect(isHeld('Cancel')).toBe(false)
 
-      await act(async () => read(now))
+      await act(async () => read(friendsAnswer(now)))
       await waitFor(() => expect(screen.queryByText('Waiting for updated location…')).toBeNull())
       if (text !== null) expect(screen.getByText(text)).toBeTruthy()
       expect(isHeld('Join')).toBe(text !== null)

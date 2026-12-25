@@ -61,7 +61,8 @@ describe('VRChat synthetic cold-start milestones', () => {
       accountId: 'owner'
     })
     const authReadyAt = Date.now()
-    const roster = await settle(adapter.getFriends())
+    const begunAt: number[] = []
+    const roster = await settle(adapter.getFriends(() => begunAt.push(Date.now())))
     expect(roster.friends[0]?.presence.state).toBe('in-game')
     expect(roster.completeness).toBe('complete')
     expect({
@@ -73,6 +74,8 @@ describe('VRChat synthetic cold-start milestones', () => {
       firstOnlineAt: 1000,
       rosterReadyAt: 2000
     })
+    // The answer rests on what was asked before, so a change from here on may miss it.
+    expect(begunAt[0]).toBe(authReadyAt)
     expect(requests.map((r) => r.path)).toEqual([
       '/auth/user',
       '/auth/user/friends?offset=0&n=100&offline=false',
@@ -127,7 +130,10 @@ describe('VRChat synthetic cold-start milestones', () => {
     // A socket on its way: an answer saved before it opens is not reused, so a
     // read that has asked nothing when the socket goes live covers the catch-up.
     Object.assign(adapter, { pipeline: { stop: () => undefined }, pipelineLive: false })
-    await settle(adapter.getFriends())
+    const begunAt: number[] = []
+    await settle(adapter.getFriends(() => begunAt.push(Date.now())))
+    expect(begunAt[0]).toBe(requests[1]?.at)
+    expect(begunAt[0]).toBeGreaterThan(0)
     expect(requests.map((r) => r.path)).toEqual([
       '/auth/user',
       '/auth/user',
@@ -187,16 +193,6 @@ describe('VRChat synthetic cold-start milestones', () => {
     await settle(adapter.getAuthStatus())
     await settle(adapter.getFriends())
     expect(requests.filter((r) => r.path === '/auth/user')).toHaveLength(2)
-  })
-
-  it('keeps twenty simultaneous startup consumers on one physical roster', async () => {
-    const { adapter, requests } = setup()
-    await settle(adapter.getAuthStatus())
-    const rosters = await settle(
-      Promise.all(Array.from({ length: 20 }, () => adapter.getFriends()))
-    )
-    expect(rosters.every((roster) => roster === rosters[0])).toBe(true)
-    expect(requests).toHaveLength(3)
   })
 
   it('honors a page 401 even when the auth bucket probe was reused', async () => {

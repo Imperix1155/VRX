@@ -37,7 +37,8 @@ vi.mock('../stores/settings', () => ({
 // Each mocked query contains only its platform, matching the production cache.
 // All exercises both platform renderers; filter folding is also tested below.
 const platformFilter = vi.hoisted(() => ({ current: 'all' }))
-vi.mock('../stores/friends', () => ({
+vi.mock('../stores/friends', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../stores/friends')>()),
   useFriendsStore: <T>(selector: (state: unknown) => T): T =>
     selector({ platformFilter: platformFilter.current, search: '', setSearch: () => {} })
 }))

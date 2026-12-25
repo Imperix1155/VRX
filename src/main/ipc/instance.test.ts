@@ -4,7 +4,7 @@ import type { Friend, Platform } from '@shared/types'
 import type { IpcInvoke } from '@shared/ipc'
 import type { IPlatformAdapter } from '../services/adapters/IPlatformAdapter'
 import { stubPlatformAdapter } from '../services/adapters/__testutils__/adapterTestKit'
-import { LocationAuthority } from '../services/locationAuthority'
+import { FriendLists } from '../services/friendLists'
 import { JoinCoordinator } from '../services/joinCoordinator'
 import { GameHandoff, type GameHandoffSettings } from '../services/gameHandoff'
 import { AccountSession } from '../services/accountSession'
@@ -62,7 +62,7 @@ function friend(overrides: Partial<Friend> = {}): Friend {
 }
 
 let adapter: IPlatformAdapter
-let authority: LocationAuthority
+let friendLists: FriendLists
 let now: number
 let allowJoinInstances: boolean
 const log =
@@ -76,21 +76,25 @@ beforeEach(() => {
   openExternal.mockReset().mockResolvedValue(undefined)
   adapter = stubPlatformAdapter()
   vi.mocked(adapter.buildJoinUrl).mockReturnValue(launchUrl)
-  authority = new LocationAuthority()
   now = 10_000
   allowJoinInstances = true
   log.mockReset()
-  registerInstanceHandlers(new Map<Platform, IPlatformAdapter>([['vrchat', adapter]]), authority, {
+  const adapters = new Map<Platform, IPlatformAdapter>([['vrchat', adapter]])
+  friendLists = new FriendLists(adapters, () => undefined)
+  registerInstanceHandlers(adapters, friendLists, {
     clock: () => now,
     log,
     isJoinAllowed: () => allowJoinInstances
   })
 })
 
-function seed(target = friend()): void {
-  authority.consume({ type: 'connection', platform: 'vrchat', health: 'live' })
-  const revision = authority.captureSeedRevision('vrchat')
-  authority.seed('vrchat', [target], revision)
+/** The open connection told of these friends. */
+function hear(...friends: [Friend, ...Friend[]]): void {
+  const { platform } = friends[0]
+  friendLists.consume({ type: 'connection', platform, health: 'live' })
+  for (const each of friends) {
+    friendLists.consume({ type: 'friend-added', platform, friend: each })
+  }
 }
 
 function joinReq(
@@ -115,13 +119,13 @@ function joinReq(
 describe('join-instance handler', () => {
   it('shares the injected Explore launch lock and exact destination cooldown', async () => {
     const coordinator = new JoinCoordinator(() => now)
-    registerInstanceHandlers(new Map([['vrchat', adapter]]), authority, {
+    registerInstanceHandlers(new Map([['vrchat', adapter]]), friendLists, {
       clock: () => now,
       isJoinAllowed: () => true,
       joinCoordinator: coordinator
     })
     const target = friend()
-    seed(target)
+    hear(target)
     const key = hotInstanceKey('vrchat', target.instance!)
     const explore = coordinator.acquire('vrchat', key)!
     await expect(call('join-instance', joinReq(target))).resolves.toEqual({
@@ -188,15 +192,15 @@ describe('join-instance handler', () => {
     await expect(call('join-instance', req)).rejects.toThrow('Invalid join-instance request')
   })
 
-  it('blocks a valid join before resolving authority or building a launch URL when disabled', async () => {
+  it('blocks a valid join before looking the friend up or building a launch URL when disabled', async () => {
     allowJoinInstances = false
-    const resolve = vi.spyOn(authority, 'resolve')
+    const locate = vi.spyOn(friendLists, 'locate')
 
     await expect(call('join-instance', joinReq(friend()))).resolves.toEqual({
       ok: false,
       reason: 'joining-disabled'
     })
-    expect(resolve).not.toHaveBeenCalled()
+    expect(locate).not.toHaveBeenCalled()
     expect(adapter.buildJoinUrl).not.toHaveBeenCalled()
     expect(openExternal).not.toHaveBeenCalled()
   })
@@ -242,7 +246,8 @@ describe('join-instance handler', () => {
       ok: false,
       reason: 'stale'
     })
-    seed()
+    vi.mocked(adapter.getFriends).mockResolvedValue({ friends: [], completeness: 'complete' })
+    await friendLists.read('vrchat')
     await expect(
       call('join-instance', joinReq(friend(), { friendId: 'usr_other' }))
     ).resolves.toEqual({ ok: false, reason: 'unknown-friend' })
@@ -250,7 +255,7 @@ describe('join-instance handler', () => {
   })
 
   it('rejects a non-joinable friend and an invalid adapter URL', async () => {
-    seed(friend({ instance: null }))
+    hear(friend({ instance: null }))
     await expect(
       call(
         'join-instance',
@@ -260,8 +265,7 @@ describe('join-instance handler', () => {
       )
     ).resolves.toEqual({ ok: false, reason: 'not-joinable' })
 
-    authority.clearPlatform('vrchat')
-    seed()
+    hear(friend())
     vi.mocked(adapter.buildJoinUrl).mockReturnValue('https://evil.example')
     await expect(call('join-instance', joinReq(friend()))).resolves.toEqual({
       ok: false,
@@ -270,9 +274,9 @@ describe('join-instance handler', () => {
   })
 
   it('follows the status a friend changes to', async () => {
-    seed()
-    const update = (status: 'ask-me' | 'online'): void =>
-      authority.consume({
+    hear(friend())
+    const update = (status: 'ask-me' | 'online'): unknown =>
+      friendLists.consume({
         type: 'friend-updated',
         platform: 'vrchat',
         friend: friend({ status, presence: { state: 'offline' }, instance: null })
@@ -293,7 +297,7 @@ describe('join-instance handler', () => {
   })
 
   it('builds, validates, launches, and returns a typed success', async () => {
-    seed()
+    hear(friend())
     await expect(call('join-instance', joinReq(friend(), { mode: 'desktop' }))).resolves.toEqual({
       ok: true,
       handoff: 'launch'
@@ -303,7 +307,7 @@ describe('join-instance handler', () => {
   })
 
   it('keeps the per-platform join lock global while a launch is in flight', async () => {
-    seed()
+    hear(friend())
     let release!: () => void
     openExternal.mockImplementationOnce(
       () =>
@@ -326,9 +330,7 @@ describe('join-instance handler', () => {
       displayName: 'Bea',
       instance: { ...friend().instance!, instanceId: 'instance-2' }
     })
-    authority.consume({ type: 'connection', platform: 'vrchat', health: 'live' })
-    const revision = authority.captureSeedRevision('vrchat')
-    authority.seed('vrchat', [friend(), friendB], revision)
+    hear(friend(), friendB)
 
     await expect(call('join-instance', joinReq(friend()))).resolves.toEqual({
       ok: true,
@@ -356,7 +358,7 @@ describe('join-instance handler', () => {
   })
 
   it('returns launch-failed without leaking the rejection and releases the lock', async () => {
-    seed()
+    hear(friend())
     let rejectLaunch!: (error: Error) => void
     openExternal.mockImplementationOnce(
       () =>
@@ -394,7 +396,7 @@ describe('join-instance handler', () => {
     expect(JSON.stringify(log.mock.calls)).not.toContain('instance-1')
   })
 
-  it('VRX-239 CAS: expected A while authority is at B returns target-changed without building a URL; expected B succeeds from the main-owned B record', async () => {
+  it('VRX-239 CAS: expected A while the friend is at B returns target-changed without building a URL; expected B succeeds from the main-owned B record', async () => {
     const atA = friend()
     const atB = friend({
       instance: {
@@ -403,8 +405,8 @@ describe('join-instance handler', () => {
         instanceId: 'instance-moved'
       }
     })
-    seed(atA)
-    authority.consume({ type: 'friend-presence', platform: 'vrchat', friend: atB })
+    hear(atA)
+    friendLists.consume({ type: 'friend-presence', platform: 'vrchat', friend: atB })
 
     await expect(call('join-instance', joinReq(atA))).resolves.toEqual({
       ok: false,
@@ -460,7 +462,7 @@ describe('join in a game that is already open', () => {
         ['vrchat', adapter],
         ['chilloutvr', cvrAdapter]
       ]),
-      authority,
+      friendLists,
       {
         clock: () => now,
         log,
@@ -479,14 +481,18 @@ describe('join in a game that is already open', () => {
     )
   })
 
-  function seedCvr(target = cvrFriend()): void {
-    authority.consume({ type: 'connection', platform: 'chilloutvr', health: 'live' })
-    const revision = authority.captureSeedRevision('chilloutvr')
-    authority.seed('chilloutvr', [target], revision)
+  function hearCvr(): void {
+    const { platformUserId, presence, instance } = cvrFriend()
+    hear(cvrFriend())
+    friendLists.consume({
+      type: 'presence-snapshot',
+      platform: 'chilloutvr',
+      entries: [{ platformUserId, presence, instance }]
+    })
   }
 
   it('launches as before when the game is not open', async () => {
-    seed()
+    hear(friend())
     await expect(call('join-instance', joinReq(friend()))).resolves.toEqual({
       ok: true,
       handoff: 'launch'
@@ -497,7 +503,7 @@ describe('join in a game that is already open', () => {
   })
 
   it('hands the VRChat join to the open game on Windows, with no second launch', async () => {
-    seed()
+    hear(friend())
     running.add('vrchat')
     await expect(call('join-instance', joinReq(friend()))).resolves.toEqual({
       ok: true,
@@ -509,7 +515,7 @@ describe('join in a game that is already open', () => {
   })
 
   it('sends one self-invite to the main-owned location when the game refuses the URL', async () => {
-    seed()
+    hear(friend())
     running.add('vrchat')
     sendToVrchat.mockResolvedValue(false)
     await expect(call('join-instance', joinReq(friend()))).resolves.toEqual({
@@ -521,7 +527,7 @@ describe('join in a game that is already open', () => {
   })
 
   it('uses a self-invite on Linux and when the user picked invites', async () => {
-    seed()
+    hear(friend())
     running.add('vrchat')
     hostPlatform = 'linux'
     await expect(call('join-instance', joinReq(friend()))).resolves.toEqual({
@@ -540,7 +546,7 @@ describe('join in a game that is already open', () => {
   })
 
   it('reports invite-failed and keeps the destination retryable after the cooldown', async () => {
-    seed()
+    hear(friend())
     running.add('vrchat')
     hostPlatform = 'linux'
     vi.mocked(adapter.selfInvite).mockRejectedValueOnce(new Error('403 for wrld_example'))
@@ -562,7 +568,7 @@ describe('join in a game that is already open', () => {
   })
 
   it('opens the ChilloutVR link, which the open game picks up', async () => {
-    seedCvr()
+    hearCvr()
     running.add('chilloutvr')
     await expect(call('join-instance', joinReq(cvrFriend()))).resolves.toEqual({
       ok: true,
@@ -573,7 +579,7 @@ describe('join in a game that is already open', () => {
   })
 
   it('always launches when the setting is off', async () => {
-    seed()
+    hear(friend())
     running.add('vrchat')
     handoffSettings = { joinOpenGame: false, vrchatOpenGameJoin: 'go' }
     await expect(call('join-instance', joinReq(friend()))).resolves.toEqual({
@@ -584,7 +590,7 @@ describe('join in a game that is already open', () => {
   })
 
   it('sends no invite for the old account when the sign-in changes during the pipe wait', async () => {
-    seed()
+    hear(friend())
     running.add('vrchat')
     sendToVrchat.mockImplementation(async () => {
       accountSession.setAccount('vrchat', 'usr_other')
@@ -599,7 +605,7 @@ describe('join in a game that is already open', () => {
   })
 
   it('opens no link for the old account when the sign-in changes during the process check', async () => {
-    seedCvr()
+    hearCvr()
     running.add('chilloutvr')
     const check = running.has.bind(running)
     running.has = (platform) => {
@@ -614,7 +620,7 @@ describe('join in a game that is already open', () => {
   })
 
   it('refuses a Join with no signed-in account', async () => {
-    seed()
+    hear(friend())
     accountSession.setAccount('vrchat', null)
     await expect(call('join-instance', joinReq(friend()))).resolves.toEqual({
       ok: false,
@@ -714,7 +720,7 @@ describe('join-invite handler', () => {
         ['vrchat', adapter],
         ['chilloutvr', cvrAdapter]
       ]),
-      authority,
+      friendLists,
       {
         clock: () => now,
         log,

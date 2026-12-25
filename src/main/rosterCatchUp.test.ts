@@ -1,75 +1,53 @@
-import { describe, expect, it, vi, type Mock } from 'vitest'
-import type { AdapterEvent, Platform } from '@shared/types'
-import { RosterCatchUp } from './rosterCatchUp'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { BroadcastAdapterEvent, FriendsAnswer } from '@shared/ipc'
+import type { Platform } from '@shared/types'
+import log from './logger'
+import { rosterCatchUp } from './rosterCatchUp'
 
-function rig(readResult: () => Promise<unknown> = () => Promise.resolve()): {
-  catchUp: RosterCatchUp
-  window: { open: boolean }
-  readRoster: Mock<(platform: Platform) => Promise<unknown>>
-  logFailure: Mock<(platform: Platform) => void>
-} {
-  const window = { open: false }
-  const readRoster = vi.fn<(platform: Platform) => Promise<unknown>>(readResult)
-  const logFailure = vi.fn<(platform: Platform) => void>()
-  const catchUp = new RosterCatchUp({ hasWindow: () => window.open, readRoster, logFailure })
-  return { catchUp, window, readRoster, logFailure }
-}
+vi.mock('./logger', () => ({ default: { warn: vi.fn() } }))
 
-const live = (platform: Platform): AdapterEvent => ({
+const read = vi.fn<(platform: Platform) => Promise<FriendsAnswer>>()
+let hasWindow = false
+const { consume } = rosterCatchUp({ read }, () => hasWindow)
+const live = (platform: Platform): BroadcastAdapterEvent => ({
   type: 'connection',
   platform,
   health: 'live'
 })
 
-describe('RosterCatchUp', () => {
-  it('reads the roster once on a reconnect while no window is open', () => {
-    const r = rig()
-    r.catchUp.consume(live('vrchat'))
-    r.catchUp.consume(live('chilloutvr'))
-    expect(r.readRoster.mock.calls).toEqual([['vrchat'], ['chilloutvr']])
+beforeEach(() => {
+  vi.resetAllMocks()
+  read.mockResolvedValue({ friends: [], revision: 0, isWhole: true })
+  hasWindow = false
+})
+
+describe('rosterCatchUp', () => {
+  it('reads the list once per reconnect while no window is open', () => {
+    consume(live('vrchat'))
+    consume(live('chilloutvr'))
+    expect(read.mock.calls).toEqual([['vrchat'], ['chilloutvr']])
   })
 
-  it('leaves the read to an open window, so no read is ever added', () => {
-    const r = rig()
-    r.window.open = true
-    r.catchUp.consume(live('vrchat'))
-    expect(r.readRoster).not.toHaveBeenCalled()
+  it('leaves it to an open window', () => {
+    hasWindow = true
+    consume(live('vrchat'))
+    expect(read).not.toHaveBeenCalled()
   })
 
-  it('reads only on live', () => {
-    const r = rig()
-    const events: AdapterEvent[] = [
-      { type: 'connection', platform: 'vrchat', health: 'reconnecting' },
-      { type: 'connection', platform: 'vrchat', health: 'down' },
-      { type: 'roster-changed', platform: 'chilloutvr' },
-      { type: 'friend-offline', platform: 'vrchat', platformUserId: 'usr_a' },
-      { type: 'presence-snapshot', platform: 'chilloutvr', entries: [] }
-    ]
-    for (const event of events) r.catchUp.consume(event)
-    expect(r.readRoster).not.toHaveBeenCalled()
+  it('reads for nothing else', () => {
+    consume({ type: 'connection', platform: 'vrchat', health: 'reconnecting' })
+    consume({ type: 'connection', platform: 'vrchat', health: 'down' })
+    consume({ type: 'roster-changed', platform: 'chilloutvr' })
+    expect(read).not.toHaveBeenCalled()
   })
 
-  it('after a failed session check, waits for a roster read that works', () => {
-    const r = rig()
-    r.catchUp.consume({ type: 'auth-invalidated', platform: 'vrchat' })
-
-    // A socket can open before the server turns the stale session away.
-    r.catchUp.consume(live('vrchat'))
-    r.catchUp.consume(live('chilloutvr'))
-    expect(r.readRoster.mock.calls).toEqual([['chilloutvr']])
-
-    // The window signed in again and its read worked.
-    r.catchUp.rosterRead('vrchat')
-    r.catchUp.consume(live('vrchat'))
-    expect(r.readRoster.mock.calls).toEqual([['chilloutvr'], ['vrchat']])
-  })
-
-  it('logs a failed read by platform only and never throws', async () => {
-    const r = rig(() => Promise.reject(new Error('roster boom')))
-    r.logFailure.mockImplementation(() => {
-      throw new Error('log boom')
-    })
-    expect(() => r.catchUp.consume(live('chilloutvr'))).not.toThrow()
-    await vi.waitFor(() => expect(r.logFailure).toHaveBeenCalledExactlyOnceWith('chilloutvr'))
+  it('logs a failed read by its platform only', async () => {
+    read.mockRejectedValue(new Error('no answer'))
+    consume(live('chilloutvr'))
+    await vi.waitFor(() =>
+      expect(vi.mocked(log.warn).mock.calls).toEqual([
+        ['roster catch-up failed', { platform: 'chilloutvr' }]
+      ])
+    )
   })
 })

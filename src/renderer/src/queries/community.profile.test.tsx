@@ -19,7 +19,7 @@ import {
   useFollowFriendship,
   useProfile
 } from './community'
-import { EMPTY_ROSTER_PLACEHOLDER, friendsQueryKey } from './friends'
+import { friendsQueryKey } from './friends'
 import { newClient, clientWrapper } from '../test-utils/render'
 import { stubBridge } from '../test-utils/stubBridge'
 
@@ -221,9 +221,6 @@ describe('useFollowFriendship', () => {
     const client = newClient()
     seed(client, 'vrchat', VRC_ID, true)
     renderHook(() => useFollowFriendship('vrchat', VRC_ID), { wrapper: clientWrapper(client) })
-    act(() => {
-      client.setQueryData(friendsQueryKey('vrchat'), [], EMPTY_ROSTER_PLACEHOLDER)
-    })
     expect(saved(client, 'vrchat', VRC_ID)).toEqual([true, true])
     // A list that loads without them, with no departure seen, isn't proof.
     act(() => {

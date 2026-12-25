@@ -49,8 +49,8 @@ services.
   A request about one account's data names that account (`AccountRef`) only so
   main can compare it with the one signed in. Any other account gets `null` or
   `stale`, and nothing is written.
-- **Join.** `join-instance` order: allow-join setting, `LocationAuthority`
-  lookup, `isFriendJoinable`, `expectedTarget` comparison by `hotInstanceKey`
+- **Join.** `join-instance` order: allow-join setting, `FriendLists.locate`,
+  `isFriendJoinable`, `expectedTarget` comparison by `hotInstanceKey`
   (never launch input), adapter URL build, `isAllowedLaunchUrl`, then
   `GameHandoff.deliver` under `JoinCoordinator`. The Join captures the
   signed-in account first and `deliver` rechecks it after each wait; a changed
@@ -72,11 +72,9 @@ services.
   log or return credentials. `import-session` takes only a platform and runs
   the injected importer. `logout` runs `onLogout` only after `clearSession()`
   succeeded and logs a throwing callback instead of failing the sign-out.
-- **Roster.** `get-friends` seeds `LocationAuthority` before returning. Only a
-  complete roster may reconcile missing friends; a failed read seeds nothing.
-  VRChat replies carry provenance (base revision, `coveredIds`, follow-up
-  override IDs). Admission limits and queue overflow surface as
-  `rate_limited`.
+- **Friends list.** `get-friends` answers with main's own list once it was read
+  (`FriendLists.read`). Only a complete read takes anyone off it; a failed one
+  changes nothing. Admission limits and queue overflow surface as `rate_limited`.
 - **Settings.** `save-settings` accepts only a plain-object patch and rejects
   a newer-file or failed write, so the renderer never reports an unsaved
   preference as saved. `get-settings` marks a pending save as `unsaved`.

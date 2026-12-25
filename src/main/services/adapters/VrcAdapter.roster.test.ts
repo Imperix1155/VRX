@@ -9,7 +9,7 @@ import {
   instantAdmission
 } from './__testutils__/adapterTestKit'
 import { OwnAlertStatus } from '../../ownAlertStatus'
-import { applyFriendEvent } from '../../../renderer/src/utils/applyFriendEvent'
+import { applyFriendEvent } from '@shared/friendsList'
 import type { MetadataResolver } from './MetadataResolver'
 import type { WorldMeta } from './vrchat/WorldResolver'
 import { fakeStore, creds, pipelineFrame, pipelineUser } from './__testutils__/vrcAdapterTestKit'
@@ -638,7 +638,7 @@ describe('VrcAdapter', () => {
 
     it('a 401 on the buckets probe EMITS auth-invalidated so the renderer re-checks auth (VRX-195/197)', async () => {
       // VRChat parity with CVR: a data-path 401 (dead cookie / expired 2FA) must
-      // surface as auth-invalidated so the renderer quarantines + re-checks auth,
+      // surface as auth-invalidated so the renderer re-checks auth,
       // not silently degrade to an empty roster. The buckets probe is /auth/user.
       const events: AdapterEvent[] = []
       const adapter = new VrcAdapter(fakeStore('auth=x'), instantAdmission(), {
@@ -836,7 +836,7 @@ describe('VrcAdapter', () => {
         status: null,
         instance: null
       })
-      expect(target).toBe(result.targetAfterLive)
+      expect(target).toEqual(result.targetAfterLive)
       expect(target).toMatchObject({
         presence: { state: 'offline' },
         status: null,
@@ -872,7 +872,7 @@ describe('VrcAdapter', () => {
           instanceId: 'new-instance'
         }
       })
-      expect(target).toBe(result.targetAfterLive)
+      expect(target).toEqual(result.targetAfterLive)
       expect(target).toMatchObject({
         presence: { state: 'in-game' },
         status: 'ask-me',

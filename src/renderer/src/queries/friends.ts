@@ -1,33 +1,12 @@
 import { useMemo } from 'react'
-import { z } from 'zod'
-import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
-import type { FriendRosterResponse } from '@shared/ipc'
+import { useQuery, type QueryClient, type UseQueryResult } from '@tanstack/react-query'
+import type { FriendEvent } from '@shared/ipc'
 import type { Friend, Platform } from '@shared/types'
-import { MAX_FRIENDS, RECONCILE_INTERVAL_MS } from '@shared/constants'
-import type { PlatformFilter } from '../stores/friends'
+import { RECONCILE_INTERVAL_MS } from '@shared/constants'
+import { applyFriendEvent, withFriendsRead } from '@shared/friendsList'
+import { shownPlatforms, type PlatformFilter } from '../stores/friends'
 import { useSettingsStore } from '../stores/settings'
 import { isSignedIn, useAuthStatus } from './auth'
-import { mergeKnownInstanceMetadata } from '../utils/mergeKnownInstanceMetadata'
-import { shareFriendReplayResult, withFriendEventReplay } from './friendEventReplay'
-
-const revisionSchema = z.number().int().nonnegative()
-const rosterProvenanceSchema = z
-  .object({
-    baseRevision: revisionSchema,
-    coveredIds: z
-      .array(z.string().min(1))
-      .max(MAX_FRIENDS * 2)
-      .optional(),
-    overrides: z
-      .array(
-        z.object({
-          revision: revisionSchema,
-          friendIds: z.array(z.string().min(1)).max(MAX_FRIENDS)
-        })
-      )
-      .max(1)
-  })
-  .refine((value) => value.overrides.every((entry) => entry.revision >= value.baseRevision))
 
 const RECONCILE_JITTER_FRACTION = 0.1
 /** Shortest wait once a reconcile is due, so an overdue one runs promptly. */
@@ -64,54 +43,39 @@ export function friendsQueryKey(platform: Platform): readonly ['friends', Platfo
   return ['friends', platform] as const
 }
 
-/** Fetch the friend list over the IPC bridge. */
-export async function fetchFriends(
-  platform: Platform,
-  getCached?: () => Friend[] | undefined
-): Promise<Friend[]> {
-  return (await fetchFriendRoster(platform, getCached)).friends
-}
+/** The newest live event that was in each list main answered with. */
+const newestInList: Record<Platform, number> = { vrchat: 0, chilloutvr: 0 }
 
-/** Validate only physical response rows, before consulting cached omissions. */
-function validateRosterEnvelope(result: FriendRosterResponse): void {
-  if (
-    !result ||
-    !Array.isArray(result.friends) ||
-    (result.completeness !== 'complete' && result.completeness !== 'partial') ||
-    (result.provenance !== undefined &&
-      (!rosterProvenanceSchema.safeParse(result.provenance).success ||
-        (result.completeness === 'partial') !== (result.provenance.coveredIds !== undefined)))
-  )
-    throw new Error('invalid_roster_response')
-  if (result.provenance) {
-    // Validate against physical response rows BEFORE appending cached omissions.
-    const ids = new Set(result.friends.map((friend) => friend.platformUserId))
-    const { coveredIds, overrides } = result.provenance
-    if (
-      (coveredIds !== undefined &&
-        (coveredIds.length !== ids.size ||
-          new Set(coveredIds).size !== ids.size ||
-          coveredIds.some((id) => !ids.has(id)))) ||
-      overrides.some((entry) => entry.friendIds.some((id) => !ids.has(id)))
-    )
-      throw new Error('invalid_roster_response')
+/**
+ * The list as main has it, with the live events already on it. Its answer and
+ * the events reach the window on separate pipes, so either can come first: an
+ * event that came early is put on the answer here, and one that comes late does
+ * not go on top of something newer (`applyLiveEvent`).
+ */
+async function readFriends(client: QueryClient, platform: Platform): Promise<Friend[]> {
+  const heard: FriendEvent[] = []
+  const stopListening = window.vrx.onFriendEvent((event) => {
+    if (event.platform === platform) heard.push(event)
+  })
+  try {
+    const { friends, revision, isWhole } = await window.vrx.getFriends({ platform })
+    newestInList[platform] = revision
+    const known = client.getQueryData<Friend[]>(friendsQueryKey(platform)) ?? []
+    return heard
+      .filter((event) => event.revision > revision)
+      .reduce(applyFriendEvent, withFriendsRead(known, friends, isWhole))
+  } finally {
+    stopListening()
   }
 }
 
-export async function fetchFriendRoster(
-  platform: Platform,
-  getCached?: () => Friend[] | undefined
-): Promise<FriendRosterResponse> {
-  const result = await window.vrx.getFriends({ platform })
-  if (Array.isArray(result)) return { friends: result, completeness: 'complete' }
-  validateRosterEnvelope(result)
-  if (result.completeness === 'complete') return result
-  const seen = new Set(result.friends.map((friend) => friend.platformUserId))
-  // Read after the await: live updates and account-boundary cache clears win.
-  const omitted = (getCached?.() ?? []).filter(
-    (friend) => friend.platform === platform && !seen.has(friend.platformUserId)
+/** Puts a live event on the list the window has, if it has one. */
+export function applyLiveEvent(client: QueryClient, event: FriendEvent): void {
+  if (event.revision <= newestInList[event.platform]) return
+  client.setQueryData<Friend[]>(
+    friendsQueryKey(event.platform),
+    (friends) => friends && applyFriendEvent(friends, event)
   )
-  return { ...result, friends: omitted.length ? [...result.friends, ...omitted] : result.friends }
 }
 
 /**
@@ -137,32 +101,12 @@ export function useFriends(platform: Platform): UseQueryResult<Friend[], Error> 
   // the session (existing behavior), auth converges to `unauthenticated`, and
   // the query re-disables — the VRX-191 gating reason was unauthenticated loops.
   const auth = useAuthStatus(platform)
-  const queryClient = useQueryClient()
   return useQuery({
     queryKey: friendsQueryKey(platform),
-    // Renderer-side sibling of VrcAdapter's enrichPipelineEvent clobber guard
-    // (VRX-254), covering the REST roster path (VRX-258). The cache is read
-    // AFTER the fetch resolves so any live world-metadata enrichment that lands
-    // mid-flight survives the REST write.
-    queryFn: (context) => {
+    queryFn: ({ client }) => {
       startReconcileRun(platform)
-      const load = async (): Promise<FriendRosterResponse> => {
-        const fresh = await fetchFriendRoster(platform, () =>
-          queryClient.getQueryData(friendsQueryKey(platform))
-        )
-        return {
-          ...fresh,
-          friends: mergeKnownInstanceMetadata(
-            queryClient.getQueryData(friendsQueryKey(platform)),
-            fresh.friends
-          )
-        }
-      }
-      return platform === 'vrchat'
-        ? withFriendEventReplay(queryClient, context.signal, load)
-        : load().then((roster) => roster.friends)
+      return readFriends(client, platform)
     },
-    structuralSharing: platform === 'vrchat' ? shareFriendReplayResult : undefined,
     staleTime: reconcileIntervalMs === false ? Infinity : reconcileIntervalMs,
     refetchInterval:
       reconcileIntervalMs === false ? false : () => reconcileDelay(platform, reconcileIntervalMs),
@@ -172,137 +116,64 @@ export function useFriends(platform: Platform): UseQueryResult<Friend[], Error> 
   })
 }
 
-/**
- * Map a `PlatformFilter` to the per-platform items in scope (VRX-66) — the ONE
- * definition of "which platforms does this filter select", shared by every
- * social surface so they all filter identically (Friends, Dashboard, the online
- * count, …). Generic over the item so callers can scope query results OR any
- * per-platform value. Order is VRChat-then-ChilloutVR for the combined `all`.
- */
-export function scopeByPlatformFilter<T>(filter: PlatformFilter, vrc: T, cvr: T): T[] {
-  return filter === 'vrchat' ? [vrc] : filter === 'chilloutvr' ? [cvr] : [vrc, cvr]
-}
-
-/** The subset of a friends query the list view consumes. */
+/** What the pages use of a friends query. */
 export type FriendQuery = Pick<
   UseQueryResult<Friend[], Error>,
-  'data' | 'isPending' | 'isError' | 'isFetching' | 'refetch'
-> & {
-  /** Query projections without enablement retain their existing enabled behavior. */
-  isEnabled?: boolean
-  /** 0 marks the empty placeholder a sign-in or account switch leaves. */
-  dataUpdatedAt?: number
-}
+  'data' | 'isPending' | 'isError' | 'isFetching' | 'isEnabled' | 'refetch'
+>
 
-/** `setQueryData` options for the empty roster a sign-in, sign-out or account
- *  switch leaves: stamped 0 so the list knows it is a placeholder, not a
- *  verified empty roster, and the saved cache never restores it. */
-export const EMPTY_ROSTER_PLACEHOLDER = { updatedAt: 0 } as const
-
-/** That placeholder: an empty roster stamped 0, not a roster that loaded. */
-export function isRosterPlaceholder(query: Pick<FriendQuery, 'data' | 'dataUpdatedAt'>): boolean {
-  return query.data !== undefined && query.dataUpdatedAt === 0
-}
-
-export interface CombinedFriendsView {
-  friends: Friend[] | undefined
-  isPending: boolean
-  isError: boolean
-  isFetching: boolean
-  /** A fetch is replacing an empty placeholder roster (not a verified empty one). */
-  isLoadingPlaceholder: boolean
-  refetch: () => void
-  /**
-   * Enabled, in-scope platforms whose latest fetch failed while the list still
-   * shows friends or another platform loaded (issue 368): either that platform
-   * never loaded (the roster is partial) or it keeps its last good data (the
-   * roster is stale). Empty when nothing loaded at all; FriendsList then shows
-   * its full error state instead.
-   */
-  sourceFailures: FriendSourceFailure[]
-}
-
+/** A platform whose last read failed. */
 export interface FriendSourceFailure {
   platform: Platform
-  /** `missing`: no data from this platform yet; `stale`: last good data kept. */
+  /** `missing`: nothing was read yet; `stale`: the last good list still shows. */
   kind: 'missing' | 'stale'
-  /** This platform's own query is fetching (a retry or a background refresh). */
+  /** This platform's own list is being read (a retry or a background refresh). */
   isFetching: boolean
   retry: () => void
 }
 
-/** Disabled queries can remain pending forever and refetch bypasses their gate. */
-function combinedView(
-  scoped: FriendQuery[],
-  friends: Friend[] | undefined,
-  platforms: Platform[]
-): CombinedFriendsView {
-  const enabled = scoped.filter((q) => q.isEnabled !== false)
-  const anyPending = enabled.some((q) => q.isPending)
-  const errorMasksEmpty =
-    !anyPending && (friends?.length ?? 0) === 0 && enabled.some((q) => q.isError)
-  const isError = errorMasksEmpty || (enabled.length > 0 && enabled.every((q) => q.isError))
-  const visibleFriends = errorMasksEmpty ? undefined : friends
-  // Computed whenever a list is visible — including when every scoped query
-  // failed but kept stale data (isError is true, yet FriendsList still shows
-  // the list and, before issue 368, said nothing) — and when another platform
-  // loaded a verified empty roster, so the failure still names its platform.
-  const anyHealthy = enabled.some((q) => q.data !== undefined && !q.isError)
-  const sourceFailures: FriendSourceFailure[] =
-    visibleFriends === undefined && !anyHealthy
-      ? []
-      : scoped.flatMap((q, i) => {
-          const platform = platforms[i]
-          if (platform === undefined || q.isEnabled === false || !q.isError) return []
-          return [
-            {
-              platform,
-              // A failed first read after a sign-in keeps only the placeholder:
-              // nothing loaded, so nothing is being shown from before.
-              kind:
-                q.data === undefined || isRosterPlaceholder(q)
-                  ? ('missing' as const)
-                  : ('stale' as const),
-              isFetching: q.isFetching,
-              retry: () => void q.refetch()
-            }
-          ]
-        })
-  return {
-    friends: visibleFriends,
-    isPending: friends === undefined && anyPending,
-    isError,
-    sourceFailures,
-    isFetching: enabled.some((q) => q.isFetching),
-    isLoadingPlaceholder: enabled.some((q) => q.isFetching && q.dataUpdatedAt === 0),
-    refetch: () => {
-      for (const q of enabled) void q.refetch()
-    }
-  }
+export interface CombinedFriends {
+  /** Undefined until one of the lists is there, so nothing looks empty while it
+   *  still loads. Stays the same array while neither list changed. */
+  friends: Friend[] | undefined
+  /** One of the lists is not there yet and has not failed. */
+  isLoading: boolean
+  isFetching: boolean
+  failures: FriendSourceFailure[]
+  refetch: () => void
 }
 
-/**
- * The two platforms' friends as one list, as the platform filter says.
- *
- * `friends` stays `undefined` until one of them has answered, so the list never
- * flashes "empty" or an error while it is still loading. It stays the same array
- * while neither list changed, so nothing built from it is worked out again.
- */
-export function useCombineFriendQueries(
+/** The friends of the platforms the filter shows, as one list. */
+export function useCombinedFriends(
   filter: PlatformFilter,
-  vrc: FriendQuery,
-  cvr: FriendQuery
-): CombinedFriendsView {
+  vrchat: FriendQuery,
+  chilloutvr: FriendQuery
+): CombinedFriends {
+  const shown = shownPlatforms(filter)
   const friends = useMemo(() => {
-    const scoped = scopeByPlatformFilter(filter, vrc.data, cvr.data)
-    const anyData = scoped.some((d) => d !== undefined)
-    if (!anyData) return undefined
-    return scoped.flatMap((d) => d ?? [])
-  }, [filter, vrc.data, cvr.data])
+    const data = { vrchat: vrchat.data, chilloutvr: chilloutvr.data }
+    const lists = shown.flatMap((platform) =>
+      data[platform] === undefined ? [] : [data[platform]]
+    )
+    return lists.length === 0 ? undefined : lists.flat()
+  }, [shown, vrchat.data, chilloutvr.data])
 
-  return combinedView(
-    scopeByPlatformFilter(filter, vrc, cvr),
+  const queries = { vrchat, chilloutvr }
+  // Nobody is signed in to the others: those stay pending for good, and a
+  // refetch would get past their gate.
+  const asked = shown.filter((platform) => queries[platform].isEnabled)
+  return {
     friends,
-    scopeByPlatformFilter(filter, 'vrchat', 'chilloutvr')
-  )
+    isLoading: asked.some((platform) => queries[platform].isPending),
+    isFetching: asked.some((platform) => queries[platform].isFetching),
+    failures: asked.flatMap((platform) => {
+      const { data, isError, isFetching, refetch } = queries[platform]
+      if (!isError) return []
+      const kind = data === undefined ? 'missing' : 'stale'
+      return [{ platform, kind, isFetching, retry: () => void refetch() }]
+    }),
+    refetch: () => {
+      for (const platform of asked) void queries[platform].refetch()
+    }
+  }
 }

@@ -72,9 +72,9 @@ them there, not here.
 
 **Authority**
 
-- Main owns account identity and sessions, friend locations
-  (`LocationAuthority`), settings policy, opaque Explore world references,
-  launch URLs and `shell.openExternal`. The renderer sends friend IDs, opaque
+- Main owns account identity and sessions, the friends lists and where friends
+  are (`FriendLists`), settings policy, opaque Explore world references, launch
+  URLs and `shell.openExternal`. The renderer sends friend IDs, opaque
   references and expected targets for comparison only, never a world ID or
   URL to act on.
 - Launch in two steps: resolve current main-owned data, then build the URL and
@@ -125,11 +125,10 @@ them there, not here.
 
 **Events, alerts and activity**
 
-- `adapterWiring.ts` feeds each event to the inbox, then to `app.ts`'s ordered
-  list, isolating each; the windows come last. `inbox` events go only to
-  `InboxService`. With no window open, `RosterCatchUp` makes the one reconnect
-  roster read an open window would. Broadcasts stamp `rosterRevision`; event
-  revisions never move per-friend location fences.
+- `adapterWiring.ts` feeds each event to the inbox, `FriendLists` and
+  `FriendMoves`, then to `app.ts`'s ordered list, isolating each; the windows
+  come last. `inbox` events go only to `InboxService`. With no window open,
+  `rosterCatchUp` reads the friends list after a reconnect, as a window would.
 - `accountBoundary.ts` holds the two lists of what main forgets. What a session
   read goes on `auth-invalidated` (a VRChat data-path 401 keeps the account).
   Everything about an account goes when it does (`onIdentity(null)`), then

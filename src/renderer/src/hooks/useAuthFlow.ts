@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import type { AuthStatus, LoginResult, Platform, TwoFactorMethod } from '@shared/types'
 import { authStatusQueryKey, useAuthStatus } from '../queries/auth'
-import { friendsQueryKey } from '../queries/friends'
 import { rememberLoginPlatform } from '../utils/lastLoginPlatform'
 import { signInErrorKey } from '../utils/signInError'
 
@@ -80,11 +79,8 @@ export function useAuthFlow(platform: Platform): AuthFlow {
         setPassword('')
         rememberLoginPlatform(platform)
         // The code prompt stays until the new status is in: closing it first
-        // would flash the password form. The friends may be another account's.
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: authStatusQueryKey(platform) }),
-          queryClient.invalidateQueries({ queryKey: friendsQueryKey(platform) })
-        ])
+        // would flash the password form.
+        await queryClient.invalidateQueries({ queryKey: authStatusQueryKey(platform) })
         setStep(null)
         setCode('')
       } else if (result.needs2fa && platform === 'vrchat') {

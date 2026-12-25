@@ -4,16 +4,17 @@
  */
 import { describe, expect, it, vi } from 'vitest'
 import type { InboxItem } from '@shared/inbox'
+import type { BroadcastAdapterEvent } from '@shared/ipc'
 import type { OwnStatus } from '@shared/ownProfile'
 import { DEFAULT_SETTINGS, type Settings } from '@shared/settings'
 import type { Platform, PresenceState } from '@shared/types'
 import { createShowAlert, type NativeAlert } from './friendNotifications'
-import { cvrFriend, instanceInfo, vrcFriend } from './services/__testutils__/friends'
+import { cvrFriend, instanceInfo, vrcFriend } from '@shared/__testutils__/friends'
+import { friendNews } from './services/__testutils__/friendNews'
 import { MemoryJson } from './services/__testutils__/memoryJson'
 import { AccountSession } from './services/accountSession'
 import { FriendAlertPicks } from './services/friendAlertPicks'
 import { FriendAlerts } from './services/friendAlerts'
-import { FriendMoves } from './services/friendMoves'
 import { SocialStore } from './services/socialStore'
 
 vi.mock('electron', () => {
@@ -60,20 +61,20 @@ function setup({
       else sent.push(`${alert.type}:${alert.platformUserId}`)
     }
   })
-  const moves = new FriendMoves({
-    nameOf: () => null,
-    hotThreshold: () => settings.hotInstanceThreshold
-  })
+  const newsOf = friendNews(() => settings.hotInstanceThreshold)
   const alerts = new FriendAlerts({ notify: show, clock: () => 0 })
+  const hear = (event: BroadcastAdapterEvent): void => alerts.consume(event, newsOf(event))
+  hear({ type: 'friend-added', platform: 'chilloutvr', friend: cvrFriend() })
   return {
     see: (platformUserId, state, platform = 'vrchat') => {
       const instance = state === 'in-game' ? instanceInfo() : null
-      const friend =
-        platform === 'chilloutvr'
-          ? cvrFriend({ platformUserId, presence: { state } as never, instance })
-          : vrcFriend({ platformUserId, presence: { state }, instance })
-      const event = { type: 'friend-presence', platform, friend } as const
-      alerts.consume(event, moves.consume(event))
+      if (platform === 'vrchat') {
+        const friend = vrcFriend({ platformUserId, presence: { state }, instance })
+        hear({ type: 'friend-presence', platform, friend })
+        return
+      }
+      const entry = { platformUserId, presence: { state: 'in-game' as const }, instance }
+      hear({ type: 'presence-snapshot', platform, entries: state === 'offline' ? [] : [entry] })
     },
     show,
     picks,

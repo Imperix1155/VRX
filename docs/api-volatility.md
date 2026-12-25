@@ -66,7 +66,7 @@ only note where they differ.
 - Responses are validated with Zod. Lists are validated record by record: a
   malformed record is skipped and counted, and its valid siblings survive.
 - A roster with any skipped record, failed page or cap hit is `partial`. A
-  partial roster never removes cached friends or marks absent friends offline. A
+  partial roster never takes friends off the list or marks absent ones offline. A
   roster with nothing usable throws instead of returning an empty list.
 - Cancellation, admission overflow and a not-yet-durable session
   (`AuthSessionPendingError`) propagate as control flow. They are never
@@ -335,7 +335,8 @@ group id.
 
 - **Fallbacks:** an unknown non-group tag falls back to `public`. Unknown group
   access falls back to the restrictive `group`. Parsing never authorizes a join:
-  main-owned `LocationAuthority` and strict launch validation still apply.
+  main's own friends list (`FriendLists.locate`) and strict launch validation
+  still apply.
 - **When it breaks:** a renamed access tag would label a restricted instance
   Public, and the game decides whether the join works. Do not widen the parser
   until the new format is known.
@@ -348,9 +349,9 @@ group id.
 - **Schema:** `name` is required. An odd `thumbnailImageUrl` reads as none.
 - **Cache:** 24 h for success, 60 s for failure, cleared at account boundaries.
   Each answer emits a `world-metadata` event that applies only to friends still in
-  that world. On a cold start the renderer keeps cached names and thumbnails for
-  friends still in the same world until fresh values arrive
-  ([mergeKnownInstanceMetadata.ts](../src/renderer/src/utils/mergeKnownInstanceMetadata.ts)).
+  that world. The answers are kept on disk for the next launch
+  ([vrcMetadataStore.ts](../src/main/services/vrcMetadataStore.ts)). One past
+  its 24 h still shows, now or then, until the new one is there.
 - **Uncertain:** whether VRChat answers an inaccessible world with 403 or 404.
 - **When it breaks:**
   - A non-auth failure, a malformed body or a missing name resolves to null and is
@@ -364,15 +365,14 @@ group id.
   - Rate limits, cancellation and admission overflow end the batch without
     caching.
   - Residual auth window: the roster returns before these lookups settle. A
-    background 401 invalidates the session after the caller may already have
-    seeded `LocationAuthority` from that roster.
+    background 401 can end the session after main took that roster in
+    (`FriendLists`).
 
 ### Group metadata: `GET /groups/{groupId}`
 
 - **Assumes (Source-derived):** `name` is a non-empty string after trimming.
   `iconUrl` is optional. The group id is URI-encoded. A `/api/1/file/` icon is
-  rewritten to its 512-wide `/api/1/image/` rendition (see Group pictures),
-  also when an older build stored the full-size link.
+  rewritten to its 512-wide `/api/1/image/` rendition (see Group pictures).
 - **Cache:** 24 h for success, 60 s for failure, at most 512 entries. Answers
   emit `group-metadata` events for friends still in that group.
 - **Uncertain:** the response shape has not been captured live, and the same

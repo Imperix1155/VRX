@@ -25,10 +25,6 @@ export type RosterCompleteness = 'complete' | 'partial'
 export interface FriendRoster {
   friends: Friend[]
   completeness: RosterCompleteness
-  /** Main-only batch stop metadata; the controller retains the live deadline. */
-  rateLimit?: { retryAfterMs: number }
-  /** Main-only publication provenance, captured before each physical read. */
-  seeds?: Array<{ revision: number; friends: Friend[]; completeness: RosterCompleteness }>
 }
 
 export interface IPlatformAdapter {
@@ -48,7 +44,11 @@ export interface IPlatformAdapter {
   /** Explicit logout: delete persisted credentials before clearing memory; throws if deletion fails. */
   clearSession(): void
   // ── Data (REST) ──
-  getFriends(): Promise<FriendRoster>
+  /**
+   * Reads the friends list once. Calls `begun` as the first request goes out
+   * that the answer rests on: whatever happened before that is in the answer.
+   */
+  getFriends(begun?: () => void): Promise<FriendRoster>
   /** Pure platform-specific deep-link builder. Launching is owned by IPC. */
   buildJoinUrl(instance: InstanceInfo, mode: JoinMode): string | null
   /** Send yourself an invite to an instance you can access (VRChat `inviteMyselfTo`) — distinct from launching to join. */

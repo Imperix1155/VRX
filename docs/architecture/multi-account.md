@@ -62,18 +62,17 @@ cleared with `clearPlatform`, then every window gets `identity-boundary`. When a
 account is signed in, the windows are told that its saved history can be read.
 
 A VRChat data-path 401 ends only the session. The same account may just need its
-second factor again, so the identity stays, and `auth-invalidated` quarantines
-the renderer instead of an `identity-boundary`.
+second factor again, so the identity stays, and the windows get
+`auth-invalidated` instead of an `identity-boundary`.
 
 ChilloutVR confirms a data-path 403 by signing in again, and may get a new access
 key for the same account. The adapter fences its requests, but nobody else needs
 to know: main hears the same user id again and forgets nothing.
 
-In the renderer, `useLiveFriendEvents` handles `identity-boundary` for that
-platform only. It drops buffered live state, cancels and removes every query of
-that platform's account data, cancels the friends query, sets it to `[]` so
-mounted views clear at once, invalidates it to load the new roster, and persists
-the cleared cache synchronously.
+In the renderer, `useLiveFriendEvents` treats both alike, for that platform only:
+every query of the account's data goes back to "no data", so mounted views clear
+at once, whatever is on its way is dropped, and the saved cache is written. Once
+somebody is signed in, what is on screen is read anew.
 
 ## Stale-write fencing
 

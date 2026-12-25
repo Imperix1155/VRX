@@ -1,4 +1,4 @@
-import type { FriendEvent } from '@shared/ipc'
+import type { FriendEvent, FriendsAnswer } from '@shared/ipc'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const electron = vi.hoisted(() => ({
@@ -168,12 +168,8 @@ describe('preload invoke error normalization', () => {
   })
 })
 
-it('forwards roster and event revisions without stripping provenance', async () => {
-  const reply = {
-    friends: [],
-    completeness: 'partial',
-    provenance: { baseRevision: 1, overrides: [{ revision: 3, friendIds: ['usr_a'] }] }
-  }
+it("hands on a friends list and the live events with main's own numbers on them", async () => {
+  const reply: FriendsAnswer = { friends: [], revision: 3, isWhole: false }
   electron.invoke.mockResolvedValueOnce(reply)
   const bridge = await exposedBridge()
   await expect(bridge.getFriends({ platform: 'vrchat' })).resolves.toBe(reply)
@@ -187,7 +183,7 @@ it('forwards roster and event revisions without stripping provenance', async () 
     type: 'friend-offline',
     platform: 'vrchat',
     platformUserId: 'usr_a',
-    rosterRevision: 2
+    revision: 4
   }
   listener({}, event)
   expect(callback).toHaveBeenCalledWith(event)
