@@ -95,6 +95,39 @@ export function registerInstanceHandlers(
       return 'ready' in now && now.accountKey === start.accountKey && now.epoch === start.epoch
     }
   }
+  /** Opens a place main itself knows. Neither the place nor the link comes from the page. */
+  const join = async (
+    adapter: IPlatformAdapter,
+    instance: InstanceInfo,
+    mode: JoinMode,
+    personId: string
+  ): Promise<InstanceActionResult> => {
+    const { platform } = adapter
+    const url = adapter.buildJoinUrl(instance, mode)
+    if (url === null || !isAllowedLaunchUrl(url)) return denied(platform, 'invalid-url')
+    const stillCurrent = accountFence(platform)
+    if (!stillCurrent()) return denied(platform, 'stale')
+    const destination = hotInstanceKey(platform, instance.instanceId, instance.worldId)
+    const permit = joins.acquire(platform, destination!, personId)
+    if (!permit) return denied(platform, 'cooldown')
+    try {
+      const result = await handoff.deliver(
+        platform,
+        url,
+        () => adapter.selfInvite(`${instance.worldId}:${instance.instanceId}`),
+        stillCurrent
+      )
+      if (!result.ok) {
+        // An invite that went out and failed still waits out the cooldown.
+        if (result.reason === 'invite-failed') permit.complete()
+        return denied(platform, result.reason)
+      }
+      permit.complete()
+      return { ok: true, handoff: result.handoff }
+    } finally {
+      permit.release()
+    }
+  }
 
   ipcMain.handle('join-instance', async (event, req: IpcInvoke['join-instance']['req']) => {
     if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
@@ -123,46 +156,16 @@ export function registerInstanceHandlers(
     if (!resolved.ok) return denied(req.platform, resolved.reason)
     if (!isFriendJoinable(resolved.friend)) return denied(req.platform, 'not-joinable')
 
-    // Codex CAS (VRX-239): the renderer-supplied expectedTarget is a compare-
-    // and-swap precondition, never launch input. Build the URL ONLY from the
-    // main-owned current friend record.
-    const currentKey = hotInstanceKey(
-      req.platform,
-      resolved.friend.instance!.instanceId,
-      resolved.friend.instance!.worldId
-    )
-    const expectedKey = hotInstanceKey(
-      req.platform,
-      req.expectedTarget.instanceId,
-      req.expectedTarget.worldId
-    )
-    if (currentKey !== expectedKey) return denied(req.platform, 'target-changed')
-
-    const url = adapter.buildJoinUrl(resolved.friend.instance!, req.mode)
-    if (url === null || !isAllowedLaunchUrl(url)) return denied(req.platform, 'invalid-url')
-
-    const stillCurrent = accountFence(req.platform)
-    if (!stillCurrent()) return denied(req.platform, 'stale')
-    const permit = joins.acquire(req.platform, currentKey!, req.friendId)
-    if (!permit) return denied(req.platform, 'cooldown')
+    // The place the page expected is only compared, never opened.
     const instance = resolved.friend.instance!
-    try {
-      const result = await handoff.deliver(
-        req.platform,
-        url,
-        () => adapter.selfInvite(`${instance.worldId}:${instance.instanceId}`),
-        stillCurrent
-      )
-      if (!result.ok) {
-        // An invite that went out and failed still waits out the cooldown.
-        if (result.reason === 'invite-failed') permit.complete()
-        return denied(req.platform, result.reason)
-      }
-      permit.complete()
-      return { ok: true, handoff: result.handoff }
-    } finally {
-      permit.release()
+    const { expectedTarget } = req
+    if (
+      hotInstanceKey(req.platform, instance.instanceId, instance.worldId) !==
+      hotInstanceKey(req.platform, expectedTarget.instanceId, expectedTarget.worldId)
+    ) {
+      return denied(req.platform, 'target-changed')
     }
+    return join(adapter, instance, req.mode, req.friendId)
   })
 
   // Join the instance an invite row leads to. The row's location was read and
@@ -186,32 +189,7 @@ export function registerInstanceHandlers(
     // Gone (hidden, replaced, or another account's), or it named no instance.
     const target = options.inbox?.inviteTarget(req.platform, req.id) ?? null
     if (target === null) return denied(req.platform, 'stale')
-    const { location } = target
-
-    const url = adapter.buildJoinUrl(inviteInstance(location), req.mode)
-    if (url === null || !isAllowedLaunchUrl(url)) return denied(req.platform, 'invalid-url')
-
-    const stillCurrent = accountFence(req.platform)
-    if (!stillCurrent()) return denied(req.platform, 'stale')
-    const destination = hotInstanceKey(req.platform, location.instanceId, location.worldId)
-    const permit = joins.acquire(req.platform, destination!, target.senderId)
-    if (!permit) return denied(req.platform, 'cooldown')
-    try {
-      const result = await handoff.deliver(
-        req.platform,
-        url,
-        () => adapter.selfInvite(`${location.worldId}:${location.instanceId}`),
-        stillCurrent
-      )
-      if (!result.ok) {
-        if (result.reason === 'invite-failed') permit.complete()
-        return denied(req.platform, result.reason)
-      }
-      permit.complete()
-      return { ok: true, handoff: result.handoff }
-    } finally {
-      permit.release()
-    }
+    return join(adapter, inviteInstance(target.location), req.mode, target.senderId)
   })
 
   ipcMain.handle('get-join-handoff', async (event, req: IpcInvoke['get-join-handoff']['req']) => {
