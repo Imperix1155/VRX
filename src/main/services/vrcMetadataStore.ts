@@ -1,7 +1,8 @@
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync, rmSync } from 'node:fs'
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { writeFile } from 'atomically'
 import { z } from 'zod'
 import { WORLD_CACHE_TTL_MS } from '@shared/constants'
 import { METADATA_CACHE_MAX, type MetadataSnapshotEntry } from './adapters/MetadataResolver'
@@ -23,7 +24,8 @@ import { errorCode } from './errorCode'
  *    child), named by the SHA-256 of the account id; the file repeats that hash
  *    and is ignored if it differs. Account data never crosses accounts.
  *  - Reads are bounded and validated record by record; invalid records are
- *    dropped, an invalid file is ignored. Writes are atomic (temp + rename).
+ *    dropped, an invalid file is ignored. A write replaces the whole file at
+ *    once.
  *  - `clearAll()` deletes every account's file (explicit VRChat sign-out).
  *  - Failures degrade to "nothing stored". The log callback never receives
  *    account ids, names, or paths.
@@ -35,8 +37,8 @@ export const VRC_METADATA_MAX_GROUPS = METADATA_CACHE_MAX
 /** Generous upper bound: a full file is well under 1 MiB. */
 export const VRC_METADATA_MAX_FILE_BYTES = 2 * 1024 * 1024
 
-const FILE_NAME_RE = /^[0-9a-f]{64}\.json$/
-const TEMP_NAME_RE = /^[0-9a-f]{64}\.[0-9a-f]{16}\.tmp$/
+/** An account's file, also one VRX was still writing when it closed. */
+const FILE_NAME_RE = /^[0-9a-f]{64}\./
 const MAX_TEXT = 512
 const MAX_URL = 2048
 
@@ -149,21 +151,14 @@ export class VrcMetadataStore {
     return this.serialize(async () => {
       if (generation !== this.generation) return
       if (Buffer.byteLength(body) > VRC_METADATA_MAX_FILE_BYTES) return
-      const temp = join(this.directory, `${key}.${randomBytes(8).toString('hex')}.tmp`)
+      const path = join(this.directory, `${key}.json`)
       try {
         await mkdir(this.directory, { recursive: true, mode: 0o700 })
-        await writeFile(temp, body, { mode: 0o600 })
-        if (generation !== this.generation) {
-          await rm(temp, { force: true })
-          return
-        }
-        await rename(temp, join(this.directory, `${key}.json`))
-        // A sign-out that ran while the rename was in flight wins.
-        if (generation !== this.generation)
-          await rm(join(this.directory, `${key}.json`), { force: true })
+        await writeFile(path, body, { mode: 0o600 })
+        // A sign-out in the meantime wins.
+        if (generation !== this.generation) await rm(path, { force: true })
       } catch (error) {
         this.log('vrchat metadata write failed', { code: errorCode(error) })
-        await rm(temp, { force: true }).catch(() => {})
       }
     })
   }
@@ -173,8 +168,7 @@ export class VrcMetadataStore {
     this.generation += 1
     try {
       for (const name of readdirSync(this.directory)) {
-        if (FILE_NAME_RE.test(name) || TEMP_NAME_RE.test(name))
-          rmSync(join(this.directory, name), { force: true })
+        if (FILE_NAME_RE.test(name)) rmSync(join(this.directory, name), { force: true })
       }
     } catch (error) {
       if (errorCode(error) !== 'ENOENT')

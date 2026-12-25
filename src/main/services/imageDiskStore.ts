@@ -1,6 +1,7 @@
-import { createHash, randomBytes } from 'node:crypto'
-import { lstat, mkdir, readdir, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { lstat, mkdir, readdir, readFile, rm, utimes } from 'node:fs/promises'
 import { join } from 'node:path'
+import { writeFile } from 'atomically'
 import { errorCode } from './errorCode'
 
 /**
@@ -35,7 +36,8 @@ export const IMAGE_DISK_MAX_HEADER_BYTES = 4096
 const INDEX_STAT_BATCH = 64
 const MAGIC = Buffer.from('VRXIMG1\n', 'ascii')
 const ENTRY_NAME_RE = /^[0-9a-f]{64}$/
-const TEMP_NAME_RE = /^[0-9a-f]{64}\.[0-9a-f]{16}\.tmp$/
+/** A file VRX was still writing when it closed. */
+const UNFINISHED_NAME_RE = /^[0-9a-f]{64}\./
 
 export interface StoredImage {
   contentType: string
@@ -145,17 +147,11 @@ export class ImageDiskStore {
       const key = ImageDiskStore.keyFor(url)
       const file = this.encode(url, image)
       if (file.byteLength > this.maxBytes || file.byteLength > this.maxFileBytes()) return
-      const temp = join(this.directory, `${key}.${randomBytes(8).toString('hex')}.tmp`)
       try {
-        await writeFile(temp, file, { mode: 0o600 })
-        if (generation !== this.generation) {
-          await rm(temp, { force: true })
-          return
-        }
-        await rename(temp, join(this.directory, key))
+        // Not waiting for the disk: a picture lost in a power cut loads again.
+        await writeFile(join(this.directory, key), file, { mode: 0o600, fsync: false })
       } catch (error) {
         this.log('image disk write failed', { code: errorCode(error) })
-        await rm(temp, { force: true }).catch(() => {})
         return
       }
       this.forget(key)
@@ -175,7 +171,7 @@ export class ImageDiskStore {
         const names = await readdir(this.directory)
         await Promise.all(
           names
-            .filter((name) => ENTRY_NAME_RE.test(name) || TEMP_NAME_RE.test(name))
+            .filter((name) => ENTRY_NAME_RE.test(name) || UNFINISHED_NAME_RE.test(name))
             .map((name) => rm(join(this.directory, name), { force: true }))
         )
       } catch (error) {
@@ -207,7 +203,7 @@ export class ImageDiskStore {
       const expiredBefore = this.now() - this.ttlMs
       const indexOne = async (name: string): Promise<void> => {
         const path = join(this.directory, name)
-        if (TEMP_NAME_RE.test(name)) {
+        if (UNFINISHED_NAME_RE.test(name)) {
           await rm(path, { force: true }).catch(() => {})
           return
         }

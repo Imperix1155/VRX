@@ -23,6 +23,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseSettings } from '@shared/settings'
 import { AUTO_BACKUP_KEEP_MIN, type AutoBackupInterval } from '@shared/autoBackup'
 import type { HistoryRestored } from '@shared/historyTransfer'
+import { MemoryJson } from './__testutils__/memoryJson'
 import { HISTORY_FILE_NAME, HISTORY_SCHEMA_VERSION, HistoryDatabase } from './historyDatabase'
 import { inHistoryTurn, restoreHistory, type HistoryTransferOptions } from './historyTransfer'
 import {
@@ -59,6 +60,7 @@ let root: string
 let userData: string
 let work: string
 let database: HistoryDatabase
+let note: MemoryJson
 let keeping: boolean
 let autoBackup: boolean
 let autoBackupInterval: AutoBackupInterval
@@ -189,6 +191,7 @@ function service(overrides: Partial<AutoBackupOptions> = {}): AutoBackup {
       }
     },
     userDataDir: () => userData,
+    note,
     snapshotHistory: realSnapshot,
     historyId: () => database.fileId,
     keepsHistory: () => keeping,
@@ -196,7 +199,9 @@ function service(overrides: Partial<AutoBackupOptions> = {}): AutoBackup {
     now: () => now,
     isOffLimits: () => Promise.resolve(false),
     restoreHistory: restoreWith,
+    beforeCopy: () => undefined,
     log: () => undefined,
+    onChanged: () => undefined,
     ...overrides
   })
 }
@@ -224,6 +229,7 @@ beforeEach(() => {
   mkdirSync(work)
   database = new HistoryDatabase({ path: join(userData, HISTORY_FILE_NAME) })
   open.push(database)
+  note = new MemoryJson()
   keeping = true
   autoBackup = false
   autoBackupInterval = 'daily'
@@ -244,7 +250,7 @@ describe('scheduled local backups', () => {
     autoBackup = parseSettings({}).autoBackup
     await service().check()
     expect(existsSync(backupFolder())).toBe(false)
-    expect(existsSync(join(userData, 'auto-backup.json'))).toBe(false)
+    expect(note.writes).toBe(0)
   })
 
   it('writes a backup when one is due and skips one that is still fresh', async () => {
@@ -806,17 +812,12 @@ describe('scheduled local backups', () => {
     mkdirSync(chosen)
     await backups.setDirectory(chosen)
     await copiesArrive(chosen)
-    const stateFile = join(userData, 'auto-backup.json')
-    const saved = readFileSync(stateFile)
-    // A folder in its place fails to read on every platform, like a locked file.
-    rmSync(stateFile)
-    mkdirSync(stateFile)
+    note.readError = new Error('EBUSY')
     await backups.check()
     expect(await backups.status()).toMatchObject({ usingDefaultFolder: false, lastError: 'folder' })
     expect(existsSync(backupFolder())).toBe(false)
 
-    rmSync(stateFile, { recursive: true })
-    writeFileSync(stateFile, saved)
+    note.readError = null
     await backups.check()
     expect((await backups.status()).folderName).toBe('chosen')
     expect(readdirSync(chosen)).toHaveLength(1)
@@ -829,7 +830,7 @@ describe('scheduled local backups', () => {
     mkdirSync(chosen)
     await backups.setDirectory(chosen)
     await copiesArrive(chosen)
-    writeFileSync(join(userData, 'auto-backup.json'), '{"dir')
+    note.value = '{"dir'
     now += 2 * DAY
     await backups.check()
     expect(existsSync(backupFolder())).toBe(false)
@@ -879,6 +880,7 @@ describe('scheduled local backups', () => {
     mkdirSync(userData)
     database = new HistoryDatabase({ path: join(userData, HISTORY_FILE_NAME) })
     open.push(database)
+    note = new MemoryJson()
     autoBackupKeep = 1
     now += 60_000
     const backups = service()

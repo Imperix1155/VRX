@@ -1,6 +1,6 @@
-import { randomBytes } from 'node:crypto'
-import { mkdir, open, rename, rm, writeFile } from 'node:fs/promises'
+import { open, rm } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
+import { writeFile } from 'atomically'
 import { backgroundPictureRefusal } from '@shared/backgroundPicture'
 import type { AppBackgroundResult } from '@shared/ipc'
 import { isOpaque, type RenditionImage } from './avatarRendition'
@@ -22,8 +22,8 @@ import { errorCode } from './errorCode'
  *    when opaque, PNG otherwise). Only that fresh copy is kept, so metadata in
  *    the original never lands in app storage, and the user's file is never
  *    changed.
- *  - One file under the injected directory (an app.getPath() child), written
- *    atomically (temp + rename). Reads are bounded and checked by signature.
+ *  - One file under the injected directory (an app.getPath() child), replaced
+ *    in one step. Reads are bounded and checked by signature.
  *  - Operations run one at a time in call order. Failures return a typed
  *    reason; the log callback never receives paths or file names.
  */
@@ -347,13 +347,9 @@ export class AppBackgroundStore {
     }
     if (kept.byteLength > APP_BACKGROUND_MAX_STORED_BYTES) return { ok: false, reason: 'too-large' }
 
-    const temp = join(this.directory, `${FILE_NAME}.${randomBytes(8).toString('hex')}.tmp`)
     try {
-      await mkdir(this.directory, { recursive: true })
-      await writeFile(temp, kept, { mode: 0o600 })
-      await rename(temp, this.filePath)
+      await writeFile(this.filePath, kept, { mode: 0o600 })
     } catch {
-      await rm(temp, { force: true }).catch(() => undefined)
       return { ok: false, reason: 'save-failed' }
     }
     return { ok: true, dataUrl: dataUrl(keptType, kept) }

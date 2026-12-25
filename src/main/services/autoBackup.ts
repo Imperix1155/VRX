@@ -28,12 +28,13 @@ import type {
   AutoBackupStatus
 } from '@shared/autoBackup'
 import type { HistoryRestored } from '@shared/historyTransfer'
+import { isRecord } from '@shared/isRecord'
 import { errorCode } from './errorCode'
+import type { JsonFileStorage } from './jsonFile'
 
 const HISTORY_FILE = 'history.sqlite3'
 const JSON_FILES = ['settings.json', 'social.json', 'link-graph.json'] as const
 const COPY_FILES = [HISTORY_FILE, ...JSON_FILES] as const
-const STATE_FILE = 'auto-backup.json'
 const DEFAULT_FOLDER_NAME = 'backups'
 /** Copies hold friends' activity: on POSIX only the owner may open the folder. */
 const PRIVATE_DIR = 0o700
@@ -54,6 +55,8 @@ const INTERVAL_MS: Record<AutoBackupInterval, number> = {
 
 export interface AutoBackupOptions {
   userDataDir: () => string
+  /** The folder the user chose and the last problem, kept between launches. */
+  note: JsonFileStorage
   /** The same `backupTo` a manual backup uses. It must not copy the live file. */
   snapshotHistory: (destinationPath: string) => 'saved' | 'failed' | 'stopped'
   /** The number of the history file in use, null while none can be used. */
@@ -79,11 +82,11 @@ export interface AutoBackupOptions {
    * after the change is applied, so a backup started by that change would
    * otherwise copy the previous file.
    */
-  beforeCopy?: () => void
+  beforeCopy: () => void
   /** A fixed sentence. Never a path, a name, a row, or file bytes. */
   log: (message: string) => void
   /** Fired when a window should read status again. */
-  onChanged?: () => void
+  onChanged: () => void
 }
 
 export interface AutoBackup {
@@ -124,18 +127,6 @@ interface WrittenCopy {
   name: string
 }
 
-function emptyState(): BackupState {
-  return { directory: null, lastError: null }
-}
-
-function unknownState(): BackupState {
-  return { directory: undefined, lastError: 'folder' }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 /** `20261125T053301123Z`: sorts by time, and is a file name everywhere. */
 function formatStamp(ms: number): string {
   return new Date(ms).toISOString().replace(/[-:.]/g, '')
@@ -171,35 +162,33 @@ export function isBackupId(id: string): boolean {
   return BACKUP_DIR.test(id) || SAFETY_DIR.test(id)
 }
 
-function parseState(raw: unknown): BackupState {
-  if (!isRecord(raw)) return unknownState()
-  const chosen = raw.directory
-  if (chosen !== null && (typeof chosen !== 'string' || !isAbsolute(chosen))) return unknownState()
-  const lastError =
-    raw.lastError === 'failed' || raw.lastError === 'folder' || raw.lastError === 'integrity'
-      ? raw.lastError
-      : null
-  return { directory: chosen, lastError }
-}
-
 /**
- * A file that is there but cannot be read, now or at all, is not "no folder
+ * A note that is there but cannot be read, now or at all, is not "no folder
  * chosen": that would back up to VRX's own folder without a word. Nothing is
- * written until the file reads again or the user chooses a folder.
+ * written until it reads again or the user chooses a folder.
  */
-async function readState(userData: string): Promise<BackupState> {
-  try {
-    return parseState(JSON.parse(await readFile(join(userData, STATE_FILE), 'utf8')) as unknown)
-  } catch (error) {
-    return errorCode(error) === 'ENOENT' ? emptyState() : unknownState()
-  }
-}
+const UNREADABLE: BackupState = { directory: undefined, lastError: 'folder' }
 
-async function writeState(userData: string, state: BackupState): Promise<void> {
-  const temp = join(userData, `${STATE_FILE}.tmp`)
-  await writeFile(temp, JSON.stringify(state), 'utf8')
-  await flushToDisk(temp)
-  await rename(temp, join(userData, STATE_FILE))
+function readState(note: JsonFileStorage): BackupState {
+  let raw: unknown
+  try {
+    raw = note.read()
+  } catch {
+    return UNREADABLE
+  }
+  if (raw === undefined) return { directory: null, lastError: null }
+  if (!isRecord(raw)) return UNREADABLE
+  const { directory, lastError } = raw
+  if (directory !== null && (typeof directory !== 'string' || !isAbsolute(directory))) {
+    return UNREADABLE
+  }
+  return {
+    directory,
+    lastError:
+      lastError === 'failed' || lastError === 'folder' || lastError === 'integrity'
+        ? lastError
+        : null
+  }
 }
 
 async function readEntries(folder: string): Promise<Dirent[]> {
@@ -454,9 +443,9 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
       await flushToDisk(join(dir, name))
       if (name !== HISTORY_FILE) sizes[name] = (await lstat(join(dir, name))).size
     }
-    const temp = join(dir, '.manifest.json.tmp')
+    const manifest = join(dir, 'manifest.json')
     await writeFile(
-      temp,
+      manifest,
       JSON.stringify({
         kind: 'vrx-backup',
         version: 1,
@@ -464,11 +453,9 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
         history: options.historyId(),
         files,
         sizes
-      }),
-      'utf8'
+      })
     )
-    await flushToDisk(temp)
-    await rename(temp, join(dir, 'manifest.json'))
+    await flushToDisk(manifest)
   }
 
   const writeCopy = async (
@@ -488,7 +475,7 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
     try {
       await mkdir(partial, { mode: PRIVATE_DIR })
       if (!wanted()) return await giveUp('off')
-      options.beforeCopy?.()
+      options.beforeCopy()
       const files: string[] = []
       if (options.keepsHistory()) {
         // History is kept but its file cannot be used this session. A copy
@@ -573,30 +560,26 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
   }
 
   /** True when that is not what was on record already. */
-  const recordProblem = async (
-    userData: string,
-    state: BackupState,
-    lastError: AutoBackupProblem | null
-  ): Promise<boolean> => {
+  const recordProblem = (state: BackupState, lastError: AutoBackupProblem | null): boolean => {
     if (state.lastError === lastError) return false
-    await writeState(userData, { ...state, lastError })
+    options.note.write({ ...state, lastError })
     return true
   }
 
   /** True when a window should read status again. */
   const runCheck = async (): Promise<boolean> => {
     const userData = options.userDataDir()
-    const state = await readState(userData)
+    const state = readState(options.note)
     const folder = await resolveFolder(userData, state.directory)
     if (folder === null) {
       options.log('automatic backup folder unusable')
-      return recordProblem(userData, state, 'folder')
+      return recordProblem(state, 'folder')
     }
     await removePartials(folder)
     const now = options.now()
     const last = lastBackup(await listCopies(folder), now)
     if (last && now - last.createdAt < INTERVAL_MS[options.settings().autoBackupInterval]) {
-      return state.lastError === 'folder' && recordProblem(userData, state, null)
+      return state.lastError === 'folder' && recordProblem(state, null)
     }
     const wanted = (): boolean => options.settings().autoBackup
     const { outcome } = await writeCopy(folder, userData, 'vrx-backup', wanted)
@@ -605,10 +588,10 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
       options.log(
         outcome === 'integrity' ? 'automatic backup discarded' : 'automatic backup failed'
       )
-      return recordProblem(userData, state, outcome)
+      return recordProblem(state, outcome)
     }
     options.log('automatic backup saved')
-    await recordProblem(userData, state, null)
+    recordProblem(state, null)
     await rotate(folder)
     return true
   }
@@ -622,7 +605,7 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
       } catch {
         options.log('automatic backup failed')
       }
-      if (changed) options.onChanged?.()
+      if (changed) options.onChanged()
     }, undefined)
 
   /** Where the copies are, or null while that cannot be read. */
@@ -631,7 +614,7 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
 
   const status = async (): Promise<AutoBackupStatus> => {
     const userData = options.userDataDir()
-    const state = await readState(userData)
+    const state = readState(options.note)
     const directory = state.directory
     const folder = shownFolder(userData, directory)
     const now = options.now()
@@ -662,8 +645,8 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
         }
         // A problem on record is from before this choice. The next copy says
         // whether one is left.
-        await writeState(options.userDataDir(), { directory, lastError: null })
-        options.onChanged?.()
+        options.note.write({ directory, lastError: null })
+        options.onChanged()
         // A copy that was due may have been waiting for a folder that works.
         void check()
         return {
@@ -677,7 +660,7 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
 
   const runRestore = async (id: string): Promise<AutoBackupRestoreResult> => {
     const userData = options.userDataDir()
-    const state = await readState(userData)
+    const state = readState(options.note)
     // The safety copy is written there too, so it has to be a folder VRX may use.
     const folder = await resolveFolder(userData, state.directory)
     if (folder === null) return { ok: false, reason: 'failed' }
@@ -721,7 +704,7 @@ export function createAutoBackup(options: AutoBackupOptions): AutoBackup {
         }
         const result = await runRestore(id)
         if (!result.ok) options.log('automatic restore failed')
-        options.onChanged?.()
+        options.onChanged()
         return result
       },
       { ok: false, reason: 'failed' }

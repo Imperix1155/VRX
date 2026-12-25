@@ -634,6 +634,7 @@ app
     }
     const autoBackup = createAutoBackup({
       userDataDir: () => app.getPath('userData'),
+      note: new StoredJson('auto-backup'),
       snapshotHistory: (destinationPath) =>
         history.database.job(() => history.isInFile()).backupTo(destinationPath),
       historyId: () => history.database.fileId,
