@@ -5,11 +5,12 @@
  * Memory-only, and nothing here talks to a platform: dismissing or clearing
  * hides a row in VRX and never answers, declines or marks anything on the
  * user's account. Answering a friend request is `FriendActionsService`'s job;
- * it looks the row up here and takes it out once the platform took the answer. Rows are bounded per platform, deduped by sender, and
- * cleared at every account boundary. Dismissed record IDs are remembered (also
- * bounded) so a socket replay after a reconnect stays hidden. Answered ones are
- * held back only for `INBOX_ANSWERED_HOLD_MS`: ChilloutVR names a request by
- * its sender, so a longer memory would hide that person's next request.
+ * it looks the row up here and takes it out once the platform took the answer. Rows
+ * are bounded per platform, deduped by sender, and cleared at every account
+ * boundary. Dismissed record IDs are remembered (also bounded) so a socket replay
+ * after a reconnect stays hidden. Answered ones are held back only for
+ * `INBOX_ANSWERED_HOLD_MS`: ChilloutVR names a request by its sender, so a longer
+ * memory would hide that person's next request.
  *
  * Alerts read their switch at dispatch, default off, and are rate limited per
  * platform and per sender. Rows ChilloutVR sends just after its socket connects
@@ -58,10 +59,8 @@ interface StoredItem {
 interface PlatformInbox {
   /** Insertion order is arrival order, so the first key is the oldest row. */
   items: Map<string, StoredItem>
-  /** Insertion-ordered set of dismissed item IDs, oldest first. */
-  dismissed: Set<string>
-  /** Answered item IDs and when (monotonic), oldest first; held back briefly. */
-  answered: Map<string, number>
+  /** Records a replay must not bring back, and until when (monotonic), oldest first. */
+  heldBack: Map<string, number>
   recentAlerts: Array<{ at: number; key: string }>
   /** Monotonic time until which new rows show without an alert. */
   quietUntil: number
@@ -73,11 +72,24 @@ const itemIdOf = (entry: Pick<InboxEntry, 'kind' | 'sourceId'>): string =>
 function emptyInbox(): PlatformInbox {
   return {
     items: new Map(),
-    dismissed: new Set(),
-    answered: new Map(),
+    heldBack: new Map(),
     recentAlerts: [],
     quietUntil: 0
   }
+}
+
+/** Drops the oldest entries over `max`. */
+function trim(entries: Map<string, unknown>, max: number): void {
+  for (const id of entries.keys()) {
+    if (entries.size <= max) return
+    entries.delete(id)
+  }
+}
+
+function holdBack(inbox: PlatformInbox, id: string, until: number): void {
+  inbox.heldBack.delete(id)
+  inbox.heldBack.set(id, until)
+  trim(inbox.heldBack, MAX_INBOX_DISMISSED_PER_PLATFORM)
 }
 
 export class InboxService {
@@ -91,7 +103,7 @@ export class InboxService {
   /** Adapter events in: inbox changes, plus a new friend settling their request. */
   consume(event: AdapterEvent): void {
     if (event.type === 'friend-added') {
-      this.settleFriendRequest(event.platform, event.friend.platformUserId)
+      this.settleRoster(event.platform, [event.friend])
       return
     }
     if (event.type === 'connection') {
@@ -109,12 +121,10 @@ export class InboxService {
         this.add(platform, change.entries)
         return
       case 'remove':
-        this.removeSources(platform, change.sourceIds)
+        this.drop(platform, ({ sourceId }) => change.sourceIds.includes(sourceId))
         return
       case 'clear':
-        if (this.platforms[platform].items.size === 0) return
-        this.platforms[platform].items.clear()
-        this.options.onChanged()
+        this.drop(platform, () => true)
         return
     }
   }
@@ -131,17 +141,11 @@ export class InboxService {
   /** A roster read: anyone on it is a friend now, so their request is settled.
    *  This is how ChilloutVR requests clear, since its socket names no one. */
   settleRoster(platform: Platform, friends: ReadonlyArray<{ platformUserId: string }>): void {
-    const inbox = this.platforms[platform]
-    if (inbox.items.size === 0) return
     const friendIds = new Set(friends.map((friend) => friend.platformUserId))
-    let changed = false
-    for (const [id, stored] of inbox.items) {
-      if (stored.item.kind === 'friend-request' && friendIds.has(stored.item.senderId)) {
-        inbox.items.delete(id)
-        changed = true
-      }
-    }
-    if (changed) this.options.onChanged()
+    this.drop(
+      platform,
+      ({ item }) => item.kind === 'friend-request' && friendIds.has(item.senderId)
+    )
   }
 
   /** The platform record behind a friend request row, or null when there is none. */
@@ -164,28 +168,14 @@ export class InboxService {
 
   /** Hide one row in VRX. False when it is already gone. */
   dismiss(platform: Platform, id: string): boolean {
-    const inbox = this.platforms[platform]
-    if (!inbox.items.delete(id)) return false
-    this.remember(inbox, id)
-    this.options.onChanged()
-    return true
+    return this.hide(platform, id, Infinity)
   }
 
   /** The platform took an answer to this row: it leaves, and its ID is held
    *  back only for `INBOX_ANSWERED_HOLD_MS`, unlike a hidden row, so the same
    *  person can ask again. False when it is already gone. */
   answered(platform: Platform, id: string): boolean {
-    const inbox = this.platforms[platform]
-    if (!inbox.items.delete(id)) return false
-    inbox.answered.delete(id)
-    inbox.answered.set(id, this.options.clock())
-    while (inbox.answered.size > MAX_INBOX_DISMISSED_PER_PLATFORM) {
-      const oldest = inbox.answered.keys().next().value
-      if (oldest === undefined) break
-      inbox.answered.delete(oldest)
-    }
-    this.options.onChanged()
-    return true
+    return this.hide(platform, id, this.options.clock() + INBOX_ANSWERED_HOLD_MS)
   }
 
   /** Hide every row for these platforms. */
@@ -193,7 +183,7 @@ export class InboxService {
     let changed = false
     for (const platform of new Set(platforms)) {
       const inbox = this.platforms[platform]
-      for (const id of inbox.items.keys()) this.remember(inbox, id)
+      for (const id of inbox.items.keys()) holdBack(inbox, id, Infinity)
       if (inbox.items.size > 0) changed = true
       inbox.items.clear()
     }
@@ -213,7 +203,7 @@ export class InboxService {
     let changed = false
     for (const entry of entries) {
       const id = itemIdOf(entry)
-      if (inbox.dismissed.has(id) || this.justAnswered(inbox, id)) continue
+      if ((inbox.heldBack.get(id) ?? 0) > this.options.clock()) continue
       const location = entry.kind === 'invite' ? (entry.location ?? null) : null
       const existing = inbox.items.get(id)
       // The same record from someone else is not a replay: the platform reused
@@ -255,7 +245,7 @@ export class InboxService {
       for (const [otherId, other] of inbox.items) {
         if (other.item.kind === entry.kind && other.item.senderId === entry.senderId) {
           inbox.items.delete(otherId)
-          this.remember(inbox, otherId)
+          holdBack(inbox, otherId, Infinity)
         }
       }
       const item: InboxItem = {
@@ -271,11 +261,7 @@ export class InboxService {
       inbox.items.set(id, { item, sourceId: entry.sourceId, location })
       fresh.push(item)
       changed = true
-      while (inbox.items.size > MAX_INBOX_ITEMS_PER_PLATFORM) {
-        const oldest = inbox.items.keys().next().value
-        if (oldest === undefined) break
-        inbox.items.delete(oldest)
-      }
+      trim(inbox.items, MAX_INBOX_ITEMS_PER_PLATFORM)
     }
     if (changed) this.options.onChanged()
     if (this.options.clock() < inbox.quietUntil) return
@@ -284,48 +270,20 @@ export class InboxService {
     }
   }
 
-  private removeSources(platform: Platform, sourceIds: readonly string[]): void {
+  private hide(platform: Platform, id: string, until: number): boolean {
     const inbox = this.platforms[platform]
-    const targets = new Set(sourceIds)
-    let changed = false
-    for (const [id, stored] of inbox.items) {
-      if (targets.has(stored.sourceId)) {
-        inbox.items.delete(id)
-        changed = true
-      }
-    }
-    if (changed) this.options.onChanged()
+    if (!inbox.items.delete(id)) return false
+    holdBack(inbox, id, until)
+    this.options.onChanged()
+    return true
   }
 
-  private settleFriendRequest(platform: Platform, senderId: string): void {
-    const inbox = this.platforms[platform]
-    let changed = false
-    for (const [id, stored] of inbox.items) {
-      if (stored.item.kind === 'friend-request' && stored.item.senderId === senderId) {
-        inbox.items.delete(id)
-        changed = true
-      }
-    }
-    if (changed) this.options.onChanged()
-  }
-
-  private remember(inbox: PlatformInbox, id: string): void {
-    inbox.dismissed.delete(id)
-    inbox.dismissed.add(id)
-    while (inbox.dismissed.size > MAX_INBOX_DISMISSED_PER_PLATFORM) {
-      const oldest = inbox.dismissed.values().next().value
-      if (oldest === undefined) break
-      inbox.dismissed.delete(oldest)
-    }
-  }
-
-  /** Answered moments ago, so this is the socket repeating itself. */
-  private justAnswered(inbox: PlatformInbox, id: string): boolean {
-    const at = inbox.answered.get(id)
-    if (at === undefined) return false
-    if (this.options.clock() - at < INBOX_ANSWERED_HOLD_MS) return true
-    inbox.answered.delete(id)
-    return false
+  /** Takes out the rows the platform settled. A replay may bring one back. */
+  private drop(platform: Platform, isSettled: (stored: StoredItem) => boolean): void {
+    const { items } = this.platforms[platform]
+    const before = items.size
+    for (const [id, stored] of items) if (isSettled(stored)) items.delete(id)
+    if (items.size !== before) this.options.onChanged()
   }
 
   private alert(inbox: PlatformInbox, item: InboxItem): void {
