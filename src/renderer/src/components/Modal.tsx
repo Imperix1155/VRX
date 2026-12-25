@@ -122,7 +122,7 @@ export default function Modal({
         middlePress.current = null
       }}
     >
-      <div ref={panel} tabIndex={-1} className={`overflow-y-auto focus:outline-none ${className}`}>
+      <div ref={panel} tabIndex={-1} className={`overflow-y-auto ${className}`}>
         {children}
       </div>
     </dialog>

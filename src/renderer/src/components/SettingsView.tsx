@@ -116,7 +116,7 @@ const NOTE = 'mt-[var(--space-0-5)] text-xs text-[var(--text-dim)]'
 
 /** A button inside a note's own line of text. */
 const NOTE_BUTTON =
-  'whitespace-nowrap text-[var(--text)] underline decoration-dotted underline-offset-2 focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--text-dim)] cursor-pointer'
+  'whitespace-nowrap text-[var(--text)] underline decoration-dotted underline-offset-2 cursor-pointer'
 
 const FRIEND_ALERT_SCOPE_LABEL_KEYS: Record<FriendAlertScope, string> = {
   everyone: 'settings.notifications.scope.everyone',

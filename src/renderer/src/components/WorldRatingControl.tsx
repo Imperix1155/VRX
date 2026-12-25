@@ -19,7 +19,7 @@ const FAILURE_KEYS: Readonly<Record<SetWorldRatingFailure, string>> = {
 }
 
 const BUTTON =
-  'inline-flex items-center gap-[var(--space-1)] rounded-[10px] border px-[var(--space-3)] py-[var(--space-1)] text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] aria-disabled:cursor-default aria-disabled:text-[var(--text-faint)]'
+  'inline-flex items-center gap-[var(--space-1)] rounded-[10px] border px-[var(--space-3)] py-[var(--space-1)] text-xs font-semibold aria-disabled:cursor-default aria-disabled:text-[var(--text-faint)]'
 
 function Thumb({ down }: { down?: boolean }): React.JSX.Element {
   return (
@@ -99,7 +99,7 @@ export default function WorldRatingControl({
         tabIndex={-1}
         role="group"
         aria-label={t('explore.rating.group')}
-        className="flex flex-wrap gap-[var(--space-2)] focus:outline-none"
+        className="flex flex-wrap gap-[var(--space-2)]"
       >
         <RateButton
           label={value === 'like' ? t('explore.rating.liked') : t('explore.rating.like')}

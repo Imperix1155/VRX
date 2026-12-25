@@ -163,7 +163,7 @@ function StateLine({
       ref={lineRef}
       data-profile-line=""
       tabIndex={-1}
-      className="flex flex-wrap items-center gap-[var(--space-2)] outline-none"
+      className="flex flex-wrap items-center gap-[var(--space-2)]"
     >
       <p
         role={loading ? 'status' : 'alert'}
@@ -239,7 +239,7 @@ function ProfileBody({
     <div
       ref={bodyRef}
       tabIndex={-1}
-      className="flex flex-col gap-[var(--space-4)] outline-none"
+      className="flex flex-col gap-[var(--space-4)]"
       data-profile-details={profile.platform}
     >
       {showFriendAction && profile.isFriend === false && !blocked ? (
@@ -435,7 +435,7 @@ function FriendAction({
         ref={statusRef}
         role="status"
         tabIndex={-1}
-        className={`min-w-0 text-[13px] outline-none empty:hidden ${
+        className={`min-w-0 text-[13px] empty:hidden ${
           state.kind === 'failed' ? 'text-[var(--error)]' : 'text-[var(--text-dim)]'
         }`}
       >
@@ -522,13 +522,7 @@ function ProfileLists({
           'profile.hideGroups'
         )}
       </div>
-      <div
-        ref={worldsRef}
-        id={worldsId}
-        hidden={!worldsOpen}
-        tabIndex={-1}
-        className="outline-none"
-      >
+      <div ref={worldsRef} id={worldsId} hidden={!worldsOpen} tabIndex={-1}>
         {worldsOpen ? (
           <>
             <SheetHeading>{t('profile.worlds')}</SheetHeading>
@@ -536,13 +530,7 @@ function ProfileLists({
           </>
         ) : null}
       </div>
-      <div
-        ref={groupsRef}
-        id={groupsId}
-        hidden={!groupsOpen}
-        tabIndex={-1}
-        className="outline-none"
-      >
+      <div ref={groupsRef} id={groupsId} hidden={!groupsOpen} tabIndex={-1}>
         {groupsOpen ? (
           <>
             <SheetHeading>{t('profile.groups')}</SheetHeading>

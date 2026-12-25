@@ -262,7 +262,7 @@ function ChoiceRow({
         if (!busy) onToggle()
       }}
       data-favorite-choice=""
-      className="favorite-choice flex w-full items-center gap-[var(--space-2)] rounded-[9px] px-[var(--space-2)] py-[5px] text-left text-[13px] text-[var(--text)] hover:bg-[var(--surface-hover)] focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--text-dim)] disabled:opacity-50 disabled:hover:bg-transparent aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:bg-transparent"
+      className="favorite-choice flex w-full items-center gap-[var(--space-2)] rounded-[9px] px-[var(--space-2)] py-[5px] text-left text-[13px] text-[var(--text)] hover:bg-[var(--surface-hover)] disabled:opacity-50 disabled:hover:bg-transparent aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:bg-transparent"
     >
       <span
         aria-hidden="true"

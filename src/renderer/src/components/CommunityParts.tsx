@@ -76,7 +76,7 @@ function CommunityNotice({ platform, state, query }: PageSource): React.JSX.Elem
       ref={noticeRef}
       data-community-notice={platform}
       tabIndex={-1}
-      className="flex flex-wrap items-center gap-x-[var(--space-3)] gap-y-[var(--space-1)] outline-none"
+      className="flex flex-wrap items-center gap-x-[var(--space-3)] gap-y-[var(--space-1)]"
     >
       {/* The notice text names the platform, so the dot is never the only cue. */}
       <span

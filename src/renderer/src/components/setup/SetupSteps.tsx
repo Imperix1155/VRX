@@ -43,7 +43,7 @@ const StepHeading = forwardRef<
         ref={ref}
         id="setup-step-title"
         tabIndex={-1}
-        className="text-[25px] font-extrabold leading-[1.2] text-[var(--text)] text-balance focus:outline-none"
+        className="text-[25px] font-extrabold leading-[1.2] text-[var(--text)] text-balance"
       >
         {title}
       </h1>

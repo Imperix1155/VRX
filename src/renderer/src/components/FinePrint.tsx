@@ -32,7 +32,7 @@ export default function FinePrint({
         aria-expanded={open}
         aria-controls={textId}
         onClick={() => setOpen((value) => !value)}
-        className="whitespace-nowrap text-[var(--text-dim)] underline decoration-dotted underline-offset-2 hover:text-[var(--text)] focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--text-dim)] motion-safe:transition-colors"
+        className="whitespace-nowrap text-[var(--text-dim)] underline decoration-dotted underline-offset-2 hover:text-[var(--text)] motion-safe:transition-colors"
       >
         {t(open ? 'setup.showLess' : 'setup.showMore')}
       </button>

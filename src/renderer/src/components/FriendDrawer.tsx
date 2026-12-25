@@ -202,7 +202,7 @@ function Details({
                       disabled={!account}
                       aria-label={view}
                       title={account ? view : t('linking.unavailable')}
-                      className="rounded-pill border px-[var(--space-2)] text-[11px] focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] disabled:opacity-50"
+                      className="rounded-pill border px-[var(--space-2)] text-[11px] disabled:opacity-50"
                       style={platformBadgeStyle(platform)}
                       onClick={() =>
                         account && onNavigate(targetOf(account, true), '[data-drawer-back]')

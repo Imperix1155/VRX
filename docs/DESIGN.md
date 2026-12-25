@@ -1002,13 +1002,11 @@ panel in the page. It is never a tour and never opens by itself.
 
 ### Focus, keyboard and motion
 
-- Focus is always visible. Cards, rows, tiles, round buttons and the counts
-  block draw a 2 px `--text-dim` ring; small buttons, fields and close
-  buttons a 1 px ring. Every other control (sidebar items, segmented options,
-  the stepper value and anything new) gets the same 1 px `--text-dim` line
-  from one default rule in `main.css` (`@layer base`, `:focus-visible`), so a
-  new control never ships without a focus mark. Add ring classes to a control
-  only when it needs the 2 px ring or an inset one.
+- Focus is always visible. Every control gets a 1 px `--text-dim` line from one
+  default rule in `main.css` (`@layer base`, `:focus-visible`), so a new control
+  never ships without a focus mark. Cards, rows, tiles, round buttons and the
+  counts block draw a 2 px ring instead, and rows in a list an inset one. Add
+  ring classes to a control only for one of those.
 - `/` moves focus to the Friends search field, unless focus is in a text
   field or the join confirmation is open.
 - Escape closes the newest open sheet, friend details, panel, menu or dialog,

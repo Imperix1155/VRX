@@ -101,7 +101,7 @@ export default function SearchView(): React.JSX.Element {
           placeholder={t('search.placeholder')}
           aria-label={t('search.aria')}
           aria-describedby="community-search-hint"
-          className="glass-layer min-w-0 flex-1 rounded-control border border-[var(--border)] px-[var(--space-3)] py-[var(--space-2)] text-sm text-[var(--text)] placeholder:text-[var(--text-faint)] hover:bg-[color-mix(in_srgb,var(--glass-layer),var(--text)_8%)] focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] motion-safe:transition-colors"
+          className="glass-layer min-w-0 flex-1 rounded-control border border-[var(--border)] px-[var(--space-3)] py-[var(--space-2)] text-sm text-[var(--text)] placeholder:text-[var(--text-faint)] hover:bg-[color-mix(in_srgb,var(--glass-layer),var(--text)_8%)] motion-safe:transition-colors"
         />
         <button
           type="submit"

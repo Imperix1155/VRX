@@ -98,7 +98,7 @@ function AvatarDetails({
             <span
               ref={wornLine}
               tabIndex={-1}
-              className="block rounded-control border border-[var(--border)] px-[var(--space-4)] py-[var(--space-2)] text-sm font-semibold text-[var(--text)] outline-none"
+              className="block rounded-control border border-[var(--border)] px-[var(--space-4)] py-[var(--space-2)] text-sm font-semibold text-[var(--text)]"
             >
               {/* A check, so the state does not read as a button. */}
               <span aria-hidden="true">✓ </span>

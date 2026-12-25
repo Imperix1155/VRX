@@ -100,7 +100,7 @@ function Note({
         maxLength={500}
         rows={4}
         placeholder={t('drawer.notes.placeholder')}
-        className="w-full resize-none rounded-control border border-[var(--border)] bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-2)] text-[13px] text-[var(--text)] placeholder:text-[var(--text-faint)] read-only:cursor-default read-only:opacity-50 focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)]"
+        className="w-full resize-none rounded-control border border-[var(--border)] bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-2)] text-[13px] text-[var(--text)] placeholder:text-[var(--text-faint)] read-only:cursor-default read-only:opacity-50"
       />
       {failed && (
         <div
@@ -140,7 +140,7 @@ function Note({
       <div
         ref={line}
         tabIndex={-1}
-        className="flex flex-wrap items-baseline gap-x-[var(--space-2)] gap-y-[var(--space-1)] rounded-control focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--text-dim)]"
+        className="flex flex-wrap items-baseline gap-x-[var(--space-2)] gap-y-[var(--space-1)] rounded-control"
       >
         {children}
         {/* Described by the field, not live: a live counter would speak on

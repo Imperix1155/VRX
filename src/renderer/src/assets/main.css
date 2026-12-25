@@ -1011,17 +1011,18 @@ body::after {
 }
 
 /* ── Keyboard focus: the default for every control ─────────────────────────── */
-/* One rule, so a new control cannot ship without a visible focus mark and
-   controls agree without each repeating the same classes. It draws the same
-   1 px `--text-dim` line the per-control `focus:ring-1` classes draw. A control
-   that asks for its own ring (`focus:outline-none` with a `ring-*` utility)
-   keeps it: utilities outrank the base layer. Spots that take focus only from
-   code (tabindex -1: the main region, notice lines, dialog panels) stay
-   unmarked. The High Contrast rule further up replaces this with system colors. */
+/* One rule, so a new control cannot ship without a visible focus mark. A control
+   that needs another one (2 px, or inset) brings `outline-none` and a `ring-*`
+   utility: utilities outrank the base layer. Spots that take focus only from code
+   (tabindex -1: the main region, notice lines, dialog panels) stay unmarked. The
+   High Contrast rule further up replaces this with system colors. */
 @layer base {
-  :focus-visible:not([tabindex='-1']) {
+  :focus-visible {
     outline: 1px solid var(--text-dim);
     outline-offset: 0;
+  }
+  [tabindex='-1'] {
+    outline: none;
   }
 }
 

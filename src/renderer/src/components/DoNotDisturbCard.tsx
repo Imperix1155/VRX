@@ -170,7 +170,6 @@ export function SidebarDoNotDisturb({ subtitle }: { subtitle: string }): React.J
             active
               ? 'text-[var(--text)]'
               : 'border-[var(--border)] bg-[var(--control-fill)] text-[var(--text-dim)] hover:bg-[var(--control-fill-hover)] hover:text-[var(--text)]',
-            'focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--text-dim)]',
             'motion-safe:transition-colors'
           ].join(' ')}
           style={

@@ -175,7 +175,7 @@ function JoinDialogFrame({
           type="button"
           aria-disabled={footnote === undefined || undefined}
           onClick={footnote}
-          className="self-center text-[11px] text-[var(--text-dim)] underline-offset-2 hover:text-[var(--text)] hover:underline focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] motion-safe:transition-colors aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:text-[var(--text-dim)] aria-disabled:hover:no-underline"
+          className="self-center text-[11px] text-[var(--text-dim)] underline-offset-2 hover:text-[var(--text)] hover:underline motion-safe:transition-colors aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:text-[var(--text-dim)] aria-disabled:hover:no-underline"
         >
           {t(onReview ? 'joinConfirm.review' : 'joinConfirm.dontAskAgain')}
         </button>
@@ -220,7 +220,7 @@ function MoreInfo({ text }: { text: string }): React.JSX.Element {
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((shown) => !shown)}
-        className="text-xs text-[var(--text-dim)] underline decoration-dotted underline-offset-2 hover:text-[var(--text)] focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] motion-safe:transition-colors"
+        className="text-xs text-[var(--text-dim)] underline decoration-dotted underline-offset-2 hover:text-[var(--text)] motion-safe:transition-colors"
       >
         {t('joinConfirm.moreToggle')}
       </button>

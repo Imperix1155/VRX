@@ -132,7 +132,7 @@ function RoomRow({
           }}
           // An open Join wears the same green as the friend card's and the hot
           // sheet's; a room that can't be joined stays neutral.
-          className={`rounded-[10px] border border-transparent bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-2)] text-sm font-semibold text-[var(--text)] ${enabled ? 'hover:brightness-110' : ''} focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] disabled:cursor-default disabled:text-[var(--text-faint)] aria-disabled:cursor-default aria-disabled:text-[var(--text-faint)] motion-safe:transition-[filter]`}
+          className={`rounded-[10px] border border-transparent bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-2)] text-sm font-semibold text-[var(--text)] ${enabled ? 'hover:brightness-110' : ''} disabled:cursor-default disabled:text-[var(--text-faint)] aria-disabled:cursor-default aria-disabled:text-[var(--text-faint)] motion-safe:transition-[filter]`}
           style={enabled ? JOIN_STYLE : undefined}
         >
           {enabled ? t('drawer.join') : disabledLabel}

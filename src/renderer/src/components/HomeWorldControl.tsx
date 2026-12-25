@@ -25,7 +25,7 @@ function IconHome(): React.JSX.Element {
 }
 
 const BUTTON =
-  'inline-flex items-center gap-[var(--space-1)] rounded-[10px] border border-[var(--border)] bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-1)] text-xs font-semibold text-[var(--text)] hover:bg-[var(--control-fill-hover)] focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] disabled:cursor-default disabled:text-[var(--text-faint)] aria-disabled:cursor-default aria-disabled:text-[var(--text-faint)]'
+  'inline-flex items-center gap-[var(--space-1)] rounded-[10px] border border-[var(--border)] bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-1)] text-xs font-semibold text-[var(--text)] hover:bg-[var(--control-fill-hover)] disabled:cursor-default disabled:text-[var(--text-faint)] aria-disabled:cursor-default aria-disabled:text-[var(--text-faint)]'
 
 export interface HomeWorldControlProps {
   platform: Platform
@@ -84,7 +84,7 @@ export default function HomeWorldControl({
       <span
         ref={chipRef}
         tabIndex={-1}
-        className="inline-flex items-center gap-[var(--space-1)] rounded-[10px] border border-[var(--border)] px-[var(--space-3)] py-[var(--space-1)] text-xs font-semibold text-[var(--text)] focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--text-dim)]"
+        className="inline-flex items-center gap-[var(--space-1)] rounded-[10px] border border-[var(--border)] px-[var(--space-3)] py-[var(--space-1)] text-xs font-semibold text-[var(--text)]"
         aria-label={t('explore.home.isHomeAria', { world: worldName, platform: platformName })}
       >
         <IconHome />

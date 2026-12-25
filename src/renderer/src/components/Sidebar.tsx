@@ -76,7 +76,6 @@ function SidebarUpdateButton(): React.JSX.Element | null {
         'rounded-full border border-[var(--border)]',
         'bg-[var(--control-fill)] hover:bg-[var(--control-fill-hover)]',
         'text-[var(--text)]',
-        'focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)]',
         'pl-[9px] pr-0 hover:pr-[12px] focus-visible:pr-[12px]',
         'cursor-pointer',
         'motion-safe:transition-all motion-safe:duration-200'

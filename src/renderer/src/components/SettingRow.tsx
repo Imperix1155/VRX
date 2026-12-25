@@ -4,7 +4,7 @@ import Toggle from './Toggle'
 
 /** What every small button in Settings wears. A busy one stays focusable (`aria-disabled`). */
 export const SETTINGS_BUTTON =
-  'shrink-0 inline-flex items-center gap-[var(--space-1)] whitespace-nowrap px-[var(--space-3)] py-[var(--space-1)] rounded-[10px] text-[13px] font-medium border border-[var(--border)] bg-[var(--control-fill)] hover:bg-[var(--control-fill-hover)] text-[var(--text)] focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:cursor-not-allowed aria-disabled:opacity-60'
+  'shrink-0 inline-flex items-center gap-[var(--space-1)] whitespace-nowrap px-[var(--space-3)] py-[var(--space-1)] rounded-[10px] text-[13px] font-medium border border-[var(--border)] bg-[var(--control-fill)] hover:bg-[var(--control-fill-hover)] text-[var(--text)] cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:cursor-not-allowed aria-disabled:opacity-60'
 
 interface SettingTextProps {
   label: string
