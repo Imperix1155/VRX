@@ -89,15 +89,11 @@ export function useOverlay({
     }
   }, [open, panel, switches, closesOnWindowBlur])
 
-  const giveFocusBack = useRef<(() => void) | null>(null)
-  useEffect(() => {
-    if (!open) giveFocusBack.current = null
-    else if (giveFocusBack.current === null || !panel?.current?.contains(document.activeElement))
-      giveFocusBack.current = rememberFocus()
-  }, [open, panel, item])
+  const giveFocusBack = useRef<() => void>(undefined)
   useEffect(() => {
     if (!open) return
     const inside = panel?.current
+    giveFocusBack.current = rememberFocus()
     inside?.querySelector<HTMLElement>('[data-focus-first]')?.focus()
     return () => {
       const active = document.activeElement
@@ -106,4 +102,9 @@ export function useOverlay({
       if (isLeft || inside?.contains(active)) giveFocusBack.current?.()
     }
   }, [open, panel])
+  useEffect(() => {
+    // Another item, opened from outside.
+    if (open && !panel?.current?.contains(document.activeElement))
+      giveFocusBack.current = rememberFocus()
+  }, [open, panel, item])
 }

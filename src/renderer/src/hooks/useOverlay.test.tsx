@@ -4,7 +4,8 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { useOverlay } from './useOverlay'
 
-/** An overlay with one control in it, and maybe another overlay. */
+/** An overlay with one control in it, which stays while it is closed, as ✕
+ *  does, and maybe another overlay. */
 function Panel({
   name,
   open = true,
@@ -24,7 +25,7 @@ function Panel({
   useOverlay({ open, panel, onClose, ...options })
   return (
     <div ref={panel}>
-      {open ? <button data-focus-first="">In {name}</button> : null}
+      <button data-focus-first="">In {name}</button>
       {children}
     </div>
   )
