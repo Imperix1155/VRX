@@ -982,6 +982,58 @@ describe('ActivityView', () => {
     expect(rows[2]).toContain('Older Market')
   })
 
+  it('does not read a search again for a notice that leaves the list as it was', async () => {
+    getActivityPage.mockResolvedValue({ entries: [entries[1]!], hasMore: false })
+    const getActivity = vi.fn(() => Promise.resolve(structuredClone(entries)))
+    let notify = (): void => undefined
+    Object.assign(window.vrx!, {
+      getActivity,
+      onActivityChanged: (callback: () => void) => {
+        notify = callback
+        return () => undefined
+      }
+    })
+    renderView()
+    const unsubscribe = subscribeActivity(client)
+    fireEvent.change(screen.getByRole('textbox', { name: msg('activity.search.aria') }), {
+      target: { value: 'Market' }
+    })
+    await waitFor(() => expect(getActivityPage).toHaveBeenCalled())
+    const read = getActivityPage.mock.calls.length
+    // People come and go in the user's own room.
+    const listReads = getActivity.mock.calls.length
+    act(() => notify())
+    await waitFor(() => expect(getActivity.mock.calls.length).toBeGreaterThan(listReads))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+    expect(getActivityPage).toHaveBeenCalledTimes(read)
+    unsubscribe()
+  })
+
+  it('finds an earlier name brought in from VRCX while the search is open', async () => {
+    let imported = false
+    getActivityPage.mockImplementation(() =>
+      Promise.resolve({ entries: imported ? [entries[1]!] : [], hasMore: false })
+    )
+    Object.assign(window.vrx!, {
+      importVrcxHistory: () => {
+        imported = true
+        return Promise.resolve({ ok: true, friendsSince: 0, names: 1, visits: 0 })
+      }
+    })
+    renderView()
+    fireEvent.change(screen.getByRole('textbox', { name: msg('activity.search.aria') }), {
+      target: { value: 'Alicia' }
+    })
+    expect(await screen.findByText(msg('activity.noMatches'))).toBeTruthy()
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: msg('activity.keep.buttonAria', { choice: msg('activity.keep.options.90d') })
+      })
+    )
+    fireEvent.click(screen.getByRole('button', { name: msg('activity.transfer.importVrcx') }))
+    await waitFor(() => expect(rowTexts()).toHaveLength(1))
+  })
+
   it('shows a world name that arrives for a match on an older page', async () => {
     const newest = { ...entries[1]!, id: 50 }
     const older = { ...newest, id: 7, worldName: null }

@@ -33,7 +33,7 @@ export interface ActivityPagerOptions {
   restartKey: string
   /** A new value reads again what has been read so far. For a list with
    *  nothing live above it (a search). */
-  refreshKey?: number
+  refreshKey?: unknown
   /** Where to start on each platform. Empty means nothing older exists. */
   start: readonly ActivityPageCursor[]
   filter: ActivityFilter

@@ -337,7 +337,9 @@ export default function ActivityView(): React.JSX.Element {
     start: filtering ? queryStart : olderStart,
     filter,
     ...(filtering
-      ? { query: listQuery, revealFirst: true, refreshKey: activity.dataUpdatedAt }
+      ? // A new entry, a late world name and a friend's new name all change the live
+        // list. A notice about the user's own room leaves it the same object.
+        { query: listQuery, revealFirst: true, refreshKey: live }
       : { known: knownIds })
   })
 
@@ -695,7 +697,11 @@ export default function ActivityView(): React.JSX.Element {
             void client.resetQueries({ queryKey: activityKey })
             instanceVisits.startOver()
           }}
-          onImported={instanceVisits.startOver}
+          onImported={() => {
+            // Rooms of any age came in, and earlier names a search looks at.
+            startOver()
+            instanceVisits.startOver()
+          }}
           onClose={() => setKeepOpen(false)}
         />
       )}
