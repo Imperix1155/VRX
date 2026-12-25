@@ -16,16 +16,6 @@ export const AVATAR_IMAGE_URL_MAX_LENGTH = 2_048
 /** Spacing between two switches on one platform (a human-paced action). */
 export const AVATAR_SWITCH_COOLDOWN_MS = 5_000
 
-const GUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
-const VRC_AVATAR_ID = new RegExp(`^avtr_${GUID}$`, 'i')
-const CVR_AVATAR_ID = new RegExp(`^${GUID}$`, 'i')
-
-/** Shape check only. Main still accepts a switch only for an avatar it listed. */
-export function isAvatarId(platform: Platform, value: unknown): value is string {
-  if (typeof value !== 'string') return false
-  return platform === 'vrchat' ? VRC_AVATAR_ID.test(value) : CVR_AVATAR_ID.test(value)
-}
-
 /** `null` when the platform did not say. */
 export type AvatarVisibility = 'public' | 'private' | null
 

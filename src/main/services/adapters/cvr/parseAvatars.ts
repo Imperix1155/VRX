@@ -1,5 +1,6 @@
-import { isAvatarId, type AvatarItem } from '@shared/avatarLibrary'
+import type { AvatarItem } from '@shared/avatarLibrary'
 import { imageUrl, isoDate, record, text } from '../avatarItemFields'
+import { isAvatarId } from '@shared/platformIds'
 
 /** ChilloutVR tags the signed-in user's own uploads with this category. */
 const OWN_AVATAR_CATEGORY = 'avtrmine'

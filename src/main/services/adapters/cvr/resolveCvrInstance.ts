@@ -21,8 +21,8 @@
 import { z } from 'zod'
 import { INSTANCE_CACHE_TTL_MS } from '@shared/constants'
 import { MetadataResolver, type MetadataResolverOptions } from '../MetadataResolver'
-import { extractCvrPlatformUserId } from './cvrPlatformUserId'
 import type { CvrFetcher } from './fetchCvrFriends'
+import { cvrUserId } from '@shared/platformIds'
 
 // ─── Raw API shape (defensive) ────────────────────────────────────────────────
 
@@ -70,10 +70,10 @@ function parseMembers(raw: unknown[] | null | undefined): ResolvedCvrInstance['m
   for (const item of raw.slice(0, MAX_MEMBERS)) {
     const parsed = rawMemberSchema.safeParse(item)
     if (!parsed.success) continue
-    const id = extractCvrPlatformUserId(parsed.data.id)
+    const platformUserId = cvrUserId(parsed.data.id)
     const displayName = parsed.data.name.trim()
-    if (!id.ok || displayName === '') continue
-    members.push({ platformUserId: id.platformUserId, displayName })
+    if (platformUserId === null || displayName === '') continue
+    members.push({ platformUserId, displayName })
   }
   return members
 }

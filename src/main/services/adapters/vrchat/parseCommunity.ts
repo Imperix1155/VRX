@@ -1,7 +1,6 @@
 import {
   COMMUNITY_MAX_BADGES,
   COMMUNITY_PROFILE_MAX_ITEMS,
-  isCommunityUserId,
   type CommunityGroup,
   type CommunityWorld,
   type PersonProfile,
@@ -12,10 +11,8 @@ import { imageUrl, record, text, type RecordValue } from '../avatarItemFields'
 import type { CommunityList } from '../CommunityAdapter'
 import { profileThumbnail } from './fetchFriends'
 import { parseTrustRank } from './parseTrustRank'
+import { isGroupId, isUserId, isWorldId } from '@shared/platformIds'
 
-const GUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
-const WORLD_ID = new RegExp(`^wrld_${GUID}$`, 'i')
-const GROUP_ID = new RegExp(`^grp_${GUID}$`, 'i')
 /** Group icons show at most about 100 px wide; the banner fills a sheet header. */
 const GROUP_ICON_WIDTH = 256
 const GROUP_BANNER_WIDTH = 1024
@@ -44,7 +41,7 @@ function count(value: unknown): number | null {
  */
 export function parseVrcPerson(value: unknown): PersonSummary | null {
   const raw = record(value)
-  if (!raw || !isCommunityUserId('vrchat', raw.id)) return null
+  if (!raw || !isUserId('vrchat', raw.id)) return null
   const displayName = text(raw.displayName)
   if (displayName === null) return null
   return {
@@ -132,7 +129,7 @@ export function parseVrcProfileWorlds(value: unknown): CommunityList<CommunityWo
   for (const entry of value) {
     const raw = record(entry)
     const name = raw ? text(raw.name) : null
-    if (!raw || typeof raw.id !== 'string' || !WORLD_ID.test(raw.id) || name === null) {
+    if (!raw || !isWorldId('vrchat', raw.id) || name === null) {
       complete = false
       continue
     }
@@ -167,14 +164,9 @@ function groupCode(raw: RecordValue): string | null {
 export function parseVrcGroup(value: unknown, selfId: string | null): CommunityGroup | null {
   const raw = record(value)
   if (!raw) return null
-  const groupId =
-    typeof raw.groupId === 'string' && GROUP_ID.test(raw.groupId)
-      ? raw.groupId
-      : typeof raw.id === 'string' && GROUP_ID.test(raw.id)
-        ? raw.id
-        : null
+  const groupId = [raw.groupId, raw.id].find((id) => isGroupId('vrchat', id))
   const name = text(raw.name)
-  if (groupId === null || name === null) return null
+  if (groupId === undefined || name === null) return null
   return {
     platform: 'vrchat',
     groupId,

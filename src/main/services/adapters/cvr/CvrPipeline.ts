@@ -45,8 +45,9 @@ import {
   type PipelineSocket
 } from '../ReconnectingPipeline'
 import { parseCvrPrivacy } from './parseCvrPrivacy'
-import { extractCvrPlatformUserId } from './cvrPlatformUserId'
 import { parseCvrInboxFrame } from './parseInbox'
+import { cvrUserId } from '@shared/platformIds'
+import { isRecord } from '@shared/isRecord'
 
 // ─── Injected surfaces ────────────────────────────────────────────────────────
 
@@ -352,22 +353,20 @@ export class CvrPipeline extends ReconnectingPipeline<Record<string, string>> {
         if (this.carryOverMalformed(raw)) restored++
         continue
       }
-      // Normalize the id EXACTLY as the REST roster does (VRX-61): the roster
-      // lowercases+validates the GUID, so the raw WS id must go through the same
-      // extractor or presence-snapshot entries won't match any cached friend and
-      // EVERYONE flips offline (the join key is platformUserId).
-      const idResult = extractCvrPlatformUserId(parsed.data.id)
-      if (!idResult.ok) {
+      // Read exactly as the friends list reads it: an id written another way
+      // matches no friend, and everyone would show as offline.
+      const platformUserId = cvrUserId(parsed.data.id)
+      if (platformUserId === null) {
         skipped++
         continue
       }
       // isOnline:false marks a friend LEAVING in a delta — evict from the set.
       if (parsed.data.isOnline === false) {
-        this.onlineSet.delete(idResult.platformUserId)
+        this.onlineSet.delete(platformUserId)
         continue
       }
-      this.onlineSet.set(idResult.platformUserId, {
-        platformUserId: idResult.platformUserId,
+      this.onlineSet.set(platformUserId, {
+        platformUserId,
         presence: { state: 'in-game' },
         instance: this.instanceOf(parsed.data.instance ?? null)
       })
@@ -414,18 +413,15 @@ export class CvrPipeline extends ReconnectingPipeline<Record<string, string>> {
    * Unidentifiable entries cannot be attributed to anyone and stay skipped.
    */
   private carryOverMalformed(raw: unknown): boolean {
-    if (this.carryOver === null || typeof raw !== 'object' || raw === null) return false
-    const record = raw as { Id?: unknown; id?: unknown }
-    const rawId = typeof record.Id === 'string' ? record.Id : record.id
-    if (typeof rawId !== 'string') return false
-    const idResult = extractCvrPlatformUserId(rawId)
-    if (!idResult.ok) return false
-    const previous = this.carryOver.get(idResult.platformUserId)
+    if (this.carryOver === null || !isRecord(raw)) return false
+    const platformUserId = cvrUserId(raw.Id) ?? cvrUserId(raw.id)
+    if (platformUserId === null) return false
+    const previous = this.carryOver.get(platformUserId)
     // Carry ONLY the online state. The old instance is a pre-disconnect join
     // target this frame did not revalidate; republishing it would let Join
     // launch a stale room (LocationAuthority treats snapshot instances as fresh).
     if (previous === undefined) return false
-    this.onlineSet.set(idResult.platformUserId, { ...previous, instance: null })
+    this.onlineSet.set(platformUserId, { ...previous, instance: null })
     return true
   }
 

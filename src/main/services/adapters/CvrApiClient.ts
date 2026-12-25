@@ -13,14 +13,13 @@ import {
   NetworkError,
   RateLimitError
 } from './errors'
+import { isCvrInstanceId, isWorldId } from '@shared/platformIds'
 
 /** Build-injected User-Agent — version comes from package.json via __APP_VERSION__. */
 const CVR_USER_AGENT = `VRX/${__APP_VERSION__} (https://github.com/Imperix1155/VRX)` as const
 // Discovery deliberately uses the separately verified API host. It remains
 // main-only here rather than becoming a renderer-visible shared constant.
 const CVR_DISCOVERY_BASE = 'https://api.chilloutvr.net' as const
-const cvrWorldId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const cvrInstanceId = /^i\+[0-9a-f]{16}-[0-9a-f]{6}-[0-9a-f]{6}-[0-9a-f]{8}$/i
 
 type CvrDiscoveryRoute =
   | { kind: 'active-worlds' }
@@ -216,11 +215,11 @@ export abstract class CvrApiClient extends BaseAdapter {
       case 'players-online':
         return `${CVR_DISCOVERY_BASE}/1/public/userstats`
       case 'world':
-        if (!cvrWorldId.test(route.worldId))
+        if (!isWorldId('chilloutvr', route.worldId))
           throw new CVRNetworkError('Invalid CVR discovery world id')
         return `${CVR_DISCOVERY_BASE}/1/worlds/${encodeURIComponent(route.worldId)}`
       case 'room':
-        if (!cvrInstanceId.test(route.instanceId)) {
+        if (!isCvrInstanceId(route.instanceId)) {
           throw new CVRNetworkError('Invalid CVR discovery instance id')
         }
         return `${CVR_DISCOVERY_BASE}/1/instances/${encodeURIComponent(route.instanceId)}`

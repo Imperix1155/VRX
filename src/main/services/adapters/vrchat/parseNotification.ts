@@ -16,9 +16,9 @@ import {
   boundedInboxText,
   isInboxId,
   type InboxEntry,
-  type InboxKind,
-  type InboxLocation
+  type InboxKind
 } from '@shared/inbox'
+import { vrcLocation } from '@shared/platformIds'
 
 const KIND_BY_TYPE: Readonly<Record<string, InboxKind>> = {
   invite: 'invite',
@@ -38,21 +38,6 @@ const inviteDetailsSchema = z.object({
   worldName: z.unknown().optional(),
   worldId: z.unknown().optional()
 })
-
-/** The same shapes `isAllowedLaunchUrl` accepts in a VRChat launch link. */
-const WORLD_ID_RE = /^wrld_[A-Za-z0-9_-]{1,128}$/
-const INSTANCE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_~().-]{0,767}$/
-
-/** `wrld_…:<instance>[~tags]` → its two halves, or null for anything else. */
-export function parseVrcInviteLocation(value: unknown): InboxLocation | null {
-  if (typeof value !== 'string') return null
-  const colon = value.indexOf(':')
-  if (colon <= 0) return null
-  const worldId = value.slice(0, colon)
-  const instanceId = value.slice(colon + 1)
-  if (!WORLD_ID_RE.test(worldId) || !INSTANCE_ID_RE.test(instanceId)) return null
-  return { worldId, instanceId }
-}
 
 function readDetails(details: unknown): unknown {
   if (typeof details !== 'string') return details
@@ -78,7 +63,7 @@ export function parseVrcNotification(content: unknown): InboxEntry | null {
     senderId: senderUserId,
     senderName: boundedInboxText(senderUsername, INBOX_NAME_MAX_LENGTH),
     worldName: boundedInboxText(invite?.worldName, INBOX_WORLD_NAME_MAX_LENGTH),
-    ...(kind === 'invite' ? { location: parseVrcInviteLocation(invite?.worldId) } : {})
+    ...(kind === 'invite' ? { location: vrcLocation(invite?.worldId) } : {})
   }
 }
 

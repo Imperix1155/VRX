@@ -10,16 +10,6 @@ import type { Platform } from './types'
 /** Spacing between two home-world changes on one platform (a human-paced action). */
 export const HOME_WORLD_COOLDOWN_MS = 5_000
 
-const GUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
-const VRC_WORLD_ID = new RegExp(`^wrld_${GUID}$`, 'i')
-const CVR_WORLD_ID = new RegExp(`^${GUID}$`, 'i')
-
-/** Shape check only, so nothing else can reach a request path. */
-export function isHomeWorldId(platform: Platform, value: unknown): value is string {
-  if (typeof value !== 'string') return false
-  return platform === 'vrchat' ? VRC_WORLD_ID.test(value) : CVR_WORLD_ID.test(value)
-}
-
 export type SetHomeWorldFailure =
   | 'not-authenticated'
   /** The world reference expired or never came from main. */

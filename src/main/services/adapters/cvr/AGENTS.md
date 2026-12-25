@@ -11,8 +11,8 @@ request transport, and published adapter events.
 ## Ownership
 
 - `fetchCvrFriends.ts` (flat `/friends` roster), `CvrPipeline.ts`
-  (`/users/ws`), `parseCvrPrivacy.ts`, `cvrPlatformUserId.ts`,
-  `resolveCvrInstance.ts`, `buildCvrJoinUrl.ts`, `parseExplore.ts`, and
+  (`/users/ws`), `parseCvrPrivacy.ts`, `resolveCvrInstance.ts`,
+  `buildCvrJoinUrl.ts`, `parseExplore.ts`, and
   `parseAvatars.ts` (own uploads only: `authorGuid` or the `avtrmine` category),
   and `parseCommunity.ts` (people, profiles, search, worlds, groups, player
   count; IDs lower-cased GUIDs), and `parseOwnProfile.ts` (own bio and
@@ -31,8 +31,8 @@ request transport, and published adapter events.
   friend starts offline with no instance; the pipeline supplies presence. A
   total fetch or envelope failure throws. Invalid records are skipped and
   counted; valid siblings survive.
-- REST and WebSocket IDs both pass through `extractCvrPlatformUserId` (trim,
-  lowercase, GUID check), so presence matches roster rows.
+- REST and WebSocket IDs both pass through `cvrUserId` (trim, lowercase, GUID
+  check), so presence matches roster rows.
 - `parseCvrPrivacy` accepts numeric `InstancePrivacy` 0–7 and the matching
   case-insensitive names; each number and its names share one access object.
   Unknown values map to the most restrictive `owner-must-invite` with
@@ -72,8 +72,8 @@ request transport, and published adapter events.
 - Resolved `world.id` is the world identity. The hot-instance key stays the
   globally unique instance ID, never a world ID. Merging REST detail keeps the
   fresher WebSocket privacy and any `opennessUnknown` flag.
-- `buildCvrJoinUrl` accepts only `CVR_INSTANCE_ID_RE` IDs and returns `null`
-  otherwise; the mode sets `startInVR`. Browser launch stays in IPC.
+- `buildCvrJoinUrl` takes only what `isCvrInstanceId` accepts and returns
+  `null` otherwise; the mode sets `startInVR`. Browser launch stays in IPC.
 - `parseExplore.ts` emits only qualifying, internally consistent candidates
   and issues no references, actions, URLs, or raw vendor objects.
 

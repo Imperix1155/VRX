@@ -13,7 +13,7 @@
 
 import { z } from 'zod'
 import type { CvrFriend } from '@shared/types'
-import { extractCvrPlatformUserId } from './cvrPlatformUserId'
+import { cvrUserId } from '@shared/platformIds'
 
 // ─── Injected fetcher type ────────────────────────────────────────────────────
 
@@ -83,17 +83,17 @@ export async function fetchCvrFriends(fetcher: CvrFetcher): Promise<FetchCvrFrie
       continue
     }
 
-    const id = extractCvrPlatformUserId(parsed.data.id)
-    if (!id.ok) {
+    const id = cvrUserId(parsed.data.id)
+    if (id === null) {
       skippedRecords++
       continue
     }
 
-    byId.set(id.platformUserId, normalize(parsed.data, id.platformUserId))
+    byId.set(id, normalize(parsed.data, id))
     if (parsed.data.categories.length > 0) {
-      categories.set(id.platformUserId, parsed.data.categories.slice(0, 64))
+      categories.set(id, parsed.data.categories.slice(0, 64))
     } else {
-      categories.delete(id.platformUserId)
+      categories.delete(id)
     }
   }
 

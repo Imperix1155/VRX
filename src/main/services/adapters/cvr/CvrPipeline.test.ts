@@ -73,7 +73,7 @@ function rig(opts: { headers?: Record<string, string> | null } = {}): Rig {
 const frame = (envelope: unknown): string => JSON.stringify(envelope)
 
 // Real CVR ids are GUIDs; the roster + pipeline both normalize via
-// extractCvrPlatformUserId (lowercase + GUID-validate), so fixtures MUST be
+// cvrUserId (lowercase + GUID-validate), so fixtures MUST be
 // valid GUIDs or they're (correctly) skipped.
 const G1 = '11111111-1111-1111-1111-111111111111'
 const G2 = '22222222-2222-2222-2222-222222222222'

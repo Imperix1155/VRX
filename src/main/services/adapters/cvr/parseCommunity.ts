@@ -1,6 +1,5 @@
 import {
   COMMUNITY_PROFILE_MAX_ITEMS,
-  isCommunityUserId,
   type CommunityGroup,
   type CommunityWorld,
   type PersonProfile,
@@ -11,8 +10,8 @@ import { imageUrl, record, text, type RecordValue } from '../avatarItemFields'
 import type { CommunityList } from '../CommunityAdapter'
 import type { ExploreWorldEvidence } from '../ExploreAdapter'
 import { parseCvrExploreCandidates } from './parseExplore'
+import { isGroupId, isUserId, isWorldId } from '@shared/platformIds'
 
-const CVR_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /** ChilloutVR's placeholder texts for "nothing featured". */
 const NO_BADGE = 'No badge featured'
 
@@ -43,7 +42,7 @@ function groupBannerUrl(value: unknown): string | null {
  */
 export function parseCvrPerson(value: unknown): PersonSummary | null {
   const raw = record(value)
-  if (!raw || !isCommunityUserId('chilloutvr', raw.id)) return null
+  if (!raw || !isUserId('chilloutvr', raw.id)) return null
   const displayName = text(raw.name)
   if (displayName === null) return null
   return {
@@ -115,7 +114,7 @@ export function parseCvrProfileWorlds(value: unknown): CommunityList<CommunityWo
   for (const entry of value) {
     const raw = record(entry)
     const name = raw ? text(raw.name) : null
-    if (!raw || typeof raw.id !== 'string' || !CVR_ID.test(raw.id) || name === null) {
+    if (!raw || !isWorldId('chilloutvr', raw.id) || name === null) {
       complete = false
       continue
     }
@@ -134,7 +133,7 @@ export function parseCvrProfileWorlds(value: unknown): CommunityList<CommunityWo
 function parseGroup(value: unknown, role: CommunityGroup['role']): CommunityGroup | null {
   const raw = record(value)
   const name = raw ? text(raw.name) : null
-  if (!raw || typeof raw.id !== 'string' || !CVR_ID.test(raw.id) || name === null) return null
+  if (!raw || !isGroupId('chilloutvr', raw.id) || name === null) return null
   return {
     platform: 'chilloutvr',
     groupId: raw.id.toLowerCase(),

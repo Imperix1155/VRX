@@ -19,16 +19,8 @@ export type WorldRatingValue = 'like' | 'dislike'
 /** `null` means the signed-in user has not rated the world. */
 export type WorldRating = WorldRatingValue | null
 
-const GUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
-const VRC_WORLD_ID = new RegExp(`^wrld_${GUID}$`, 'i')
-
 export function isWorldRatingValue(value: unknown): value is WorldRatingValue {
   return value === 'like' || value === 'dislike'
-}
-
-/** Shape check only, so nothing else can reach the rating path. */
-export function isVrchatWorldId(value: unknown): value is string {
-  return typeof value === 'string' && VRC_WORLD_ID.test(value)
 }
 
 export type WorldRatingFailure =

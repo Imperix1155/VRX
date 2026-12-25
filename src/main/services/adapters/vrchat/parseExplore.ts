@@ -10,6 +10,7 @@ import {
   type ExploreWorld,
   type ExploreWorldAbout
 } from '@shared/explore'
+import { isGroupId, isWorldId } from '@shared/platformIds'
 
 export type VrcExploreWorldEvidence = Omit<ExploreWorld, 'worldRef'>
 export interface VrcExploreRoomEvidence extends Omit<ExploreRoom, 'action'> {
@@ -34,10 +35,6 @@ function authorTags(value: unknown): string[] {
 }
 
 type RecordValue = Record<string, unknown>
-
-const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
-const WORLD_ID = new RegExp(`^wrld_${UUID}$`, 'i')
-const GROUP_ID = new RegExp(`^grp_${UUID}$`, 'i')
 
 function record(value: unknown): RecordValue | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -103,10 +100,6 @@ function count(
     : { state: state === 'partial' ? 'partial' : 'unknown', value: null, source }
 }
 
-function validWorldId(value: unknown): value is string {
-  return typeof value === 'string' && WORLD_ID.test(value)
-}
-
 function parseVrcRoomResponseAccess(raw: RecordValue): ExplorePublicAccess | null {
   if (!Object.hasOwn(raw, 'type') || typeof raw.type !== 'string') return null
   if (raw.type === 'public') {
@@ -170,7 +163,7 @@ function classifyVrcExploreAccess(instanceId: unknown): ExplorePublicAccess | 'e
     if (key === 'ageGate' && tagValue !== '' && tagValue !== 'true' && tagValue !== 'false')
       return null
     if (key === 'group') {
-      if (!GROUP_ID.test(tagValue)) return null
+      if (!isGroupId('vrchat', tagValue)) return null
       group = true
     }
     if (key === 'groupAccessType') {
@@ -211,7 +204,12 @@ function expectedAgeGated(instanceId: string): boolean {
 
 function parseCandidate(value: unknown, sourceOrder: number): VrcExploreWorldEvidence | null {
   const raw = record(value)
-  if (!raw || !Object.hasOwn(raw, 'id') || !Object.hasOwn(raw, 'name') || !validWorldId(raw.id))
+  if (
+    !raw ||
+    !Object.hasOwn(raw, 'id') ||
+    !Object.hasOwn(raw, 'name') ||
+    !isWorldId('vrchat', raw.id)
+  )
     return null
   const name = text(raw.name)
   if (!name) return null
@@ -255,7 +253,7 @@ export function parseVrcExploreWorld(
     !Object.hasOwn(raw, 'id') ||
     !Object.hasOwn(raw, 'name') ||
     !Object.hasOwn(raw, 'instances') ||
-    !validWorldId(expectedWorldId) ||
+    !isWorldId('vrchat', expectedWorldId) ||
     raw.id !== expectedWorldId
   ) {
     return null
@@ -337,7 +335,7 @@ export function parseVrcExploreRoom(
     !Object.hasOwn(raw, 'worldId') ||
     !Object.hasOwn(raw, 'instanceId') ||
     !access ||
-    !validWorldId(expectedWorldId) ||
+    !isWorldId('vrchat', expectedWorldId) ||
     raw.worldId !== expectedWorldId ||
     raw.instanceId !== expectedRoomId
   ) {

@@ -7,6 +7,7 @@ import {
   type ExploreWorld,
   type ExploreWorldAbout
 } from '@shared/explore'
+import { isCvrInstanceId, isWorldId } from '@shared/platformIds'
 
 export type CvrExploreWorldEvidence = Omit<ExploreWorld, 'worldRef'>
 export interface CvrExploreRoomEvidence extends Omit<ExploreRoom, 'action'> {
@@ -20,8 +21,6 @@ export interface CvrExploreWorldDetail {
 }
 
 type RecordValue = Record<string, unknown>
-const CVR_WORLD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const CVR_ROOM_ID = /^i\+[0-9a-f]{16}-[0-9a-f]{6}-[0-9a-f]{6}-[0-9a-f]{8}$/i
 
 function record(value: unknown): RecordValue | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -32,14 +31,6 @@ function record(value: unknown): RecordValue | null {
 /** A string with something to show; blank or spaces-only counts as missing. */
 function text(value: unknown): string | null {
   return typeof value === 'string' && value.trim().length > 0 ? value : null
-}
-
-function worldId(value: unknown): value is string {
-  return typeof value === 'string' && CVR_WORLD_ID.test(value)
-}
-
-function roomId(value: unknown): value is string {
-  return typeof value === 'string' && CVR_ROOM_ID.test(value)
 }
 
 function nonNegativeInteger(value: unknown): number | null {
@@ -65,7 +56,12 @@ export function parseCvrExplorePublicAccess(value: unknown): ExplorePublicAccess
 
 function parseCandidate(value: unknown, sourceOrder: number): CvrExploreWorldEvidence | null {
   const raw = record(value)
-  if (!raw || !Object.hasOwn(raw, 'id') || !Object.hasOwn(raw, 'name') || !worldId(raw.id))
+  if (
+    !raw ||
+    !Object.hasOwn(raw, 'id') ||
+    !Object.hasOwn(raw, 'name') ||
+    !isWorldId('chilloutvr', raw.id)
+  )
     return null
   const name = text(raw.name)
   if (!name) return null
@@ -110,7 +106,7 @@ export function parseCvrExploreWorld(
     !raw ||
     !Object.hasOwn(raw, 'id') ||
     !Object.hasOwn(raw, 'name') ||
-    !worldId(expectedWorldId) ||
+    !isWorldId('chilloutvr', expectedWorldId) ||
     raw.id !== expectedWorldId
   ) {
     return null
@@ -126,7 +122,7 @@ export function parseCvrExploreWorld(
   for (const entry of rawRooms) {
     const row = record(entry)
     const id = row && Object.hasOwn(row, 'id') ? row.id : null
-    if (!roomId(id)) {
+    if (!isCvrInstanceId(id)) {
       complete = false
       continue
     }
@@ -171,8 +167,8 @@ export function parseCvrExploreRoom(
   if (
     !raw ||
     !Object.hasOwn(raw, 'id') ||
-    !worldId(expectedWorldId) ||
-    !roomId(expectedRoomId) ||
+    !isWorldId('chilloutvr', expectedWorldId) ||
+    !isCvrInstanceId(expectedRoomId) ||
     raw.id !== expectedRoomId
   ) {
     return null
@@ -224,7 +220,7 @@ export function aggregateCvrExploreQualifiedRooms(
   rooms: readonly CvrExploreRoomEvidence[],
   roomsComplete: boolean
 ): ExploreCount {
-  if (!worldId(expectedWorldId)) return unknown('cvr-public-rooms')
+  if (!isWorldId('chilloutvr', expectedWorldId)) return unknown('cvr-public-rooms')
   const seen = new Set<string>()
   let total = 0
   let hasQualifiedRoom = false
@@ -233,7 +229,7 @@ export function aggregateCvrExploreQualifiedRooms(
     if (
       room.platform !== 'chilloutvr' ||
       room.worldId !== expectedWorldId ||
-      !roomId(room.roomId) ||
+      !isCvrInstanceId(room.roomId) ||
       (room.access !== 'public' && room.access !== 'group-public')
     ) {
       countsComplete = false

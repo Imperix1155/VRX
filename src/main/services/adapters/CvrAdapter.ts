@@ -44,7 +44,6 @@ import { buildCvrJoinUrl } from './cvr/buildCvrJoinUrl'
 import type { OwnProfile, OwnProfileChanges } from '@shared/ownProfile'
 import { OwnProfileDataError, type OwnProfileAdapter } from './OwnProfileAdapter'
 import { parseCvrOwnProfile } from './cvr/parseOwnProfile'
-import { extractCvrPlatformUserId } from './cvr/cvrPlatformUserId'
 import { hasUnsafeCredentialCharacters, isValidCvrSession } from './credentialValidation'
 import type {
   ExploreAdapter,
@@ -67,7 +66,7 @@ import {
   SocialNotSentError,
   type SocialActionAdapter
 } from './SocialActionAdapter'
-import { AVATAR_LIBRARY_MAX_ITEMS, isAvatarId, type AvatarItem } from '@shared/avatarLibrary'
+import { AVATAR_LIBRARY_MAX_ITEMS, type AvatarItem } from '@shared/avatarLibrary'
 import {
   AvatarDataError,
   type AvatarLibraryAdapter,
@@ -83,13 +82,11 @@ import {
   COMMUNITY_MY_GROUPS_MAX,
   COMMUNITY_PROFILE_MAX_ITEMS,
   COMMUNITY_SEARCH_MAX_RESULTS,
-  isCommunityUserId,
   type CommunityGroup,
   type CommunityWorld,
   type PersonProfile,
   type WorldList
 } from '@shared/community'
-import { isHomeWorldId } from '@shared/homeWorld'
 import {
   CommunityDataError,
   type CommunityAdapter,
@@ -118,16 +115,14 @@ import {
   parseCvrProfileWorlds,
   parseCvrSearch
 } from './cvr/parseCommunity'
+import { isAvatarId, isCvrInstanceId, isUserId, isWorldId } from '@shared/platformIds'
 
 /** The presence-snapshot member of AdapterEvent (no exported alias in shared). */
 type PresenceSnapshotEvent = Extract<AdapterEvent, { type: 'presence-snapshot' }>
 
 const cvrCurrentUserSchema = cvrAuthEnvelopeSchema.extend({
   data: cvrAuthEnvelopeSchema.shape.data.extend({
-    userId: z.string().refine((userId) => {
-      const parsed = extractCvrPlatformUserId(userId)
-      return parsed.ok && parsed.platformUserId === userId.toLowerCase()
-    })
+    userId: z.string().refine((id) => isUserId('chilloutvr', id))
   })
 })
 
@@ -135,8 +130,6 @@ const CVR_EXPLORE_CANDIDATE_LIMIT = 12
 /** Most pages VRX reads from one of the user's world categories. */
 const CVR_FAVORITE_PAGES_MAX = 8
 const EXPLORE_ROOM_ID_LIMIT = 100
-const cvrExploreWorldId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const cvrExploreRoomId = /^i\+[0-9a-f]{16}-[0-9a-f]{6}-[0-9a-f]{6}-[0-9a-f]{8}$/i
 
 function recordValue(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -581,7 +574,7 @@ export class CvrAdapter
     worldId: string,
     context: ExploreRequestContext
   ): Promise<ExploreWorldDetail | null> {
-    if (!cvrExploreWorldId.test(worldId)) throw new ExploreDataError('Invalid ChilloutVR world id')
+    if (!isWorldId('chilloutvr', worldId)) throw new ExploreDataError('Invalid ChilloutVR world id')
     const raw = await this.runExploreRequest(context, () =>
       this.getExploreDiscovery(
         { kind: 'world', worldId },
@@ -608,7 +601,7 @@ export class CvrAdapter
     target: { worldId: string; instanceId: string },
     context: ExploreRequestContext
   ): Promise<ExploreRoomEvidence | null> {
-    if (!cvrExploreWorldId.test(target.worldId) || !cvrExploreRoomId.test(target.instanceId)) {
+    if (!isWorldId('chilloutvr', target.worldId) || !isCvrInstanceId(target.instanceId)) {
       throw new ExploreDataError('Invalid ChilloutVR room target')
     }
     const raw = await this.runExploreRequest(context, () =>
@@ -758,7 +751,7 @@ export class CvrAdapter
     userId: string,
     send: (pipeline: CvrPipeline, id: string) => boolean
   ): void {
-    if (!isCommunityUserId('chilloutvr', userId)) {
+    if (!isUserId('chilloutvr', userId)) {
       throw new FriendActionRefusedError('Invalid ChilloutVR user id')
     }
     const id = userId.toLowerCase()
@@ -780,7 +773,7 @@ export class CvrAdapter
   // ── Home world (one user-pressed write at a time) ───────────────────────────
 
   async setHomeWorld(worldId: string, lease: RequestLease): Promise<void> {
-    if (!isHomeWorldId('chilloutvr', worldId)) {
+    if (!isWorldId('chilloutvr', worldId)) {
       throw new HomeWorldIdError('Invalid ChilloutVR world id')
     }
     // ChilloutVR sets the home world with a GET (CVRX uses the same route).
@@ -945,7 +938,7 @@ export class CvrAdapter
   }
 
   private socialUserId(userId: string): string {
-    if (!isCommunityUserId('chilloutvr', userId)) {
+    if (!isUserId('chilloutvr', userId)) {
       throw new SocialDataError('Invalid ChilloutVR user id')
     }
     return userId.toLowerCase()
@@ -1086,7 +1079,7 @@ export class CvrAdapter
   }
 
   private communityUserId(userId: string): string {
-    if (!isCommunityUserId('chilloutvr', userId)) {
+    if (!isUserId('chilloutvr', userId)) {
       throw new CommunityDataError('Invalid ChilloutVR user id')
     }
     return userId.toLowerCase()

@@ -1,5 +1,6 @@
-import { isAvatarId, type AvatarItem, type AvatarVisibility } from '@shared/avatarLibrary'
+import type { AvatarItem, AvatarVisibility } from '@shared/avatarLibrary'
 import { imageUrl, isoDate, record, text } from '../avatarItemFields'
+import { isAvatarId } from '@shared/platformIds'
 
 /**
  * VRChat avatar records (`GET /avatars?user=me`, `GET /avatars/{id}`,

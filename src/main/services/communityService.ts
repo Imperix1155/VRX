@@ -1,7 +1,6 @@
 import {
   COMMUNITY_CACHE_MS,
   COMMUNITY_SEARCH_COOLDOWN_MS,
-  isCommunityUserId,
   normalizeCommunityQuery,
   type CommunityFailure,
   type CommunityGroup,
@@ -27,6 +26,7 @@ import type { ExploreWorldEvidence } from './adapters/ExploreAdapter'
 import { commonFailure } from './adapters/errors'
 import { assertRequestLease } from './adapters/RequestLease'
 import { SessionStates, type SessionState } from './sessionStates'
+import { isUserId } from '@shared/platformIds'
 
 /** A Refresh press re-reads only an answer at least this old. */
 export const COMMUNITY_REFRESH_MIN_MS = 30_000
@@ -286,7 +286,7 @@ export class CommunityService {
 
   /** Whether a search listed this person during the current session. */
   knowsPerson(platform: Platform, userId: string): boolean {
-    if (!isCommunityUserId(platform, userId)) return false
+    if (!isUserId(platform, userId)) return false
     const id = platform === 'chilloutvr' ? userId.toLowerCase() : userId
     return this.sessions.open(platform)?.state.known.has(id) ?? false
   }
@@ -302,7 +302,7 @@ export class CommunityService {
   ):
     | { ok: true; adapter: CommunityAdapter; state: PlatformState; id: string }
     | { ok: false; reason: 'not-authenticated' | 'unknown-person' } {
-    if (!isCommunityUserId(platform, userId)) return { ok: false, reason: 'unknown-person' }
+    if (!isUserId(platform, userId)) return { ok: false, reason: 'unknown-person' }
     const id = this.idOf(platform, userId)
     const session = this.sessions.open(platform)
     if (!session) return { ok: false, reason: 'not-authenticated' }

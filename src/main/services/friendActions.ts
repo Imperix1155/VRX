@@ -18,7 +18,6 @@ import {
   type FriendActionResult,
   type FriendRequestAnswer
 } from '@shared/friendActions'
-import { isCommunityUserId } from '@shared/community'
 import type { Platform } from '@shared/types'
 import {
   FriendActionRefusedError,
@@ -28,6 +27,7 @@ import {
 import { commonFailure, RequestCancelledError } from './adapters/errors'
 import { assertRequestLease } from './adapters/RequestLease'
 import { SessionStates, type SessionState } from './sessionStates'
+import { isUserId } from '@shared/platformIds'
 
 type FriendAction = FriendRequestAnswer | 'send'
 
@@ -113,7 +113,7 @@ export class FriendActionsService {
   }
 
   send(platform: Platform, userId: string): Promise<FriendActionResult> {
-    if (!isCommunityUserId(platform, userId)) return this.denied(platform, 'send', 'unknown-person')
+    if (!isUserId(platform, userId)) return this.denied(platform, 'send', 'unknown-person')
     // ChilloutVR GUIDs compare case-insensitively; VRChat IDs are kept as sent.
     const id = platform === 'chilloutvr' ? userId.toLowerCase() : userId
     const session = this.sessions.open(platform)

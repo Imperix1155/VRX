@@ -1,6 +1,5 @@
 import {
   HOME_WORLD_COOLDOWN_MS,
-  isHomeWorldId,
   type SetHomeWorldFailure,
   type SetHomeWorldResult
 } from '@shared/homeWorld'
@@ -9,6 +8,7 @@ import type { HomeWorldAdapter } from './adapters/HomeWorldAdapter'
 import { commonFailure } from './adapters/errors'
 import { assertRequestLease } from './adapters/RequestLease'
 import { SessionStates, type SessionState } from './sessionStates'
+import { isWorldId } from '@shared/platformIds'
 
 type HomeWorldLog = (
   message: 'home world change denied',
@@ -55,7 +55,7 @@ export class HomeWorldService {
     if (!session) return this.denied(platform, 'not-authenticated')
     const { adapter, state } = session
     const worldId = this.options.resolveWorld(platform, worldRef)
-    if (worldId === null || !isHomeWorldId(platform, worldId)) {
+    if (worldId === null || !isWorldId(platform, worldId)) {
       return this.denied(platform, 'unknown-world')
     }
     if (

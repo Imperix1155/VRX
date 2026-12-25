@@ -63,14 +63,10 @@ export function rankExploreWorlds(
   })
 }
 
-/** Both platforms identify worlds with UUIDs, but VRC adds `wrld_`. Compare
- * the same UUID material so a platform namespace cannot choose every leader.
- * Normalize by syntax rather than platform labels to preserve swap symmetry. */
+/** VRChat writes `wrld_` before the GUID. Comparing the GUIDs alone keeps that
+ *  prefix from choosing the leader every time. */
 function candidateKey(id: string): string {
-  const uuid = /^(?:wrld_)?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(
-    id
-  )
-  return uuid?.[1]?.toLowerCase() ?? id
+  return id.toLowerCase().replace(/^wrld_/, '')
 }
 
 function compareLists(a: readonly ExploreWorld[], b: readonly ExploreWorld[]): number {

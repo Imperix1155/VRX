@@ -1,6 +1,5 @@
 import {
   AVATAR_SWITCH_COOLDOWN_MS,
-  isAvatarId,
   type AvatarDetailsResult,
   type AvatarItem,
   type AvatarLibraryFailure,
@@ -13,6 +12,7 @@ import { byNewestChange } from './adapters/avatarItemFields'
 import { commonFailure } from './adapters/errors'
 import { assertRequestLease } from './adapters/RequestLease'
 import { SessionStates, type SessionState } from './sessionStates'
+import { isAvatarId } from '@shared/platformIds'
 
 type AvatarLog = (
   message: 'avatar library request failed' | 'avatar switch denied',

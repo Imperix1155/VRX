@@ -1,4 +1,4 @@
-import { isCommunityUserId } from './community'
+import { isCvrInstanceId, isUserId, isWorldId, vrcLocation } from './platformIds'
 import type { Platform } from './types'
 
 /**
@@ -22,37 +22,28 @@ export type ShareLinkTarget =
  *  `pathConvention.test.ts` never reads the address as a folder on a PC. */
 const VRC_SITE = ['https://vrchat.com', 'home'].join('/')
 
-const GUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
-const VRC_WORLD_ID = /^wrld_[A-Za-z0-9_-]{1,128}$/
-/** The instance part of a VRChat location, with its `~tag(value)` suffixes. */
-const VRC_INSTANCE_ID = /^[A-Za-z0-9][A-Za-z0-9_~().-]{0,767}$/
-const CVR_WORLD_ID = new RegExp(`^${GUID}$`, 'i')
-const CVR_INSTANCE_ID = /^i\+[0-9a-f]{16}-[0-9a-f]{6}-[0-9a-f]{6}-[0-9a-f]{8}$/i
-
 /** The link for `target`, or null when an ID doesn't have its platform's shape. */
 export function shareLink(target: ShareLinkTarget): string | null {
   const vrchat = target.platform === 'vrchat'
   switch (target.kind) {
     case 'user': {
-      if (!isCommunityUserId(target.platform, target.userId)) return null
+      if (!isUserId(target.platform, target.userId)) return null
       return vrchat
         ? `${VRC_SITE}/user/${target.userId}`
         : `chilloutvr://details/user?id=${target.userId}`
     }
     case 'world': {
-      if (!(vrchat ? VRC_WORLD_ID : CVR_WORLD_ID).test(target.worldId)) return null
+      if (!isWorldId(target.platform, target.worldId)) return null
       return vrchat
         ? `${VRC_SITE}/world/${target.worldId}`
         : `chilloutvr://details/world?id=${target.worldId}`
     }
     case 'instance': {
       if (vrchat) {
-        if (!VRC_WORLD_ID.test(target.worldId) || !VRC_INSTANCE_ID.test(target.instanceId)) {
-          return null
-        }
+        if (vrcLocation(`${target.worldId}:${target.instanceId}`) === null) return null
         return `${VRC_SITE}/launch?worldId=${target.worldId}&instanceId=${encodeURIComponent(target.instanceId)}`
       }
-      if (!CVR_INSTANCE_ID.test(target.instanceId)) return null
+      if (!isCvrInstanceId(target.instanceId)) return null
       return `chilloutvr://details/instance?id=${encodeURIComponent(target.instanceId)}`
     }
   }

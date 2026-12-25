@@ -1,4 +1,3 @@
-import { isCommunityUserId } from '@shared/community'
 import {
   RELATIONSHIP_CACHE_MS,
   SOCIAL_ACTION_COOLDOWN_MS,
@@ -13,6 +12,7 @@ import { SocialNotSentError, type SocialActionAdapter } from './adapters/SocialA
 import { commonFailure, HttpStatusError, RequestCancelledError } from './adapters/errors'
 import { assertRequestLease } from './adapters/RequestLease'
 import { SessionStates, type SessionState } from './sessionStates'
+import { isUserId } from '@shared/platformIds'
 
 /** Most people whose block answer one session remembers per platform. */
 const MAX_REMEMBERED = 100
@@ -214,7 +214,7 @@ export class SocialActionService {
   ):
     | { ok: true; adapter: SocialActionAdapter; state: PlatformState; id: string }
     | { ok: false; reason: 'not-authenticated' | 'unknown-person' } {
-    if (!isCommunityUserId(platform, userId)) return { ok: false, reason: 'unknown-person' }
+    if (!isUserId(platform, userId)) return { ok: false, reason: 'unknown-person' }
     // ChilloutVR GUIDs compare case-insensitively; VRChat IDs are kept as sent.
     const id = platform === 'chilloutvr' ? userId.toLowerCase() : userId
     const session = this.sessions.open(platform)

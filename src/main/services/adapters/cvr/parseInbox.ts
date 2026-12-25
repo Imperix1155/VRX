@@ -22,8 +22,7 @@ import {
   type InboxKind,
   type InboxLocation
 } from '@shared/inbox'
-import { CVR_INSTANCE_ID_RE } from './buildCvrJoinUrl'
-import { extractCvrPlatformUserId } from './cvrPlatformUserId'
+import { cvrUserId, isCvrInstanceId, isWorldId } from '@shared/platformIds'
 
 type WireRecord = Record<string, unknown>
 
@@ -39,20 +38,12 @@ function field(record: WireRecord, pascal: string): unknown {
   return undefined
 }
 
-function userIdOf(value: unknown): string | null {
-  if (typeof value !== 'string') return null
-  const result = extractCvrPlatformUserId(value)
-  return result.ok ? result.platformUserId : null
-}
-
-const WORLD_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
 /** `World (#123)` → `World`, matching how instance names show elsewhere. */
 const INSTANCE_SUFFIX = /\s*\(#[^)]*\)\s*$/
 
 function parseRecord(kind: InboxKind, record: WireRecord): InboxEntry | null {
   if (kind === 'friend-request') {
-    const senderId = userIdOf(field(record, 'Id'))
+    const senderId = cvrUserId(field(record, 'Id'))
     if (senderId === null) return null
     return {
       sourceId: senderId,
@@ -66,7 +57,7 @@ function parseRecord(kind: InboxKind, record: WireRecord): InboxEntry | null {
   const sourceId = field(record, 'Id')
   const sender = field(record, kind === 'invite' ? 'User' : 'Sender')
   if (!isInboxId(sourceId) || !isRecord(sender)) return null
-  const senderId = userIdOf(field(sender, 'Id'))
+  const senderId = cvrUserId(field(sender, 'Id'))
   if (senderId === null) return null
 
   let worldName: string | null = null
@@ -74,10 +65,10 @@ function parseRecord(kind: InboxKind, record: WireRecord): InboxEntry | null {
   if (kind === 'invite') {
     const world = field(record, 'World')
     const instanceId = field(record, 'InstanceId')
-    if (typeof instanceId === 'string' && CVR_INSTANCE_ID_RE.test(instanceId)) {
+    if (isCvrInstanceId(instanceId)) {
       const worldId = isRecord(world) ? field(world, 'Id') : null
       location = {
-        worldId: typeof worldId === 'string' && WORLD_ID_RE.test(worldId) ? worldId : '',
+        worldId: isWorldId('chilloutvr', worldId) ? worldId : '',
         instanceId
       }
     }

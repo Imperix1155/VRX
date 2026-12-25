@@ -1,7 +1,6 @@
 import {
   WORLD_RATING_CACHE_MS,
   WORLD_RATING_WRITE_SPACING_MS,
-  isVrchatWorldId,
   type SetWorldRatingFailure,
   type SetWorldRatingResult,
   type WorldRating,
@@ -13,6 +12,7 @@ import type { WorldRatingAdapter } from './adapters/WorldRatingAdapter'
 import { commonFailure, RequestCancelledError } from './adapters/errors'
 import { assertRequestLease, type RequestLease } from './adapters/RequestLease'
 import { SessionStates, type SessionState } from './sessionStates'
+import { isWorldId } from '@shared/platformIds'
 
 type WorldRatingLog = (
   message: 'world rating denied',
@@ -169,7 +169,7 @@ export class WorldRatingService {
 
   private worldId(platform: Platform, worldRef: string): string | null {
     const worldId = this.options.resolveWorld(platform, worldRef)
-    if (worldId === null || !isVrchatWorldId(worldId)) return null
+    if (worldId === null || !isWorldId('vrchat', worldId)) return null
     return worldId
   }
 

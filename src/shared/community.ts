@@ -38,21 +38,6 @@ export const COMMUNITY_SEARCH_COOLDOWN_MS = 2_000
 export const WORLD_LISTS = ['new', 'updated'] as const
 export type WorldList = (typeof WORLD_LISTS)[number]
 
-const GUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
-const VRC_USER_ID = new RegExp(`^usr_${GUID}$`, 'i')
-// Some early VRChat accounts keep a short legacy ID; accept only plain letters
-// and digits so nothing else can reach a request path.
-const VRC_LEGACY_USER_ID = /^[A-Za-z0-9]{6,32}$/
-const CVR_USER_ID = new RegExp(`^${GUID}$`, 'i')
-
-/** Shape check only. Main still reads a profile only for someone it knows. */
-export function isCommunityUserId(platform: Platform, value: unknown): value is string {
-  if (typeof value !== 'string') return false
-  return platform === 'vrchat'
-    ? VRC_USER_ID.test(value) || VRC_LEGACY_USER_ID.test(value)
-    : CVR_USER_ID.test(value)
-}
-
 /** Search text as main sends it: trimmed, inner spaces collapsed, or null when unusable. */
 export function normalizeCommunityQuery(value: unknown): string | null {
   if (typeof value !== 'string') return null

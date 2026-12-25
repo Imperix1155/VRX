@@ -1,14 +1,13 @@
-import { isCommunityUserId } from '@shared/community'
 import {
   GAME_FAVORITE_GROUP_NAME_MAX,
   GAME_FAVORITE_GROUPS_MAX,
   type GameFavoriteKind
 } from '@shared/gameFavorites'
-import { isHomeWorldId } from '@shared/homeWorld'
 import type { Platform } from '@shared/types'
 import type { ExploreWorldEvidence } from './ExploreAdapter'
 import type { RequestPriority } from './ApiAdmissionController'
 import type { LeasedAdapter, RequestLease } from './RequestLease'
+import { isUserId, isWorldId } from '@shared/platformIds'
 
 /** One group an item sits in. `entryId` is VRChat's favorite record id. */
 export interface GameFavoriteMembership {
@@ -78,7 +77,7 @@ export function isGameFavoriteId(
   kind: GameFavoriteKind,
   value: unknown
 ): value is string {
-  return kind === 'friend' ? isCommunityUserId(platform, value) : isHomeWorldId(platform, value)
+  return kind === 'friend' ? isUserId(platform, value) : isWorldId(platform, value)
 }
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -225,7 +224,7 @@ export function parseVrcFriendFavoritePage(
   const entries: Array<{ userId: string; groupName: string; entryId: string | null }> = []
   for (const entry of value) {
     const raw = record(entry)
-    if (!raw || raw.type !== 'friend' || !isCommunityUserId('vrchat', raw.favoriteId)) continue
+    if (!raw || raw.type !== 'friend' || !isUserId('vrchat', raw.favoriteId)) continue
     const tag = Array.isArray(raw.tags) ? raw.tags.find((t) => typeof t === 'string') : undefined
     if (typeof tag !== 'string' || !VRC_GROUP_NAME.test(tag)) continue
     const entryId = typeof raw.id === 'string' && VRC_FAVORITE_ENTRY_ID.test(raw.id) ? raw.id : null
@@ -243,7 +242,7 @@ export function parseVrcWorldFavoritePage(
   const entries: Array<{ worldId: string; groupName: string; entryId: string | null }> = []
   for (const entry of value) {
     const raw = record(entry)
-    if (!raw || !isHomeWorldId('vrchat', raw.id)) continue
+    if (!raw || !isWorldId('vrchat', raw.id)) continue
     if (typeof raw.favoriteGroup !== 'string' || !VRC_GROUP_NAME.test(raw.favoriteGroup)) continue
     const entryId =
       typeof raw.favoriteId === 'string' && VRC_FAVORITE_ENTRY_ID.test(raw.favoriteId)

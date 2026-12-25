@@ -1,4 +1,4 @@
-import { CVR_INSTANCE_ID_RE } from '../services/adapters/cvr/buildCvrJoinUrl'
+import { isCvrInstanceId, vrcLocation } from '@shared/platformIds'
 
 /**
  * URL allowlist for shell.openExternal (VRX-20, VRX-161).
@@ -37,7 +37,6 @@ export function isAllowedUrl(raw: string): boolean {
 }
 
 const MAX_LAUNCH_URL_LENGTH = MAX_URL_LENGTH
-const VRC_LAUNCH_ID_RE = /^wrld_[A-Za-z0-9_-]{1,128}:[A-Za-z0-9][A-Za-z0-9_~().-]{0,767}$/
 const CVR_START_IN_VR_RE = /^(?:true|false)$/
 
 function hasExactParams(url: URL, allowed: ReadonlySet<string>): boolean {
@@ -82,7 +81,7 @@ export function isAllowedLaunchUrl(raw: string): boolean {
     if (new Set(keys).size !== keys.length || keys.some((key) => !allowed.has(key))) return false
     const id = url.searchParams.get('id')
     const ref = url.searchParams.get('ref')
-    return VRC_LAUNCH_ID_RE.test(id ?? '') && (ref === null || ref === 'vrchat.com')
+    return vrcLocation(id) !== null && (ref === null || ref === 'vrchat.com')
   }
 
   if (raw.startsWith('chilloutvr://instance/join?')) {
@@ -92,7 +91,7 @@ export function isAllowedLaunchUrl(raw: string): boolean {
     if (!hasExactParams(url, new Set(['instanceId', 'startInVR']))) return false
     const instanceId = url.searchParams.get('instanceId') ?? ''
     const startInVR = url.searchParams.get('startInVR') ?? ''
-    if (!CVR_INSTANCE_ID_RE.test(instanceId) || !CVR_START_IN_VR_RE.test(startInVR)) return false
+    if (!isCvrInstanceId(instanceId) || !CVR_START_IN_VR_RE.test(startInVR)) return false
     return url.search === `?instanceId=${encodeURIComponent(instanceId)}&startInVR=${startInVR}`
   }
 

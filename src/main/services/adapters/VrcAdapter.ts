@@ -52,7 +52,8 @@ import { ExploreDataError } from './ExploreAdapter'
 import {
   parseVrcExploreCandidates,
   parseVrcExploreRoom,
-  parseVrcExploreWorld
+  parseVrcExploreWorld,
+  parseVrcExplorePublicAccess
 } from './vrchat/parseExplore'
 import {
   INSTANCE_OPTIONS_CACHE_MS,
@@ -62,7 +63,7 @@ import {
   parseInstanceOptionIds,
   type InstanceOptionCatalog
 } from './vrchat/instanceOptions'
-import { AVATAR_LIBRARY_MAX_ITEMS, isAvatarId, type AvatarItem } from '@shared/avatarLibrary'
+import { AVATAR_LIBRARY_MAX_ITEMS, type AvatarItem } from '@shared/avatarLibrary'
 import {
   AvatarDataError,
   type AvatarLibraryAdapter,
@@ -85,14 +86,12 @@ import {
   COMMUNITY_MY_GROUPS_MAX,
   COMMUNITY_PROFILE_MAX_ITEMS,
   COMMUNITY_SEARCH_MAX_RESULTS,
-  isCommunityUserId,
   type CommunityGroup,
   type CommunityWorld,
   type PersonProfile,
   type WorldList
 } from '@shared/community'
-import { isHomeWorldId } from '@shared/homeWorld'
-import { isVrchatWorldId, type WorldRating, type WorldRatingValue } from '@shared/worldRating'
+import type { WorldRating, WorldRatingValue } from '@shared/worldRating'
 import {
   FriendActionRefusedError,
   type FriendActionsAdapter,
@@ -139,6 +138,7 @@ import {
   parseVrcProfile,
   parseVrcProfileWorlds
 } from './vrchat/parseCommunity'
+import { isAvatarId, isUserId, isWorldId, vrcLocation } from '@shared/platformIds'
 
 export interface VrcLiveWiring {
   /** Captures main's location fence when a physical roster read begins. */
@@ -217,21 +217,11 @@ const authTokenSchema = z.object({ token: z.string() })
 
 const VRC_EXPLORE_CANDIDATE_LIMIT = 12
 const EXPLORE_ROOM_ID_LIMIT = 100
-const vrcExploreWorldId = /^wrld_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const vrcExploreRoomId = /^[A-Za-z0-9_-]{1,80}(?:~[A-Za-z]+(?:\([A-Za-z0-9_-]{0,160}\))?)*$/
 
 function recordValue(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : null
-}
-
-function isVrcExploreWorldId(value: string): boolean {
-  return vrcExploreWorldId.test(value)
-}
-
-function isVrcExploreRoomId(value: string): boolean {
-  return value.length <= 1024 && vrcExploreRoomId.test(value)
 }
 
 /** VRChat Basic auth: `base64(urlencode(username):urlencode(password))`. */
@@ -281,18 +271,6 @@ class StaleSessionError extends AuthError {
     super('Session ended')
     this.name = 'StaleSessionError'
   }
-}
-
-/**
- * A well-formed VRChat instance location: `wrld_<id>:<instance>[~tags]`. Validated
- * BEFORE the value is interpolated into a request URL path so a crafted instanceId
- * can't carry URL-structural characters (`/ ? # \ %`), whitespace, or control chars
- * and rewrite the authenticated request path (VRX-51 security review). The instance
- * segment legitimately contains `~ ( ) :` — none URL-structural in a path segment —
- * so a denylist of structural characters preserves valid locations.
- */
-function isInstanceLocation(location: string): boolean {
-  return /^wrld_[A-Za-z0-9_-]+:[^/?#\\\s%]+$/.test(location)
 }
 
 /**
@@ -1010,7 +988,7 @@ export class VrcAdapter
     worldId: string,
     context: ExploreRequestContext
   ): Promise<ExploreWorldDetail | null> {
-    if (!isVrcExploreWorldId(worldId)) throw new ExploreDataError('Invalid VRChat world id')
+    if (!isWorldId('vrchat', worldId)) throw new ExploreDataError('Invalid VRChat world id')
     const raw = await this.runExploreRequest(context, () =>
       this.get(
         `/worlds/${encodeURIComponent(worldId)}`,
@@ -1044,7 +1022,10 @@ export class VrcAdapter
     target: { worldId: string; instanceId: string },
     context: ExploreRequestContext
   ): Promise<ExploreRoomEvidence | null> {
-    if (!isVrcExploreWorldId(target.worldId) || !isVrcExploreRoomId(target.instanceId)) {
+    if (
+      !isWorldId('vrchat', target.worldId) ||
+      parseVrcExplorePublicAccess(target.instanceId) === null
+    ) {
       throw new ExploreDataError('Invalid VRChat room target')
     }
     const catalog = await this.instanceOptionCatalog(context)
@@ -1274,7 +1255,7 @@ export class VrcAdapter
 
   /** `POST /user/{id}/friendRequest`, no body, as VRCX sends it. */
   async sendFriendRequest(userId: string, lease: RequestLease): Promise<void> {
-    if (!isCommunityUserId('vrchat', userId) || userId === this.accountId) {
+    if (!isUserId('vrchat', userId) || userId === this.accountId) {
       throw new FriendActionRefusedError('Not a VRChat user VRX can send a request to')
     }
     await this.friendWrite(lease, 'POST', `/user/${encodeURIComponent(userId)}/friendRequest`)
@@ -1306,7 +1287,7 @@ export class VrcAdapter
   // ── Home world (one user-pressed write at a time) ───────────────────────────
 
   async setHomeWorld(worldId: string, lease: RequestLease): Promise<void> {
-    if (!isHomeWorldId('vrchat', worldId)) throw new HomeWorldIdError('Invalid VRChat world id')
+    if (!isWorldId('vrchat', worldId)) throw new HomeWorldIdError('Invalid VRChat world id')
     const accountId = this.accountId
     if (accountId === null) throw new AuthError()
     // VRCX sends the same one-field update to the signed-in user.
@@ -1350,7 +1331,7 @@ export class VrcAdapter
     method: 'GET' | 'PUT' | 'DELETE',
     value?: WorldRatingValue
   ): Promise<WorldRating> {
-    if (!isVrchatWorldId(worldId)) throw new WorldRatingIdError('Invalid VRChat world id')
+    if (!isWorldId('vrchat', worldId)) throw new WorldRatingIdError('Invalid VRChat world id')
     const path = `/worlds/${encodeURIComponent(worldId)}/rating`
     const options = { ...this.communityOptions(lease), retry: 'none' as const }
     const raw = await this.runCommunityRequest(lease, () => {
@@ -1367,7 +1348,7 @@ export class VrcAdapter
   // Read-only; each one follows a user action and waits in the shared line.
 
   async getProfile(userId: string, lease: RequestLease): Promise<PersonProfile | null> {
-    if (!isCommunityUserId('vrchat', userId)) throw new CommunityDataError('Invalid VRChat user id')
+    if (!isUserId('vrchat', userId)) throw new CommunityDataError('Invalid VRChat user id')
     let raw: unknown
     try {
       raw = await this.runCommunityRequest(lease, () =>
@@ -1388,7 +1369,7 @@ export class VrcAdapter
     userId: string,
     lease: RequestLease
   ): Promise<CommunityList<CommunityWorld>> {
-    if (!isCommunityUserId('vrchat', userId)) throw new CommunityDataError('Invalid VRChat user id')
+    if (!isUserId('vrchat', userId)) throw new CommunityDataError('Invalid VRChat user id')
     const query = new URLSearchParams({
       userId,
       releaseStatus: 'public',
@@ -1408,7 +1389,7 @@ export class VrcAdapter
     userId: string,
     lease: RequestLease
   ): Promise<CommunityList<CommunityGroup>> {
-    if (!isCommunityUserId('vrchat', userId)) throw new CommunityDataError('Invalid VRChat user id')
+    if (!isUserId('vrchat', userId)) throw new CommunityDataError('Invalid VRChat user id')
     const raw = await this.runCommunityRequest(lease, () =>
       this.get(
         `/users/${encodeURIComponent(userId)}/groups`,
@@ -1629,7 +1610,7 @@ export class VrcAdapter
   }
 
   private socialUserId(userId: string): string {
-    if (!isCommunityUserId('vrchat', userId)) throw new SocialDataError('Invalid VRChat user id')
+    if (!isUserId('vrchat', userId)) throw new SocialDataError('Invalid VRChat user id')
     return userId
   }
 
@@ -1747,7 +1728,7 @@ export class VrcAdapter
   // A read and a write each follow a user action; a write is never resent.
 
   async readAccountNote(userId: string, lease: RequestLease): Promise<string | null> {
-    if (!isCommunityUserId('vrchat', userId)) throw new CommunityDataError('Invalid VRChat user id')
+    if (!isUserId('vrchat', userId)) throw new CommunityDataError('Invalid VRChat user id')
     // Always a new read, since a save must see what the account holds now; the
     // full profile that follows may use the same answer.
     const raw = await this.runCommunityRequest(lease, () =>
@@ -1757,7 +1738,7 @@ export class VrcAdapter
   }
 
   async writeAccountNote(userId: string, note: string, lease: RequestLease): Promise<void> {
-    if (!isCommunityUserId('vrchat', userId)) throw new CommunityDataError('Invalid VRChat user id')
+    if (!isUserId('vrchat', userId)) throw new CommunityDataError('Invalid VRChat user id')
     await this.runCommunityRequest(lease, () =>
       this.post(
         '/userNotes',
@@ -2092,17 +2073,14 @@ export class VrcAdapter
     return buildVrcJoinUrl(instance.worldId, instance.instanceId, instance.region ?? undefined)
   }
   async selfInvite(instanceId: string): Promise<void> {
-    // Validate the location BEFORE URL use: a crafted instanceId could otherwise
-    // rewrite the authenticated POST path (VRX-51 security review). Callers own
-    // when an invite is wanted; a public instance is fine when VRChat is open.
-    if (!isInstanceLocation(instanceId)) {
-      throw new Error('Invalid instance location')
-    }
+    // The location goes into the request path, so its shape is checked first.
+    // Callers own when an invite is wanted; a public instance is fine when
+    // VRChat is open.
+    if (vrcLocation(instanceId) === null) throw new Error('Invalid instance location')
     this.assertDurableSession()
 
-    // VRChat's location string is the full `worldId:nonce[~tags]` — send it raw
-    // (now validated free of URL-structural characters). The Notification response
-    // is discarded (returns void); z.unknown() tolerates benign API drift.
+    // VRChat takes its location string as it is, not encoded. The Notification
+    // it answers with is not read.
     // every authenticated call path must route AuthError through this emit — a dead
     // cookie must never be swallowed as a generic operation failure (VRX-42).
     const generation = this.sessionGeneration
