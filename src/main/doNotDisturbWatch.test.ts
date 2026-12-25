@@ -68,6 +68,29 @@ describe('DoNotDisturbGameWatch', () => {
     watch.stop()
   })
 
+  it('ends when a game that was open at first has stopped and starts again', async () => {
+    const end = vi.fn()
+    const reads = [
+      new Set<Platform>(['vrchat']),
+      new Set<Platform>(),
+      new Set<Platform>(['vrchat'])
+    ]
+    const runningPlatforms = vi.fn(() => Promise.resolve(reads.shift() ?? null))
+    const watch = new DoNotDisturbGameWatch({
+      choice: () => 'until-off',
+      until: () => null,
+      endOnGameStart: () => true,
+      now: () => NOW,
+      runningPlatforms,
+      end,
+      intervalMs: 1
+    })
+    watch.sync()
+    await vi.waitFor(() => expect(end).toHaveBeenCalledTimes(1))
+    expect(runningPlatforms).toHaveBeenCalledTimes(3)
+    watch.stop()
+  })
+
   it('does not treat the first successful list after a failure as a game start', async () => {
     const end = vi.fn()
     const reads: Array<ReadonlySet<Platform> | null> = [null, new Set(['vrchat'])]

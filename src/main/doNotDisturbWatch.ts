@@ -1,16 +1,12 @@
-import {
-  doNotDisturbAfterGames,
-  isDoNotDisturbActive,
-  type DoNotDisturbChoice
-} from '@shared/doNotDisturb'
+import { isDoNotDisturbActive, type DoNotDisturbChoice } from '@shared/doNotDisturb'
 import type { Platform } from '@shared/types'
 
 /** How often a mute that ends when a game starts looks at the process list. */
 export const DO_NOT_DISTURB_GAME_POLL_MS = 5_000
 
-/** One mute being watched: the games seen open so far, null before the first look. */
+/** One mute being watched: the games open at the last look, null before the first. */
 interface Watch {
-  seen: Set<Platform> | null
+  seen: ReadonlySet<Platform> | null
 }
 
 /**
@@ -76,18 +72,16 @@ export class DoNotDisturbGameWatch {
       this.stop()
       return
     }
-    const step = doNotDisturbAfterGames({
-      active: true,
-      endOnGameStart: true,
-      seen: watch.seen,
-      running
-    })
-    if (step.action === 'end') {
-      this.stop()
-      this.options.end()
-      return
+    // A list that could not be read says nothing about what is open.
+    if (running !== null) {
+      const { seen } = watch
+      if (seen !== null && [...running].some((platform) => !seen.has(platform))) {
+        this.stop()
+        this.options.end()
+        return
+      }
+      watch.seen = running
     }
-    if (step.action === 'baseline' || step.action === 'keep') watch.seen = step.seen
     this.timer = setTimeout(
       () => void this.tick(watch),
       this.options.intervalMs ?? DO_NOT_DISTURB_GAME_POLL_MS

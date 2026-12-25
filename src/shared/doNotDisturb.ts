@@ -5,7 +5,6 @@
  * never mutes for it. Nothing here talks to a platform.
  */
 import type { OwnStatus } from './ownProfile'
-import type { Platform } from './types'
 
 export const DO_NOT_DISTURB_CHOICES = ['off', '1h', '3h', 'until-off'] as const
 export type DoNotDisturbChoice = (typeof DO_NOT_DISTURB_CHOICES)[number]
@@ -80,29 +79,6 @@ export function doNotDisturbRemain(
   const hours = Math.floor(totalMinutes / 60)
   const minutes = totalMinutes % 60
   return minutes === 0 ? { kind: 'hours', count: hours } : { kind: 'hours-minutes', hours, minutes }
-}
-
-export type GameWatchStep =
-  | { action: 'ignore' }
-  | { action: 'unknown' }
-  | { action: 'baseline'; seen: Set<Platform> }
-  | { action: 'keep'; seen: Set<Platform> }
-  | { action: 'end' }
-
-export function doNotDisturbAfterGames(input: {
-  active: boolean
-  endOnGameStart: boolean
-  seen: ReadonlySet<Platform> | null
-  /** `null` means the process list could not be read. */
-  running: ReadonlySet<Platform> | null
-}): GameWatchStep {
-  if (!input.active || !input.endOnGameStart) return { action: 'ignore' }
-  if (input.running === null) return { action: 'unknown' }
-  if (input.seen === null) return { action: 'baseline', seen: new Set(input.running) }
-  for (const platform of input.running) {
-    if (!input.seen.has(platform)) return { action: 'end' }
-  }
-  return { action: 'keep', seen: new Set(input.running) }
 }
 
 /**
