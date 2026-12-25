@@ -15,7 +15,7 @@
 import type { FriendListFacts, FriendListKind } from '@shared/activity'
 import type { AdapterEvent, Friend, Platform } from '@shared/types'
 import type { RosterCompleteness } from './adapters/IPlatformAdapter'
-import type { SavedFriend, SavedNameChange } from './historyDatabase'
+import type { HistoryAccess, SavedFriend } from './historyDatabase'
 
 /** Complete lists in a row a friend must be missing from before they count as gone. */
 const MISSES_BEFORE_REMOVED = 2
@@ -32,25 +32,15 @@ export interface FriendListChange {
   previousName?: string
 }
 
-/** The saved copy, for the account signed in right now on that platform. */
-export interface FriendLogStore {
-  /** The saved friends list, or null when nothing is being saved. */
-  load(platform: Platform): SavedFriend[] | null
-  save(platform: Platform, friends: readonly SavedFriend[]): void
-  remove(platform: Platform, platformUserId: string): void
-  nameChanged(platform: Platform, platformUserId: string, previousName: string, at: number): void
-  friend(platform: Platform, platformUserId: string): SavedFriend | null
-  names(platform: Platform, platformUserId: string, limit: number): SavedNameChange[]
-  clearAll(): void
-}
-
 export interface FriendLogOptions {
+  /** Where the list is saved between runs. It is never removed by age:
+   *  "friends since" is only worth having if it stays. */
+  saved: HistoryAccess
   now: () => number
   /** Read at each decision: whether the user keeps activity at all. */
   isEnabled: () => boolean
   /** A change to show in the Activity list. */
   record: (change: FriendListChange) => void
-  store?: FriendLogStore
 }
 
 interface PlatformState {
@@ -92,7 +82,7 @@ export class FriendLog {
         first.push(saved)
       }
       state.started = true
-      this.options.store?.save(platform, first)
+      this.save(platform, first)
       return
     }
 
@@ -112,7 +102,7 @@ export class FriendLog {
     }
     // Saved, so a friend removed while VRX was closed is still noticed: the
     // second list without them can be the next launch's.
-    if (missed.length > 0) this.options.store?.save(platform, missed)
+    if (missed.length > 0) this.save(platform, missed)
   }
 
   /** Live events VRX already receives. */
@@ -143,10 +133,15 @@ export class FriendLog {
 
   /** What is saved about one friendship. */
   facts(platform: Platform, friendId: string): FriendListFacts {
-    const store = this.options.store
+    const { database, readKey } = this.options.saved
+    const accountKey = readKey(platform)
     const known =
-      this.states.get(platform)?.friends.get(friendId) ?? store?.friend(platform, friendId)
-    const names = store?.names(platform, friendId, FRIEND_PREVIOUS_NAMES_MAX) ?? []
+      this.states.get(platform)?.friends.get(friendId) ??
+      (accountKey === null ? null : database.savedFriend(accountKey, friendId))
+    const names =
+      accountKey === null
+        ? []
+        : database.nameChanges(accountKey, friendId, FRIEND_PREVIOUS_NAMES_MAX)
     return {
       platform,
       friendId,
@@ -163,18 +158,18 @@ export class FriendLog {
 
   /** Saving was just turned on: save the lists known now. */
   saveAll(): void {
-    const store = this.options.store
-    if (store === undefined) return
-    for (const [platform, state] of this.states) {
-      if (!state.started) continue
-      store.save(platform, [...state.friends.values()])
-    }
+    for (const [platform, state] of this.states) this.save(platform, [...state.friends.values()])
   }
 
-  /** The user turned activity off: forget everything, saved history included. */
-  clearAll(): void {
+  /** Forget what is in memory: the next list starts from what is saved. */
+  forget(): void {
     this.states.clear()
-    this.options.store?.clearAll()
+  }
+
+  private save(platform: Platform, friends: readonly SavedFriend[]): void {
+    const { database, saveKey } = this.options.saved
+    const accountKey = saveKey(platform)
+    if (accountKey !== null) database.saveFriends(accountKey, friends)
   }
 
   /** A friend is on the list: new, renamed, or as before. */
@@ -189,7 +184,7 @@ export class FriendLog {
         misses: 0
       }
       state.friends.set(friend.platformUserId, saved)
-      this.options.store?.save(platform, [saved])
+      this.save(platform, [saved])
       this.options.record({
         kind: 'added',
         platform,
@@ -201,20 +196,19 @@ export class FriendLog {
     const wasMissed = known.misses > 0
     known.misses = 0
     if (known.displayName === friend.displayName) {
-      if (wasMissed) this.options.store?.save(platform, [known])
+      if (wasMissed) this.save(platform, [known])
       return
     }
     const previousName = known.displayName
     known.displayName = friend.displayName
-    this.options.store?.save(platform, [known])
+    this.save(platform, [known])
     // A saved row with no name yet just takes the name; nothing changed.
     if (previousName.trim() === '') return
-    this.options.store?.nameChanged(
-      platform,
-      friend.platformUserId,
-      previousName,
-      this.options.now()
-    )
+    const { database, saveKey } = this.options.saved
+    const accountKey = saveKey(platform)
+    if (accountKey !== null) {
+      database.insertNameChange(accountKey, friend.platformUserId, previousName, this.options.now())
+    }
     this.options.record({
       kind: 'renamed',
       platform,
@@ -228,7 +222,9 @@ export class FriendLog {
     const known = state.friends.get(platformUserId)
     if (known === undefined) return
     state.friends.delete(platformUserId)
-    this.options.store?.remove(platform, platformUserId)
+    const { database, saveKey } = this.options.saved
+    const accountKey = saveKey(platform)
+    if (accountKey !== null) database.removeSavedFriend(accountKey, platformUserId)
     this.options.record({
       kind: 'removed',
       platform,
@@ -247,7 +243,9 @@ export class FriendLog {
     // Until a starting point exists, look again: the saved copy only answers
     // once the account is known.
     if (!state.started) {
-      const saved = this.options.store?.load(platform) ?? []
+      const { database, readKey } = this.options.saved
+      const accountKey = readKey(platform)
+      const saved = accountKey === null ? [] : database.savedFriends(accountKey)
       if (saved.length > 0) {
         state.started = true
         for (const friend of saved) state.friends.set(friend.platformUserId, { ...friend })

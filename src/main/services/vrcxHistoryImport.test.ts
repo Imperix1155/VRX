@@ -23,7 +23,7 @@ let vrcxPath: string
 let vrcx: DatabaseSync
 let database: HistoryDatabase
 let keeping: boolean
-let accountKey: string | null
+let accountId: string | null
 let cutoff: number | null
 let snapshot: 'ok' | 'busy' | 'unavailable'
 
@@ -31,7 +31,7 @@ function options(overrides: Partial<VrcxHistoryImportOptions> = {}): VrcxHistory
   return {
     database,
     isKeeping: () => keeping,
-    accountKey: () => accountKey,
+    accountId: () => accountId,
     keepCutoff: () => cutoff,
     maxVisits: 1_000,
     readSnapshot: async (read) => {
@@ -111,7 +111,7 @@ beforeEach(() => {
   `)
   database = new HistoryDatabase({ path: null })
   keeping = true
-  accountKey = KEY
+  accountId = ME
   cutoff = null
   snapshot = 'ok'
 })
@@ -140,7 +140,7 @@ describe('importVrcxHistory', () => {
     keeping = false
     await expect(importVrcxHistory(options())).resolves.toEqual({ ok: false, reason: 'off' })
     keeping = true
-    accountKey = null
+    accountId = null
     await expect(importVrcxHistory(options())).resolves.toEqual({
       ok: false,
       reason: 'signed-out'
@@ -158,7 +158,7 @@ describe('importVrcxHistory', () => {
   })
 
   it('says when VRCX holds nothing for this account', async () => {
-    accountKey = 'vrchat:usr_someone-else'
+    accountId = 'usr_someone-else'
     await expect(importVrcxHistory(options())).resolves.toEqual({
       ok: false,
       reason: 'no-history'
@@ -366,7 +366,7 @@ describe('importVrcxHistory', () => {
     const result = await importVrcxHistory(
       options({
         pause: () => {
-          accountKey = 'vrchat:usr_other'
+          accountId = 'usr_other'
           return Promise.resolve()
         }
       })
@@ -392,7 +392,7 @@ describe('importVrcxHistory', () => {
     const stopped = await importVrcxHistory(
       options({
         pause: () => {
-          accountKey = 'vrchat:usr_other'
+          accountId = 'usr_other'
           return Promise.resolve()
         }
       })
@@ -401,7 +401,7 @@ describe('importVrcxHistory', () => {
     // Only a whole room was saved: the one being read is not there at all.
     expect(visits().map((visit) => [visit.worldName, visit.people])).toEqual([['The Room', 1]])
 
-    accountKey = KEY
+    accountId = ME
     await expect(importVrcxHistory(options())).resolves.toMatchObject({ ok: true, visits: 1 })
     expect(visits().map((visit) => [visit.worldName, visit.people])).toEqual([
       ['Crowded', 1_500],
@@ -451,18 +451,18 @@ describe('importVrcxHistory', () => {
 
     it('saves nothing once the account signed out', async () => {
       small()
-      const result = await importVrcxHistory(options(whileCopying(() => (accountKey = null))))
+      const result = await importVrcxHistory(options(whileCopying(() => (accountId = null))))
       expect(result).toEqual({ ok: false, reason: 'signed-out' })
       expectNothingSaved()
     })
 
     it('saves nothing under either account once another one signed in', async () => {
       small()
-      const other = 'vrchat:usr_other'
-      const result = await importVrcxHistory(options(whileCopying(() => (accountKey = other))))
+      const other = 'usr_other'
+      const result = await importVrcxHistory(options(whileCopying(() => (accountId = other))))
       expect(result).toEqual({ ok: false, reason: 'failed' })
       expectNothingSaved()
-      expectNothingSaved(other)
+      expectNothingSaved(`vrchat:${other}`)
     })
   })
 
@@ -523,7 +523,7 @@ describe('importVrcxHistory', () => {
       person('OnPlayerJoined', OTHER, 'Other me', T0 + 60 * MINUTE, 0, THEIRS)
 
       await importVrcxHistory(options())
-      accountKey = otherKey
+      accountId = OTHER
       await importVrcxHistory(options())
       const savedFor = (key: string): Array<string | null> =>
         database

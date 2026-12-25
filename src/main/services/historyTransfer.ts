@@ -11,7 +11,7 @@
 import { copyFile, mkdtemp, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { HistoryBackupResult, HistoryRestored } from '@shared/historyTransfer'
-import type { HistoryDatabase, HistoryJobWrites } from './historyDatabase'
+import type { HistoryDatabase } from './historyDatabase'
 
 /** The largest file a restore reads. */
 export const MAX_HISTORY_BACKUP_BYTES = 4 * 1024 ** 3
@@ -33,18 +33,12 @@ const WORK_FILE = 'history.sqlite3'
 
 export interface HistoryTransferOptions {
   database: HistoryDatabase
-  /** Whether activity is being saved at all. */
+  /** Whether history is kept in the file right now. */
   isKeeping: () => boolean
   /** A folder private to this user for the working copy (the temp folder). */
   workDirectory: () => string
   /** Everything in memory starts over from the restored rows. */
   afterRestore: () => void
-}
-
-/** The database's writes, each made only while history is still kept in the
- *  file. */
-function writes(options: HistoryTransferOptions): HistoryJobWrites {
-  return options.database.job(() => options.isKeeping() && options.database.storage === 'file')
 }
 
 /** The name a backup is offered under: `vrx-history-2026-11-15.sqlite3`. */
@@ -59,15 +53,13 @@ export async function backUpHistory(
   options: HistoryTransferOptions,
   targetPath: string
 ): Promise<HistoryBackupResult> {
-  if (!options.isKeeping() || options.database.storage !== 'file') {
-    return { ok: false, reason: 'off' }
-  }
+  if (!options.isKeeping()) return { ok: false, reason: 'off' }
   let work: string | null = null
   try {
     work = await mkdtemp(join(options.workDirectory(), 'vrx-history-'))
     const copy = join(work, WORK_FILE)
     // Asked again at the write: the setting may have changed while waiting.
-    const saved = writes(options).backupTo(copy)
+    const saved = options.database.job(options.isKeeping).backupTo(copy)
     if (saved !== 'saved') return { ok: false, reason: saved === 'stopped' ? 'off' : 'failed' }
     await copyFile(copy, targetPath)
     return { ok: true }
@@ -85,9 +77,7 @@ export async function restoreHistory(
   sourcePath: string,
   beforeReplace: () => boolean = () => true
 ): Promise<HistoryRestored> {
-  if (!options.isKeeping() || options.database.storage !== 'file') {
-    return { ok: false, reason: 'off' }
-  }
+  if (!options.isKeeping()) return { ok: false, reason: 'off' }
   let work: string | null = null
   try {
     const source = await stat(sourcePath)
@@ -99,7 +89,7 @@ export async function restoreHistory(
     await copyFile(sourcePath, copy)
     // Asked again at the write: the setting may have changed while the file
     // was being copied.
-    const job = writes(options)
+    const job = options.database.job(options.isKeeping)
     if (!job.holds()) return { ok: false, reason: 'off' }
     if (!beforeReplace()) return { ok: false, reason: 'failed' }
     const outcome = job.restoreFrom(copy)

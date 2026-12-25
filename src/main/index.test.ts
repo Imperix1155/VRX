@@ -212,7 +212,7 @@ describe('main account boundary wiring', () => {
     // Waiting for the friends list to be read first left the Activity page
     // saying "No activity yet" for many seconds after every launch.
     const options = optionsOf('new AccountBoundary')
-    expect(options).toContain('onSignedIn: (platform) => activityFeed.hydrate(platform)')
+    expect(options).toContain('onSignedIn: (platform) => history.signedIn(platform)')
     expect(options).toContain(
       "onGone: (platform) => sendToWindows('identity-boundary', { platform })"
     )
@@ -224,8 +224,8 @@ describe('main account boundary wiring', () => {
     expect(order[0]).toBe('appStatus')
     expect(order.slice(-2)).toEqual(['accountBoundary', 'windows'])
     // A reconnect empties the alerts and the list; the roster read teaches them again.
-    expect(order.indexOf('rosterCatchUp')).toBeGreaterThan(order.indexOf('friendAlerts'))
-    expect(order.indexOf('rosterCatchUp')).toBeGreaterThan(order.indexOf('activityFeed'))
+    const taught = order.slice(0, order.indexOf('rosterCatchUp'))
+    expect(taught).toEqual(expect.arrayContaining(['friendAlerts', 'activity']))
   })
 })
 

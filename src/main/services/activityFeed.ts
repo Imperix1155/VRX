@@ -18,6 +18,7 @@ import {
 } from '@shared/constants'
 import { isWorldHidden } from '@shared/hotInstanceKey'
 import { FriendAlerts, type FriendAlert } from './friendAlerts'
+import { toActivityEntry, type HistoryAccess, type SavedActivityRow } from './historyDatabase'
 
 /** Where an entry happened. Kept in main only, so a world name that resolves a
  *  moment after the move can still fill the entry in. Never kept for a hidden
@@ -36,25 +37,9 @@ interface EventLocation {
   location: EntryLocation | null
 }
 
-/**
- * Where entries are saved between runs (`activityHistory.ts`). Every call is
- * about the account signed in right now on that platform; the store resolves
- * it. A store that is not saving ignores writes and answers `null` for pages.
- */
-export interface ActivityStore {
-  /** The largest id ever saved, so new ids keep increasing across restarts. */
-  maxId(): number
-  append(entry: ActivityEntry): void
-  setWorldName(id: number, worldName: string): void
-  /** The signed-in account's newest saved entries, newest first. */
-  recent(platform: Platform, limit: number): ActivityEntry[]
-  /** Saved entries in a scope, newest first, or null when nothing is saved. */
-  page(request: ActivityPageRequest, limit: number): ActivityEntry[] | null
-  clear(platform: Platform, kinds: readonly ActivityKind[] | null): void
-  clearAll(): void
-}
-
 export interface ActivityFeedOptions {
+  /** Where entries are saved between runs. */
+  saved: HistoryAccess
   /** Wall clock for the time shown on each entry. */
   now: () => number
   /** Monotonic clock for the transition engine. */
@@ -62,10 +47,8 @@ export interface ActivityFeedOptions {
   /** Read at each transition: whether the user has the activity list on. */
   isEnabled: () => boolean
   resolveName: (platform: Platform, platformUserId: string) => string | null
-  /** Entries were added, filled in, or cleared. */
+  /** Entries were added or filled in. */
   onChanged: () => void
-  /** The saved copy. Without one the list is memory only. */
-  store?: ActivityStore
 }
 
 /** A world name arriving later than this no longer changes an old entry. */
@@ -78,10 +61,10 @@ const PLATFORMS: readonly Platform[] = ['vrchat', 'chilloutvr']
  * transition engine over the same adapter events, so "came online", "joined a
  * world", and "went offline" mean exactly what the alerts mean, without the
  * alerts' toast rate limit. It makes no requests. The newest entries per
- * platform stay in memory for the page; with a store, each one is also saved
- * under its account, so an account's list comes back when it signs in again
- * (`hydrate`) and older entries can be read a page at a time (`page`). An
- * account boundary drops the outgoing account's entries from memory.
+ * platform stay in memory for the page; while history is saved, each one is
+ * also saved under its account, so an account's list comes back when it signs
+ * in again (`hydrate`) and older entries can be read a page at a time
+ * (`page`). `history.ts` decides when either is forgotten, and says so.
  *
  * Privacy matches the alerts: a friend set to Ask Me or Do Not Disturb never
  * has a world recorded, and their moves between worlds are not recorded.
@@ -98,7 +81,7 @@ export class ActivityFeed {
   private changed = false
 
   constructor(private readonly options: ActivityFeedOptions) {
-    this.nextId = (options.store?.maxId() ?? 0) + 1
+    this.nextId = options.saved.database.maxActivityId() + 1
     this.engine = new FriendAlerts({
       notify: (alert) => this.record(alert),
       clock: options.clock,
@@ -138,117 +121,84 @@ export class ActivityFeed {
   /**
    * An account is signed in on this platform: bring its saved entries back
    * into the list. Entries already in memory stay; nothing is saved twice.
+   * A platform with fewer than its allowance in memory then holds every entry
+   * saved for the account, which is how the page knows nothing older exists.
    */
   hydrate(platform: Platform): void {
-    if (this.refill(platform)) {
-      this.changed = true
-      this.flush()
-    }
-  }
-
-  /** Top memory back up from the saved copy. While entries are saved, a
-   *  platform with fewer than its allowance in memory then holds every entry
-   *  saved for the account, which is how the page knows nothing older exists. */
-  private refill(platform: Platform): boolean {
-    const saved = this.options.store?.recent(platform, ACTIVITY_MAX_ENTRIES_PER_PLATFORM)
-    if (saved === undefined || saved.length === 0) return false
+    const { database, readKey } = this.options.saved
+    const accountKey = readKey(platform)
+    if (accountKey === null) return
     const platformEntries = this.platformEntries(platform)
     const known = new Set(platformEntries.map((entry) => entry.id))
-    const added: StoredEntry[] = []
-    for (const entry of saved) {
-      if (entry.platform !== platform || known.has(entry.id)) continue
-      known.add(entry.id)
-      added.push({ ...entry, location: null })
-    }
-    if (added.length === 0) return false
-    const merged = [...platformEntries, ...added].sort((a, b) => a.id - b.id)
-    platformEntries.splice(
-      0,
-      platformEntries.length,
-      ...merged.slice(Math.max(0, merged.length - ACTIVITY_MAX_ENTRIES_PER_PLATFORM))
+    const saved = toEntries(database.recentActivity(accountKey, ACTIVITY_MAX_ENTRIES_PER_PLATFORM))
+      .filter((entry) => !known.has(entry.id))
+      .map((entry) => ({ ...entry, location: null }))
+    this.replace(
+      platform,
+      [...platformEntries, ...saved]
+        .sort((a, b) => a.id - b.id)
+        .slice(-ACTIVITY_MAX_ENTRIES_PER_PLATFORM)
     )
-    return true
   }
 
   /**
    * Older entries than the list holds, or one friend's entries: newest first,
-   * one page at a time, or a stretch that is already open (`downTo`). Read
-   * from the saved copy when there is one, else from memory. Like every read
-   * here, it asks no platform for anything.
+   * one page at a time, or a stretch that is already open (`downTo`). What is
+   * saved and what is in memory together: an entry that is not saved, by
+   * choice or because the file could not be written, is in memory alone. Like
+   * every read here, it asks no platform for anything.
    */
   page(request: ActivityPageRequest): ActivityPage {
     const size = request.downTo === undefined ? ACTIVITY_PAGE_SIZE : ACTIVITY_STRETCH_MAX
-    const found =
-      this.options.store?.page(request, size + 1) ?? this.pageFromMemory(request, size + 1)
-    return { entries: found.slice(0, size), hasMore: found.length > size }
+    const found = new Map<number, ActivityEntry>()
+    for (const entry of [
+      ...this.pageFromMemory(request, size + 1),
+      ...this.pageFromSaved(request, size + 1)
+    ]) {
+      found.set(entry.id, entry)
+    }
+    const entries = [...found.values()].sort((a, b) => b.id - a.id)
+    return { entries: entries.slice(0, size), hasMore: entries.length > size }
   }
 
   /** Saving was just turned on: save what the list holds now. */
   saveAll(): void {
-    const store = this.options.store
-    if (store === undefined) return
     for (const platformEntries of this.entries.values()) {
-      for (const entry of platformEntries) store.append(toPublicEntry(entry))
+      for (const entry of platformEntries) this.save(entry)
     }
   }
 
   /** An account boundary: its entries leave memory. Saved ones stay under it. */
   clearPlatform(platform: Platform): void {
     this.engine.clearPlatform(platform)
-    const platformEntries = this.platformEntries(platform)
-    if (platformEntries.length === 0) return
-    platformEntries.length = 0
-    this.changed = true
-    this.flush()
+    this.replace(platform, [])
   }
 
   /** The page's Clear: forget what it shows, these platforms' entries of the
    *  shown kind. History the page hides (the other platform, other kinds)
    *  stays. */
   clear(platforms: readonly Platform[], filter: ActivityFilter): void {
-    let any = false
+    const { database, readKey } = this.options.saved
     const kinds = activityKindsOf(filter)
     for (const platform of new Set(platforms)) {
+      const accountKey = readKey(platform)
       // The saved copy can hold older entries than memory does.
-      this.options.store?.clear(platform, kinds)
-      const platformEntries = this.platformEntries(platform)
-      const kept = platformEntries.filter((entry) => kinds !== null && !kinds.includes(entry.kind))
-      if (kept.length !== platformEntries.length) {
-        platformEntries.splice(0, platformEntries.length, ...kept)
-        any = true
-      }
+      if (accountKey !== null) database.deleteActivity(accountKey, kinds)
+      this.keepOnly(platform, (entry) => !matchesActivityFilter(entry.kind, filter))
       // Older saved entries of the kinds that stay move up into the list.
-      if (this.refill(platform)) any = true
+      this.hydrate(platform)
     }
-    if (!any) return
-    this.changed = true
-    this.flush()
   }
 
-  /** The user turned the list off: forget everything, saved entries of every
-   *  account included. */
-  clearAll(): void {
-    this.options.store?.clearAll()
-    let any = false
-    for (const platformEntries of this.entries.values()) {
-      if (platformEntries.length > 0) any = true
-      platformEntries.length = 0
-    }
-    if (!any) return
-    this.changed = true
-    this.flush()
+  /** Forget what is in memory, for every account. */
+  forget(): void {
+    for (const platform of PLATFORMS) this.replace(platform, [])
   }
 
   /** What Keep activity for deleted leaves the list too, or a later choice to
    *  save again would write it back. */
   forgetBefore(at: number): void {
-    for (const platformEntries of this.entries.values()) {
-      const kept = platformEntries.filter((entry) => entry.at >= at)
-      if (kept.length === platformEntries.length) continue
-      platformEntries.splice(0, platformEntries.length, ...kept)
-      this.changed = true
-    }
-    this.flush()
+    for (const platform of PLATFORMS) this.keepOnly(platform, (entry) => entry.at >= at)
   }
 
   /**
@@ -257,13 +207,9 @@ export class ActivityFeed {
    * are never given again.
    */
   reload(): void {
-    this.nextId = Math.max(this.nextId, (this.options.store?.maxId() ?? 0) + 1)
-    for (const platform of PLATFORMS) {
-      this.platformEntries(platform).length = 0
-      this.refill(platform)
-    }
-    this.changed = true
-    this.flush()
+    this.nextId = Math.max(this.nextId, this.options.saved.database.maxActivityId() + 1)
+    this.forget()
+    for (const platform of PLATFORMS) this.hydrate(platform)
   }
 
   /**
@@ -293,19 +239,35 @@ export class ActivityFeed {
       location: null
     }
     this.push(entry)
-    this.changed = true
     this.flush()
   }
 
   /** Add one entry to memory and the saved copy, within the allowance. */
   private push(entry: StoredEntry): void {
     const platformEntries = this.platformEntries(entry.platform)
-    platformEntries.push(entry)
-    // The saved copy never gets the location: only what the page shows.
-    this.options.store?.append(toPublicEntry(entry))
-    if (platformEntries.length > ACTIVITY_MAX_ENTRIES_PER_PLATFORM) {
-      platformEntries.splice(0, platformEntries.length - ACTIVITY_MAX_ENTRIES_PER_PLATFORM)
-    }
+    this.replace(
+      entry.platform,
+      [...platformEntries, entry].slice(-ACTIVITY_MAX_ENTRIES_PER_PLATFORM)
+    )
+    this.save(entry)
+    this.changed = true
+  }
+
+  private save(entry: StoredEntry): void {
+    const { database, saveKey } = this.options.saved
+    const accountKey = saveKey(entry.platform)
+    if (accountKey === null) return
+    // Field by field, so the location never reaches the file.
+    database.insertActivity({
+      id: entry.id,
+      accountKey,
+      kind: entry.kind,
+      platformUserId: entry.platformUserId,
+      displayName: entry.displayName,
+      worldName: entry.worldName,
+      previousName: entry.previousName ?? null,
+      at: entry.at
+    })
   }
 
   private record(alert: FriendAlert): void {
@@ -339,7 +301,6 @@ export class ActivityFeed {
       location: keepsWorld ? location : null
     }
     this.push(entry)
-    this.changed = true
   }
 
   /** The location the current event reports for one friend. */
@@ -403,6 +364,7 @@ export class ActivityFeed {
       default:
         return
     }
+    const { database, saveKey } = this.options.saved
     const cutoff = this.options.now() - BACKFILL_WINDOW_MS
     const platformEntries = this.platformEntries(event.platform)
     for (let i = platformEntries.length - 1; i >= 0; i--) {
@@ -413,9 +375,33 @@ export class ActivityFeed {
       const name = cleanWorldName(match(entry.location) ?? null)
       if (name === null) continue
       platformEntries[i] = { ...entry, worldName: name }
-      this.options.store?.setWorldName(entry.id, name)
+      if (saveKey(event.platform) !== null) database.setActivityWorldName(entry.id, name)
       this.changed = true
     }
+  }
+
+  private pageFromSaved(request: ActivityPageRequest, limit: number): ActivityEntry[] {
+    const { database, readKey } = this.options.saved
+    const accounts = request.scope.flatMap(({ platform, beforeId }) => {
+      const accountKey = readKey(platform)
+      return accountKey === null ? [] : [{ platform, accountKey, beforeId }]
+    })
+    const friends = request.friends?.flatMap(({ platform, friendId }) => {
+      const account = accounts.find((account) => account.platform === platform)
+      return account ? [{ accountKey: account.accountKey, platformUserId: friendId }] : []
+    })
+    return toEntries(
+      database.pageActivity({
+        accounts,
+        kinds: activityKindsOf(request.filter),
+        friends: friends ?? null,
+        limit,
+        downTo: request.downTo ?? null,
+        text: request.query?.text ?? null,
+        from: request.query?.from ?? null,
+        to: request.query?.to ?? null
+      })
+    )
   }
 
   private pageFromMemory(request: ActivityPageRequest, limit: number): ActivityEntry[] {
@@ -456,13 +442,20 @@ export class ActivityFeed {
   }
 
   private platformEntries(platform: Platform): StoredEntry[] {
-    let platformEntries = this.entries.get(platform)
-    if (platformEntries === undefined) {
-      platformEntries = []
-      this.entries.set(platform, platformEntries)
-    }
-    return platformEntries
+    return this.entries.get(platform) ?? []
   }
+
+  private replace(platform: Platform, platformEntries: StoredEntry[]): void {
+    this.entries.set(platform, platformEntries)
+  }
+
+  private keepOnly(platform: Platform, keeps: (entry: StoredEntry) => boolean): void {
+    this.replace(platform, this.platformEntries(platform).filter(keeps))
+  }
+}
+
+function toEntries(rows: readonly SavedActivityRow[]): ActivityEntry[] {
+  return rows.map(toActivityEntry).filter((entry) => entry !== null)
 }
 
 /** Names saved on this friend's entries: the name at the time, and the one before a rename. */

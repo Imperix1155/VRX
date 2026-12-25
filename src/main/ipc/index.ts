@@ -60,9 +60,7 @@ import type { AccountSession } from '../services/accountSession'
 import type { AccountNoteService } from '../services/accountNotes'
 import type { AppStatusService } from '../services/appStatus'
 import type { LoginItem } from '../services/loginItem'
-import type { ActivityFeed } from '../services/activityFeed'
-import type { FriendLog } from '../services/friendLog'
-import type { InstanceLog } from '../services/instanceLog'
+import type { History } from '../services/history'
 import {
   IPC_RATE_LIMIT_BUDGETS,
   ipcRateLimitDenial,
@@ -104,9 +102,7 @@ export interface IpcHandlerOptions extends AuthHandlerOptions {
   links: Omit<LinksHandlerOptions, 'accountSession'>
   appStatus: AppStatusService
   loginItem: Pick<LoginItem, 'status'>
-  activity: ActivityFeed
-  friendLog: FriendLog
-  instanceLog: InstanceLog
+  history: History
   instance: Omit<InstanceHandlerOptions, 'accountSession'>
   gameLauncher: Pick<GameLauncher, 'start'>
   explore: ExploreService
@@ -217,7 +213,7 @@ export function registerIpcHandlers(
     registerAppStatusHandlers(options.appStatus)
     registerPerformanceHandlers(options.appStatus)
     registerLoginItemHandlers(options.loginItem)
-    registerActivityHandlers(options.activity, options.friendLog, options.instanceLog)
+    registerActivityHandlers(options.history)
     registerLaunchHandlers()
     registerGameLaunchHandlers(options.gameLauncher, (message, meta) => log.warn(message, meta))
     registerSettingsHandlers(options.onSettingsApplied)

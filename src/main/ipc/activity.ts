@@ -16,9 +16,7 @@ import type {
 } from '@shared/instanceLog'
 import type { IpcInvoke } from '@shared/ipc'
 import type { Platform } from '@shared/types'
-import type { ActivityFeed } from '../services/activityFeed'
-import type { FriendLog } from '../services/friendLog'
-import type { InstanceLog } from '../services/instanceLog'
+import type { History } from '../services/history'
 import { isTrustedIpcSender } from './security'
 
 const VALID_PLATFORMS: ReadonlySet<unknown> = new Set<Platform>(['vrchat', 'chilloutvr'])
@@ -135,14 +133,10 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
  *  it for the accounts signed in right now, never for one the renderer names.
  *  Clear names only what the page shows (one or two platforms and the Show
  *  kind), never an entry. */
-export function registerActivityHandlers(
-  activity: ActivityFeed,
-  friendLog: FriendLog,
-  instanceLog: InstanceLog
-): void {
+export function registerActivityHandlers(history: History): void {
   ipcMain.handle('get-activity', (event): ActivityEntry[] => {
     if (!isTrustedIpcSender(event.senderFrame)) throw new Error('Untrusted IPC sender')
-    return activity.list()
+    return history.activity.list()
   })
 
   ipcMain.handle(
@@ -162,7 +156,7 @@ export function registerActivityHandlers(
       ) {
         throw new Error('Invalid get-activity-page request')
       }
-      return activity.page({
+      return history.activity.page({
         scope,
         filter: req.filter,
         ...(friends === undefined ? {} : { friends }),
@@ -182,10 +176,7 @@ export function registerActivityHandlers(
       if (friends === null || friends === undefined) {
         throw new Error('Invalid get-friend-history request')
       }
-      return friends.map((friend) => ({
-        ...friendLog.facts(friend.platform, friend.friendId),
-        met: instanceLog.met(friend.platform, friend.friendId)
-      }))
+      return friends.map((friend) => history.friendFacts(friend.platform, friend.friendId))
     }
   )
 
@@ -198,7 +189,7 @@ export function registerActivityHandlers(
       const scope = isPlainObject(req) ? parseVisitScope(req.scope) : null
       const query = isPlainObject(req) ? parseListQuery(req.query) : null
       if (scope === null || query === null) throw new Error('Invalid get-instance-visits request')
-      return instanceLog.page({
+      return history.rooms.page({
         scope,
         ...(query === undefined ? {} : { query })
       })
@@ -218,7 +209,7 @@ export function registerActivityHandlers(
       ) {
         throw new Error('Invalid get-instance-visit-people request')
       }
-      return instanceLog.people(req.platform, req.visitId)
+      return history.rooms.people(req.platform, req.visitId)
     }
   )
 
@@ -229,7 +220,7 @@ export function registerActivityHandlers(
       if (!isPlainObject(req) || !isPlatformList(req.platforms)) {
         throw new Error('Invalid clear-instance-log request')
       }
-      instanceLog.clear(req.platforms)
+      history.clearRooms(req.platforms)
     }
   )
 
@@ -238,6 +229,6 @@ export function registerActivityHandlers(
     if (!isPlainObject(req) || !isPlatformList(req.platforms) || !VALID_FILTERS.has(req.filter)) {
       throw new Error('Invalid clear-activity request')
     }
-    activity.clear(req.platforms, req.filter)
+    history.clearActivity(req.platforms, req.filter)
   })
 }

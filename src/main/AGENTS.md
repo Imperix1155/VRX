@@ -147,14 +147,15 @@ them there, not here.
 - `vrOverlayAlerts.ts` talks only to this computer: one UDP datagram from
   `127.0.0.1` to `127.0.0.1:42069`, then close. Never listen, read replies or
   widen the host.
-- `ActivityFeed` and `InboxService` are bounded and never call a platform.
-  The inbox is memory only. Activity never records a world for a hidden
-  location; Hide in the inbox is local.
+- `InboxService` is bounded, memory only and never calls a platform; Hide is
+  local. Where an invite leads stays beside its row in main (`inviteTarget`);
+  snapshots carry only `canJoin`.
 - Saved history (`history.sqlite3`) is keyed by the account main resolves at
   each call, never a dependency (a failure answers empty) and never a
-  platform request. Never log a row, name, id or path. See
-  [API policy](../../docs/api-policy.md#saved-history). Where an invite leads stays beside its row in main
-  (`inviteTarget`); snapshots carry only `canJoin`.
+  platform request. Only `history.ts` decides when it is saved, deleted and
+  announced. Activity never records a world for a hidden location. Never log
+  a row, name, id or path. See
+  [API policy](../../docs/api-policy.md#saved-history).
 
 **Platform writes**
 

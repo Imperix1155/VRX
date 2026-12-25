@@ -44,9 +44,9 @@ export function matchesActivityFilter(kind: ActivityKind, filter: ActivityFilter
 export const ACTIVITY_KEEP_FOR = ['session', '30d', '90d', '1y', 'forever'] as const
 export type ActivityKeepFor = (typeof ACTIVITY_KEEP_FOR)[number]
 
-/** Days each choice keeps; null keeps without an age limit. `session` has no
- *  entry on purpose: it saves nothing. */
-export const ACTIVITY_KEEP_DAYS: Record<Exclude<ActivityKeepFor, 'session'>, number | null> = {
+/** Days each choice keeps; null keeps without an age limit. */
+export const ACTIVITY_KEEP_DAYS: Record<ActivityKeepFor, number | null> = {
+  session: 0,
   '30d': 30,
   '90d': 90,
   '1y': 365,

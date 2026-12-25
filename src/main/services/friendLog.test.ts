@@ -1,9 +1,7 @@
-import { describe, expect, it, vi } from 'vitest'
-import type { ActivityKeepFor } from '@shared/activity'
-import type { Friend, Platform, VrcFriend } from '@shared/types'
-import { FriendHistory } from './activityHistory'
+import { describe, expect, it } from 'vitest'
+import type { Friend, VrcFriend } from '@shared/types'
+import { savedHistory, type SavedHistory } from './__testutils__/savedHistory'
 import { FriendLog, type FriendListChange } from './friendLog'
-import { HistoryDatabase } from './historyDatabase'
 
 function friend(platformUserId: string, displayName = platformUserId): VrcFriend {
   return {
@@ -20,33 +18,22 @@ function friend(platformUserId: string, displayName = platformUserId): VrcFriend
 }
 
 interface World {
-  database: HistoryDatabase
-  accounts: Partial<Record<Platform, string>>
+  saved: SavedHistory
   changes: FriendListChange[]
-  setKeepFor: (value: ActivityKeepFor) => void
   setEnabled: (value: boolean) => void
   setNow: (value: number) => void
   /** A log over the same saved copy, as a restart would build. */
   log: () => FriendLog
 }
 
-function setup(keepFor: ActivityKeepFor = '90d'): World {
-  let keep = keepFor
+function setup(): World {
   let enabled = true
   let now = 1_000
-  const accounts: Partial<Record<Platform, string>> = {
-    vrchat: 'vrchat:usr_me',
-    chilloutvr: 'chilloutvr:me-1'
-  }
-  const database = new HistoryDatabase({ path: null })
+  const saved = savedHistory()
   const changes: FriendListChange[] = []
   return {
-    database,
-    accounts,
+    saved,
     changes,
-    setKeepFor: (value) => {
-      keep = value
-    },
     setEnabled: (value) => {
       enabled = value
     },
@@ -55,14 +42,10 @@ function setup(keepFor: ActivityKeepFor = '90d'): World {
     },
     log: () =>
       new FriendLog({
+        saved,
         now: () => now,
         isEnabled: () => enabled,
-        record: (change) => changes.push(change),
-        store: new FriendHistory({
-          database,
-          accountKeyFor: (platform) => accounts[platform] ?? null,
-          keepFor: () => keep
-        })
+        record: (change) => changes.push(change)
       })
   }
 }
@@ -255,14 +238,14 @@ describe('FriendLog', () => {
 
     // Another account signs in on VRChat: its first list is its own start.
     log.clearPlatform('vrchat')
-    world.accounts.vrchat = 'vrchat:usr_other'
+    world.saved.accounts.vrchat = 'vrchat:usr_other'
     log.rosterRead('vrchat', roster(friend('usr_z', 'Zed')), 'complete')
     expect(world.changes).toEqual([])
     expect(log.facts('vrchat', 'usr_a').since).toBeNull()
 
     // Back to the first account: its saved list is still there.
     log.clearPlatform('vrchat')
-    world.accounts.vrchat = 'vrchat:usr_me'
+    world.saved.accounts.vrchat = 'vrchat:usr_me'
     log.rosterRead('vrchat', roster(friend('usr_a', 'Alice')), 'complete')
     expect(world.changes).toEqual([])
     expect(log.facts('vrchat', 'usr_a').since).toBe(1_000)
@@ -274,70 +257,55 @@ describe('FriendLog', () => {
     world.log().rosterRead('vrchat', roster(friend('usr_a', 'Alice')), 'complete')
 
     const log = world.log()
-    delete world.accounts.vrchat
+    delete world.saved.accounts.vrchat
     log.consume({ type: 'friend-removed', platform: 'vrchat', platformUserId: 'usr_x' })
-    world.accounts.vrchat = 'vrchat:usr_me'
+    world.saved.accounts.vrchat = 'vrchat:usr_me'
     log.rosterRead('vrchat', roster(friend('usr_a', 'Alice'), friend('usr_b', 'Bob')), 'complete')
 
     expect(world.changes.map((change) => change.kind)).toEqual(['added'])
   })
 
-  it('saves nothing while activity is kept only until VRX closes', () => {
-    const world = setup('session')
+  it('saves nothing while saving is off, and the lists it holds once it is on', () => {
+    const world = setup()
+    world.saved.isSaving = false
     const log = world.log()
     log.rosterRead('vrchat', roster(friend('usr_a', 'Alice')), 'complete')
     log.consume({ type: 'friend-added', platform: 'vrchat', friend: friend('usr_b', 'Bob') })
     expect(world.changes.map((change) => change.kind)).toEqual(['added'])
-    expect(world.database.savedFriends('vrchat:usr_me')).toEqual([])
+    expect(world.saved.database.savedFriends('vrchat:usr_me')).toEqual([])
 
-    // Saving comes on: what is known now is saved.
-    world.setKeepFor('forever')
+    world.saved.isSaving = true
     log.saveAll()
     expect(
-      world.database
+      world.saved.database
         .savedFriends('vrchat:usr_me')
         .map((saved) => saved.platformUserId)
         .sort()
     ).toEqual(['usr_a', 'usr_b'])
   })
 
-  it('does nothing while the Activity page is off, and forgets everything on request', () => {
+  it('does nothing while the Activity page is off', () => {
     const world = setup()
     const log = world.log()
     world.setEnabled(false)
     log.rosterRead('vrchat', roster(friend('usr_a', 'Alice')), 'complete')
-    expect(world.database.savedFriends('vrchat:usr_me')).toEqual([])
-
-    world.setEnabled(true)
-    log.rosterRead('vrchat', roster(friend('usr_a', 'Alice')), 'complete')
-    log.consume({ type: 'friend-updated', platform: 'vrchat', friend: friend('usr_a', 'Al') })
-    log.clearAll()
-    expect(world.database.savedFriends('vrchat:usr_me')).toEqual([])
-    expect(log.facts('vrchat', 'usr_a')).toMatchObject({ since: null, previousNames: [] })
+    log.consume({ type: 'friend-added', platform: 'vrchat', friend: friend('usr_b', 'Bob') })
+    expect(world.changes).toEqual([])
+    expect(world.saved.database.savedFriends('vrchat:usr_me')).toEqual([])
   })
 
-  it('removes the saved lists when saving is turned off', () => {
+  it('starts over from what is saved after forgetting', () => {
     const world = setup()
-    world.log().rosterRead('vrchat', roster(friend('usr_a', 'Alice')), 'complete')
-    const history = new FriendHistory({
-      database: world.database,
-      accountKeyFor: () => 'vrchat:usr_me',
-      keepFor: () => 'session'
-    })
-    history.prune()
-    expect(world.database.savedFriends('vrchat:usr_me')).toEqual([])
-  })
+    const log = world.log()
+    log.rosterRead('vrchat', roster(friend('usr_a', 'Alice')), 'complete')
+    world.saved.database.deleteEverything(0)
+    log.forget()
+    expect(log.facts('vrchat', 'usr_a')).toMatchObject({ since: null, previousNames: [] })
 
-  it('never throws into its caller when the record step fails', () => {
-    const log = new FriendLog({
-      now: () => 1,
-      isEnabled: () => true,
-      record: vi.fn()
-    })
-    log.rosterRead('vrchat', roster(friend('usr_a')), 'complete')
-    expect(() =>
-      log.consume({ type: 'friend-added', platform: 'vrchat', friend: friend('usr_b') })
-    ).not.toThrow()
-    expect(log.facts('vrchat', 'usr_b').sinceKnown).toBe(true)
+    // The next whole list is a new starting point, not two new friends.
+    world.setNow(5_000)
+    log.rosterRead('vrchat', roster(friend('usr_a', 'Alice'), friend('usr_b', 'Bob')), 'complete')
+    expect(world.changes).toEqual([])
+    expect(log.facts('vrchat', 'usr_a')).toMatchObject({ since: 5_000, sinceKnown: false })
   })
 })

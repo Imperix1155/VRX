@@ -263,6 +263,18 @@ export interface BroughtInStay {
   leftAt: number
 }
 
+/**
+ * The saved history as one list uses it (`history.ts`): always for the account
+ * signed in right now, resolved by main at each call.
+ */
+export interface HistoryAccess {
+  database: HistoryDatabase
+  /** Whose rows may be read, or cleared: null while no account is signed in. */
+  readKey: (platform: Platform) => string | null
+  /** Whose rows a new one joins: null while nothing is being saved, too. */
+  saveKey: (platform: Platform) => string | null
+}
+
 interface OwedDeletion {
   run: (saved: HistoryDatabase) => void
   /** Until it ran, every step answers nothing. */
@@ -476,13 +488,6 @@ export class HistoryDatabase {
     })
   }
 
-  /** Forget every account's entries. */
-  deleteAllActivity(): void {
-    this.forget((saved) => {
-      saved.statement('DELETE FROM activity').run()
-    })
-  }
-
   /** Remove entries older than `olderThan` (ms since the epoch, or null for
    *  no age limit), then the oldest beyond `maxRows`. */
   pruneActivity(olderThan: number | null, maxRows: number): void {
@@ -598,14 +603,6 @@ export class HistoryDatabase {
         return changes
       }) ?? []
     )
-  }
-
-  /** Forget every account's friends list history. */
-  deleteAllFriendHistory(): void {
-    this.forget((saved) => {
-      saved.statement('DELETE FROM friend_roster').run()
-      saved.statement('DELETE FROM friend_names').run()
-    })
   }
 
   // ── Instance log ──────────────────────────────────────────────────────────
@@ -901,18 +898,6 @@ export class HistoryDatabase {
     })
   }
 
-  /** Forget every account's instance log, as of `at`. */
-  deleteAllInstanceLog(at: number): void {
-    this.forget((saved) => {
-      saved.statement('DELETE FROM encounters').run()
-      saved.statement('DELETE FROM visits').run()
-      saved.statement('DELETE FROM instance_log_floor').run()
-      saved
-        .statement('INSERT INTO instance_log_floor (account_key, at) VALUES (?, ?)')
-        .run(EVERY_ACCOUNT, at)
-    })
-  }
-
   /** The moment up to which an account's instance log was forgotten (cleared,
    *  or past what is kept), or 0. A room entered at or before it is not saved
    *  again. */
@@ -960,6 +945,19 @@ export class HistoryDatabase {
       `DELETE FROM encounters WHERE visit_id IN (SELECT id FROM visits WHERE ${past})`
     ).run(before, ...inProgress)
     this.statement(`DELETE FROM visits WHERE ${past}`).run(before, ...inProgress)
+  }
+
+  /** Forget everything saved, for every account. As of `at`: a game log read
+   *  again later brings back no room from before it (`instanceLogFloor`). */
+  deleteEverything(at: number): void {
+    this.forget((saved) => {
+      for (const table of [...HISTORY_TABLES, 'instance_log_floor']) {
+        saved.statement(`DELETE FROM ${table}`).run()
+      }
+      saved
+        .statement('INSERT INTO instance_log_floor (account_key, at) VALUES (?, ?)')
+        .run(EVERY_ACCOUNT, at)
+    })
   }
 
   // ── Brought in from elsewhere, backup and restore ─────────────────────────

@@ -1,8 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { IpcMainInvokeEvent } from 'electron'
-import type { ActivityFeed } from '../services/activityFeed'
-import type { FriendLog } from '../services/friendLog'
-import type { InstanceLog } from '../services/instanceLog'
+import type { History } from '../services/history'
 
 const handlers = new Map<string, (event: unknown, req?: unknown) => unknown>()
 const trusted = vi.hoisted(() => ({ value: true }))
@@ -28,44 +26,39 @@ const entry = {
   worldName: null,
   at: 1
 }
-let feed: {
-  list: ReturnType<typeof vi.fn>
-  page: ReturnType<typeof vi.fn>
-  clear: ReturnType<typeof vi.fn>
-  clearAll: ReturnType<typeof vi.fn>
+const facts = (platform: string, friendId: string): unknown => ({
+  platform,
+  friendId,
+  since: 5,
+  sinceKnown: true,
+  previousNames: [],
+  met: null
+})
+const history = {
+  activity: {
+    list: vi.fn(() => [entry]),
+    page: vi.fn(() => ({ entries: [entry], hasMore: false }))
+  },
+  rooms: { page: vi.fn(() => ({ visits: [], hasMore: false })), people: vi.fn(() => []) },
+  friendFacts: vi.fn(facts),
+  clearActivity: vi.fn(),
+  clearRooms: vi.fn()
 }
-let friendLog: { facts: ReturnType<typeof vi.fn> }
-let instanceLog: Record<'page' | 'people' | 'met' | 'clear', ReturnType<typeof vi.fn>>
+const everyCall = [
+  history.activity.list,
+  history.activity.page,
+  history.rooms.page,
+  history.rooms.people,
+  history.friendFacts,
+  history.clearActivity,
+  history.clearRooms
+]
 
 beforeEach(() => {
   handlers.clear()
   trusted.value = true
-  feed = {
-    list: vi.fn(() => [entry]),
-    page: vi.fn(() => ({ entries: [entry], hasMore: false })),
-    clear: vi.fn(),
-    clearAll: vi.fn()
-  }
-  friendLog = {
-    facts: vi.fn((platform: string, friendId: string) => ({
-      platform,
-      friendId,
-      since: 5,
-      sinceKnown: true,
-      previousNames: []
-    }))
-  }
-  instanceLog = {
-    page: vi.fn(() => ({ visits: [], hasMore: false })),
-    people: vi.fn(() => []),
-    met: vi.fn(() => null),
-    clear: vi.fn()
-  }
-  registerActivityHandlers(
-    feed as unknown as ActivityFeed,
-    friendLog as unknown as FriendLog,
-    instanceLog as unknown as InstanceLog
-  )
+  for (const call of everyCall) call.mockClear()
+  registerActivityHandlers(history as unknown as History)
 })
 
 describe('activity handlers', () => {
@@ -84,14 +77,7 @@ describe('activity handlers', () => {
         'Untrusted IPC sender'
       )
     }
-    expect(feed.list).not.toHaveBeenCalled()
-    expect(feed.page).not.toHaveBeenCalled()
-    expect(feed.clear).not.toHaveBeenCalled()
-    expect(feed.clearAll).not.toHaveBeenCalled()
-    expect(friendLog.facts).not.toHaveBeenCalled()
-    expect(instanceLog.page).not.toHaveBeenCalled()
-    expect(instanceLog.people).not.toHaveBeenCalled()
-    expect(instanceLog.clear).not.toHaveBeenCalled()
+    for (const call of everyCall) expect(call).not.toHaveBeenCalled()
   })
 
   it('reads one page for the scope the page names, and nothing else', () => {
@@ -107,7 +93,7 @@ describe('activity handlers', () => {
         limit: 100_000
       })
     ).toEqual({ entries: [entry], hasMore: false })
-    expect(feed.page).toHaveBeenCalledWith({
+    expect(history.activity.page).toHaveBeenCalledWith({
       scope: [
         { platform: 'vrchat', beforeId: 41 },
         { platform: 'chilloutvr', beforeId: null }
@@ -123,7 +109,7 @@ describe('activity handlers', () => {
         { platform: 'chilloutvr', friendId: 'friend-1' }
       ]
     })
-    expect(feed.page).toHaveBeenLastCalledWith({
+    expect(history.activity.page).toHaveBeenLastCalledWith({
       scope: [{ platform: 'vrchat', beforeId: null }],
       filter: 'all',
       friends: [
@@ -137,7 +123,7 @@ describe('activity handlers', () => {
       filter: 'world',
       query: { text: '  Night  ', from: 10, to: 20, extra: true }
     })
-    expect(feed.page).toHaveBeenLastCalledWith({
+    expect(history.activity.page).toHaveBeenLastCalledWith({
       scope: [{ platform: 'vrchat', beforeId: null }],
       filter: 'world',
       query: { text: 'Night', from: 10, to: 20 }
@@ -148,7 +134,7 @@ describe('activity handlers', () => {
       filter: 'world',
       downTo: 7
     })
-    expect(feed.page).toHaveBeenLastCalledWith({
+    expect(history.activity.page).toHaveBeenLastCalledWith({
       scope: [{ platform: 'vrchat', beforeId: null }],
       filter: 'world',
       downTo: 7
@@ -214,12 +200,12 @@ describe('activity handlers', () => {
     expect(() => handlers.get('get-activity-page')!(event, request)).toThrow(
       'Invalid get-activity-page request'
     )
-    expect(feed.page).not.toHaveBeenCalled()
+    expect(history.activity.page).not.toHaveBeenCalled()
   })
 
   it('returns the list and ignores any request payload', () => {
     expect(handlers.get('get-activity')!(event, { platform: 'vrchat' })).toEqual([entry])
-    expect(feed.list).toHaveBeenCalledWith()
+    expect(history.activity.list).toHaveBeenCalledWith()
   })
 
   it("reads what is saved about one friend, or a linked person's two accounts", () => {
@@ -230,26 +216,7 @@ describe('activity handlers', () => {
           { platform: 'chilloutvr', friendId: 'id-1' }
         ]
       })
-    ).toEqual([
-      {
-        platform: 'vrchat',
-        friendId: 'usr_a',
-        since: 5,
-        sinceKnown: true,
-        previousNames: [],
-        met: null
-      },
-      {
-        platform: 'chilloutvr',
-        friendId: 'id-1',
-        since: 5,
-        sinceKnown: true,
-        previousNames: [],
-        met: null
-      }
-    ])
-    expect(friendLog.facts).toHaveBeenCalledTimes(2)
-    expect(instanceLog.met).toHaveBeenCalledWith('chilloutvr', 'id-1')
+    ).toEqual([facts('vrchat', 'usr_a'), facts('chilloutvr', 'id-1')])
   })
 
   it('reads the instance log for the scope the page names', () => {
@@ -260,7 +227,7 @@ describe('activity handlers', () => {
       ],
       accountKey: 'vrchat:someone-else'
     })
-    expect(instanceLog.page).toHaveBeenCalledExactlyOnceWith({
+    expect(history.rooms.page).toHaveBeenCalledExactlyOnceWith({
       scope: [
         { platform: 'vrchat', before: null },
         { platform: 'chilloutvr', before: { enteredAt: 1_700_000_000_000, id: 7 } }
@@ -270,14 +237,14 @@ describe('activity handlers', () => {
       scope: [{ platform: 'vrchat', before: null }],
       query: { text: 'Lounge', from: 5, to: 9 }
     })
-    expect(instanceLog.page).toHaveBeenLastCalledWith({
+    expect(history.rooms.page).toHaveBeenLastCalledWith({
       scope: [{ platform: 'vrchat', before: null }],
       query: { text: 'Lounge', from: 5, to: 9 }
     })
     handlers.get('get-instance-visit-people')!(event, { platform: 'vrchat', visitId: 7 })
-    expect(instanceLog.people).toHaveBeenCalledExactlyOnceWith('vrchat', 7)
+    expect(history.rooms.people).toHaveBeenCalledExactlyOnceWith('vrchat', 7)
     handlers.get('clear-instance-log')!(event, { platforms: ['chilloutvr'] })
-    expect(instanceLog.clear).toHaveBeenCalledExactlyOnceWith(['chilloutvr'])
+    expect(history.clearRooms).toHaveBeenCalledExactlyOnceWith(['chilloutvr'])
   })
 
   it.each([
@@ -310,9 +277,7 @@ describe('activity handlers', () => {
     ['clear-instance-log', undefined]
   ])('refuses a bad %s request and touches nothing', (channel, request) => {
     expect(() => handlers.get(channel)!(event, request)).toThrow(`Invalid ${channel} request`)
-    expect(instanceLog.page).not.toHaveBeenCalled()
-    expect(instanceLog.people).not.toHaveBeenCalled()
-    expect(instanceLog.clear).not.toHaveBeenCalled()
+    for (const call of everyCall) expect(call).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -327,17 +292,16 @@ describe('activity handlers', () => {
     expect(() => handlers.get('get-friend-history')!(event, request)).toThrow(
       'Invalid get-friend-history request'
     )
-    expect(friendLog.facts).not.toHaveBeenCalled()
+    expect(history.friendFacts).not.toHaveBeenCalled()
   })
 
   it('clears only the platforms and the kind the page shows', () => {
     expect(
       handlers.get('clear-activity')!(event, { platforms: ['chilloutvr'], filter: 'world' })
     ).toBeUndefined()
-    expect(feed.clear).toHaveBeenCalledWith(['chilloutvr'], 'world')
+    expect(history.clearActivity).toHaveBeenCalledWith(['chilloutvr'], 'world')
     handlers.get('clear-activity')!(event, { platforms: ['vrchat', 'chilloutvr'], filter: 'all' })
-    expect(feed.clear).toHaveBeenLastCalledWith(['vrchat', 'chilloutvr'], 'all')
-    expect(feed.clearAll).not.toHaveBeenCalled()
+    expect(history.clearActivity).toHaveBeenLastCalledWith(['vrchat', 'chilloutvr'], 'all')
   })
 
   it.each([
@@ -353,7 +317,6 @@ describe('activity handlers', () => {
     expect(() => handlers.get('clear-activity')!(event, request)).toThrow(
       'Invalid clear-activity request'
     )
-    expect(feed.clear).not.toHaveBeenCalled()
-    expect(feed.clearAll).not.toHaveBeenCalled()
+    expect(history.clearActivity).not.toHaveBeenCalled()
   })
 })

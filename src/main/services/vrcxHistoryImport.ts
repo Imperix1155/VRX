@@ -25,6 +25,7 @@
  */
 import { DatabaseSync } from 'node:sqlite'
 import type { VrcxHistoryImportResult } from '@shared/historyTransfer'
+import { accountKey } from './accountSession'
 import type { HistoryDatabase, HistoryJobWrites } from './historyDatabase'
 
 /** The largest VRCX database read for its history. */
@@ -42,10 +43,10 @@ type SourceRow = Record<string, unknown>
 
 export interface VrcxHistoryImportOptions {
   database: HistoryDatabase
-  /** Whether activity is being saved at all, read again at every write. */
+  /** Whether history is kept in the file, read again at every write. */
   isKeeping: () => boolean
-  /** The signed-in VRChat account's key (`vrchat:<id>`), or null. */
-  accountKey: () => string | null
+  /** The signed-in VRChat account's id, or null. */
+  accountId: () => string | null
   /** Rooms that began before this moment are left out; null keeps them all. */
   keepCutoff: () => number | null
   /** The most rooms brought in, newest first. */
@@ -90,13 +91,12 @@ export async function importVrcxHistory(
   options: VrcxHistoryImportOptions
 ): Promise<VrcxHistoryImportResult> {
   if (!options.isKeeping()) return { ok: false, reason: 'off' }
-  const accountKey = options.accountKey()
-  if (accountKey === null) return { ok: false, reason: 'signed-out' }
-  const prefix = vrcxTablePrefix(accountKey.slice(accountKey.indexOf(':') + 1))
-  if (prefix === null) return { ok: false, reason: 'signed-out' }
+  const accountId = options.accountId()
+  const prefix = accountId === null ? null : vrcxTablePrefix(accountId)
+  if (accountId === null || prefix === null) return { ok: false, reason: 'signed-out' }
 
   const writes = options.database.job(
-    () => options.isKeeping() && options.accountKey() === accountKey
+    () => options.isKeeping() && options.accountId() === accountId
   )
   const answer = await options.readSnapshot<ReadOutcome>(async (snapshotPath) => {
     // Making the copy took a while. What was true before it is asked again
@@ -104,7 +104,7 @@ export async function importVrcxHistory(
     if (!writes.holds()) return stopped(options)
     const source = new DatabaseSync(snapshotPath, { readOnly: true, timeout: 25 })
     try {
-      return await new Import(options, writes, accountKey, prefix, source).run()
+      return await new Import(options, writes, accountId, prefix, source).run()
     } catch {
       return stopped(options)
     } finally {
@@ -118,7 +118,7 @@ export async function importVrcxHistory(
 /** Why a run that did not finish stopped. */
 function stopped(options: VrcxHistoryImportOptions): ReadOutcome {
   if (!options.isKeeping()) return { ok: false, reason: 'off' }
-  return { ok: false, reason: options.accountKey() === null ? 'signed-out' : 'failed' }
+  return { ok: false, reason: options.accountId() === null ? 'signed-out' : 'failed' }
 }
 
 /**
@@ -134,17 +134,19 @@ export function vrcxTablePrefix(accountId: string): string | null {
 
 /** One run. Every step throws when the run cannot go on; `stopped` says why. */
 class Import {
+  private readonly accountKey: string
   private readonly ownId: string
 
   constructor(
     private readonly options: VrcxHistoryImportOptions,
     /** The only way this run writes: each write asks again whether it may. */
     private readonly writes: HistoryJobWrites,
-    private readonly accountKey: string,
+    accountId: string,
     private readonly prefix: string,
     private readonly source: DatabaseSync
   ) {
-    this.ownId = accountKey.slice(accountKey.indexOf(':') + 1).toLowerCase()
+    this.accountKey = accountKey('vrchat', accountId)
+    this.ownId = accountId.toLowerCase()
   }
 
   async run(): Promise<ReadOutcome> {

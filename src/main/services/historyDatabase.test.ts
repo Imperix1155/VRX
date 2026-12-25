@@ -166,7 +166,7 @@ describe('HistoryDatabase', () => {
     db.deleteActivity(VRC, null)
     expect(db.recentActivity(VRC, 10)).toEqual([])
     expect(db.recentActivity(CVR, 10).map((entry) => entry.id)).toEqual([3])
-    db.deleteAllActivity()
+    db.deleteEverything(0)
     expect(db.recentActivity(CVR, 10)).toEqual([])
   })
 
@@ -225,9 +225,7 @@ describe('HistoryDatabase', () => {
     const holder = new DatabaseSync(path)
     holder.exec('BEGIN IMMEDIATE')
 
-    db.deleteAllActivity()
-    db.deleteAllFriendHistory()
-    db.deleteAllInstanceLog(20)
+    db.deleteEverything(20)
     // Reading works during the lock, but these rows are on their way out.
     expect(db.recentActivity(VRC, 10)).toEqual([])
     expect(db.insertActivity(row(2))).toBe(false)

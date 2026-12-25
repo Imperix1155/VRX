@@ -5,6 +5,7 @@ import type { AdapterEventSource } from './adapterWiring'
 import log from './logger'
 import { wireAdapterEvents } from './adapterWiring'
 import { stubPlatformAdapter } from './services/adapters/__testutils__/adapterTestKit'
+import { savedHistory } from './services/__testutils__/savedHistory'
 import { ActivityFeed } from './services/activityFeed'
 import { AppStatusService } from './services/appStatus'
 import { FriendAlerts, type FriendAlert } from './services/friendAlerts'
@@ -195,6 +196,7 @@ describe('wireAdapterEvents roster catch-up', () => {
       resolveName: () => null
     })
     const activityFeed = new ActivityFeed({
+      saved: savedHistory(),
       now: () => 0,
       clock: () => 0,
       isEnabled: () => true,
