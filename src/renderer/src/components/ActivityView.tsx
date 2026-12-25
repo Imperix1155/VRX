@@ -30,7 +30,7 @@ import { ACTIVITY_MAX_ENTRIES_PER_PLATFORM, SEARCH_DEBOUNCE_MS } from '@shared/c
 import type { LinkSnapshot } from '@shared/linkedProfiles'
 import type { Friend, Platform } from '@shared/types'
 import { asTranslate } from '../i18n/translate'
-import { activityKey, clearActivity, useActivity } from '../queries/activity'
+import { activityKey, clearActivity, useActivity, useHistoryMoves } from '../queries/activity'
 import { useAuthStatus } from '../queries/auth'
 import { clearInstanceLog, useInstanceVisits } from '../queries/instanceLog'
 import { useFriends } from '../queries/friends'
@@ -251,9 +251,9 @@ export default function ActivityView(): React.JSX.Element {
   }, [accountsPending, readSinceAccounts, client])
   const listNotReadYet = accountsPending || !readSinceAccounts
 
-  // Older saved pages start over after a Clear or a restore, when an account
-  // changes, and when main applied another Kept choice, which may have deleted
-  // some of them. They also start over when the scope changes; a platform
+  // Older saved pages start over after a Clear, a restore or an import, when an
+  // account changes, and when main applied another Kept choice, which may have
+  // deleted some of them. They also start over when the scope changes; a platform
   // takes part only while the list holds its full allowance (see
   // `olderThanList`).
   const [restarts, setRestarts] = useState(0)
@@ -261,13 +261,14 @@ export default function ActivityView(): React.JSX.Element {
   useEffect(() => window.vrx?.onIdentityBoundary?.(() => setRestarts((count) => count + 1)), [])
   // Main keeps only the newest per platform, so once older pages are shown,
   // an entry that leaves the list for a newer one would otherwise vanish from
-  // the middle of the page. A Clear, restore or account change replaces the
-  // page. A Kept choice leaves it in place, so that reset reseeds it: the
+  // the middle of the page. A Clear, restore, import or account change replaces
+  // the page. A Kept choice leaves it in place, so that reset reseeds it: the
   // activity query does not read again here, and the next arrival must not
   // drop a row that was never carried.
   const keptFor = useAppliedKeepFor()
+  const replaced = `${restarts}|${useHistoryMoves()}`
   const carried = useCarriedRows(live, activityEntryId, {
-    replaced: String(restarts),
+    replaced,
     retained: keptFor
   })
   const olderStart = useMemo(
@@ -310,10 +311,10 @@ export default function ActivityView(): React.JSX.Element {
     [platforms]
   )
   // Every page read so far may be wrong once main applies a Keep for choice,
-  // and after a Clear or an account change. A change notice is not that: it
+  // and after a Clear, a restore, an import or an account change. A change notice is not that: it
   // brings a new row, or a world name on a row that has an id. The live list
   // shows those by itself, and a search reads again what it shows.
-  const historyStamp = `${keptFor}|${restarts}`
+  const historyStamp = `${keptFor}|${replaced}`
   const pager = useActivityPager({
     restartKey: filtering
       ? [
@@ -688,20 +689,6 @@ export default function ActivityView(): React.JSX.Element {
         <ActivityKeepDialog
           value={keepFor}
           onChange={(value) => updateSettings({ activityKeepFor: value })}
-          onRestored={() => {
-            // Everything saved was replaced: drop the rows and older pages
-            // this page still holds from before. The list is emptied, not only
-            // read again: older pages continue below the list, and the list
-            // from before the restore ends in the wrong place.
-            startOver()
-            void client.resetQueries({ queryKey: activityKey })
-            instanceVisits.startOver()
-          }}
-          onImported={() => {
-            // Rooms of any age came in, and earlier names a search looks at.
-            startOver()
-            instanceVisits.startOver()
-          }}
           onClose={() => setKeepOpen(false)}
         />
       )}

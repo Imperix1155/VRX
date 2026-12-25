@@ -6,6 +6,7 @@ import {
   type QueryClient,
   type UseQueryResult
 } from '@tanstack/react-query'
+import { create } from 'zustand'
 import {
   matchesActivityFilter,
   type ActivityEntry,
@@ -69,6 +70,22 @@ export function useActivityForFriendsOrder(
   enabled: boolean
 ): UseQueryResult<ActivityEntry[], Error> {
   return useQuery({ ...activityOptions, enabled: enabled && canReadActivity() }, queryClient)
+}
+
+const useMoves = create<{ moves: number }>()(() => ({ moves: 0 }))
+
+/** Saved history of any age was replaced (a restore) or added (an import). The
+ *  list is emptied, not only read again: older pages continue below it. Both
+ *  can end after the page that started them is gone, so every view is told. */
+export function historyMoved(): void {
+  void queryClient.resetQueries({ queryKey: activityKey })
+  useMoves.setState(({ moves }) => ({ moves: moves + 1 }))
+}
+
+/** Counts `historyMoved`. A view that holds older saved rows starts over when
+ *  it changes, like `useAppliedKeepFor`. */
+export function useHistoryMoves(): number {
+  return useMoves((state) => state.moves)
 }
 
 /** Change pushes re-read the list. An account change drops that platform's

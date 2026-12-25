@@ -12,6 +12,7 @@ import { DEFAULT_SETTINGS } from '@shared/settings'
 import i18n from '../i18n'
 import { translate as msg } from '../i18n/translate'
 import { activityKey, subscribeActivity } from '../queries/activity'
+import { queryClient } from '../queries/queryClient'
 import { useSettingsStore } from '../stores/settings'
 import { useFriendsStore } from '../stores/friends'
 import { useUiStore } from '../stores/ui'
@@ -101,8 +102,11 @@ const getActivityPage = vi.fn((request: ActivityPageRequest): Promise<ActivityPa
 /** Nothing saved: the list lasts until VRX closes, and Clear acts at once. */
 const SESSION_ONLY = { ...DEFAULT_SETTINGS, activityKeepFor: 'session' as const }
 
-function renderView(data: ActivityEntry[] = entries): void {
-  client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+function renderView(
+  data: ActivityEntry[] = entries,
+  usedClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+): void {
+  client = usedClient
   client.setQueryData(activityKey, data)
   render(
     <QueryClientProvider client={client}>
@@ -134,6 +138,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  queryClient.clear()
   useFriendsMock.mockReset()
   clearActivity.mockClear()
   getActivityPage.mockReset()
@@ -872,7 +877,8 @@ describe('ActivityView', () => {
       getActivity: () => Promise.resolve(restored),
       restoreHistory: () => Promise.resolve({ ok: true })
     })
-    renderView(page(800))
+    // The app's own client: a restore empties the list there.
+    renderView(page(800), queryClient)
     await waitFor(() => expect(getActivityPage).toHaveBeenCalled())
     fireEvent.click(
       screen.getByRole('button', {
@@ -1007,6 +1013,36 @@ describe('ActivityView', () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
     expect(getActivityPage).toHaveBeenCalledTimes(read)
     unsubscribe()
+  })
+
+  it('drops what it shows when a restore ends that an earlier visit to the page began', async () => {
+    let finish = (): void => undefined
+    let saved = entries
+    Object.assign(window.vrx!, {
+      getActivity: () => Promise.resolve(saved),
+      restoreHistory: () =>
+        new Promise((resolve) => {
+          finish = () => resolve({ ok: true })
+        })
+    })
+    renderView(entries, queryClient)
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: msg('activity.keep.buttonAria', { choice: msg('activity.keep.options.90d') })
+      })
+    )
+    fireEvent.click(screen.getByRole('button', { name: msg('activity.transfer.restore') }))
+    fireEvent.click(screen.getByRole('button', { name: msg('activity.transfer.restoreConfirm') }))
+    cleanup()
+
+    renderView(entries, queryClient)
+    expect(rowTexts()).toHaveLength(entries.length)
+    saved = [{ ...entries[1]!, id: 90, worldName: 'Restored Lounge' }]
+    await act(async () => finish())
+    expect(
+      await screen.findByText(msg('activity.joined', { world: 'Restored Lounge' }))
+    ).toBeTruthy()
+    expect(rowTexts()).toHaveLength(1)
   })
 
   it('finds an earlier name brought in from VRCX while the search is open', async () => {

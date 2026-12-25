@@ -10,6 +10,7 @@ import type {
 import type { Platform } from '@shared/types'
 import { useAppliedKeepFor } from '../hooks/useAppliedKeepFor'
 import { useCarriedRows } from '../hooks/useCarriedRows'
+import { useHistoryMoves } from './activity'
 
 /** Not persisted in the renderer: main saves the instance log itself. */
 export const instanceLogKey = ['instance-log'] as const
@@ -65,8 +66,9 @@ interface OlderPages {
  * main's change notice; older pages are read on Show older. A visit a newer
  * one pushed off the first page stays listed (`useCarriedRows`). All of it
  * starts over when the scope or an account changes, when main applied another
- * Kept choice (`useAppliedKeepFor`) and on `startOver`, so one account's rooms
- * never stay on screen for another and nothing deleted stays listed.
+ * Kept choice (`useAppliedKeepFor`), after a restore or an import
+ * (`useHistoryMoves`) and on `startOver`, so one account's rooms never stay on
+ * screen for another and nothing deleted stays listed.
  */
 export function useInstanceVisits(
   platforms: readonly Platform[],
@@ -85,12 +87,10 @@ export function useInstanceVisits(
   )
   // A Kept choice main applied may have deleted saved visits.
   const keptFor = useAppliedKeepFor()
+  const moves = useHistoryMoves()
   const queryKey =
     query === undefined ? '' : `${query.text ?? ''}|${query.from ?? ''}|${query.to ?? ''}`
-  const key =
-    queryKey === ''
-      ? `${platforms.join('+')}|${resets}|${keptFor}`
-      : `${platforms.join('+')}|${resets}|${keptFor}|${queryKey}`
+  const key = `${platforms.join('+')}|${resets}|${moves}|${keptFor}|${queryKey}`
   const first = useQuery({
     queryKey: [...instanceLogKey, 'visits', key],
     queryFn: () =>

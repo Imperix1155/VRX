@@ -3,7 +3,15 @@
  * Settings → Accounts → Back up automatically. The switch starts off, a
  * restore asks before it calls main, and the call carries the copy's name.
  */
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor
+} from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   AutoBackupFolderResult,
@@ -13,6 +21,7 @@ import type {
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import i18n from '../i18n'
 import { translate as msg } from '../i18n/translate'
+import { useHistoryMoves } from '../queries/activity'
 import { useSettingsStore } from '../stores/settings'
 import AutoBackupCard from './AutoBackupCard'
 
@@ -144,6 +153,37 @@ describe('Back up automatically', () => {
     await waitFor(() => expect(restoreAutoBackup).toHaveBeenCalledTimes(1))
     expect(restoreAutoBackup).toHaveBeenCalledWith({ id })
     expect(restoreAutoBackup.mock.calls[0]?.[0]).toEqual({ id })
+  })
+
+  it('tells every view that saved history was replaced, also after the page was left', async () => {
+    const moves = renderHook(() => useHistoryMoves()).result
+    const before = moves.current
+    let answer: (result: AutoBackupRestoreResult) => void = () => undefined
+    restoreAutoBackup.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve
+        })
+    )
+    getAutoBackup.mockResolvedValue({
+      ...idle(),
+      copies: [{ id: 'copy', createdAt: 1, bytes: 1536, hasHistory: true }]
+    })
+    for (const [result, told] of [
+      [{ ok: false, reason: 'failed' }, before],
+      [{ ok: true }, before + 1]
+    ] as const) {
+      const card = render(<AutoBackupCard />)
+      const press = async (key: string): Promise<void> => {
+        fireEvent.click(await screen.findByRole('button', { name: msg(key) }))
+      }
+      await press('settings.autoBackup.restoreButton')
+      await press('settings.autoBackup.list.restore')
+      await press('settings.autoBackup.list.confirm')
+      card.unmount()
+      await act(async () => answer(result))
+      expect(moves.current).toBe(told)
+    }
   })
 
   it('keeps the newest answer when an earlier read of the folder comes back last', async () => {

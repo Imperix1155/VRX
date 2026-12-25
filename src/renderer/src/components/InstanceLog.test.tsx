@@ -4,14 +4,14 @@
  * Instances tab, and what a friend's History says from it.
  */
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, within, waitFor } from '@testing-library/react'
+import { act, render, screen, cleanup, fireEvent, within, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { FriendHistoryFacts } from '@shared/activity'
+import type { ActivityEntry, FriendHistoryFacts } from '@shared/activity'
 import type { InstanceVisit, InstanceVisitPageRequest } from '@shared/instanceLog'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import { translate as msg } from '../i18n/translate'
 import '../i18n'
-import { activityKey, subscribeActivity } from '../queries/activity'
+import { activityKey, historyMoved, subscribeActivity } from '../queries/activity'
 import { useSettingsStore } from '../stores/settings'
 import { useFriendsStore } from '../stores/friends'
 import { fullFriend } from '../test-utils/friendFixture'
@@ -310,6 +310,30 @@ describe('a friend’s History', () => {
       msg('history.sinceBefore', { date: '' }).split('{{date}}')[0]!.trim().slice(0, 6)
     )
     expect(cvr.textContent).not.toContain(msg('history.timesLabel'))
+  })
+
+  it('reads the saved rows again when a restore ends while it is open', async () => {
+    const saved = (worldName: string): ActivityEntry => ({
+      id: 5,
+      kind: 'world',
+      platform: 'vrchat',
+      platformUserId: alice.platformUserId,
+      displayName: 'Alice',
+      worldName,
+      at: now - HOUR
+    })
+    let worldName = 'Old Lounge'
+    Object.assign(window.vrx!, {
+      getActivityPage: () => Promise.resolve({ entries: [saved(worldName)], hasMore: false })
+    })
+    renderWith(<FriendHistoryDialog accounts={[alice]} name="Alice" onClose={() => undefined} />)
+    expect(await screen.findByText(msg('activity.joined', { world: 'Old Lounge' }))).toBeTruthy()
+    worldName = 'Restored Lounge'
+    act(() => historyMoved())
+    expect(
+      await screen.findByText(msg('activity.joined', { world: 'Restored Lounge' }))
+    ).toBeTruthy()
+    expect(screen.queryByText(msg('activity.joined', { world: 'Old Lounge' }))).toBeNull()
   })
 
   it('shows no facts block when nothing is saved about the friend', async () => {

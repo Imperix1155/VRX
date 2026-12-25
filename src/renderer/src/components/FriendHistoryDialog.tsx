@@ -21,7 +21,7 @@ import {
 import type { Friend, Platform } from '@shared/types'
 import { asTranslate } from '../i18n/translate'
 import { useActivityPager } from '../hooks/useActivityPager'
-import { fetchFriendHistory, useActivity } from '../queries/activity'
+import { fetchFriendHistory, useActivity, useHistoryMoves } from '../queries/activity'
 import { mergeActivity } from '../utils/activityPaging'
 import {
   activityTimeFormats,
@@ -202,7 +202,7 @@ export default function FriendHistoryDialog({
   }, [ownerKey])
 
   const pager = useActivityPager({
-    restartKey: ownerKey,
+    restartKey: `${ownerKey}|${useHistoryMoves()}`,
     start,
     filter: 'all',
     friends,

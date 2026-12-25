@@ -12,6 +12,7 @@ import {
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import type { Platform } from '@shared/types'
 import { useSettingsStore } from '../stores/settings'
+import { historyMoved } from './activity'
 import {
   instanceLogKey,
   mergeVisits,
@@ -145,7 +146,10 @@ describe('useInstanceVisits', () => {
     expect(view.result.current.visits.find((shown) => shown.id === was)?.people).toBe(7)
   })
 
-  it('drops the visits it kept when the view starts over (a Clear, a restore)', async () => {
+  it.each([
+    ['the view starts over (a Clear)', (view: InstanceVisitsView) => view.startOver()],
+    ['a restore or an import ended', () => historyMoved()]
+  ])('drops the visits it kept when %s', async (_when, startOver) => {
     const view = await withOlderPageShown()
     newest += 1
     await changed()
@@ -153,7 +157,7 @@ describe('useInstanceVisits', () => {
 
     // Everything saved was cleared; one new visit came after.
     newest = 1
-    act(() => view.result.current.startOver())
+    act(() => startOver(view.result.current))
     await waitFor(() => expect(shownIds(view.result.current.visits)).toEqual([1]))
     expect(view.result.current.canShowOlder).toBe(false)
   })
