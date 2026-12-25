@@ -1,9 +1,10 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import type { LinkSnapshot, LinkedProfile } from '@shared/linkedProfiles'
 import {
   changeLinkedProfile,
   linkedProfilesKey,
-  linkedProfilesQuery
+  linkedProfilesQuery,
+  useLinkedProfiles
 } from '../queries/linkedProfiles'
 import type { NoteField } from './useFriendNote'
 import { useNoteEditor, useUnsavedNotes } from './useNoteEditor'
@@ -25,16 +26,16 @@ export function usePersonNoteGuard(personIds: string[]): {
   }
 }
 
-/** The note of a linked person, kept in VRX only. Null is no person. */
-export function usePersonNote(personId: string | null): NoteField {
+/** The note of a linked person, kept in VRX only. */
+export function usePersonNote(personId: string): NoteField {
   const queryClient = useQueryClient()
-  const query = useQuery({ ...linkedProfilesQuery, enabled: personId !== null })
+  const query = useLinkedProfiles()
   const find = (snapshot: LinkSnapshot | undefined): LinkedProfile | undefined =>
     snapshot?.profiles.find((profile) => profile.id === personId)
   const held = (): LinkSnapshot | undefined => queryClient.getQueryData(linkedProfilesKey)
   const profile = find(query.data)
   const editor = useNoteEditor(
-    personId === null || profile === undefined
+    profile === undefined
       ? null
       : {
           key: noteKey(personId),
@@ -60,7 +61,7 @@ export function usePersonNote(personId: string | null): NoteField {
   )
   return {
     ...editor,
-    loadFailed: personId !== null && (query.isError || (query.isSuccess && profile === undefined)),
+    loadFailed: query.isError || (query.isSuccess && profile === undefined),
     retryLoad: () => void query.refetch()
   }
 }

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { PLATFORM_NAMES, type Friend, type Platform } from '@shared/types'
+import { PLATFORM_NAMES, PLATFORMS, type Friend, type Platform } from '@shared/types'
 import type {
   FriendRef,
   LinkedProfile,
@@ -11,6 +11,7 @@ import type {
   LinkResult,
   LinkSnapshot
 } from '@shared/linkedProfiles'
+import { useFriends } from '../queries/friends'
 import {
   changeLinkedProfile,
   linkedProfilesKey,
@@ -44,16 +45,10 @@ const failureKeys = {
 
 export default function IdentitiesDialog({
   selection,
-  friends,
-  accountIds,
-  available,
   onClose,
   onNavigate
 }: {
   selection: ResolvedProfile
-  friends: Friend[]
-  accountIds: Partial<Record<Platform, string>>
-  available?: Partial<Record<Platform, boolean>>
   onClose: () => void
   onNavigate: (target: ProfileTarget) => void
 }): React.JSX.Element {
@@ -61,6 +56,11 @@ export default function IdentitiesDialog({
   const client = useQueryClient()
   const query = useLinkedProfiles()
   const snapshot = query.data
+  const accountIds = useMemo(() => snapshot?.accountIds ?? {}, [snapshot])
+  const rosters = { vrchat: useFriends('vrchat'), chilloutvr: useFriends('chilloutvr') }
+  /** Undefined while the platform is signed out or its list did not load. */
+  const friendsOn = (platform: Platform): Friend[] | undefined =>
+    accountIds[platform] && !rosters[platform].isError ? rosters[platform].data : undefined
   const [lease, setLease] = useState<string | null>(snapshot?.lease || null)
   if (lease === null && snapshot?.lease) setLease(snapshot.lease)
   const [flow, setFlow] = useState<Flow>({ kind: 'identities' })
@@ -73,18 +73,11 @@ export default function IdentitiesDialog({
   const origin =
     selection.target.kind === 'person' ? selection.target.anchor : selection.target.account
   const canWrite = !!lease && snapshot?.lease === lease && !query.isError
-  const bothReady =
-    !!accountIds.vrchat &&
-    !!accountIds.chilloutvr &&
-    available?.vrchat !== false &&
-    available?.chilloutvr !== false
+  const bothReady = PLATFORMS.every((platform) => friendsOn(platform) !== undefined)
   const findFriend = (ref: FriendRef): Friend | undefined =>
-    available?.[ref.platform] === false ||
-    ('platformAccountId' in ref && ref.platformAccountId !== accountIds[ref.platform])
+    'platformAccountId' in ref && ref.platformAccountId !== accountIds[ref.platform]
       ? undefined
-      : friends.find(
-          (friend) => friend.platform === ref.platform && friend.platformUserId === ref.friendId
-        )
+      : friendsOn(ref.platform)?.find((friend) => friend.platformUserId === ref.friendId)
 
   useEffect(() => {
     if (lease !== null && snapshot !== undefined && snapshot.lease !== lease) onClose()
@@ -143,7 +136,7 @@ export default function IdentitiesDialog({
   }
   function labels(affected: LinkedProfile[]): Identity[] {
     return [
-      ...friends.map((friend) => ({
+      ...PLATFORMS.flatMap((platform) => friendsOn(platform) ?? []).map((friend) => ({
         ref: { platform: friend.platform, friendId: friend.platformUserId },
         name: friend.displayName
       })),
@@ -227,14 +220,15 @@ export default function IdentitiesDialog({
       ? (findFriend(preferredMember)?.displayName ?? profile?.defaultName)
       : profile?.defaultName
   const customName = nameDraft ?? profile?.customName ?? automaticName ?? selection.name
+  const pickerPlatform: Platform =
+    flow.kind === 'picker' && flow.source.platform === 'vrchat' ? 'chilloutvr' : 'vrchat'
   const pickerCandidates =
     flow.kind === 'picker'
-      ? friends
+      ? (friendsOn(pickerPlatform) ?? [])
           .filter(
             (friend) =>
-              friend.platform !== flow.source.platform &&
-              (!search.trim() ||
-                splitByMatch(friend.displayName, search.trim()).some((part) => part.isMatch))
+              !search.trim() ||
+              splitByMatch(friend.displayName, search.trim()).some((part) => part.isMatch)
           )
           .sort(byName)
       : []
@@ -310,11 +304,7 @@ export default function IdentitiesDialog({
           ) : flow.kind === 'picker' ? (
             <div className="flex flex-col gap-[var(--space-3)]">
               <p className="text-[13px]">
-                {t('linking.manage.choose', {
-                  platform: platformName(
-                    flow.source.platform === 'vrchat' ? 'chilloutvr' : 'vrchat'
-                  )
-                })}
+                {t('linking.manage.choose', { platform: platformName(pickerPlatform) })}
               </p>
               <label className="text-[12px] text-[var(--text-dim)]">
                 {t('friends.searchPlaceholder')}

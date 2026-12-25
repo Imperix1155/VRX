@@ -36,20 +36,17 @@ let client: QueryClient
 let change: ReturnType<typeof vi.fn>
 let getAccountNote: ReturnType<typeof vi.fn>
 const navigate = vi.fn()
-function drawer(target: ProfileTarget, friends = [vrc, cvr]): React.JSX.Element {
+function drawer(
+  target: ProfileTarget,
+  friends = [vrc, cvr],
+  pictureMode = profile.pictureMode
+): React.JSX.Element {
   const selection = resolveLinkedProfile(target, {
     friends,
-    profiles: [profile],
+    profiles: [{ ...profile, pictureMode }],
     accountIds: { vrchat: 'vrchat-me', chilloutvr: 'chilloutvr-me' }
   })
-  return (
-    <FriendDrawer
-      friend={selection?.header ?? null}
-      selection={selection}
-      onClose={vi.fn()}
-      onNavigate={navigate}
-    />
-  )
+  return <FriendDrawer selection={selection} onClose={vi.fn()} onNavigate={navigate} />
 }
 beforeEach(() => {
   resetNoteEditsForTests()
@@ -134,6 +131,22 @@ describe('linked drawer ownership', () => {
       expect(pill.className).toContain('focus:ring-1')
     }
   )
+  it('does not go to an account that has left the friends list', () => {
+    render(drawer(person, [vrc]), client)
+    const view = (platform: string): HTMLButtonElement =>
+      screen.getByRole('button', { name: `View ${platform} profile` })
+    expect(view('VRChat').disabled).toBe(false)
+    expect(view('ChilloutVR').disabled).toBe(true)
+    expect(view('ChilloutVR').title).toBe('Unavailable')
+  })
+  it('shows both pictures of a person only when they are merged', () => {
+    const halves = (): (string | null)[] =>
+      [...document.querySelectorAll('[data-avatar-platform]')].map((half) => half.textContent)
+    const page = render(drawer(person), client)
+    expect(halves()).toEqual([])
+    page.rerender(drawer(person, [vrc, cvr], 'merged'))
+    expect(halves()).toEqual(['V', 'C'])
+  })
   it('keeps keyboard focus in the drawer when moving between the combined and account views', () => {
     const account: ProfileTarget = {
       kind: 'account',

@@ -380,16 +380,6 @@ describe('usePersonNote', () => {
     expect(result.current.value).toBe('')
   })
 
-  it('does not read linked profiles for a null person', async () => {
-    const client = createClient()
-    const { result } = renderHook(() => usePersonNote(null), { wrapper: clientWrapper(client) })
-    await act(async () => Promise.resolve())
-
-    expect(getLinkedProfiles).not.toHaveBeenCalled()
-    expect(client.getQueryCache().find({ queryKey: linkedProfilesKey, exact: true })).toBeDefined()
-    expect(result.current).toMatchObject({ value: '', isWritable: false, loadFailed: false })
-  })
-
   it('keeps a failed read read-only until an explicit load retry succeeds', async () => {
     getLinkedProfiles.mockRejectedValueOnce(new Error('read failed')).mockResolvedValueOnce({
       ok: true,

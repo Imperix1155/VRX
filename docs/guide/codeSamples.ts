@@ -99,7 +99,7 @@ export const JSX_SAMPLES = {
   theme: `applyTheme('light', false) // sets data-theme="light" on <html>
 applyTheme('dark', false)  // removes it: dark is the baseline
 applyGlow('vivid')         // sets data-glow; 'standard' removes it`,
-  sheet: `<FriendDrawer friend={selected} onClose={close} />     // .glass .glass-sheet, non-modal
+  sheet: `<FriendDrawer selection={selection} … />                  // .glass .glass-sheet, non-modal
 <ExploreWorldSheet snapshot={snapshot} … />               // the shared BottomSheet, non-modal
 <JoinConfirmDialog />                                     // heavy-frosted true modal`
 } as const

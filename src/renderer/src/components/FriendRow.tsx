@@ -1,7 +1,7 @@
 import { memo, useCallback, useRef } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent, RefCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import { PLATFORM_NAMES, PLATFORM_SHORT_NAMES, type Friend, type Platform } from '@shared/types'
+import { PLATFORM_NAMES, PLATFORM_SHORT_NAMES, type Friend } from '@shared/types'
 import { isFriendJoinable } from '@shared/joinability'
 import type { LinkedProfile } from '@shared/linkedProfiles'
 import { useSettingsStore } from '../stores/settings'
@@ -110,7 +110,6 @@ export const FriendRow = memo(function FriendRow({
   friend,
   projection,
   linkedProfile,
-  accountIds,
   onChoose,
   onRowHover,
   searchQuery,
@@ -134,7 +133,6 @@ export const FriendRow = memo(function FriendRow({
   friend: Friend
   projection: LinkedRow
   linkedProfile: LinkedProfile | undefined
-  accountIds: Partial<Record<Platform, string>>
   onChoose: (target: ProfileTarget) => void
   onRowHover: (key: string | null) => void
   searchQuery: string
@@ -220,14 +218,7 @@ export const FriendRow = memo(function FriendRow({
     instancePill = t('friends.instance.private')
   }
   const joinable = combined ? destinations.length > 0 : isFriendJoinable(friend)
-  const joinFailure =
-    combined && linkedProfile
-      ? joinFailureFor(
-          ...linkedProfile.members
-            .filter((member) => accountIds[member.platform] === member.platformAccountId)
-            .map(({ platform, friendId }) => ({ platform, platformUserId: friendId }))
-        )
-      : joinFailureFor(friend)
+  const joinFailure = joinFailureFor(...projection.accounts)
   // Its own line under the name and world, starting where they start, with a
   // little air above and below so it never sits on the card's edge. Empty, it
   // takes no room.

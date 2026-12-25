@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLastShown } from '../hooks/useLastShown'
 import { useOverlay } from '../hooks/useOverlay'
 import {
   useSheetExpansion,
@@ -31,13 +32,9 @@ export default function BottomSheet<T>({
   item,
   ...sheet
 }: BottomSheetProps<T>): React.JSX.Element | null {
-  const open = item !== null
-  // Each opening is a new sheet. The last one stays while it slides out.
-  const [last, setLast] = useState({ item, open, opening: 0 })
-  if (open !== last.open || (open && item !== last.item))
-    setLast({ item: item ?? last.item, open, opening: last.opening + (last.open ? 0 : 1) })
+  const last = useLastShown(item)
   return last.item === null ? null : (
-    <Sheet key={last.opening} {...sheet} item={last.item} open={open} />
+    <Sheet key={last.opening} {...sheet} item={last.item} open={last.open} />
   )
 }
 

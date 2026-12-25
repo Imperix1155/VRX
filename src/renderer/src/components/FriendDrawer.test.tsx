@@ -432,12 +432,11 @@ describe('FriendDrawer (VRX-69)', () => {
     mockFriends([joinableFriend, cvrFriend])
     render(<FriendsList />)
     openDrawerFor('Alex')
-    const scroller = dialog().querySelector<HTMLElement>('.overflow-y-auto')
-    expect(scroller).toBeTruthy()
-    scroller!.scrollTop = 240
+    const scroller = (): HTMLElement => dialog().querySelector<HTMLElement>('.overflow-y-auto')!
+    scroller().scrollTop = 240
     fireEvent.click(rowOpener('Mika'))
     expect(dialog().getAttribute('aria-label')).toBe('Mika')
-    expect(scroller!.scrollTop).toBe(0)
+    expect(scroller().scrollTop).toBe(0)
   })
 
   it.each([
@@ -817,6 +816,7 @@ describe('FriendDrawer (VRX-69)', () => {
       "Couldn't save this note. Your newest draft remains local and will not survive closing VRX."
     )
     expect((textarea as HTMLTextAreaElement).value).toBe('Newest local draft')
+    expect(textarea.getAttribute('aria-describedby')).toBe(`${warning.id} friend-notes-counter`)
 
     const retry = scoped.getByRole('button', { name: 'Retry' })
     ;(retry as HTMLButtonElement).focus()
@@ -863,7 +863,7 @@ describe('FriendDrawer (VRX-69)', () => {
     const counter = scoped.getByText('3/500')
     // Described by the field, never a live region that speaks on each keystroke.
     expect(counter.closest('[aria-live]')).toBeNull()
-    expect(textarea.getAttribute('aria-describedby')).toContain(counter.id)
+    expect(textarea.getAttribute('aria-describedby')).toBe(counter.id)
 
     fireEvent.change(textarea, { target: { value: 'a'.repeat(501) } })
     expect((textarea as HTMLTextAreaElement).value).toHaveLength(500)

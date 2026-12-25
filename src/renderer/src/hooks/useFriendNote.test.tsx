@@ -111,12 +111,9 @@ describe('useFriendNote', () => {
     }
   })
 
-  it.each([
-    ['no friend', '', 'authenticated'],
-    ['no account', 'usr_a', 'unauthenticated']
-  ] as const)('reads nothing and takes no text with %s', async (_case, friendId, state) => {
-    setAuth(client, 'vrchat', state)
-    const drawer = renderHook(() => useFriendNote('vrchat', friendId), {
+  it('reads nothing and takes no text while signed out', async () => {
+    setAuth(client, 'vrchat', 'unauthenticated')
+    const drawer = renderHook(() => useFriendNote('vrchat', 'usr_a'), {
       wrapper: clientWrapper(client)
     })
     write(drawer, 'Nowhere to go')

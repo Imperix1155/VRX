@@ -49,8 +49,7 @@ export default function AccountNoteStatus({
       <div
         role="group"
         aria-labelledby="friend-notes-account-heading"
-        className="flex flex-col gap-[var(--space-1)] rounded-control border px-[var(--space-2)] py-[var(--space-2)] text-[12px] text-[var(--text-dim)]"
-        style={{ borderColor: 'var(--border)', background: 'var(--control-fill)' }}
+        className="flex w-full flex-col gap-[var(--space-1)] rounded-control border border-[var(--border)] bg-[var(--control-fill)] px-[var(--space-2)] py-[var(--space-2)] text-[12px] text-[var(--text-dim)]"
       >
         <p id="friend-notes-account-heading" className="flex items-start gap-[var(--space-2)]">
           <span aria-hidden="true" className="font-bold text-[var(--text)]">
@@ -60,10 +59,7 @@ export default function AccountNoteStatus({
             {t('drawer.notes.account.conflict', { platform: name })}
           </span>
         </p>
-        <blockquote
-          className="line-clamp-3 border-l-2 pl-[var(--space-2)] break-words whitespace-pre-line text-[var(--text)]"
-          style={{ borderColor: 'var(--border)' }}
-        >
+        <blockquote className="line-clamp-3 border-l-2 border-[var(--border)] pl-[var(--space-2)] break-words whitespace-pre-line text-[var(--text)]">
           {view.accountNote || t('drawer.notes.account.empty')}
         </blockquote>
         {!theirsFits && (

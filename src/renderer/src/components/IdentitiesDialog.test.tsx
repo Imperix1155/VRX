@@ -1,16 +1,17 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import type { QueryClient } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Friend } from '@shared/types'
+import { PLATFORMS, type Friend } from '@shared/types'
 import type { LinkSnapshot } from '@shared/linkedProfiles'
 import { fullFriend } from '../test-utils/friendFixture'
+import { friendsQueryKey } from '../queries/friends'
 import { linkedProfilesKey } from '../queries/linkedProfiles'
 import { resolveLinkedProfile } from '../utils/projectLinkedFriends'
 import i18n from '../i18n'
 import IdentitiesDialog from './IdentitiesDialog'
 import { stubBridge } from '../test-utils/stubBridge'
-import { emptyClient } from '../test-utils/render'
+import { emptyClient, render } from '../test-utils/render'
 
 const source = fullFriend('Origin', 'vrchat')
 const candidate = {
@@ -22,32 +23,31 @@ let client: QueryClient
 let mutate: ReturnType<typeof vi.fn>
 const navigate = vi.fn()
 const close = vi.fn()
-function dialog(
+/** Opens it, with these friends listed, on the VRChat account or the pair. */
+function open(
   friends: Friend[] = [source, candidate],
-  accounts = { vrchat: 'v', chilloutvr: 'c' },
   view: 'account' | 'combined' = 'account'
-): React.JSX.Element {
+): void {
+  for (const platform of PLATFORMS) {
+    const listed = friends.filter((friend) => friend.platform === platform)
+    client.setQueryData(friendsQueryKey(platform), listed)
+  }
   const ref = { platform: 'vrchat' as const, friendId: source.platformUserId }
   const selection = resolveLinkedProfile(
     view === 'combined'
       ? { kind: 'person', personId: snapshot.profiles[0]!.id, anchor: ref }
       : { kind: 'account', personId: snapshot.profiles[0]?.id ?? null, account: ref },
-    { friends, profiles: snapshot.profiles, accountIds: accounts }
+    { friends, profiles: snapshot.profiles, accountIds: snapshot.accountIds }
   )!
-  return (
-    <QueryClientProvider client={client}>
-      <IdentitiesDialog
-        selection={selection}
-        friends={friends}
-        accountIds={accounts}
-        onClose={close}
-        onNavigate={navigate}
-      />
-    </QueryClientProvider>
-  )
+  render(<IdentitiesDialog selection={selection} onClose={close} onNavigate={navigate} />, client)
 }
 beforeEach(() => {
-  snapshot = { lease: 'lease', storeRevision: 1, profiles: [], accountIds: {} }
+  snapshot = {
+    lease: 'lease',
+    storeRevision: 1,
+    profiles: [],
+    accountIds: { vrchat: 'v', chilloutvr: 'c' }
+  }
   client = emptyClient()
   client.setQueryData(linkedProfilesKey, snapshot)
   mutate = vi.fn().mockResolvedValue({ ok: false, reason: 'storage' })
@@ -83,7 +83,7 @@ describe('identity management', () => {
     'closes the unlinked introduction without changing identities in %s',
     async (language, label) => {
       await i18n.changeLanguage(language)
-      render(dialog())
+      open()
       const panel = screen.getByRole('dialog')
       const exits = within(panel).getAllByRole('button', { name: label })
       expect(exits).toHaveLength(2)
@@ -121,7 +121,7 @@ describe('identity management', () => {
         }
       ]
       client.setQueryData(linkedProfilesKey, snapshot)
-      render(dialog(unavailable === 'missing' ? [source] : [source, candidate]))
+      open(unavailable === 'missing' ? [source] : [source, candidate])
       expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy()
       expect(screen.getAllByRole('button', { name: 'Close' })).toHaveLength(1)
       const replacements = screen.getAllByRole<HTMLButtonElement>('button', {
@@ -144,7 +144,7 @@ describe('identity management', () => {
       if (stage === 'initial') client.removeQueries({ queryKey: linkedProfilesKey })
       const read = vi.mocked(window.vrx.getLinkedProfiles)
       read.mockResolvedValueOnce({ ok: false, reason: 'storage' })
-      render(dialog())
+      open()
       if (stage === 'reload')
         await act(async () => {
           await client.invalidateQueries({ queryKey: linkedProfilesKey })
@@ -198,13 +198,13 @@ describe('identity management', () => {
     ]
     client.setQueryData(linkedProfilesKey, snapshot)
     // The combined view can switch to either account.
-    render(dialog(undefined, undefined, 'combined'))
+    open(undefined, 'combined')
     expect(screen.getByRole('button', { name: 'View VRChat profile' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'View ChilloutVR profile' })).toBeTruthy()
     cleanup()
 
     // The VRChat account's own view: its View could only close the dialog.
-    render(dialog())
+    open()
     expect(screen.queryByRole('button', { name: 'View VRChat profile' })).toBeNull()
     expect(screen.getAllByRole('button', { name: 'Replace account' })).toHaveLength(2)
     fireEvent.click(screen.getByRole('button', { name: 'View ChilloutVR profile' }))
@@ -218,14 +218,16 @@ describe('identity management', () => {
   })
 
   it('shows no View for the only account of someone not linked yet', () => {
-    render(dialog())
+    open()
     expect(screen.getByText('Origin')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'View VRChat profile' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Link an account' })).toBeTruthy()
   })
 
   it('says why Link an account is off when the other platform is not signed in', () => {
-    render(dialog([source], { vrchat: 'v', chilloutvr: '' }))
+    snapshot.accountIds = { vrchat: 'v' }
+    client.setQueryData(linkedProfilesKey, snapshot)
+    open([source])
     const link = screen.getByRole<HTMLButtonElement>('button', { name: 'Link an account' })
     expect(link.disabled).toBe(true)
     const reason = screen.getByText(i18n.t('linking.manage.linkNeedsBoth'))
@@ -233,7 +235,7 @@ describe('identity management', () => {
   })
 
   it('shows no reason line while linking is possible', () => {
-    render(dialog())
+    open()
     expect(screen.queryByText(i18n.t('linking.manage.linkNeedsBoth'))).toBeNull()
   })
 
@@ -245,7 +247,7 @@ describe('identity management', () => {
         finish = resolve
       })
     )
-    render(dialog())
+    open()
     expect(
       screen.getByRole<HTMLButtonElement>('button', { name: 'Link an account' }).disabled
     ).toBe(true)
@@ -293,7 +295,7 @@ describe('identity management', () => {
       }
       return Promise.resolve({ ok: true, value: snapshot })
     })
-    render(dialog())
+    open()
     fireEvent.change(screen.getByRole('combobox', { name: 'Preferred platform' }), {
       target: { value: 'chilloutvr' }
     })
@@ -320,7 +322,7 @@ describe('identity management', () => {
       platformUserId: `cvr_${index}`,
       displayName: `Friend ${index}`
     }))
-    render(dialog([source, ...many]))
+    open([source, ...many])
     fireEvent.click(screen.getByRole('button', { name: 'Link an account' }))
     const list = screen.getByRole('list', { name: 'Friends' })
     const mounted = within(list).getAllByRole('button')
@@ -340,16 +342,14 @@ describe('identity management', () => {
       platformUserId,
       displayName
     })
-    render(
-      dialog([
-        source,
-        named('Nyx', 'cvr_1'),
-        named('iris', 'cvr_2'),
-        named('Vale', 'cvr_3'),
-        named('Ember', 'cvr_4'),
-        named('kai', 'cvr_5')
-      ])
-    )
+    open([
+      source,
+      named('Nyx', 'cvr_1'),
+      named('iris', 'cvr_2'),
+      named('Vale', 'cvr_3'),
+      named('Ember', 'cvr_4'),
+      named('kai', 'cvr_5')
+    ])
     fireEvent.click(screen.getByRole('button', { name: 'Link an account' }))
     const list = screen.getByRole('list', { name: 'Friends' })
     expect(
@@ -360,7 +360,7 @@ describe('identity management', () => {
   })
   it('selects duplicate names by exact friend identity and creates a blank-note link', async () => {
     const duplicate = { ...candidate, platformUserId: 'different_friend' }
-    render(dialog([source, candidate, duplicate]))
+    open([source, candidate, duplicate])
     fireEvent.click(screen.getByRole('button', { name: 'Link an account' }))
     const choices = within(screen.getByRole('list', { name: 'Friends' })).getAllByRole('button')
     // The same name sorts by id, so the duplicate leads; the roster lists it second.
@@ -398,8 +398,9 @@ describe('identity management', () => {
         revision: 4
       }
     ]
+    snapshot.accountIds = { vrchat: 'v' }
     client.setQueryData(linkedProfilesKey, snapshot)
-    render(dialog([source], { vrchat: 'v', chilloutvr: '' }))
+    open([source])
     expect(screen.getByText('This account is still linked.')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Unlink accounts' }))
     expect(
@@ -416,7 +417,7 @@ describe('identity management', () => {
     })
   })
   it('closes a reviewed confirmation when the session lease changes', async () => {
-    render(dialog())
+    open()
     fireEvent.click(screen.getByRole('button', { name: 'Link an account' }))
     fireEvent.click(within(screen.getByRole('list', { name: 'Friends' })).getByRole('button'))
     client.setQueryData(linkedProfilesKey, { profiles: [], lease: 'different', storeRevision: 2 })
@@ -425,7 +426,7 @@ describe('identity management', () => {
     expect(mutate).not.toHaveBeenCalled()
   })
   it('includes offline friends and searches without changing accounts', () => {
-    render(dialog())
+    open()
     fireEvent.click(screen.getByRole('button', { name: 'Link an account' }))
     const results = screen.getByRole('list', { name: 'Friends' })
     expect(within(results).getByText('Counterpart')).toBeTruthy()
@@ -433,11 +434,12 @@ describe('identity management', () => {
     expect(screen.getByText('No matching friends.')).toBeTruthy()
     expect(mutate).not.toHaveBeenCalled()
   })
-  it('does not offer a new link when the other signed-in account is unavailable', () => {
-    render(dialog([source], { vrchat: 'v', chilloutvr: '' }))
-    expect(
-      screen.getByRole<HTMLButtonElement>('button', { name: 'Link an account' }).disabled
-    ).toBe(true)
+  it('does not offer a new link while the other list has not loaded', async () => {
+    open()
+    const link = screen.getByRole<HTMLButtonElement>('button', { name: 'Link an account' })
+    expect(link.disabled).toBe(false)
+    void client.resetQueries({ queryKey: friendsQueryKey('chilloutvr') })
+    await waitFor(() => expect(link.disabled).toBe(true))
   })
   it('keeps a newer typed draft when Use platform name completes', async () => {
     snapshot.profiles = [
@@ -462,7 +464,7 @@ describe('identity management', () => {
         finish = resolve
       })
     )
-    render(dialog())
+    open()
     fireEvent.click(screen.getByRole('button', { name: 'Use platform name' }))
     fireEvent.change(screen.getByRole('textbox', { name: 'VRX name' }), {
       target: { value: 'Newer draft' }
@@ -501,7 +503,7 @@ describe('identity management', () => {
       }
     ]
     client.setQueryData(linkedProfilesKey, snapshot)
-    render(dialog())
+    open()
     fireEvent.change(screen.getByRole('combobox', { name: 'Preferred platform' }), {
       target: { value: 'chilloutvr' }
     })

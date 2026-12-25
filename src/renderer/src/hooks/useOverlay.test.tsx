@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { useRef } from 'react'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import Modal from '../components/Modal'
 import { useOverlay } from './useOverlay'
 
 /** An overlay with one control in it, which stays while it is closed, as ✕
@@ -124,6 +125,23 @@ it('closes when one opens beside it, and closes what is open inside it', () => {
   expect(bell).toHaveBeenCalledTimes(2)
 })
 
+it('closes a dialog that is open inside it', async () => {
+  const answer = vi.fn()
+  const page = (open: boolean): React.JSX.Element => (
+    <Panel name="details" open={open} onClose={vi.fn()}>
+      <Modal title="Unfriend Amy?" busy onClose={answer} look="" className="">
+        Sure?
+      </Modal>
+    </Panel>
+  )
+  const { rerender } = render(page(true))
+  await Promise.resolve()
+  expect(answer).not.toHaveBeenCalled()
+  rerender(page(false))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  await waitFor(() => expect(answer).toHaveBeenCalledTimes(1))
+})
+
 it('closes what is open when a mode of the whole page starts, which only Escape ends', () => {
   const stop = vi.fn()
   const closeSheet = vi.fn()
@@ -160,6 +178,19 @@ it('closes with the window’s focus only when asked to', () => {
   fireEvent.blur(window)
   expect(menu).toHaveBeenCalledTimes(1)
   expect(details).not.toHaveBeenCalled()
+})
+
+it('hears nothing more once it is closed', () => {
+  const onClose = vi.fn()
+  const page = (open: boolean): React.JSX.Element => (
+    <Panel name="menu" open={open} closesOnWindowBlur onClose={onClose} />
+  )
+  const { rerender } = render(page(true))
+  rerender(page(false))
+  fireEvent.pointerDown(document.body)
+  fireEvent.blur(window)
+  escape()
+  expect(onClose).not.toHaveBeenCalled()
 })
 
 it('takes keyboard focus and gives it back to what opened it', () => {

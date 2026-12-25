@@ -27,6 +27,7 @@ const IDS: Record<Platform, string> = {
 const NAMES: Record<Platform, string> = { vrchat: 'VRChat', chilloutvr: 'ChilloutVR' }
 
 let state: Pick<Relationship, 'isFriend' | 'blocked'>
+let accountChanged: (change: { platform: Platform }) => void
 const bridge = {
   getRelationship: vi.fn(
     ({ platform, userId }: { platform: Platform; userId: string }): Promise<RelationshipResult> =>
@@ -47,7 +48,10 @@ const bridge = {
       return Promise.resolve({ ok: true, relationship: { platform, userId, ...state } })
     }
   ),
-  onIdentityBoundary: vi.fn(() => () => undefined),
+  onIdentityBoundary: vi.fn((heard: typeof accountChanged) => {
+    accountChanged = heard
+    return () => undefined
+  }),
   onFriendEvent: vi.fn(() => () => undefined)
 }
 
@@ -150,24 +154,6 @@ describe('ProfileActions', () => {
     expect(within(dialog).getByText('VRChat')).toBeTruthy()
 
     fireEvent.click(within(dialog).getByRole('button', { name: msg('common.cancel') }))
-    expect(screen.queryByRole('alertdialog')).toBeNull()
-    expect(bridge.socialAction).not.toHaveBeenCalled()
-  })
-
-  it('closes an open question, sending nothing, when the drawer or sheet around it closes', async () => {
-    const actions = (panelOpen: boolean): React.JSX.Element => (
-      <ProfileActions platform="vrchat" userId={IDS.vrchat} name="Lumen" panelOpen={panelOpen} />
-    )
-    const view = render(actions(true))
-    await openOptions()
-    fireEvent.click(screen.getByRole('button', { name: msg('profile.actions.unfriend') }))
-    expect(screen.getByRole('alertdialog')).toBeTruthy()
-
-    // Friend details close on their own when the friend leaves the list.
-    view.rerender(actions(false))
-    expect(screen.queryByRole('alertdialog')).toBeNull()
-    // Opening the same friend again does not bring the old question back.
-    view.rerender(actions(true))
     expect(screen.queryByRole('alertdialog')).toBeNull()
     expect(bridge.socialAction).not.toHaveBeenCalled()
   })
@@ -286,34 +272,12 @@ describe('ProfileActions', () => {
     expect(bridge.socialAction).toHaveBeenCalledTimes(1)
   })
 
-  it('drops "✓ Unfriended" once friend details close, so a later visit starts clean', async () => {
-    const actions = (panelOpen: boolean): React.JSX.Element => (
-      <ProfileActions platform="vrchat" userId={IDS.vrchat} name="Lumen" panelOpen={panelOpen} />
-    )
-    const view = render(actions(true))
-    await openOptions()
-    fireEvent.click(screen.getByRole('button', { name: msg('profile.actions.unfriend') }))
-    fireEvent.click(
-      within(screen.getByRole('alertdialog')).getByRole('button', {
-        name: msg('profile.actions.unfriend')
-      })
-    )
-    const done = msg('profile.actions.done.unfriend', { platform: 'VRChat' })
-    await screen.findByText(done)
-    view.rerender(actions(false))
-    view.rerender(actions(true))
-    expect(screen.queryByText(done)).toBeNull()
-  })
-
-  it('leaves a newer question open when an answer lands after the friend details closed the old one', async () => {
+  it('leaves a newer question open when the answer to one lands that an account change closed', async () => {
     let answer: (result: SocialActionResult) => void = () => undefined
     bridge.socialAction.mockImplementationOnce(
       () => new Promise<SocialActionResult>((resolve) => (answer = resolve))
     )
-    const actions = (panelOpen: boolean): React.JSX.Element => (
-      <ProfileActions platform="vrchat" userId={IDS.vrchat} name="Lumen" panelOpen={panelOpen} />
-    )
-    const view = render(actions(true))
+    renderActions()
     await openOptions()
     fireEvent.click(screen.getByRole('button', { name: msg('profile.actions.block') }))
     fireEvent.click(
@@ -323,11 +287,8 @@ describe('ProfileActions', () => {
     )
     await screen.findByRole('button', { name: msg('common.sending') })
 
-    // Friend details close while it sends, as when a refetch briefly leaves the
-    // friend out, and the same friend opens again with another question.
-    view.rerender(actions(false))
+    act(() => accountChanged({ platform: 'vrchat' }))
     expect(screen.queryByRole('alertdialog')).toBeNull()
-    view.rerender(actions(true))
     fireEvent.click(screen.getByRole('button', { name: msg('profile.actions.unfriend') }))
     const dialog = screen.getByRole('alertdialog', {
       name: msg('profile.actions.confirm.title.unfriend', { name: 'Lumen' })

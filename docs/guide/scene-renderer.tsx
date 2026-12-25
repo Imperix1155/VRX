@@ -23,6 +23,7 @@ import { useUiStore } from '@renderer/stores/ui'
 import { useApplyTheme } from '@renderer/hooks/useApplyTheme'
 import { useApplyGlow } from '@renderer/hooks/useApplyGlow'
 import { useJoinInstance } from '@renderer/hooks/useJoinInstance'
+import { resolveLinkedProfile, type ProfileTarget } from '@renderer/utils/projectLinkedFriends'
 import { fixtureAuth } from './fixture-bridge'
 import { backgroundPicture, friends, getPlatformSnapshot, linkedSnapshot } from './fixtures'
 import CatalogScene from './catalog-scenes'
@@ -35,12 +36,21 @@ function DrawerScene({
   platform: 'vrchat' | 'chilloutvr'
   variant: string
 }): React.JSX.Element {
-  const [open, setOpen] = useState(false)
-  const friend = friends[platform][0] ?? null
+  const [target, setTarget] = useState<ProfileTarget | null>(null)
+  const selection = resolveLinkedProfile(target, {
+    friends: [...friends.vrchat, ...friends.chilloutvr],
+    ...linkedSnapshot
+  })
+  const friendId = friends[platform][0]!.platformUserId
   return (
     <main className="fixture-canvas" tabIndex={-1}>
       <div className="fixture-controls">
-        <button type="button" onClick={() => setOpen(true)}>
+        <button
+          type="button"
+          onClick={() =>
+            setTarget({ kind: 'account', account: { platform, friendId }, personId: null })
+          }
+        >
           Open {platform === 'vrchat' ? 'VRChat' : 'ChilloutVR'} drawer
         </button>
         {variant === 'note-load-error' && (
@@ -54,7 +64,7 @@ function DrawerScene({
         )}
       </div>
       <DashboardView />
-      <FriendDrawer friend={open ? friend : null} onClose={() => setOpen(false)} />
+      <FriendDrawer selection={selection} onNavigate={setTarget} onClose={() => setTarget(null)} />
       <JoinConfirmDialog />
     </main>
   )

@@ -65,8 +65,7 @@ export default function ProfileActions({
   platform,
   userId,
   name,
-  notFriend = false,
-  panelOpen = true
+  notFriend = false
 }: {
   platform: Platform
   userId: string
@@ -74,19 +73,11 @@ export default function ProfileActions({
   /** Someone who is not a friend: there is nothing to unfriend, so the toggle
    *  names blocking only. */
   notFriend?: boolean
-  /** False while the drawer or sheet holding the profile is closed. */
-  panelOpen?: boolean
 }): React.JSX.Element {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [confirming, setConfirming] = useState<SocialAction | null>(null)
-  // The dialog sits outside the panel, so it would outlive it. Friend details
-  // close on their own when the friend leaves the list; the question goes too.
-  if (confirming !== null && !panelOpen) setConfirming(null)
   const [done, setDone] = useState<SocialAction | null>(null)
-  // "✓ Unfriended" belongs to this visit; a later open of the same person
-  // (friends again, say) starts without it.
-  if (done !== null && !panelOpen) setDone(null)
   const panelId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
   const relationship = useRelationship(platform, userId, open)

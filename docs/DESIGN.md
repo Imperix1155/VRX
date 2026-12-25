@@ -1456,6 +1456,8 @@ a press outside closes them. "Order" in Settings (§9.8) is the same panel
 ([`SmallPanel.tsx`](../src/renderer/src/components/SmallPanel.tsx)).
 
 Source: [`FriendDrawer.tsx`](../src/renderer/src/components/FriendDrawer.tsx),
+[`FriendNotes.tsx`](../src/renderer/src/components/FriendNotes.tsx),
+[`DrawerFullProfile.tsx`](../src/renderer/src/components/DrawerFullProfile.tsx),
 [`AccountNoteStatus.tsx`](../src/renderer/src/components/AccountNoteStatus.tsx),
 [`FavoriteStar.tsx`](../src/renderer/src/components/FavoriteStar.tsx),
 [`FavoriteMenu.tsx`](../src/renderer/src/components/FavoriteMenu.tsx),

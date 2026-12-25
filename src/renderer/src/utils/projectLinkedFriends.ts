@@ -39,8 +39,11 @@ export interface Projection {
 
 export interface ResolvedProfile {
   target: ProfileTarget
+  /** The linked person, also while only one of their accounts is shown. */
   profile: LinkedProfile | null
+  /** The accounts shown: all of a person that are listed, or the one picked. */
   accounts: Friend[]
+  /** The one among them that gives picture and status. */
   header: Friend
   name: string
 }
@@ -87,7 +90,7 @@ export function resolveLinkedProfile(
   return {
     target: { kind: 'account', account: ref, personId: profile?.id ?? null },
     profile,
-    accounts: profile === null ? [friend] : accounts.map((account) => account.friend),
+    accounts: [friend],
     header: friend,
     name: friend.displayName
   }

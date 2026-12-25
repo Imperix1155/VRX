@@ -24,7 +24,7 @@ function isInside(inner: Overlay, outer: Overlay): boolean {
  * - A press outside closes it. It is the press, not the click, so a drag that
  *   starts inside never closes it on release.
  * - Another one that opens beside it, with the keyboard, closes it too, and
- *   closing it closes what is open inside it.
+ *   closing it closes what is open inside it, a `Modal` too.
  * - Its `data-focus-first` control has focus first, if it has one. On closing,
  *   focus goes back to where it was, unless it has moved on by then.
  */
@@ -52,6 +52,7 @@ export function useOverlay({
 
   useLayoutEffect(() => {
     if (!open) return
+    const inside = panel?.current
     const overlay = { panel, close: () => close() }
     for (const other of overlays) if (!isInside(overlay, other)) other.close()
     overlays.push(overlay)
@@ -85,6 +86,7 @@ export function useOverlay({
     return () => {
       overlays.splice(overlays.indexOf(overlay), 1)
       for (const other of overlays) if (isInside(other, overlay)) other.close()
+      inside?.querySelectorAll('dialog').forEach((dialog) => dialog.close())
       listening.abort()
     }
   }, [open, panel, switches, closesOnWindowBlur])

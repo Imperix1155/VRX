@@ -1,82 +1,29 @@
-/**
- * FriendDrawer: account and linked-person details (VRX-69/143).
- *
- * A floating `.glass glass-sheet` card pinned to the right edge (14px
- * top/right/bottom inset, 372px wide, panel-scale 20px radius from `.glass`
- * itself) over a
- * `--scrim` backdrop; slides in/out over 260ms cubic-bezier(.32,.72,.29,1),
- * `motion-safe:` guarded. Stays mounted while closed (translated off-screen,
- * `inert` + aria-hidden) so the exit transition can play. The `glass-sheet`
- * frost (VRX-226, blurred background since 2026-11-04) adds a heavy underlay
- * + stronger blur: the panel floats OVER the live friend list, so row text
- * reads as glow, never as words.
- *
- * Content uses the selected person or explicitly selected account:
- *   1. Header: 64px ringed avatar, name, attributed status and platform identity.
- *   2. Status band — the HEADLINE: the privacy tier in WORDS (word + dot in
- *      the status token, dim right-aligned descriptor). This is the drawer's
- *      §5/R12 non-color signifier now that the row badge lost its glyph.
- *      Reuses `ringFor` (utils/statusRing) — CVR online folds to tier-2 Online.
- *   3. Where: one world card or a diagonal pair, canonical InstancePill and
- *      privacy-safe Hidden layers. No policy-space pill or raw instance ID here.
- *   4. Join: linked people choose a reviewed destination before the existing
- *      bridge flow, confirmation and in-flight guard (VRX-166).
- *      Copy link and self-invite remain separate issues; no placeholders
- *      here.
- *   5. Notes: person-shared or account-private owner, save-on-blur/navigation
- *      and when the page closes (a quit), explicit Retry after failure. An account-private note also goes to the
- *      user's own VRChat or ChilloutVR account (AccountNoteStatus). Then
- *      quiet VRChat trust when known, then
- *      "Full profile" (owner, 2026-10-31): bio, pronouns, rank, badges, and
- *      worlds and groups on demand, read only after the press.
- *   6. Pinned footer: Identities, and across from it the favorite star
- *      (FriendFavoriteStar: VRX's star plus the account's own favorite
- *      groups) and the alerts bell
- *      (FriendAlertBell) with "Alert me about this friend" while Settings
- *      limits alerts to picked friends. A linked person is one star and
- *      one pick.
- *
- * Not modal (VRX-225, owner live session 2026-07-23): the list behind it stays
- * usable, and `useOverlay` says how it closes. A press on another friend
- * (`data-drawer-opener`: the avatar, or by default the whole row, VRX-228)
- * shows that friend in it.
- */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  PLATFORM_NAMES,
-  PLATFORM_SHORT_NAMES,
-  type Friend,
-  type Platform,
-  type TrustRank
-} from '@shared/types'
 import { isFriendJoinable } from '@shared/joinability'
-import { useJoinInstance, JOIN_TEXT } from '../hooks/useJoinInstance'
-import { useFriendNote } from '../hooks/useFriendNote'
-import { isOverNoteLimit } from '../hooks/useNoteEditor'
-import { usePersonNote } from '../hooks/usePersonNote'
-import { useAccountNote } from '../hooks/useAccountNote'
+import { PLATFORM_NAMES, PLATFORM_SHORT_NAMES } from '@shared/types'
+import { JOIN_TEXT, useJoinInstance } from '../hooks/useJoinInstance'
+import { useLastShown } from '../hooks/useLastShown'
 import { useOverlay } from '../hooks/useOverlay'
-import AccountNoteStatus from './AccountNoteStatus'
-import { ringFor } from '../utils/statusRing'
+import { platformBadgeStyle } from '../utils/platformBadge'
 import { inPlatformOrder } from '../utils/platformOrder'
+import type { ProfileTarget, ResolvedProfile } from '../utils/projectLinkedFriends'
+import { ringFor } from '../utils/statusRing'
+import { TRUST_RANK_KEY } from '../utils/trustRank'
 import { Avatar } from './Avatar'
 import CloseButton from './CloseButton'
-import LinkedWorlds from './LinkedWorlds'
-import JoinButton from './JoinButton'
-import LinkedDestinationChooser from './LinkedDestinationChooser'
-import type { ProfileTarget, ResolvedProfile } from '../utils/projectLinkedFriends'
-import IdentitiesDialog from './IdentitiesDialog'
-import FriendHistoryDialog from './FriendHistoryDialog'
+import DrawerFullProfile from './DrawerFullProfile'
 import FriendAlertBell from './FriendAlertBell'
 import FriendFavoriteStar from './FriendFavoriteStar'
-import PlatformPill from './PlatformPill'
-import ProfileDetails from './ProfileDetails'
-import { platformBadgeStyle } from '../utils/platformBadge'
+import FriendHistoryDialog from './FriendHistoryDialog'
+import { FriendNote, PersonNote } from './FriendNotes'
+import IdentitiesDialog from './IdentitiesDialog'
+import JoinButton from './JoinButton'
+import LinkedDestinationChooser from './LinkedDestinationChooser'
+import LinkedWorlds from './LinkedWorlds'
 
-/** Status-band descriptor per ring label (quoted literals so the i18n
- *  key-existence scan sees them). Web-active has no owner-approved descriptor
- *  in phase 1 — the band then shows the word alone. */
+/** What a status means, beside its word. Active on the website has none.
+ *  Quoted literals keep the locale parity scan aware of these keys. */
 const STATUS_DESCRIPTOR_KEY: Record<string, string> = {
   'friends.status.joinMe': 'drawer.statusDesc.joinMe',
   'friends.status.online': 'drawer.statusDesc.online',
@@ -85,181 +32,52 @@ const STATUS_DESCRIPTOR_KEY: Record<string, string> = {
   'friends.presence.offline': 'drawer.statusDesc.offline'
 }
 
-/** Trust-rank i18n keys (quoted-literal map for the parity scan). */
-const TRUST_RANK_KEY: Record<NonNullable<TrustRank>, string> = {
-  visitor: 'drawer.trustRank.visitor',
-  new: 'drawer.trustRank.new',
-  user: 'drawer.trustRank.user',
-  known: 'drawer.trustRank.known',
-  trusted: 'drawer.trustRank.trusted',
-  nuisance: 'drawer.trustRank.nuisance'
+/**
+ * Friend details (DESIGN.md §9.2): a glass card that slides in at the right,
+ * for one account or for a linked person. The list beside it stays usable, so
+ * it is a dialog that is not modal: `useOverlay` says how it closes. A press
+ * on another friend (`data-drawer-opener`) shows that friend in it.
+ */
+export default function FriendDrawer({
+  selection,
+  ...drawer
+}: {
+  /** Whose details it shows; null slides it out. */
+  selection: ResolvedProfile | null
+  onNavigate: (target: ProfileTarget) => void
+  onClose: () => void
+}): React.JSX.Element | null {
+  const { item, open, opening } = useLastShown(selection)
+  return item === null ? null : <Drawer key={opening} {...drawer} selection={item} open={open} />
 }
 
-export default function FriendDrawer({
-  friend,
-  onClose,
+function Drawer({
   selection,
+  open,
   onNavigate,
-  friends,
-  accountIds,
-  available
+  onClose
 }: {
-  /** The selected friend, or null = closed. */
-  friend: Friend | null
+  selection: ResolvedProfile
+  open: boolean
+  onNavigate: (target: ProfileTarget) => void
   onClose: () => void
-  selection?: ResolvedProfile | null
-  onNavigate?: (target: ProfileTarget) => void
-  friends?: Friend[]
-  accountIds?: Partial<Record<Platform, string>>
-  available?: Partial<Record<Platform, boolean>>
 }): React.JSX.Element {
   const { t } = useTranslation()
-  const open = friend !== null
-  // Retain the last friend so the panel doesn't empty mid slide-out
-  // (render-phase state adjustment — the react.dev-endorsed pattern).
-  const [retained, setRetained] = useState<Friend | null>(null)
-  if (friend !== null && friend !== retained) setRetained(friend)
-  const shown = friend ?? retained
-  const combined = selection?.target.kind === 'person'
-  const shownAccounts = combined ? selection.accounts : shown ? [shown] : []
-  const profileName = selection?.name ?? shown?.displayName
-  const identityOwner =
-    selection?.target.kind === 'person'
-      ? `person:${selection.target.personId}`
-      : selection?.target.kind === 'account'
-        ? `${selection.target.account.platform}:${selection.target.account.friendId}`
-        : null
-  const [identityDialogOwner, setIdentityDialogOwner] = useState<string | null>(null)
-  const [chooserOwner, setChooserOwner] = useState<string | null>(null)
-  if (chooserOwner !== null && (!open || chooserOwner !== identityOwner)) setChooserOwner(null)
-  if (identityDialogOwner !== null && (!open || identityDialogOwner !== identityOwner))
-    setIdentityDialogOwner(null)
+  const { target } = selection
+  const owner =
+    target.kind === 'person'
+      ? `person:${target.personId}`
+      : `${target.account.platform}:${target.account.friendId}`
+  const panel = useRef<HTMLDivElement>(null)
+  useOverlay({ open, panel, onClose, item: owner, switches: '[data-drawer-opener]' })
 
-  const panelRef = useRef<HTMLDivElement>(null)
-  const scrollRef = useRef<HTMLDivElement>(null)
-  // Moving between the combined and per-account views removes the button that
-  // was pressed. This names where focus goes next, so it doesn't fall to the page.
-  const navigationFocusRef = useRef<'back' | Platform | null>(null)
-
-  // Shared join flow — the SAME implementation as the row pill (VRX-166).
-  const { isJoining, joinFailureFor, join } = useJoinInstance()
-  const failureAccounts =
-    combined && selection.profile
-      ? selection.profile.members
-          .filter((member) => accountIds?.[member.platform] === member.platformAccountId)
-          .map(({ platform, friendId }) => ({ platform, platformUserId: friendId }))
-      : shownAccounts
-  const joinFailure = joinFailureFor(...failureAccounts)
-
-  // A different friend, or the same one reopened, starts at the top. The panel
-  // stays mounted between selections, so its scroll position would otherwise
-  // carry over and open the next card partway down.
-  const scrollOwner = identityOwner ?? (shown ? `${shown.platform}:${shown.platformUserId}` : '')
-  useOverlay({
-    open,
-    panel: panelRef,
-    onClose,
-    item: scrollOwner,
-    switches: '[data-drawer-opener]'
-  })
-  // The History dialog belongs to the friend it was opened for: it closes
-  // with the card and when the card moves to someone else.
-  const [historyOwner, setHistoryOwner] = useState<string | null>(null)
-  if (historyOwner !== null && (!open || historyOwner !== scrollOwner)) setHistoryOwner(null)
+  // The button that goes from a linked person to one account, or back, leaves
+  // with its view. The one that undoes it has focus next.
+  const undo = useRef<string>(undefined)
   useLayoutEffect(() => {
-    if (open && scrollRef.current) scrollRef.current.scrollTop = 0
-  }, [open, scrollOwner])
-
-  useLayoutEffect(() => {
-    const destination = navigationFocusRef.current
-    if (destination === null) return
-    navigationFocusRef.current = null
-    const selector =
-      destination === 'back' ? '[data-drawer-back]' : `[data-drawer-account="${destination}"]`
-    const panel = panelRef.current
-    const target = panel?.querySelector(selector) ?? panel?.querySelector('[data-focus-first]')
-    if (target instanceof HTMLElement) target.focus()
-  }, [identityOwner])
-
-  // ── Derived content (mirrors the row's logic — single source in utils) ────
-  const ring = shown ? ringFor(shown) : null
-  const sc = ring?.colorVar ?? '--offline'
-  // Status word color: every ring token has a `-text` companion tuned to read
-  // on the band in both themes (§2A law — status text MUST use them).
-  const wordColor = `var(${sc}-text)`
-  const descriptorKey = ring ? STATUS_DESCRIPTOR_KEY[ring.labelKey] : undefined
-
-  const trustAccount = shownAccounts.find((account) => account.platform === 'vrchat')
-  const trustKey = trustAccount?.trustRank != null ? TRUST_RANK_KEY[trustAccount.trustRank] : null
-  // VRChat keeps an offline friend's last custom status; it is old news.
-  const customStatus =
-    shown?.platform === 'vrchat' && shown.presence.state !== 'offline'
-      ? (shown.statusDescription ?? null)
-      : null
-  const joinable = shownAccounts.some(isFriendJoinable)
-
-  const accountNote = useFriendNote(
-    shown?.platform ?? 'vrchat',
-    combined ? '' : (shown?.platformUserId ?? '')
-  )
-  const sharedNote = usePersonNote(combined ? (selection.profile?.id ?? null) : null)
-  // The copy on the user's own account follows the account-private note only;
-  // a linked person's shared note stays in VRX.
-  const accountSync = useAccountNote(accountNote, open)
-  const hasNoteConflict = accountSync.view.kind === 'conflict'
-  const note = combined ? sharedNote : accountNote
-  const {
-    value: noteValue,
-    isWritable: noteWritable,
-    loadFailed: noteLoadFailed,
-    retryLoad: retryNoteLoad,
-    setValue: setNoteValue,
-    onBlur: onNoteBlur,
-    saveFailed: noteSaveFailed,
-    retry: retryNoteSave
-  } = note
-  // Shown instead of a save that main would refuse (see isOverNoteLimit).
-  const noteOverLimit = !noteLoadFailed && isOverNoteLimit(noteValue)
-  const noteOwner = !open
-    ? 'closed'
-    : combined
-      ? `person:${selection.profile?.id}`
-      : `${shown?.platform}:${shown?.platformUserId}`
-  const committedNote = useRef(note)
-  // Cleanup runs before the next owner's layout effects. Keep the last
-  // committed callback, not the new render's callback: navigation must flush
-  // the old owner even when removing a focused editor produces no blur.
-  useLayoutEffect(() => {
-    committedNote.current = note
-  })
-  useLayoutEffect(() => () => committedNote.current.onBlur(), [noteOwner])
-  // Quitting (Ctrl+Q, Cmd+Q, the tray's Quit) closes the page with no blur
-  // and no unmount, so the field would never save. The page still gets
-  // beforeunload, and a save sent from it reaches main before the window goes.
-  useEffect(() => {
-    const flush = (): void => committedNote.current.onBlur()
-    window.addEventListener('beforeunload', flush)
-    return () => window.removeEventListener('beforeunload', flush)
-  }, [])
-  const notesTextareaRef = useRef<HTMLTextAreaElement>(null)
-  // Where the account line's next state shows; its buttons send focus here.
-  const accountLineRef = useRef<HTMLDivElement>(null)
-  const retryNote = (): void => {
-    // The Retry button is conditionally removed after success; retain a useful
-    // keyboard target before starting the mutation.
-    notesTextareaRef.current?.focus()
-    if (noteLoadFailed) retryNoteLoad()
-    else retryNoteSave()
-  }
-  const accountNoteStatus = shown && !combined && (
-    <AccountNoteStatus
-      platform={shown.platform}
-      account={accountSync}
-      hasNote={accountNote.saved !== ''}
-      isEditing={accountNote.isEditing}
-      focusOnPress={accountLineRef}
-    />
-  )
+    if (undo.current) panel.current?.querySelector<HTMLElement>(undo.current)?.focus()
+    undo.current = undefined
+  }, [owner])
 
   return (
     <div inert={!open} aria-hidden={!open}>
@@ -268,477 +86,266 @@ export default function FriendDrawer({
         data-testid="friend-drawer-scrim"
         aria-hidden="true"
         className={`pointer-events-none fixed inset-0 z-40 bg-[var(--scrim-soft)] motion-safe:transition-opacity motion-safe:duration-[260ms] ${
-          open ? 'opacity-100' : 'opacity-0'
+          open ? 'opacity-100 starting:opacity-0' : 'opacity-0'
         }`}
       />
       <div
-        ref={panelRef}
+        ref={panel}
         role="dialog"
-        aria-label={profileName || t('linking.unknownName')}
+        aria-label={selection.name || t('linking.unknownName')}
         className={`glass glass-sheet fixed top-[14px] right-[14px] bottom-[14px] z-50 flex w-[372px] flex-col motion-safe:transition-transform motion-safe:duration-[260ms] motion-safe:ease-[cubic-bezier(0.32,0.72,0.29,1)] ${
-          open ? 'translate-x-0' : 'translate-x-[calc(100%+14px)]'
+          open
+            ? 'translate-x-0 starting:translate-x-[calc(100%+14px)]'
+            : 'translate-x-[calc(100%+14px)]'
         }`}
       >
         <CloseButton
           onClose={onClose}
           className="absolute top-[var(--space-3)] right-[var(--space-3)] z-10"
         />
-
-        {shown && (
-          <div
-            ref={scrollRef}
-            className="flex min-h-0 flex-1 flex-col gap-[var(--space-4)] overflow-y-auto p-[var(--space-4)]"
-          >
-            {!combined && selection?.profile && onNavigate && (
-              <button
-                type="button"
-                data-drawer-back
-                className="self-start text-[12px] text-[var(--text-dim)] hover:text-[var(--text)]"
-                onClick={() => {
-                  if (selection.target.kind === 'account' && selection.profile) {
-                    navigationFocusRef.current = selection.target.account.platform
-                    onNavigate({
-                      kind: 'person',
-                      personId: selection.profile.id,
-                      anchor: selection.target.account
-                    })
-                  }
-                }}
-              >
-                {t('linking.back')}
-              </button>
-            )}
-            {/* 1 · Header */}
-            <div className="flex items-center gap-[var(--space-3)] pr-[var(--space-8)]">
-              <Avatar
-                friend={shown}
-                variant="drawer"
-                mergedWith={
-                  combined && selection.profile?.pictureMode === 'merged'
-                    ? shownAccounts.find((account) => account.platform !== shown.platform)
-                    : undefined
-                }
-              />
-              <div className="min-w-0">
-                {/* Two lines, then clamped: a long name stays readable, and the
-                    title shows it in full. */}
-                <h2
-                  className="line-clamp-2 break-words text-[18px] leading-tight font-bold text-[var(--text)]"
-                  title={profileName || undefined}
-                >
-                  {profileName || t('linking.unknownName')}
-                </h2>
-                {/* Like the name: two lines, then clamped, with the whole
-                    status in the title. */}
-                {customStatus && (
-                  <p
-                    className="line-clamp-2 break-words text-[12.5px] text-[var(--text-dim)]"
-                    title={customStatus}
-                  >
-                    {customStatus}
-                  </p>
-                )}
-                {combined && onNavigate ? (
-                  <div className="mt-[var(--space-1)] flex gap-[var(--space-2)]">
-                    {inPlatformOrder(selection.profile?.members ?? []).map((member) => {
-                      const available = selection.accounts.some(
-                        (account) =>
-                          account.platform === member.platform &&
-                          account.platformUserId === member.friendId
-                      )
-                      const platformName = PLATFORM_NAMES[member.platform]
-                      // It looks like the platform badge, so its name says where it goes.
-                      const view = t('linking.manage.view', { platform: platformName })
-                      return (
-                        <button
-                          key={member.platform}
-                          type="button"
-                          data-drawer-account={member.platform}
-                          disabled={!available}
-                          aria-label={view}
-                          title={available ? view : t('linking.unavailable')}
-                          className="rounded-pill border px-[var(--space-2)] text-[11px] focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] disabled:opacity-50"
-                          style={platformBadgeStyle(member.platform)}
-                          onClick={() => {
-                            navigationFocusRef.current = 'back'
-                            onNavigate({
-                              kind: 'account',
-                              personId: selection.profile?.id ?? null,
-                              account: { platform: member.platform, friendId: member.friendId }
-                            })
-                          }}
-                        >
-                          {platformName}
-                        </button>
-                      )
-                    })}
-                  </div>
-                ) : (
-                  <span
-                    className="glass-chip mt-[var(--space-1)] inline-flex h-[24px] items-center rounded-[9px] border px-[var(--space-2-5)] text-[11px] font-semibold"
-                    style={platformBadgeStyle(shown.platform)}
-                  >
-                    {PLATFORM_NAMES[shown.platform]}
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* 2 · Status band — the privacy tier in WORDS (the headline). */}
-            <div
-              className="glass-chip flex items-center gap-[var(--space-2)] rounded-[10px] border px-[var(--space-3)] py-[var(--space-2)]"
-              style={{
-                borderColor: `color-mix(in srgb, var(${sc}) 30%, transparent)`,
-                background: `color-mix(in srgb, var(${sc}) 10%, transparent)`
-              }}
-            >
-              <span
-                aria-hidden="true"
-                className="h-[10px] w-[10px] shrink-0 rounded-full"
-                style={{ background: `var(${sc})` }}
-              />
-              <span className="text-[14px] font-bold" style={{ color: wordColor }}>
-                {ring ? t(ring.labelKey) : null}
-              </span>
-              {combined && (
-                <span className="text-[11px] text-[var(--text-dim)]">
-                  {PLATFORM_SHORT_NAMES[shown.platform]}
-                </span>
-              )}
-              {descriptorKey && (
-                <span className="ml-auto text-right text-[12px] text-[var(--text-dim)]">
-                  {t(descriptorKey)}
-                </span>
-              )}
-            </div>
-
-            {shownAccounts.some((account) => account.presence.state === 'in-game') && (
-              <div className="flex flex-col gap-[var(--space-2)]">
-                <h3 className="text-[10.5px] font-semibold tracking-widest text-[var(--text-dim)] uppercase">
-                  {t('drawer.where')}
-                </h3>
-                <LinkedWorlds accounts={shownAccounts} variant="drawer" />
-              </div>
-            )}
-
-            {/* 4 · Actions — phase 1 = the one real action. */}
-            {(joinable || joinFailure) && (
-              <div className="flex flex-col gap-[var(--space-1)]">
-                {joinable && (
-                  <JoinButton
-                    onClick={() => {
-                      if (isJoining) return
-                      if (combined) setChooserOwner(identityOwner)
-                      else if (shown && isFriendJoinable(shown)) void join(shown)
-                    }}
-                    aria-disabled={isJoining}
-                    className="w-full"
-                  >
-                    {t('drawer.join')}
-                  </JoinButton>
-                )}
-                <span
-                  role="status"
-                  className="block min-h-[16px] text-center text-[12px] text-[var(--text-dim)]"
-                >
-                  {joinFailure ? t(JOIN_TEXT[joinFailure]) : ''}
-                </span>
-              </div>
-            )}
-
-            {/* 5 · Notes — private, account-scoped (VRX-72). */}
-            {shown && (
-              <div className="flex flex-col gap-[var(--space-1)]">
-                <h3
-                  id="friend-notes-label"
-                  className="text-[10.5px] font-semibold tracking-widest text-[var(--text-dim)] uppercase"
-                >
-                  <label htmlFor="friend-notes">
-                    {t(combined ? 'linking.sharedNotes' : 'drawer.notes.heading')}
-                  </label>
-                </h3>
-                <textarea
-                  ref={notesTextareaRef}
-                  id="friend-notes"
-                  value={noteValue}
-                  readOnly={!noteWritable}
-                  aria-describedby={[
-                    noteLoadFailed || noteSaveFailed ? 'friend-notes-error' : null,
-                    noteOverLimit ? 'friend-notes-over-limit' : null,
-                    'friend-notes-counter'
-                  ]
-                    .filter(Boolean)
-                    .join(' ')}
-                  onChange={(event) => setNoteValue(event.target.value)}
-                  onBlur={onNoteBlur}
-                  maxLength={500}
-                  rows={4}
-                  placeholder={t('drawer.notes.placeholder')}
-                  aria-labelledby="friend-notes-label"
-                  className="w-full resize-none rounded-control border bg-[var(--control-fill)] px-[var(--space-3)] py-[var(--space-2)] text-[13px] text-[var(--text)] placeholder:text-[var(--text-faint)] read-only:cursor-default read-only:opacity-50 focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)]"
-                  style={{ borderColor: 'var(--border)' }}
-                />
-                {(noteLoadFailed || noteSaveFailed) && (
-                  <div
-                    id="friend-notes-error"
-                    role="alert"
-                    className="flex items-start gap-[var(--space-2)] rounded-control border px-[var(--space-2)] py-[var(--space-2)] text-[12px] text-[var(--text-dim)]"
-                    style={{
-                      borderColor:
-                        'color-mix(in srgb, var(--error) var(--pill-edge-strong), transparent)',
-                      background: 'color-mix(in srgb, var(--error) 10%, transparent)'
-                    }}
-                  >
-                    <span aria-hidden="true" className="font-bold text-[var(--error)]">
-                      !
-                    </span>
-                    <p className="min-w-0 flex-1">
-                      {t(noteLoadFailed ? 'drawer.notes.loadFailed' : 'drawer.notes.saveFailed')}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={retryNote}
-                      className="shrink-0 rounded-pill px-[var(--space-1)] font-semibold text-[var(--text)] hover:bg-[var(--surface-hover)] focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)]"
-                    >
-                      {t('common.retry')}
-                    </button>
-                  </div>
-                )}
-                {noteOverLimit && (
-                  <p id="friend-notes-over-limit" className="text-[12px] text-[var(--text-dim)]">
-                    {t('drawer.notes.overLimit')}
-                  </p>
-                )}
-                {hasNoteConflict ? accountNoteStatus : null}
-                <div
-                  ref={accountLineRef}
-                  tabIndex={-1}
-                  className="flex items-baseline gap-[var(--space-2)] rounded-control focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--text-dim)]"
-                >
-                  {hasNoteConflict ? null : accountNoteStatus}
-                  {/* Described by the field, not live: a live counter would speak on
-                      every keystroke. */}
-                  <span
-                    id="friend-notes-counter"
-                    className="ml-auto shrink-0 text-right text-[11px] text-[var(--text-dim)]"
-                  >
-                    {t('drawer.notes.counter', { current: noteValue.length })}
-                  </span>
-                </div>
-              </div>
-            )}
-            {trustKey && (
-              <p className="text-[12px] text-[var(--text-dim)]">
-                {t('drawer.trust', { rank: t(trustKey) })}
-              </p>
-            )}
-            {shown && (
-              <DrawerFullProfile
-                // Keyed by the person, like the star: a linked person's stays
-                // open while one of their accounts leaves (an Unfriend, say),
-                // and a different person starts collapsed again.
-                key={scrollOwner}
-                accounts={shownAccounts}
-                roster={friends}
-                drawerOpen={open}
-              />
-            )}
-          </div>
-        )}
-        {/* 6 · Footer, pinned below the scroll: Identities and History on the
-            left, the star and the alerts bell on the right (owner, 2026-10-27;
-            History 2026-11-15, on all three views of a friend). */}
-        {shown && (
-          <div className="flex shrink-0 items-center gap-[var(--space-2)] px-[var(--space-4)] pt-[var(--space-2)] pb-[var(--space-4)]">
-            {selection && onNavigate && (
-              <button
-                type="button"
-                className="linked-identities rounded-control border border-transparent px-[var(--space-3)] py-[var(--space-2)] text-[12px] font-semibold"
-                onClick={() => {
-                  onNoteBlur()
-                  setIdentityDialogOwner(identityOwner)
-                }}
-              >
-                <span
-                  style={{
-                    background:
-                      'linear-gradient(90deg, var(--plat-vrc-ghost-text), var(--plat-cvr-ghost-text))',
-                    backgroundClip: 'text',
-                    color: 'transparent'
-                  }}
-                >
-                  {t('linking.identities')}
-                </span>
-              </button>
-            )}
-            <button
-              type="button"
-              data-drawer-history
-              className="rounded-control px-[var(--space-3)] py-[var(--space-2)] text-[12px] font-semibold text-[var(--text-dim)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)] focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--text-dim)] motion-safe:transition-colors"
-              onClick={() => {
-                onNoteBlur()
-                setHistoryOwner(scrollOwner)
-              }}
-            >
-              {t('history.button')}
-            </button>
-            {/* Someone else starts with folded panels and no earlier failure. */}
-            <div key={scrollOwner} className="ml-auto flex items-center gap-[var(--space-2)]">
-              <FriendFavoriteStar
-                accounts={shownAccounts}
-                name={profileName || t('linking.unknownName')}
-              />
-              <FriendAlertBell
-                accounts={shownAccounts}
-                name={profileName || t('linking.unknownName')}
-              />
-            </div>
-          </div>
-        )}
-      </div>
-      {open && chooserOwner !== null && (
-        <LinkedDestinationChooser accounts={shownAccounts} onClose={() => setChooserOwner(null)} />
-      )}
-      {open && historyOwner !== null && shownAccounts.length > 0 && (
-        <FriendHistoryDialog
-          accounts={shownAccounts}
-          name={profileName || t('linking.unknownName')}
-          onClose={() => setHistoryOwner(null)}
-        />
-      )}
-      {open && identityDialogOwner !== null && selection && onNavigate && (
-        <IdentitiesDialog
+        {/* Someone else's start at the top, with nothing left open. */}
+        <Details
+          key={owner}
           selection={selection}
-          friends={friends ?? selection.accounts}
-          accountIds={accountIds ?? {}}
-          available={available}
-          onNavigate={onNavigate}
-          onClose={() => setIdentityDialogOwner(null)}
+          open={open}
+          onNavigate={(next, undoneBy) => {
+            undo.current = undoneBy
+            onNavigate(next)
+          }}
         />
-      )}
+      </div>
     </div>
   )
 }
 
-/** Collapsed by default: nothing is read until the user opens it. Everyone
- *  here is on the friends list, so the profile offers no friend action. When
- *  one of a linked person's accounts leaves while keyboard focus is in its
- *  section (or in that section's Unfriend question), focus moves to the
- *  toggle instead of falling to the page. */
-function DrawerFullProfile({
-  accounts,
-  roster,
-  drawerOpen
+function Details({
+  selection,
+  open,
+  onNavigate
 }: {
-  accounts: readonly Friend[]
-  /** The whole friends list, when known: tells an account that left it from one only unlinked. */
-  roster?: readonly Friend[]
-  drawerOpen: boolean
+  selection: ResolvedProfile
+  open: boolean
+  /** `undoneBy` selects the button there that leads back here. */
+  onNavigate: (target: ProfileTarget, undoneBy?: string) => void
 }): React.JSX.Element {
   const { t } = useTranslation()
-  const [open, setOpen] = useState(false)
-  // An account that leaves the friends list while the profile is open (an
-  // Unfriend from its own section, say) keeps its section until the profile
-  // closes, so "✓ Unfriended" and Block stay on screen beside the accounts
-  // still listed. When the last account leaves, the person has left the list
-  // and their details close, as for anyone who leaves it. An account that was
-  // only unlinked goes at once.
-  const [departed, setDeparted] = useState<readonly Friend[]>([])
-  const accountsKey = accounts.map(accountKey).join('|')
-  const [previous, setPrevious] = useState({ key: accountsKey, accounts })
-  if (previous.key !== accountsKey) {
-    setPrevious({ key: accountsKey, accounts })
-    const shownNow = new Set(accounts.map(accountKey))
-    const onList = new Set((roster ?? []).map(accountKey))
-    const next = new Map<string, Friend>()
-    for (const account of [...departed, ...previous.accounts]) {
-      const key = accountKey(account)
-      if (open && drawerOpen && roster !== undefined && !shownNow.has(key) && !onList.has(key)) {
-        next.set(key, account)
-      }
-    }
-    setDeparted([...next.values()])
-  } else if ((!open || !drawerOpen) && departed.length > 0) {
-    setDeparted([])
-  }
-  const toggleRef = useRef<HTMLButtonElement>(null)
-  // The section holding focus, followed through the React tree, so the
-  // question a section portals to the page body still counts as inside it.
-  const focusedSection = useRef<string | null>(null)
-  const focusLeft = useRef(false)
-  // The cleanup runs while the leaving section is still on the page.
-  const watchSection = useCallback((node: HTMLDivElement | null) => {
-    if (node === null) return
-    const section = node.dataset.profileSection
-    return () => {
-      if (focusedSection.current === section || node.contains(document.activeElement)) {
-        focusLeft.current = true
-      }
-    }
-  }, [])
-  useLayoutEffect(() => {
-    if (!focusLeft.current) return
-    focusLeft.current = false
-    const active = document.activeElement
-    if (active === null || active === document.body) {
-      toggleRef.current?.focus({ preventScroll: true })
-    }
-  })
-  const ordered = inPlatformOrder([...accounts, ...departed])
-  return (
-    <div className="flex flex-col gap-[var(--space-3)]">
-      <button
-        ref={toggleRef}
-        type="button"
-        aria-expanded={open}
-        data-drawer-full-profile=""
-        onClick={() => setOpen((value) => !value)}
-        className="self-start rounded-control px-[var(--space-3)] py-[var(--space-2)] text-[12px] font-semibold text-[var(--text)] bg-[var(--control-fill)] hover:bg-[var(--control-fill-hover)] focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] motion-safe:transition-colors"
-      >
-        {t(open ? 'drawer.fullProfile.hide' : 'drawer.fullProfile.show')}
-      </button>
-      {open
-        ? ordered.map((account) => {
-            const section = `${account.platform}:${account.platformUserId}`
-            return (
-              <div
-                key={section}
-                ref={watchSection}
-                data-profile-section={section}
-                // With two accounts the same buttons appear twice (Show worlds,
-                // Unfriend or block); the group name says which account each
-                // set acts on.
-                role={ordered.length > 1 ? 'group' : undefined}
-                aria-label={ordered.length > 1 ? PLATFORM_NAMES[account.platform] : undefined}
-                onFocus={() => {
-                  focusedSection.current = section
-                }}
-                onBlur={(event) => {
-                  // Another window taking focus leaves it here for the return.
-                  if (event.relatedTarget === null && !document.hasFocus()) return
-                  focusedSection.current = null
-                }}
-                className="flex flex-col gap-[var(--space-2)]"
-              >
-                {ordered.length > 1 ? (
-                  <PlatformPill platform={account.platform} className="self-start" />
-                ) : null}
-                <ProfileDetails
-                  platform={account.platform}
-                  userId={account.platformUserId}
-                  showTrust={account.trustRank == null}
-                  showFriendAction={false}
-                  showUserId
-                  panelOpen={drawerOpen}
-                />
-              </div>
-            )
-          })
-        : null}
-    </div>
-  )
-}
+  const { target, profile, accounts, header } = selection
+  const name = selection.name || t('linking.unknownName')
+  /** The linked person whose details these are, or null for one account's. */
+  const person = target.kind === 'person' ? profile : null
+  const [dialog, setDialog] = useState<'join' | 'history' | 'identities' | null>(null)
+  const closeDialog = (): void => setDialog(null)
+  const { isJoining, joinFailureFor, join } = useJoinInstance()
+  const joinFailure = joinFailureFor(...accounts)
+  const joinable = accounts.some(isFriendJoinable)
 
-function accountKey(account: Friend): string {
-  return `${account.platform}:${account.platformUserId}`
+  const { colorVar, labelKey } = ringFor(header)
+  const descriptorKey = STATUS_DESCRIPTOR_KEY[labelKey]
+  // VRChat keeps an offline friend's last custom status; it is old news.
+  const customStatus =
+    header.platform === 'vrchat' && header.presence.state !== 'offline'
+      ? header.statusDescription
+      : null
+  const trustRank = accounts.find(({ platform }) => platform === 'vrchat')?.trustRank
+
+  return (
+    <>
+      <div className="flex min-h-0 flex-1 flex-col gap-[var(--space-4)] overflow-y-auto p-[var(--space-4)]">
+        {target.kind === 'account' && profile !== null && (
+          <button
+            type="button"
+            data-drawer-back=""
+            className="self-start text-[12px] text-[var(--text-dim)] hover:text-[var(--text)]"
+            onClick={() =>
+              onNavigate(
+                { kind: 'person', personId: profile.id, anchor: target.account },
+                `[data-drawer-account="${target.account.platform}"]`
+              )
+            }
+          >
+            {t('linking.back')}
+          </button>
+        )}
+        <div className="flex items-center gap-[var(--space-3)] pr-[var(--space-8)]">
+          <Avatar
+            friend={header}
+            variant="drawer"
+            mergedWith={
+              person?.pictureMode === 'merged'
+                ? accounts.find(({ platform }) => platform !== header.platform)
+                : undefined
+            }
+          />
+          <div className="min-w-0">
+            {/* Two lines, then clamped: a long name stays readable, and the
+                title shows it in full. The status under it, too. */}
+            <h2
+              className="line-clamp-2 break-words text-[18px] leading-tight font-bold text-[var(--text)]"
+              title={selection.name || undefined}
+            >
+              {name}
+            </h2>
+            {customStatus && (
+              <p
+                className="line-clamp-2 break-words text-[12.5px] text-[var(--text-dim)]"
+                title={customStatus}
+              >
+                {customStatus}
+              </p>
+            )}
+            {person ? (
+              <div className="mt-[var(--space-1)] flex gap-[var(--space-2)]">
+                {inPlatformOrder(person.members).map(({ platform, friendId }) => {
+                  const isListed = accounts.some((account) => account.platform === platform)
+                  // It looks like the platform badge, so its name says where it goes.
+                  const view = t('linking.manage.view', { platform: PLATFORM_NAMES[platform] })
+                  return (
+                    <button
+                      key={platform}
+                      type="button"
+                      data-drawer-account={platform}
+                      disabled={!isListed}
+                      aria-label={view}
+                      title={isListed ? view : t('linking.unavailable')}
+                      className="rounded-pill border px-[var(--space-2)] text-[11px] focus:outline-none focus:ring-1 focus:ring-[var(--text-dim)] disabled:opacity-50"
+                      style={platformBadgeStyle(platform)}
+                      onClick={() =>
+                        onNavigate(
+                          { kind: 'account', personId: person.id, account: { platform, friendId } },
+                          '[data-drawer-back]'
+                        )
+                      }
+                    >
+                      {PLATFORM_NAMES[platform]}
+                    </button>
+                  )
+                })}
+              </div>
+            ) : (
+              <span
+                className="glass-chip mt-[var(--space-1)] inline-flex h-[24px] items-center rounded-[9px] border px-[var(--space-2-5)] text-[11px] font-semibold"
+                style={platformBadgeStyle(header.platform)}
+              >
+                {PLATFORM_NAMES[header.platform]}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* The status in words: the ring around the picture is never the only sign. */}
+        <div
+          className="glass-chip flex items-center gap-[var(--space-2)] rounded-[10px] border px-[var(--space-3)] py-[var(--space-2)]"
+          style={{
+            borderColor: `color-mix(in srgb, var(${colorVar}) 30%, transparent)`,
+            background: `color-mix(in srgb, var(${colorVar}) 10%, transparent)`
+          }}
+        >
+          <span
+            aria-hidden="true"
+            className="h-[10px] w-[10px] shrink-0 rounded-full"
+            style={{ background: `var(${colorVar})` }}
+          />
+          {/* The `-text` companion reads on the band in both themes. */}
+          <span className="text-[14px] font-bold" style={{ color: `var(${colorVar}-text)` }}>
+            {t(labelKey)}
+          </span>
+          {person && (
+            <span className="text-[11px] text-[var(--text-dim)]">
+              {PLATFORM_SHORT_NAMES[header.platform]}
+            </span>
+          )}
+          {descriptorKey && (
+            <span className="ml-auto text-right text-[12px] text-[var(--text-dim)]">
+              {t(descriptorKey)}
+            </span>
+          )}
+        </div>
+
+        {accounts.some(({ presence }) => presence.state === 'in-game') && (
+          <div className="flex flex-col gap-[var(--space-2)]">
+            <h3 className="text-[10.5px] font-semibold tracking-widest text-[var(--text-dim)] uppercase">
+              {t('drawer.where')}
+            </h3>
+            <LinkedWorlds accounts={accounts} variant="drawer" />
+          </div>
+        )}
+
+        {(joinable || joinFailure) && (
+          <div className="flex flex-col gap-[var(--space-1)]">
+            {joinable && (
+              <JoinButton
+                onClick={() => {
+                  if (isJoining) return
+                  if (person) setDialog('join')
+                  else if (isFriendJoinable(header)) void join(header)
+                }}
+                aria-disabled={isJoining}
+                className="w-full"
+              >
+                {t('drawer.join')}
+              </JoinButton>
+            )}
+            <span
+              role="status"
+              className="block min-h-[16px] text-center text-[12px] text-[var(--text-dim)]"
+            >
+              {joinFailure ? t(JOIN_TEXT[joinFailure]) : ''}
+            </span>
+          </div>
+        )}
+
+        {person ? (
+          <PersonNote personId={person.id} open={open} />
+        ) : (
+          <FriendNote friend={header} open={open} />
+        )}
+        {trustRank && (
+          <p className="text-[12px] text-[var(--text-dim)]">
+            {t('drawer.trust', { rank: t(TRUST_RANK_KEY[trustRank]) })}
+          </p>
+        )}
+        <DrawerFullProfile accounts={accounts} />
+      </div>
+
+      {/* Pinned below what scrolls. */}
+      <div className="flex shrink-0 items-center gap-[var(--space-2)] px-[var(--space-4)] pt-[var(--space-2)] pb-[var(--space-4)]">
+        <button
+          type="button"
+          className="linked-identities rounded-control border border-transparent px-[var(--space-3)] py-[var(--space-2)] text-[12px] font-semibold"
+          onClick={() => setDialog('identities')}
+        >
+          <span
+            style={{
+              background:
+                'linear-gradient(90deg, var(--plat-vrc-ghost-text), var(--plat-cvr-ghost-text))',
+              backgroundClip: 'text',
+              color: 'transparent'
+            }}
+          >
+            {t('linking.identities')}
+          </span>
+        </button>
+        <button
+          type="button"
+          data-drawer-history=""
+          className="rounded-control px-[var(--space-3)] py-[var(--space-2)] text-[12px] font-semibold text-[var(--text-dim)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)] focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--text-dim)] motion-safe:transition-colors"
+          onClick={() => setDialog('history')}
+        >
+          {t('history.button')}
+        </button>
+        <div className="ml-auto flex items-center gap-[var(--space-2)]">
+          <FriendFavoriteStar accounts={accounts} name={name} />
+          <FriendAlertBell accounts={accounts} name={name} />
+        </div>
+      </div>
+
+      {dialog === 'join' && <LinkedDestinationChooser accounts={accounts} onClose={closeDialog} />}
+      {dialog === 'history' && (
+        <FriendHistoryDialog accounts={accounts} name={name} onClose={closeDialog} />
+      )}
+      {dialog === 'identities' && (
+        <IdentitiesDialog selection={selection} onNavigate={onNavigate} onClose={closeDialog} />
+      )}
+    </>
+  )
 }

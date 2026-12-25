@@ -27,6 +27,7 @@ import SettingsView from './SettingsView'
 import FriendDrawer from './FriendDrawer'
 import FriendAlertBell from './FriendAlertBell'
 import { newClient, render } from '../test-utils/render'
+import { detailsOf } from '../test-utils/friendFixture'
 import { stubBridge } from '../test-utils/stubBridge'
 
 vi.stubGlobal(
@@ -385,11 +386,15 @@ describe('the alerts of one friend', () => {
 })
 
 describe('FriendDrawer alerts bell', () => {
+  const details = (friend: Friend, onClose = vi.fn()): React.JSX.Element => (
+    <FriendDrawer selection={detailsOf(friend)} onNavigate={vi.fn()} onClose={onClose} />
+  )
+
   for (const platform of ['vrchat', 'chilloutvr'] as const) {
     it(`opens the ${platform} switch from the bell only while alerts are limited to picked friends`, async () => {
       const shown = friend(platform, platform === 'vrchat' ? 'usr_x' : 'cvr_x', 'Sam')
       withScope('everyone')
-      render(<FriendDrawer friend={shown} onClose={vi.fn()} />, client)
+      render(details(shown), client)
       const name = msg('drawer.alerts.aria', { name: 'Sam' })
       // Everyone can alert, so the bell reads On and the panel has no switch.
       fireEvent.click(bell('bellOn', 'Sam'))
@@ -410,7 +415,7 @@ describe('FriendDrawer alerts bell', () => {
 
   it('hides the panel from assistive tech until the bell opens it', () => {
     withScope('picked')
-    render(<FriendDrawer friend={ALEX} onClose={vi.fn()} />, client)
+    render(details(ALEX), client)
     const name = msg('drawer.alerts.aria', { name: 'Alex' })
     expect(screen.queryByRole('radiogroup', { name })).toBeNull()
     fireEvent.click(bell('bellOff', 'Alex'))
@@ -437,7 +442,7 @@ describe('FriendDrawer alerts bell', () => {
   it('folds on Esc without closing the drawer, then Esc closes the drawer', () => {
     const onClose = vi.fn()
     withScope('picked')
-    render(<FriendDrawer friend={NOVA} onClose={onClose} />, client)
+    render(details(NOVA, onClose), client)
     const button = bell('bellOff', 'Nova')
     button.focus()
     fireEvent.click(button)
@@ -451,7 +456,7 @@ describe('FriendDrawer alerts bell', () => {
 
   it('folds on a press outside the bell and its panel', () => {
     withScope('picked')
-    render(<FriendDrawer friend={NOVA} onClose={vi.fn()} />, client)
+    render(details(NOVA), client)
     const button = bell('bellOff', 'Nova')
     fireEvent.click(button)
     fireEvent.pointerDown(screen.getByText(msg('drawer.alerts.heading')))
@@ -462,7 +467,7 @@ describe('FriendDrawer alerts bell', () => {
 
   it('takes Alert settings to Settings → Notifications', () => {
     withScope('picked')
-    render(<FriendDrawer friend={NOVA} onClose={vi.fn()} />, client)
+    render(details(NOVA), client)
     fireEvent.click(bell('bellOff', 'Nova'))
     fireEvent.click(screen.getByRole('button', { name: msg('drawer.alerts.settings') }))
     expect(useUiStore.getState().activeTab).toBe('settings')

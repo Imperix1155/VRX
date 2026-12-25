@@ -568,23 +568,18 @@ export default function FriendsList(): React.JSX.Element {
   // Look up in the UNFILTERED list of both platforms, so neither an active
   // search nor the platform filter closes an open drawer. A friend that leaves
   // the roster closes it.
-  const selectedProfile = resolveLinkedProfile(target, {
-    friends: allFriends,
-    profiles: links.data?.profiles ?? [],
-    accountIds
-  })
-  const selectedFriend = selectedProfile?.header ?? null
-  const chooserProfile = resolveLinkedProfile(chooserTarget, {
-    friends: allFriends,
-    profiles: links.data?.profiles ?? [],
-    accountIds
-  })
+  const lists = useMemo(
+    () => ({ friends: allFriends, profiles: links.data?.profiles ?? [], accountIds }),
+    [allFriends, links.data, accountIds]
+  )
+  const selection = useMemo(() => resolveLinkedProfile(target, lists), [target, lists])
+  const chooserProfile = resolveLinkedProfile(chooserTarget, lists)
 
   // Someone who is no longer listed, or a list that is gone: the details close
   // for good instead of opening again by themselves when the data returns.
   useEffect(() => {
-    if (target !== null && selectedFriend === null) selectProfile(null)
-  }, [selectedFriend, target, selectProfile])
+    if (target !== null && selection === null) selectProfile(null)
+  }, [selection, target, selectProfile])
 
   function toggleSection(section: FriendListSection): void {
     const next = collapsedSections.includes(section)
@@ -936,7 +931,6 @@ export default function FriendsList(): React.JSX.Element {
                     linkedProfile={links.data?.profiles.find(
                       (profile) => profile.id === row.projection.target.personId
                     )}
-                    accountIds={accountIds}
                     onChoose={setChooserTarget}
                     onRowHover={setHoveredRowKey}
                     searchQuery={searchQuery}
@@ -962,14 +956,7 @@ export default function FriendsList(): React.JSX.Element {
         </>
       )}
       <FriendDrawer
-        friend={selectedFriend}
-        selection={selectedProfile}
-        friends={allFriends}
-        accountIds={accountIds}
-        available={{
-          vrchat: !vrcFriends.isError && vrcFriends.data !== undefined,
-          chilloutvr: !cvrFriends.isError && cvrFriends.data !== undefined
-        }}
+        selection={selection}
         onNavigate={selectProfile}
         onClose={() => selectProfile(null)}
       />

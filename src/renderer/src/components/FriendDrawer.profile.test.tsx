@@ -4,7 +4,7 @@
  * friend's trust rank above the profile, so it asks the profile to leave its
  * Rank row out; a ChilloutVR friend's rank shows only in the profile, so it
  * stays. Everyone here is on the friends list, so the profile offers no
- * friend action, and it hears when the card closes.
+ * friend action.
  */
 import { cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -30,21 +30,18 @@ vi.mock('./ProfileDetails', () => ({
     platform,
     showTrust,
     showFriendAction,
-    showUserId,
-    panelOpen
+    showUserId
   }: {
     platform: Platform
     userId: string
     showTrust?: boolean
     showFriendAction?: boolean
     showUserId?: boolean
-    panelOpen?: boolean
   }) => (
     <p data-testid={`profile-${platform}`}>
       <span data-testid="show-trust">{`showTrust=${String(showTrust)}`}</span>
       <span data-testid="show-friend-action">{`showFriendAction=${String(showFriendAction)}`}</span>
       <span data-testid="show-user-id">{`showUserId=${String(showUserId)}`}</span>
-      <span data-testid="panel-open">{`panelOpen=${String(panelOpen)}`}</span>
     </p>
   )
 }))
@@ -114,10 +111,8 @@ afterEach(() => {
   useFriendsMock.mockReset()
 })
 
-let rerender: (ui: React.ReactNode) => void
-
 function openFullProfile(name: string): HTMLElement {
-  ;({ rerender } = render(<FriendsList />))
+  render(<FriendsList />)
   fireEvent.click(
     screen.getByRole('button', {
       name: (accessible) => accessible === name || accessible.startsWith(`${name} `)
@@ -157,20 +152,4 @@ describe('friend details full profile', () => {
       expect(within(drawer).getByTestId('show-user-id').textContent).toBe('showUserId=true')
     }
   )
-
-  it('tells the profile when the card closes because the friend left the list', () => {
-    const drawer = openFullProfile('Alex')
-    expect(within(drawer).getByTestId('panel-open').textContent).toBe('panelOpen=true')
-    useFriendsMock.mockImplementation((platform: Platform) => ({
-      data: [cvrFriend].filter((friend) => friend.platform === platform),
-      isPending: false,
-      isError: false,
-      isFetching: false,
-      refetch: vi.fn()
-    }))
-    rerender(<FriendsList />)
-    expect(screen.queryByRole('dialog')).toBeNull()
-    // The card stays mounted while it slides away, holding the closed state.
-    expect(within(drawer).getByTestId('panel-open').textContent).toBe('panelOpen=false')
-  })
 })

@@ -23,12 +23,12 @@ export interface FriendNote extends NoteField {
   target: NoteTarget | null
 }
 
-/** The signed-in account's private note about one friend. An empty `friendId` is no friend. */
+/** The signed-in account's private note about one friend. */
 export function useFriendNote(platform: Platform, friendId: string): FriendNote {
   const client = useQueryClient()
   const accountId = useSignedInAccount(platform)
   const target = useMemo(
-    () => (accountId === null || friendId === '' ? null : { platform, accountId, friendId }),
+    () => (accountId === null ? null : { platform, accountId, friendId }),
     [platform, accountId, friendId]
   )
   const options = friendNoteQuery(target)

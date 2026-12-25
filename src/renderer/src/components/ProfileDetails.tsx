@@ -19,7 +19,7 @@ import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CommunityGroup, PersonProfile, ProfileBadge, ProfileResult } from '@shared/community'
 import type { FriendActionResult, FriendRequestAnswer } from '@shared/friendActions'
-import { PLATFORM_NAMES, type Platform, type TrustRank } from '@shared/types'
+import { PLATFORM_NAMES, type Platform } from '@shared/types'
 import { useAvatar } from '../hooks/useAvatar'
 import { useAuthStatus } from '../queries/auth'
 import {
@@ -33,6 +33,7 @@ import { sendFriendRequest, useAnswerFriendRequest } from '../queries/friendActi
 import { useInbox } from '../queries/inbox'
 import { personCopyLink } from '../utils/copyLinks'
 import { FRIEND_ACTION_BUTTON, FRIEND_ACTION_ERROR_KEYS } from '../utils/friendActions'
+import { TRUST_RANK_KEY } from '../utils/trustRank'
 import { CommunityTile, TileGrid } from './CommunityParts'
 import CopyLinkButton from './CopyLinkButton'
 import GoToAccountsButton from './GoToAccountsButton'
@@ -40,15 +41,6 @@ import RetryButton from './RetryButton'
 import ProfileActions from './ProfileActions'
 import { SheetHeading } from './SheetFacts'
 
-/** Quoted literals keep the locale parity scan aware of these keys. */
-const TRUST_RANK_KEY: Record<NonNullable<TrustRank>, string> = {
-  visitor: 'drawer.trustRank.visitor',
-  new: 'drawer.trustRank.new',
-  user: 'drawer.trustRank.user',
-  known: 'drawer.trustRank.known',
-  trusted: 'drawer.trustRank.trusted',
-  nuisance: 'drawer.trustRank.nuisance'
-}
 type ProfileFailure = Extract<ProfileResult, { ok: false }>['reason']
 const PROFILE_ERROR_KEYS: Record<ProfileFailure, string> = {
   unavailable: 'profile.error.unavailable',
@@ -70,8 +62,7 @@ export default function ProfileDetails({
   userId,
   showTrust = true,
   showFriendAction = true,
-  showUserId = false,
-  panelOpen = true
+  showUserId = false
 }: {
   platform: Platform
   userId: string
@@ -83,8 +74,6 @@ export default function ProfileDetails({
   /** True in friend details, which show the ID nowhere else. A sheet lists it
    *  under Show more instead. */
   showUserId?: boolean
-  /** False while the drawer or sheet holding the profile is closed. */
-  panelOpen?: boolean
 }): React.JSX.Element {
   const { t } = useTranslation()
   const profile = useProfile(platform, userId)
@@ -134,7 +123,6 @@ export default function ProfileDetails({
       showTrust={showTrust}
       showUserId={showUserId}
       showFriendAction={showFriendAction}
-      panelOpen={panelOpen}
     />
   )
 }
@@ -230,15 +218,13 @@ function ProfileBody({
   profile,
   showTrust,
   showFriendAction,
-  showUserId,
-  panelOpen
+  showUserId
 }: {
   bodyRef: React.RefObject<HTMLDivElement | null>
   profile: PersonProfile
   showTrust: boolean
   showFriendAction: boolean
   showUserId: boolean
-  panelOpen: boolean
 }): React.JSX.Element {
   const { t } = useTranslation()
   const facts = profileFacts(profile, showTrust, t)
@@ -313,7 +299,6 @@ function ProfileBody({
         userId={profile.userId}
         name={profile.displayName}
         notFriend={profile.isFriend === false}
-        panelOpen={panelOpen}
       />
     </div>
   )

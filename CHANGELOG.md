@@ -137,6 +137,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - VRChat's instances are kept when another program holds the history file
     for a moment, and when an older VRChat log cannot be read. A failed look
     at what is running no longer ends the room you are in.
+- A linked friend's details no longer switch to one of the two accounts while
+  they slide out.
 - The alert bell on a linked friend no longer reads On when neither account
   can alert you. Turning a type on or off with the keyboard keeps your place.
 - Activity → Instances, a friend's History and who was there no longer stop

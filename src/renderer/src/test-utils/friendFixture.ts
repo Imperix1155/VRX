@@ -1,4 +1,5 @@
 import type { Friend } from '@shared/types'
+import type { ResolvedProfile } from '../utils/projectLinkedFriends'
 
 /**
  * Schema-complete, platform-true Friend fixture for persisted-cache tests.
@@ -31,5 +32,20 @@ export function fullFriend(name: string, platform: Friend['platform']): Friend {
     status: null,
     statusDescription: null,
     trustRank: null
+  }
+}
+
+/** What friend details show for one friend who is not linked. */
+export function detailsOf(friend: Friend): ResolvedProfile {
+  return {
+    target: {
+      kind: 'account',
+      account: { platform: friend.platform, friendId: friend.platformUserId },
+      personId: null
+    },
+    profile: null,
+    accounts: [friend],
+    header: friend,
+    name: friend.displayName
   }
 }

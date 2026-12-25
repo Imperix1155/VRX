@@ -18,6 +18,7 @@ import FriendFavoriteStar from './FriendFavoriteStar'
 import WorldFavoriteStar from './WorldFavoriteStar'
 import ExploreFavorites from './ExploreFavorites'
 import { newClient, render as renderIn, setAuth } from '../test-utils/render'
+import { detailsOf } from '../test-utils/friendFixture'
 import { stubBridge } from '../test-utils/stubBridge'
 
 const render = (ui: React.JSX.Element): RenderResult => renderIn(ui, client)
@@ -139,7 +140,11 @@ beforeEach(() => {
 /** The details of one friend, which stay open while another one is picked. */
 function details(displayName: string, platformUserId: string): React.JSX.Element {
   return (
-    <FriendDrawer friend={{ ...friend('vrchat', platformUserId), displayName }} onClose={vi.fn()} />
+    <FriendDrawer
+      selection={detailsOf({ ...friend('vrchat', platformUserId), displayName })}
+      onNavigate={vi.fn()}
+      onClose={vi.fn()}
+    />
   )
 }
 

@@ -1,23 +1,14 @@
 // @vitest-environment jsdom
 /**
- * A linked person's full profile in friend details, while one of their
- * accounts leaves the friends list (an Unfriend from that account's section,
- * say): the profile stays open for the person, and keyboard focus that was in
- * the leaving section, or in its Unfriend question, lands on the toggle
- * instead of falling to the page. The star panel stays open the same way.
+ * A linked person's friend details while one of their accounts leaves the
+ * friends list (an Unfriend from the full profile, say): the full profile stays
+ * open with that account's section, and so does the star panel.
  */
-import {
-  cleanup,
-  fireEvent,
-  screen,
-  waitFor,
-  within,
-  type RenderResult
-} from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import type { QueryClient } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LinkedProfile } from '@shared/linkedProfiles'
-import type { Friend, Platform } from '@shared/types'
+import type { Platform } from '@shared/types'
 import { fullFriend } from '../test-utils/friendFixture'
 import { linkedProfilesKey } from '../queries/linkedProfiles'
 import { resetNoteEditsForTests } from '../hooks/useNoteEditor'
@@ -49,28 +40,22 @@ const person: ProfileTarget = {
 }
 let client: QueryClient
 
-function drawer(friends = [vrc, cvr], roster?: Friend[]): React.JSX.Element {
+function drawer(friends = [vrc, cvr]): React.JSX.Element {
   const selection = resolveLinkedProfile(person, {
     friends,
     profiles: [profile],
     accountIds: { vrchat: 'vrchat-me', chilloutvr: 'chilloutvr-me' }
   })
-  return (
-    <FriendDrawer
-      friend={selection?.header ?? null}
-      selection={selection}
-      onClose={vi.fn()}
-      onNavigate={vi.fn()}
-      friends={roster}
-    />
-  )
+  return <FriendDrawer selection={selection} onClose={vi.fn()} onNavigate={vi.fn()} />
 }
 
-function section(platform: Platform): HTMLElement {
-  const friend = platform === 'vrchat' ? vrc : cvr
-  const found = document.querySelector<HTMLElement>(
-    `[data-profile-section="${platform}:${friend.platformUserId}"]`
+const sections = (): (string | undefined)[] =>
+  [...document.querySelectorAll<HTMLElement>('[data-profile-section]')].map(
+    ({ dataset }) => dataset.profileSection
   )
+
+function section(platform: Platform): HTMLElement {
+  const found = document.querySelector<HTMLElement>(`[data-profile-section="${platform}"]`)
   if (found === null) throw new Error(`no ${platform} section`)
   return found
 }
@@ -124,100 +109,29 @@ function press(button: HTMLElement): void {
   fireEvent.click(button)
 }
 
-async function openFullProfile(): Promise<RenderResult> {
-  const view = render(drawer(), client)
-  fireEvent.click(screen.getByRole('button', { name: 'Show full profile' }))
-  await within(section('vrchat')).findByRole('button', { name: 'Unfriend or block' })
-  await within(section('chilloutvr')).findByRole('button', { name: 'Unfriend or block' })
-  return view
-}
-
-describe('a linked person’s full profile while one account leaves', () => {
-  it('keeps the section of an account that left the friends list, with its actions', async () => {
-    const view = render(drawer([vrc, cvr], [vrc, cvr]), client)
+describe('a linked person while one account leaves the friends list', () => {
+  it('keeps its section in the open full profile, with its open question', async () => {
+    const view = render(drawer(), client)
     fireEvent.click(screen.getByRole('button', { name: 'Show full profile' }))
-    await within(section('vrchat')).findByRole('button', { name: 'Unfriend or block' })
-    const kept = within(section('chilloutvr')).getByRole('button', { name: 'Unfriend or block' })
-    kept.focus()
+    press(await within(section('chilloutvr')).findByRole('button', { name: 'Unfriend or block' }))
+    press(await within(section('chilloutvr')).findByRole('button', { name: 'Unfriend' }))
+    const question = screen.getByRole('alertdialog')
+    const focused = document.activeElement
+    expect(question.contains(focused)).toBe(true)
 
-    // An Unfriend took the ChilloutVR account off the list: its section stays,
-    // so its confirmation and Block remain, as for someone with one account.
-    view.rerender(drawer([vrc], [vrc]))
-    expect(within(section('chilloutvr')).getByRole('button', { name: 'Unfriend or block' })).toBe(
-      kept
-    )
-    expect(document.activeElement).toBe(kept)
+    // They unfriended first. With the section, "✓ Unfriended" and Block would
+    // go too, right after an Unfriend from here.
+    view.rerender(drawer([vrc]))
+    expect(sections()).toEqual(['vrchat', 'chilloutvr'])
+    expect(screen.getByRole('alertdialog')).toBe(question)
+    expect(document.activeElement).toBe(focused)
 
     // Closing the full profile lets it go.
+    fireEvent.click(within(question).getByRole('button', { name: 'Cancel' }))
     fireEvent.click(screen.getByRole('button', { name: 'Hide full profile' }))
+    expect(sections()).toEqual([])
     fireEvent.click(screen.getByRole('button', { name: 'Show full profile' }))
-    await within(section('vrchat')).findByRole('button', { name: 'Unfriend or block' })
-    expect(() => section('chilloutvr')).toThrow()
-  })
-
-  it('drops the section of an account that was only unlinked', async () => {
-    const view = render(drawer([vrc, cvr], [vrc, cvr]), client)
-    fireEvent.click(screen.getByRole('button', { name: 'Show full profile' }))
-    await within(section('chilloutvr')).findByRole('button', { name: 'Unfriend or block' })
-    // Still a friend, just no longer part of this person.
-    view.rerender(drawer([vrc], [vrc, cvr]))
-    expect(() => section('chilloutvr')).toThrow()
-  })
-
-  it('stays open and moves focus from the open Unfriend question to the toggle', async () => {
-    const view = await openFullProfile()
-    press(within(section('vrchat')).getByRole('button', { name: 'Unfriend or block' }))
-    press(await within(section('vrchat')).findByRole('button', { name: 'Unfriend' }))
-    const question = screen.getByRole('alertdialog')
-    expect(question.contains(document.activeElement)).toBe(true)
-
-    // VRChat's own message took that account off the list; ChilloutVR stays.
-    view.rerender(drawer([cvr]))
-    expect(screen.queryByRole('alertdialog')).toBeNull()
-    expect(screen.getByRole('dialog').getAttribute('aria-label')).toBe('Together')
-    const toggle = screen.getByRole('button', { name: 'Hide full profile' })
-    expect(document.activeElement).toBe(toggle)
-    expect(
-      within(section('chilloutvr')).getByRole('button', { name: 'Unfriend or block' })
-    ).toBeTruthy()
-  })
-
-  it('moves focus from the question to the toggle after the window was in the background', async () => {
-    const view = await openFullProfile()
-    press(within(section('vrchat')).getByRole('button', { name: 'Unfriend or block' }))
-    press(await within(section('vrchat')).findByRole('button', { name: 'Unfriend' }))
-    const focused = document.activeElement
-    if (!(focused instanceof HTMLElement)) throw new Error('nothing focused')
-    expect(screen.getByRole('alertdialog').contains(focused)).toBe(true)
-
-    // Another window takes focus: the page hears a blur, and the question
-    // keeps focus for the return. Meanwhile VRChat's message removes the account.
-    const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
-    try {
-      fireEvent.focusOut(focused, { relatedTarget: null })
-      view.rerender(drawer([cvr]))
-    } finally {
-      hasFocus.mockRestore()
-    }
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hide full profile' }))
-  })
-
-  it('moves focus from a control in the leaving section to the toggle', async () => {
-    const view = await openFullProfile()
-    within(section('vrchat')).getByRole('button', { name: 'Unfriend or block' }).focus()
-
-    view.rerender(drawer([cvr]))
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hide full profile' }))
-  })
-
-  it('leaves focus where it is when it is in the section that stays', async () => {
-    const view = await openFullProfile()
-    const kept = within(section('chilloutvr')).getByRole('button', { name: 'Unfriend or block' })
-    kept.focus()
-
-    view.rerender(drawer([cvr]))
-    expect(document.activeElement).toBe(kept)
-    expect(kept.isConnected).toBe(true)
+    expect(sections()).toEqual(['vrchat'])
   })
 
   it('keeps the star panel open, with focus, while one account leaves', async () => {

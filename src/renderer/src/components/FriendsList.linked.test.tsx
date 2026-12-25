@@ -284,45 +284,6 @@ describe('linked roster integration', () => {
     ).toBe('')
   })
 
-  it('keeps a pending counterpart denial attributed after that account leaves the roster', async () => {
-    roster([inWorldVrc, inWorldCvr])
-    useSettingsStore.setState({
-      settings: { ...DEFAULT_SETTINGS, confirmJoin: false, collapsedFriendSections: [] }
-    })
-    let finish!: (result: { ok: false; reason: 'cooldown' }) => void
-    const joinInstance = vi.fn().mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve
-        })
-    )
-    window.vrx = stubBridge({ joinInstance })
-    const view = render(<FriendsList />)
-    const list = screen.getByRole('list', { name: 'Friends' })
-    fireEvent.click(within(list).getByRole('button', { name: /^2 locations: / }))
-    fireEvent.click(screen.getByRole('button', { name: /Join on ChilloutVR/ }))
-    expect(joinInstance).toHaveBeenCalledOnce()
-    roster([inWorldVrc])
-    view.rerender(<FriendsList />)
-    expect(within(list).getAllByRole('listitem')).toHaveLength(1)
-    await act(async () => {
-      finish({ ok: false, reason: 'cooldown' })
-    })
-    expect(within(list).getByRole('status').textContent).toContain(
-      i18n.t('friends.joinFailure.cooldown')
-    )
-    fireEvent.click(within(list).getByRole('button', { name: /^Combined/ }))
-    expect(
-      within(screen.getByRole('dialog', { name: 'Combined' })).getByRole('status').textContent
-    ).toContain(i18n.t('friends.joinFailure.cooldown'))
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
-    act(() => {
-      useFriendsStore.setState({ platformFilter: 'vrchat' })
-    })
-    view.rerender(<FriendsList />)
-    expect(within(list).getByRole('status').textContent).toBe('')
-  })
-
   it('labels the one eligible counterpart rather than the hidden header account', () => {
     roster([{ ...inWorldVrc, status: 'ask-me' }, inWorldCvr])
     render(<FriendsList />)
@@ -359,6 +320,9 @@ describe('linked roster integration', () => {
       expect(
         within(screen.getByRole('dialog', { name: 'Combined' })).getByRole('status').textContent
       ).toContain(i18n.t('friends.joinFailure.cooldown'))
+      // The VRChat account alone was not joined.
+      act(() => useFriendsStore.setState({ platformFilter: 'vrchat' }))
+      expect(within(list).queryByText(i18n.t('friends.joinFailure.cooldown'))).toBeNull()
     }
   )
 
@@ -427,6 +391,30 @@ describe('linked roster integration', () => {
     fireEvent.click(
       within(screen.getByRole('dialog', { name: 'Combined' })).getByRole('button', { name: 'Join' })
     )
+    expect(screen.getAllByRole('button', { name: /Join on/ })).toHaveLength(2)
+  })
+  it('offers no other destination while a Join runs', async () => {
+    roster([inWorldVrc, inWorldCvr])
+    useSettingsStore.setState({
+      settings: { ...DEFAULT_SETTINGS, confirmJoin: false, collapsedFriendSections: [] }
+    })
+    const { promise, resolve } = Promise.withResolvers<{ ok: true }>()
+    window.vrx = stubBridge({ joinInstance: () => promise })
+    render(<FriendsList />)
+    fireEvent.click(
+      within(screen.getByRole('list', { name: 'Friends' })).getByRole('button', {
+        name: /^Combined/
+      })
+    )
+    const join = within(screen.getByRole('dialog', { name: 'Combined' })).getByRole('button', {
+      name: 'Join'
+    })
+    fireEvent.click(join)
+    fireEvent.click(screen.getByRole('button', { name: 'Join on VRChat' }))
+    fireEvent.click(join)
+    expect(screen.queryByRole('button', { name: /Join on/ })).toBeNull()
+    await act(async () => resolve({ ok: true }))
+    fireEvent.click(join)
     expect(screen.getAllByRole('button', { name: /Join on/ })).toHaveLength(2)
   })
   it('retains a hovered combined shape until leave while removing unsafe destinations immediately', () => {
