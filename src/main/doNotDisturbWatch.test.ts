@@ -179,6 +179,39 @@ describe('DoNotDisturbGameWatch', () => {
     watch.stop()
   })
 
+  it('starts over for a new timed mute when the last one ran out between two looks', async () => {
+    let now = NOW
+    let until = NOW + 1_000
+    const running = new Set<Platform>()
+    const end = vi.fn()
+    const runningPlatforms = vi.fn(() => Promise.resolve(new Set(running)))
+    const watch = new DoNotDisturbGameWatch({
+      choice: () => '1h',
+      until: () => until,
+      endOnGameStart: () => true,
+      now: () => now,
+      runningPlatforms,
+      end,
+      intervalMs: 5
+    })
+    watch.sync()
+    await vi.waitFor(() => expect(runningPlatforms).toHaveBeenCalledTimes(1))
+    // A save that leaves the mute alone does not start it over.
+    watch.sync()
+    expect(runningPlatforms).toHaveBeenCalledTimes(1)
+
+    now = until + 1
+    running.add('vrchat')
+    until = now + 1_000
+    watch.sync()
+    expect(runningPlatforms).toHaveBeenLastCalledWith(true)
+    await vi.waitFor(() => expect(runningPlatforms.mock.calls.length).toBeGreaterThan(3))
+    expect(end).not.toHaveBeenCalled()
+    running.add('chilloutvr')
+    await vi.waitFor(() => expect(end).toHaveBeenCalledTimes(1))
+    watch.stop()
+  })
+
   it('stays quiet when ending on game start is off', async () => {
     const end = vi.fn()
     const running = vi.fn(() => Promise.resolve(new Set<Platform>(['vrchat'])))

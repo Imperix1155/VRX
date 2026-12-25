@@ -4,8 +4,11 @@ import type { Platform } from '@shared/types'
 /** How often a mute that ends when a game starts looks at the process list. */
 export const DO_NOT_DISTURB_GAME_POLL_MS = 5_000
 
-/** One mute being watched: the games open at the last look, null before the first. */
+/** One mute being watched. */
 interface Watch {
+  /** When it ends by itself, which tells a new timed mute from the last one. */
+  until: number | null
+  /** The games open at the last look, null before the first. */
   seen: ReadonlySet<Platform> | null
 }
 
@@ -38,8 +41,10 @@ export class DoNotDisturbGameWatch {
       this.stop()
       return
     }
-    if (this.watch !== null) return
-    this.watch = { seen: null }
+    const until = this.options.until()
+    if (this.watch?.until === until) return
+    this.stop()
+    this.watch = { until, seen: null }
     void this.tick(this.watch)
   }
 
