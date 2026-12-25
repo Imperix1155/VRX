@@ -32,10 +32,7 @@ describe('select publish target', () => {
   })
 
   it('rejects a channel that is not published on its own', () => {
-    expect(() => selectPublishTarget(builder, 'nightly')).toThrow(/Unsupported publish channel/)
-    expect(() => selectPublishTarget({ publish: { provider: 'github' } }, 'latest')).toThrow(
-      /must list/
-    )
+    expect(() => selectPublishTarget(builder, 'nightly')).toThrow('has no nightly channel')
   })
 
   it('writes a config whose publish field is the one selected target', async () => {

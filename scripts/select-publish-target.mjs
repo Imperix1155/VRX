@@ -14,46 +14,11 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { load, dump } from 'js-yaml'
 
-const PROVIDER = {
-  provider: 'github',
-  owner: 'Imperix1155',
-  repo: 'VRX',
-  releaseType: 'draft'
-}
-const STANDING_CHANNELS = ['latest', 'beta', 'dev']
-
-function isRecord(value) {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 export function selectPublishTarget(config, channel) {
-  if (!STANDING_CHANNELS.includes(channel) && channel !== 'rc') {
-    throw new Error(`Unsupported publish channel ${String(channel)}`)
-  }
-  const publish = config?.publish
-  if (!Array.isArray(publish)) {
-    throw new Error('electron-builder.yml publish must list latest, beta, and dev')
-  }
-  if (publish.length !== STANDING_CHANNELS.length) {
-    throw new Error('electron-builder.yml publish must list exactly latest, beta, and dev')
-  }
-  const byChannel = new Map()
-  for (const target of publish) {
-    if (!isRecord(target) || typeof target.channel !== 'string' || byChannel.has(target.channel)) {
-      throw new Error('publish targets need distinct channel names')
-    }
-    for (const [key, expected] of Object.entries(PROVIDER)) {
-      if (target[key] !== expected) {
-        throw new Error(`publish target ${target.channel} must keep ${key}=${expected}`)
-      }
-    }
-    byChannel.set(target.channel, target)
-  }
-  for (const name of STANDING_CHANNELS) {
-    if (!byChannel.has(name)) throw new Error(`publish is missing the ${name} channel`)
-  }
-  if (channel === 'rc') return { ...byChannel.get('latest'), channel: 'rc' }
-  return { ...byChannel.get(channel) }
+  const source = channel === 'rc' ? 'latest' : channel
+  const target = config.publish.find((entry) => entry.channel === source)
+  if (target === undefined) throw new Error(`electron-builder.yml has no ${channel} channel`)
+  return { ...target, channel }
 }
 
 export function configForChannel(config, channel) {

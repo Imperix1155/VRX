@@ -59,7 +59,7 @@ describe('release tag/channel contract', () => {
     expect(workflow).not.toContain('prerelease:true')
     expect(workflow).toContain('if .channel == "latest" then "true" else "false" end')
     expect(workflow.match(/make_latest:\$make_latest/g)).toHaveLength(2)
-    expect(workflow).toContain('scripts/verify-windows-update-metadata.mjs')
+    expect(workflow.match(/scripts\/verify-update-metadata\.mjs/g)).toHaveLength(2)
     expect(workflow).toContain('dist/$CHANNEL.yml')
     expect(workflow).toContain('branches: [main, beta, dev]')
     expect(workflow).toContain('main:latest|beta:beta|dev:dev')

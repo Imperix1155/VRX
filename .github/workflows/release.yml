@@ -277,7 +277,7 @@ jobs:
           test "$(cat "$DEB_DIR/opt/VRX/resources/package-type")" = 'deb'
           DEB_UPDATE="$DEB_DIR/opt/VRX/resources/app-update.yml"
 
-          node "$GITHUB_WORKSPACE/scripts/verify-linux-update-metadata.mjs" \
+          node "$GITHUB_WORKSPACE/scripts/verify-update-metadata.mjs" \
             "$MANIFEST" "$APPIMAGE" "$DEB" "$APPIMAGE_UPDATE" "$DEB_UPDATE"
 
       # The Windows updater manifest must name this version and the exact setup
@@ -288,7 +288,7 @@ jobs:
         run: |
           VERSION="$(node -p "require('./package.json').version")"
           CHANNEL="$(node scripts/release-channel.mjs "$TAG" | node -pe 'JSON.parse(require("fs").readFileSync(0, "utf8")).channel')"
-          node scripts/verify-windows-update-metadata.mjs \
+          node scripts/verify-update-metadata.mjs \
             "dist/$CHANNEL.yml" "dist/vrx-$VERSION-setup.exe"
 
   publish-release:
