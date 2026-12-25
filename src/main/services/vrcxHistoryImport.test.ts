@@ -267,6 +267,17 @@ describe('importVrcxHistory', () => {
     ])
   })
 
+  it('counts the user leaving as the last moment seen', async () => {
+    room(ROOM, T0, 0)
+    person('OnPlayerJoined', 'usr_a', 'Alice', T0 + MINUTE)
+    person('OnPlayerLeft', ME, 'Me', T0 + 21 * MINUTE)
+
+    await importVrcxHistory(options())
+    const [visit] = visits()
+    expect(visit).toMatchObject({ leftAt: T0 + 21 * MINUTE, people: 1 })
+    expect(database.metFacts(KEY, 'usr_a')).toMatchObject({ togetherMs: 20 * MINUTE })
+  })
+
   it('adds nothing twice, and leaves a room VRX saved itself as it is', async () => {
     room(ROOM, T0, 30 * MINUTE)
     person('OnPlayerJoined', 'usr_a', 'Alice', T0 + MINUTE)
@@ -588,5 +599,18 @@ describe('importVrcxHistory', () => {
       ok: false,
       reason: 'no-history'
     })
+  })
+
+  it('gives up on a table whose ids do not count up, instead of reading it for ever', async () => {
+    vrcx.exec('DROP TABLE gamelog_location')
+    vrcx.exec(
+      'CREATE TABLE gamelog_location (id TEXT, created_at TEXT, location TEXT, world_name TEXT, time INTEGER)'
+    )
+    bulk(() => {
+      const add = vrcx.prepare('INSERT INTO gamelog_location VALUES (?, ?, ?, ?, 0)')
+      for (let index = 0; index < 2_000; index += 1) add.run(`row-${index}`, iso(T0), ROOM, 'Room')
+    })
+    await expect(importVrcxHistory(options())).resolves.toEqual({ ok: false, reason: 'failed' })
+    expect(visits()).toEqual([])
   })
 })

@@ -37,6 +37,9 @@ const MAX_TEXT_BYTES = 2_048
 
 type SnapshotAnswer<T> = { ok: true; value: T } | { ok: false; reason: 'busy' | 'unavailable' }
 
+/** One row of a VRCX table, as read: any column may hold anything. */
+type SourceRow = Record<string, unknown>
+
 export interface VrcxHistoryImportOptions {
   database: HistoryDatabase
   /** Whether activity is being saved at all, read again at every write. */
@@ -103,7 +106,7 @@ export async function importVrcxHistory(
     try {
       return await new Import(options, writes, accountKey, prefix, source).run()
     } catch {
-      return { ok: false, reason: 'failed' }
+      return stopped(options)
     } finally {
       source.close()
     }
@@ -112,7 +115,7 @@ export async function importVrcxHistory(
   return answer.value
 }
 
-/** Why a run that may no longer write stopped. */
+/** Why a run that did not finish stopped. */
 function stopped(options: VrcxHistoryImportOptions): ReadOutcome {
   if (!options.isKeeping()) return { ok: false, reason: 'off' }
   return { ok: false, reason: options.accountKey() === null ? 'signed-out' : 'failed' }
@@ -129,6 +132,7 @@ export function vrcxTablePrefix(accountId: string): string | null {
   return /^\d/.test(bare) ? `_${bare}` : bare
 }
 
+/** One run. Every step throws when the run cannot go on; `stopped` says why. */
 class Import {
   private readonly ownId: string
 
@@ -173,18 +177,15 @@ class Import {
     if (!hasFriendLog) return { ok: false, reason: 'no-history' }
 
     const friends = await this.friendLog(friendLog)
-    if (friends === null) return stopped(this.options)
     let visits = 0
     let olderSkipped = false
     let otherAccountSkipped = false
     if (hasRooms) {
       const rooms = await this.rooms()
-      if (rooms === null) return stopped(this.options)
       olderSkipped = rooms.olderSkipped
       // The game log is one for every account VRCX knows. With another
       // account's tables beside this one's, a room needs proof it is ours.
       const saved = await this.save(rooms.found, hasPeople, this.holdsAnotherAccount(friendLog))
-      if (saved === null) return stopped(this.options)
       visits = saved.added
       olderSkipped ||= saved.olderSkipped
       otherAccountSkipped = saved.unproven
@@ -212,25 +213,20 @@ class Import {
     return other?.found === 1
   }
 
-  /** The day each friend was added, and their earlier names. Null when the
-   *  run had to stop. */
-  private async friendLog(table: string): Promise<{ since: number; names: number } | null> {
+  /** The day each friend was added, and their earlier names. */
+  private async friendLog(table: string): Promise<{ since: number; names: number }> {
     // The newest "added" row per person, unless they were removed after it.
     const added = new Map<string, number | null>()
     const renames: Array<{ userId: string; previousName: string; at: number }> = []
-    const read = this.source.prepare(
+    let total = 0
+    for await (const rows of this.steps(
       `SELECT id, created_at, type, user_id, previous_display_name FROM \`${table}\`
        WHERE id > ? AND type IN ('Friend', 'Unfriend', 'DisplayName')
          AND octet_length(user_id) BETWEEN 1 AND ${MAX_TEXT_BYTES}
          AND (previous_display_name IS NULL OR octet_length(previous_display_name) <= ${MAX_TEXT_BYTES})
        ORDER BY id LIMIT ?`
-    )
-    let after = 0
-    let total = 0
-    for (;;) {
-      const rows = read.all(after, CHUNK_ROWS) as Array<Record<string, unknown>>
+    )) {
       for (const row of rows) {
-        if (typeof row.id === 'number') after = row.id
         const at = readTime(row.created_at)
         const userId = row.user_id
         if (at === null || typeof userId !== 'string') continue
@@ -244,14 +240,13 @@ class Import {
         }
       }
       total += rows.length
-      if (rows.length < CHUNK_ROWS || total >= MAX_FRIEND_LOG_ROWS) break
-      if (!(await this.next())) return null
+      if (total >= MAX_FRIEND_LOG_ROWS) break
     }
 
     let since = 0
     let names = 0
     const writes = this.writes
-    const wrote = writes.batch(() => {
+    this.write(() => {
       for (const [userId, at] of added) {
         if (at !== null && writes.importFriendSince(this.accountKey, userId, at)) since += 1
       }
@@ -263,25 +258,21 @@ class Import {
         }
       }
     })
-    return wrote ? { since, names } : null
+    return { since, names }
   }
 
   /** The rooms the user was in, oldest first. Nothing is saved here. */
-  private async rooms(): Promise<{ found: FoundRoom[]; olderSkipped: boolean } | null> {
+  private async rooms(): Promise<{ found: FoundRoom[]; olderSkipped: boolean }> {
     const cutoff = this.options.keepCutoff()
-    const read = this.source.prepare(
+    const found: FoundRoom[] = []
+    let olderSkipped = false
+    for await (const rows of this.steps(
       `SELECT id, created_at, location, world_name, time FROM gamelog_location
        WHERE id > ? AND octet_length(location) BETWEEN 1 AND ${MAX_TEXT_BYTES}
          AND (world_name IS NULL OR octet_length(world_name) <= ${MAX_TEXT_BYTES})
        ORDER BY id LIMIT ?`
-    )
-    const found: FoundRoom[] = []
-    let olderSkipped = false
-    let after = 0
-    for (;;) {
-      const rows = read.all(after, CHUNK_ROWS) as Array<Record<string, unknown>>
+    )) {
       for (const row of rows) {
-        if (typeof row.id === 'number') after = row.id
         const enteredAt = readTime(row.created_at)
         const instanceId = typeof row.location === 'string' ? cleanLocation(row.location) : null
         if (enteredAt === null || instanceId === null) continue
@@ -300,8 +291,6 @@ class Import {
           leftAt: stayed === null ? null : enteredAt + stayed
         })
       }
-      if (rows.length < CHUNK_ROWS) break
-      if (!(await this.next())) return null
     }
     found.sort((a, b) => a.enteredAt - b.enteredAt)
     if (found.length > this.options.maxVisits) {
@@ -326,13 +315,12 @@ class Import {
    * With `needProof`, a room is saved only when this account's own arrival or
    * leaving was read in it; `unproven` says some were left out for that.
    * `olderSkipped` says some are older than a Kept choice made since.
-   * Returns null when the run had to stop.
    */
   private async save(
     rooms: readonly FoundRoom[],
     withPeople: boolean,
     needProof: boolean
-  ): Promise<{ added: number; unproven: boolean; olderSkipped: boolean } | null> {
+  ): Promise<{ added: number; unproven: boolean; olderSkipped: boolean }> {
     const database = this.options.database
     const writes = this.writes
     let added = 0
@@ -399,23 +387,21 @@ class Import {
       const newest = this.source
         .prepare('SELECT id FROM gamelog_join_leave ORDER BY id DESC LIMIT 1 OFFSET ?')
         .get(MAX_JOIN_LEAVE_ROWS) as { id?: unknown } | undefined
-      let after = typeof newest?.id === 'number' ? newest.id : 0
-      const read = this.source.prepare(
+      // Stored times are ISO text, so text order is time order to the second.
+      const from = new Date(rooms[0].enteredAt).toISOString().slice(0, 19)
+
+      for await (const rows of this.steps(
         `SELECT id, created_at, type, display_name, location, user_id, time FROM gamelog_join_leave
          WHERE id > ? AND created_at >= ? AND type IN ('OnPlayerJoined', 'OnPlayerLeft')
            AND octet_length(user_id) BETWEEN 1 AND ${MAX_TEXT_BYTES}
            AND octet_length(display_name) <= ${MAX_TEXT_BYTES}
            AND (location IS NULL OR octet_length(location) <= ${MAX_TEXT_BYTES})
-         ORDER BY id LIMIT ?`
-      )
-      // Stored times are ISO text, so text order is time order to the second.
-      const from = new Date(rooms[0].enteredAt).toISOString().slice(0, 19)
-
-      for (;;) {
-        const rows = read.all(after, from, CHUNK_ROWS) as Array<Record<string, unknown>>
-        const wrote = writes.batch(() => {
+         ORDER BY id LIMIT ?`,
+        typeof newest?.id === 'number' ? newest.id : 0,
+        from
+      )) {
+        this.write(() => {
           for (const row of rows) {
-            if (typeof row.id === 'number') after = row.id
             const at = readTime(row.created_at)
             const userId = row.user_id
             if (at === null || typeof userId !== 'string') continue
@@ -438,12 +424,12 @@ class Import {
               proven = false
               lastSeen = room.enteredAt
             }
+            lastSeen = Math.max(lastSeen, at)
             // The user's own row is no meeting: it says the room is theirs.
             if (userId.toLowerCase() === this.ownId) {
               proven = true
               continue
             }
-            lastSeen = Math.max(lastSeen, at)
             const displayName = typeof row.display_name === 'string' ? row.display_name : ''
             if (row.type === 'OnPlayerJoined') {
               if (!present.has(userId)) present.set(userId, { joinedAt: at, displayName })
@@ -464,22 +450,42 @@ class Import {
             })
           }
         })
-        if (!wrote) return null
-        if (rows.length < CHUNK_ROWS) break
-        if (!(await this.next())) return null
       }
     }
 
     // The rooms after the last person seen, and every room when VRCX kept no
     // record of people.
     for (;;) {
-      if (!writes.batch(() => settleBefore(Math.min(settled + CHUNK_ROWS, rooms.length)))) {
-        return null
-      }
+      this.write(() => settleBefore(Math.min(settled + CHUNK_ROWS, rooms.length)))
       if (settled >= rooms.length) break
-      if (!(await this.next())) return null
+      await this.next()
     }
     return { added, unproven, olderSkipped }
+  }
+
+  /** The rows a query finds after an id, oldest first, a step at a time. The
+   *  query takes that id first, then `bound`, then the size of a step. */
+  private async *steps(
+    query: string,
+    after = 0,
+    ...bound: string[]
+  ): AsyncGenerator<readonly SourceRow[]> {
+    const read = this.source.prepare(query)
+    for (;;) {
+      const rows = read.all(after, ...bound, CHUNK_ROWS) as SourceRow[]
+      yield rows
+      if (rows.length < CHUNK_ROWS) return
+      const last = rows.at(-1)?.id
+      // Ids that do not count up are not VRCX's, and would never end.
+      if (typeof last !== 'number' || last <= after) throw new Error('not a table VRCX made')
+      after = last
+      await this.next()
+    }
+  }
+
+  /** Save as one step on disk. */
+  private write(step: () => void): void {
+    if (!this.writes.batch(step)) throw new Error('nothing more can be saved')
   }
 
   /** Whether a table exists as a plain table with these columns. */
@@ -503,9 +509,9 @@ class Import {
 
   /** Between steps: let the app breathe, then make sure the same account is
    *  still signed in and still keeping history. */
-  private async next(): Promise<boolean> {
-    await (this.options.pause?.() ?? Promise.resolve())
-    return this.writes.holds()
+  private async next(): Promise<void> {
+    await this.options.pause?.()
+    if (!this.writes.holds()) throw new Error('no longer keeping this history')
   }
 }
 
