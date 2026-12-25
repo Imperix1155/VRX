@@ -222,6 +222,25 @@ describe('WorldResolver', () => {
     expect(resolver.peek('wrld_abc')).toBeUndefined()
   })
 
+  it('knows the last answer until a newer one, also while it is due to be asked again', async () => {
+    let now = 0
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(VALID_WORLD_RAW)
+      .mockRejectedValueOnce(new Error('404 not found'))
+    const resolver = createWorldResolver({ fetcher, clock: () => now })
+    expect(resolver.known(null)).toBeNull()
+    expect(resolver.known('wrld_abc')).toBeNull()
+
+    await resolver.resolve('wrld_abc')
+    now = WORLD_CACHE_TTL_MS
+    expect(resolver.peek('wrld_abc')).toBeUndefined()
+    expect(resolver.known('wrld_abc')).toEqual(VALID_WORLD_META)
+
+    await resolver.resolve('wrld_abc')
+    expect(resolver.known('wrld_abc')).toBeNull()
+  })
+
   it('caches a null result for the negative TTL, then retries', async () => {
     let now = 0
     const fetcher = vi

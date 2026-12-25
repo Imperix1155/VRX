@@ -380,7 +380,7 @@ describe('CvrAdapter', () => {
       })
     })
 
-    it('prunes retained enrichment when an instance leaves the full snapshot (VRX-265)', async () => {
+    it('still knows an instance everyone had left when someone is back in it', async () => {
       const expireResolver = expiringResolverClock()
       const refresh = stubHeldInstanceRefresh()
       const { snapshots, drive, snapshot } = await startResolvedGroupSnapshot()
@@ -390,11 +390,8 @@ describe('CvrAdapter', () => {
       drive.handlePipelineEvent(snapshot)
       await vi.waitFor(() => expect(refresh.requests.count).toBe(2))
 
-      expect(snapshots.at(-1)!.entries[0]!.instance?.worldId).toBe('i_group')
+      expect(snapshots.at(-1)!.entries[0]!.instance?.worldId).toBe('wrld-real')
       refresh.release(jsonResponse(envelope(groupInstanceDetail)))
-      await vi.waitFor(() =>
-        expect(snapshots.at(-1)!.entries[0]!.instance?.worldId).toBe('wrld-real')
-      )
     })
 
     it('clears retained enrichment at an account boundary (VRX-265)', async () => {

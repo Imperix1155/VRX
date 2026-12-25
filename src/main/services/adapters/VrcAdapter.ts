@@ -1900,14 +1900,7 @@ export class VrcAdapter
       if (generation !== this.sessionGeneration) {
         throw new Error('Session ended')
       }
-      const roster = friends.map((friend) => {
-        let patched = friend
-        const worldCached = this.worldResolver.peek(friend.instance?.worldId ?? null)
-        if (worldCached != null) patched = this.withWorldMetadata(patched, worldCached)
-        const groupCached = this.groupResolver.peek(friend.instance?.groupId ?? null)
-        if (groupCached != null) patched = this.withGroupMetadata(patched, groupCached)
-        return patched
-      })
+      const roster = friends.map((friend) => this.withKnownNames(friend))
       if (!result.rateLimit && rateLimitRevision === this.admission.rateLimitRevision) {
         this.kickRosterMetadata(roster, generation)
       }
@@ -2044,26 +2037,17 @@ export class VrcAdapter
     return true
   }
 
-  private withWorldMetadata<T extends Friend>(friend: T, meta: WorldMeta): T {
-    if (friend.instance === null) return friend
+  /** The friend with the names and pictures VRX has for the place they are in. */
+  private withKnownNames<T extends Friend>(friend: T): T {
+    const { instance } = friend
+    const world = this.worldResolver.known(instance?.worldId ?? null)
+    const group = this.groupResolver.known(instance?.groupId ?? null)
     return {
       ...friend,
-      instance: {
-        ...friend.instance,
-        worldName: meta.name,
-        thumbnailUrl: meta.thumbnailUrl
-      }
-    }
-  }
-
-  private withGroupMetadata<T extends Friend>(friend: T, meta: GroupMeta): T {
-    if (friend.instance === null || friend.instance.groupId === null) return friend
-    return {
-      ...friend,
-      instance: {
-        ...friend.instance,
-        groupName: meta.name,
-        groupImageUrl: meta.iconUrl
+      instance: instance && {
+        ...instance,
+        ...(world && { worldName: world.name, thumbnailUrl: world.thumbnailUrl }),
+        ...(group && { groupName: group.name, groupImageUrl: group.iconUrl })
       }
     }
   }
@@ -2179,41 +2163,17 @@ export class VrcAdapter
     })
   }
 
-  /**
-   * Pipeline boundary enrichment (VRX-254 + VRX-260): live events carrying a
-   * friend in an instance are patched from cached world/group resolvers before
-   * emit, and unseen ids kick single background resolutions. This prevents a live
-   * location move from clobbering already-resolved metadata with the parser's
-   * nulls.
-   */
+  /** A friend a live event shows gets the names VRX has for the place, and those it lacks are looked up. */
   private enrichPipelineEvent(event: AdapterEvent, generation: number): AdapterEvent {
     if (!('friend' in event) || event.friend.instance === null) return event
-
-    let friend = event.friend
-    const instance = friend.instance
-    if (instance === null) return event
-    const worldId = instance.worldId
-    const worldCached = this.worldResolver.peek(worldId)
-    if (worldCached != null) {
-      friend = this.withWorldMetadata(friend, worldCached)
-    } else if (worldCached === undefined && this.admission.cooldownRemainingMs === 0) {
-      // Miss: start at most one resolution for this id through the existing
-      // deduped, generation-fenced, rate-limited lane.
-      this.kickLiveWorldResolution(worldId, generation)
-    }
-    // A negative-cached world failure has no metadata to patch and must not be re-kicked.
-
-    const groupId = instance.groupId
-    if (groupId !== null) {
-      const groupCached = this.groupResolver.peek(groupId)
-      if (groupCached != null) {
-        friend = this.withGroupMetadata(friend, groupCached)
-      } else if (groupCached === undefined && this.admission.cooldownRemainingMs === 0) {
-        void this.lookUpGroups([groupId], generation)
+    const { worldId, groupId } = event.friend.instance
+    if (this.admission.cooldownRemainingMs === 0) {
+      if (this.worldResolver.peek(worldId) === undefined) {
+        this.kickLiveWorldResolution(worldId, generation)
       }
+      void this.lookUpGroups([groupId], generation)
     }
-
-    return friend === event.friend ? event : { ...event, friend }
+    return { ...event, friend: this.withKnownNames(event.friend) }
   }
 
   /**

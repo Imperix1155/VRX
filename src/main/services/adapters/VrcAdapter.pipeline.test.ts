@@ -11,6 +11,7 @@ import type { MetadataResolver } from './MetadataResolver'
 import type { WorldMeta } from './vrchat/WorldResolver'
 import { fakeStore, creds, pipelineFrame, pipelineUser } from './__testutils__/vrcAdapterTestKit'
 import { FakeSocket } from './__testutils__/fakeSocket'
+import { WORLD_CACHE_TTL_MS } from '@shared/constants'
 
 describe('VrcAdapter', () => {
   afterEach(() => {
@@ -472,6 +473,17 @@ describe('live pipeline world enrichment (VRX-254)', () => {
         }
       }
     })
+
+    // A day later the name is looked up again, and stays on the friend meanwhile.
+    const dayLater = Date.now() + WORLD_CACHE_TTL_MS
+    vi.spyOn(resolver as unknown as { clock: () => number }, 'clock').mockReturnValue(dayLater)
+    fetchMock.mockClear()
+    sockets[0]!.fire('message', onlineFrame(worldId, 'inst2'))
+    expect(events.at(-1)).toMatchObject({
+      type: 'friend-presence',
+      friend: { instance: { instanceId: 'inst2', worldName: 'Cached Live World' } }
+    })
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce())
     unsubscribe()
   })
 

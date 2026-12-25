@@ -59,7 +59,15 @@ export class MetadataResolver<T> {
     this.maxEntries = options.maxEntries ?? METADATA_CACHE_MAX
   }
 
-  /** The cached answer: `undefined` when not known (look it up), `null` for a failed lookup. */
+  /**
+   * What the last lookup found, to show: also when it is due to be looked up
+   * again, so a name never blinks. `null` when there is none, or it failed.
+   */
+  known(id: string | null): T | null {
+    return (id === null ? undefined : this.cache.get(id))?.value ?? null
+  }
+
+  /** The cached answer: `undefined` when it is to be looked up, `null` for a failed lookup. */
   peek(id: string | null): T | null | undefined {
     const cached = id === null ? undefined : this.cache.get(id)
     return cached !== undefined && cached.expiresAt > this.clock() ? cached.value : undefined

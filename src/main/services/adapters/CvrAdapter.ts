@@ -268,9 +268,6 @@ export class CvrAdapter
     fetcher: (path, schema) =>
       this.get(path, schema, { recordCircuitFailure: false, retry: 'none' })
   })
-  /** Last successful enrichment for instance ids in the current full snapshot.
-   *  Survives resolver TTL expiry so a refresh never makes metadata blink. */
-  private readonly lastResolvedInstances = new Map<string, ResolvedCvrInstance>()
   /** Last snapshot from the pipeline — re-enriched + re-emitted as resolutions land. */
   private lastSnapshot: PresenceSnapshotEvent | null = null
   /** Ids with a re-emit callback already attached — in-flight ids still `peek()`
@@ -1279,38 +1276,19 @@ export class CvrAdapter
     this.kickResolutions(event, generation)
   }
 
-  /** Patch entries with any CACHED resolution — synchronous, cache-only. */
+  /**
+   * The snapshot with what VRX already knows of each instance; asks nothing.
+   * The rest keep the wire's values. Their name there is the label someone gave
+   * the instance, which `worldNameOf` keeps out of alerts and history.
+   */
   private enrichSnapshot(snapshot: PresenceSnapshotEvent): PresenceSnapshotEvent {
-    const currentInstanceIds = new Set(
-      snapshot.entries.flatMap((entry) =>
-        entry.instance == null ? [] : [entry.instance.instanceId]
-      )
-    )
-    for (const instanceId of this.lastResolvedInstances.keys()) {
-      if (!currentInstanceIds.has(instanceId)) {
-        this.lastResolvedInstances.delete(instanceId)
-      }
-    }
-
     return {
       ...snapshot,
       entries: snapshot.entries.map((entry) => {
-        if (entry.instance == null) return entry
-        const instanceId = entry.instance.instanceId
-        const resolved = this.instanceResolver.peek(instanceId)
-        if (resolved != null) this.lastResolvedInstances.set(instanceId, resolved)
-        else if (resolved === null) this.lastResolvedInstances.delete(instanceId)
-        // Undefined: not read yet, or being read again. What the last read said stays.
-        const enrichment =
-          resolved === undefined ? this.lastResolvedInstances.get(instanceId) : resolved
-        if (enrichment == null) {
-          // Unresolved: keep the wire values — the creator-set Instance.Name
-          // stays as the UI's world-line fallback (VRX-59 UX; display strips
-          // the (#…) suffix). `worldNameOf` keeps the label out of alerts and
-          // history while the world's id is still the instance's.
-          return entry
-        }
-        return { ...entry, instance: this.mergeResolved(entry.instance, enrichment) }
+        const known = this.instanceResolver.known(entry.instance?.instanceId ?? null)
+        return entry.instance === null || known === null
+          ? entry
+          : { ...entry, instance: this.mergeResolved(entry.instance, known) }
       })
     }
   }
@@ -1340,9 +1318,8 @@ export class CvrAdapter
    * Fire resolution for every DISTINCT unseen instance id in the snapshot; when
    * any resolution yields data, re-enrich + re-emit the CURRENT last snapshot
    * (which may be newer than the one that kicked this — fine: enrichment is
-   * per-instance-id, not per-snapshot). Non-auth failures resolve null and are
-   * negative-cached inside the resolver; if stale enrichment was displayed
-   * during that refresh, re-emit the wire fallback once failure is known.
+   * per-instance-id, not per-snapshot). A failed lookup takes back what an
+   * earlier one had said about the instance.
    */
   private kickResolutions(snapshot: PresenceSnapshotEvent, generation: number): void {
     if (this.admission.cooldownRemainingMs > 0) return
@@ -1356,6 +1333,7 @@ export class CvrAdapter
     }
     for (const id of unseen) {
       this.pendingResolutions.add(id)
+      const before = this.instanceResolver.known(id)
       void this.instanceResolver
         .resolve(id)
         .then((resolved) => {
@@ -1365,7 +1343,7 @@ export class CvrAdapter
           // Only re-emit if the id is still present in the current snapshot.
           const relevant = this.lastSnapshot.entries.some((e) => e.instance?.instanceId === id)
           if (!relevant) return
-          if (resolved === null && !this.lastResolvedInstances.delete(id)) return
+          if (resolved === null && before === null) return
           this.emit(this.enrichSnapshot(this.lastSnapshot))
         })
         .catch((error: unknown) => {
@@ -1616,7 +1594,6 @@ export class CvrAdapter
     this.friendNamesRequestSequence = 0
     this.friendNamesCommittedSequence = 0
     this.instanceResolver.clear()
-    this.lastResolvedInstances.clear()
     this.lastSnapshot = null
     this.pendingResolutions.clear()
     this.rosterWarmStarted = false
