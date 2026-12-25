@@ -115,7 +115,7 @@ describe('GameLauncher', () => {
   it('treats a failed process check as "not running" and still starts', async () => {
     const openExternal = vi.fn<(url: string) => Promise<void>>().mockResolvedValue(undefined)
     const launcher = new GameLauncher({
-      isRunning: () => Promise.reject(new Error('no process list')),
+      isRunning: () => Promise.resolve(null),
       openExternal,
       joins: new JoinCoordinator(() => 0)
     })

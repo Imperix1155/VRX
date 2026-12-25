@@ -102,8 +102,9 @@ export class RunningGames {
     private readonly clock: () => number = () => performance.now()
   ) {}
 
-  async isRunning(platform: Platform): Promise<boolean> {
-    return (await this.names())?.has(GAME_PROCESS_NAMES[platform]) ?? false
+  /** Whether a game runs, or null when the process list could not be read. */
+  async isRunning(platform: Platform): Promise<boolean | null> {
+    return (await this.names())?.has(GAME_PROCESS_NAMES[platform]) ?? null
   }
 
   /**
@@ -185,7 +186,8 @@ export interface GameHandoffSettings {
 
 export interface GameHandoffOptions {
   hostPlatform: NodeJS.Platform
-  isRunning: (platform: Platform) => Promise<boolean>
+  /** Null when it cannot be told: the Join then opens the game as usual. */
+  isRunning: (platform: Platform) => Promise<boolean | null>
   settings: () => GameHandoffSettings
   openExternal: (url: string) => Promise<void>
   sendToVrchat?: (url: string, stillCurrent: () => boolean) => Promise<boolean>
@@ -250,7 +252,7 @@ export class GameHandoff {
 
   private async joinsOpenGame(platform: Platform): Promise<boolean> {
     if (!this.options.settings().joinOpenGame) return false
-    return this.options.isRunning(platform).catch(() => false)
+    return (await this.options.isRunning(platform)) === true
   }
 
   private canHandVrchatUrl(): boolean {

@@ -1,4 +1,4 @@
-import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -104,7 +104,8 @@ describe('VrchatGameLog', () => {
   let sink: VrchatGameLogSink
   let accountId: string | null
   let enabled: boolean
-  let gameRunning: boolean
+  let gameRunning: boolean | null
+  let canSave: boolean
   let now: number
 
   const reader = (): VrchatGameLog =>
@@ -134,9 +135,13 @@ describe('VrchatGameLog', () => {
     accountId = ME
     enabled = true
     gameRunning = true
+    canSave = true
     now = 1_000_000
     sink = {
-      batch: (step) => step(),
+      batch: (step) => {
+        if (canSave) step()
+        return canSave
+      },
       enter: (_platform, room) => steps.push(`enter ${room.instanceId} ${room.worldName}`),
       nameWorld: vi.fn(),
       join: (_platform, person) => steps.push(`join ${person.displayName}`),
@@ -175,10 +180,55 @@ describe('VrchatGameLog', () => {
     expect(steps.at(-1)).toBe(`exit ${at('12:00:04')}`)
   })
 
+  it('tells the same lines again when nothing could be saved', async () => {
+    write('output_log_2026-11-15_12-00-00.txt', session)
+    const log = reader()
+    canSave = false
+    await log.pass()
+    await log.pass()
+    expect(steps).toEqual([])
+    canSave = true
+    await log.pass()
+    expect(steps).toEqual(['enter wrld_a:1~region(us) Pug Lounge', 'join Me', 'join Alice'])
+  })
+
+  it('passes over a line longer than one read', async () => {
+    write('output_log_2026-11-15_12-00-00.txt', [
+      ...session,
+      line('12:00:10', 'x'.repeat(2_300_000)),
+      line('12:00:11', '[Behaviour] OnLeftRoom')
+    ])
+    await reader().pass()
+    expect(steps.at(-1)).toBe(`exit ${at('12:00:11')}`)
+  })
+
+  it('reads on past an older log it cannot read, and ends the room that one was in', async () => {
+    mkdirSync(join(dir, 'output_log_2026-11-15_11-00-00.txt'))
+    write('output_log_2026-11-15_12-00-00.txt', session)
+    const log = reader()
+    await log.pass()
+    expect(steps).toHaveLength(3)
+
+    rmSync(join(dir, 'output_log_2026-11-15_12-00-00.txt'))
+    mkdirSync(join(dir, 'output_log_2026-11-15_12-00-00.txt'))
+    write('output_log_2026-11-15_13-00-00.txt', [
+      line('13:00:00', `[Behaviour] User Authenticated: Me (${ME})`),
+      line('13:00:01', '[Behaviour] Joining wrld_b:2~region(us)')
+    ])
+    await log.pass()
+    expect(steps.slice(3)).toEqual([`exit ${at('12:00:04')}`, 'enter wrld_b:2~region(us) null'])
+  })
+
   it('ends a quiet room once the game is no longer open', async () => {
     write('output_log_2026-11-15_12-00-00.txt', session)
     const log = reader()
     await log.pass()
+    now += 61_000
+    await log.pass()
+    expect(steps).toHaveLength(3)
+
+    // Whether the game is open cannot be told: the room goes on.
+    gameRunning = null
     now += 61_000
     await log.pass()
     expect(steps).toHaveLength(3)

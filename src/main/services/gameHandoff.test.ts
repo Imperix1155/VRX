@@ -45,6 +45,7 @@ describe('RunningGames', () => {
       .fn<() => Promise<string[] | null>>()
       .mockResolvedValueOnce(['chilloutvr.exe'])
       .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(['vrchat.exe'])
     const games = new RunningGames(list, () => now)
     const [a, b] = await Promise.all([games.isRunning('vrchat'), games.runningPlatforms()])
@@ -55,8 +56,9 @@ describe('RunningGames', () => {
     await expect(games.runningPlatforms()).resolves.toEqual(new Set(['chilloutvr']))
     now = 2_000
     await expect(games.runningPlatforms()).resolves.toBeNull()
+    await expect(games.isRunning('vrchat')).resolves.toBeNull()
     await expect(games.isRunning('vrchat')).resolves.toBe(true)
-    expect(list).toHaveBeenCalledTimes(3)
+    expect(list).toHaveBeenCalledTimes(4)
   })
 
   it('a fresh read does not reuse a cached list from before a game started', async () => {
@@ -241,13 +243,11 @@ describe('GameHandoff', () => {
     expect(invite).toHaveBeenCalledOnce()
   })
 
-  it('launches when the process check fails', async () => {
+  it('launches when the process list cannot be read', async () => {
     const open = vi.fn().mockResolvedValue(undefined)
     const games = new GameHandoff({
       hostPlatform: 'win32',
-      isRunning: async () => {
-        throw new Error('tasklist missing')
-      },
+      isRunning: async () => null,
       settings: () => ({ joinOpenGame: true, vrchatOpenGameJoin: 'go' }),
       openExternal: open
     })

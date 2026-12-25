@@ -243,6 +243,23 @@ describe('HistoryDatabase', () => {
     holder.close()
   })
 
+  it('runs none of a batch while another program has the file locked, and says so', () => {
+    const db = database()
+    const holder = new DatabaseSync(path)
+    holder.exec('BEGIN IMMEDIATE')
+    const step = vi.fn(() => {
+      db.openVisit(VRC, { instanceId: 'wrld_a:1', worldName: 'Pug', enteredAt: 10 })
+    })
+    expect(db.batch(step)).toBe(false)
+    expect(step).not.toHaveBeenCalled()
+    holder.exec('ROLLBACK')
+    holder.close()
+    expect(db.batch(step)).toBe(true)
+    expect(
+      db.pageVisits({ accounts: [{ accountKey: VRC, before: null }], limit: 10 })
+    ).toHaveLength(1)
+  })
+
   it('still removes what a shorter choice deleted when a longer one follows during a lock', () => {
     const db = database()
     for (let id = 1; id <= 3; id++) db.insertActivity(row(id, { at: id * 100 }))

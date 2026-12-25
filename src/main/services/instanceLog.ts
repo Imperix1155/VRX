@@ -52,9 +52,10 @@ export class InstanceLog {
     this.now = options.now ?? Date.now
   }
 
-  /** Many steps as one write on disk (a game log read at launch). */
-  batch(step: () => void): void {
-    this.options.database.batch(step)
+  /** Many steps as one write on disk (a game log read at launch). False when
+   *  the file cannot be written right now: `step` has not run then. */
+  batch(step: () => void): boolean {
+    return this.options.database.batch(step)
   }
 
   /** The user entered a room. Any room they were in before has ended. */

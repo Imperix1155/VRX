@@ -34,7 +34,8 @@ export function buildGameStartUrl(platform: Platform): string {
 }
 
 export interface GameLauncherOptions {
-  isRunning: (platform: Platform) => Promise<boolean>
+  /** Null when it cannot be told: the game is started then. */
+  isRunning: (platform: Platform) => Promise<boolean | null>
   openExternal: (url: string) => Promise<void>
   /** One launch per platform at a time, shared with Join: a start waits out a
    *  Join that is being delivered, and the other way round. */
@@ -56,7 +57,7 @@ export class GameLauncher {
     const permit = this.options.joins.acquire(platform, START_KEY)
     if (!permit) return { ok: false, reason: 'cooldown' }
     try {
-      if (await this.options.isRunning(platform).catch(() => false)) {
+      if (await this.options.isRunning(platform)) {
         this.startedAt.delete(platform)
         return { ok: true, state: 'already-open' }
       }

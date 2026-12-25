@@ -83,6 +83,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     another, and lists the rooms you bring in from VRCX right away.
   - A search finds a name or a world in small or capital letters in any
     alphabet, so "élodie" finds Élodie. It used to do so only for A to Z.
+  - VRChat's instances are kept when another program holds the history file
+    for a moment, and when an older VRChat log cannot be read. A failed look
+    at what is running no longer ends the room you are in.
 - The alert bell on a linked friend no longer reads On when neither account
   can alert you. Turning a type on or off with the keyboard keeps your place.
 - Activity → Instances, a friend's History and who was there no longer stop
@@ -118,7 +121,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Settings: Dashboard, Behavior and About fit the default window again without
   scrolling. Some of their notes are shorter.
 - Bringing in VRCX history says so when it could not save, instead of reporting
-  that nothing was new.
+  that nothing was new. A room whose end VRCX never saw now lasts until you left
+  it, not until the last other person was seen.
 - VRX no longer rewrites an unchanged settings file each time it starts, and
   no longer says changes are unsaved when that file is read-only.
 - VRX no longer warns about a newer settings file just because a game start

@@ -16,7 +16,6 @@
  */
 import { lstat, open, readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { StringDecoder } from 'node:string_decoder'
 
 /** VRChat's line prefix is a fixed width: time, level, " -  ". */
 const MESSAGE_OFFSET = 34
@@ -132,7 +131,8 @@ export function vrchatLogDirectories(host: NodeJS.Platform, home: string): strin
 
 /** What the reader tells: the instance log's own steps. */
 export interface VrchatGameLogSink {
-  batch(step: () => void): void
+  /** False when nothing can be saved right now: `step` has not run then. */
+  batch(step: () => void): boolean
   enter(
     platform: 'vrchat',
     room: { instanceId: string; worldName: string | null; at: number }
@@ -153,8 +153,9 @@ export interface VrchatGameLogOptions {
   accountId: () => string | null
   /** Read at each pass: whether an instance log is kept at all. */
   isEnabled: () => boolean
-  /** Whether VRChat is open, for a room that has gone quiet. */
-  isGameRunning: () => Promise<boolean>
+  /** Whether VRChat is open, for a room that has gone quiet. Null when that
+   *  cannot be told, which ends no room. */
+  isGameRunning: () => Promise<boolean | null>
   sink: VrchatGameLogSink
   now?: () => number
 }
@@ -171,10 +172,8 @@ interface HeldRoom {
 }
 
 interface FileState {
+  /** Where the next line starts: everything before it was told. */
   offset: number
-  decoder: StringDecoder
-  /** The start of a line whose end has not been written yet. */
-  carry: string
   /** Who signed in to the game in this file; null until the file says. */
   user: string | null
   worldName: string | null
@@ -189,6 +188,20 @@ interface FileState {
   /** When the file last grew, on VRX's clock. */
   grewAt: number
   done: boolean
+}
+
+function newFileState(now: number): FileState {
+  return {
+    offset: 0,
+    user: null,
+    worldName: null,
+    inRoom: false,
+    told: false,
+    held: null,
+    lastAt: 0,
+    grewAt: now,
+    done: false
+  }
 }
 
 export class VrchatGameLog {
@@ -269,44 +282,28 @@ export class VrchatGameLog {
     let budget = MAX_BYTES_PER_PASS
     for (const [index, name] of names.entries()) {
       const newest = index === names.length - 1
-      const state = this.stateOf(name)
+      const state = this.files.get(name) ?? newFileState(this.now())
+      this.files.set(name, state)
       if (state.done) continue
-      const atEnd = await this.readFile(join(directory, name), state, fence, budget)
-      if (atEnd === null || !fence.holds()) return
-      budget -= atEnd.read
-      if (!atEnd.reachedEnd) return
+      const result = await this.readFile(join(directory, name), state, fence, budget)
+      if (!fence.holds()) return
+      if (result !== null) {
+        budget -= result.read
+        if (!result.reachedEnd) return
+      }
       if (!newest) {
-        // A game session that is over: a room never left ended with it.
+        // A game session that is over: a room never left ended with it. One
+        // that cannot be read waits for the next launch, never for a later
+        // pass: told after a newer room, its own would end that one.
         this.leaveRoom(state, state.lastAt)
         state.done = true
       } else if (state.inRoom && this.now() - state.grewAt >= QUIET_BEFORE_RUNNING_CHECK_MS) {
         state.grewAt = this.now()
         const running = await this.options.isGameRunning()
         if (!fence.holds()) return
-        if (!running) this.leaveRoom(state, state.lastAt)
+        if (running === false) this.leaveRoom(state, state.lastAt)
       }
     }
-  }
-
-  private stateOf(name: string): FileState {
-    let state = this.files.get(name)
-    if (state === undefined) {
-      state = {
-        offset: 0,
-        decoder: new StringDecoder('utf8'),
-        carry: '',
-        user: null,
-        worldName: null,
-        inRoom: false,
-        told: false,
-        held: null,
-        lastAt: 0,
-        grewAt: this.now(),
-        done: false
-      }
-      this.files.set(name, state)
-    }
-    return state
   }
 
   /** Read what was added to one file. Null when it cannot be read right now. */
@@ -321,19 +318,8 @@ export class VrchatGameLog {
       // A plain file only: never a link out of the folder.
       const info = await lstat(path)
       if (!info.isFile()) return null
-      if (info.size < state.offset) {
-        // Replaced by a shorter file: start it again.
-        Object.assign(state, {
-          offset: 0,
-          carry: '',
-          user: null,
-          worldName: null,
-          inRoom: false,
-          told: false,
-          held: null,
-          decoder: new StringDecoder('utf8')
-        })
-      }
+      // Replaced by a shorter file: start it again.
+      if (info.size < state.offset) Object.assign(state, newFileState(this.now()))
       if (info.size === state.offset) return { read: 0, reachedEnd: true }
       handle = await open(path, 'r')
       const buffer = Buffer.allocUnsafe(CHUNK_BYTES)
@@ -341,11 +327,16 @@ export class VrchatGameLog {
       while (read < budget) {
         const { bytesRead } = await handle.read(buffer, 0, CHUNK_BYTES, state.offset)
         if (!fence.holds()) return null
-        if (bytesRead === 0) return { read, reachedEnd: true }
-        state.offset += bytesRead
-        read += bytesRead
+        // Up to the last line that has its end. A whole chunk without one is
+        // part of a line too long for VRX to read, and is passed over.
+        const lines = buffer.subarray(0, bytesRead).lastIndexOf('\n') + 1
+        const taken = lines === 0 && bytesRead === CHUNK_BYTES ? bytesRead : lines
+        if (taken === 0) return { read, reachedEnd: true }
+        // Nothing can be saved right now: the next pass tells the same lines.
+        if (!this.tell(buffer.toString('utf8', 0, taken), state, fence.accountId)) break
+        state.offset += taken
+        read += taken
         state.grewAt = this.now()
-        this.take(state.decoder.write(buffer.subarray(0, bytesRead)), state, fence.accountId)
       }
       return { read, reachedEnd: false }
     } catch {
@@ -355,16 +346,12 @@ export class VrchatGameLog {
     }
   }
 
-  /** Split new text into whole lines and tell the sink what they say. */
-  private take(text: string, state: FileState, accountId: string): void {
-    const lines = (state.carry + text).split('\n')
-    const rest = lines.pop() ?? ''
-    // A line this long is not one VRX reads; drop its start, keep reading.
-    state.carry = rest.length > MAX_LINE_LENGTH ? '' : rest
+  /** Tell the sink what whole lines say. False when it could take none now. */
+  private tell(lines: string, state: FileState, accountId: string): boolean {
     const sink = this.options.sink
     const own = accountId.toLowerCase()
-    sink.batch(() => {
-      for (const raw of lines) {
+    return sink.batch(() => {
+      for (const raw of lines.split('\n')) {
         const event = parseVrchatLogLine(raw.endsWith('\r') ? raw.slice(0, -1) : raw)
         if (event === null) continue
         if (event.type === 'user') {
@@ -401,7 +388,7 @@ export class VrchatGameLog {
           case 'left':
             if (!state.inRoom) break
             if (state.told) {
-              this.tell(event)
+              this.tellPerson(event)
               break
             }
             if (state.held === null) break
@@ -413,7 +400,7 @@ export class VrchatGameLog {
             if (event.type === 'joined' && event.platformUserId.toLowerCase() === own) {
               // The account's own arrival: this is its game, and its room.
               sink.enter('vrchat', state.held.room)
-              for (const held of state.held.events) this.tell(held)
+              for (const held of state.held.events) this.tellPerson(held)
               state.held = null
               state.told = true
             }
@@ -426,7 +413,7 @@ export class VrchatGameLog {
     })
   }
 
-  private tell(event: Extract<VrchatLogEvent, { type: 'joined' | 'left' }>): void {
+  private tellPerson(event: Extract<VrchatLogEvent, { type: 'joined' | 'left' }>): void {
     if (event.type === 'joined') this.options.sink.join('vrchat', event)
     else this.options.sink.leave('vrchat', event.platformUserId, event.at)
   }

@@ -611,9 +611,18 @@ export class HistoryDatabase {
   // ── Instance log ──────────────────────────────────────────────────────────
 
   /** Run many instance log writes as one step on disk (a whole game log read
-   *  at launch). A write that fails inside is skipped; the rest still land. */
-  batch(step: () => void): void {
-    this.attempt(() => this.transaction(step))
+   *  at launch). A write that fails inside is skipped; the rest still land.
+   *  False when the file cannot be written right now: `step` has not run then. */
+  batch(step: () => void): boolean {
+    let ran = false
+    // Asking for the file first tells a locked one before anything is told.
+    this.attempt(() =>
+      this.transaction(() => {
+        ran = true
+        step()
+      }, 'BEGIN IMMEDIATE')
+    )
+    return ran
   }
 
   /**
