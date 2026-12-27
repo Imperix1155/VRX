@@ -1,0 +1,191 @@
+[
+  {
+    "bucket": "on",
+    "status": null,
+    "presence": "in-game",
+    "parsedStatus": null,
+    "signal": "Online"
+  },
+  {
+    "bucket": "on",
+    "status": "active",
+    "presence": "in-game",
+    "parsedStatus": "online",
+    "signal": "Online"
+  },
+  {
+    "bucket": "on",
+    "status": "join me",
+    "presence": "in-game",
+    "parsedStatus": "join-me",
+    "signal": "Join Me"
+  },
+  {
+    "bucket": "on",
+    "status": "Join Me",
+    "presence": "in-game",
+    "parsedStatus": "join-me",
+    "signal": "Join Me"
+  },
+  {
+    "bucket": "on",
+    "status": "ask me",
+    "presence": "in-game",
+    "parsedStatus": "ask-me",
+    "signal": "Ask Me"
+  },
+  {
+    "bucket": "on",
+    "status": "busy",
+    "presence": "in-game",
+    "parsedStatus": "dnd",
+    "signal": "Do Not Disturb"
+  },
+  {
+    "bucket": "on",
+    "status": "offline",
+    "presence": "in-game",
+    "parsedStatus": null,
+    "signal": "Online"
+  },
+  {
+    "bucket": "on",
+    "status": "constructor",
+    "presence": "in-game",
+    "parsedStatus": "online",
+    "signal": "Online"
+  },
+  {
+    "bucket": "on",
+    "status": "new status",
+    "presence": "in-game",
+    "parsedStatus": "online",
+    "signal": "Online"
+  },
+  {
+    "bucket": "act",
+    "status": null,
+    "presence": "active",
+    "parsedStatus": null,
+    "signal": "Active"
+  },
+  {
+    "bucket": "act",
+    "status": "active",
+    "presence": "active",
+    "parsedStatus": "online",
+    "signal": "Active"
+  },
+  {
+    "bucket": "act",
+    "status": "join me",
+    "presence": "active",
+    "parsedStatus": "join-me",
+    "signal": "Active"
+  },
+  {
+    "bucket": "act",
+    "status": "Join Me",
+    "presence": "active",
+    "parsedStatus": "join-me",
+    "signal": "Active"
+  },
+  {
+    "bucket": "act",
+    "status": "ask me",
+    "presence": "active",
+    "parsedStatus": "ask-me",
+    "signal": "Active"
+  },
+  {
+    "bucket": "act",
+    "status": "busy",
+    "presence": "active",
+    "parsedStatus": "dnd",
+    "signal": "Active"
+  },
+  {
+    "bucket": "act",
+    "status": "offline",
+    "presence": "active",
+    "parsedStatus": null,
+    "signal": "Active"
+  },
+  {
+    "bucket": "act",
+    "status": "constructor",
+    "presence": "active",
+    "parsedStatus": "online",
+    "signal": "Active"
+  },
+  {
+    "bucket": "act",
+    "status": "new status",
+    "presence": "active",
+    "parsedStatus": "online",
+    "signal": "Active"
+  },
+  {
+    "bucket": "off",
+    "status": null,
+    "presence": "offline",
+    "parsedStatus": null,
+    "signal": "Offline"
+  },
+  {
+    "bucket": "off",
+    "status": "active",
+    "presence": "offline",
+    "parsedStatus": "online",
+    "signal": "Offline"
+  },
+  {
+    "bucket": "off",
+    "status": "join me",
+    "presence": "offline",
+    "parsedStatus": "join-me",
+    "signal": "Offline"
+  },
+  {
+    "bucket": "off",
+    "status": "Join Me",
+    "presence": "offline",
+    "parsedStatus": "join-me",
+    "signal": "Offline"
+  },
+  {
+    "bucket": "off",
+    "status": "ask me",
+    "presence": "offline",
+    "parsedStatus": "ask-me",
+    "signal": "Offline"
+  },
+  {
+    "bucket": "off",
+    "status": "busy",
+    "presence": "offline",
+    "parsedStatus": "dnd",
+    "signal": "Offline"
+  },
+  {
+    "bucket": "off",
+    "status": "offline",
+    "presence": "offline",
+    "parsedStatus": null,
+    "signal": "Offline"
+  },
+  {
+    "bucket": "off",
+    "status": "constructor",
+    "presence": "offline",
+    "parsedStatus": "online",
+    "signal": "Offline"
+  },
+  {
+    "bucket": "off",
+    "status": "new status",
+    "presence": "offline",
+    "parsedStatus": "online",
+    "signal": "Offline"
+  }
+]

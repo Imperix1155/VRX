@@ -1,411 +1,165 @@
 name: Release
 
-# Auto-publishes a GitHub Release with installers for the package.json version.
+# Publishes VRX to the people on a channel: a merge that changes `version` in Cargo.toml is
+# all it takes. dev is for X.Y.Z-dev.N, beta for X.Y.Z-beta.N and main for X.Y.Z. The button
+# "Run workflow" does the same for a version that did not get out yet.
 #
-# Triggers (all converge on one tag `v<package.json version>`):
-#   - a push to main, beta, or dev that CHANGES the package.json version: if
-#     that version has no tag yet, the prepare job creates the tag at that
-#     commit and this same run builds and publishes it. The version's channel
-#     must match the branch (stable on main, -beta.N on beta, -dev.N on dev).
-#     Pushes that leave the version unchanged never publish. Feature branches
-#     and pull requests do not run this workflow.
-#   - workflow_dispatch from main, beta, or dev: publish that branch's current
-#     version if it has no tag yet and the version matches the branch. It never
-#     retries an existing tag (re-run the failed jobs of that version's run).
-#   - a manually pushed `v*` tag. Stable and rc tags must be on main; beta tags
-#     on beta; dev tags on dev. rc is not cut by a version bump on main.
-# A tag created with GITHUB_TOKEN does not start a second run, so each version
-# is built once. electron-builder derives artifact names and update manifests
-# from package.json, so the tag and package version MUST agree.
-#
-# Flow (VRX-224 — single source of release creation):
-#   prepare         — resolve the tag (pushed tag, or create the missing tag
-#                     for the branch's version) and decide whether to release.
-#                     Before tagging, require the commit to be on that channel
-#                     branch with a green ci-success (CI gate; a red or missing
-#                     CI never publishes).
-#   verify          — fail fast if the tag and package.json version disagree.
-#   build (matrix)  — each OS runs `electron-builder --publish always`, which
-#                     CREATES the release itself (as a draft; releaseType:draft
-#                     in electron-builder.yml) and uploads its installers +
-#                     electron-updater manifests. Serial (max-parallel:1) so the
-#                     second OS reuses the draft the first one created.
-#   publish-release — resolve the tag's DRAFT release BY ID (draft-first, newest,
-#                     full installer set), assert the exact expected artifacts,
-#                     set the body from CHANGELOG, then flip draft=false /
-#                     prerelease=<tag channel>. A rerun over an already-PUBLISHED tag fails
-#                     loudly (electron-builder skips uploads when a published
-#                     release exists, so re-blessing would ship stale binaries).
-#
-# Why not pre-create the draft: electron-builder's GitHub publisher does not
-# reliably reuse a draft it did not create, and would mint a second release for
-# the same tag. A tag-addressed `gh release edit` then un-drafts the wrong one,
-# which once shipped a public release with ZERO assets (v0.10.0). Letting
-# electron-builder own release creation, then resolving BY ID, removes the race.
-#
-# Tag placement: push version tags only at commits already on the default
-# branch. A tag whose commit changes .github/workflows/* relative to the default
-# branch trips an ungrantable GITHUB_TOKEN workflow-write restriction on release
-# create/update — the run fails and cannot be granted its way out.
+# Nothing is public until the last step of `publish`, and then everything is at once. When
+# something fails before that, "Re-run failed jobs" is safe. What decides all of it is in
+# crates/vrx-release.
 on:
   push:
-    branches: [main, beta, dev]
-    tags: ['v*']
-    # GitHub does not evaluate path filters for tag pushes, so this limits only
-    # branch pushes; a pushed `v*` tag always runs.
-    paths:
-      - package.json
-      - .github/workflows/release.yml
+    branches: [dev, beta, main]
+    paths: [Cargo.toml]
   workflow_dispatch:
 
-# Tag runs serialize per tag. Main/dispatch runs are keyed by commit so a newer
-# push can never replace a pending run that would publish another version.
-# Never cancel a publish already in flight.
-concurrency:
-  group: release-${{ github.ref_type == 'tag' && github.ref || github.sha }}
-  cancel-in-progress: false
-
-# Read-only by default; each job grants only what it needs.
 permissions:
   contents: read
 
+# Never stops one that runs, and never drops one that waits. Only `publish` goes one by one.
+concurrency:
+  group: release-${{ github.sha }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
-  prepare:
-    name: prepare tag
-    runs-on: ubuntu-latest
-    # contents: create the release tag. checks: read CI's ci-success result for
-    # the release commit (CI gate below).
-    permissions:
-      contents: write
-      checks: read
-    # The CI gate waits up to 60 minutes for ci-success on the release commit.
-    timeout-minutes: 75
+  # Is there a new version, does it belong on this branch, and what is new in it?
+  plan:
+    name: plan
+    # A copy of this repository publishes nothing.
+    if: github.repository == 'Imperix1155/VRX'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     outputs:
-      release: ${{ steps.resolve.outputs.release }}
-      tag: ${{ steps.resolve.outputs.tag }}
+      publish: ${{ steps.plan.outputs.publish }}
+      version: ${{ steps.plan.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # To see which version it was before the push.
+          fetch-depth: 0
           persist-credentials: false
 
-      # Tag push: release that tag when its commit is on the channel branch.
-      # Branch push: release only when this push changed the package.json
-      # version and that version's channel matches the branch. Manual run:
-      # same match, for main, beta, or dev only. Either way only if the tag
-      # does not exist yet. The tag is created through the API (no git
-      # credentials persisted).
-      # CI gate: nothing is tagged or built until this exact commit is on the
-      # channel branch and CI's ci-success passed on it
-      # (scripts/require-green-ci.mjs). On a merge CI and this run start
-      # together, so the gate waits for CI.
-      - name: Resolve or create the release tag
-        id: resolve
-        run: |
-          set -o pipefail
-          if [ "$GITHUB_REF_TYPE" = tag ]; then
-            META="$(node scripts/release-channel.mjs "$GITHUB_REF_NAME")"
-            BRANCH="$(printf '%s' "$META" | node -pe 'JSON.parse(require("fs").readFileSync(0, "utf8")).branch')"
-            node scripts/require-green-ci.mjs "$GITHUB_SHA" "$BRANCH"
-            echo "release=true" >> "$GITHUB_OUTPUT"
-            echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          case "$GITHUB_REF" in
-            refs/heads/main|refs/heads/beta|refs/heads/dev) ;;
-            *)
-              echo "::error::Releases are cut only from main, beta, or dev (got $GITHUB_REF)." >&2
-              exit 1
-              ;;
-          esac
-          BRANCH="${GITHUB_REF#refs/heads/}"
-          VERSION="$(node -p "require('./package.json').version")"
-          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]; then
-            BEFORE_VERSION="$(gh api "repos/$GITHUB_REPOSITORY/contents/package.json?ref=$BEFORE_SHA" --jq .content \
-              | base64 -d | node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0, "utf8")).version)')"
-            if [ "$BEFORE_VERSION" = "$VERSION" ]; then
-              echo "Version unchanged ($VERSION); nothing to release."
-              echo "release=false" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-          fi
-          TAG="v$VERSION"
-          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then
-            echo "$TAG already exists; nothing to release."
-            echo "release=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          # Validates the tag form before anything is created. main publishes
-          # only a stable X.Y.Z; rc stays a tag you push by hand.
-          META="$(node scripts/release-channel.mjs "$TAG")"
-          CHANNEL="$(printf '%s' "$META" | node -pe 'JSON.parse(require("fs").readFileSync(0, "utf8")).channel')"
-          case "$BRANCH:$CHANNEL" in
-            main:latest|beta:beta|dev:dev) ;;
-            *)
-              echo "::error::Version $VERSION ($CHANNEL) does not belong on $BRANCH." >&2
-              exit 1
-              ;;
-          esac
-          node scripts/require-green-ci.mjs "$GITHUB_SHA" "$BRANCH"
-          gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" \
-            -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" --jq '"Created \(.ref) at \(.object.sha)"'
-          echo "release=true" >> "$GITHUB_OUTPUT"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          BEFORE_SHA: ${{ github.event.before }}
+      # Reads rust-toolchain.toml.
+      - name: Install Rust
+        run: rustup show active-toolchain || rustup toolchain install
 
-  verify:
-    name: verify tag
-    needs: prepare
-    if: needs.prepare.outputs.release == 'true'
-    runs-on: ubuntu-latest
+      # What goes to people never comes out of a cache, here and below.
+      - name: Build the release tool
+        run: cargo build --profile ci --locked --package vrx-release
+
+      - name: Decide
+        id: plan
+        run: target/ci/vrx-release plan "$GITHUB_REF_NAME" "$BEFORE"
+        env:
+          # Nothing when somebody pressed the button.
+          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.plan.outputs.publish == 'true'
+        with:
+          overwrite: true
+          name: tool
+          path: target/ci/vrx-release
+          if-no-files-found: error
+
+  # Every file that people get, and whether the real VRX 1 updates itself to them.
+  packages:
+    name: packages
+    needs: plan
+    if: needs.plan.outputs.publish == 'true'
     permissions:
       contents: read
-    env:
-      TAG: ${{ needs.prepare.outputs.tag }}
-    steps:
-      # Checks out the tagged commit, so the version read below is the one this
-      # release will actually ship.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.tag }}
-          persist-credentials: false
+    # It is the file of this very commit, which is what matters.
+    uses: ./.github/workflows/packages.yml # zizmor: ignore[self-repository]
 
-      - name: Verify tag, version and release channel
-        run: node scripts/release-channel.mjs "$TAG"
-
-  build:
-    name: build (${{ matrix.platform }})
-    needs: [prepare, verify]
-    strategy:
-      fail-fast: false
-      # Serial: the first OS's electron-builder run creates the draft release for
-      # this tag; the second must reuse it (not mint a second release). Running
-      # them in parallel would race two release-creation attempts. Release builds
-      # are not latency-sensitive.
-      max-parallel: 1
-      matrix:
-        include:
-          - os: ubuntu-latest
-            platform: linux
-          - os: windows-latest
-            platform: win
-    runs-on: ${{ matrix.os }}
-    # contents: create the draft release and upload assets via GITHUB_TOKEN.
+  # It began together with this workflow, so building does not wait for it.
+  ci:
+    name: ci
+    needs: plan
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
     permissions:
-      contents: write
-    env:
-      TAG: ${{ needs.prepare.outputs.tag }}
+      # Asks how CI went.
+      actions: read
+      contents: read
     steps:
-      # persist-credentials: false — npm ci runs third-party postinstall scripts
-      # (electron-builder install-app-deps) and no later step needs git auth
-      # (electron-builder publishes via GH_TOKEN env).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.prepare.outputs.tag }}
           persist-credentials: false
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          node-version-file: .nvmrc
-          cache: npm
+          name: tool
+          path: tool
 
-      # `npm ci` runs the postinstall hook (electron-builder install-app-deps) —
-      # a no-op while there are no native deps (audit W7).
-      - name: Install dependencies
-        run: npm ci
-
-      # Compiles to out/, then packages installers (Linux: AppImage + deb;
-      # Windows: nsis + portable) and CREATES the draft release for this tag on
-      # first run / reuses it on the second, uploading the installers plus the
-      # channel yml electron-updater manifests into it.
-      - name: Build and publish ${{ matrix.platform }} installers
-        shell: bash
+      - name: Wait until CI has passed on this commit
         run: |
-          npm run build
-          CHANNEL="$(node scripts/release-channel.mjs "$TAG" | node -pe 'JSON.parse(require("fs").readFileSync(0, "utf8")).channel')"
-          # One target only. Publishing the yml's full list would write every
-          # channel file from this build.
-          node scripts/select-publish-target.mjs "$CHANNEL" "$RUNNER_TEMP/electron-builder.yml"
-          npx electron-builder --${{ matrix.platform }} --publish always --config "$RUNNER_TEMP/electron-builder.yml"
+          chmod +x tool/vrx-release
+          tool/vrx-release wait "$GITHUB_REF_NAME" "$GITHUB_SHA"
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
 
-      # Inspect the real Linux packages before the publish job can make the draft
-      # public. AppImage extraction does not require FUSE, and dpkg-deb ships on
-      # ubuntu-latest. This proves package contents, not GNOME/KDE runtime behavior.
-      - name: Verify Linux desktop and updater metadata
-        if: matrix.platform == 'linux'
-        run: |
-          VERSION="$(node -p "require('./package.json').version")"
-          APPIMAGE="$GITHUB_WORKSPACE/dist/vrx-$VERSION-x86_64.AppImage"
-          DEB="$GITHUB_WORKSPACE/dist/vrx_${VERSION}_amd64.deb"
-          CHANNEL="$(node scripts/release-channel.mjs "$TAG" | jq -r .channel)"
-          MANIFEST="$GITHUB_WORKSPACE/dist/$CHANNEL-linux.yml"
-          APPIMAGE_DIR="$(mktemp -d)"
-          DEB_DIR="$(mktemp -d)"
-
-          test -f "$APPIMAGE"
-          test -f "$DEB"
-          test -f "$MANIFEST"
-
-          cd "$APPIMAGE_DIR"
-          "$APPIMAGE" --appimage-extract >/dev/null
-          APPIMAGE_DESKTOP="$APPIMAGE_DIR/squashfs-root/com.imperix.vrx.desktop"
-          test -f "$APPIMAGE_DESKTOP"
-          grep -Fx 'Name=VRX' "$APPIMAGE_DESKTOP"
-          grep -Fx 'Icon=vrx' "$APPIMAGE_DESKTOP"
-          grep -Fx 'StartupWMClass=com.imperix.vrx' "$APPIMAGE_DESKTOP"
-          grep -Fx 'Categories=Network;' "$APPIMAGE_DESKTOP"
-          # Security hardening: the desktop entry passes no launch flags; AppRun
-          # keeps its own fallback for systems where the sandbox cannot start.
-          grep -Fx 'Exec=AppRun %U' "$APPIMAGE_DESKTOP"
-          grep -F 'unshare -Ur true' "$APPIMAGE_DIR/squashfs-root/AppRun"
-          file "$APPIMAGE_DIR/squashfs-root/usr/share/icons/hicolor/512x512/apps/vrx.png" \
-            | grep -F 'PNG image data, 512 x 512, 8-bit/color RGBA'
-          APPIMAGE_UPDATE="$APPIMAGE_DIR/squashfs-root/resources/app-update.yml"
-
-          dpkg-deb -x "$DEB" "$DEB_DIR"
-          DEB_DESKTOP="$DEB_DIR/usr/share/applications/com.imperix.vrx.desktop"
-          test -f "$DEB_DESKTOP"
-          grep -Fx 'Name=VRX' "$DEB_DESKTOP"
-          grep -Fx 'Icon=vrx' "$DEB_DESKTOP"
-          grep -Fx 'StartupWMClass=com.imperix.vrx' "$DEB_DESKTOP"
-          grep -Fx 'Categories=Network;' "$DEB_DESKTOP"
-          file "$DEB_DIR/usr/share/icons/hicolor/512x512/apps/vrx.png" \
-            | grep -F 'PNG image data, 512 x 512, 8-bit/color RGBA'
-          test "$(cat "$DEB_DIR/opt/VRX/resources/package-type")" = 'deb'
-          DEB_UPDATE="$DEB_DIR/opt/VRX/resources/app-update.yml"
-
-          node "$GITHUB_WORKSPACE/scripts/verify-linux-update-metadata.mjs" \
-            "$MANIFEST" "$APPIMAGE" "$DEB" "$APPIMAGE_UPDATE" "$DEB_UPDATE"
-
-      # The Windows updater manifest must name this version and the exact setup
-      # installer (size and SHA-512) before the publish job can make it public.
-      - name: Verify Windows updater metadata
-        if: matrix.platform == 'win'
-        shell: bash
-        run: |
-          VERSION="$(node -p "require('./package.json').version")"
-          CHANNEL="$(node scripts/release-channel.mjs "$TAG" | node -pe 'JSON.parse(require("fs").readFileSync(0, "utf8")).channel')"
-          node scripts/verify-windows-update-metadata.mjs \
-            "dist/$CHANNEL.yml" "dist/vrx-$VERSION-setup.exe"
-
-  publish-release:
-    name: publish release
-    needs: [prepare, build]
-    runs-on: ubuntu-latest
+  publish:
+    name: publish
+    needs: [plan, packages, ci]
+    # One after the other, whichever branch they come from: each looks at what is out already
+    # to know whether it is the latest one. It takes a minute or two. Should a third one come
+    # meanwhile, GitHub drops the one that waits: "Re-run failed jobs" there brings it back.
+    concurrency:
+      group: publish
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     permissions:
+      # Makes the tag and the release.
       contents: write
-    env:
-      TAG: ${{ needs.prepare.outputs.tag }}
     steps:
-      # Need the repo for scripts/extract-changelog.mjs + CHANGELOG.md + node.
+      # For CHANGELOG.md.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.prepare.outputs.tag }}
           persist-credentials: false
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          node-version-file: .nvmrc
+          name: tool
+          path: tool
 
-      # Resolve the release for this tag BY ID (never by tag-addressed
-      # `gh release edit`, which is ambiguous when two releases share a tag),
-      # assert the exact installer set is attached, set the notes, then publish.
-      - name: Resolve, verify, and publish the release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: files-*
+          merge-multiple: true
+          path: files
+
+      - name: Check that everything is there, and publish it
         run: |
-          REPO="$GITHUB_REPOSITORY"
-          VER="${TAG#v}"
-
-          # Exact artifact set electron-builder derives from package.json for this
-          # version. Asserting the NAMES (not just a count) proves the right
-          # binaries are present. Update this list if the target matrix changes.
-          METADATA="$(node scripts/release-channel.mjs "$TAG")"
-          EXPECTED="$(echo "$METADATA" | jq -c .assets)"
-          PRERELEASE="$(echo "$METADATA" | jq -r .prerelease)"
-          # Only the stable channel becomes the repository's latest release.
-          MAKE_LATEST="$(echo "$METADATA" | jq -r 'if .channel == "latest" then "true" else "false" end')"
-
-          # `gh api --paginate` streams one JSON array PER PAGE; `jq -s add`
-          # flattens the pages into a single array (and is a no-op for the common
-          # 1-page case), so the filters below never break once the repo passes
-          # 30 releases. Drafts are included — the token has contents:write.
-          MATCHING="$(gh api "repos/$REPO/releases" --paginate \
-            | jq -s --arg tag "$TAG" 'add | [
-                .[] | select(.tag_name==$tag)
-                    | {id, draft, prerelease, created_at,
-                       assets: [.assets[].name],
-                       asset_count: (.assets | length)}
-              ]')"
-
-          if [ "$(echo "$MATCHING" | jq 'length')" -eq 0 ]; then
-            echo "::error::No release found for tag $TAG. electron-builder did not create one — check the build jobs." >&2
-            exit 1
-          fi
-
-          # Publishing is TERMINAL and once-per-tag. If ANY release for this tag
-          # is already published (draft=false, regardless of asset count), stop
-          # HARD: electron-builder skips uploads when a published release for the
-          # tag exists, so any draft still lying around carries STALE binaries.
-          # This total rule also removes the old edge where an older complete
-          # draft outranked a newer published release. Recovery is manual+loud.
-          if [ "$(echo "$MATCHING" | jq '[.[] | select(.draft==false)] | length')" -ne 0 ]; then
-            echo "::error::A release for $TAG is already published — publishing is once-per-tag. Re-draft or delete it, then rerun." >&2
-            echo "Releases seen for $TAG: $(echo "$MATCHING" | jq -c '[.[] | {id, draft, asset_count}]')" >&2
-            exit 1
-          fi
-
-          # Candidates = drafts carrying the EXACT expected artifact set. Filtering
-          # on both set differences rejects missing, renamed, stale, or unexpected
-          # assets. All matches are drafts here (published guard above).
-          CANDIDATES="$(echo "$MATCHING" | jq --argjson exp "$EXPECTED" '[.[] | select(($exp - .assets) == [] and (.assets - $exp) == [])]')"
-          if [ "$(echo "$CANDIDATES" | jq 'length')" -eq 0 ]; then
-            echo "::error::No draft for $TAG carries the exact installer set. A build leg failed to upload, electron-builder skipped uploads, or the draft contains stale assets. Fix the build (or delete/re-draft the stale $TAG release), then rerun." >&2
-            echo "Releases seen for $TAG: $(echo "$MATCHING" | jq -c '[.[] | {id, draft, asset_count}]')" >&2
-            exit 1
-          fi
-
-          # Deterministic pick among valid drafts: newest created_at, then
-          # highest id (ids increase monotonically) as a same-second tie-break.
-          # draft rank kept first for clarity though all candidates are drafts.
-          TARGET="$(echo "$CANDIDATES" | jq 'min_by([(if .draft then 0 else 1 end), (- (.created_at | fromdateiso8601)), (- .id)])')"
-          TARGET_ID="$(echo "$TARGET" | jq -r '.id')"
-          echo "Resolved draft release id=$TARGET_ID ($(echo "$TARGET" | jq -r '.asset_count') assets) for $TAG."
-
-          # Belt-and-braces (unreachable — candidates already carry the exact set):
-          # every expected name must be present and no extra name may remain.
-          MISSING="$(echo "$TARGET" | jq -c --argjson exp "$EXPECTED" '$exp - .assets')"
-          if [ "$(echo "$MISSING" | jq 'length')" -ne 0 ]; then
-            echo "::error::Release $TARGET_ID for $TAG is missing expected artifact(s): $MISSING" >&2
-            echo "Assets present: $(echo "$TARGET" | jq -c '.assets')" >&2
-            exit 1
-          fi
-          EXTRA="$(echo "$TARGET" | jq -c --argjson exp "$EXPECTED" '.assets - $exp')"
-          if [ "$(echo "$EXTRA" | jq 'length')" -ne 0 ]; then
-            echo "::error::Release $TARGET_ID for $TAG has unexpected extra asset(s): $EXTRA" >&2
-            exit 1
-          fi
-
-          # Loudly flag (never delete) any other release left on this tag with no
-          # assets — a stray draft to clean up by hand.
-          echo "$MATCHING" | jq -r --argjson keep "$TARGET_ID" \
-            '.[] | select(.id != $keep and .asset_count == 0)
-                 | "::warning::Empty duplicate release left drafted on tag (id=\(.id), draft=\(.draft)). Not deleting in CI — remove it manually."'
-
-          # Release body from CHANGELOG (electron-builder leaves the body empty).
-          # Non-zero exit OR empty output => leave the body untouched rather than
-          # clobber it with an empty string (VRX-111 always ships a CHANGELOG, so
-          # this is an edge).
-          if node scripts/extract-changelog.mjs "${TAG#v}" > /tmp/release-notes.md && [ -s /tmp/release-notes.md ]; then
-            echo "Using CHANGELOG notes for ${TAG#v}."
-            PATCH="$(jq -n --argjson prerelease "$PRERELEASE" --arg make_latest "$MAKE_LATEST" --rawfile body /tmp/release-notes.md '{draft:false, prerelease:$prerelease, make_latest:$make_latest, body:$body}')"
-          else
-            echo "No CHANGELOG section for ${TAG#v} (or extractor failed) — publishing without changing the body." >&2
-            PATCH="$(jq -n --argjson prerelease "$PRERELEASE" --arg make_latest "$MAKE_LATEST" '{draft:false, prerelease:$prerelease, make_latest:$make_latest}')"
-          fi
-
-          # Publish BY ID: un-draft with the verified tag channel and latest flag.
-          echo "$PATCH" | gh api -X PATCH "repos/$REPO/releases/$TARGET_ID" --input - --jq '"Published: \(.html_url) (draft=\(.draft), prerelease=\(.prerelease))"'
+          chmod +x tool/vrx-release
+          tool/vrx-release publish files "$GITHUB_SHA"
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+
+  # Writes down, where anybody can look it up, that these files were built here from this
+  # commit: `gh attestation verify FILE --repo Imperix1155/VRX`. That is public right away,
+  # so it comes last. When it fails, the release is out all the same.
+  provenance:
+    name: provenance
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      attestations: write
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: files-*
+          merge-multiple: true
+          path: files
+
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: files/*

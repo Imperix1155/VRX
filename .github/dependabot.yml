@@ -1,39 +1,38 @@
+# One pull request a month for packages and one for actions, into dev. Known security problems
+# come by themselves, right away. GitHub reads this file from main, so a change counts once it
+# is there.
 version: 2
 updates:
-  # Dependency updates go to `dev` only. `dev` is where every change lands
-  # first; `main` and `beta` receive the updates with the next release and the
-  # branch alignment that follows it (docs/RELEASING.md, "Branch flow").
-  #
-  # Do not add `main` or `beta` here. Until 2026-11 the same policy was repeated
-  # for all three branches, which opened every update three times and let the
-  # branches drift apart between releases.
-  #
-  # Dependabot reads this file from the default branch (`main`), so a change
-  # here takes effect once it has reached `main`.
-  #
-  # npm: weekly, minor and patch bumps grouped into one PR to cut review noise.
-  # Majors come as their own PRs for a deliberate look.
-  - package-ecosystem: npm
-    directory: '/'
+  - package-ecosystem: cargo
+    directory: /
     target-branch: dev
     schedule:
-      interval: weekly
-    open-pull-requests-limit: 10
+      interval: monthly
+    # A week is enough for others to notice when something is wrong with a new version.
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: "build(deps)"
     groups:
-      npm-minor-patch:
-        update-types:
-          - minor
-          - patch
+      packages:
+        patterns: ["*"]
+    ignore:
+      # GPUI is updated by hand, alone, and with a look at the pictures before and after.
+      - dependency-name: "gpui*"
+      # Has to be the version that GPUI has.
+      - dependency-name: "windows"
 
-  # GitHub Actions: weekly, grouped. Keeps the SHA-pinned action references
-  # the root contract requires current (VRX-149).
   - package-ecosystem: github-actions
-    directory: '/'
+    directory: /
     target-branch: dev
     schedule:
-      interval: weekly
+      interval: monthly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: "ci(deps)"
     groups:
-      actions-minor-patch:
-        update-types:
-          - minor
-          - patch
+      actions:
+        patterns: ["*"]

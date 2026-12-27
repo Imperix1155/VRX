@@ -1,26 +1,26 @@
-<!-- Thanks for contributing to VRX! Please fill out the checklist below. -->
+<!-- The branch comes from `dev` and goes into `dev`. CONTRIBUTING.md has the rest. -->
 
-## Summary
+## What changes and why
 
-<!-- What does this PR change, and why? -->
+<!-- A few plain sentences, as you would tell somebody who uses VRX. Fixes #123 -->
 
-## Linked issue
+## How it looks
 
-<!-- Optional, e.g. Closes VRX-XX. Leave blank if there is no issue. -->
+<!-- Pictures from `cargo run --example pictures`, before and after. Remove this part when nothing
+looks different. -->
 
-## Model and harness
+## What I checked
 
-<!-- An AI agent fills both lines. A human leaves them blank. -->
+- [ ] `scripts/ci.sh` says "All right."
+- [ ] I looked at it in the dark and the light theme, with one platform on and with both.
+- [ ] A test fails without this change.
+- [ ] The documents say how it is now, and "Unreleased" in CHANGELOG.md what people will notice.
+- [ ] It asks VRChat and ChilloutVR for nothing new. Or docs/REQUESTS.md says what, when and how
+      often.
+- [ ] Nothing in it is from a real account.
 
-- Model:
-- Harness:
+## What I did not check
 
-## Checklist
+<!-- For example a system you do not have, or something only a real sign-in can show. -->
 
-- [ ] Branched from `dev` and targets `dev` (release PRs target `main`); branch named `imperix/vrx-XX-slug`, `imperix/<slug>` or a tool's own prefix
-- [ ] Commits follow [Conventional Commits](https://www.conventionalcommits.org/) (e.g. `feat(vrx-XX): ...`, or `feat: ...` without an issue)
-- [ ] The [development gate](https://github.com/Imperix1155/VRX/blob/main/docs/DEVELOPMENT.md#verification) passes, or the documented prose-only checks apply and are listed
-- [ ] Review covers the final diff under [Review](https://github.com/Imperix1155/VRX/blob/main/docs/REVIEW.md), with evidence and limitations recorded
-- [ ] DOX pass complete; changed and intentionally unchanged documentation identified (token changes ran `npm run design:tokens`)
-- [ ] No credentials, tokens, or PII logged; no hardcoded paths
-- [ ] PR description explains what changed and links the issue, if any
+<!-- If an AI wrote this, name the model and the tool. -->

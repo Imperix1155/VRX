@@ -1,0 +1,804 @@
+[
+  {
+    "input": "",
+    "instance": null
+  },
+  {
+    "input": "private",
+    "instance": null
+  },
+  {
+    "input": "offline",
+    "instance": null
+  },
+  {
+    "input": "traveling",
+    "instance": null
+  },
+  {
+    "input": "traveling:traveling",
+    "instance": null
+  },
+  {
+    "input": "private:private",
+    "instance": null
+  },
+  {
+    "input": "offline:offline",
+    "instance": null
+  },
+  {
+    "input": "not-a-location",
+    "instance": null
+  },
+  {
+    "input": ":12345",
+    "instance": null
+  },
+  {
+    "input": "wrld_abc:",
+    "instance": null
+  },
+  {
+    "input": "wrld_abc",
+    "instance": null
+  },
+  {
+    "input": "WRLD_abc:1",
+    "instance": null
+  },
+  {
+    "input": "wrld_abc:12345:678~friends(usr_x)",
+    "instance": {
+      "world": "wrld_abc",
+      "instance": "12345:678~friends(usr_x)",
+      "access": "friends",
+      "group": null,
+      "region": null,
+      "policy": "private",
+      "tier": "friends",
+      "labels": {
+        "vrchat": {
+          "en": "Friends",
+          "ja": "フレンド"
+        },
+        "platform-native": {
+          "en": "Friends",
+          "ja": "フレンド"
+        },
+        "chilloutvr": {
+          "en": "Friends",
+          "ja": "フレンド"
+        }
+      }
+    }
+  },
+  {
+    "input": "wrld_abc:12345",
+    "instance": {
+      "world": "wrld_abc",
+      "instance": "12345",
+      "access": "public",
+      "group": null,
+      "region": null,
+      "policy": "public",
+      "tier": "public",
+      "labels": {
+        "vrchat": {
+          "en": "Public",
+          "ja": "パブリック"
+        },
+        "platform-native": {
+          "en": "Public",
+          "ja": "パブリック"
+        },
+        "chilloutvr": {
+          "en": "Public",
+          "ja": "パブリック"
+        }
+      }
+    }
+  },
+  {
+    "input": "wrld_abc:12345~region(us)",
+    "instance": {
+      "world": "wrld_abc",
+      "instance": "12345~region(us)",
+      "access": "public",
+      "group": null,
+      "region": "us",
+      "policy": "public",
+      "tier": "public",
+      "labels": {
+        "vrchat": {
+          "en": "Public",
+          "ja": "パブリック"
+        },
+        "platform-native": {
+          "en": "Public",
+          "ja": "パブリック"
+        },
+        "chilloutvr": {
+          "en": "Public",
+          "ja": "パブリック"
+        }
+      }
+    }
+  },
+  {
+    "input": "wrld_abc:12345~hidden(usr_x)",
+    "instance": {
+      "world": "wrld_abc",
+      "instance": "12345~hidden(usr_x)",
+      "access": "friends-plus",
+      "group": null,
+      "region": null,
+      "policy": "private",
+      "tier": "friends-plus",
+      "labels": {
+        "vrchat": {
+          "en": "Friends+",
+          "ja": "Friends+"
+        },
+        "platform-native": {
+          "en": "Friends+",
+          "ja": "Friends+"
+        },
+        "chilloutvr": {
+          "en": "Friends of Friends",
+          "ja": "フレンドのフレンド"
+        }
+      }
+    }
+  },
+  {
+    "input": "wrld_abc:12345~hidden(usr_x)~region(eu)",
+    "instance": {
+      "world": "wrld_abc",
+      "instance": "12345~hidden(usr_x)~region(eu)",
+      "access": "friends-plus",
+      "group": null,
+      "region": "eu",
+      "policy": "private",
+      "tier": "friends-plus",
+      "labels": {
+        "vrchat": {
+          "en": "Friends+",
+          "ja": "Friends+"
+        },
+        "platform-native": {
+          "en": "Friends+",
+          "ja": "Friends+"
+        },
+        "chilloutvr": {
+          "en": "Friends of Friends",
+          "ja": "フレンドのフレンド"
+        }
+      }
+    }
+  },
+  {
+    "input": "wrld_abc:12345~friends(usr_x)",
+    "instance": {
+      "world": "wrld_abc",
+      "instance": "12345~friends(usr_x)",
+      "access": "friends",
+      "group": null,
+      "region": null,
+      "policy": "private",
+      "tier": "friends",
+      "labels": {
+        "vrchat": {
+          "en": "Friends",
+          "ja": "フレンド"
+        },
+        "platform-native": {
+          "en": "Friends",
+          "ja": "フレンド"
+        },
+        "chilloutvr": {
+          "en": "Friends",
+          "ja": "フレンド"
+        }
+      }
+    }
+  },
+  {
+    "input": "wrld_abc:12345~private(usr_x)",
+    "instance": {
+      "world": "wrld_abc",
+      "instance": "12345~private(usr_x)",
+      "access": "invite",
+      "group": null,
+      "region": null,
+      "policy": "private",
+      "tier": "invite",
+      "labels": {
+        "vrchat": {
+          "en": "Invite",
+          "ja": "招待のみ"
+        },
+        "platform-native": {
+          "en": "Invite",
+          "ja": "招待のみ"
+        },
+        "chilloutvr": {
+          "en": "Owner Must Invite",
+          "ja": "オーナー招待のみ"
+        }
+      }
+    }
+  },
+  {
+    "input": "wrld_abc:12345~private(usr_x)~canRequestInvite",
+    "instance": {
+      "world": "wrld_abc",
+      "instance": "12345~private(usr_x)~canRequestInvite",
+      "access": "invite-plus",
+      "group": null,
+      "region": null,
+      "policy": "private",
+      "tier": "invite-plus",
+      "labels": {
+        "vrchat": {
+          "en": "Invite+",
+          "ja": "Invite+"
+        },
+        "platform-native": {
+          "en": "Invite+",
+          "ja": "Invite+"
+        },
+        "chilloutvr": {
+          "en": "Everyone Can Invite",
+          "ja": "全員が招待可能"
+        }
+      }
+    }
+  },
+  {
+    "input": "wrld_abc:12345~canRequestInvite~private(usr_x)",
+    "instance": {
+      "world": "wrld_abc",
+      "instance": "12345~canRequestInvite~private(usr_x)",
+      "access": "invite-plus",
+      "group": null,
+      "region": null,
+      "policy": "private",
+      "tier": "invite-plus",
+      "labels": {
+        "vrchat": {
+          "en": "Invite+",
+          "ja": "Invite+"
+        },
+        "platform-native": {
+          "en": "Invite+",
+          "ja": "Invite+"
+        },
+        "chilloutvr": {
+          "en": "Everyone Can Invite",
+          "ja": "全員が招待可能"
+        }
+      }
+    }
+  },
+  {
+    "input": "wrld_abc:12345~canRequestInvite",
+    "instance": {
+      "world": "wrld_abc",
+      "instance": "12345~canRequestInvite",
+      "access": "public",
+      "group": null,
+      "region": null,
+      "policy": "public",
+      "tier": "public",
+      "labels": {
+        "vrchat": {
+          "en": "Public",
+          "ja": "パブリック"
+        },
+        "platform-native": {
+          "en": "Public",
+          "ja": "パブリック"
+        },
+        "chilloutvr": {
+          "en": "Public",
+          "ja": "パブリック"
+        }
+      }
+    }
+  },
+  {
+    "input": "wrld_abc:12345~group(grp_x)~groupAccessType(public)",
+    "instance": {
+      "world": "wrld_abc",
+      "instance": "12345~group(grp_x)~groupAccessType(public)",
+      "access": "group-public",
+      "group": "grp_x",
+      "region": null,
+      "policy": "public",
+      "tier": "group-public",
+      "labels": {
+        "vrchat": {
+          "en": "Group Public",
+          "ja": "グループ公開"
+        },
+        "platform-native": {
+          "en": "Group Public",
+          "ja": "グループ公開"
+        },
+        "chilloutvr": {
+          "en": "Group Public",
+          "ja": "グループ公開"
+        }
+      }
+    }
+  },
+  {
+    "input": "wrld_abc:12345~group(grp_x)~groupAccessType(plus)~region(jp)",
+    "instance": {
+      "world": "wrld_abc",
+      "instance": "12345~group(grp_x)~groupAccessType(plus)~region(jp)",
+      "access": "group-plus",
+      "group": "grp_x",
+      "region": "jp",
+      "policy": "private",
+      "tier": "group-plus",
+      "labels": {
+        "vrchat": {
+          "en": "Group+",
+          "ja": "Group+"
+        },
+        "platform-native": {
+          "en": "Group+",
+          "ja": "Group+"
+        },
+        "chilloutvr": {
+          "en": "Friends of Members",
+          "ja": "メンバーのフレンド"
+        }
+      }
+    }
+  },
+  {
+    "input": "wrld_abc:12345~group(grp_x)~groupAccessType(members)",
+    "instance": {
+      "world": "wrld_abc",
+      "instance": "12345~group(grp_x)~groupAccessType(members)",
+      "access": "group",
+      "group": "grp_x",
+      "region": null,
+      "policy": "private",
+      "tier": "group",
+      "labels": {
+        "vrchat": {
+          "en": "Group",
+          "ja": "グループ"
+        },
+        "platform-native": {
+          "en": "Group",
+          "ja": "グループ"
+        },
+        "chilloutvr": {
+          "en": "Members Only",
+          "ja": "メンバーのみ"
+        }
+      }
+    }
+  },
+  {
+    "input": "wrld_abc:12345~group(grp_x)",
+    "instance": {
+      "world": "wrld_abc",
+      "instance": "12345~group(grp_x)",
+      "access": "group",
+      "group": "grp_x",
+      "region": null,
+      "policy": "private",
+      "tier": "group",
+      "labels": {
+        "vrchat": {
+          "en": "Group",
+          "ja": "グループ"
+        },
+        "platform-native": {
+          "en": "Group",
+          "ja": "グループ"
+        },
+        "chilloutvr": {
+          "en": "Members Only",
+          "ja": "メンバーのみ"
+        }
+      }
+    }
+  },
+  {
+    "input": "wrld_abc:12345~group(grp_x)~groupAccessType(new)",
+    "instance": {
+      "world": "wrld_abc",
+      "instance": "12345~group(grp_x)~groupAccessType(new)",
+      "access": "group",
+      "group": "grp_x",
+      "region": null,
+      "policy": "private",
+      "tier": "group",
+      "labels": {
+        "vrchat": {
+          "en": "Group",
+          "ja": "グループ"
+        },
+        "platform-native": {
+          "en": "Group",
+          "ja": "グループ"
+        },
+        "chilloutvr": {
+          "en": "Members Only",
+          "ja": "メンバーのみ"
+        }
+      }
+    }
+  },
+  {
+    "input": "wrld_abc:12345~group()~groupAccessType(public)",
+    "instance": {
+      "world": "wrld_abc",
+      "instance": "12345~group()~groupAccessType(public)",
+      "access": "group-public",
+      "group": null,
+      "region": null,
+      "policy": "public",
+      "tier": "group-public",
+      "labels": {
+        "vrchat": {
+          "en": "Group Public",
+          "ja": "グループ公開"
+        },
+        "platform-native": {
+          "en": "Group Public",
+          "ja": "グループ公開"
+        },
+        "chilloutvr": {
+          "en": "Group Public",
+          "ja": "グループ公開"
+        }
+      }
+    }
+  },
+  {
+    "input": "wrld_abc:12345~group",
+    "instance": {
+      "world": "wrld_abc",
+      "instance": "12345~group",
+      "access": "group",
+      "group": null,
+      "region": null,
+      "policy": "private",
+      "tier": "group",
+      "labels": {
+        "vrchat": {
+          "en": "Group",
+          "ja": "グループ"
+        },
+        "platform-native": {
+          "en": "Group",
+          "ja": "グループ"
+        },
+        "chilloutvr": {
+          "en": "Members Only",
+          "ja": "メンバーのみ"
+        }
+      }
+    }
+  },
+  {
+    "input": "wrld_abc:12345~hidden(usr_x)~friends(usr_y)",
+    "instance": {
+      "world": "wrld_abc",
+      "instance": "12345~hidden(usr_x)~friends(usr_y)",
+      "access": "friends-plus",
+      "group": null,
+      "region": null,
+      "policy": "private",
+      "tier": "friends-plus",
+      "labels": {
+        "vrchat": {
+          "en": "Friends+",
+          "ja": "Friends+"
+        },
+        "platform-native": {
+          "en": "Friends+",
+          "ja": "Friends+"
+        },
+        "chilloutvr": {
+          "en": "Friends of Friends",
+          "ja": "フレンドのフレンド"
+        }
+      }
+    }
+  },
+  {
+    "input": "wrld_abc:12345~private(usr_x)~hidden(usr_y)",
+    "instance": {
+      "world": "wrld_abc",
+      "instance": "12345~private(usr_x)~hidden(usr_y)",
+      "access": "invite",
+      "group": null,
+      "region": null,
+      "policy": "private",
+      "tier": "invite",
+      "labels": {
+        "vrchat": {
+          "en": "Invite",
+          "ja": "招待のみ"
+        },
+        "platform-native": {
+          "en": "Invite",
+          "ja": "招待のみ"
+        },
+        "chilloutvr": {
+          "en": "Owner Must Invite",
+          "ja": "オーナー招待のみ"
+        }
+      }
+    }
+  },
+  {
+    "input": "wrld_abc:12345~group(grp_x)~private(usr_x)",
+    "instance": {
+      "world": "wrld_abc",
+      "instance": "12345~group(grp_x)~private(usr_x)",
+      "access": "group",
+      "group": "grp_x",
+      "region": null,
+      "policy": "private",
+      "tier": "group",
+      "labels": {
+        "vrchat": {
+          "en": "Group",
+          "ja": "グループ"
+        },
+        "platform-native": {
+          "en": "Group",
+          "ja": "グループ"
+        },
+        "chilloutvr": {
+          "en": "Members Only",
+          "ja": "メンバーのみ"
+        }
+      }
+    }
+  },
+  {
+    "input": "wrld_abc:12345~somethingnew(usr_x)",
+    "instance": {
+      "world": "wrld_abc",
+      "instance": "12345~somethingnew(usr_x)",
+      "access": "public",
+      "group": null,
+      "region": null,
+      "policy": "public",
+      "tier": "public",
+      "labels": {
+        "vrchat": {
+          "en": "Public",
+          "ja": "パブリック"
+        },
+        "platform-native": {
+          "en": "Public",
+          "ja": "パブリック"
+        },
+        "chilloutvr": {
+          "en": "Public",
+          "ja": "パブリック"
+        }
+      }
+    }
+  },
+  {
+    "input": "wrld_abc:12345~Hidden(usr_x)",
+    "instance": {
+      "world": "wrld_abc",
+      "instance": "12345~Hidden(usr_x)",
+      "access": "public",
+      "group": null,
+      "region": null,
+      "policy": "public",
+      "tier": "public",
+      "labels": {
+        "vrchat": {
+          "en": "Public",
+          "ja": "パブリック"
+        },
+        "platform-native": {
+          "en": "Public",
+          "ja": "パブリック"
+        },
+        "chilloutvr": {
+          "en": "Public",
+          "ja": "パブリック"
+        }
+      }
+    }
+  },
+  {
+    "input": "wrld_abc:12345~region()",
+    "instance": {
+      "world": "wrld_abc",
+      "instance": "12345~region()",
+      "access": "public",
+      "group": null,
+      "region": "",
+      "policy": "public",
+      "tier": "public",
+      "labels": {
+        "vrchat": {
+          "en": "Public",
+          "ja": "パブリック"
+        },
+        "platform-native": {
+          "en": "Public",
+          "ja": "パブリック"
+        },
+        "chilloutvr": {
+          "en": "Public",
+          "ja": "パブリック"
+        }
+      }
+    }
+  },
+  {
+    "input": "wrld_abc:12345~region(us)~region(eu)",
+    "instance": {
+      "world": "wrld_abc",
+      "instance": "12345~region(us)~region(eu)",
+      "access": "public",
+      "group": null,
+      "region": "us",
+      "policy": "public",
+      "tier": "public",
+      "labels": {
+        "vrchat": {
+          "en": "Public",
+          "ja": "パブリック"
+        },
+        "platform-native": {
+          "en": "Public",
+          "ja": "パブリック"
+        },
+        "chilloutvr": {
+          "en": "Public",
+          "ja": "パブリック"
+        }
+      }
+    }
+  },
+  {
+    "input": "wrld_abc:12345~nonce(abc-1)~hidden(usr_x)",
+    "instance": {
+      "world": "wrld_abc",
+      "instance": "12345~nonce(abc-1)~hidden(usr_x)",
+      "access": "friends-plus",
+      "group": null,
+      "region": null,
+      "policy": "private",
+      "tier": "friends-plus",
+      "labels": {
+        "vrchat": {
+          "en": "Friends+",
+          "ja": "Friends+"
+        },
+        "platform-native": {
+          "en": "Friends+",
+          "ja": "Friends+"
+        },
+        "chilloutvr": {
+          "en": "Friends of Friends",
+          "ja": "フレンドのフレンド"
+        }
+      }
+    }
+  },
+  {
+    "input": "wrld_abc:12345~hidden(usr_x",
+    "instance": {
+      "world": "wrld_abc",
+      "instance": "12345~hidden(usr_x",
+      "access": "friends-plus",
+      "group": null,
+      "region": null,
+      "policy": "private",
+      "tier": "friends-plus",
+      "labels": {
+        "vrchat": {
+          "en": "Friends+",
+          "ja": "Friends+"
+        },
+        "platform-native": {
+          "en": "Friends+",
+          "ja": "Friends+"
+        },
+        "chilloutvr": {
+          "en": "Friends of Friends",
+          "ja": "フレンドのフレンド"
+        }
+      }
+    }
+  },
+  {
+    "input": "wrld_abc:12345~~friends(usr_x)",
+    "instance": {
+      "world": "wrld_abc",
+      "instance": "12345~~friends(usr_x)",
+      "access": "friends",
+      "group": null,
+      "region": null,
+      "policy": "private",
+      "tier": "friends",
+      "labels": {
+        "vrchat": {
+          "en": "Friends",
+          "ja": "フレンド"
+        },
+        "platform-native": {
+          "en": "Friends",
+          "ja": "フレンド"
+        },
+        "chilloutvr": {
+          "en": "Friends",
+          "ja": "フレンド"
+        }
+      }
+    }
+  },
+  {
+    "input": "wrld_abc:12345~group(grp_a)~group(grp_b)",
+    "instance": {
+      "world": "wrld_abc",
+      "instance": "12345~group(grp_a)~group(grp_b)",
+      "access": "group",
+      "group": "grp_b",
+      "region": null,
+      "policy": "private",
+      "tier": "group",
+      "labels": {
+        "vrchat": {
+          "en": "Group",
+          "ja": "グループ"
+        },
+        "platform-native": {
+          "en": "Group",
+          "ja": "グループ"
+        },
+        "chilloutvr": {
+          "en": "Members Only",
+          "ja": "メンバーのみ"
+        }
+      }
+    }
+  },
+  {
+    "input": "wrld_abc:12345~age_gate~friends(usr_x)",
+    "instance": {
+      "world": "wrld_abc",
+      "instance": "12345~age_gate~friends(usr_x)",
+      "access": "friends",
+      "group": null,
+      "region": null,
+      "policy": "private",
+      "tier": "friends",
+      "labels": {
+        "vrchat": {
+          "en": "Friends",
+          "ja": "フレンド"
+        },
+        "platform-native": {
+          "en": "Friends",
+          "ja": "フレンド"
+        },
+        "chilloutvr": {
+          "en": "Friends",
+          "ja": "フレンド"
+        }
+      }
+    }
+  }
+]

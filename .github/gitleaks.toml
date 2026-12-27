@@ -1,0 +1,24 @@
+# What counts as a secret, on top of what gitleaks knows by itself: how VRChat and ChilloutVR
+# write a sign-in. Never let a whole file or folder through here. A real one could be in it.
+title = "VRX"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "vrchat-sign-in"
+description = "A sign-in to VRChat"
+regex = '''(?i)authcookie_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'''
+keywords = ["authcookie_"]
+
+[[rules]]
+id = "vrchat-second-step"
+description = "The second step of a sign-in to VRChat"
+regex = '''twoFactorAuth=[A-Za-z0-9._-]{24,}'''
+keywords = ["twofactorauth="]
+
+[[rules]]
+id = "chilloutvr-key"
+description = "A sign-in to ChilloutVR"
+regex = '''(?i)access[_-]?key["']?\s*[:=]\s*["'`][A-Za-z0-9+/=_-]{32,}["'`]'''
+keywords = ["accesskey", "access_key", "access-key"]

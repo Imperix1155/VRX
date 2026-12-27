@@ -1,0 +1,78 @@
+# Packs VRX for people to install. scripts/pack.sh uses this, and puts in what is different
+# for a preview: its name, its folder, and that it comes from nowhere.
+#
+# There is no Electron in VRX. This is the tool that packed VRX 1, and VRX 2 has to take
+# that one's place: the same kind of installer, and the update files that the updaters of
+# both read. So `appId`, `productName` and `executableName` are what they were there. With
+# another one, the installer would put a second VRX beside the first.
+
+# As IDENTITY and NAME in crates/vrx-app/src/start.rs.
+appId: com.imperix.vrx
+productName: VRX
+# The tool wants to know, and does nothing with it.
+electronVersion: 45.8.2
+directories:
+  buildResources: resources
+  output: out
+win:
+  icon: icon.ico
+  executableName: vrx
+  target: nsis
+nsis:
+  artifactName: vrx-${version}-setup.${ext}
+  shortcutName: ${productName}
+  uninstallDisplayName: ${productName}
+  createDesktopShortcut: always
+  # Everything is for one user, and nothing asks Windows for more than that.
+  packElevateHelper: false
+  # Without this, the update file does not say how large the installer is, and VRX takes no
+  # such file. The .blockmap that comes of it is left out: VRX is small enough to fetch whole.
+  differentialPackage: true
+  include: resources/windows.nsh
+linux:
+  icon: icons
+  executableName: vrx
+  # Names the menu's file, and what it says the window is called, after `desktopName`. That
+  # is IDENTITY in crates/vrx-app/src/start.rs, which the window has.
+  syncDesktopName: true
+  maintainer: Imperix1155 <93307534+Imperix1155@users.noreply.github.com>
+  synopsis: Social VR companion for VRChat and ChilloutVR
+  category: Network
+  target:
+    - AppImage
+    - deb
+  desktop:
+    entry:
+      GenericName: Social VR Companion
+      GenericName[ja]: ソーシャルVRコンパニオン
+      Keywords: VRChat;ChilloutVR;Social;Friends;
+      StartupNotify: 'true'
+toolsets:
+  # With this one, an AppImage runs on systems without the old libfuse2.
+  appimage: 1.0.2
+appImage:
+  artifactName: vrx-${version}-${arch}.${ext}
+  # No arguments. By itself the tool adds one for Electron.
+  executableArgs: []
+deb:
+  packageName: vrx
+  artifactName: vrx_${version}_${arch}.${ext}
+  afterInstall: resources/after-install.sh
+  afterRemove: resources/after-remove.sh
+  # What the program loads. The script adds libc, and which one it was built for.
+  depends:
+    - libgcc-s1
+    - libfontconfig1
+    - libwayland-client0
+    - libxcb1
+    - libxkbcommon0
+    - libxkbcommon-x11-0
+    - libvulkan1 | libegl1
+  # Something that draws, keeps sign-ins, opens links and files, and asks for the password
+  # before an update. A desktop has all of that.
+  recommends:
+    - mesa-vulkan-drivers
+    - gnome-keyring | kwalletmanager | keepassxc
+    - xdg-desktop-portal
+    - xdg-utils
+    - pkexec | policykit-1

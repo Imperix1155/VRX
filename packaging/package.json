@@ -1,0 +1,9 @@
+{
+  "name": "packaging",
+  "description": "The tool that scripts/pack.sh packs VRX with. Nothing of it runs in VRX.",
+  "private": true,
+  "license": "MIT",
+  "devDependencies": {
+    "electron-builder": "26.18.0"
+  }
+}

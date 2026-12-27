@@ -1,0 +1,140 @@
+{
+  "players": { "VRC": 48213, "CVR": 1876 },
+  "links": [["usr-nyx", "cvr-nyx"]],
+  "starred": ["usr-nyx"],
+  "favorites": [
+    { "platform": "VRC", "kind": "Friend", "id": "close", "name": "Close friends", "holds": 150, "has": ["usr-iris"] },
+    { "platform": "VRC", "kind": "Friend", "id": "makers", "name": null, "holds": 150, "has": [] },
+    { "platform": "VRC", "kind": "Friend", "id": "tiny", "name": "Movie night", "holds": 1, "has": ["usr-rin"] },
+    { "platform": "VRC", "kind": "World", "id": "quiet", "name": "Quiet places", "holds": 100, "has": ["wrld-garden", "wrld-night"] },
+    { "platform": "VRC", "kind": "World", "id": "loud", "name": "Loud places", "holds": 100, "has": [] },
+    { "platform": "CVR", "kind": "Friend", "id": "besties", "name": "Besties", "holds": null, "has": ["cvr-marlow", "cvr-fern", "cvr-delta"] },
+    { "platform": "CVR", "kind": "Friend", "id": "builders", "name": "Builders", "holds": null, "has": ["cvr-marlow"] },
+    { "platform": "CVR", "kind": "World", "id": "home", "name": "Home", "holds": null, "has": ["cvr-sand"] }
+  ],
+  "worlds": [
+    {
+      "platform": "VRC", "id": "wrld-aurora", "name": "Aurora Transit Lounge", "people": 47,
+      "colors": ["#185ad4", "#9f4ede"], "creator": "Sample Maker", "capacity": 32,
+      "about": "A calm rooftop garden with music, seats and a view over the city.",
+      "tags": ["chill", "music", "garden"],
+      "published_days_ago": 410, "updated_days_ago": 6, "rooms": [
+        { "id": "east", "access": "Public", "people": 12, "title": "Evening hangout", "about": "Quiet voices, somewhere to sit. Stay as long as you like, and leave the instance the way you found it.", "language": "pt-BR", "vibes": ["Hangout", "Cozy", "Adventure"], "region": "US" },
+        { "id": "gallery", "access": "GroupPublic", "people": 32, "group": { "name": "Synthetic Stargazers", "icon": { "color": "#4a3fb8", "mark": "moon" } }, "region": "JP" },
+        { "id": "quiet", "access": "Public", "people": 3 }
+      ]
+    },
+    {
+      "platform": "VRC", "id": "wrld-garden", "name": "The Conservatory After Rain", "people": 24,
+      "colors": ["#145e61", "#3aa36d"], "creator": "Sample Maker", "capacity": 24,
+      "about": "Glass, ferns and the sound of water on the roof.",
+      "tags": ["nature", "quiet"],
+      "published_days_ago": 38, "updated_days_ago": 2, "rooms": [
+        { "id": "fern", "access": "Public", "people": 14, "language": "en", "vibes": ["Chill"], "region": "EU" },
+        { "id": "stair", "access": "Public", "people": 10, "region": "US" }
+      ]
+    },
+    {
+      "platform": "VRC", "id": "wrld-night", "name": "Night Shift Radio Telescope", "people": null,
+      "colors": ["#242557", "#6d5cc8"], "creator": "Sample Maker", "capacity": 40,
+      "about": "Listen to the sky with whoever is still awake.",
+      "tags": ["space", "night"],
+      "published_days_ago": 5, "updated_days_ago": 1, "rooms": []
+    },
+    {
+      "platform": "CVR", "id": "cvr-aurora", "name": "Aurora Transit Lounge",
+      "colors": ["#d85c1b", "#c72474"], "creator": "Sample Maker", "capacity": 40,
+      "about": "A calm rooftop garden with music, seats and a view over the city.",
+      "tags": ["chill", "music"],
+      "published_days_ago": 300, "updated_days_ago": 21, "rooms": [
+        { "id": "deck", "access": "Public", "people": 19, "region": "EU" },
+        { "id": "lawn", "access": "FriendsPlus", "people": 12, "region": "EU" }
+      ]
+    },
+    {
+      "platform": "CVR", "id": "cvr-hall", "name": "Midnight Museum of Small Wonders",
+      "colors": ["#7b234d", "#db8733"], "creator": "Sample Maker", "capacity": 24,
+      "about": "Tiny things, very well lit.",
+      "tags": ["museum"],
+      "published_days_ago": 12, "updated_days_ago": 9, "rooms": [{ "id": "main", "access": "GroupPlus", "people": 8, "group": { "name": "Synthetic Stargazers", "icon": { "color": "#4a3fb8", "mark": "moon" } }, "region": "EU" }]
+    },
+    {
+      "platform": "CVR", "id": "cvr-sand", "name": "Low Tide Observatory",
+      "colors": ["#956625", "#2f7181"], "creator": "Sample Maker", "capacity": 32,
+      "about": "The sea goes out and leaves the stars behind.",
+      "tags": ["beach", "stars"],
+      "published_days_ago": 3, "updated_days_ago": 3, "rooms": [
+        { "id": "shore", "access": "Public", "people": 16, "region": "EU" },
+        { "id": "pier", "access": "Public", "people": 5, "region": "US" },
+        { "id": "cove", "access": "Friends", "people": 4, "region": "EU" },
+        { "id": "reef", "access": "GroupPublic", "people": 9, "group": { "name": "Synthetic Stargazers", "icon": { "color": "#4a3fb8", "mark": "moon" } }, "region": "EU" },
+        { "id": "dune", "access": "Public", "people": 3, "region": "US" },
+        { "id": "jetty", "access": "Public", "people": 2, "region": "EU" },
+        { "id": "kelp", "access": "Public", "people": 7, "region": "EU" },
+        { "id": "buoy", "access": "Public", "people": 1, "region": "US" }
+      ]
+    }
+  ],
+  "friends": [
+    { "platform": "VRC", "id": "usr-nyx", "name": "Nyx “Long Name” Hyperion-Santos", "presence": "InGame", "status": "JoinMe", "world": "wrld-aurora", "room": "east", "access": "Public", "rank": "TrustedUser" },
+    { "platform": "VRC", "id": "usr-iris", "account_note": "Met at the observatory. Likes quiet worlds and long conversations.", "name": "Iris Circuitbreaker", "presence": "InGame", "status": "Online", "world": "wrld-aurora", "room": "east", "access": "Public", "rank": "KnownUser", "about": "I fix lights that nobody else noticed were broken.\nMostly around on weekends.", "pronouns": "she/her", "badges": [{ "name": "Early Supporter", "icon": { "color": "#c8862a", "mark": "lantern" } }, { "name": "Sample Collector" }], "note": "Met at the observatory. Likes quiet worlds and long conversations." },
+    { "platform": "VRC", "id": "usr-vale", "name": "Vale After the Last Train", "presence": "InGame", "status": "AskMe", "world": "wrld-garden", "room": "fern", "access": "FriendsPlus", "rank": "KnownUser" },
+    { "platform": "VRC", "id": "usr-ember", "name": "Ember (building a cloud)", "presence": "InGame", "status": "Busy", "says": "Editing a tiny moon", "rank": "KnownUser" },
+    { "platform": "VRC", "id": "usr-kai", "name": "Kai", "presence": "Active", "status": "Online", "rank": "User" },
+    { "platform": "VRC", "id": "usr-sol", "name": "Sol in a Very Long Display Name That Truncates Gracefully", "presence": "Offline", "rank": "KnownUser" },
+    { "platform": "VRC", "id": "usr-rin", "name": "Rin", "presence": "InGame", "status": "Online", "world": "wrld-aurora", "room": "east", "access": "Public", "rank": "NewUser", "note": "Plays the piano in the museum.", "account_note": "Plays the piano on Fridays. Ask about the harbor world." },
+    { "platform": "VRC", "id": "usr-mica", "name": "Mica", "presence": "InGame", "status": "JoinMe", "says": "Come say hi", "world": "wrld-aurora", "room": "east", "access": "Public", "rank": "TrustedUser" },
+    { "platform": "CVR", "id": "cvr-nyx", "name": "Nyx Hyperion", "presence": "InGame", "world": "cvr-aurora", "room": "deck", "access": "Public" },
+    { "platform": "CVR", "id": "cvr-marlow", "name": "Marlow, Archive Keeper", "presence": "InGame", "world": "cvr-aurora", "room": "deck", "access": "Public" },
+    { "platform": "CVR", "id": "cvr-pixel", "name": "Pixel Orchard", "presence": "InGame", "world": "cvr-hall", "room": "main", "access": "GroupPlus" },
+    { "platform": "CVR", "id": "cvr-fern", "name": "Fern", "account_note": "Builds the small boats at the observatory.", "about": "Props, plants and very small boats.", "called": "Community Guide", "badges": [{ "name": "Alpha", "icon": { "color": "#2f7f5f", "mark": "globe" } }], "presence": "InGame", "world": "cvr-aurora", "room": "deck", "access": "Public" },
+    { "platform": "CVR", "id": "cvr-delta", "name": "Delta Frame", "presence": "Offline" },
+    { "platform": "CVR", "id": "cvr-moss", "name": "Moss With An Equally Impractical But Readable Name", "presence": "Offline" },
+    { "platform": "CVR", "id": "cvr-echo", "name": "Echo", "presence": "InGame", "world": "cvr-aurora", "room": "deck", "access": "Public" },
+    { "platform": "CVR", "id": "cvr-oak", "name": "Oak", "presence": "InGame", "world": "cvr-hall", "room": "main", "access": "GroupPlus" }
+  ],
+  "activity": [
+    { "platform": "VRC", "friend": "usr-iris", "name": "Iris Circuitbreaker", "kind": "World", "world": "Aurora Transit Lounge", "minutes_ago": 1 },
+    { "platform": "CVR", "friend": "cvr-pixel", "name": "Pixel Orchard", "kind": "Online", "world": "Midnight Museum of Small Wonders", "minutes_ago": 3 },
+    { "platform": "VRC", "friend": "usr-sol", "name": "Sol in a Very Long Display Name That Truncates Gracefully", "kind": "Offline", "minutes_ago": 6 },
+    { "platform": "CVR", "friend": "cvr-marlow", "name": "Marlow, Archive Keeper", "kind": "World", "world": "Aurora Transit Lounge", "minutes_ago": 9 },
+    { "platform": "VRC", "friend": "usr-vale", "name": "Vale After the Last Train", "kind": "Online", "minutes_ago": 14 },
+    { "platform": "CVR", "friend": "cvr-delta", "name": "Delta Frame", "kind": "Offline", "minutes_ago": 22 },
+    { "platform": "VRC", "friend": "usr-vale", "name": "Vale After the Last Train", "kind": "Renamed", "before": "Vale of Platform Nine", "minutes_ago": 27 },
+    { "platform": "CVR", "friend": "cvr-fern", "name": "Fern", "kind": "Added", "minutes_ago": 29 },
+    { "platform": "VRC", "friend": "usr-kai", "name": "Kai", "kind": "Online", "minutes_ago": 31 },
+    { "platform": "CVR", "friend": "cvr-fern", "name": "Fern", "kind": "World", "world": "Aurora Transit Lounge", "minutes_ago": 40 },
+    { "platform": "VRC", "friend": "usr-nyx", "name": "Nyx “Long Name” Hyperion-Santos", "kind": "Online", "world": "Aurora Transit Lounge", "minutes_ago": 1560 },
+    { "platform": "CVR", "friend": "cvr-gone", "name": "Former Friend", "kind": "Removed", "minutes_ago": 1620 }
+  ],
+  "inbox": [
+    { "platform": "CVR", "id": "request-pixel", "friend": "cvr-wanderer", "from": "Pixel Wanderer", "kind": "FriendRequest", "minutes_ago": 0 },
+    { "platform": "VRC", "id": "invite-nyx", "friend": "usr-nyx", "from": "Nyx “Long Name” Hyperion-Santos", "kind": "Invite", "world": "Moonlit Observatory", "minutes_ago": 4 },
+    { "platform": "CVR", "id": "invite-marlow", "friend": "cvr-marlow", "from": "Marlow, Archive Keeper", "kind": "Invite", "world": "Lantern Garden", "minutes_ago": 9 },
+    { "platform": "CVR", "id": "ask-nyx", "friend": "cvr-nyx", "from": "Nyx Hyperion", "kind": "InviteRequest", "minutes_ago": 25 },
+    { "platform": "VRC", "id": "request-star", "friend": "usr-star", "from": "Starlight Courier", "kind": "FriendRequest", "minutes_ago": 120 }
+  ],
+  "groups": [
+    { "platform": "VRC", "id": "grp-lantern", "name": "Lantern Walkers", "code": "LANTN.4821", "about": "Slow walks through quiet worlds every Friday night. Bring a light, leave the music low.", "members": 1284, "owner": true, "icon": { "color": "#1b6fd8", "mark": "lantern" }, "banner": ["#2b7de9", "#08193a"] },
+    { "platform": "VRC", "id": "grp-atlas", "name": "Atlas of Tiny Worlds and Very Long Group Names", "code": "ATLAS.0007", "members": 56210, "icon": { "color": "#2f5fb3", "mark": "globe" } },
+    { "platform": "VRC", "id": "grp-quiet", "name": "Quiet Hours Club", "code": "QUIET.3310", "members": 418 },
+    { "platform": "CVR", "id": "cvr-forge", "name": "Prop Forge", "code": "FORGE", "about": "Makers sharing props, shaders and avatar bits.", "members": 342, "icon": { "color": "#d4621a", "mark": "anvil" }, "banner": ["#ff9a3c", "#3b1503"] },
+    { "platform": "CVR", "id": "cvr-harbor", "name": "Harbor Night Market", "code": "HRBR", "about": "A weekly market in the harbor world.", "members": 97, "owner": true, "icon": { "color": "#7a3fb8", "mark": "moon" } },
+    { "platform": "CVR", "id": "cvr-owls", "name": "Night Owls", "code": "OWLS", "members": 64 }
+  ],
+  "avatars": [
+    { "platform": "VRC", "id": "avtr-1", "name": "Lumen Fox", "colors": ["#2b4ea8", "#7a5cf0", "#f2c38b"], "about": "Everyday avatar with a soft glow tail and three outfits.", "public": true, "worn": true },
+    { "platform": "VRC", "id": "avtr-2", "name": "Night Runner", "colors": ["#0f2a4a", "#1b7f9c", "#cfd8e6"] },
+    { "platform": "VRC", "id": "avtr-3", "name": "Paper Crane", "colors": ["#3a3f5c", "#c86f8f", "#f6efe6"] },
+    { "platform": "VRC", "id": "avtr-4", "name": "Moss Golem (Quest test)", "colors": ["#203b2a", "#5f8f4a", "#a7c48a"] },
+    { "platform": "CVR", "id": "cvr-av-1", "name": "Ember Synth", "colors": ["#5a1f12", "#d9752b", "#ffd6a5"], "about": "Club avatar with toggles for jacket, visor and glow.", "public": true, "worn": true },
+    { "platform": "CVR", "id": "cvr-av-2", "name": "Harbor Otter", "colors": ["#183847", "#3f8a9a", "#c9a27e"] },
+    { "platform": "CVR", "id": "cvr-av-3", "name": "Copper Knight", "colors": ["#2e2620", "#a5652d", "#d8c3a5"] }
+  ],
+  "people": [
+    { "platform": "VRC", "id": "usr-star", "name": "Starlight Courier" },
+    { "platform": "CVR", "id": "cvr-wanderer", "name": "Pixel Wanderer" },
+    { "platform": "VRC", "id": "usr-comet", "name": "Comet Tailor" },
+    { "platform": "CVR", "id": "cvr-lark", "name": "Comet Lark" }
+  ]
+}

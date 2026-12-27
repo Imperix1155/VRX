@@ -1,216 +1,149 @@
-# VRX agent contract
+# Rules for AI agents
 
-VRX is a local Electron desktop companion for VRChat and ChilloutVR. It signs
-in as the user on their own computer and shows their friends, presence,
-worlds, instances and joins in one window. It is not a bot, server or content
-uploader.
+VRX is a desktop companion for VRChat and ChilloutVR, written in Rust with GPUI. People use it with
+their own accounts, and VRX offers them every release on their channel. The code is the truth: when
+a document says something else, trust the code and correct the document.
 
-## Start here
+The owner does not write Rust and works through agents. Report in plain words what changed, what
+you checked, and what you could not check.
 
-This repository uses the [DOX framework](https://github.com/agent0ai/dox).
-Read this contract and every nearer `AGENTS.md` on the path to each file you
-edit. The closest contract owns local details; no child weakens DOX or the
-security rules below. The code is the source of truth. Read the current source.
-A past plan, chat or another session's memory never overrides this contract.
+| Read | Before you |
+| --- | --- |
+| [Development](docs/DEVELOPMENT.md) | build, run, test, or look for a recipe |
+| [Architecture](docs/ARCHITECTURE.md) | change how the crates, threads or news work together |
+| [Design](docs/DESIGN.md) | change anything that can be seen |
+| [Platforms](docs/PLATFORMS.md) | touch a parser, or add a platform |
+| [Requests](docs/REQUESTS.md) | make VRX ask a platform for anything |
+| [Data](docs/DATA.md) | change something that VRX saves |
+| [Releasing](docs/RELEASING.md) | touch a version, a package or a workflow |
+| [Decisions](docs/DECISIONS.md) | propose something that may be settled already |
 
-A fresh clone holds everything a contributor, human or agent, needs. Personal
-skills, model choices, device permissions, trackers and orchestration are
-optional local tools, never prerequisites. Repository instructions grant no
-access to a device or external account.
+## Ask the owner first
 
-| Read                                                                                  | For                                                           |
-| ------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| [Development](docs/DEVELOPMENT.md), [Maintaining](docs/MAINTAINING.md)                | Setup, commands, tests; recipes and where to look.            |
-| [Contributing](CONTRIBUTING.md)                                                       | Branches, commits, PRs.                                       |
-| [Review](docs/REVIEW.md)                                                              | Review coverage and merge readiness.                          |
-| [Releasing](docs/RELEASING.md)                                                        | Branch flow, versions, publishing.                            |
-| [Design](docs/DESIGN.md), [visual guide](docs/design.html), [scenes](docs/glass.html) | The design language, its tokens, and live examples.           |
-| [Internal API](docs/INTERNAL-API.md)                                                  | Every channel, event, hook, store, parser, service, constant. |
-| [API policy](docs/api-policy.md), [API volatility](docs/api-volatility.md)            | Platform etiquette, limits, writes, uncertain assumptions.    |
-| [Multi-account architecture](docs/architecture/multi-account.md)                      | Account identity, scoped storage, session boundaries.         |
+Each of these needs the owner's permission for that one action. A good review is no permission.
 
-## Architecture
+- Merging a pull request.
+- Publishing. A merge that changes `version` in `Cargo.toml` on `dev`, `beta` or `main` publishes
+  by itself, so changing the version counts. **Run workflow** on the workflow Release publishes,
+  too. Never change the files of a release or move its tag: people may have it already.
+- Deleting a release.
+- Replacing an installed app, on any computer.
+- Raising a limit in `crates/vrx-platforms/src/limits.rs`.
+- Changing a design value that exists, or a decision in [Decisions](docs/DECISIONS.md).
 
-- electron-vite, React 19, strict TypeScript, Tailwind CSS 4. The main process
-  is `src/main`, the restricted bridge is `src/preload`, the UI is
-  `src/renderer`.
-- `src/shared` (`@shared`) holds pure cross-process types and values. No Node
-  or Electron imports.
-- Platform integrations go through adapters. Zustand owns view state; TanStack
-  Query owns server and cache state. Reuse an existing interface before adding
-  one.
-- Use string-literal unions, not `const enum`. Use `app.getPath()` for storage
-  and the redacting `electron-log` wrapper for logging. No `any` or
-  `@ts-ignore` without a comment saying why.
-- User-visible text lives in the English and Japanese translation files; a
-  parity test keeps their keys in step.
+Only the owner signs in to a real account.
 
-## Design contract
+## Accounts and requests
 
-Read [Design](docs/DESIGN.md) before UI work; its numbered Locked rules are
-binding. Renderer components and `src/renderer/src/assets/main.css` are the
-implementation, and the guide renders them with sample data. A known defect is
-never a design rule.
+- Never risk an account. Ask a platform for no more than VRX 1, VRCX or CVRX do. Where they differ,
+  take the gentlest.
+- Ask when something comes on screen or is pressed, never because time passed. The one exception is
+  the list of friends, once an hour. What failed may be asked for again, with longer and longer
+  waits. [Requests](docs/REQUESTS.md) has every case.
+- Who is online comes from the live connection. Never ask for a status on a timer.
+- No mass invites, nothing done to many friends at once, nothing that acts like a bot.
+- Every request goes through the platform's queue: one a second at most, with jitter, longer waits
+  after failures, pauses when the platform asks for them, and a User-Agent that names VRX. Picture
+  files from other servers have limits of their own.
+- A change goes out when the user presses for it, once, and is never sent again by itself. A
+  sign-in counts as a change.
+- Stop work that nobody needs anymore when the account or the sign-in changes. An answer for one
+  account must never reach another.
+- Never send a request to a real platform to try something. Tests and pictures use the pretend
+  ones: `crates/vrx-platforms/src/pretend.rs` for requests, `crates/vrx-app/src/pretend.rs` for
+  pages.
+- Never look into the real folders of VRX, VRX 1, VRCX or CVRX on the computer you work on, nor at
+  the sign-ins in its credential store. Tests make their own files.
+- A new kind of request gets a row in [Requests](docs/REQUESTS.md).
 
-- **Layered frosted glass** is the material: a canvas (aurora or the user's
-  picture), frosted back panels and sheets, cards and rows as their own
-  frosted pane, and glossy chips for pills and badges. Menus and dialogs keep
-  an opaque backing. Names and custom status text stay plain text, never
-  chips.
-- Dark is the stylesheet baseline; the Theme setting defaults to System.
-  Light overrides the same tokens under `[data-theme='light']`.
-- Every color carries one meaning and has a non-color cue nearby: a word,
-  glyph, shape or text. VRChat is blue and ChilloutVR is orange, following
-  each brand. The one exception is the friends-list avatar ring and corner
-  dot, which show presence by color alone; the written status is in friend
-  details and the row's accessible label.
-- VRChat and ChilloutVR are equal: same layout, fields, order, wording weight
-  and feature parity wherever both support a feature. Don't invent a feature
-  to hide a real platform difference. Flag anything that favors one.
-- Simple by default, more on demand: few words up front; longer text, fine
-  print and power options behind Show more, ?, Settings or About. Never force
-  a tour; optional guidance has a visible skip.
-- Use tokens for color and spacing. Keep existing controls reachable unless
-  the owner approved removing them. Look at changed UI in both themes and at
-  900×670; compiling proves nothing about rendering.
-- App icon sources and exports follow [App icon](docs/APP-ICON.md).
-- Name the platforms only, never the companies behind them.
+## What people have saved
 
-## Security non-negotiables
+- An update must never lose or misread it. [Data](docs/DATA.md) says how.
+- Never rename a setting or a word in `settings.json`. A new one makes a test fail until it is in
+  the last list of `SAID` (`crates/vrx-app/src/settings.rs`). Once a VRX with the current `FORMAT`
+  is out, it needs a higher `FORMAT` and a new list instead. None is out before 2.0.0-dev.1.
+- A change to the history's tables needs a higher `VERSION` in
+  `crates/vrx-app/src/history/tables.rs`, and a way up from the older ones.
+- Never touch the data of VRX 1. Its folder is called `vrx`.
+- A test build stays "VRX Preview", with its own name, folder and sign-ins. Only the workflows
+  build VRX itself.
 
-- Keep every BrowserWindow at `contextIsolation: true`, `sandbox: true` and
-  `nodeIntegration: false`. Guard every IPC handler with `isTrustedIpcSender`.
-- Prefer OS-backed `safeStorage` for credentials. The local fallback uses
-  authenticated encryption with a random installation key in private app
-  files, only when OS encryption is unavailable or fails. Never encrypt with
-  Electron `basic_text`, hardcode a key, or expose tokens to the renderer.
-- Allowlist URLs before `shell.openExternal`. Never allow `unsafe-inline` in
-  the shipped CSP; only the Vite dev server may relax `style-src` for HMR
-  (`scripts/dev-style-csp.ts`, serve-only).
-- Never log credentials, tokens or personal data. Never write to VRCX, CVRX
-  or game folders; read them read-only, only for "Use my sign-in from" and
-  "Bring in from VRCX" (each on its button press) and VRChat's `output_log`
-  for the instance log.
-- Keep the packaged-app Electron fuses in `electron-builder.yml`, and keep
-  repository docs, tooling and tests out of the package
-  (`scripts/package-files.test.mjs` checks both).
-- Never commit secrets. Keep the gitleaks, `check-secrets` and dependency
-  gates; allowlist only confirmed fake fixture values, never whole paths.
-- Describe security work in generic words ("security hardening") in commits,
-  PRs, changelog, comments and docs. Never explain how a weakness could be
-  used.
-- No personal information about the owner or any user anywhere in the
-  repository, history included.
+## Security
 
-## External API etiquette
+- Credentials go into the operating system's credential store. Never write a key into the code.
+- A password, key or cookie is a `Secret` (`crates/vrx-core/src/secret.rs`) from the moment VRX has
+  it: it does not print, and wipes itself.
+- Never log credentials, tokens or anything about a person.
+- Never write into the folders of VRCX, CVRX or a game. Read other apps only when the user presses
+  for it. The one thing VRX follows by itself is a game's own log, for the user's instance log.
+- Check a link before the computer opens it: a fixed address, or the beginning that belongs to that
+  game.
+- No secrets in a commit, and nothing personal about the owner or anybody else.
+- Describe security work in generic words, everywhere. Never say how a weakness could be used.
+- `unsafe` is forbidden in the whole workspace.
 
-- Never risk a user's account. Ask each platform for no more than VRCX and
-  CVRX do.
-- Use VRChat Pipeline and ChilloutVR `/users/ws` for live presence. Never poll
-  friend status or add mass invites, bulk friend actions or other bot-like
-  behavior.
-- Respect the shared per-platform request queue: one request per second at
-  most, exponential backoff, jitter, cooldowns and a proper User-Agent.
-  Writes happen only on a user's press, once, never retried.
-- Cancel obsolete work across session and account changes. Parse unknown
-  values defensively; missing data never permits inventing a status or a join
-  target.
-- Update [API volatility](docs/api-volatility.md) when observed shapes or
-  assumptions change, and [API policy](docs/api-policy.md) when etiquette,
-  limits or writes change.
+## Platforms
 
-## Work and delivery
+- Platforms are equal: same layout, order, weight of words and features, wherever both support
+  them. Never invent a feature to hide a real difference.
+- There can be any number of them, and people turn off what they do not use. Pages ask
+  `Ui::platforms` and `Platform::supports`, and never name one. A test checks that.
+- One that is off asks for nothing and shows only in **Settings** → **Accounts**. With one on, the
+  filter, the pills and the row colors disappear.
+- Name the platforms, never the companies behind them.
+- What a platform sends is a named constant in its `wire` module, and nothing else sees it. Parsers
+  turn it into the enums in `vrx-core`, which all platforms share. Use a value that exists before
+  adding one, and never add a copy for one platform.
+- Match enums without a `_ =>` arm, so that a new value shows every place it needs.
+- Trust nothing a platform sends. A parser never panics and never invents a status or a place:
+  unknown stays unknown.
+- Ask Me and Do Not Disturb never show a world or an instance.
+- `crates/vrx-platforms/tests/fixtures` holds what VRX 1 answers. A difference is a mistake unless
+  the owner approved it.
 
-Start from a baseline: branch, dirty files, open PRs, worktrees. Preserve
-others' work. Make the smallest coherent change that meets the request, and
-state material assumptions. Whoever integrates parallel work owns the result.
+## Pages
 
-Branch from `dev` and open PRs into `dev` ([branch flow](docs/RELEASING.md#branch-flow)).
-Never push to `main`, `beta` or `dev` directly. Name branches
-`imperix/vrx-XX-slug` (with an issue) or `imperix/<slug>`; a tool's own prefix
-is fine. Write Conventional Commits.
+A page is made by picking up pieces and putting them down, so that one value changes all of VRX.
 
-When an AI agent opens a pull request, state the model in the description.
-State the harness or tooling, for example Cursor Cloud Agent, Claude Code or
-Codex.
+- Pages use `vrx_ui::kit` and nothing else. Look in `crates/vrx-gallery/src/favorites.rs` first.
+  Never write the same layout twice: two buttons are one `button()` with two labels.
+- A page never sets a size, gap, corner, color, font or shadow. `flex_1()` and the like are fine.
+- A missing piece goes into the kit, the gallery and the table in `crates/vrx-ui/src/kit/mod.rs`.
+- A missing value goes into `crates/vrx-ui/src/tokens.rs`, with a comment that a non-programmer can
+  follow, and into [Design](docs/DESIGN.md). Use one that exists first.
+- `crates/vrx-ui/tests/tokens_only.rs` checks this. Never loosen it to get a change through.
+- A new tag is one line in `crates/vrx-core/src/tags.rs`.
+- Do not give a color a second meaning. It never stands alone: a word, shape or glyph says the
+  same. Only the ring and dot of an avatar do, and there the row's accessible label has the status.
+- Few words up front. The rest goes behind **Show more**, **?** or **Settings**.
+- Every word is in English and Japanese.
+- Look at the result at 900×670, in dark and light, with one platform and with all. That it builds
+  says nothing about how it looks.
 
-An authorized implementation task includes branch commits, pushes, PRs and
-review fixes unless it was limited to local work. Merging, publishing and
-replacing an installed app need an explicit owner grant covering those
-actions; carry an existing scoped grant forward without asking again. Review
-feedback is not merge authority.
+## Working
 
-Pin third-party GitHub Actions to full SHAs with exact version comments. Keep
-checkout credential persistence off unless the job pushes.
+- Branch from `dev`, and open the pull request into `dev`. Write Conventional Commits. Name the
+  model and the tool in the description.
+- Before you build something that VRX 1 had, read how it did it.
+  [Decisions](docs/DECISIONS.md#from-vrx-1-to-vrx-2) says where its source is.
+- Documents change in the same pull request as what they describe. "Unreleased" in `CHANGELOG.md`
+  says what people will notice.
+- GPUI is pinned to one version. Update it alone, and compare the pictures before and after.
+- After a change to `Cargo.lock` or the Rust version, run `cargo run -p vrx-licenses` and commit
+  `crates/vrx-licenses/LICENSES.txt`.
+- Actions are pinned to full SHAs with the version in a comment, and checkouts keep no credentials.
 
-Comments cite issues (`VRX-51`), audit rounds (`audit W5`) and reviewers as
-history labels only. The code and contracts are the record. Split a test file
-past about 2,000 lines into topic files (`VrcAdapter.login.test.ts`) with
-shared fixtures in `__testutils__`.
+## Done means
 
-## Verification and done
-
-```bash
-npm run verify   # lint, format:check, test, build; stops at the first failure
-```
-
-`build` includes both TypeScript checks and the entry-chunk assertion. App
-changes also pass `npm run test:e2e` (the built app, fake platforms). Add
-focused behavioral and runtime or UI evidence for the change; for a fix, show
-the regression test failing without it when practical. Read exit codes; a
-worker's claim is not proof. Documentation-only work uses the focused checks
-in [Development](docs/DEVELOPMENT.md#verification). Record checks that
-couldn't run; never label missing evidence as passing.
-
-## Code Review Rules
-
-- Review the actual diff and final head for acceptance, correctness,
-  security, tests and documentation sync. Give file and line findings with a
-  concrete failure and evidence; skip formatting preferences.
-- Block credential exposure, wrong-account actions, unsafe IPC or window
-  settings, unallowlisted URLs, presence polling, request amplification, data
-  loss, crashes and writes to VRCX or ChilloutVR data.
-- Critical risk is a credible path to an unusable app or an endangered
-  platform account. Judge consequences, not filenames.
-- Check process boundaries, strict types, both platforms, session ownership,
-  dark and light parity, catalog entries and the documentation list below.
-- Automated reviewers are advisory; resolve or refute their real findings.
-  Missing bot output is unavailable evidence, not a clean review.
-  [Review](docs/REVIEW.md) has the full process.
-
-## Documentation sync
-
-After every meaningful change, do a DOX pass: update the closest owning
-contract when purpose, structure, constraints or workflow change, refresh
-indexes, and delete stale or contradictory text. Create a child contract only
-for a durable ownership boundary (Purpose, Ownership, Local Contracts, Work
-Guidance, Verification, Child DOX Index). Detailed API entries belong in the
-catalog; history belongs in version control. Update in the same PR:
-
-- IPC, bridge, events, hooks, stores, parsers, services, shared constants:
-  the matching section file in `docs/internal-api/` (index:
-  `docs/INTERNAL-API.md`).
-- Visual or interaction design: `docs/DESIGN.md` and the guide in
-  `docs/guide`. A token change in `main.css` also runs
-  `npm run design:tokens`.
-- Platform API assumptions: `docs/api-volatility.md`; policy, limits and
-  writes: `docs/api-policy.md`.
-- User-visible behavior: `CHANGELOG.md`, plus `README.md` or
-  `docs/INSTALL.md` when what users see or do changes.
-- Directory purpose, contracts, workflows: the nearest `AGENTS.md`.
-- Setup, stack, commands, links: `README.md` and `docs/DEVELOPMENT.md`.
-
-Report docs you left unchanged on purpose. Don't duplicate a procedure; link
-its owner. Keep every root-to-leaf contract chain below 32 KiB so every rule
-still fits.
-
-## Child DOX Index
-
-- [Build assets](build/AGENTS.md): icon sources, native exports, packaging
-  resources.
-- [Shared](src/shared/AGENTS.md): pure cross-process contracts and constants.
-- [Main](src/main/AGENTS.md): main process and preload, security, services,
-  adapters, platform writes.
-- [Renderer](src/renderer/AGENTS.md): UI, state, design tokens, interactions.
-- [Design guide](docs/guide/AGENTS.md): sample-data scenes built from real
-  components, the token generator and doc-sync tests.
+- `scripts/ci.sh` passes. When only `*.md`, `docs/` or the issue forms change, `scripts/ci.sh rules`
+  and `scripts/ci.sh documents` are enough.
+- You looked at the pictures of everything that can be seen: `cargo run --example pictures`, then
+  `shots/`. For a piece: `cargo run -p vrx-gallery --example gallery-pictures`. They cannot be drawn
+  on Windows; say so if you work there.
+- A page that does something new has a check in `crates/vrx-app/tests/pressing.rs`.
+- Windows and Linux are what people use. A change to windows, typing or drawing was tried on a real
+  computer, or you say that it was not.
+- Two labels on a pull request build VRX on GitHub, and publish nothing. `preview` builds VRX
+  Preview for Windows, to try the change. `packages` is for a change to packing, updates or the
+  version: it packs VRX as people get it, for Windows and Linux, and lets VRX 1 update itself to it.
+  After another push, take the label off and put it on again.

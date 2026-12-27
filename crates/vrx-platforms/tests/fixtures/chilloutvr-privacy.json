@@ -1,0 +1,682 @@
+[
+  {
+    "input": null,
+    "access": "unknown",
+    "policy": "unknown",
+    "tier": null,
+    "labels": {
+      "vrchat": {
+        "en": "Unknown",
+        "ja": "不明"
+      },
+      "platform-native": {
+        "en": "Unknown",
+        "ja": "不明"
+      },
+      "chilloutvr": {
+        "en": "Unknown",
+        "ja": "不明"
+      }
+    }
+  },
+  {
+    "input": -1,
+    "access": "unknown",
+    "policy": "unknown",
+    "tier": null,
+    "labels": {
+      "vrchat": {
+        "en": "Unknown",
+        "ja": "不明"
+      },
+      "platform-native": {
+        "en": "Unknown",
+        "ja": "不明"
+      },
+      "chilloutvr": {
+        "en": "Unknown",
+        "ja": "不明"
+      }
+    }
+  },
+  {
+    "input": 0,
+    "access": "public",
+    "policy": "public",
+    "tier": "public",
+    "labels": {
+      "vrchat": {
+        "en": "Public",
+        "ja": "パブリック"
+      },
+      "platform-native": {
+        "en": "Public",
+        "ja": "パブリック"
+      },
+      "chilloutvr": {
+        "en": "Public",
+        "ja": "パブリック"
+      }
+    }
+  },
+  {
+    "input": 1,
+    "access": "friends-of-friends",
+    "policy": "public",
+    "tier": "friends-plus",
+    "labels": {
+      "vrchat": {
+        "en": "Friends+",
+        "ja": "Friends+"
+      },
+      "platform-native": {
+        "en": "Friends of Friends",
+        "ja": "フレンドのフレンド"
+      },
+      "chilloutvr": {
+        "en": "Friends of Friends",
+        "ja": "フレンドのフレンド"
+      }
+    }
+  },
+  {
+    "input": 2,
+    "access": "friends",
+    "policy": "private",
+    "tier": "friends",
+    "labels": {
+      "vrchat": {
+        "en": "Friends",
+        "ja": "フレンド"
+      },
+      "platform-native": {
+        "en": "Friends",
+        "ja": "フレンド"
+      },
+      "chilloutvr": {
+        "en": "Friends",
+        "ja": "フレンド"
+      }
+    }
+  },
+  {
+    "input": 3,
+    "access": "members-only",
+    "policy": "private",
+    "tier": "group",
+    "labels": {
+      "vrchat": {
+        "en": "Group",
+        "ja": "グループ"
+      },
+      "platform-native": {
+        "en": "Members Only",
+        "ja": "メンバーのみ"
+      },
+      "chilloutvr": {
+        "en": "Members Only",
+        "ja": "メンバーのみ"
+      }
+    }
+  },
+  {
+    "input": 4,
+    "access": "everyone-can-invite",
+    "policy": "private",
+    "tier": "invite-plus",
+    "labels": {
+      "vrchat": {
+        "en": "Invite+",
+        "ja": "Invite+"
+      },
+      "platform-native": {
+        "en": "Everyone Can Invite",
+        "ja": "全員が招待可能"
+      },
+      "chilloutvr": {
+        "en": "Everyone Can Invite",
+        "ja": "全員が招待可能"
+      }
+    }
+  },
+  {
+    "input": 5,
+    "access": "owner-must-invite",
+    "policy": "private",
+    "tier": "invite",
+    "labels": {
+      "vrchat": {
+        "en": "Invite",
+        "ja": "招待のみ"
+      },
+      "platform-native": {
+        "en": "Owner Must Invite",
+        "ja": "オーナー招待のみ"
+      },
+      "chilloutvr": {
+        "en": "Owner Must Invite",
+        "ja": "オーナー招待のみ"
+      }
+    }
+  },
+  {
+    "input": 6,
+    "access": "friends-of-members",
+    "policy": "public",
+    "tier": "group-plus",
+    "labels": {
+      "vrchat": {
+        "en": "Group+",
+        "ja": "Group+"
+      },
+      "platform-native": {
+        "en": "Friends of Members",
+        "ja": "メンバーのフレンド"
+      },
+      "chilloutvr": {
+        "en": "Friends of Members",
+        "ja": "メンバーのフレンド"
+      }
+    }
+  },
+  {
+    "input": 7,
+    "access": "group-public",
+    "policy": "public",
+    "tier": "group-public",
+    "labels": {
+      "vrchat": {
+        "en": "Group Public",
+        "ja": "グループ公開"
+      },
+      "platform-native": {
+        "en": "Group Public",
+        "ja": "グループ公開"
+      },
+      "chilloutvr": {
+        "en": "Group Public",
+        "ja": "グループ公開"
+      }
+    }
+  },
+  {
+    "input": 8,
+    "access": "unknown",
+    "policy": "unknown",
+    "tier": null,
+    "labels": {
+      "vrchat": {
+        "en": "Unknown",
+        "ja": "不明"
+      },
+      "platform-native": {
+        "en": "Unknown",
+        "ja": "不明"
+      },
+      "chilloutvr": {
+        "en": "Unknown",
+        "ja": "不明"
+      }
+    }
+  },
+  {
+    "input": 255,
+    "access": "unknown",
+    "policy": "unknown",
+    "tier": null,
+    "labels": {
+      "vrchat": {
+        "en": "Unknown",
+        "ja": "不明"
+      },
+      "platform-native": {
+        "en": "Unknown",
+        "ja": "不明"
+      },
+      "chilloutvr": {
+        "en": "Unknown",
+        "ja": "不明"
+      }
+    }
+  },
+  {
+    "input": 1.5,
+    "access": "unknown",
+    "policy": "unknown",
+    "tier": null,
+    "labels": {
+      "vrchat": {
+        "en": "Unknown",
+        "ja": "不明"
+      },
+      "platform-native": {
+        "en": "Unknown",
+        "ja": "不明"
+      },
+      "chilloutvr": {
+        "en": "Unknown",
+        "ja": "不明"
+      }
+    }
+  },
+  {
+    "input": "",
+    "access": "unknown",
+    "policy": "unknown",
+    "tier": null,
+    "labels": {
+      "vrchat": {
+        "en": "Unknown",
+        "ja": "不明"
+      },
+      "platform-native": {
+        "en": "Unknown",
+        "ja": "不明"
+      },
+      "chilloutvr": {
+        "en": "Unknown",
+        "ja": "不明"
+      }
+    }
+  },
+  {
+    "input": "0",
+    "access": "unknown",
+    "policy": "unknown",
+    "tier": null,
+    "labels": {
+      "vrchat": {
+        "en": "Unknown",
+        "ja": "不明"
+      },
+      "platform-native": {
+        "en": "Unknown",
+        "ja": "不明"
+      },
+      "chilloutvr": {
+        "en": "Unknown",
+        "ja": "不明"
+      }
+    }
+  },
+  {
+    "input": "Public",
+    "access": "public",
+    "policy": "public",
+    "tier": "public",
+    "labels": {
+      "vrchat": {
+        "en": "Public",
+        "ja": "パブリック"
+      },
+      "platform-native": {
+        "en": "Public",
+        "ja": "パブリック"
+      },
+      "chilloutvr": {
+        "en": "Public",
+        "ja": "パブリック"
+      }
+    }
+  },
+  {
+    "input": "public",
+    "access": "public",
+    "policy": "public",
+    "tier": "public",
+    "labels": {
+      "vrchat": {
+        "en": "Public",
+        "ja": "パブリック"
+      },
+      "platform-native": {
+        "en": "Public",
+        "ja": "パブリック"
+      },
+      "chilloutvr": {
+        "en": "Public",
+        "ja": "パブリック"
+      }
+    }
+  },
+  {
+    "input": "FriendsOfFriends",
+    "access": "friends-of-friends",
+    "policy": "public",
+    "tier": "friends-plus",
+    "labels": {
+      "vrchat": {
+        "en": "Friends+",
+        "ja": "Friends+"
+      },
+      "platform-native": {
+        "en": "Friends of Friends",
+        "ja": "フレンドのフレンド"
+      },
+      "chilloutvr": {
+        "en": "Friends of Friends",
+        "ja": "フレンドのフレンド"
+      }
+    }
+  },
+  {
+    "input": "friends_of_friends",
+    "access": "friends-of-friends",
+    "policy": "public",
+    "tier": "friends-plus",
+    "labels": {
+      "vrchat": {
+        "en": "Friends+",
+        "ja": "Friends+"
+      },
+      "platform-native": {
+        "en": "Friends of Friends",
+        "ja": "フレンドのフレンド"
+      },
+      "chilloutvr": {
+        "en": "Friends of Friends",
+        "ja": "フレンドのフレンド"
+      }
+    }
+  },
+  {
+    "input": "Friends of Friends",
+    "access": "friends-of-friends",
+    "policy": "public",
+    "tier": "friends-plus",
+    "labels": {
+      "vrchat": {
+        "en": "Friends+",
+        "ja": "Friends+"
+      },
+      "platform-native": {
+        "en": "Friends of Friends",
+        "ja": "フレンドのフレンド"
+      },
+      "chilloutvr": {
+        "en": "Friends of Friends",
+        "ja": "フレンドのフレンド"
+      }
+    }
+  },
+  {
+    "input": "Friends",
+    "access": "friends",
+    "policy": "private",
+    "tier": "friends",
+    "labels": {
+      "vrchat": {
+        "en": "Friends",
+        "ja": "フレンド"
+      },
+      "platform-native": {
+        "en": "Friends",
+        "ja": "フレンド"
+      },
+      "chilloutvr": {
+        "en": "Friends",
+        "ja": "フレンド"
+      }
+    }
+  },
+  {
+    "input": "Friends2",
+    "access": "unknown",
+    "policy": "unknown",
+    "tier": null,
+    "labels": {
+      "vrchat": {
+        "en": "Unknown",
+        "ja": "不明"
+      },
+      "platform-native": {
+        "en": "Unknown",
+        "ja": "不明"
+      },
+      "chilloutvr": {
+        "en": "Unknown",
+        "ja": "不明"
+      }
+    }
+  },
+  {
+    "input": "Group",
+    "access": "members-only",
+    "policy": "private",
+    "tier": "group",
+    "labels": {
+      "vrchat": {
+        "en": "Group",
+        "ja": "グループ"
+      },
+      "platform-native": {
+        "en": "Members Only",
+        "ja": "メンバーのみ"
+      },
+      "chilloutvr": {
+        "en": "Members Only",
+        "ja": "メンバーのみ"
+      }
+    }
+  },
+  {
+    "input": "GroupsOnly",
+    "access": "members-only",
+    "policy": "private",
+    "tier": "group",
+    "labels": {
+      "vrchat": {
+        "en": "Group",
+        "ja": "グループ"
+      },
+      "platform-native": {
+        "en": "Members Only",
+        "ja": "メンバーのみ"
+      },
+      "chilloutvr": {
+        "en": "Members Only",
+        "ja": "メンバーのみ"
+      }
+    }
+  },
+  {
+    "input": "EveryoneCanInvite",
+    "access": "everyone-can-invite",
+    "policy": "private",
+    "tier": "invite-plus",
+    "labels": {
+      "vrchat": {
+        "en": "Invite+",
+        "ja": "Invite+"
+      },
+      "platform-native": {
+        "en": "Everyone Can Invite",
+        "ja": "全員が招待可能"
+      },
+      "chilloutvr": {
+        "en": "Everyone Can Invite",
+        "ja": "全員が招待可能"
+      }
+    }
+  },
+  {
+    "input": "OwnerMustInvite",
+    "access": "owner-must-invite",
+    "policy": "private",
+    "tier": "invite",
+    "labels": {
+      "vrchat": {
+        "en": "Invite",
+        "ja": "招待のみ"
+      },
+      "platform-native": {
+        "en": "Owner Must Invite",
+        "ja": "オーナー招待のみ"
+      },
+      "chilloutvr": {
+        "en": "Owner Must Invite",
+        "ja": "オーナー招待のみ"
+      }
+    }
+  },
+  {
+    "input": "GroupPlus",
+    "access": "friends-of-members",
+    "policy": "public",
+    "tier": "group-plus",
+    "labels": {
+      "vrchat": {
+        "en": "Group+",
+        "ja": "Group+"
+      },
+      "platform-native": {
+        "en": "Friends of Members",
+        "ja": "メンバーのフレンド"
+      },
+      "chilloutvr": {
+        "en": "Friends of Members",
+        "ja": "メンバーのフレンド"
+      }
+    }
+  },
+  {
+    "input": "GroupsPlus",
+    "access": "friends-of-members",
+    "policy": "public",
+    "tier": "group-plus",
+    "labels": {
+      "vrchat": {
+        "en": "Group+",
+        "ja": "Group+"
+      },
+      "platform-native": {
+        "en": "Friends of Members",
+        "ja": "メンバーのフレンド"
+      },
+      "chilloutvr": {
+        "en": "Friends of Members",
+        "ja": "メンバーのフレンド"
+      }
+    }
+  },
+  {
+    "input": "GroupPublic",
+    "access": "group-public",
+    "policy": "public",
+    "tier": "group-public",
+    "labels": {
+      "vrchat": {
+        "en": "Group Public",
+        "ja": "グループ公開"
+      },
+      "platform-native": {
+        "en": "Group Public",
+        "ja": "グループ公開"
+      },
+      "chilloutvr": {
+        "en": "Group Public",
+        "ja": "グループ公開"
+      }
+    }
+  },
+  {
+    "input": "GroupsPublic",
+    "access": "group-public",
+    "policy": "public",
+    "tier": "group-public",
+    "labels": {
+      "vrchat": {
+        "en": "Group Public",
+        "ja": "グループ公開"
+      },
+      "platform-native": {
+        "en": "Group Public",
+        "ja": "グループ公開"
+      },
+      "chilloutvr": {
+        "en": "Group Public",
+        "ja": "グループ公開"
+      }
+    }
+  },
+  {
+    "input": "constructor",
+    "access": "unknown",
+    "policy": "unknown",
+    "tier": null,
+    "labels": {
+      "vrchat": {
+        "en": "Unknown",
+        "ja": "不明"
+      },
+      "platform-native": {
+        "en": "Unknown",
+        "ja": "不明"
+      },
+      "chilloutvr": {
+        "en": "Unknown",
+        "ja": "不明"
+      }
+    }
+  },
+  {
+    "input": "Offline",
+    "access": "unknown",
+    "policy": "unknown",
+    "tier": null,
+    "labels": {
+      "vrchat": {
+        "en": "Unknown",
+        "ja": "不明"
+      },
+      "platform-native": {
+        "en": "Unknown",
+        "ja": "不明"
+      },
+      "chilloutvr": {
+        "en": "Unknown",
+        "ja": "不明"
+      }
+    }
+  },
+  {
+    "input": "Öffentlich",
+    "access": "unknown",
+    "policy": "unknown",
+    "tier": null,
+    "labels": {
+      "vrchat": {
+        "en": "Unknown",
+        "ja": "不明"
+      },
+      "platform-native": {
+        "en": "Unknown",
+        "ja": "不明"
+      },
+      "chilloutvr": {
+        "en": "Unknown",
+        "ja": "不明"
+      }
+    }
+  },
+  {
+    "input": "something new",
+    "access": "unknown",
+    "policy": "unknown",
+    "tier": null,
+    "labels": {
+      "vrchat": {
+        "en": "Unknown",
+        "ja": "不明"
+      },
+      "platform-native": {
+        "en": "Unknown",
+        "ja": "不明"
+      },
+      "chilloutvr": {
+        "en": "Unknown",
+        "ja": "不明"
+      }
+    }
+  }
+]

@@ -1,0 +1,210 @@
+//! The Explore page: public worlds, in a few lists.
+
+use std::rc::Rc;
+
+use gpui::{Context, IntoElement, ParentElement, Render, Window};
+use vrx_core::{FavoriteKind, Platform};
+use vrx_platforms::WorldList;
+use vrx_ui::{
+    Ui,
+    kit::*,
+    labels::{Words, fill, words},
+};
+
+use super::{
+    in_turns, page_with_top,
+    sources::{self, Sources, refresh},
+};
+use crate::{
+    asks::Question,
+    data::{Data, Key, Named},
+    favorites,
+    settings::{WORLDS_FEWEST, WORLDS_MOST},
+    store::{PageId, Store},
+    words::NO_WORLDS,
+    worlds::{named_world_card, world_card},
+};
+
+const LISTS: Words = words("Which worlds to show", "表示するワールド");
+const SHOWN: Words = words("Worlds shown", "表示するワールド");
+const NO_FAVORITES: Words = words(
+    "No favorite worlds yet. Open a world and press the star to keep it here.",
+    "お気に入りのワールドはまだありません。ワールドを開いて星を押すと、ここに残ります。",
+);
+const NOT_ALL: Words = words(
+    "VRX only shows your {} favorites from the first {} groups.",
+    "{} のお気に入りは、最初の {} グループのものだけが表示されます。",
+);
+
+/// What a list is called, and what is in it. `None` is the user's favorites.
+const ALL: [(Option<WorldList>, Words, Words); 4] = [
+    (
+        Some(WorldList::Popular),
+        words("Popular now", "いま人気"),
+        words(
+            "The busiest public worlds right now.",
+            "いま人が多い公開ワールド。",
+        ),
+    ),
+    (
+        Some(WorldList::New),
+        words("New", "新着"),
+        words("The newest public worlds.", "最新の公開ワールド。"),
+    ),
+    (
+        Some(WorldList::Updated),
+        words("Recently updated", "最近の更新"),
+        words(
+            "Public worlds their creators updated most recently.",
+            "作者が最近更新した公開ワールド。",
+        ),
+    ),
+    (
+        None,
+        words("Favorites", "お気に入り"),
+        words("Worlds you starred in VRX.", "VRX で星を付けたワールド。"),
+    ),
+];
+/// The same when the user wants the favorites of the games, too.
+const WITH_GAMES: Words = words(
+    "Worlds you starred in VRX, then the favorites in your game accounts.",
+    "VRX で星を付けたワールドと、ゲームのアカウントのお気に入り。",
+);
+
+/// How many empty cards show while a list is on its way.
+const CARDS: usize = 6;
+
+/// Up to `most` worlds of a list.
+fn worlds(list: WorldList, data: &Data, ui: &Ui, most: usize) -> Vec<Key> {
+    let shown = ui.platforms.iter().filter(|one| ui.shows(*one));
+    let lists = shown.filter_map(|platform| data.lists.get(&(platform, list)));
+    in_turns(lists).into_iter().take(most).cloned().collect()
+}
+
+pub struct Explore;
+
+impl Explore {
+    /// The worlds of a platform's list, or what stands in for them.
+    fn list(list: WorldList, content: gpui::Div, ui: &Ui, store: &Store) -> gpui::Div {
+        let sources = Sources::of(&Question::Worlds(list), sources::WORLDS, ui, store);
+        if let Some(connect) = sources.connect(Icon::Explore, ui) {
+            return content.child(connect);
+        }
+        let most = store.settings.worlds_most;
+        let worlds: Rc<[Key]> = worlds(list, &store.data, ui, most as usize).into();
+        let content = content.children(sources.notices(ui));
+        if !worlds.is_empty() {
+            return content.child(long_card_grid(worlds, |key, _, cx| {
+                let card = world_card(key, cx.global::<Ui>(), Store::of(cx));
+                card.unwrap_or_else(|| picture_card("", ""))
+            }));
+        }
+        if sources.is_loading() {
+            return content.child(loading_cards("loading", CARDS));
+        }
+        content.children(
+            sources
+                .is_here()
+                .then(|| empty_state(Icon::Explore, ui.say(NO_WORLDS), "")),
+        )
+    }
+
+    fn favorites(content: gpui::Div, ui: &Ui, store: &Store) -> gpui::Div {
+        // They belong to the account that is signed in.
+        let sources = Sources::favorites(sources::FAVORITES, ui, store);
+        if let Some(connect) = sources.connect(Icon::Explore, ui) {
+            return content.child(connect);
+        }
+        let notices = sources.notices(ui);
+        let is_whole = notices.is_empty() && !sources.is_loading();
+        let shown = || ui.platforms.iter().filter(|one| ui.shows(*one));
+        let in_games = store.data.favorites();
+        let has_more = |one: &Platform| {
+            store.settings.game_favorites && in_games.has_more(*one, FavoriteKind::World)
+        };
+        let not_all = shown().filter(has_more).map(|platform| {
+            let words = fill(ui.say(NOT_ALL), platform.info().name);
+            note(fill(&words, in_games.world_groups(platform).len())).spoken()
+        });
+        let content = content.children(notices).children(not_all);
+        let favorites = in_turns(shown().map(|platform| favorites::worlds(platform, store)));
+        if favorites.is_empty() {
+            if sources.is_loading() {
+                return content.child(loading_cards("loading", CARDS));
+            }
+            let none = || empty_state(Icon::Explore, ui.say(NO_FAVORITES), "");
+            return content.children(is_whole.then(none));
+        }
+        let favorites: Rc<[(Key, Named)]> = favorites.into();
+        content.child(long_card_grid(favorites, |(key, world), _, cx| {
+            let card = named_world_card(key, world, cx.global::<Ui>(), Store::of(cx));
+            card.unwrap_or_else(|| picture_card("", ""))
+        }))
+    }
+}
+
+impl Render for Explore {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let ui = cx.global::<Ui>();
+        let store = Store::of(cx);
+        let lists = ALL.map(|(list, name, _)| (list, ui.say(name)));
+        let lists = segmented("lists", lists, &store.list, |list, _, cx| {
+            let list = *list;
+            Store::show(cx, |store| store.list = list);
+        });
+        let shown = stepper(
+            "shown",
+            ui.say(SHOWN),
+            store.settings.worlds_most,
+            (WORLDS_FEWEST, WORLDS_MOST),
+            |most, _, cx| {
+                Store::change_settings(cx, |settings| settings.worlds_most = most);
+            },
+        );
+        let has_games = store.list.is_none() && store.settings.game_favorites;
+        let hint = ALL.iter().find(|(list, ..)| *list == store.list);
+        let hint = hint.map(|(_, _, hint)| if has_games { WITH_GAMES } else { *hint });
+        let content = stack()
+            .child(
+                toolbar()
+                    .child(lists.label(ui.say(LISTS)))
+                    .at_end(refresh(ui, store)),
+            )
+            .children(hint.map(|hint| page_note(ui.say(hint))));
+        // The user's own favorites are always all there.
+        let shown = store
+            .list
+            .map(|_| toolbar().at_end(page_note(ui.say(SHOWN))).at_end(shown));
+        let content = content.children(shown);
+        let content = match store.list {
+            Some(list) => Self::list(list, content, ui, store),
+            None => Self::favorites(content, ui, store),
+        };
+        page_with_top(PageId::Explore, cx).child(glass_panel().child(content))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sample::sample;
+
+    #[test]
+    fn platforms_take_turns() {
+        let ui = Ui::default();
+        let mut data = Data::default();
+        let list = WorldList::Popular;
+        for world in sample().unwrap().worlds {
+            let platform = world.platform;
+            let key = data.list_world(world);
+            data.lists.entry((platform, list)).or_default().push(key);
+        }
+        let popular = worlds(list, &data, &ui, 4);
+        assert_eq!(popular.len(), 4);
+        let turns: Vec<_> = ui.platforms.iter().collect();
+        for (index, world) in popular.iter().enumerate() {
+            assert!(world.is_on(turns[index % turns.len()]));
+        }
+        assert!(worlds(WorldList::New, &data, &ui, 4).is_empty());
+    }
+}

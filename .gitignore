@@ -1,62 +1,6 @@
-node_modules
-dist
-out
-.eslintcache
-*.tsbuildinfo
-# Log files (app.log, npm-debug.log, rotated app.log.1, app.log.old).
-# Not `*.log*`: that also hides source files such as `VrcAdapter.login.test.ts`.
-*.log
-*.log.[0-9]*
-*.log.old
-release
-.env
-.env.*
-.vite
-*.node
-
-# OS cruft (cross-platform: this project is built/tested on macOS + Windows)
+/target
+/shots
+/dist
 .DS_Store
-Thumbs.db
-ehthumbs.db
-Desktop.ini
-
-# editor / IDE state (per-developer). NOTE: .vscode/ is intentionally TRACKED here —
-# it holds shared launch/settings/extensions config, so it is deliberately not ignored.
-.idea/
-*.swp
-
-# local tool caches & agent state (regenerated locally)
-.claude/settings.local.json
-.claude/worktrees/
-.fallow/
-
-# secrets & credentials — NEVER commit (this is a public repo)
-*.pem
-*.key
-*.p12
-*.pfx
-*.keystore
-*.jks
-*.crt
-*.cer
-.npmrc
-secrets.json
-credentials.json
-auth.json
-
-# local working notes (not for the public repo)
-GITHUB-SETUP.md
-SCAFFOLD-STATUS.md
-local-notes/
-
-# test coverage and Vitest report output (`--reporter=json` writes .vitest/)
-coverage
-.vitest/
-
-# local design-system export for claude.ai/design — not needed to build the app
-# (its source of truth is src/renderer/src/assets/main.css + docs/). If you'd rather
-# version it as a design reference, drop this line and commit the folder instead.
-vrx-design/
-
-# Claude Code session-local tooling (mock-server launch configs etc.) — machine-specific, never shipped
-/.claude/
+/.claude/worktrees
+/packaging/node_modules
