@@ -11,6 +11,13 @@ targets = [
 [advisories]
 # A package nobody maintains is only worth stopping for when VRX uses it itself.
 unmaintained = "workspace"
+ignore = [
+  # Only on Linux. A program that already runs as the same user could stop VRX's icon, alerts
+  # and screen reader support until VRX starts again. It learns nothing by it. The parts of
+  # GPUI that VRX needs there still ask for zbus 5, which has no correction yet. Take this out
+  # when it has one: https://github.com/z-galaxy/zbus/issues/2264
+  { id = "RUSTSEC-2026-0724", reason = "zbus 5 has no corrected version yet" },
+]
 
 [licenses]
 allow = [
