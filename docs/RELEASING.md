@@ -12,19 +12,19 @@ rest. Nobody builds, uploads or tags anything by hand.
 
 ### How this code gets there
 
-It has a history of its own, so a plain merge would clash with VRX 1 in every file. One commit ties
-both together. It has exactly the files of this code, and comes after VRX 1's `dev` and after this
-code's last commit. In a checkout of this code:
+It has a history of its own, so a plain merge would clash with VRX 1 in every file. One commit does
+it instead: it comes after VRX 1's `dev` and has exactly the files of this code. The history of this
+code stays where it is. In a checkout of this code:
 
 ```sh
 git fetch https://github.com/Imperix1155/VRX.git dev
-git commit-tree 'HEAD^{tree}' -p FETCH_HEAD -p HEAD -m 'feat!: VRX 2, built anew'
+git commit-tree 'HEAD^{tree}' -p FETCH_HEAD -m 'feat!: VRX 2.0, rewritten in Rust'
 ```
 
-That prints the commit. Pushed as a branch, it merges into `dev` like any other. Pushing it makes
-the code public, and that needs the owner's OK, too. For `beta` and `main` do the same with their
-name, because each of them has commits of VRX 1 that `dev` has not. The branch `electron` is to keep
-the last code of VRX 1: push it before the first merge.
+That prints the commit. Pushed as a branch, it merges into `dev` like any other. For `beta` and
+`main`, which have commits of VRX 1 that `dev` has not, make one with two parents: the branch itself
+first and then `dev`. The branch `electron` is to keep the last code of VRX 1: push it before the
+first merge.
 
 ## Channels
 

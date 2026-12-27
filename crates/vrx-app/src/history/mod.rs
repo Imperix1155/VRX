@@ -1512,9 +1512,10 @@ mod tests {
         let mut size = || {
             let done = cx.update(|cx| history.finish(cx));
             get(&mut cx, done).unwrap();
-            // With whatever is written beside it.
+            // With whatever is written beside it. On Windows, a folder says an old size of
+            // a file that is open, so this asks the file.
             let files = fs::read_dir(&folder).unwrap();
-            let sizes = files.map(|file| file.unwrap().metadata().unwrap().len());
+            let sizes = files.map(|file| fs::metadata(file.unwrap().path()).unwrap().len());
             sizes.sum::<u64>()
         };
         let full = size();
