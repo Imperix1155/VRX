@@ -1,0 +1,73 @@
+[package]
+name = "vrx-app"
+description = "VRX itself."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+default-run = "vrx"
+
+[[bin]]
+name = "vrx"
+path = "src/main.rs"
+
+# macOS only opens windows from a program's main thread, and tests run on others.
+[[test]]
+name = "pressing"
+harness = false
+
+[features]
+# A platform that does not exist, for pictures and tests. Not in the real app.
+pretend = []
+
+[dependencies]
+anyhow.workspace = true
+async-channel.workspace = true
+base64.workspace = true
+dirs.workspace = true
+gpui.workspace = true
+gpui_platform = { workspace = true, features = ["font-kit", "wayland", "x11"] }
+image.workspace = true
+jiff.workspace = true
+log.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+socket2.workspace = true
+sys-locale.workspace = true
+sysinfo.workspace = true
+vrx-core.workspace = true
+vrx-licenses.workspace = true
+vrx-platforms.workspace = true
+vrx-ui.workspace = true
+vrx-updates.workspace = true
+
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+tray-icon.workspace = true
+
+[target.'cfg(not(any(windows, target_os = "macos")))'.dependencies]
+futures-lite.workspace = true
+zbus.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true
+windows-registry.workspace = true
+window-vibrancy.workspace = true
+
+[target.'cfg(windows)'.dev-dependencies]
+tokio.workspace = true
+
+[dev-dependencies]
+vrx-app = { path = ".", features = ["pretend"] }
+gpui = { workspace = true, features = ["test-support"] }
+gpui_platform = { workspace = true, features = ["test-support"] }
+
+[build-dependencies]
+embed-resource.workspace = true
+
+[lints]
+workspace = true

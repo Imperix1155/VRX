@@ -1,0 +1,120 @@
+[workspace]
+members = ["crates/*"]
+# `cargo run` opens the app. `cargo run -p vrx-gallery` opens the gallery.
+default-members = ["crates/vrx-app"]
+resolver = "3"
+
+[workspace.package]
+version = "2.0.0-dev.1"
+edition = "2024"
+rust-version = "1.101"
+license = "MIT"
+authors = ["Imperix1155"]
+repository = "https://github.com/Imperix1155/VRX"
+publish = false
+
+[workspace.dependencies]
+vrx-core = { path = "crates/vrx-core" }
+vrx-licenses = { path = "crates/vrx-licenses" }
+vrx-platforms = { path = "crates/vrx-platforms" }
+vrx-ui = { path = "crates/vrx-ui" }
+vrx-updates = { path = "crates/vrx-updates" }
+
+# GPUI, community edition. Pinned exactly: it is pre-1.0 and updates can break
+# the build. docs/ARCHITECTURE.md says why this one and how to update it.
+gpui = { package = "gpui-ce", version = "=0.3.0" }
+gpui_platform = { package = "gpui_ce_platform", version = "=0.3.0" }
+# GPUI's own typing boxes. Released together with it.
+gpui_ce_elements = "=0.3.0"
+
+anyhow = "1"
+# Carries what a live connection says to the window.
+async-channel = "2"
+base64 = "0.23"
+dirs = "5"
+embed-resource = "3"
+fastrand = "2"
+# Makes the text with the licenses small enough to be in the program.
+flate2 = "1"
+# Waits for more than one thing at once.
+futures-lite = "2"
+jiff = "1"
+# The system's own credential store: Keychain, Credential Manager, Secret Service.
+keyring = "4"
+# What it is made of on Linux. It only looks for the store there once.
+keyring-core = "1"
+# Cuts off what the libraries below would log about a request, and brings the rest of
+# what they say to VRX's own file.
+log = { version = "0.4", features = ["max_level_info"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString", "NSUserDefaults"] }
+# Takes letters apart, to find names whatever they are written with. GPUI brings it too.
+icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
+image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
+regex = "1"
+# The file with what friends did. It brings its own copy of SQLite.
+rusqlite = { version = "0.44", features = ["bundled", "functions", "limits"] }
+# The cryptography ureq uses, with key exchange that quantum computers cannot undo.
+rustls-platform-verifier = "0.7"
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+skrifa = "0.50"
+socket2 = { version = "0.6", features = ["all"] }
+# Files that nobody else has, until they are done and get their name.
+tempfile = "3"
+# The languages somebody chose on their computer, in order. Asking for them needs `unsafe`.
+sys-locale = "0.3"
+# How much memory and processor VRX itself uses, and which system it runs on.
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+# Only for tests on Windows, where it plays an open game.
+tokio = { version = "1", default-features = false, features = ["io-util", "net", "rt", "time"] }
+# The icon beside the clock on Windows and macOS. Its part for Linux stays out: it
+# would bring GTK along. There VRX talks to the desktop itself, over `zbus`.
+tray-icon = { version = "0.29", default-features = false }
+# Live connections. It runs over the same rustls as everything else.
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+# Trusts the certificates the system trusts.
+ureq = { version = "3", default-features = false, features = ["platform-verifier", "rustls-no-provider"] }
+# Alerts on Windows. The same version that GPUI has.
+windows = { version = "0.62", features = ["Data_Xml_Dom", "Foundation", "UI_Notifications"] }
+windows-registry = "0.6"
+# The color of a window's title bar on Windows, which GPUI only takes from the computer.
+window-vibrancy = "0.8"
+# D-Bus, which is how programs talk to a desktop on Linux. GPUI and `keyring` have it, too.
+zbus = "5"
+zbus-secret-service-keyring-store = { version = "1", features = ["crypto-rust"] }
+zeroize = "1"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+dbg_macro = "deny"
+todo = "deny"
+unwrap_used = "deny"
+wildcard_enum_match_arm = "deny"
+
+# Dependencies are slow without optimization (blur, text), ours stay quick to build.
+[profile.dev.package."*"]
+opt-level = 2
+
+# A test of it reads every source file that VRX is built from.
+[profile.dev.package.vrx-licenses]
+opt-level = 2
+
+# CI only checks, so it leaves out what helps to look for a mistake. Dependencies are
+# optimized a little: without it, `pressing.rs` alone takes ten times as long, and CI keeps
+# them once they are built.
+[profile.ci]
+inherits = "dev"
+debug = false
+
+[profile.ci.package."*"]
+opt-level = 1
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

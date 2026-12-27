@@ -1,107 +1,69 @@
-# Contributing to VRX
+# Helping with VRX
 
-VRX is a desktop companion for VRChat and ChilloutVR with one owner. Open an
-issue to talk about a large change before you start. Work the owner already
-asked for has its scope and needs no new issue.
+VRX is free and made by fans. You can help without writing code.
 
-## Ground rules
+| You want to | Do this |
+| --- | --- |
+| Report a mistake in VRX | Open **Settings** → **About** in VRX and press **Report a bug**. That fills in your version and system. Or use the [form](https://github.com/Imperix1155/VRX/issues/new?template=bug_report.yml). |
+| Ask for something new | Use the [form](https://github.com/Imperix1155/VRX/issues/new?template=feature_request.yml) |
+| Report a security problem | Keep it private. [SECURITY.md](SECURITY.md) says how. |
+| Correct a word, in English or Japanese | Open an issue, or change it: [how](docs/DEVELOPMENT.md#add-or-change-words) |
+| Change the code | Read on |
 
-- Follow the [Code of Conduct](CODE_OF_CONDUCT.md).
-- Report security problems privately, as [SECURITY.md](SECURITY.md) describes.
-- VRX signs in as the user on their own computer. Bot behavior, mass invites,
-  bulk friend actions and presence polling will be rejected, and so will
-  anything that asks a platform for more than VRCX or CVRX do.
-- Read [AGENTS.md](AGENTS.md) and every nearer `AGENTS.md` on the path to the
-  files you change. Those rules apply to every contributor, human or agent.
-  Personal agent skills, trackers and other integrations are optional.
-- UI work follows [DESIGN.md](docs/DESIGN.md). Look at it in the
-  [design guide](docs/DEVELOPMENT.md#design-guide) in both themes.
+VRX is not official. The teams of VRChat and ChilloutVR do not make it and cannot help with it, so
+please do not ask them about it.
 
-## Setup and checks
+Be kind to each other: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
-Use Node.js **22.22.2 or a later 22.x patch** with npm (`.nvmrc` selects the
-line). Run `npm ci`, then `npm run dev`. [Development](docs/DEVELOPMENT.md)
-covers every command, focused checks, CI failures and UI verification. The
-gate for every change to the app, build or CI is:
+## Before you change the code
 
-```bash
-npm run verify   # lint, format:check, test, build
-```
+- Open an issue first for anything larger than a small fix. The owner decides what goes into VRX and
+  how it looks. [DECISIONS.md](docs/DECISIONS.md) says what is settled already, and what was left
+  out on purpose.
+- Bots, mass invites and anything done to many friends at once will not get in. Neither will asking
+  a platform for more than the gentlest of VRX 1, VRCX and CVRX does.
+- [DEVELOPMENT.md](docs/DEVELOPMENT.md) says how to build, run and test VRX, and has a recipe for
+  each common change.
+- [AGENTS.md](AGENTS.md) has the rules. They hold for people and for AI agents.
 
-`npm ci` also installs a pre-commit hook that scans staged changes for
-credentials and personal paths. It needs nothing installed; with
-[gitleaks](https://github.com/gitleaks/gitleaks#installing) present it runs
-that too. CI always scans.
+## How a change gets in
 
-Changes that can affect the running app also run `npm run test:e2e` after the
-gate. [Maintaining](docs/MAINTAINING.md) has step-by-step recipes for the
-common changes and a list of which check catches which mistake.
+1. Make a branch from `dev`.
+2. Make one change per pull request, with its tests and the documents that describe it. Say under
+   "Unreleased" in [CHANGELOG.md](CHANGELOG.md) what people will notice.
+3. Write [Conventional Commits](https://www.conventionalcommits.org/), for example
+   `fix: keep the chosen platform after a restart`.
+4. Run `scripts/ci.sh`. It checks what GitHub checks.
+5. Open a pull request into `dev`. The template asks what to say.
+6. GitHub checks it on Linux and on Windows. `ci-success` has to be green. When only documents
+   change, the check is short.
+7. The owner looks at it and decides about the merge.
 
-## Branches
+| Branch | Holds |
+| --- | --- |
+| `dev` | Everything that got in. Work goes here. |
+| `beta` | What people on the Beta channel try |
+| `main` | What people have |
 
-VRX has three long-lived branches, one per update channel:
+Merging a new version number in `Cargo.toml` into one of these publishes that version. Change it
+only for a release: [RELEASING.md](docs/RELEASING.md).
 
-| Branch | Holds                                  | Takes pull requests from                |
-| ------ | -------------------------------------- | --------------------------------------- |
-| `dev`  | Everything merged since the last build | Feature, fix and dependency branches    |
-| `beta` | Beta test builds (rarely used)         | Version PRs, and `main` after a release |
-| `main` | Released stable code                   | Release PRs from `dev`                  |
+## What is expected
 
-Start new work from the latest `dev` and open the pull request into `dev`:
+- **Nobody's account is put at risk.** VRX asks the platforms as little as it can. A new request
+  needs a reason, a limit, a test that counts it, and a place in [REQUESTS.md](docs/REQUESTS.md).
+  Only the owner raises a limit.
+- **No real data.** Tests and pictures use invented people. Never put a sign-in, a name, an ID or an
+  answer of a real account into the code, an issue or a pull request.
+- **Both platforms count the same.** A change works for VRChat and for ChilloutVR, or says why one
+  of them cannot do it.
+- **Everybody can use it.** The keyboard reaches everything, a screen reader has a name for it,
+  words are readable in both themes, and they are there in English and Japanese.
+- **You looked at it.** Draw the pictures and look at them in both themes, with one platform on and
+  with both. Put a picture into the pull request when something looks different.
+- **You say what you did not check**, such as a system you do not have.
 
-```bash
-git fetch origin dev
-git switch -c imperix/<short-slug> origin/dev
-```
+If an AI wrote the change, name the model and the tool in the description. You answer for the change
+either way.
 
-Name a branch `imperix/vrx-XX-slug` when it has a tracker issue, or
-`imperix/<slug>` otherwise. Agent tools that pick their own branch prefix are
-fine; say what the branch is for in the PR. Never push to `main`, `beta` or
-`dev` directly. [Releasing](docs/RELEASING.md) explains how `dev` reaches
-`main`.
-
-## Commits
-
-Write [Conventional Commits](https://www.conventionalcommits.org/), with the
-issue as the scope when there is one:
-
-```text
-feat(friends): add an order control
-fix(vrx-14): keep the selected platform after a restart
-docs: rewrite the design guide
-chore(release): 1.4.0-dev.14
-```
-
-## Pull requests and merging
-
-Follow [Review](docs/REVIEW.md) before you open a PR, and fill in the PR
-template: what changed and why, the checks you ran, review evidence, known
-limits, and the linked issue if there is one. Update the docs your change
-affects (the "Documentation sync" list in [AGENTS.md](AGENTS.md)) and say
-which docs you left unchanged on purpose.
-
-Human contributors don't merge their own PRs. An agent working for the owner
-merges only with the owner's permission and after the final-head checks in
-[Review](docs/REVIEW.md#merge-checklist).
-
-## Dependencies and security
-
-Dependabot opens grouped minor and patch updates and separate major updates
-for npm packages and GitHub Actions each week, against `dev` only. They reach
-`beta` and `main` with the next release, so the three branches never drift
-apart. Check
-compatibility and upstream changes before accepting one, and explain why when
-an update doesn't fit. [Development](docs/DEVELOPMENT.md#dependency-and-security-changes)
-covers advisories. Never relax a security gate to clear the queue.
-
-CI runs on every push and every pull request: build, tests and an end-to-end
-run of the built app on Windows and Ubuntu, a dependency audit and a secret
-scan. CodeQL runs on `main` and
-weekly. Never commit or log real credentials, tokens or personal data.
-
-## Releases
-
-[Releasing](docs/RELEASING.md) is the full procedure. In short: a version PR
-changes `package.json`, the lockfile and `CHANGELOG.md`, and merging it
-publishes that version. The changelog section for the version must not be
-empty; the workflow never writes notes for you.
+What you add goes out under VRX's [MIT License](LICENSE).

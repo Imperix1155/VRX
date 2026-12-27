@@ -1,0 +1,38 @@
+name: Ask for something new
+description: Something that VRX should do, or do better.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please look first whether [somebody asked for it already][issues]. A thumbs up there counts.
+
+        VRX does nothing that could cost people their accounts, such as inviting many friends at
+        once. And it cannot do what a platform does not offer.
+
+        [issues]: https://github.com/Imperix1155/VRX/issues
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do?
+      description: What is missing or takes too long today.
+    validations:
+      required: true
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could VRX help?
+      description: How it could look or work. A sketch or a picture of another app helps, too.
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Which platform is it for?
+      options:
+        - Both
+        - ChilloutVR
+        - VRChat
+    validations:
+      required: true

@@ -1,0 +1,21 @@
+[package]
+name = "vrx-updates"
+description = "Finds a newer VRX, fetches it, and makes sure that it is the right one."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64.workspace = true
+rustls.workspace = true
+serde.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
+ureq.workspace = true
+
+[lints]
+workspace = true

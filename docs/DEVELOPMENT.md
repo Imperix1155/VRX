@@ -1,234 +1,319 @@
-# Development
+# Working on VRX
 
-How to set up, run and check VRX from a fresh clone on Windows, Linux or
-macOS. Read the root [contract](../AGENTS.md) first. No personal agent skills,
-model subscription or tracker access is needed. For step-by-step recipes
-(add a setting, a channel, a page), where to look by symptom, and which check
-catches which mistake, see [Maintaining](MAINTAINING.md).
+How to build VRX, run it, look at it, test it and change it. How a change gets in is in
+[CONTRIBUTING.md](../CONTRIBUTING.md). Why the code is built the way it is, is in
+[ARCHITECTURE.md](ARCHITECTURE.md).
 
-## Prerequisites
+## What you need
 
-- Git, and Node.js **22.22.2 or a later 22.x patch** with npm. `.nvmrc`
-  selects the 22 line and `package.json` records the minimum; CI uses the same
-  file. With nvm, run `nvm install` and `nvm use`. Node 20 doesn't work (the
-  locked jsdom needs 22.22.2+). Electron bundles its own Node for the app.
-- Optional: [gitleaks](https://github.com/gitleaks/gitleaks#installing) for
-  a fuller local pre-commit secret scan. Without it the hook still runs the
-  built-in scan (`scripts/check-secrets.mjs`), and CI runs gitleaks either way.
-- GitHub access only for pushing, PRs and releases. Never put credentials in
-  files or logs.
+VRX is one Rust workspace. [rust-toolchain.toml](../rust-toolchain.toml) names the version of Rust.
+With [rustup](https://rustup.rs) installed, the first `cargo` command fetches it.
 
-## Install and run
+| System | What else |
+| --- | --- |
+| Windows | Visual Studio Build Tools with "Desktop development with C++". The scripts run in the Git Bash of Git for Windows. |
+| Linux | `scripts/linux-packages.sh` installs what Ubuntu and Debian need |
+| macOS | Xcode or its Command Line Tools |
 
-```bash
-npm ci
-npm run dev
-```
+Only packing needs Node, too: [RELEASING.md](RELEASING.md#the-packing-tool).
 
-`npm ci` installs the locked dependencies, sets up Electron and points Git at
-the repository's pre-commit hook. Every checkout used for packaging needs its
-own `node_modules`; a symlink to another checkout can leave production modules
-out of the packaged app.
+VRX is made for Windows and Linux. On a Mac you can build, run, draw and test it, but no game runs
+there.
 
-`npm ci` also runs [`scripts/patch-http-cache.mjs`](../scripts/patch-http-cache.mjs)
-(see [SECURITY.md](../SECURITY.md#development-only-http-cache-patch)) and
-[`scripts/patch-node-gyp-tar.mjs`](../scripts/patch-node-gyp-tar.mjs)
-(see [SECURITY.md](../SECURITY.md#dependency-overrides)). Every build verifies
-both first. If you installed with lifecycle scripts disabled, run
-`npm run postinstall` before building.
+## Run it
 
-The development app can sign in to real accounts. When you only need to check
-UI, use the [design guide](#design-guide) and its sample data instead.
+Type these in the folder of the repository.
 
-## Commands
+| Command | What it does |
+| --- | --- |
+| `cargo run --example sample` | Opens VRX with invented people. Use this one to look at a change. |
+| `cargo run` | Opens the real app, with nobody signed in at first |
+| `cargo run -p vrx-gallery` | Opens the gallery: every design value and every piece |
 
-| Command                                                            | What it does                                                                        |
-| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
-| `npm run dev`                                                      | Runs the app with hot reload.                                                       |
-| `npm run verify`                                                   | The full gate: lint, format check, tests, build. Stops at the first failure.        |
-| `npm start`                                                        | Runs the last `npm run build` without a dev server.                                 |
-| `npm run lint`                                                     | ESLint, zero warnings allowed.                                                      |
-| `npm run format` / `format:check`                                  | Prettier: fix, or check only.                                                       |
-| `npm test` / `test:watch` / `test:coverage`                        | Vitest: once, watching, or with coverage.                                           |
-| `npm run test:e2e`                                                 | Starts the built app against fake platforms and uses it. Needs a build.             |
-| `npm run typecheck`                                                | Both TypeScript 7 projects (main and renderer).                                     |
-| `npm run build`                                                    | Typecheck, bundle, then assert the renderer entry chunk.                            |
-| `npm run build:win` / `build:linux` / `build:mac` / `build:unpack` | Package for one OS, or an unpacked folder.                                          |
-| `npm run guide:dev` / `guide:build` / `guide:preview`              | The [design guide](#design-guide).                                                  |
-| `npm run docs:links`                                               | Checks every relative link and `#heading` in committed Markdown outside `.cursor/`. |
-| `npm run secrets:check`                                            | Scans tracked files for credentials and personal paths (`npm test` does too).       |
-| `npm run design:tokens` / `design:tokens:check`                    | Regenerate, or check, the token tables in `DESIGN.md` from `main.css`.              |
-| `npm run icons:generate` / `icons:check`                           | Regenerate, or check, the app and tray icons ([App icon](APP-ICON.md)).             |
-| `npm run test:credential-persistence-*`                            | CI's saved-session probes. Never run them against real user data.                   |
+`cargo run` builds **VRX Preview**. It has a name, a folder and sign-ins of its own, so it can be
+open beside VRX and never touches what VRX keeps. It talks to the real platforms as soon as somebody
+signs in. Only the workflows on GitHub build VRX itself.
 
-TypeScript: `npm run typecheck` uses the TypeScript 7 compiler (`tsc` from
-`@typescript/native`). ESLint and the design-token scanner use the TypeScript
-6 API from the `typescript` package (`tsc6`), because TypeScript 7 doesn't
-ship that API. `overrides` keeps typescript-eslint's optional
-`@typescript/native` peer on that same alias; see
-[Dependency and security changes](#dependency-and-security-changes).
+Agents never sign in anywhere and never send a request to VRChat or ChilloutVR. The sample, the
+pictures and the tests cover everything without that.
 
-## Find your way around
+### The pretend platforms
 
-| Folder         | What lives there                                              | Rules                               |
-| -------------- | ------------------------------------------------------------- | ----------------------------------- |
-| `src/main`     | Main process: services, platform adapters, IPC, tray, updater | [AGENTS](../src/main/AGENTS.md)     |
-| `src/preload`  | The restricted `window.vrx` bridge                            | [AGENTS](../src/main/AGENTS.md)     |
-| `src/shared`   | Plain types and constants shared by every process             | [AGENTS](../src/shared/AGENTS.md)   |
-| `src/renderer` | React views, stores, queries, translations and styles         | [AGENTS](../src/renderer/AGENTS.md) |
-| `docs/guide`   | The design guide: real components with sample data            | [AGENTS](guide/AGENTS.md)           |
-| `e2e`          | End-to-end tests that drive the built app with fake platforms | [README](../e2e/README.md)          |
-| `scripts`      | Build, release, audit and icon tooling                        | Root contract                       |
-| `build`        | Icon sources and packaging resources                          | [AGENTS](../build/AGENTS.md)        |
+The sample, the pictures and the tests use platforms that do not exist. They have the names, colors
+and abilities of the real ones, and send nothing.
+[sample.json](../crates/vrx-app/assets/sample.json) holds their people, worlds and messages.
 
-Before adding a channel, event, hook, store, parser, service or constant, look
-it up in the [internal API catalog](INTERNAL-API.md) and read the code it
-points to. The catalog is one file per area in [`internal-api/`](internal-api/);
-search it with `rg -n 'name' docs/internal-api`. Before adding a platform
-request, read the [API policy](api-policy.md). Dated prep notes live in
-[`plans/`](plans/). A plan never overrides a contract or the current source.
+Any name and password signs in. Nothing is saved, so the next start begins afresh. Some passwords
+make a platform misbehave. To use one in the sample:
 
-## Design guide
+1. Open **Settings** → **Accounts**. Press **Sign out**, and again in the question that comes up.
+2. Sign in with a password from the table.
+3. For `away`, `breaks`, `ends`, `changes` and `down`, set the platform to **Off** and to **On**
+   again. Only then does VRX ask whether the sign-in still works.
 
-The design guide renders the real app components and the shipped stylesheet
-with invented sample data. It never signs in, launches a game or runs the
-updater.
+| Password | What happens |
+| --- | --- |
+| `wrong` | The password is wrong |
+| `code` | It asks for a code. The code `wrong` is wrong. The words below work as codes too, and then VRX asks right away whether the sign-in works. |
+| `away` | It gives no answer the first two times VRX asks whether the sign-in works |
+| `breaks` | The same, but it says that it is broken |
+| `ends` | It has ended the sign-in when VRX asks |
+| `changes` | It gives out a new key once, and the old one stops working |
+| `down` | It is broken whenever VRX asks whether the sign-in works, or about a world or an instance |
+| `silent` | It signs in, and answers nothing else |
+| `vague` | It makes a change, but never says so |
+| `late` | A profile has a note only after the next one is saved |
+| `moody` | The list of friends comes every second time, and then every second time with a part missing |
+| `gaps` | The lists of friends, avatars and groups are never complete, and there are more groups of favorites |
+| `deaf` | The live connection never comes. On the second platform, nothing then says who is online |
+| `restless` | The groups of favorites are in another order each time |
 
-```bash
-npm run guide:dev
-```
+The code for this is [pretend.rs](../crates/vrx-app/src/pretend.rs). It is behind the feature
+`pretend`, which only tests and examples turn on. The app that people get does not contain it.
 
-- `http://127.0.0.1:4173/design.html` is the guide: every page, the layered
-  glass, token tables read from `main.css`, and the real CSS and usage code
-  beside each example.
-- `http://127.0.0.1:4173/glass.html?scene=NAME` shows one scene with its own
-  theme, glow, state, grayscale and background picture controls. Add
-  `&render=1` for the bare scene (handy for screenshots), and `&theme=light`,
-  `&glow=vivid`, `&variant=…` or `&picture=1` to pick a state.
-- `npm run guide:build`, then `npm run guide:preview`, serves a production
-  build at `http://127.0.0.1:4174/design.html`.
+## Look at it without a window
 
-Opening the HTML straight from disk doesn't work. For UI checks, drive the
-scenes with Playwright at 900×670 (the smallest supported window), in both
-themes, and once with a Japanese locale to catch overflow.
+On macOS and Linux, VRX draws its pages into PNG files in `shots/`. Git ignores that folder.
 
-When you change a token in `main.css`, run `npm run design:tokens` so
-Appendix A of [DESIGN.md](DESIGN.md) matches. `docs/guide/design-doc.test.ts`
-fails when DESIGN.md names a token or class that doesn't exist, when its
-copied CSS drifts from `main.css`, or when a guide code sample names a
-component that doesn't exist.
+| Command | What it draws |
+| --- | --- |
+| `cargo run --example pictures` | Every scene in every look |
+| `cargo run --example pictures light-friend` | Only those with "light-friend" in the name |
+| `cargo run -p vrx-gallery --example gallery-pictures` | The gallery |
+| `scripts/document-pictures.sh` | The pictures that README.md and `docs/` show, on a Mac |
 
-`scripts/readme-pages.test.mjs` fails when the README's page list misses a
-sidebar page or an Activity tab, or no longer names the buttons that move
-saved history. When it fails, read the whole README item for that page, not
-only the missing name: the sentences around it are usually what went stale.
+A picture of a page is called `<look>-<scene>.png`, for example `dark-friends.png`. Those of the
+gallery begin with `gallery-`. Pages have five looks:
 
-## Verification
+| Look | What it checks |
+| --- | --- |
+| `dark` | The dark theme with both platforms |
+| `light` | The light theme with both platforms |
+| `light-japanese` | The light theme in Japanese |
+| `dark-one-vrc`, `dark-one-cvr` | Only that platform on. Then the words and colors that tell platforms apart are not needed. |
 
-For any change to the app, dependencies, build, release or CI:
+Look at a change in all five. In Japanese, a scene that presses a button shows what was there before
+that. Most pictures show as much as a new window does, 900 by 670. A few are
+twice as high, or as large or as low as other screens. GPUI cannot draw without a window on Windows.
 
-```bash
-npm run verify
-```
+## Tests
 
-`verify` runs `npm run lint && npm run format:check && npm test && npm run build`
-and stops at the first failure. `build` already runs both TypeScript checks.
-The first lint of a fresh clone takes a couple of minutes (it type-checks
-every file); later runs reuse `.eslintcache`. The full test suite takes about
-a minute and a half. Two warnings at the top of a test run are expected and
-harmless: Vite's note that `vitest.config.ts` isn't ready for its future
-`configLoader: 'native'`, and Node's SQLite `ExperimentalWarning` (the VRCX
-import tests read a SQLite file). A test may take 5 seconds on your computer
-and 15 in CI (`testTimeout` in `vitest.config.ts`), because CI runners are
-slower; keep a test well under 5 seconds locally instead of raising its own
-limit.
+`cargo test --workspace` runs all of them. No test talks to a real platform.
 
-- `verify` does not start the app. After it passes, run `npm run test:e2e`
-  for any change that can affect the running app (on Linux without a screen:
-  `xvfb-run -a npm run test:e2e`). It signs in to a fake VRChat and ChilloutVR
-  on your own computer, opens every page and restarts the app, in about 30
-  seconds, and never reaches a real platform. [`e2e/README.md`](../e2e/README.md)
-  explains how to read a failure and add a step.
-- While working, run only the tests you need, for example
-  `npx vitest run src/renderer/src/components/BootSplash.test.tsx`. Run the
-  full gate before you deliver. For a bug fix, show a test that fails without
-  the fix when practical.
-- Look at changed UI in both themes and at the sizes it matters, with the
-  keyboard too. The design guide proves the sample scene, not every real
-  account or packaged-app path; say which you checked.
-- Guide changes also need `npm run guide:build` and a look at the preview.
-- Test or coverage tooling changes need `npm run test:coverage` followed by
-  `npm run lint`, to prove the generated `coverage/` folder doesn't break
-  linting.
-- Documentation-only changes need `npm run format:check`, `npm run docs:links`
-  (every relative link and heading anchor outside `.cursor/` resolves; `npm test`
-  runs it too), a check that each named file exists, a comparison of each factual
-  claim against the code, and `git diff --check`. Rule or policy changes also
-  need realistic scenarios showing the new wording works. Required PR CI still
-  runs.
+| Where | What it is for | Run only this |
+| --- | --- | --- |
+| Beside the code | One rule each: a limit, a file format, a parser | `cargo test -p vrx-core` |
+| [pressing.rs](../crates/vrx-app/tests/pressing.rs) | Uses VRX as a person would: finds things by the names a screen reader says, and presses them. Also counts requests. | `cargo test --test pressing` |
+| [tokens_only.rs](../crates/vrx-ui/tests/tokens_only.rs) | Design values stand in one file, pages style nothing, and only a few files name a platform | `cargo test -p vrx-ui --test tokens_only` |
+| [readable.rs](../crates/vrx-ui/tests/readable.rs) | Every word has enough contrast in both themes, and lines of text stay on the grid | `cargo test -p vrx-ui --test readable` |
+| [words.rs](../crates/vrx-ui/tests/words.rs) | The words for instances are those of VRX 1 | `cargo test -p vrx-ui --test words` |
+| [parity.rs](../crates/vrx-platforms/tests/parity.rs) | The parsers answer as those of VRX 1 | `cargo test -p vrx-platforms --test parity` |
+| [pipe.rs](../crates/vrx-app/tests/pipe.rs) | Handing a link to an open game, on Windows | `cargo test --test pipe` |
+| `vrx-licenses` | The license list matches `Cargo.lock` | `cargo test -p vrx-licenses` |
+| `vrx-release` | Versions, release notes, links between documents, the bug form | `cargo test -p vrx-release` |
 
-Record the revision you tested, the commands, their exit codes, what you saw
-and what you couldn't check, in the PR or handoff. Check a helper's report
-against the actual results.
+`cargo test --test pressing -- inbox` runs the checks with "inbox" in their name.
 
-### CI and failures
+One test is left out, because it writes to the credential store of your computer:
+`cargo test -p vrx-platforms the_system_keeps_a_sign_in -- --ignored`. GitHub runs it on Windows.
 
-[CI](../.github/workflows/ci.yml) builds and tests on Windows and Ubuntu,
-runs the end-to-end test on both after the build, audits dependencies and
-scans for secrets, on every push and pull request.
-The `ci-success` job sums them up. Pushes to `main`, `beta` and `dev` are
-keyed by commit and never cancelled, because a release waits on `ci-success`
-for that commit; other pushes and PRs cancel a superseded run.
-[CodeQL](../.github/workflows/codeql.yml) runs on PRs to `main`, pushes to
-`main`, and weekly.
+### Everything at once
 
-On Ubuntu, CI also proves that saved sessions survive a restart: it runs
-separate Electron processes against throwaway data with a temporary Secret
-Service keyring, then tests the local-encryption fallback. The probe bundle,
-its sources, config and contract test must never ship in a release.
+`scripts/ci.sh` runs what GitHub runs on a pull request. It goes on after a mistake and lists all of
+them at the end. In Git Bash on Windows it works too. On the owner's Mac it takes about two and a
+half minutes once the packages are built, and `pressing.rs` a minute and a half of that.
 
-Treat a failure as evidence. Confirm the revision, environment and logs, and
-whether it also fails on the unchanged base. One re-run can help diagnose an
-intermittent failure, but a later pass doesn't explain it. Don't call an
-unrelated failure your regression, or an unexplained one a harmless flake.
+| Command | What it checks |
+| --- | --- |
+| `scripts/ci.sh rules` | Format, packages, secrets in any commit, workflows, scripts. `cargo fmt --all` puts the format right. |
+| `scripts/ci.sh clippy` | Rust's own advice. Every warning is a mistake. |
+| `scripts/ci.sh tests` | Every test |
+| `scripts/ci.sh program` | VRX builds without what only tests need |
+| `scripts/ci.sh documents` | What `cargo test -p vrx-release` checks. With `rules`, enough for a change that only touches documents. |
+| `scripts/ci.sh` | All of them. The tests include what `documents` checks. |
 
-## Dependency and security changes
+`rules` fetches its tools into `target/ci-tools` the first time and checks each against a fixed sum.
+Nothing is installed. This works on Linux with an x64 processor and on Macs with an Apple chip.
+Elsewhere it only checks the format, and GitHub does the rest.
 
-Dependabot opens its weekly pull requests against `dev` only
-([`dependabot.yml`](../.github/dependabot.yml)); updates reach `beta` and
-`main` with the next release. Read upstream changes and check compatibility
-with the locked peer ranges. Fix an update that works, or explain why it
-doesn't fit. Merging still needs the owner's permission.
+Some things are refused in all of VRX's code, by `Cargo.toml`: `unsafe`, `dbg!`, `todo!`, a `_ =>`
+arm for an enum, a `Result` that nobody looks at, and `.unwrap()` outside tests.
 
-After `npm install <package>`, read `git diff package-lock.json`. npm on Linux
-can delete the `"libc"` lines of packages you did not touch;
-`scripts/lockfile.test.mjs` fails when they are gone.
-[Maintaining](MAINTAINING.md#accept-a-dependency-update) has the fix.
+Keep a made-up key in a test short, or the search for secrets takes it for a real one. A real one
+that got into a commit is no secret anymore: tell the owner at once.
 
-`@typescript-eslint/typescript-estree` optionally peers on `@typescript/native`
-at a TypeScript 7.1 nightly range. The `overrides` entry forces that peer onto
-the direct `npm:typescript@^7.0.2` alias, the compiler `tsc` already uses.
-Without the override, npm installs today's nightly beside 7.0.2 and `npm ci`
-rejects the lockfile. `scripts/lockfile.test.mjs` fails when the override
-drifts from that alias or a TypeScript nightly is locked. ESLint does not load
-that peer unless its experimental tsgo backend is turned on, which this repo
-does not do.
+## Try it on a real computer
 
-The audit job blocks high and critical advisories. Current exceptions, if
-any, are listed in [SECURITY.md](../SECURITY.md#audit-policy). An exception is
-allowed only for a development-only advisory with no fixed release: verify
-both, except only that exact advisory in
-[`scripts/audit-policy.mjs`](../scripts/audit-policy.mjs) with a review date,
-and record the reason and that date in SECURITY.md in generic words. An
-exception stops applying after its review date.
-Production exposure or an available fix rules an exception out. Never lower
-the audit threshold or disable the gate; changing the policy needs tests that
-prove non-excepted, production and malformed cases still fail.
+| Way | What you get |
+| --- | --- |
+| The label `preview` on a pull request | **VRX Preview** for Windows. On the page of the run, download `VRX-Preview-Windows`. It stays for 14 days. After another push, take the label off and put it on again. |
+| `cargo build --release` | The same for the system you are on, in `target/release/` |
+| `scripts/build-linux.sh` | The program for Linux as other people get it, in `target/linux/release/`. It needs Docker, and works on every system that has it. |
+| `scripts/pack.sh linux target/release/vrx`, on Linux | VRX Preview as an AppImage and a `.deb`, in `dist/`. It needs [what packing needs](RELEASING.md#the-packing-tool). |
+| `scripts/mac-app.sh` | `dist/VRX Preview.app` for this Mac |
 
-Credentials belong only in main-process credential storage, OS encryption
-first and the documented local fallback second. Never store them in plain text
-or let them reach the renderer. Build a fake test value at run time
-(`'authcookie_' + id`) or keep it obviously fake and short, so neither
-scanner matches it; when that isn't possible, allowlist the confirmed fake
-value in `.gitleaks.toml` by its exact value, never by path. A real committed
-secret is a security incident: remove it and report it.
+The label `packages` builds the files that people install, for Windows and Linux, and tries the
+update from VRX 1 to them. It publishes nothing. [RELEASING.md](RELEASING.md#the-update-test) has
+more about it.
+
+A pull request that changes more than documents also leaves a picture of VRX's window on Windows on
+the page of its run, as `window`, for 7 days.
+
+## Find a mistake
+
+**The log.** VRX writes what goes wrong to `logs/vrx.log` in its folder. **Open log folder** in
+**Settings** → **About** leads there. [DATA.md](DATA.md) says where that folder is and what is in
+it. With `cargo run`, the same lines also show in the terminal. The sample writes them only there. A
+crash writes the file and the line it happened in.
+
+A line in the log is always a sentence from VRX's own code, so nothing about a person gets in.
+`logbook::write` only takes fixed text, and `logbook::write_why` only takes what is `Harmless`. When
+the reason you want to write is not, give it words that say nothing about the user.
+
+**How much it uses.** **Show performance** in **Settings** → **About** shows memory, processor, the
+time until the window was ready, the connections, and the requests of the last hour. **Copy report**
+turns that into text for a bug report.
+
+**How long pages take.** `cargo run --release --example sample 5000` adds 5000 friends and prints
+how long each page takes to draw. It opens no window. Measure before and after a change to a list.
+
+**How much memory it needs.** `cargo run --release --example sample walk` opens a window, goes to
+every page once and stays on the Dashboard.
+
+## Recipes
+
+Each one ends the same way: draw the pictures, look at them in every look, run `scripts/ci.sh`,
+and change the documents that describe what changed.
+
+Three stand elsewhere:
+
+- [Change a design value](DESIGN.md#change-a-value-by-hand)
+- [Add a platform](PLATFORMS.md#adding-a-platform)
+- [Change the tables of the history](DATA.md#changing-the-tables)
+
+### Add a page
+
+1. Add it to `PageId` in [store.rs](../crates/vrx-app/src/store.rs), with `ALL` and `MOVABLE`. The
+   compiler then points at the places that need an answer for it:
+
+   | What | Where |
+   | --- | --- |
+   | Its name | `page_name` in [words.rs](../crates/vrx-app/src/words.rs) |
+   | Its icon | `icon_of` in [shell.rs](../crates/vrx-app/src/shell.rs) |
+   | What it is for, in a line | `about_page` in [pages/setup.rs](../crates/vrx-app/src/pages/setup.rs) |
+   | What it asks the platforms | `on_page` in [asks.rs](../crates/vrx-app/src/asks.rs) |
+   | How it opens | `open` in [pages/mod.rs](../crates/vrx-app/src/pages/mod.rs) |
+
+   People can hide a new page. If they should not, add it to `can_be_hidden` beside `PageId`. The
+   compiler does not remind you of that.
+2. Write the page in a file of its own in [pages/](../crates/vrx-app/src/pages). Begin with
+   `page_with_top`, and put pieces from the kit together. Two short ones to copy:
+   [favorites.rs](../crates/vrx-gallery/src/favorites.rs) in the gallery shows only the layout.
+   [groups.rs](../crates/vrx-app/src/pages/groups.rs) also shows what to do while nobody is signed
+   in, while things load, when there is nothing, and when something went wrong.
+3. Settings remember pages by name. Add the name to `pages:` in the list `SAID` in
+   [settings.rs](../crates/vrx-app/src/settings.rs), as under [Add a setting](#add-a-setting).
+4. In [pressing.rs](../crates/vrx-app/tests/pressing.rs), add the page to `PAGES`, and write a check
+   that uses it. A check is a function with an entry in `SIGNED_IN` or `SIGNED_OUT`.
+5. Its picture appears by itself: `cargo run --example pictures <page>`.
+6. Describe it in [GUIDE.md](GUIDE.md).
+
+### Add a piece to the kit
+
+A page picks pieces and puts them in order. When no piece fits, add one instead of styling the page.
+[DESIGN.md](DESIGN.md) says what a piece has to do.
+
+1. Look through the table at the top of [kit/mod.rs](../crates/vrx-ui/src/kit/mod.rs). It may be
+   there under another name.
+2. Write the piece in the file in `crates/vrx-ui/src/kit/` that fits. It takes every size and color
+   from `tokens.rs`. Give it a name for screen readers, and let the keyboard reach it when it can be
+   pressed.
+3. Add it to the table, and show it in the gallery, in
+   [pieces.rs](../crates/vrx-gallery/src/pieces.rs), or in
+   [popups.rs](../crates/vrx-gallery/src/popups.rs) when it opens over a page. What is long or in
+   an order of the user's own goes into [arranging.rs](../crates/vrx-gallery/src/arranging.rs). The
+   test [gallery.rs](../crates/vrx-ui/tests/gallery.rs) fails for a piece that is not there.
+4. Draw the gallery. Run `cargo test -p vrx-ui`.
+
+An icon is a name and a drawing in [icons.rs](../crates/vrx-ui/src/kit/icons.rs), on a sheet of 24
+by 24, in black lines. GPUI gives it the color of the words around it. Add the name to `Icon::ALL`,
+too, or the gallery does not show it.
+
+### Add a setting
+
+1. Add a field to `Settings` in [settings.rs](../crates/vrx-app/src/settings.rs), and its value for
+   a new user to `Default`. The name goes into the file, so renaming it later forgets the choice.
+2. Show it in [pages/settings.rs](../crates/vrx-app/src/pages/settings.rs), in the function for its
+   tab. `pick` makes a few choices, and `switch` makes **On** and **Off**. Both save through
+   `Store::change_settings`.
+3. Use it where it matters: `Store::of(cx).settings`. When a piece of the kit has to know it, hand
+   it over in `Settings::apply`.
+4. Run `cargo test -p vrx-app whatever_is_new`. It fails and names what is new in the file. Add
+   those names to `SAID`. The message says when `FORMAT` has to go up, too. [DATA.md](DATA.md) says
+   why.
+5. Write a check in `pressing.rs` that presses it and looks at what changes.
+6. Describe it in [GUIDE.md](GUIDE.md).
+
+### Add or change words
+
+1. Write them as `words("English", "日本語")`. Leaving out a language does not compile. `{}` is the
+   place for a number or a name, and `fill` puts it there.
+2. Words of one page stand at the top of that page's file. Words that several places need are in
+   [words.rs](../crates/vrx-app/src/words.rs), and those of the kit are in
+   [labels.rs](../crates/vrx-ui/src/labels.rs).
+3. Draw `light-japanese` too, and see whether both languages fit.
+4. Checks in `pressing.rs` find things by their English words, so a changed word can need a change
+   there.
+
+### Add a request to a platform
+
+Requests can cost people their accounts. Read [REQUESTS.md](REQUESTS.md) first. Only the owner
+raises a limit in [limits.rs](../crates/vrx-platforms/src/limits.rs).
+
+1. Add a function to the trait that fits in [adapter.rs](../crates/vrx-platforms/src/adapter.rs).
+   Write it for each platform, in the file of that trait in
+   [vrchat/](../crates/vrx-platforms/src/vrchat) and
+   [chilloutvr/](../crates/vrx-platforms/src/chilloutvr). Addresses and raw values stand in
+   `wire.rs`. When only one platform can do it, add a `Feature` in
+   [platform.rs](../crates/vrx-core/src/platform.rs), and let the page ask `Platform::supports`.
+2. Send it as a `Question` of [connection.rs](../crates/vrx-platforms/src/connection.rs) through the
+   platform's `Connection`, which waits its turn and never sends anything twice. What a user can do
+   again and again gets a `Pace`. What changes something always does. A new `Pace` needs a limit of
+   its own in `limits.rs`, as gentle as the gentlest of VRX 1, VRCX and CVRX.
+3. Treat the answer as untrusted: keep only what you need, and check it.
+   [PLATFORMS.md](PLATFORMS.md) shows how.
+4. Teach the pretend platforms in [pretend.rs](../crates/vrx-app/src/pretend.rs) to answer it. Begin
+   with `self.answers(by, "name")?`, which counts it.
+5. Call it from the app. What an open page needs is a `Question` in
+   [asks.rs](../crates/vrx-app/src/asks.rs), which is another type with the same name. What the user
+   presses for is in [acts.rs](../crates/vrx-app/src/acts.rs), and sends once for each press.
+6. Test the request itself beside its code, against the pretend server in
+   [vrx-platforms/src/pretend.rs](../crates/vrx-platforms/src/pretend.rs). It runs on your own
+   computer and gives the replies you tell it to. Test in `pressing.rs` how often VRX asks.
+7. Add it to [REQUESTS.md](REQUESTS.md).
+
+### Add a picture
+
+1. In [pictures.rs](../crates/vrx-app/examples/pictures.rs), add `scene("name", |cx| ...)` to
+   `scenes()`. Inside, open what it shows: `Store::go` for a page, `Store::open` for details,
+   `Store::ask` for a question.
+2. When it needs more, a scene has fields for the password, for what is pressed, and for a taller
+   window.
+3. Draw it: `cargo run --example pictures name`.
+4. To show it in a document, write its name with the look: `pictures/dark-name.jpg`. Then run
+   `scripts/document-pictures.sh`.
+
+### Change a package
+
+1. Change its version in [Cargo.toml](../Cargo.toml), or run `cargo update -p <name>`.
+2. Run `cargo run -p vrx-licenses`, which writes the list of licenses again. Do this after every
+   change to `Cargo.lock` or to the version of Rust.
+3. Run `scripts/ci.sh rules`. It looks for known problems, and at where packages come from and their
+   licenses.
+
+GPUI has a pull request of its own. Draw all pictures before and after, and compare them. `windows`
+has to stay at the version that GPUI has. Dependabot leaves these two alone, and opens a pull
+request for the others once a month.
+
+The tools of `scripts/ci.sh rules` are updated by hand:
+[ci-tools.sh](../scripts/ci-tools.sh) says how.

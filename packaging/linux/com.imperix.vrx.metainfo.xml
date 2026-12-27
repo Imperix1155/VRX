@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- What a software center says about VRX. -->
+<component type="desktop-application">
+  <id>com.imperix.vrx</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>VRX</name>
+  <summary>See who is online and where, and join them</summary>
+  <summary xml:lang="ja">フレンドがどこにいるかを見て、合流できます</summary>
+  <description>
+    <p>VRX shows your friends on VRChat and ChilloutVR in one place: who is online, which world they are in, and how to join them.</p>
+    <p xml:lang="ja">VRXは、VRChatとChilloutVRのフレンドをひとつの画面に表示します。誰がオンラインで、どのワールドにいるかを確認して合流できます。</p>
+    <p>It is not made by or connected to either of them.</p>
+    <p xml:lang="ja">どちらのプラットフォームの公式アプリでもありません。</p>
+  </description>
+  <developer id="com.imperix">
+    <name>Imperix1155</name>
+  </developer>
+  <launchable type="desktop-id">com.imperix.vrx.desktop</launchable>
+  <provides>
+    <binary>vrx</binary>
+  </provides>
+  <categories>
+    <category>Network</category>
+  </categories>
+  <url type="homepage">https://github.com/Imperix1155/VRX</url>
+  <url type="bugtracker">https://github.com/Imperix1155/VRX/issues</url>
+  <content_rating type="oars-1.1">
+    <content_attribute id="social-info">mild</content_attribute>
+  </content_rating>
+</component>

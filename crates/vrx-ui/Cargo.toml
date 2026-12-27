@@ -1,0 +1,32 @@
+[package]
+name = "vrx-ui"
+description = "VRX's design values and the building blocks every screen is made of."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui.workspace = true
+gpui_ce_elements.workspace = true
+image.workspace = true
+log.workspace = true
+serde.workspace = true
+skrifa.workspace = true
+vrx-core.workspace = true
+zeroize.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-foundation.workspace = true
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+regex.workspace = true
+serde_json.workspace = true
+vrx-platforms.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/Imperix1155/VRX/security/policy
+    about: Please do not write about it in public. This page says how to report it privately.
+  - name: Help with VRX
+    url: https://github.com/Imperix1155/VRX/blob/main/docs/INSTALL.md
+    about: How to install VRX, where its files are, and what to do when something does not work.

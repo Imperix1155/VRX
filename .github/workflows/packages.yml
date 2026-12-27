@@ -1,0 +1,260 @@
+name: Packages
+
+# Builds every file that people get, exactly as they get it, and lets the real VRX 1 update
+# itself to it, and that one to a newer one. The release workflow runs this before it publishes
+# anything. The label "packages" on a pull request, or the button "Run workflow", does the same
+# and publishes nothing: for a change to packing, to updates, or to the version. After another
+# push, take the label off and put it on again.
+on:
+  workflow_call:
+  workflow_dispatch:
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packages-${{ github.workflow }}-${{ github.ref }}-${{ github.sha }}-${{ github.event.label.name }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  # Makes it VRX itself, and no preview.
+  VRX_RELEASED: 1
+
+# Git Bash on Windows, too.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  windows:
+    name: windows
+    if: github.event_name != 'pull_request' || github.event.label.name == 'packages'
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - run: cargo build --release --locked --package vrx-app
+
+      - name: Check that the window opens
+        shell: pwsh
+        run: scripts/open-window.ps1 target/release/vrx.exe target/window.png
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          overwrite: true
+          name: window
+          path: target/window.png
+          if-no-files-found: ignore
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Pack the installer and the program alone
+        run: scripts/pack.sh windows target/release/vrx.exe
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          overwrite: true
+          name: files-windows
+          path: dist/
+          if-no-files-found: error
+
+  linux:
+    name: linux
+    if: github.event_name != 'pull_request' || github.event.label.name == 'packages'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # In a container with an old Linux, so that VRX runs on one, too.
+      - run: scripts/build-linux.sh
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Pack the AppImage and the deb
+        run: scripts/pack.sh linux target/linux/release/vrx
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          overwrite: true
+          name: files-linux
+          path: dist/
+          if-no-files-found: error
+
+  check:
+    name: check
+    needs: [windows, linux]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: files-*
+          merge-multiple: true
+          path: files
+
+      - name: Check that everything is there, and that VRX finds it
+        run: |
+          cargo build --profile ci --locked --package vrx-release
+          target/ci/vrx-release sums files
+          target/ci/vrx-release check files
+
+      # A release has it as it is here. So GitHub can sign it like the files it is about.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          overwrite: true
+          name: files-sums
+          path: files/SHA256SUMS.txt
+          if-no-files-found: error
+
+  # A computer with VRX 1 and nothing else, for each way there. GitHub is played by that
+  # computer, so nothing has to be public for it.
+  update:
+    name: update from ${{ matrix.from }}, ${{ matrix.how }}
+    needs: windows
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - from: v1.5.2
+            how: pressed
+          - from: v1.6.0-dev.18
+            how: when it ends
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: files-windows
+          path: new
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Fetch VRX 1
+        run: gh release download "$FROM" --repo Imperix1155/VRX --pattern 'vrx-*-setup.exe' --dir old
+        env:
+          FROM: ${{ matrix.from }}
+          GH_TOKEN: ${{ github.token }}
+
+      # The same program under the next number.
+      - name: Pack a newer one
+        run: |
+          program=$(ls new/VRX-*.exe)
+          version=${program#new/VRX-}
+          version=${version%.exe}
+          VRX_VERSION="${version%.*}.$((${version##*.} + 1))" scripts/pack.sh windows "$program"
+
+      - name: Let VRX update itself
+        run: |
+          if [ "$HOW" = 'when it ends' ]; then set -- --when-it-ends; fi
+          node scripts/try-update.mjs old/*.exe new dist --pictures pictures "$@"
+        env:
+          HOW: ${{ matrix.how }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          overwrite: true
+          name: pictures-from-${{ matrix.from }}
+          path: pictures
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The same for the AppImage and the deb.
+  update-linux:
+    name: update of the ${{ matrix.kind }}, ${{ matrix.how }}
+    needs: linux
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [AppImage, deb]
+        how: [pressed, when it ends]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: files-linux
+          path: new
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Fetch VRX 1
+        run: gh release download v1.6.0-dev.18 --repo Imperix1155/VRX --pattern "vrx*.$KIND" --dir old
+        env:
+          KIND: ${{ matrix.kind }}
+          GH_TOKEN: ${{ github.token }}
+
+      # The same program under the next number.
+      - name: Pack a newer one
+        run: |
+          package=$(ls new/vrx_*_amd64.deb)
+          version=${package#new/vrx_}
+          version=${version%_amd64.deb}
+          dpkg-deb --extract "$package" program
+          VRX_VERSION="${version%.*}.$((${version##*.} + 1))" scripts/pack.sh linux program/opt/VRX/vrx
+
+      # A screen that nobody sees, something that draws on it, and what presses buttons there.
+      - name: Install a desktop
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            xvfb xauth dbus mesa-vulkan-drivers libegl1 libgl1-mesa-dri libxkbcommon-x11-0 \
+            at-spi2-core python3-gi gir1.2-atspi-2.0 openssl libnss3-tools imagemagick \
+            pkexec polkitd libfuse2t64 libgtk-3-0t64 libnss3 libasound2t64 libgbm1
+
+      - name: Let VRX update itself
+        run: |
+          if [ "$HOW" = 'when it ends' ]; then set -- --when-it-ends; fi
+          xvfb-run --server-args='-screen 0 1400x900x24' dbus-run-session \
+            node scripts/try-update.mjs old/vrx* new dist --pictures pictures "$@"
+        env:
+          HOW: ${{ matrix.how }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          overwrite: true
+          name: pictures-of-${{ matrix.kind }}-${{ matrix.how }}
+          path: pictures
+          if-no-files-found: ignore
+          retention-days: 14
