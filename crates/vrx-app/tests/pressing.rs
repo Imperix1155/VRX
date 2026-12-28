@@ -3114,10 +3114,13 @@ fn names_tell_things_apart(vrx: &mut Vrx) {
     assert!(vrx.shows("Mica, Join Me, Come say hi, "));
     vrx.press("Activity");
     let when = vrx.named().into_iter().find_map(|(name, _)| {
-        let rest = name.strip_prefix("Iris Circuitbreaker, Joined Aurora Transit Lounge, ")?;
-        Some(rest.split_once(", ")?.0.to_owned())
+        let when = name.strip_prefix("Iris Circuitbreaker, Joined Aurora Transit Lounge, ")?;
+        Some(when.to_owned())
     });
-    assert!(when.unwrap().contains(':'), "it is a time");
+    // Right after midnight it was yesterday, and the day comes before the time.
+    let when = when.unwrap();
+    let mut parts = when.split(", ").take(2);
+    assert!(parts.any(|part| part.contains(':')), "{when}");
 
     vrx.press("Inbox");
     for name in [
