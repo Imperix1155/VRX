@@ -745,6 +745,12 @@ impl RowWidth {
         self.fit().min(GROWING_CARDS).max(needed)
     }
 
+    /// How many share it in a grid that is [`sharing`](super::LongCardGrid::sharing). The
+    /// Dashboard has one such row.
+    pub fn sharing(self) -> usize {
+        self.fit().min(SHARING_CARDS)
+    }
+
     /// How wide each of this many cards is.
     pub fn each(self, cards: usize) -> Pixels {
         let gap = PICTURE_GAP.pixels();

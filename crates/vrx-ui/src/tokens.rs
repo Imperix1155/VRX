@@ -607,11 +607,13 @@ pub const SMALL_CARD_LEAST: f32 = 164.0;
 /// many share a row until each is this wide.
 pub const GROWING_CARDS: usize = 5;
 pub const GROWING_CARD_MOST: f32 = 730.0;
+/// Hot instances are few, so their cards share the whole row: one alone takes all of it, two take
+/// a half each, and never more than this many are beside each other.
+pub const SHARING_CARDS: usize = 3;
 /// A card picture's width to its height.
 pub const PICTURE_RATIO: (f32, f32) = (16.0, 7.0);
-/// On the Dashboard, a few cards share the whole row, and one alone is as wide as the page. A
-/// picture there gets no taller than this, and takes no more than this share of the window's
-/// height.
+/// Where a few cards share the whole row, one alone is as wide as the page. A picture there gets
+/// no taller than this, and takes no more than this share of the window's height.
 pub const LOW_PICTURE_HEIGHT: f32 = 268.0;
 pub const LOW_PICTURE_SHARE: f32 = 0.18;
 pub const SMALL_PICTURE_RATIO: (f32, f32) = (4.0, 3.0);

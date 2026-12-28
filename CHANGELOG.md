@@ -7,6 +7,12 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
 
 ## [Unreleased]
 
+### Changed
+
+- Hot Instances fills the page: one card takes the whole row, two take half of it each, and three
+  a third each. There are never more than three beside each other.
+- The Dashboard shows no more than three hot instances. See all leads to the others.
+
 ## [2.0.0-dev.2] - 2026-12-28
 
 ### Changed

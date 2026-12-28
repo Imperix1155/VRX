@@ -396,6 +396,7 @@ fn waiting(ui: &Ui) -> impl IntoElement {
             section("Cards on their way").child(
                 stack()
                     .child(loading_cards("cards", 2))
+                    .child(loading_cards("shared", 1).sharing())
                     .child(loading_small_cards("small-cards", 3)),
             ),
         )

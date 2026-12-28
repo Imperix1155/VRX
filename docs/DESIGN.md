@@ -391,8 +391,9 @@ Cards and pictures:
 | `TILES_LEAST` | 520 | In less room, every tile gets a line of its own |
 | `PICTURE_CARD_LEAST`, `SMALL_CARD_LEAST` | 256, 164 | The narrowest picture cards |
 | `GROWING_CARDS`, `GROWING_CARD_MOST` | 5, 730 | Cards of worlds in a grid: when this many share a row, they get wider before there are more, but no wider than this |
+| `SHARING_CARDS` | 3 | The most hot instances beside each other, and the most on the Dashboard. Fewer take the whole row: one alone, or two halves. |
 | `PICTURE_RATIO` | 16:7 | The picture on a world's card |
-| `LOW_PICTURE_HEIGHT`, `LOW_PICTURE_SHARE` | 268, 18% | The tallest that picture gets in a `picture_row`, where one card can be as wide as the page, and the most it takes of the window's height. The smaller one counts. |
+| `LOW_PICTURE_HEIGHT`, `LOW_PICTURE_SHARE` | 268, 18% | The tallest that picture gets in a `picture_row` and in a grid that is `.sharing`, where one card can be as wide as the page, and the most it takes of the window's height. The smaller one counts. |
 | `SMALL_PICTURE_RATIO` | 4:3 | On a small card, and an avatar's picture |
 | `DRAWER_PICTURE_RATIO` | 16:9 | The world in a friend's details |
 | `KEPT_SMALL`, `KEPT_LARGE`, `KEPT_WIDE` | 72 × 72, 420 × 315, 730 × 319 | How large VRX keeps pictures: small and round ones, those on cards and over details, and those on cards wider than that |
@@ -544,7 +545,7 @@ for screen readers. `cargo run -p vrx-gallery` shows them.
 
 | Piece | Is | In |
 | --- | --- | --- |
-| `long_list`, `long_card_grid` | Hundreds of rows or cards. Only those in sight are made. For a page. `long_card_grid` has `.small` and `.growing`, as the grids do. `long_list` also works in a `popup_page`, with rows that never need a second line. | [long.rs](../crates/vrx-ui/src/kit/long.rs) |
+| `long_list`, `long_card_grid` | Hundreds of rows or cards. Only those in sight are made. For a page. `long_card_grid` has `.small` and `.growing`, as the grids do, and `.sharing` for a few cards that leave no room in any row. `long_list` also works in a `popup_page`, with rows that never need a second line. | [long.rs](../crates/vrx-ui/src/kit/long.rs) |
 | `order`, `tiles`, `arranged_tiles`, `arranged_card` | What the user puts in another order or makes wider | [arrange.rs](../crates/vrx-ui/src/kit/arrange.rs) |
 | `step_card`, `steps`, `step_title`, `look_choices` | The first steps, and small pictures to pick a look from | [steps.rs](../crates/vrx-ui/src/kit/steps.rs) |
 | `month` | A calendar | [calendar.rs](../crates/vrx-ui/src/kit/calendar.rs) |

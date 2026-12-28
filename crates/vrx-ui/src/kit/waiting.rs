@@ -11,7 +11,7 @@ use crate::{
     tokens::*,
 };
 
-use super::{card_grid, list, reader::said, small_card_grid};
+use super::{card_grid, list, pictures::low_picture, reader::said, small_card_grid};
 
 /// Holds the place of something until VRX knows that it belongs there. Until then
 /// nobody sees it or can press it.
@@ -50,6 +50,7 @@ enum Shape {
     Rows,
     Cards,
     GrowingCards,
+    SharingCards,
     SmallCards,
 }
 
@@ -66,34 +67,48 @@ impl Loading {
         self.shape = Shape::GrowingCards;
         self
     }
+
+    /// For cards in a grid that is [`sharing`](super::LongCardGrid::sharing). All of these
+    /// share one row.
+    pub fn sharing(mut self) -> Self {
+        self.shape = Shape::SharingCards;
+        self
+    }
 }
 
 impl RenderOnce for Loading {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let ui = cx.global::<Ui>();
         let row = || {
             let row = div().flex_none().h(px(FRIEND_ROW_HEIGHT));
             row.pane(Glass::Card, Radius::Row, ui)
         };
-        let card = |ratio| {
+        let card = |picture: Div| {
             let words = div().h(px(LOADING_WORDS_HEIGHT));
             div()
                 .pane(Glass::Card, Radius::Panel, ui)
-                .child(div().picture_shape(ratio))
+                .child(picture)
                 .child(words)
         };
+        let shaped = |ratio| card(div().picture_shape(ratio));
         let count = 0..self.count;
         let shapes = match self.shape {
             Shape::Rows => list().children(count.map(|_| row())).into_any_element(),
             Shape::Cards => card_grid()
-                .children(count.map(|_| card(PICTURE_RATIO)))
+                .children(count.map(|_| shaped(PICTURE_RATIO)))
                 .into_any_element(),
             Shape::GrowingCards => card_grid()
                 .growing()
-                .children(count.map(|_| card(PICTURE_RATIO)))
+                .children(count.map(|_| shaped(PICTURE_RATIO)))
+                .into_any_element(),
+            Shape::SharingCards => div()
+                .grid()
+                .grid_cols(self.count as u16)
+                .spaced(PICTURE_GAP)
+                .children(count.map(|_| card(low_picture(window))))
                 .into_any_element(),
             Shape::SmallCards => small_card_grid()
-                .children(count.map(|_| card(SMALL_PICTURE_RATIO)))
+                .children(count.map(|_| shaped(SMALL_PICTURE_RATIO)))
                 .into_any_element(),
         };
         let shapes = div()

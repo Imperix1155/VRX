@@ -27,7 +27,7 @@
 //! | Things in a line                     | [`toolbar`], [`pill_row`] |
 //! | A card                               | [`glass_card`], [`platform_card`], [`platform_panel`] |
 //! | A row in a list                      | [`platform_row`], [`glass_row`], [`friend_row`], [`small_row`] inside a card |
-//! | A picture card, and its grid         | [`picture_card`], [`bar_card`], [`card_grid`], [`CardGrid::growing`] for worlds, [`small_card_grid`], [`long_card_grid`] |
+//! | A picture card, and its grid         | [`picture_card`], [`bar_card`], [`card_grid`], [`CardGrid::growing`] for worlds, [`small_card_grid`], [`long_card_grid`], [`LongCardGrid::sharing`] for a few that fill the page |
 //! | A setting                            | [`setting`], with a [`line()`] between two in one card |
 //! | A name with a line under it          | [`title_and_detail`], [`person_header`] |
 //! | Words                                | [`page_note`], [`note`], [`warning`], [`empty_state`], [`status_band`] |

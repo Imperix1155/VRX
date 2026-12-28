@@ -23,7 +23,7 @@ use vrx_app::{
     pretend::{self, PretendReleases},
     set_up_sample,
 };
-use vrx_core::{Platform, Presence, Secret};
+use vrx_core::{Place, Platform, Presence, Secret, UserStatus};
 use vrx_platforms::WorldList;
 use vrx_ui::{
     draw_words_as_designed,
@@ -199,6 +199,13 @@ fn scenes() -> Vec<Scene> {
             scale,
             ..scene(format!("explore-{size}"), |cx| {
                 Store::go(cx, PageId::Explore)
+            })
+        });
+        scenes.push(Scene {
+            scale,
+            ..scene(format!("hot-{size}"), |cx| {
+                Store::go(cx, PageId::Hot);
+                gather(cx, 5);
             })
         });
     }
@@ -825,6 +832,34 @@ fn key_of(details: &Details) -> &Key {
         | Details::Group(key)
         | Details::Avatar(key) => key,
     }
+}
+
+/// Brings all friends together in this many instances, on one platform after the other.
+fn gather(cx: &mut App, instances: usize) {
+    Store::change(cx, |store| {
+        for (index, platform) in Platform::ALL.iter().enumerate() {
+            let friends = store.data.friends_mut().values_mut();
+            let mut friends: Vec<_> = friends.filter(|one| one.platform == *platform).collect();
+            let places = friends
+                .iter_mut()
+                .filter_map(|one| one.place_mut().cloned());
+            let mut worlds: Vec<_> = places.filter(|it| it.world_name().is_some()).collect();
+            worlds.sort_by(|one, other| one.world_id.cmp(&other.world_id));
+            worlds.dedup_by(|one, other| one.world_id == other.world_id);
+            let here = (index..instances).step_by(Platform::ALL.len());
+            let places = worlds.iter().cycle().zip(here);
+            let places = places.map(|(world, number)| Place {
+                instance_id: number.to_string(),
+                ..world.clone()
+            });
+            let places: Vec<_> = places.collect();
+            for (number, friend) in friends.into_iter().enumerate() {
+                friend.presence = Presence::InGame;
+                friend.status = friend.status.map(|_| UserStatus::Online);
+                friend.move_to(places.get(number % places.len().max(1)).cloned());
+            }
+        }
+    });
 }
 
 /// A few backups that nobody made.
