@@ -204,14 +204,16 @@ fn popular<'a>(ui: &'a Ui, store: &'a Store) -> Option<Tile<'a>> {
             whole(empty(popular, NO_WORLDS, ui, store))
         };
     }
-    Some(Box::new(move |fit| {
+    Some(Box::new(move |width| {
+        let count = worlds.len().min(width.fit());
         let worlds = worlds.into_iter();
         let popular = if is_compact(DashboardSection::Popular, store) {
             let cards = worlds.filter_map(|key| popular_card(key, ui, store));
             popular.children(cards.take(FEW))
         } else {
-            let cards = worlds.filter_map(|key| world_card(key, ui, store));
-            popular.child(picture_row().children(cards.take(fit)))
+            let shown = Shown::on_card(width.each(count));
+            let cards = worlds.filter_map(|key| world_card(key, shown, ui, store));
+            popular.child(picture_row(cards.take(count)))
         };
         popular.into_any_element()
     }))
@@ -275,16 +277,19 @@ fn hot<'a>(
             empty(section, NOTHING_HOT, ui, store)
         });
     }
-    Some(Box::new(move |fit| {
+    Some(Box::new(move |width| {
         let all = fill(ui.say(SEE_ALL), rooms.len());
         let section = section.action(see_all("all-hot", all, PageId::Hot, store));
         let section = if is_compact(DashboardSection::Hot, store) {
             let rooms = some_of(&rooms, FEW).into_iter();
             section.children(rooms.map(|room| hot_card(room, ui, store)))
         } else {
-            let cards = some_of(&rooms, fit).into_iter();
-            let cards = cards.map(|room| together_card(&Together::of(room, ui), ui, store));
-            section.child(picture_row().children(cards))
+            let rooms = some_of(&rooms, width.fit());
+            let shown = Shown::on_card(width.each(rooms.len()));
+            let rooms = rooms.into_iter().map(|room| Together::of(room, ui));
+            section.child(picture_row(
+                rooms.map(|room| together_card(&room, shown, ui, store)),
+            ))
         };
         section.into_any_element()
     }))

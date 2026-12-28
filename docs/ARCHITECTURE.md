@@ -377,6 +377,7 @@ that in the real app.
 | Each blur costs a pass over the whole window. | Panels, cards and strips blur only on the background, not on other glass. They find out by themselves. Sheets and popups always blur, chips never. | `vrx-ui/src/frost.rs`, `vrx-ui/src/style.rs` |
 | A shadow is also under its piece, where glass shows it. | Draws shadows with a hole. | `vrx-ui/src/canvas.rs` |
 | Text that did not change can be drawn on one line, though it needs two. | Every piece puts its words into `written`, which writes them again when they were measured for another width than their box has. Words on one line are written again when they were cut, have no room, or have to move to the middle or the end. | `vrx-ui/src/kit/written.rs` |
+| On a screen that draws everything larger or smaller, words keep the size they had on the last one, and run out of their buttons. | Says that there are new fonts, and brings none, so all words are measured again. | `vrx-ui/src/kit/written.rs` |
 | A picture in the flow keeps its own shape, and hangs out of a box that is less tall. | A picture that fills a box is `absolute` in it. | `vrx-ui/src/kit/pictures.rs` |
 | Text cannot be turned. | Turns the outlines of the letters. | `vrx-ui/src/upright.rs` |
 | macOS thickens words. | Turns that off before the first word is drawn. | `vrx-ui/src/ui.rs` |

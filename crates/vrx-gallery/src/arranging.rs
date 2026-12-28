@@ -27,14 +27,9 @@ pub fn page(
                         launch_button(platform, platform.info().name, |_, _, _| {})
                     }),
                 )))
-                .child(
-                    group("Pictures in a part of a page").child(
-                        picture_row().children(
-                            ["Rooftop Lounge", "Night Market"]
-                                .map(|name| picture_card(name, "12 people")),
-                        ),
-                    ),
-                ),
+                .child(group("Pictures in a part of a page").child(picture_row(
+                    ["Rooftop Lounge", "Night Market"].map(|name| picture_card(name, "12 people")),
+                ))),
         )
         .child(
             glass_panel()
@@ -53,8 +48,8 @@ fn widths(window: &Window) -> Tiles {
         (Share::Half, true),
     ];
     let widths = widths.map(|(share, fills)| {
-        let tile: Tile<'_> = Box::new(move |cards| {
-            let words = format!("{share:?}, with room for {cards} picture cards");
+        let tile: Tile<'_> = Box::new(move |width| {
+            let words = format!("{share:?}, with room for {} picture cards", width.fit());
             glass_card().child(note(words)).into_any_element()
         });
         (Width { share, fills }, tile)

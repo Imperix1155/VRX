@@ -17,7 +17,8 @@ use crate::{
 };
 
 use super::{
-    Icon, Pill, controls::tip_view, icon, keyboard::tab_stop, layout::page_room, stepper, written,
+    Icon, Pill, RowWidth, controls::tip_view, icon, keyboard::tab_stop, layout::page_room, stepper,
+    written,
 };
 
 type Move = Rc<dyn Fn(usize, usize, &mut Window, &mut App)>;
@@ -118,9 +119,8 @@ impl Order {
     }
 }
 
-/// Something of a certain width. It hears how many picture cards fit beside each
-/// other in it.
-pub type Tile<'a> = Box<dyn FnOnce(usize) -> AnyElement + 'a>;
+/// Something of a certain width. It hears how wide a row of picture cards in it is.
+pub type Tile<'a> = Box<dyn FnOnce(RowWidth) -> AnyElement + 'a>;
 
 /// How wide something is among others.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -139,7 +139,7 @@ pub fn tiles<'a>(tiles: impl IntoIterator<Item = (Width, Tile<'a>)>, window: &Wi
         filled(&widths)
     };
     let tiles = columns.into_iter().zip(tiles);
-    let tiles = tiles.map(|(columns, tile)| (columns, tile(cards_beside(columns, window))));
+    let tiles = tiles.map(|(columns, tile)| (columns, tile(width_of(columns, window))));
     Tiles {
         tiles: tiles.collect(),
         right_press: None,
@@ -209,12 +209,9 @@ fn column(window: &Window) -> Pixels {
     (page_room(window) + PANEL_GAP.pixels()) / f32::from(ROW_COLUMNS)
 }
 
-/// How many picture cards fit beside each other in something this wide.
-fn cards_beside(columns: u16, window: &Window) -> usize {
-    let width = column(window) * f32::from(columns) - PANEL_GAP.pixels();
-    let gap = PICTURE_GAP.pixels();
-    let cards = (width + gap) / (px(PICTURE_CARD_LEAST) + gap);
-    cards.floor().max(1.0) as usize
+/// How wide something is that takes this many columns.
+fn width_of(columns: u16, window: &Window) -> RowWidth {
+    RowWidth(column(window) * f32::from(columns) - PANEL_GAP.pixels())
 }
 
 /// How many columns each takes. What is left of a row goes in turns to the things in it

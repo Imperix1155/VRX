@@ -7,6 +7,22 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
 
 ## [Unreleased]
 
+## [2.0.0-dev.2] - 2026-12-28
+
+### Changed
+
+- On a large or wide screen, worlds get larger cards instead of more in a row, and their pictures
+  stay sharp.
+- Explore fills its last row, as long as there are enough worlds.
+- On Explore, what a list is about and how many worlds it shows are on one line.
+
+### Fixed
+
+- Words no longer run out of their buttons, or get cut off, after VRX moves to a screen that draws
+  everything larger or smaller.
+- On a large or wide screen, a single world under Hot instances or Popular now no longer covers the
+  whole Dashboard.
+
 ## [2.0.0-dev.1] - 2026-12-27
 
 VRX is built anew, from the ground up. It looks and works like the VRX you know, and is much

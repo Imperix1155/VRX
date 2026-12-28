@@ -1,6 +1,6 @@
 //! How a world looks, and how a Join looks, on every page that has one.
 
-use gpui::ImageSource;
+use gpui::{ImageSource, Window};
 use vrx_ui::{Ui, kit::*, labels::fill};
 
 use crate::{
@@ -15,6 +15,12 @@ pub fn world_picture(key: &Key, store: &Store) -> Option<ImageSource> {
     let (platform, _) = key.split()?;
     let address = store.data.world_picture(key);
     store.pictures.get(platform, address, Shown::Large)
+}
+
+/// How large their pictures are in a grid that grows with the page.
+pub fn in_a_grid(window: &Window) -> Shown {
+    let row = row_width(window);
+    Shown::on_card(row.each(row.growing()))
 }
 
 /// Goes there, and says so while the game is on its way.
@@ -41,20 +47,26 @@ pub fn people_in(world: &Key, ui: &Ui, store: &Store) -> String {
 }
 
 /// Pressing it opens the world's details, with its rooms.
-pub fn world_card(key: &Key, ui: &Ui, store: &Store) -> Option<PictureCard> {
+pub fn world_card(key: &Key, shown: Shown, ui: &Ui, store: &Store) -> Option<PictureCard> {
     let world = store.data.world(key)?;
     let named = Named {
         name: world.name.clone(),
         picture: world.picture.clone(),
     };
-    named_world_card(key, &named, ui, store)
+    named_world_card(key, &named, shown, ui, store)
 }
 
 /// The same for one that VRX may know only this much of.
-pub fn named_world_card(key: &Key, named: &Named, ui: &Ui, store: &Store) -> Option<PictureCard> {
+pub fn named_world_card(
+    key: &Key,
+    named: &Named,
+    shown: Shown,
+    ui: &Ui,
+    store: &Store,
+) -> Option<PictureCard> {
     let (platform, _) = key.split()?;
     let picture = named.picture.as_deref();
-    let picture = store.pictures.get(platform, picture, Shown::Large);
+    let picture = store.pictures.get(platform, picture, shown);
     let details = Details::World(key.clone());
     let name = match named.name.as_str() {
         "" => ui.say(UNKNOWN_WORLD),

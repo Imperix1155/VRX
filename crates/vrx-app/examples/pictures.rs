@@ -23,7 +23,8 @@ use vrx_app::{
     pretend::{self, PretendReleases},
     set_up_sample,
 };
-use vrx_core::{Platform, Secret};
+use vrx_core::{Platform, Presence, Secret};
+use vrx_platforms::WorldList;
 use vrx_ui::{
     draw_words_as_designed,
     labels::Language,
@@ -98,6 +99,8 @@ const AS_OPENED: (f32, f32) = (1.0, 1.0);
 const TALL: (f32, f32) = (1.0, 2.0);
 /// As on a large screen.
 const LARGE: (f32, f32) = (2.1, 1.55);
+/// As on a very wide one.
+const WIDE: (f32, f32) = (3.8, 2.1);
 /// As on a small one, or one that draws everything larger.
 const LOW: (f32, f32) = (1.0, 0.8);
 
@@ -156,6 +159,17 @@ fn press(cx: &mut HeadlessAppContext, window: AnyWindowHandle, name: &str) -> Re
 
 fn scenes() -> Vec<Scene> {
     let first = Platform::ALL[0];
+    // One instance is hot, and nothing is beside it.
+    let one_hot = |cx: &mut App| {
+        Store::go(cx, PageId::Dashboard);
+        Store::change_settings(cx, |settings| settings.hot_least = 4);
+        Store::change(cx, |store| {
+            let friends = store.data.friends_mut();
+            if let Some(mica) = friends.get_mut(&Key::new(Platform::ALL[0], "usr-mica")) {
+                mica.presence = Presence::Offline;
+            }
+        });
+    };
     let page = |page: PageId| {
         let name = format!("{page:?}").to_lowercase();
         scene(name, move |cx| Store::go(cx, page))
@@ -176,6 +190,18 @@ fn scenes() -> Vec<Scene> {
     ];
     let mut scenes: Vec<Scene> = PageId::ALL.into_iter().map(page).collect();
     scenes.extend(tabs.into_iter().map(tab));
+    for (size, scale) in [("large", LARGE), ("wide", WIDE)] {
+        scenes.push(Scene {
+            scale,
+            ..scene(format!("dashboard-{size}"), one_hot)
+        });
+        scenes.push(Scene {
+            scale,
+            ..scene(format!("explore-{size}"), |cx| {
+                Store::go(cx, PageId::Explore)
+            })
+        });
+    }
     for (name, tabs) in [("page", 3), ("button", 16), ("card", 17)] {
         scenes.push(Scene {
             tabs,
@@ -888,6 +914,7 @@ fn main() -> Result<()> {
                 Store::change(cx, |store| {
                     store.popup = None;
                     store.friend_search.clear();
+                    store.list = Some(WorldList::Popular);
                     store.setup = None;
                     store.lost_settings = None;
                     store.save_failed = false;

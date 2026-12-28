@@ -33,7 +33,10 @@ use vrx_core::{
     Door, Feature, Friend, Happening, InboxItem, Platform, Presence, Request, Secret, UserStatus,
     Visit,
 };
-use vrx_platforms::{NotFound, Problem, WorldList, limits::SIGN_INS_A_MINUTE};
+use vrx_platforms::{
+    NotFound, Problem, WorldList,
+    limits::{SIGN_INS_A_MINUTE, WORLDS_LISTED},
+};
 use vrx_ui::{
     Ui,
     labels::Language,
@@ -172,6 +175,26 @@ impl Vrx {
             window.draw(cx).clear(cx);
         };
         self.cx.update_window(self.window, draw).unwrap();
+    }
+
+    /// Drags the window to a screen that draws everything this many times larger.
+    fn go_to_screen(&mut self, scale: f32) {
+        let go = |_, window: &mut gpui::Window, _: &mut gpui::App| {
+            window.set_scale_factor(scale);
+            window.refresh();
+        };
+        self.cx.update_window(self.window, go).unwrap();
+        self.draw();
+    }
+
+    /// Makes the window another size, as somebody does who drags its edge.
+    fn resize(&mut self, width: f32, height: f32) {
+        let go = |_, window: &mut gpui::Window, cx: &mut gpui::App| {
+            window.resize(size(px(width), px(height)));
+            window.bounds_changed(cx);
+        };
+        self.cx.update_window(self.window, go).unwrap();
+        self.draw();
     }
 
     /// Every named thing on screen and where it is. What is on top comes last. Words beside
@@ -5721,6 +5744,177 @@ fn words_stay_in_their_card(vrx: &mut Vrx) {
     }
 }
 
+/// On a screen that draws everything larger or smaller, a page looks the same wherever the window
+/// comes from. GPUI kept what it had measured for the other screen: words ran out of their
+/// buttons, and what comes after them was somewhere else.
+fn words_fit_on_another_screen(_: &mut Vrx) {
+    for scale in [1.0, 2.0] {
+        let [moved, there] = &mut [Vrx::open(true), Vrx::open(true)];
+        there.go_to_screen(scale);
+        // Activity says what time it is.
+        for page in PAGES.iter().filter(|page| **page != "Activity") {
+            moved.go_to_screen(1.75);
+            moved.press(page);
+            moved.go_to_screen(scale);
+            there.press(page);
+            assert_eq!(moved.read(), there.read(), "{page} at {scale}");
+        }
+    }
+}
+
+/// What a list on Explore is about is on one line with how many worlds it shows, also in the
+/// smallest window, on every screen.
+fn explore_says_it_on_one_line(vrx: &mut Vrx) {
+    vrx.press("Explore");
+    for list in ["Popular now", "New", "Recently updated"] {
+        vrx.press(list);
+        for scale in [1.0, 1.25, 1.5, 1.75, 2.0] {
+            vrx.go_to_screen(scale);
+            let read = vrx.read();
+            let place = |is_it: &dyn Fn(&str) -> bool| {
+                let found = read.iter().find(|(words, _)| is_it(words));
+                found.unwrap_or_else(|| panic!("{list} at {scale}")).1
+            };
+            let about = place(&|words| words.contains("ublic worlds"));
+            let shown = place(&|words| words == "Worlds shown");
+            assert!(
+                about.right() < shown.left() && about.top() < shown.bottom(),
+                "{list} at {scale}: {about:?}, {shown:?}"
+            );
+            assert!(shown.top() < about.bottom(), "{list} at {scale}");
+        }
+    }
+}
+
+/// As VRX opens, full HD, and a very wide screen, with how many worlds share a row there.
+const SCREENS: [(f32, f32, usize); 3] = [
+    (WINDOW_WIDTH, WINDOW_HEIGHT, 2),
+    (1920.0, 1040.0, 5),
+    (3440.0, 1400.0, 5),
+];
+
+/// On a very wide screen, the cards of worlds are not lost at the left of an empty page.
+fn worlds_grow_with_the_window(_: &mut Vrx) {
+    for (width, height, across) in SCREENS {
+        let vrx = &mut Vrx::open_sized(true, width, height);
+        let first = |vrx: &mut Vrx| vrx.called("Aurora Transit Lounge")[0];
+        vrx.press("Explore");
+        let on_explore = first(vrx);
+        let end = vrx.called("Refresh")[0].right();
+        let row = end - on_explore.left();
+        let gaps = px(f32::from(PICTURE_GAP as u8)) * (across - 1) as f32;
+        let share = (row - gaps) / across as f32;
+        assert!((on_explore.size.width - share).abs() < px(1.0), "{width}");
+        // Few of them are as large as many.
+        vrx.press("Hot Instances");
+        assert_eq!(first(vrx).size.width, on_explore.size.width, "{width}");
+        // The user only looks for a name among the groups, so there are as many as fit.
+        vrx.press("Groups");
+        let group = vrx.called("Lantern Walkers")[0].size.width;
+        assert!(group < px(WINDOW_WIDTH / 2.0), "{group:?} at {width}");
+    }
+}
+
+/// Wider cards show larger pictures, but VRX asks for each one only once. Here it cannot save
+/// any, as when the disk is full.
+fn a_wider_window_asks_for_no_picture_again(_: &mut Vrx) {
+    let [small, .., wide] = SCREENS;
+    let vrx = &mut Vrx::open_sized(true, small.0, small.1);
+    vrx.press("Hot Instances");
+    let mut asked = |(width, height, _): (f32, f32, usize)| {
+        vrx.resize(width, height);
+        for _ in 0..10 {
+            vrx.draw();
+        }
+        vrx.asked.take().remove("picture").unwrap_or_default()
+    };
+    assert!(asked(small) > 0);
+    assert_eq!([wide, small, wide].map(asked), [0; 3]);
+}
+
+/// Each platform lists as many worlds as VRX asks it for.
+fn list_many_worlds(vrx: &mut Vrx) {
+    vrx.cx.update(|cx| {
+        Store::change(cx, |store| {
+            for list in Platform::ALL.iter().map(|one| (*one, WorldList::Popular)) {
+                let world = store.data.world(&store.data.lists[&list][0]).unwrap();
+                let world = world.clone();
+                let worlds = (0..WORLDS_LISTED).map(|number| {
+                    let mut world = world.clone();
+                    (world.id, world.name) = (format!("wrld-{number}"), format!("No. {number}"));
+                    store.data.list_world(world)
+                });
+                let worlds = worlds.collect();
+                store.data.lists.insert(list, worlds);
+            }
+        });
+    });
+    vrx.draw();
+}
+
+/// A row on Explore has no gap at its end, and the number says how many worlds there are.
+fn explore_fills_its_rows(_: &mut Vrx) {
+    for (width, _, across) in SCREENS {
+        let vrx = &mut Vrx::open_sized(true, width, WINDOW_HEIGHT * 4.0);
+        vrx.press("Explore");
+        list_many_worlds(vrx);
+        let is_end = |vrx: &mut Vrx, way: &str| {
+            let button = format!("{way}: Worlds shown");
+            vrx.heard(&button, Node::is_disabled)
+        };
+        while !is_end(vrx, "Less") {
+            vrx.press("Less: Worlds shown");
+        }
+        let mut rows = 1;
+        loop {
+            let named = vrx.named();
+            let cards = named.iter().filter(|(name, _)| name.starts_with("No. "));
+            let cards = cards.count();
+            assert_eq!(cards, rows * across, "{width}");
+            let said = vrx.heard("Worlds shown", Node::numeric_value);
+            assert_eq!(said, Some(cards as f64), "{width}");
+            if is_end(vrx, "More") {
+                break;
+            }
+            vrx.press("More: Worlds shown");
+            rows += 1;
+        }
+        assert!(rows * across >= WORLDS_LISTED, "{rows} rows at {width}");
+        let kept = vrx.store(|store| store.settings.worlds_most);
+        assert!(kept as usize <= WORLDS_LISTED, "{kept} at {width}");
+        vrx.change(|store| store.data.lists.values_mut().for_each(Vec::clear));
+        assert!(vrx.shows("No worlds"), "{width}");
+        let said = vrx.heard("Worlds shown", Node::numeric_value);
+        assert_eq!(said, Some(0.0), "{width}");
+        assert!(is_end(vrx, "Less") && is_end(vrx, "More"), "{width}");
+    }
+}
+
+/// One card alone fills its row on every screen, but its picture stops growing. Without that,
+/// it covered the whole Dashboard on a large one.
+fn a_card_alone_stays_low(_: &mut Vrx) {
+    for (width, height, _) in SCREENS {
+        let vrx = &mut Vrx::open_sized(true, width, height);
+        vrx.change_friend("usr-mica", |mica| mica.presence = Presence::Offline);
+        let count = |vrx: &mut Vrx| vrx.store(|store| store.settings.hot_least);
+        vrx.cx.update(|cx| {
+            Store::change_settings(cx, |settings| settings.hot_least = 4);
+        });
+        vrx.draw();
+        assert_eq!(count(vrx), 4);
+        let named = vrx.named();
+        let cards = named
+            .iter()
+            .filter(|(name, _)| is_called(name, "Aurora Transit Lounge") && name.contains("Fern"));
+        let cards: Vec<_> = cards.map(|(_, bounds)| bounds.size).collect();
+        let [card] = cards.as_slice() else {
+            panic!("{cards:?} at {width}");
+        };
+        assert!(card.width > px(width / 2.0), "{card:?} at {width}");
+        assert!(card.height < px(height / 3.0), "{card:?} at {width}");
+    }
+}
+
 /// The step is as wide in every window, so its cards are too.
 fn a_step_fits_its_cards(_: &mut Vrx) {
     let cards = |width: f32| {
@@ -6486,6 +6680,15 @@ const SIGNED_IN: &[Check] = &[
         all_licenses_can_be_read,
     ),
     ("every page opens", every_page_opens),
+    ("words fit on another screen", words_fit_on_another_screen),
+    ("a card alone stays low", a_card_alone_stays_low),
+    ("worlds grow with the window", worlds_grow_with_the_window),
+    (
+        "a wider window asks for no picture again",
+        a_wider_window_asks_for_no_picture_again,
+    ),
+    ("Explore says it on one line", explore_says_it_on_one_line),
+    ("Explore fills its rows", explore_fills_its_rows),
     ("the Dashboard counts", the_dashboard_counts),
     (
         "a friend opens and Escape closes",

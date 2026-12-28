@@ -20,9 +20,10 @@ use crate::{
     asks::Question,
     data::{Data, Key},
     people::{face, person_row},
+    pictures::Shown,
     store::{Details, PageId, Store},
     words::page_name,
-    worlds::world_card,
+    worlds::{in_a_grid, world_card},
 };
 
 const FIELD: Words = words("Search people and worlds", "人とワールドを検索");
@@ -194,11 +195,11 @@ fn people(who: Rc<[Somebody]>, results: &Results<'_>, ui: &Ui) -> Option<Section
         })
 }
 
-fn worlds(results: &Results<'_>, ui: &Ui, store: &Store) -> Option<Section> {
+fn worlds(results: &Results<'_>, shown: Shown, ui: &Ui, store: &Store) -> Option<Section> {
     let worlds = in_turns(results.found.iter().map(|found| &found.worlds));
     let cards = worlds.into_iter().filter_map(|world| {
         let key = Key::new(world.platform, &world.id);
-        world_card(&key, ui, store)
+        world_card(&key, shown, ui, store)
     });
     let cards: Vec<_> = cards.collect();
     let is_empty = cards.is_empty();
@@ -207,8 +208,9 @@ fn worlds(results: &Results<'_>, ui: &Ui, store: &Store) -> Option<Section> {
         .map(|part| {
             let loading = results
                 .is_loading
-                .then(|| loading_cards("loading-worlds", ROWS));
-            part.child(card_grid().children(cards)).children(loading)
+                .then(|| loading_cards("loading-worlds", ROWS).growing());
+            part.child(card_grid().growing().children(cards))
+                .children(loading)
         })
 }
 
@@ -224,7 +226,7 @@ impl Results<'_> {
 }
 
 impl Render for Search {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let words = Store::of(cx).searching.clone().unwrap_or_default();
         let who = self.people(&words, cx);
         let ui = cx.global::<Ui>();
@@ -258,7 +260,7 @@ impl Render for Search {
             glass_panel()
                 .child(head.children(sources.notices(ui)))
                 .children(people(who, &results, ui))
-                .children(worlds(&results, ui, store))
+                .children(worlds(&results, in_a_grid(window), ui, store))
         };
         page.child(panel)
     }

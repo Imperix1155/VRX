@@ -399,9 +399,10 @@ already, within 60 seconds, is not added twice.
 
 `pictures/<VRC or CVR>/<hash>-<width>x<height>`: a JPEG, or a PNG when the picture has
 transparency. The hash is SHA-256 of the account and the picture's address, so no file name
-says who or what it shows. A picture is used for 14 days. Once an hour VRX deletes what is
-older, and the oldest beyond 128 MiB or 4,000 files. Signing out deletes the platform's
-folder. A file that is missing or cannot be decoded counts as not there.
+says who or what it shows. The one for a card is large enough for the widest card, so VRX does
+not ask for it again when the window gets wider. A picture is used for 14 days. Once an hour
+VRX deletes what is older, and the oldest beyond 128 MiB or 4,000 files. Signing out deletes the
+platform's folder. A file that is missing or cannot be decoded counts as not there.
 
 ## background
 

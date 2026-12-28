@@ -6,16 +6,41 @@
 //! another width than their box has are written once more, for the box. Words on one line are
 //! measured without a width: they are written once more when they were cut, have no room, or
 //! have to move to the middle or the end of a wider box.
+//!
+//! It keeps that size in dots of the screen, also when the window goes to a screen that draws
+//! everything larger or smaller. [`measure_for_screen`] makes it forget what it measured for
+//! the other one.
 
 use std::{cell::Cell, ops::Range, rc::Rc};
 
 use gpui::{
-    AnyElement, App, AvailableSpace, Bounds, Display, Element, ElementId, FlexDirection,
+    AnyElement, App, AvailableSpace, Bounds, Display, Element, ElementId, FlexDirection, Global,
     GlobalElementId, HighlightStyle, InspectorElementId, IntoElement, LayoutId, Pixels, Role,
     SharedString, Style, StyledText, TextAlign, TextLayout, Window, accesskit::Node, px,
 };
 
 use crate::tokens::BORDER;
+
+/// How many dots of the screen made one of VRX's when words were measured last.
+struct MeasuredFor(f32);
+
+impl Global for MeasuredFor {}
+
+/// Goes before the first word of a drawing. Without it, words that were measured for one
+/// screen run out of their buttons on another one. GPUI 0.3.0 only measures them again when
+/// they change, or when there may be new fonts, so it hears that there are, and gets none.
+pub(super) fn measure_for_screen(window: &Window, cx: &mut App) {
+    let scale = window.scale_factor();
+    let before = cx.try_global::<MeasuredFor>().map(|before| before.0);
+    if before == Some(scale) {
+        return;
+    }
+    cx.set_global(MeasuredFor(scale));
+    if before.is_some() {
+        // Only a font that cannot be read makes this fail.
+        cx.text_system().add_fonts(Vec::new()).ok();
+    }
+}
 
 /// How every piece puts words into a box.
 pub(crate) fn written(words: impl Into<SharedString>) -> Written {

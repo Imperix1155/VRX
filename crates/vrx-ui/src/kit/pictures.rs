@@ -2,7 +2,7 @@
 
 use gpui::{
     App, ClickEvent, ElementId, ImageSource, InteractiveElement, IntoElement, ObjectFit,
-    ParentElement, RenderOnce, SharedString, Styled, StyledImage, Window, div, img, px,
+    ParentElement, Pixels, RenderOnce, SharedString, Styled, StyledImage, Window, div, img, px,
 };
 use vrx_core::{Platform, Signal};
 
@@ -285,6 +285,7 @@ pub fn picture_card(
         emblem: None,
         pill: None,
         shape: CardShape::Regular,
+        is_low: false,
         press: None,
     }
 }
@@ -309,6 +310,7 @@ pub struct PictureCard {
     emblem: Option<Emblem>,
     pill: Option<Pill>,
     shape: CardShape,
+    is_low: bool,
     press: Option<(ElementId, Press)>,
 }
 
@@ -358,6 +360,13 @@ impl PictureCard {
         self
     }
 
+    /// Stops the picture from growing with a wide card. What has no room is cut off above and
+    /// below.
+    pub(super) fn low(mut self) -> Self {
+        self.is_low = true;
+        self
+    }
+
     /// A short card with the picture on its left half.
     pub fn beside(mut self) -> Self {
         self.shape = CardShape::Side;
@@ -374,6 +383,12 @@ impl PictureCard {
     }
 }
 
+/// The most that a picture's height takes in a row that its card may have for itself.
+fn low_picture(window: &Window) -> Pixels {
+    let share = window.viewport_size().height * LOW_PICTURE_SHARE;
+    share.min(px(LOW_PICTURE_HEIGHT))
+}
+
 trait CardCorners: Styled {
     /// The picture's corners follow the card's, where the two meet.
     fn card_corners(self, shape: CardShape) -> Self {
@@ -387,7 +402,7 @@ trait CardCorners: Styled {
 impl<T: Styled> CardCorners for T {}
 
 impl RenderOnce for PictureCard {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let ui = cx.global::<Ui>();
         let pills = self.badges.iter().chain(&self.pill);
         let pills: Vec<_> = pills.filter_map(|pill| pill.spoken(ui)).collect();
@@ -432,6 +447,10 @@ impl RenderOnce for PictureCard {
         };
         let top = div().relative();
         let top = match self.shape {
+            // Its shape would make it narrower, too, so something in it has the shape.
+            CardShape::Regular if self.is_low => top
+                .max_h(low_picture(window))
+                .child(div().picture_shape(PICTURE_RATIO)),
             CardShape::Regular => top.picture_shape(PICTURE_RATIO),
             CardShape::Small => top.picture_shape(SMALL_PICTURE_RATIO),
             CardShape::Side => top.flex_1().min_w_0().h_full(),

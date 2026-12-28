@@ -19,7 +19,7 @@ use crate::{
 };
 
 use super::{
-    Button, Icon, Pill, Press,
+    Button, Icon, PictureCard, Pill, Press,
     controls::tip_view,
     icon,
     keyboard::is_behind,
@@ -31,7 +31,7 @@ use super::{
     scroll_area, scrolling_part,
     steps::step_room,
     written,
-    written::Written,
+    written::{Written, measure_for_screen},
 };
 
 /// The whole window: canvas, glow, and what is put in it side by side.
@@ -77,6 +77,7 @@ impl ParentElement for AppWindow {
 impl RenderOnce for AppWindow {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         begin_drawing(window, cx);
+        measure_for_screen(window, cx);
         Lost::listen(window, cx);
         let is_behind = is_behind(None, cx);
         let ui = cx.global::<Ui>();
@@ -435,12 +436,14 @@ pub fn wide_columns() -> Columns {
     }
 }
 
-/// Picture cards beside each other, in a part of a page.
-pub fn picture_row() -> Columns {
+/// Picture cards beside each other, in a part of a page. They share all of its width, however
+/// few there are, so their pictures only get so tall.
+pub fn picture_row(cards: impl IntoIterator<Item = PictureCard>) -> Columns {
+    let cards = cards.into_iter().map(PictureCard::low);
     Columns {
         gap: PICTURE_GAP,
         least: PICTURE_CARD_LEAST,
-        children: Vec::new(),
+        children: cards.map(IntoElement::into_any_element).collect(),
     }
 }
 
@@ -644,8 +647,7 @@ pub fn list() -> Div {
 /// Picture cards in rows, as many as fit.
 pub fn card_grid() -> CardGrid {
     CardGrid {
-        least: PICTURE_CARD_LEAST,
-        gap: PICTURE_GAP,
+        across: RowWidth::fit,
         in_a_step: false,
         children: Vec::new(),
     }
@@ -654,22 +656,26 @@ pub fn card_grid() -> CardGrid {
 /// The same for smaller cards, such as avatars.
 pub fn small_card_grid() -> CardGrid {
     CardGrid {
-        least: SMALL_CARD_LEAST,
-        gap: PICTURE_GAP,
-        in_a_step: false,
-        children: Vec::new(),
+        across: RowWidth::fit_small,
+        ..card_grid()
     }
 }
 
 #[derive(IntoElement)]
 pub struct CardGrid {
-    least: f32,
-    gap: Space,
+    /// How many cards share a row.
+    across: fn(RowWidth) -> usize,
     in_a_step: bool,
     children: Vec<AnyElement>,
 }
 
 impl CardGrid {
+    /// For worlds: on a large screen the cards get wider, instead of more in a row.
+    pub fn growing(mut self) -> Self {
+        self.across = RowWidth::growing;
+        self
+    }
+
     /// For a grid in a [`step_card`](super::step_card), which is as wide in every window.
     pub fn in_a_step(mut self) -> Self {
         self.in_a_step = true;
@@ -690,11 +696,11 @@ impl RenderOnce for CardGrid {
         } else {
             page_room(window)
         };
-        let columns = grid_columns(self.least, self.gap, room);
+        let columns = (self.across)(RowWidth(room));
         div()
             .grid()
             .grid_cols(columns as u16)
-            .spaced(self.gap)
+            .spaced(PICTURE_GAP)
             .children(self.children)
     }
 }
@@ -707,11 +713,43 @@ pub(super) fn page_room(window: &Window) -> Pixels {
     window.viewport_size().width - around * 2.0 - PANEL_GAP.pixels() - px(beside)
 }
 
-/// How many cards of at least this width share a row that is `room` wide.
-pub(super) fn grid_columns(least: f32, gap: Space, room: Pixels) -> usize {
-    let gap = gap.pixels();
-    let columns = (room + gap) / (px(least) + gap);
-    columns.floor().max(1.0) as usize
+/// How wide a row of picture cards is, on a page or in a part of it.
+#[derive(Clone, Copy)]
+pub struct RowWidth(pub(super) Pixels);
+
+/// One that is as wide as the page.
+pub fn row_width(window: &Window) -> RowWidth {
+    RowWidth(page_room(window))
+}
+
+impl RowWidth {
+    /// How many cards share it when each is this wide, with a fraction for what is left.
+    fn cards(self, width: f32) -> f32 {
+        let gap = PICTURE_GAP.pixels();
+        (self.0 + gap) / (px(width) + gap)
+    }
+
+    /// How many cards fit.
+    pub fn fit(self) -> usize {
+        self.cards(PICTURE_CARD_LEAST).max(1.0) as usize
+    }
+
+    /// The same for smaller cards.
+    pub(super) fn fit_small(self) -> usize {
+        self.cards(SMALL_CARD_LEAST).max(1.0) as usize
+    }
+
+    /// How many share it in a grid that is [`growing`](CardGrid::growing).
+    pub fn growing(self) -> usize {
+        let needed = self.cards(GROWING_CARD_MOST).ceil() as usize;
+        self.fit().min(GROWING_CARDS).max(needed)
+    }
+
+    /// How wide each of this many cards is.
+    pub fn each(self, cards: usize) -> Pixels {
+        let gap = PICTURE_GAP.pixels();
+        (self.0 + gap) / cards.max(1) as f32 - gap
+    }
 }
 
 /// Things that belong together, one under the other.
@@ -1591,5 +1629,25 @@ impl RenderOnce for Figure {
                     .ink(Ink::Primary, ui)
                     .child(written(self.number)),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn world_cards_get_wider_before_they_get_more() {
+        let across = |room| RowWidth(px(room)).growing();
+        // The smallest window, a laptop, full HD, and two very wide screens.
+        let rooms = [546.0, 1182.0, 1566.0, 3059.0, 4766.0];
+        assert_eq!(rooms.map(across), [2, 4, 5, 5, 7]);
+        for room in 546..8000 {
+            let row = RowWidth(px(room as f32));
+            let width = row.each(row.growing());
+            let is_right = width >= px(PICTURE_CARD_LEAST) && width <= px(GROWING_CARD_MOST);
+            assert!(is_right, "{width} in {room}");
+            assert!(row.growing() <= row.fit(), "{room}");
+        }
     }
 }
