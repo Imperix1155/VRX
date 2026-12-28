@@ -13,6 +13,10 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
   a third each. There are never more than three beside each other.
 - The Dashboard shows no more than three hot instances. See all leads to the others.
 
+### Security
+
+- On Linux, VRX uses a corrected version of the package that talks to your desktop.
+
 ## [2.0.0-dev.2] - 2026-12-28
 
 ### Changed

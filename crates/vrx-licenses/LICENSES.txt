@@ -4789,10 +4789,10 @@ Texts: 40
   Made by Manish Goregaokar
 ----------------------------------------
 Part: zbus
-Version: 5.19.0
+Version: 5.19.1
 License: MIT
 In: Linux
-Source: https://crates.io/crates/zbus/5.19.0
+Source: https://crates.io/crates/zbus/5.19.1
 Texts: 1
   Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
 ----------------------------------------
@@ -4830,10 +4830,10 @@ Texts: 3, 1
   Copyright (c) 2016 keyring Developers
 ----------------------------------------
 Part: zbus_macros
-Version: 5.19.0
+Version: 5.19.1
 License: MIT
 In: Linux
-Source: https://crates.io/crates/zbus_macros/5.19.0
+Source: https://crates.io/crates/zbus_macros/5.19.1
 Texts: 1
   Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
 ----------------------------------------
