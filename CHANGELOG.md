@@ -7,6 +7,8 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
 
 ## [Unreleased]
 
+## [2.0.0-dev.2] - 2026-12-28
+
 ### Changed
 
 - On a large or wide screen, worlds get larger cards instead of more in a row, and their pictures
