@@ -13,8 +13,10 @@ use crate::{style::TokenStyle, tokens::*};
 
 use super::{PictureCard, RowWidth, keyboard::RowKeys, page_room, row_width};
 
-/// Makes the row or the card at this place.
-type Build<Made> = Box<dyn Fn(usize, &mut Window, &mut App) -> Made>;
+/// Makes the row at this place.
+type BuildRow = Box<dyn Fn(usize, &mut Window, &mut App) -> AnyElement>;
+/// Makes the card at this place, which gets this wide.
+type BuildCard = Box<dyn Fn(usize, Pixels, &mut App) -> PictureCard>;
 
 /// Rows close together, however many there are. Rows of the same `kind` are
 /// equally tall. It only works on a page, which gives it its width, and in a
@@ -36,7 +38,7 @@ pub fn long_list<T: 'static, Row: IntoElement>(
 pub struct LongList {
     kinds: Vec<usize>,
     gap: Space,
-    build: Build<AnyElement>,
+    build: BuildRow,
 }
 
 /// Where each row begins, and how tall it is.
@@ -205,23 +207,28 @@ impl Element for LongList {
     }
 }
 
-/// A [`card_grid`](super::card_grid) with however many cards.
+/// A [`card_grid`](super::card_grid) with however many cards. `build` hears how wide the card
+/// gets.
 pub fn long_card_grid<T: 'static>(
     items: Rc<[T]>,
-    build: impl Fn(&T, &mut Window, &mut App) -> PictureCard + 'static,
+    build: impl Fn(&T, Pixels, &mut App) -> PictureCard + 'static,
 ) -> LongCardGrid {
     LongCardGrid {
         count: items.len(),
         across: RowWidth::fit,
-        build: Box::new(move |index, window, cx| build(&items[index], window, cx)),
+        shares: false,
+        build: Box::new(move |index, width, cx| build(&items[index], width, cx)),
     }
 }
 
 #[derive(IntoElement)]
 pub struct LongCardGrid {
     count: usize,
+    /// The most cards in a row.
     across: fn(RowWidth) -> usize,
-    build: Build<PictureCard>,
+    /// The cards of a row take all of it, however few there are.
+    shares: bool,
+    build: BuildCard,
 }
 
 impl LongCardGrid {
@@ -236,18 +243,54 @@ impl LongCardGrid {
         self.across = RowWidth::growing;
         self
     }
+
+    /// For the few that matter most, such as hot instances: no row has room left. One card
+    /// takes all of it, two take a half each, and three a third each.
+    pub fn sharing(mut self) -> Self {
+        (self.across, self.shares) = (RowWidth::sharing, true);
+        self
+    }
+}
+
+/// Which cards are in each row when every row is full. Where it does not come out even, the
+/// last rows have one card less, so four are two and two: none is alone, unless no more than two
+/// fit beside each other.
+fn shared(count: usize, most: usize) -> Vec<Range<usize>> {
+    let rows = count.div_ceil(most);
+    // The first rows take what is left over, one card each.
+    let first = |row: usize| row * (count / rows) + row.min(count % rows);
+    (0..rows).map(|row| first(row)..first(row + 1)).collect()
 }
 
 impl RenderOnce for LongCardGrid {
     fn render(self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
-        let columns = (self.across)(row_width(window));
-        let Self { count, build, .. } = self;
+        let width = row_width(window);
+        let most = (self.across)(width);
+        let Self {
+            count,
+            shares,
+            build,
+            ..
+        } = self;
+        let rows = if shares {
+            shared(count, most)
+        } else {
+            let rows = (0..count).step_by(most);
+            rows.map(|first| first..count.min(first + most)).collect()
+        };
+        let columns = move |row: &Range<usize>| if shares { row.len() } else { most };
         LongList {
-            kinds: vec![0; count.div_ceil(columns)],
+            // Wider cards can be taller.
+            kinds: rows.iter().map(columns).collect(),
             gap: PICTURE_GAP,
-            build: Box::new(move |row, window, cx| {
-                let cards = (row * columns..count).take(columns);
-                let cards: Vec<_> = cards.map(|index| build(index, window, cx)).collect();
+            build: Box::new(move |row, _, cx| {
+                let row = &rows[row];
+                let columns = columns(row);
+                let cards = row.clone().map(|index| {
+                    let card = build(index, width.each(columns), cx);
+                    if shares { card.low() } else { card }
+                });
+                let cards: Vec<_> = cards.collect();
                 div()
                     .grid()
                     .grid_cols(columns as u16)
@@ -285,5 +328,33 @@ mod tests {
         assert_eq!(whole(0.0, 95.0), 0..2);
         assert_eq!(whole(10.0, 190.0), 1..5);
         assert!(whole(110.0, 150.0).is_empty());
+    }
+
+    #[test]
+    fn cards_that_share_leave_no_room_and_nobody_alone() {
+        let rows = |count, most| -> Vec<usize> {
+            let rows = shared(count, most);
+            let cards: Vec<usize> = rows.iter().cloned().flatten().collect();
+            assert_eq!(cards, (0..count).collect::<Vec<_>>(), "each once, in order");
+            rows.iter().map(Range::len).collect()
+        };
+        let of_three = [
+            vec![],
+            vec![1],
+            vec![2],
+            vec![3],
+            vec![2, 2],
+            vec![3, 2],
+            vec![3, 3],
+            vec![3, 2, 2],
+            vec![3, 3, 2],
+            vec![3, 3, 3],
+        ];
+        for (count, expected) in of_three.into_iter().enumerate() {
+            assert_eq!(rows(count, SHARING_CARDS), expected);
+        }
+        // In the smallest window only two fit, and with one more somebody has to be alone.
+        assert_eq!(rows(5, 2), [2, 2, 1]);
+        assert_eq!(rows(3, 1), [1, 1, 1]);
     }
 }

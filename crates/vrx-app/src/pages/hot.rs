@@ -8,6 +8,7 @@ use vrx_ui::{
     Ui,
     kit::*,
     labels::{Words, fill, words},
+    tokens::SHARING_CARDS,
 };
 
 use super::{
@@ -20,20 +21,19 @@ use crate::{
     settings::{HOT_FEWEST, HOT_MOST},
     store::{Details, PageId, Store},
     words::{NOTHING_HOT, world},
-    worlds::in_a_grid,
 };
 
 const LEAST: Words = words("Min. friends", "最少フレンド数");
 const HELP: Words = words("About this number", "この人数について");
 const WHAT_IT_IS: Words = words(
     "Hot Instances show friends together in the same instance. Only friends in the game whose \
-     location is visible count, and each platform is counted on its own. The Dashboard shows the \
-     busiest ones that fit, one from each platform when there is room for two. This page shows \
-     all of them, with the most friends first.",
+     location is visible count, and each platform is counted on its own. The Dashboard shows up \
+     to {} of the busiest, one from each platform when there is room for two. The Hot Instances \
+     page shows all of them, with the most friends first.",
     "ホットインスタンスには、同じインスタンスに集まっているフレンドが表示されます。ゲーム内にいて、\
      居場所が公開されているフレンドだけを、プラットフォームごとに数えます。ダッシュボードには、\
-     入る数だけ上位のものを表示します。2件入るときは、各プラットフォームから1件ずつ選びます。\
-     このページにはすべてを、フレンドが多い順に表示します。",
+     上位{}件までを表示します。2件以上入るときは、まず各プラットフォームから1件ずつ選びます。\
+     「ホットインスタンス」のページにはすべてを、フレンドが多い順に表示します。",
 );
 const HELP_ANSWER: Words = words(
     "Use − and + to set the minimum number of friends from {} to {}. The Dashboard uses it too, \
@@ -45,9 +45,6 @@ const EMPTY_DETAIL: Words = words(
     "When {} or more friends gather in the same instance, it’ll show up here.",
     "{}人以上のフレンドが同じインスタンスにいると、ここに表示されます。",
 );
-
-/// How many empty cards show while friends are on their way.
-const CARDS: usize = 4;
 
 #[derive(Default)]
 pub struct Hot {
@@ -104,13 +101,14 @@ pub(super) fn help(is_open: bool, ui: &Ui) -> RoundButton {
 
 pub(super) fn answer(is_open: bool, ui: &Ui) -> Option<impl IntoElement + use<>> {
     is_open.then(|| {
+        let what = fill(ui.say(WHAT_IT_IS), SHARING_CARDS);
         let least = fill(&fill(ui.say(HELP_ANSWER), HOT_FEWEST), HOT_MOST);
-        stack().child(note(ui.say(WHAT_IT_IS))).child(note(least))
+        stack().child(note(what)).child(note(least))
     })
 }
 
 impl Render for Hot {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let ui = cx.global::<Ui>();
         let store = Store::of(cx);
         let page = page_with_top(PageId::Hot, cx);
@@ -132,16 +130,18 @@ impl Render for Hot {
             .children(sources.notices(ui))
             .children(sources::nobody_seen(ui, store));
         let content = if !rooms.is_empty() {
-            let cards = long_card_grid(rooms, |room, window, cx| {
-                card(room, in_a_grid(window), cx.global::<Ui>(), Store::of(cx))
+            let cards = long_card_grid(rooms, |room, width, cx| {
+                let shown = Shown::on_card(width);
+                card(room, shown, cx.global::<Ui>(), Store::of(cx))
             });
-            content.child(cards.growing())
+            content.child(cards.sharing())
         } else if sources.is_all_here() {
             let detail = fill(ui.say(EMPTY_DETAIL), least);
             content.child(empty_state(Icon::Hot, ui.say(NOTHING_HOT), detail))
         } else {
+            let across = row_width(window).sharing();
             let loading = sources.is_loading();
-            content.children(loading.then(|| loading_cards("loading", CARDS).growing()))
+            content.children(loading.then(|| loading_cards("loading", across).sharing()))
         };
         page.child(glass_panel().child(content))
     }

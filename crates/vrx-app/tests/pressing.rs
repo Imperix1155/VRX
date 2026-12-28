@@ -5797,21 +5797,98 @@ const SCREENS: [(f32, f32, usize); 3] = [
 fn worlds_grow_with_the_window(_: &mut Vrx) {
     for (width, height, across) in SCREENS {
         let vrx = &mut Vrx::open_sized(true, width, height);
-        let first = |vrx: &mut Vrx| vrx.called("Aurora Transit Lounge")[0];
         vrx.press("Explore");
-        let on_explore = first(vrx);
+        let on_explore = vrx.called("Aurora Transit Lounge")[0];
         let end = vrx.called("Refresh")[0].right();
         let row = end - on_explore.left();
         let gaps = px(f32::from(PICTURE_GAP as u8)) * (across - 1) as f32;
         let share = (row - gaps) / across as f32;
         assert!((on_explore.size.width - share).abs() < px(1.0), "{width}");
         // Few of them are as large as many.
-        vrx.press("Hot Instances");
-        assert_eq!(first(vrx).size.width, on_explore.size.width, "{width}");
+        vrx.press("Favorites");
+        let few = vrx.called("The Conservatory After Rain")[0].size.width;
+        assert_eq!(few, on_explore.size.width, "{width}");
         // The user only looks for a name among the groups, so there are as many as fit.
         vrx.press("Groups");
         let group = vrx.called("Lantern Walkers")[0].size.width;
         assert!(group < px(WINDOW_WIDTH / 2.0), "{group:?} at {width}");
+    }
+}
+
+/// Friends come together in this many places, two of them in each, and are nowhere else.
+fn gather(vrx: &mut Vrx, friend: &Friend, places: usize) {
+    vrx.change(|store| {
+        let friends = store.data.friends_mut();
+        friends.clear();
+        for number in 0..places * 2 {
+            let mut friend = friend.clone();
+            friend.id = format!("usr-{number}");
+            let place = friend.place_mut().unwrap();
+            place.instance_id = (number / 2).to_string();
+            place.world = format!("Place {}", place.instance_id);
+            friends.insert(Key::of(&friend), friend);
+        }
+    });
+}
+
+/// How many of these places are in each row. Those beside each other are equally wide, and
+/// leave no room before `end`.
+fn rows_of_places(vrx: &mut Vrx, end: Pixels) -> Vec<usize> {
+    let named = vrx.named();
+    let cards = named.iter().filter(|(name, _)| name.starts_with("Place "));
+    let mut rows: Vec<Vec<Bounds<Pixels>>> = Vec::new();
+    for (_, card) in cards {
+        match rows.last_mut() {
+            Some(row) if row[0].top() == card.top() => row.push(*card),
+            _ => rows.push(vec![*card]),
+        }
+    }
+    let (first, gap) = (rows[0][0], px(f32::from(PICTURE_GAP as u8)));
+    let is_near = |one: Pixels, other: Pixels| (one - other).abs() < px(1.0);
+    for row in &rows {
+        assert!(is_near(row[0].left(), first.left()), "{row:?}");
+        assert!(is_near(row[row.len() - 1].right(), end), "{row:?}, {end:?}");
+        for beside in row.windows(2) {
+            assert!(is_near(beside[0].right() + gap, beside[1].left()));
+            assert!(is_near(beside[0].size.width, beside[1].size.width));
+        }
+    }
+    rows.iter().map(Vec::len).collect()
+}
+
+/// One hot place is as wide as the page, two are half as wide, and there are never more than
+/// three beside each other. The Dashboard has one row of them, and the way to the others.
+fn hot_places_fill_their_rows(_: &mut Vrx) {
+    for (width, _, across) in SCREENS {
+        let vrx = &mut Vrx::open_sized(true, width, WINDOW_HEIGHT * 4.0);
+        let mica = Key::new(FIRST, "usr-mica");
+        let mica = vrx.store(|store| store.data.friends()[&mica].clone());
+        // For one place, for two, and so on.
+        let (most, all): (usize, [&[usize]; 7]) = match across {
+            2 => (
+                2,
+                [
+                    &[1],
+                    &[2],
+                    &[2, 1],
+                    &[2, 2],
+                    &[2, 2, 1],
+                    &[2, 2, 2],
+                    &[2, 2, 2, 1],
+                ],
+            ),
+            _ => (3, [&[1], &[2], &[3], &[2, 2], &[3, 2], &[3, 3], &[3, 2, 2]]),
+        };
+        for (places, rows) in (1..).zip(all) {
+            gather(vrx, &mica, places);
+            vrx.press("Hot Instances");
+            let end = vrx.called("About this number")[0].right();
+            assert_eq!(rows_of_places(vrx, end), rows, "{places} at {width}");
+            vrx.press("Dashboard");
+            let end = vrx.called(&format!("See all {places}"))[0].right();
+            let shown = places.min(most);
+            assert_eq!(rows_of_places(vrx, end), [shown], "{places} at {width}");
+        }
     }
 }
 
@@ -5891,7 +5968,7 @@ fn explore_fills_its_rows(_: &mut Vrx) {
 }
 
 /// One card alone fills its row on every screen, but its picture stops growing. Without that,
-/// it covered the whole Dashboard on a large one.
+/// it covered the whole page on a large one.
 fn a_card_alone_stays_low(_: &mut Vrx) {
     for (width, height, _) in SCREENS {
         let vrx = &mut Vrx::open_sized(true, width, height);
@@ -5902,16 +5979,25 @@ fn a_card_alone_stays_low(_: &mut Vrx) {
         });
         vrx.draw();
         assert_eq!(count(vrx), 4);
-        let named = vrx.named();
-        let cards = named
-            .iter()
-            .filter(|(name, _)| is_called(name, "Aurora Transit Lounge") && name.contains("Fern"));
-        let cards: Vec<_> = cards.map(|(_, bounds)| bounds.size).collect();
-        let [card] = cards.as_slice() else {
-            panic!("{cards:?} at {width}");
-        };
-        assert!(card.width > px(width / 2.0), "{card:?} at {width}");
-        assert!(card.height < px(height / 3.0), "{card:?} at {width}");
+        for page in ["Dashboard", "Hot Instances"] {
+            vrx.press(page);
+            let named = vrx.named();
+            let cards = named.iter().filter(|(name, _)| {
+                is_called(name, "Aurora Transit Lounge") && name.contains("Fern")
+            });
+            let cards: Vec<_> = cards.map(|(_, bounds)| bounds.size).collect();
+            let [card] = cards.as_slice() else {
+                panic!("{cards:?} on {page} at {width}");
+            };
+            assert!(
+                card.width > px(width / 2.0),
+                "{card:?} on {page} at {width}"
+            );
+            assert!(
+                card.height < px(height / 3.0),
+                "{card:?} on {page} at {width}"
+            );
+        }
     }
 }
 
@@ -6682,6 +6768,7 @@ const SIGNED_IN: &[Check] = &[
     ("every page opens", every_page_opens),
     ("words fit on another screen", words_fit_on_another_screen),
     ("a card alone stays low", a_card_alone_stays_low),
+    ("hot places fill their rows", hot_places_fill_their_rows),
     ("worlds grow with the window", worlds_grow_with_the_window),
     (
         "a wider window asks for no picture again",

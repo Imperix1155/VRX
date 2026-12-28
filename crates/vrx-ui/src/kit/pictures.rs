@@ -1,8 +1,8 @@
 //! Pictures of people and things.
 
 use gpui::{
-    App, ClickEvent, ElementId, ImageSource, InteractiveElement, IntoElement, ObjectFit,
-    ParentElement, Pixels, RenderOnce, SharedString, Styled, StyledImage, Window, div, img, px,
+    App, ClickEvent, Div, ElementId, ImageSource, InteractiveElement, IntoElement, ObjectFit,
+    ParentElement, RenderOnce, SharedString, Styled, StyledImage, Window, div, img, px,
 };
 use vrx_core::{Platform, Signal};
 
@@ -383,10 +383,13 @@ impl PictureCard {
     }
 }
 
-/// The most that a picture's height takes in a row that its card may have for itself.
-fn low_picture(window: &Window) -> Pixels {
+/// The place of a picture whose card may have a whole row for itself.
+pub(super) fn low_picture(window: &Window) -> Div {
     let share = window.viewport_size().height * LOW_PICTURE_SHARE;
-    share.min(px(LOW_PICTURE_HEIGHT))
+    div()
+        .max_h(share.min(px(LOW_PICTURE_HEIGHT)))
+        // The shape would make it narrower, too, so something in it has the shape.
+        .child(div().picture_shape(PICTURE_RATIO))
 }
 
 trait CardCorners: Styled {
@@ -445,17 +448,14 @@ impl RenderOnce for PictureCard {
             Some(_) => ITEM_GAP,
             None => ROW_PADDING_X,
         };
-        let top = div().relative();
         let top = match self.shape {
-            // Its shape would make it narrower, too, so something in it has the shape.
-            CardShape::Regular if self.is_low => top
-                .max_h(low_picture(window))
-                .child(div().picture_shape(PICTURE_RATIO)),
-            CardShape::Regular => top.picture_shape(PICTURE_RATIO),
-            CardShape::Small => top.picture_shape(SMALL_PICTURE_RATIO),
-            CardShape::Side => top.flex_1().min_w_0().h_full(),
+            CardShape::Regular if self.is_low => low_picture(window),
+            CardShape::Regular => div().picture_shape(PICTURE_RATIO),
+            CardShape::Small => div().picture_shape(SMALL_PICTURE_RATIO),
+            CardShape::Side => div().flex_1().min_w_0().h_full(),
         };
         let top = top
+            .relative()
             .card_corners(self.shape)
             .bg(ui.color(PICTURE_MISSING))
             .children(picture)

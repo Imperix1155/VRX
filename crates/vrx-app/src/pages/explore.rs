@@ -19,10 +19,11 @@ use crate::{
     asks::Question,
     data::{Data, Key, Named},
     favorites,
+    pictures::Shown,
     settings::{WORLDS_FEWEST, WORLDS_MOST},
     store::{PageId, Store},
     words::NO_WORLDS,
-    worlds::{in_a_grid, named_world_card, world_card},
+    worlds::{named_world_card, world_card},
 };
 
 const LISTS: Words = words("Which worlds to show", "表示するワールド");
@@ -107,8 +108,8 @@ impl Explore {
         let worlds: Rc<[Key]> = worlds.into();
         let content = content.children(sources.notices(ui));
         if !worlds.is_empty() {
-            let cards = long_card_grid(worlds, |key, window, cx| {
-                let shown = in_a_grid(window);
+            let cards = long_card_grid(worlds, |key, width, cx| {
+                let shown = Shown::on_card(width);
                 let card = world_card(key, shown, cx.global::<Ui>(), Store::of(cx));
                 card.unwrap_or_else(|| picture_card("", ""))
             });
@@ -151,8 +152,8 @@ impl Explore {
             return content.children(is_whole.then(none));
         }
         let favorites: Rc<[(Key, Named)]> = favorites.into();
-        let cards = long_card_grid(favorites, |(key, world), window, cx| {
-            let shown = in_a_grid(window);
+        let cards = long_card_grid(favorites, |(key, world), width, cx| {
+            let shown = Shown::on_card(width);
             let card = named_world_card(key, world, shown, cx.global::<Ui>(), Store::of(cx));
             card.unwrap_or_else(|| picture_card("", ""))
         });

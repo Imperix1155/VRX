@@ -48,6 +48,8 @@ Files named without a folder: `settings.rs`, `acts.rs` and `words.rs` are in `cr
 | Favorites who are offline wait in a fold that starts closed | Favorites are there to see who is around | `Asked::lines` in `crates/vrx-app/src/pages/friends.rs`, `offline_favorites` in `settings.rs` |
 | Every section and every group of favorites can be folded, and stays so | A long list is easier when it shows only what matters to that person | `folded` in `settings.rs` |
 | Every alert is off until it is turned on | An alert interrupts, so everybody picks their own | `alerts` in `settings.rs`, `crates/vrx-app/src/alerts.rs` |
+| On **Hot Instances**, one card takes the whole row, two take a half each, and three a third each. There are never more than three beside each other. | One or two small cards left most of a large screen empty | `LongCardGrid::sharing` in `crates/vrx-ui/src/kit/long.rs`, `SHARING_CARDS` in `tokens.rs` |
+| The Dashboard shows no more than three hot instances | It is for the big ones. **See all** leads to the others. | `hot` in `crates/vrx-app/src/pages/dashboard.rs`, `SHARING_CARDS` in `tokens.rs` |
 
 ## From VRX 1 to VRX 2
 
@@ -82,8 +84,9 @@ say otherwise.
 | Copies that restores made stay for 7 days, but no more than 5 of them | Whoever tries one backup after another can go back to what they had first | `clear_safeties` in `crates/vrx-app/src/backups/folder.rs` |
 | **Hot instance threshold** goes from 1 and starts at 2 | One friend in an instance can be reason enough to go there | `HOT_FEWEST` and `HOT_USUAL` in `settings.rs` |
 | **Hot Instances** comes before **Popular now** on a new Dashboard | VRX 1 had them in this order | `DashboardSection::ALL` in `settings.rs` |
-| On the Dashboard, cards with pictures share the whole row, and one alone fills it. Its picture gets no taller than 268, or 18% of the window. | VRX 1 did it the same way. Without that, one world covers a large screen. | `picture_row` in `crates/vrx-ui/src/kit/layout.rs`, `LOW_PICTURE_HEIGHT` in `tokens.rs` |
-| In a grid, the cards of worlds get wider on a large screen, up to 730. Groups and avatars stay small, so more of them fit. | VRX 1 did the same. A world is picked by its picture, the others are looked for by name. | `RowWidth::growing` in the same file, `GROWING_CARDS` in `tokens.rs` |
+| Where cards with pictures share the whole row, on the Dashboard and on **Hot Instances**, a picture gets no taller than 268, or 18% of the window | VRX 1 did the same on its Dashboard. Without that, one world covers a large screen. | `low_picture` in `crates/vrx-ui/src/kit/pictures.rs`, `LOW_PICTURE_HEIGHT` in `tokens.rs` |
+| Four hot instances are two and two, not three and one. With more, too, the last rows share what is left. | A card alone under three small ones would look like the most important one, and the busiest come first | `shared` in `crates/vrx-ui/src/kit/long.rs` |
+| In a grid, the cards of worlds get wider on a large screen, up to 730. Groups and avatars stay small, so more of them fit. | VRX 1 did the same. A world is picked by its picture, the others are looked for by name. | `RowWidth::growing` in `crates/vrx-ui/src/kit/layout.rs`, `GROWING_CARDS` in `tokens.rs` |
 | **Worlds shown** goes row by row, and says how many worlds there are | In VRX 1 the owner wanted no half-empty rows on wide screens | `full_rows` in `crates/vrx-app/src/pages/explore.rs` |
 | `unsafe` stays forbidden, also where a system offers nothing else | A small package with a safe function does it, or VRX goes without | `Cargo.toml`, `color_title_bar` in `crates/vrx-app/src/system.rs` |
 | `tray-icon` makes the icon beside the clock on Windows and macOS, but is not used on Linux | It would bring GTK along | `Cargo.toml`, `crates/vrx-app/src/tray/linux.rs` |

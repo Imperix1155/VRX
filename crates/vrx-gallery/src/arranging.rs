@@ -36,6 +36,7 @@ pub fn page(
                 .child(group("Small cards").child(small_card_grid().children(
                     ["One avatar", "Another avatar"].map(|name| picture_card(name, "").small()),
                 )))
+                .child(group("A few cards that share every row").child(few_cards()))
                 .child(group("A list with 1,000 rows").child(rows()))
                 .child(group("A grid with 100 cards").child(cards())),
         )
@@ -95,9 +96,18 @@ fn rows() -> impl IntoElement {
     )
 }
 
+fn few_cards() -> impl IntoElement {
+    let cards: Rc<[usize]> = (1..=5).collect();
+    let card = |number: &usize, width: Pixels, _: &mut App| {
+        let words = format!("{:.0} wide", f32::from(width));
+        picture_card(format!("Instance {number}"), words)
+    };
+    long_card_grid(cards, card).sharing()
+}
+
 fn cards() -> impl IntoElement {
     let cards: Rc<[usize]> = (1..=100).collect();
-    let card = |number: &usize, _: &mut Window, _: &mut App| {
+    let card = |number: &usize, _: Pixels, _: &mut App| {
         picture_card(format!("Avatar {number}"), "").small()
     };
     long_card_grid(cards, card).small()

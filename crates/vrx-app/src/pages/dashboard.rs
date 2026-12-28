@@ -284,7 +284,7 @@ fn hot<'a>(
             let rooms = some_of(&rooms, FEW).into_iter();
             section.children(rooms.map(|room| hot_card(room, ui, store)))
         } else {
-            let rooms = some_of(&rooms, width.fit());
+            let rooms = some_of(&rooms, width.sharing());
             let shown = Shown::on_card(width.each(rooms.len()));
             let rooms = rooms.into_iter().map(|room| Together::of(room, ui));
             section.child(picture_row(

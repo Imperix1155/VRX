@@ -74,7 +74,7 @@ instances](pictures/dark-dashboard.jpg)
 | **Quick launch** | A button per platform that starts its game, without joining anybody. It needs Steam. If the game is open already, VRX says so |
 | **Wearing now** | Your avatar on each platform |
 | **Latest invites** | The newest invite from each platform, or somebody who asks you for one. Friend requests are in the [Inbox](#inbox) |
-| **Hot Instances** | The busiest [hot instances](#hot-instances) that fit, one from each platform first |
+| **Hot Instances** | Up to three of the busiest [hot instances](#hot-instances), one from each platform first. **See all** leads to the others |
 | **Popular now** | Popular public worlds from [Explore](#explore) |
 
 You can make it yours. Right-click a section to choose:
