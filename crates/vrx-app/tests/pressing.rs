@@ -5156,6 +5156,18 @@ fn a_section_has_its_own_menu(vrx: &mut Vrx) {
     vrx.point_at(switch);
     vrx.wait(1);
     assert!(!vrx.shows("Half") && vrx.shows("Reorder"));
+    // While the pointer keeps them open, Down and Up still go through the menu alone.
+    vrx.key("escape");
+    more(vrx);
+    assert!(vrx.shows("Half") && vrx.is_on("Reorder"));
+    for key in ["down", "up"] {
+        vrx.key(key);
+        assert!(!vrx.is_on("Reorder"));
+        vrx.key(key);
+        assert!(vrx.is_on("Reorder"), "{:?} after {key}", vrx.focused());
+    }
+    vrx.key("right");
+    assert!(vrx.is_on("One third"));
     // The keyboard goes there and back, and up and down in one of them.
     vrx.key("escape");
     on_hot(vrx);

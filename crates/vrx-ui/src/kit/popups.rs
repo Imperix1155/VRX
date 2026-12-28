@@ -665,9 +665,16 @@ impl RenderOnce for Menu {
                     _ => return,
                 };
                 cx.stop_propagation();
-                let keys = keys.as_ref().map(|beside| beside.read(cx).keys.clone());
-                let keys = keys.filter(|keys| keys.contains_focused(window, cx));
-                step.take_inside(keys.as_ref().unwrap_or(&popup), window, cx);
+                let is_beside = |window: &Window, cx: &App| {
+                    let keys = keys.as_ref().map(|beside| &beside.read(cx).keys);
+                    keys.is_some_and(|keys| keys.contains_focused(window, cx))
+                };
+                // Those beside it are in it, too, but only the right arrow key goes there.
+                let was_beside = is_beside(window, cx);
+                let is_there = |window: &Window, cx: &App| {
+                    popup.contains_focused(window, cx) && is_beside(window, cx) == was_beside
+                };
+                step.take_until(is_there, window, cx);
             });
         let list = match beside {
             Some(beside) => {

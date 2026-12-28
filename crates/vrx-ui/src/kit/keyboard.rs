@@ -307,12 +307,22 @@ impl Step {
 
     /// Stays inside `popup`.
     pub(super) fn take_inside(self, popup: &FocusHandle, window: &mut Window, cx: &mut App) {
+        self.take_until(|window, cx| popup.contains_focused(window, cx), window, cx);
+    }
+
+    /// Passes everything until `is_there`.
+    pub(super) fn take_until(
+        self,
+        is_there: impl Fn(&Window, &App) -> bool,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
         let mut first = None;
         loop {
             self.take(window, cx);
             let now = window.focused(cx);
-            // Back where it started: there is nothing inside to go to.
-            if popup.contains_focused(window, cx) || now == first {
+            // Back where it started: there is nothing to go to.
+            if is_there(window, cx) || now == first {
                 return;
             }
             first = first.or(now);
