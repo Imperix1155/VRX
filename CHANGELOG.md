@@ -12,6 +12,10 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
 - Hot Instances fills the page: one card takes the whole row, two take half of it each, and three
   a third each. There are never more than three beside each other.
 - The Dashboard shows no more than three hot instances. See all leads to the others.
+- While you drag a section of the Dashboard to another place, the others make room and an outline
+  shows where it will be. Esc puts it back.
+- The right-click menu of a Dashboard section is shorter. Point at Reorder for its width and for
+  Move up and Move down. Compact is a switch now.
 
 ### Security
 

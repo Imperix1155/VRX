@@ -37,7 +37,7 @@
 //! | A platform, short or in full         | [`platform_acronym_pill`] (VRC), [`platform_name_pill`] (VRChat) |
 //! | Another pill                         | [`instance_pill`], [`places_pill`], [`status_pill`], [`policy_space_pill`], [`tag_pill`], [`named_tag_pill`], [`plain_pill`] |
 //! | A button                             | [`button`], [`round_button`], [`star_button`], [`launch_button`] |
-//! | A choice                             | [`segmented`], [`on_off`], [`stepper`], [`menu_under`] a button with [`menu_item`], [`menu_title`] when it has several kinds, [`menu_at`] the pointer, [`settings_menu`] with [`choice_list`] |
+//! | A choice                             | [`segmented`], [`on_off`], [`stepper`], [`menu_under`] a button with [`menu_item`], [`menu_title`] when it has several kinds, [`Menu::more`] for those that belong to one of them, [`menu_setting`] for a switch, [`menu_at`] the pointer, [`settings_menu`] with [`choice_list`] |
 //! | A day                                | [`month`] |
 //! | A place to type                      | [`text_field`], [`password_field`], [`text_area`], [`field_with_button`] |
 //! | What opens over a page               | [`drawer`], [`sheet`], [`dialog`] with [`popup_list`] and, for what went wrong, [`Dialog::problem`], or [`popup_page`] for a [`long_list`] or a long text |

@@ -14,7 +14,7 @@ use std::{
 use anyhow::Result;
 use gpui::{
     AnyWindowHandle, App, AppContext, HeadlessAppContext, Keystroke, MouseButton, MouseDownEvent,
-    MouseUpEvent, PlatformInput, point, px, size,
+    MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, Point, point, px, size,
 };
 use vrx_app::{
     Accounts, AlertKind, Background, Backup, Backups, BeganAnew, Choosing, DashboardSection,
@@ -90,6 +90,9 @@ struct Scene {
     presses: &'static [&'static str],
     /// How often Tab is pressed after that, to show where the keyboard is.
     tabs: usize,
+    /// Where the pointer goes then. With more than one place, it takes what is at the first
+    /// one along to the others, and does not let go.
+    pointer: Vec<Point<Pixels>>,
     /// How many times as wide and as high as VRX opens.
     scale: (f32, f32),
 }
@@ -114,6 +117,7 @@ fn scene(name: impl Into<String>, show: impl Fn(&mut App) + 'static) -> Scene {
         about: None,
         presses: &[],
         tabs: 0,
+        pointer: Vec::new(),
         scale: AS_OPENED,
     }
 }
@@ -155,6 +159,36 @@ fn press(cx: &mut HeadlessAppContext, window: AnyWindowHandle, name: &str) -> Re
         window.dispatch_event(PlatformInput::MouseUp(up), cx);
     })?;
     draw(cx, window)
+}
+
+fn move_pointer(
+    cx: &mut HeadlessAppContext,
+    window: AnyWindowHandle,
+    places: &[Point<Pixels>],
+) -> Result<()> {
+    let button = MouseButton::Left;
+    let holds = places.len() > 1;
+    for (number, &position) in places.iter().enumerate() {
+        let moved = MouseMoveEvent {
+            position,
+            pressed_button: (number > 0).then_some(button),
+            ..Default::default()
+        };
+        let down = MouseDownEvent {
+            button,
+            position,
+            click_count: 1,
+            ..Default::default()
+        };
+        cx.update_window(window, |_, window, cx| {
+            window.dispatch_event(PlatformInput::MouseMove(moved), cx);
+            if holds && number == 0 {
+                window.dispatch_event(PlatformInput::MouseDown(down), cx);
+            }
+        })?;
+        draw(cx, window)?;
+    }
+    Ok(())
 }
 
 fn scenes() -> Vec<Scene> {
@@ -387,8 +421,26 @@ fn scenes() -> Vec<Scene> {
             store.save_failed = true;
         });
     }));
-    for (name, arranging) in [("arranging", true), ("arranged", false)] {
-        scenes.push(scene(name, move |cx| {
+    // Two sections from below: to the place of one that shares its row, and to the top.
+    let from = point(px(WINDOW_WIDTH * 0.45), px(WINDOW_HEIGHT * 0.7));
+    let beside = [
+        from,
+        from + point(px(8.0), px(0.0)),
+        from + point(px(300.0), px(24.0)),
+    ];
+    let above = [
+        from,
+        from - point(px(0.0), px(8.0)),
+        from + point(px(30.0), px(-190.0)),
+    ];
+    let arranging = [
+        ("arranging", true, Vec::new()),
+        ("dragging-beside", true, beside.into()),
+        ("dragging-above", true, above.into()),
+        ("arranged", false, Vec::new()),
+    ];
+    for (name, arranging, pointer) in arranging {
+        let show = move |cx: &mut App| {
             Store::go(cx, PageId::Dashboard);
             Store::change_settings(cx, |settings| {
                 settings.pages.rotate_left(3);
@@ -402,9 +454,14 @@ fn scenes() -> Vec<Scene> {
                 }
             });
             Store::arrange(cx, arranging);
-        }));
+        };
+        scenes.push(Scene {
+            pointer,
+            ..scene(name, show)
+        });
     }
-    scenes.push(scene("section-menu", |cx| {
+    let menu = point(px(WINDOW_WIDTH * 0.6), px(WINDOW_HEIGHT * 0.25));
+    let section_menu = scene("section-menu", move |cx| {
         Store::go(cx, PageId::Dashboard);
         Store::change_settings(cx, |settings| {
             for block in &mut settings.dashboard {
@@ -414,10 +471,14 @@ fn scenes() -> Vec<Scene> {
             }
         });
         let shown = DashboardSection::ALL.into();
-        let at = point(px(WINDOW_WIDTH * 0.6), px(WINDOW_HEIGHT * 0.25));
         let index = 5;
-        Store::offer_order(cx, at, Some(PointedAt { shown, index }));
-    }));
+        Store::offer_order(cx, menu, Some(PointedAt { shown, index }));
+    });
+    scenes.push(Scene {
+        // On the first choice, which has more of them beside it.
+        pointer: vec![menu + point(px(40.0), px(20.0))],
+        ..section_menu
+    });
     scenes.push(Scene {
         scale: TALL,
         presses: &["Movie night", "Offline (1)"],
@@ -1023,6 +1084,7 @@ fn main() -> Result<()> {
                 })?;
                 draw(&mut cx, window.into())?;
             }
+            move_pointer(&mut cx, window.into(), &scene.pointer)?;
             let path = format!("shots/{name}.png");
             cx.capture_screenshot(window.into())?.save(&path)?;
             println!("{path}");

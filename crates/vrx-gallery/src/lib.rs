@@ -134,14 +134,14 @@ impl Render for Gallery {
             Showing::Pieces | Showing::Steps | Showing::Favorites => None,
             Showing::Arranging => self.asked_at.map(|at| {
                 let menu = menu_at(at, move |window, cx| close(&(), window, cx));
-                popups::choices(menu).into_any_element()
+                popups::choices(menu, ui).into_any_element()
             }),
             Showing::Drawer => Some(popups::friend(ui).into_any_element()),
             Showing::Sheet => Some(popups::world(ui).into_any_element()),
             Showing::Question => Some(popups::question(ui).into_any_element()),
             Showing::Menu => {
                 let menu = menu_under(&self.bell, move |window, cx| close(&(), window, cx));
-                Some(popups::choices(menu).into_any_element())
+                Some(popups::choices(menu, ui).into_any_element())
             }
             Showing::Note => Some(toast("Something VRX did just now.").into_any_element()),
         };

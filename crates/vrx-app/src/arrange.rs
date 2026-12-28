@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use gpui::{App, Div, IntoElement, ParentElement, Window};
+use gpui::{AnyElement, App, Div, IntoElement, ParentElement, Window};
 use vrx_ui::{
     Ui,
     kit::*,
@@ -49,11 +49,17 @@ pub fn offer(ui: &Ui, store: &Store) -> Menu {
     let words = ui.say(if starts { REORDER } else { DONE });
     let choose = move |_: &_, _: &mut Window, cx: &mut App| Store::arrange(cx, starts);
     let menu = menu_at(store.asked_at, |_, cx| Store::choose(cx, None));
-    let menu = match store.asked_about.as_ref().and_then(|it| about(it, store)) {
-        Some((pointed, block)) => for_section(menu, pointed, block, ui, store).child(line()),
-        None => menu,
+    let everything = menu_item(words, words, choose);
+    let Some((pointed, block)) = store.asked_about.as_ref().and_then(|it| about(it, store)) else {
+        return menu.child(everything);
     };
-    menu.child(menu_item(words, words, choose))
+    let section = block.section;
+    let compact = section.can_be_compact().then(|| {
+        let switch = compact_on_off(section, ui, store);
+        menu_setting(ui.say(COMPACT), switch)
+    });
+    menu.more(everything, for_section(pointed, block, ui))
+        .children(compact)
 }
 
 /// The section that was asked about, as it is now.
@@ -64,7 +70,7 @@ fn about<'a>(pointed: &'a PointedAt, store: &'a Store) -> Option<(&'a PointedAt,
 }
 
 /// How wide a section is, and where it goes, without moving everything around.
-fn for_section(menu: Menu, pointed: &PointedAt, block: &Block, ui: &Ui, store: &Store) -> Menu {
+fn for_section(pointed: &PointedAt, block: &Block, ui: &Ui) -> Vec<AnyElement> {
     let section = block.section;
     let shares = Share::ALL.map(|share| {
         let words = labels::share(share, ui.language);
@@ -83,15 +89,6 @@ fn for_section(menu: Menu, pointed: &PointedAt, block: &Block, ui: &Ui, store: &
         })
     });
     let with_room = fills.is_some().then(|| menu_title(ui.say(WITH_ROOM)));
-    let is_compact = store.settings.compact.contains(&section);
-    let compact = section.can_be_compact().then(|| {
-        let choice = choice(ui.say(COMPACT), move |settings| {
-            if !settings.compact.remove(&section) {
-                settings.compact.insert(section);
-            }
-        });
-        choice.chosen(is_compact)
-    });
     let (from, last) = (pointed.index, pointed.shown.len().saturating_sub(1));
     let goes = [
         (MOVE_UP, from.checked_sub(1)),
@@ -106,13 +103,14 @@ fn for_section(menu: Menu, pointed: &PointedAt, block: &Block, ui: &Ui, store: &
         };
         choice(ui.say(words), go).off(to.is_none())
     });
-    menu.child(menu_title(ui.say(WIDTH)))
-        .children(shares)
-        .children(with_room)
-        .children(fills.into_iter().flatten())
-        .child(line())
-        .children(compact)
-        .children(goes)
+    let mut choices = vec![menu_title(ui.say(WIDTH)).into_any_element()];
+    choices.extend(shares.map(IntoElement::into_any_element));
+    choices.extend(with_room.map(IntoElement::into_any_element));
+    let fills = fills.into_iter().flatten();
+    choices.extend(fills.map(IntoElement::into_any_element));
+    choices.push(line().into_any_element());
+    choices.extend(goes.map(IntoElement::into_any_element));
+    choices
 }
 
 /// Changes the settings and closes the menu.
@@ -157,8 +155,12 @@ pub fn compact_switch(
     ui: &Ui,
     store: &Store,
 ) -> impl IntoElement + use<> {
+    with_name(COMPACT, compact_on_off(section, ui, store), ui)
+}
+
+fn compact_on_off(section: DashboardSection, ui: &Ui, store: &Store) -> Segmented {
     let is_compact = store.settings.compact.contains(&section);
-    small_switch(section, COMPACT, is_compact, ui, move |settings, on| {
+    switch(section, COMPACT, is_compact, ui, move |settings, on| {
         if on {
             settings.compact.insert(section);
         } else {
@@ -170,26 +172,28 @@ pub fn compact_switch(
 /// Whether a section takes the room that is left in its row.
 pub fn fill_switch(block: &Block, ui: &Ui) -> impl IntoElement + use<> {
     let section = block.section;
-    small_switch(section, FILL, block.fills, ui, move |settings, on| {
+    let switch = switch(section, FILL, block.fills, ui, move |settings, on| {
         change_block(settings, section, |block| block.fills = on);
-    })
+    });
+    with_name(FILL, switch, ui)
 }
 
-fn small_switch(
+fn with_name(what: Words, switch: Segmented, ui: &Ui) -> Div {
+    pill_row().child(page_note(ui.say(what))).child(switch)
+}
+
+fn switch(
     section: DashboardSection,
     what: Words,
     is_on: bool,
     ui: &Ui,
     turn: impl Fn(&mut Settings, bool) + 'static,
-) -> Div {
+) -> Segmented {
     let words = ui.say(what);
     let id = format!("{} {section:?}", what.in_language(Language::English));
     let switch = on_off(id, is_on, ui, move |on, _, cx| {
         let on = *on;
         Store::change_settings(cx, |settings| turn(settings, on));
     });
-    let label = format!("{words}, {}", ui.say(section.label()));
-    pill_row()
-        .child(page_note(words))
-        .child(switch.label(label))
+    switch.label(format!("{words}, {}", ui.say(section.label())))
 }
