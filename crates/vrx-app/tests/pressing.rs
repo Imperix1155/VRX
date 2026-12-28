@@ -187,6 +187,16 @@ impl Vrx {
         self.draw();
     }
 
+    /// Makes the window another size, as somebody does who drags its edge.
+    fn resize(&mut self, width: f32, height: f32) {
+        let go = |_, window: &mut gpui::Window, cx: &mut gpui::App| {
+            window.resize(size(px(width), px(height)));
+            window.bounds_changed(cx);
+        };
+        self.cx.update_window(self.window, go).unwrap();
+        self.draw();
+    }
+
     /// Every named thing on screen and where it is. What is on top comes last. Words beside
     /// the pointer only repeat what is there.
     fn named(&mut self) -> Vec<(String, Bounds<Pixels>)> {
@@ -5805,6 +5815,23 @@ fn worlds_grow_with_the_window(_: &mut Vrx) {
     }
 }
 
+/// Wider cards show larger pictures, but VRX asks for each one only once. Here it cannot save
+/// any, as when the disk is full.
+fn a_wider_window_asks_for_no_picture_again(_: &mut Vrx) {
+    let [small, .., wide] = SCREENS;
+    let vrx = &mut Vrx::open_sized(true, small.0, small.1);
+    vrx.press("Hot Instances");
+    let mut asked = |(width, height, _): (f32, f32, usize)| {
+        vrx.resize(width, height);
+        for _ in 0..10 {
+            vrx.draw();
+        }
+        vrx.asked.take().remove("picture").unwrap_or_default()
+    };
+    assert!(asked(small) > 0);
+    assert_eq!([wide, small, wide].map(asked), [0; 3]);
+}
+
 /// Each platform lists as many worlds as VRX asks it for.
 fn list_many_worlds(vrx: &mut Vrx) {
     vrx.cx.update(|cx| {
@@ -5855,6 +5882,11 @@ fn explore_fills_its_rows(_: &mut Vrx) {
         assert!(rows * across >= WORLDS_LISTED, "{rows} rows at {width}");
         let kept = vrx.store(|store| store.settings.worlds_most);
         assert!(kept as usize <= WORLDS_LISTED, "{kept} at {width}");
+        vrx.change(|store| store.data.lists.values_mut().for_each(Vec::clear));
+        assert!(vrx.shows("No worlds"), "{width}");
+        let said = vrx.heard("Worlds shown", Node::numeric_value);
+        assert_eq!(said, Some(0.0), "{width}");
+        assert!(is_end(vrx, "Less") && is_end(vrx, "More"), "{width}");
     }
 }
 
@@ -6651,6 +6683,10 @@ const SIGNED_IN: &[Check] = &[
     ("words fit on another screen", words_fit_on_another_screen),
     ("a card alone stays low", a_card_alone_stays_low),
     ("worlds grow with the window", worlds_grow_with_the_window),
+    (
+        "a wider window asks for no picture again",
+        a_wider_window_asks_for_no_picture_again,
+    ),
     ("Explore says it on one line", explore_says_it_on_one_line),
     ("Explore fills its rows", explore_fills_its_rows),
     ("the Dashboard counts", the_dashboard_counts),

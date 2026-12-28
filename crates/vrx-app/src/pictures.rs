@@ -180,7 +180,8 @@ impl Shelf {
             stays
         });
         let kept = &self.kept;
-        self.waiting.retain(|wanted| kept.contains_key(wanted));
+        self.waiting
+            .retain(|wanted| matches!(kept.get(wanted), Some(Kept::Waiting(_))));
         gone
     }
 
@@ -423,9 +424,8 @@ fn load_one(cx: &mut App) -> bool {
     };
     shelf.kept.insert(wanted.clone(), Kept::Loading);
     *shelf.loading.entry(platform).or_default() += 1;
-    let scale = shelf.scale;
-    let size = dots_of(wanted.shown, scale);
-    let saved_size = dots_of(wanted.shown.saved_as(), scale);
+    let (mut shown, scale) = (wanted.shown, shelf.scale);
+    let saved_size = dots_of(shown.saved_as(), scale);
     let folder = store.pictures.folder.as_ref();
     let file = folder.map(|all| file_of(all, &wanted, saved_size));
     let address = wanted.address.clone();
@@ -438,19 +438,21 @@ fn load_one(cx: &mut App) -> bool {
                 let sent = adapter.picture(&by, &address)?;
                 let picture = unpack(&sent).ok_or(Problem::Unexpected)?;
                 let picture = shrink(picture, saved_size);
-                if let Some(file) = file {
+                let is_saved = file.is_some_and(|file| {
                     let _alone = disk.lock().unwrap_or_else(PoisonError::into_inner);
                     // After a sign-out nothing new may be there.
-                    if by.stop.is_stopped() {
-                        return Err(Problem::Stopped);
-                    }
-                    // Without a copy it only loads again next time.
-                    save(&file, &picture).ok();
+                    !by.stop.is_stopped() && save(&file, &picture).is_ok()
+                });
+                if !is_saved {
+                    // Then the copy for every card stays in memory, so that a wider one does
+                    // not ask again.
+                    shown = shown.saved_as();
                 }
                 picture
             }
         };
-        Ok(on_screen(shrink(picture, size)))
+        let picture = on_screen(shrink(picture, dots_of(shown, scale)));
+        Ok((picture, shown))
     });
     cx.spawn(async move |cx| {
         let picture = picture.await;
@@ -460,34 +462,37 @@ fn load_one(cx: &mut App) -> bool {
             if let Some(loading) = shelf.loading.get_mut(&platform) {
                 *loading -= 1;
             }
+            shelf.kept.remove(&wanted);
             let missing = |after| Kept::Missing { until: now + after };
-            let picture = picture.and_then(|picture| {
+            let picture = picture.and_then(|(picture, shown)| {
                 // The window may be on another screen by now.
-                let is_soft = can_be_sharper(&picture.0, wanted.shown, scale, shelf.scale);
+                let is_soft = can_be_sharper(&picture.0, shown, scale, shelf.scale);
                 let is_wanted = !stop.is_stopped() && !is_soft;
-                is_wanted.then_some(picture).ok_or(Problem::Stopped)
+                is_wanted
+                    .then_some((picture, shown))
+                    .ok_or(Problem::Stopped)
             });
-            let kept = match picture {
-                Ok((picture, bytes)) => {
+            let (shown, kept) = match picture {
+                Ok(((picture, bytes), shown)) => {
                     shelf.bytes += bytes;
-                    Kept::Here {
+                    let here = Kept::Here {
                         picture: Arc::new(picture),
                         bytes,
                         seen: now,
-                    }
+                    };
+                    (shown, here)
                 }
                 Err(Problem::Stopped) => {
-                    shelf.kept.remove(&wanted);
                     drop(shelf);
                     cx.refresh_windows();
                     return;
                 }
                 Err(problem) if problem.passes() || problem == Problem::Ended => {
-                    missing(AGAIN_AFTER)
+                    (wanted.shown, missing(AGAIN_AFTER))
                 }
-                Err(_) => missing(GONE_FOR),
+                Err(_) => (wanted.shown, missing(GONE_FOR)),
             };
-            shelf.kept.insert(wanted, kept);
+            shelf.kept.insert(Wanted { shown, ..wanted }, kept);
             drop(shelf);
             // Drawing asks for the next ones.
             cx.refresh_windows();

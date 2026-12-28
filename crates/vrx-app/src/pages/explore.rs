@@ -82,13 +82,10 @@ fn worlds(list: WorldList, data: &Data, ui: &Ui) -> Vec<Key> {
 }
 
 /// How many worlds show when somebody wants this many, and the fewest and the most there are
-/// to pick. A row is full, unless the list ends in it.
-fn full_rows(wanted: u32, across: u32, list: &[Key]) -> (u32, (u32, u32)) {
-    let there = match list {
-        // It is on its way.
-        [] => u32::MAX,
-        list => list.len() as u32,
-    };
+/// to pick. A row is full, unless the list ends in it. Nobody knows how many are `there` before
+/// the list is.
+fn full_rows(wanted: u32, across: u32, there: Option<usize>) -> (u32, (u32, u32)) {
+    let there = there.map_or(u32::MAX, |there| there as u32);
     let full = |count: u32| count.next_multiple_of(across).min(there);
     (full(wanted), (full(WORLDS_FEWEST), full(WORLDS_MOST)))
 }
@@ -98,13 +95,11 @@ pub struct Explore;
 impl Explore {
     /// The first worlds of a platform's list, or what stands in for them.
     fn list(
-        list: WorldList,
+        sources: &Sources,
         (mut worlds, count): (Vec<Key>, u32),
         content: gpui::Div,
         ui: &Ui,
-        store: &Store,
     ) -> gpui::Div {
-        let sources = Sources::of(&Question::Worlds(list), sources::WORLDS, ui, store);
         if let Some(connect) = sources.connect(Icon::Explore, ui) {
             return content.child(connect);
         }
@@ -184,9 +179,12 @@ impl Render for Explore {
         let content = stack().child(lists);
         let content = match store.list {
             Some(list) => {
+                let sources = Sources::of(&Question::Worlds(list), sources::WORLDS, ui, store);
                 let worlds = worlds(list, &store.data, ui);
+                let is_known = !worlds.is_empty() || sources.is_all_here();
+                let there = is_known.then_some(worlds.len());
                 let across = row_width(window).growing() as u32;
-                let (count, picks) = full_rows(store.settings.worlds_most, across, &worlds);
+                let (count, picks) = full_rows(store.settings.worlds_most, across, there);
                 let shown = stepper("shown", ui.say(SHOWN), count, picks, |most, _, cx| {
                     Store::change_settings(cx, |settings| {
                         settings.worlds_most = most.min(WORLDS_MOST);
@@ -196,7 +194,7 @@ impl Render for Explore {
                     .child(page_note(ui.say(SHOWN)))
                     .child(shown.by(across));
                 let content = content.child(about.at_end(shown));
-                Self::list(list, (worlds, count), content, ui, store)
+                Self::list(&sources, (worlds, count), content, ui)
             }
             // The user's own favorites are always all there.
             None => Self::favorites(content.child(about), ui, store),
@@ -231,16 +229,16 @@ mod tests {
 
     #[test]
     fn rows_are_full_as_long_as_there_are_worlds() {
-        let list = |count| vec![Key::new(Platform::ALL[0], "wrld"); count];
         // What the user wants, how many are beside each other, how many there are.
-        let rows = |wanted, across, there| full_rows(wanted, across, &list(there));
+        let rows = |wanted, across, there| full_rows(wanted, across, Some(there));
         assert_eq!(rows(6, 2, 24), (6, (2, 12)));
         assert_eq!(rows(6, 5, 24), (10, (5, 15)));
         assert_eq!(rows(WORLDS_MOST, 7, 24), (14, (7, 14)));
         // With one platform on, the last row is what is left.
         assert_eq!(rows(WORLDS_MOST, 5, 12), (12, (5, 12)));
         assert_eq!(rows(6, 5, 3), (3, (3, 3)));
+        assert_eq!(rows(6, 5, 0), (0, (0, 0)));
         // While the list is on its way, as many as it may have.
-        assert_eq!(rows(6, 5, 0), (10, (5, 15)));
+        assert_eq!(full_rows(6, 5, None), (10, (5, 15)));
     }
 }
