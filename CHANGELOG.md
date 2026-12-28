@@ -7,6 +7,10 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
 
 ## [Unreleased]
 
+### Security
+
+- On Linux, VRX uses a corrected version of the package that talks to your desktop.
+
 ## [2.0.0-dev.1] - 2026-12-27
 
 VRX is built anew, from the ground up. It looks and works like the VRX you know, and is much
