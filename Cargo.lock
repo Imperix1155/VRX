@@ -6894,7 +6894,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vrx-app"
-version = "2.0.0-dev.2"
+version = "2.0.0-dev.3"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -6930,7 +6930,7 @@ dependencies = [
 
 [[package]]
 name = "vrx-core"
-version = "2.0.0-dev.2"
+version = "2.0.0-dev.3"
 dependencies = [
  "icu_normalizer",
  "serde",
@@ -6939,7 +6939,7 @@ dependencies = [
 
 [[package]]
 name = "vrx-gallery"
-version = "2.0.0-dev.2"
+version = "2.0.0-dev.3"
 dependencies = [
  "anyhow",
  "gpui-ce",
@@ -6950,7 +6950,7 @@ dependencies = [
 
 [[package]]
 name = "vrx-licenses"
-version = "2.0.0-dev.2"
+version = "2.0.0-dev.3"
 dependencies = [
  "anyhow",
  "flate2",
@@ -6960,7 +6960,7 @@ dependencies = [
 
 [[package]]
 name = "vrx-platforms"
-version = "2.0.0-dev.2"
+version = "2.0.0-dev.3"
 dependencies = [
  "base64",
  "fastrand",
@@ -6983,7 +6983,7 @@ dependencies = [
 
 [[package]]
 name = "vrx-release"
-version = "2.0.0-dev.2"
+version = "2.0.0-dev.3"
 dependencies = [
  "anyhow",
  "base64",
@@ -6995,7 +6995,7 @@ dependencies = [
 
 [[package]]
 name = "vrx-ui"
-version = "2.0.0-dev.2"
+version = "2.0.0-dev.3"
 dependencies = [
  "gpui-ce",
  "gpui_ce_elements",
@@ -7013,7 +7013,7 @@ dependencies = [
 
 [[package]]
 name = "vrx-updates"
-version = "2.0.0-dev.2"
+version = "2.0.0-dev.3"
 dependencies = [
  "base64",
  "rustls",

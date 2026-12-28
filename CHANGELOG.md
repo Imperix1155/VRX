@@ -7,6 +7,8 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
 
 ## [Unreleased]
 
+## [2.0.0-dev.3] - 2026-12-28
+
 ### Changed
 
 - Hot Instances fills the page: one card takes the whole row, two take half of it each, and three
