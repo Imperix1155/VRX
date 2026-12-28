@@ -49,6 +49,7 @@ pub fn loading_small_cards(id: impl Into<ElementId>, count: usize) -> Loading {
 enum Shape {
     Rows,
     Cards,
+    GrowingCards,
     SmallCards,
 }
 
@@ -57,6 +58,14 @@ pub struct Loading {
     id: ElementId,
     shape: Shape,
     count: usize,
+}
+
+impl Loading {
+    /// For cards in a grid that is [`growing`](super::CardGrid::growing).
+    pub fn growing(mut self) -> Self {
+        self.shape = Shape::GrowingCards;
+        self
+    }
 }
 
 impl RenderOnce for Loading {
@@ -77,6 +86,10 @@ impl RenderOnce for Loading {
         let shapes = match self.shape {
             Shape::Rows => list().children(count.map(|_| row())).into_any_element(),
             Shape::Cards => card_grid()
+                .children(count.map(|_| card(PICTURE_RATIO)))
+                .into_any_element(),
+            Shape::GrowingCards => card_grid()
+                .growing()
                 .children(count.map(|_| card(PICTURE_RATIO)))
                 .into_any_element(),
             Shape::SmallCards => small_card_grid()

@@ -22,7 +22,7 @@ use crate::{
     settings::{WORLDS_FEWEST, WORLDS_MOST},
     store::{PageId, Store},
     words::NO_WORLDS,
-    worlds::{named_world_card, world_card},
+    worlds::{in_a_grid, named_world_card, world_card},
 };
 
 const LISTS: Words = words("Which worlds to show", "表示するワールド");
@@ -74,33 +74,53 @@ const WITH_GAMES: Words = words(
 /// How many empty cards show while a list is on its way.
 const CARDS: usize = 6;
 
-/// Up to `most` worlds of a list.
-fn worlds(list: WorldList, data: &Data, ui: &Ui, most: usize) -> Vec<Key> {
+/// The worlds of a list.
+fn worlds(list: WorldList, data: &Data, ui: &Ui) -> Vec<Key> {
     let shown = ui.platforms.iter().filter(|one| ui.shows(*one));
     let lists = shown.filter_map(|platform| data.lists.get(&(platform, list)));
-    in_turns(lists).into_iter().take(most).cloned().collect()
+    in_turns(lists).into_iter().cloned().collect()
+}
+
+/// How many worlds show when somebody wants this many, and the fewest and the most there are
+/// to pick. A row is full, unless the list ends in it.
+fn full_rows(wanted: u32, across: u32, list: &[Key]) -> (u32, (u32, u32)) {
+    let there = match list {
+        // It is on its way.
+        [] => u32::MAX,
+        list => list.len() as u32,
+    };
+    let full = |count: u32| count.next_multiple_of(across).min(there);
+    (full(wanted), (full(WORLDS_FEWEST), full(WORLDS_MOST)))
 }
 
 pub struct Explore;
 
 impl Explore {
-    /// The worlds of a platform's list, or what stands in for them.
-    fn list(list: WorldList, content: gpui::Div, ui: &Ui, store: &Store) -> gpui::Div {
+    /// The first worlds of a platform's list, or what stands in for them.
+    fn list(
+        list: WorldList,
+        (mut worlds, count): (Vec<Key>, u32),
+        content: gpui::Div,
+        ui: &Ui,
+        store: &Store,
+    ) -> gpui::Div {
         let sources = Sources::of(&Question::Worlds(list), sources::WORLDS, ui, store);
         if let Some(connect) = sources.connect(Icon::Explore, ui) {
             return content.child(connect);
         }
-        let most = store.settings.worlds_most;
-        let worlds: Rc<[Key]> = worlds(list, &store.data, ui, most as usize).into();
+        worlds.truncate(count as usize);
+        let worlds: Rc<[Key]> = worlds.into();
         let content = content.children(sources.notices(ui));
         if !worlds.is_empty() {
-            return content.child(long_card_grid(worlds, |key, _, cx| {
-                let card = world_card(key, cx.global::<Ui>(), Store::of(cx));
+            let cards = long_card_grid(worlds, |key, window, cx| {
+                let shown = in_a_grid(window);
+                let card = world_card(key, shown, cx.global::<Ui>(), Store::of(cx));
                 card.unwrap_or_else(|| picture_card("", ""))
-            }));
+            });
+            return content.child(cards.growing());
         }
         if sources.is_loading() {
-            return content.child(loading_cards("loading", CARDS));
+            return content.child(loading_cards("loading", count as usize).growing());
         }
         content.children(
             sources
@@ -130,21 +150,23 @@ impl Explore {
         let favorites = in_turns(shown().map(|platform| favorites::worlds(platform, store)));
         if favorites.is_empty() {
             if sources.is_loading() {
-                return content.child(loading_cards("loading", CARDS));
+                return content.child(loading_cards("loading", CARDS).growing());
             }
             let none = || empty_state(Icon::Explore, ui.say(NO_FAVORITES), "");
             return content.children(is_whole.then(none));
         }
         let favorites: Rc<[(Key, Named)]> = favorites.into();
-        content.child(long_card_grid(favorites, |(key, world), _, cx| {
-            let card = named_world_card(key, world, cx.global::<Ui>(), Store::of(cx));
+        let cards = long_card_grid(favorites, |(key, world), window, cx| {
+            let shown = in_a_grid(window);
+            let card = named_world_card(key, world, shown, cx.global::<Ui>(), Store::of(cx));
             card.unwrap_or_else(|| picture_card("", ""))
-        }))
+        });
+        content.child(cards.growing())
     }
 }
 
 impl Render for Explore {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let ui = cx.global::<Ui>();
         let store = Store::of(cx);
         let lists = ALL.map(|(list, name, _)| (list, ui.say(name)));
@@ -152,33 +174,32 @@ impl Render for Explore {
             let list = *list;
             Store::show(cx, |store| store.list = list);
         });
-        let shown = stepper(
-            "shown",
-            ui.say(SHOWN),
-            store.settings.worlds_most,
-            (WORLDS_FEWEST, WORLDS_MOST),
-            |most, _, cx| {
-                Store::change_settings(cx, |settings| settings.worlds_most = most);
-            },
-        );
         let has_games = store.list.is_none() && store.settings.game_favorites;
         let hint = ALL.iter().find(|(list, ..)| *list == store.list);
         let hint = hint.map(|(_, _, hint)| if has_games { WITH_GAMES } else { *hint });
-        let content = stack()
-            .child(
-                toolbar()
-                    .child(lists.label(ui.say(LISTS)))
-                    .at_end(refresh(ui, store)),
-            )
-            .children(hint.map(|hint| page_note(ui.say(hint))));
-        // The user's own favorites are always all there.
-        let shown = store
-            .list
-            .map(|_| toolbar().at_end(page_note(ui.say(SHOWN))).at_end(shown));
-        let content = content.children(shown);
+        let about = toolbar().children(hint.map(|hint| page_note(ui.say(hint))));
+        let lists = toolbar()
+            .child(lists.label(ui.say(LISTS)))
+            .at_end(refresh(ui, store));
+        let content = stack().child(lists);
         let content = match store.list {
-            Some(list) => Self::list(list, content, ui, store),
-            None => Self::favorites(content, ui, store),
+            Some(list) => {
+                let worlds = worlds(list, &store.data, ui);
+                let across = row_width(window).growing() as u32;
+                let (count, picks) = full_rows(store.settings.worlds_most, across, &worlds);
+                let shown = stepper("shown", ui.say(SHOWN), count, picks, |most, _, cx| {
+                    Store::change_settings(cx, |settings| {
+                        settings.worlds_most = most.min(WORLDS_MOST);
+                    });
+                });
+                let shown = pill_row()
+                    .child(page_note(ui.say(SHOWN)))
+                    .child(shown.by(across));
+                let content = content.child(about.at_end(shown));
+                Self::list(list, (worlds, count), content, ui, store)
+            }
+            // The user's own favorites are always all there.
+            None => Self::favorites(content.child(about), ui, store),
         };
         page_with_top(PageId::Explore, cx).child(glass_panel().child(content))
     }
@@ -199,12 +220,27 @@ mod tests {
             let key = data.list_world(world);
             data.lists.entry((platform, list)).or_default().push(key);
         }
-        let popular = worlds(list, &data, &ui, 4);
-        assert_eq!(popular.len(), 4);
+        let popular = worlds(list, &data, &ui);
+        assert!(popular.len() >= 4);
         let turns: Vec<_> = ui.platforms.iter().collect();
-        for (index, world) in popular.iter().enumerate() {
+        for (index, world) in popular.iter().take(4).enumerate() {
             assert!(world.is_on(turns[index % turns.len()]));
         }
-        assert!(worlds(WorldList::New, &data, &ui, 4).is_empty());
+        assert!(worlds(WorldList::New, &data, &ui).is_empty());
+    }
+
+    #[test]
+    fn rows_are_full_as_long_as_there_are_worlds() {
+        let list = |count| vec![Key::new(Platform::ALL[0], "wrld"); count];
+        // What the user wants, how many are beside each other, how many there are.
+        let rows = |wanted, across, there| full_rows(wanted, across, &list(there));
+        assert_eq!(rows(6, 2, 24), (6, (2, 12)));
+        assert_eq!(rows(6, 5, 24), (10, (5, 15)));
+        assert_eq!(rows(WORLDS_MOST, 7, 24), (14, (7, 14)));
+        // With one platform on, the last row is what is left.
+        assert_eq!(rows(WORLDS_MOST, 5, 12), (12, (5, 12)));
+        assert_eq!(rows(6, 5, 3), (3, (3, 3)));
+        // While the list is on its way, as many as it may have.
+        assert_eq!(rows(6, 5, 0), (10, (5, 15)));
     }
 }

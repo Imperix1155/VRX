@@ -603,18 +603,31 @@ pub enum Share {
 /// the sidebar in the smallest window. Small ones, such as avatars, fit three.
 pub const PICTURE_CARD_LEAST: f32 = 256.0;
 pub const SMALL_CARD_LEAST: f32 = 164.0;
+/// Worlds are worth a closer look. On a large screen their cards get wider instead of more: this
+/// many share a row until each is this wide.
+pub const GROWING_CARDS: usize = 5;
+pub const GROWING_CARD_MOST: f32 = 730.0;
 /// A card picture's width to its height.
 pub const PICTURE_RATIO: (f32, f32) = (16.0, 7.0);
+/// On the Dashboard, a few cards share the whole row, and one alone is as wide as the page. A
+/// picture there gets no taller than this, and takes no more than this share of the window's
+/// height.
+pub const LOW_PICTURE_HEIGHT: f32 = 268.0;
+pub const LOW_PICTURE_SHARE: f32 = 0.18;
 pub const SMALL_PICTURE_RATIO: (f32, f32) = (4.0, 3.0);
 /// The same for the world in a friend's details.
 pub const DRAWER_PICTURE_RATIO: (f32, f32) = (16.0, 9.0);
 /// How large pictures from the platforms are kept: enough for the largest round
-/// one, and for one across a card or a drawer.
+/// one, for one across a card or a drawer, and for one across a card on a large screen.
 pub const KEPT_SMALL: (f32, f32) = (
     AvatarSize::Large as u8 as f32,
     AvatarSize::Large as u8 as f32,
 );
 pub const KEPT_LARGE: (f32, f32) = (420.0, 315.0);
+pub const KEPT_WIDE: (f32, f32) = (
+    GROWING_CARD_MOST,
+    GROWING_CARD_MOST * PICTURE_RATIO.1 / PICTURE_RATIO.0,
+);
 /// A picture beside words.
 pub const THUMB: (f32, f32) = (60.0, 45.0);
 /// A group's own icon, and the line around it.

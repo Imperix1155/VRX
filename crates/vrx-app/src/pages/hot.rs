@@ -16,10 +16,11 @@ use super::{
 };
 use crate::{
     data::{HotRoom, Key},
+    pictures::Shown,
     settings::{HOT_FEWEST, HOT_MOST},
     store::{Details, PageId, Store},
     words::{NOTHING_HOT, world},
-    worlds::world_picture,
+    worlds::in_a_grid,
 };
 
 const LEAST: Words = words("Min. friends", "最少フレンド数");
@@ -69,12 +70,13 @@ impl Together {
     }
 }
 
-pub(super) fn card(together: &Together, ui: &Ui, store: &Store) -> PictureCard {
+pub(super) fn card(together: &Together, shown: Shown, ui: &Ui, store: &Store) -> PictureCard {
     let Together { place, names } = together;
     let platform = place.access.platform;
     let world_key = Key::new(platform, &place.world_id);
     let id = format!("hot {world_key} {}", place.instance_id);
-    let picture = world_picture(&world_key, store);
+    let picture = store.data.world_picture(&world_key);
+    let picture = store.pictures.get(platform, picture, shown);
     let details = Details::Room {
         world: world_key,
         room: place.instance_id.clone(),
@@ -130,15 +132,16 @@ impl Render for Hot {
             .children(sources.notices(ui))
             .children(sources::nobody_seen(ui, store));
         let content = if !rooms.is_empty() {
-            content.child(long_card_grid(rooms, |room, _, cx| {
-                card(room, cx.global::<Ui>(), Store::of(cx))
-            }))
+            let cards = long_card_grid(rooms, |room, window, cx| {
+                card(room, in_a_grid(window), cx.global::<Ui>(), Store::of(cx))
+            });
+            content.child(cards.growing())
         } else if sources.is_all_here() {
             let detail = fill(ui.say(EMPTY_DETAIL), least);
             content.child(empty_state(Icon::Hot, ui.say(NOTHING_HOT), detail))
         } else {
             let loading = sources.is_loading();
-            content.children(loading.then(|| loading_cards("loading", CARDS)))
+            content.children(loading.then(|| loading_cards("loading", CARDS).growing()))
         };
         page.child(glass_panel().child(content))
     }

@@ -924,6 +924,7 @@ pub fn stepper(
         value,
         least,
         most,
+        step: 1,
         change: Rc::new(on_change),
     }
 }
@@ -937,10 +938,28 @@ pub struct Stepper {
     value: u32,
     least: u32,
     most: u32,
+    step: u32,
     change: Pick<u32>,
 }
 
 impl Stepper {
+    /// It stops only at numbers that this one goes into, and at both ends.
+    pub fn by(mut self, step: u32) -> Self {
+        self.step = step.max(1);
+        self
+    }
+
+    /// Where − and + go. `None` when that is no way.
+    fn beside(&self) -> (Option<u32>, Option<u32>) {
+        let (value, step) = (self.value, self.step);
+        let less = (value.saturating_sub(1) / step * step).max(self.least);
+        let more = (value / step * step).saturating_add(step).min(self.most);
+        (
+            (less < value).then_some(less),
+            (value < more).then_some(more),
+        )
+    }
+
     /// Shows these words in the number's place. `names` say what its two buttons do.
     pub fn says(mut self, words: impl Into<SharedString>, names: (Words, Words)) -> Self {
         self.words = Some(words.into());
@@ -965,7 +984,7 @@ impl RenderOnce for Stepper {
             let step = round_button(name, icon, label)
                 .named(labels::fill(&whole, &self.label))
                 .sized(RoundSize::Small);
-            match next.filter(|next| (self.least..=self.most).contains(next)) {
+            match next {
                 Some(next) => {
                     let change = self.change.clone();
                     step.on_press(move |_, window, cx| change(next, window, cx))
@@ -973,18 +992,9 @@ impl RenderOnce for Stepper {
                 None => step.off(true),
             }
         };
-        let less = step(
-            "less",
-            Icon::Minus,
-            ui.say(self.names.0),
-            self.value.checked_sub(1),
-        );
-        let more = step(
-            "more",
-            Icon::Plus,
-            ui.say(self.names.1),
-            self.value.checked_add(1),
-        );
+        let (less, more) = self.beside();
+        let less = step("less", Icon::Minus, ui.say(self.names.0), less);
+        let more = step("more", Icon::Plus, ui.say(self.names.1), more);
         let (value, width) = match self.words {
             Some(words) => (words, STEPPER_WORDS_WIDTH),
             None => (self.value.to_string().into(), STEPPER_VALUE_WIDTH),
@@ -1013,5 +1023,24 @@ impl RenderOnce for Stepper {
                     .child(written(value)),
             )
             .child(more)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_stepper_goes_to_full_numbers_and_to_its_ends() {
+        let beside = |value, step| {
+            let stepper = stepper("number", "Number", value, (2, 12), |_, _, _| {});
+            stepper.by(step).beside()
+        };
+        assert_eq!(beside(6, 1), (Some(5), Some(7)));
+        assert_eq!(beside(6, 5), (Some(5), Some(10)));
+        assert_eq!(beside(10, 5), (Some(5), Some(12)));
+        assert_eq!(beside(12, 5), (Some(10), None));
+        assert_eq!(beside(5, 5), (Some(2), Some(10)));
+        assert_eq!(beside(2, 5), (None, Some(5)));
     }
 }

@@ -11,7 +11,7 @@ use gpui::{
 
 use crate::{style::TokenStyle, tokens::*};
 
-use super::{PictureCard, grid_columns, keyboard::RowKeys, page_room};
+use super::{PictureCard, RowWidth, keyboard::RowKeys, page_room, row_width};
 
 /// Makes the row or the card at this place.
 type Build<Made> = Box<dyn Fn(usize, &mut Window, &mut App) -> Made>;
@@ -212,7 +212,7 @@ pub fn long_card_grid<T: 'static>(
 ) -> LongCardGrid {
     LongCardGrid {
         count: items.len(),
-        least: PICTURE_CARD_LEAST,
+        across: RowWidth::fit,
         build: Box::new(move |index, window, cx| build(&items[index], window, cx)),
     }
 }
@@ -220,21 +220,27 @@ pub fn long_card_grid<T: 'static>(
 #[derive(IntoElement)]
 pub struct LongCardGrid {
     count: usize,
-    least: f32,
+    across: fn(RowWidth) -> usize,
     build: Build<PictureCard>,
 }
 
 impl LongCardGrid {
     /// For smaller cards, such as avatars.
     pub fn small(mut self) -> Self {
-        self.least = SMALL_CARD_LEAST;
+        self.across = RowWidth::fit_small;
+        self
+    }
+
+    /// See [`CardGrid::growing`](super::CardGrid::growing).
+    pub fn growing(mut self) -> Self {
+        self.across = RowWidth::growing;
         self
     }
 }
 
 impl RenderOnce for LongCardGrid {
     fn render(self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
-        let columns = grid_columns(self.least, PICTURE_GAP, page_room(window));
+        let columns = (self.across)(row_width(window));
         let Self { count, build, .. } = self;
         LongList {
             kinds: vec![0; count.div_ceil(columns)],

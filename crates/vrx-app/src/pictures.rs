@@ -17,7 +17,7 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-use gpui::{App, ImageSource, RenderImage};
+use gpui::{App, ImageSource, Pixels, RenderImage, px};
 use image::{
     DynamicImage, Frame, ImageFormat, ImageReader, Limits, codecs::jpeg::JpegEncoder,
     imageops::FilterType,
@@ -28,7 +28,7 @@ use vrx_platforms::{
     Problem, Urgency,
     limits::{PICTURE_CACHE, PICTURES_AT_ONCE},
 };
-use vrx_ui::tokens::{KEPT_LARGE, KEPT_SMALL};
+use vrx_ui::tokens::{KEPT_LARGE, KEPT_SMALL, KEPT_WIDE};
 
 use crate::{files, link::away, store::Store};
 
@@ -58,13 +58,34 @@ pub enum Shown {
     Small,
     /// On a card or over details.
     Large,
+    /// On a card that is wide, because the window is.
+    Wide,
 }
 
 impl Shown {
+    /// On a card of this width.
+    pub fn on_card(width: Pixels) -> Self {
+        if width > px(KEPT_LARGE.0) {
+            Self::Wide
+        } else {
+            Self::Large
+        }
+    }
+
     const fn kept_at(self) -> (f32, f32) {
         match self {
             Self::Small => KEPT_SMALL,
             Self::Large => KEPT_LARGE,
+            Self::Wide => KEPT_WIDE,
+        }
+    }
+
+    /// As which one its copy is on the disk. The one for a wide card serves every card, so
+    /// nobody is asked again when the window gets wider.
+    const fn saved_as(self) -> Self {
+        match self {
+            Self::Small => Self::Small,
+            Self::Large | Self::Wide => Self::Wide,
         }
     }
 }
@@ -77,6 +98,21 @@ struct Wanted {
     account: Arc<str>,
     address: Arc<str>,
     shown: Shown,
+}
+
+impl Wanted {
+    /// The same picture for a card of another width. Both are made from one saved copy.
+    fn other_copy(&self) -> Option<Self> {
+        let shown = match self.shown {
+            Shown::Small => return None,
+            Shown::Large => Shown::Wide,
+            Shown::Wide => Shown::Large,
+        };
+        Some(Self {
+            shown,
+            ..self.clone()
+        })
+    }
 }
 
 enum Kept {
@@ -108,6 +144,28 @@ struct Shelf {
 }
 
 impl Shelf {
+    /// A picture that is in memory, for somebody who draws it now.
+    fn here(&mut self, wanted: &Wanted) -> Option<ImageSource> {
+        match self.kept.get_mut(wanted)? {
+            Kept::Here { picture, seen, .. } => {
+                *seen = Instant::now();
+                Some(ImageSource::Render(picture.clone()))
+            }
+            Kept::Waiting(_) | Kept::Loading | Kept::Missing { .. } => None,
+        }
+    }
+
+    /// The place in `waiting` of the picture that loads next: the one that was asked for last.
+    fn next_to_load(&self, has_room: impl Fn(Platform) -> bool) -> Option<usize> {
+        // While one copy is on its way, the other one waits for what that one saves.
+        let is_coming = |one: &Wanted| {
+            let other = one.other_copy();
+            other.is_some_and(|other| matches!(self.kept.get(&other), Some(Kept::Loading)))
+        };
+        let mut waiting = self.waiting.iter();
+        waiting.rposition(|one| has_room(one.platform) && !is_coming(one))
+    }
+
     /// Lets go of what does not stay, and gives back the pictures in it.
     fn keep(&mut self, stays: impl Fn(&Wanted, &Kept) -> bool) -> Vec<Arc<RenderImage>> {
         let mut gone = Vec::new();
@@ -192,21 +250,19 @@ impl Pictures {
         address: Option<&str>,
         shown: Shown,
     ) -> Option<ImageSource> {
-        let shelf = self.shelf.borrow();
+        let mut shelf = self.shelf.borrow_mut();
         let wanted = Wanted {
             platform,
             account: shelf.whose.get(&platform)?.clone(),
             address: address?.into(),
             shown,
         };
-        match shelf.kept.get(&wanted)? {
-            Kept::Here { picture, .. } => Some(ImageSource::Render(picture.clone())),
-            Kept::Waiting(_) | Kept::Loading | Kept::Missing { .. } => None,
-        }
+        shelf.here(&wanted)
     }
 
     /// The picture at this address when it is there. If not, it is on its way,
-    /// and the window is drawn again when it comes.
+    /// and the window is drawn again when it comes. Until then, a smaller copy
+    /// stands in for a wide one.
     pub fn get(
         &self,
         platform: Platform,
@@ -222,17 +278,28 @@ impl Pictures {
             address: address?.into(),
             shown,
         };
+        if let Some(picture) = shelf.here(&wanted) {
+            return Some(picture);
+        }
+        let other = wanted.other_copy();
+        let stand_in = other.as_ref().and_then(|other| shelf.here(other));
+        // A wider copy looks as good, so nobody has to be asked.
+        if shown == Shown::Large && stand_in.is_some() {
+            return stand_in;
+        }
+        let is_missing = |copy: &Wanted| match shelf.kept.get(copy) {
+            Some(Kept::Missing { until }) => now < *until,
+            Some(Kept::Waiting(_) | Kept::Loading | Kept::Here { .. }) | None => false,
+        };
+        if is_missing(&wanted) || other.as_ref().is_some_and(is_missing) {
+            return stand_in;
+        }
         match shelf.kept.get_mut(&wanted) {
-            Some(Kept::Here { picture, seen, .. }) => {
-                *seen = now;
-                return Some(ImageSource::Render(picture.clone()));
-            }
             Some(Kept::Waiting(last)) => {
                 *last = drawing;
-                return None;
+                return stand_in;
             }
-            Some(Kept::Loading) => return None,
-            Some(Kept::Missing { until }) if now < *until => return None,
+            Some(Kept::Loading | Kept::Here { .. }) => return stand_in,
             Some(Kept::Missing { .. }) | None => {}
         }
         shelf.kept.insert(wanted.clone(), Kept::Waiting(drawing));
@@ -241,7 +308,7 @@ impl Pictures {
             let first = shelf.waiting.remove(0);
             shelf.kept.remove(&first);
         }
-        None
+        stand_in
     }
 
     /// Whether the picture at this address did not load, so that another one can stand in
@@ -343,8 +410,7 @@ fn load_one(cx: &mut App) -> bool {
         let loading = shelf.loading.get(&platform).copied().unwrap_or_default();
         loading < PICTURES_AT_ONCE && store.links.list(platform).is_some()
     };
-    let next = shelf.waiting.iter().rposition(|one| has_room(one.platform));
-    let Some(next) = next else {
+    let Some(next) = shelf.next_to_load(has_room) else {
         return false;
     };
     let wanted = shelf.waiting.remove(next);
@@ -359,8 +425,9 @@ fn load_one(cx: &mut App) -> bool {
     *shelf.loading.entry(platform).or_default() += 1;
     let scale = shelf.scale;
     let size = dots_of(wanted.shown, scale);
+    let saved_size = dots_of(wanted.shown.saved_as(), scale);
     let folder = store.pictures.folder.as_ref();
-    let file = folder.map(|all| file_of(all, &wanted, size));
+    let file = folder.map(|all| file_of(all, &wanted, saved_size));
     let address = wanted.address.clone();
     let (disk, stop) = (store.pictures.disk.clone(), by.stop.clone());
     let picture = away(cx, move || {
@@ -369,7 +436,8 @@ fn load_one(cx: &mut App) -> bool {
             Some(picture) => picture,
             None => {
                 let sent = adapter.picture(&by, &address)?;
-                let picture = shrink(&sent, size).ok_or(Problem::Unexpected)?;
+                let picture = unpack(&sent).ok_or(Problem::Unexpected)?;
+                let picture = shrink(picture, saved_size);
                 if let Some(file) = file {
                     let _alone = disk.lock().unwrap_or_else(PoisonError::into_inner);
                     // After a sign-out nothing new may be there.
@@ -382,7 +450,7 @@ fn load_one(cx: &mut App) -> bool {
                 picture
             }
         };
-        Ok(on_screen(picture))
+        Ok(on_screen(shrink(picture, size)))
     });
     cx.spawn(async move |cx| {
         let picture = picture.await;
@@ -488,9 +556,7 @@ fn can_be_sharper(picture: &RenderImage, shown: Shown, before: f32, now: f32) ->
     fills(before) && !fills(now)
 }
 
-/// Unpacks a picture as large as it is shown. It still fills all of `size`, so
-/// what sticks out is cut off when it is drawn.
-fn shrink(sent: &[u8], size: (u32, u32)) -> Option<DynamicImage> {
+fn unpack(sent: &[u8]) -> Option<DynamicImage> {
     let mut reader = ImageReader::new(Cursor::new(sent))
         .with_guessed_format()
         .ok()?;
@@ -499,12 +565,17 @@ fn shrink(sent: &[u8], size: (u32, u32)) -> Option<DynamicImage> {
     limits.max_image_height = Some(LARGEST_SIDE);
     limits.max_alloc = Some(LARGEST_IN_MEMORY);
     reader.limits(limits);
-    let picture = reader.decode().ok()?;
+    reader.decode().ok()
+}
+
+/// Makes a picture as small as it is shown. It still fills all of `size`, so what
+/// sticks out is cut off when it is drawn.
+fn shrink(picture: DynamicImage, size: (u32, u32)) -> DynamicImage {
     let (width, height) = size;
     let share = |wanted: u32, has: u32| f64::from(wanted) / f64::from(has.max(1));
     let share = share(width, picture.width()).max(share(height, picture.height()));
     if share >= 1.0 {
-        return Some(picture);
+        return picture;
     }
     // One long strip would still be larger than anyone needs.
     let most = |wanted: u32| wanted.saturating_mul(4);
@@ -521,7 +592,7 @@ fn shrink(sent: &[u8], size: (u32, u32)) -> Option<DynamicImage> {
         of(picture.width(), most(width)),
         of(picture.height(), most(height)),
     );
-    Some(picture.resize_exact(width, height, FilterType::Triangle))
+    picture.resize_exact(width, height, FilterType::Triangle)
 }
 
 /// As the window draws it, and how many bytes that is.
@@ -618,13 +689,13 @@ mod tests {
     #[test]
     fn a_picture_gets_as_small_as_it_is_shown_and_still_fills_its_place() {
         let wide = DynamicImage::from(RgbImage::from_pixel(1200, 400, Rgb([9, 8, 7])));
-        let small = shrink(&packed(&wide), (100, 100)).unwrap();
+        let small = shrink(unpack(&packed(&wide)).unwrap(), (100, 100));
         assert_eq!((small.width(), small.height()), (300, 100));
         // One that is smaller already stays as it is.
         let tiny = DynamicImage::from(RgbImage::new(20, 20));
-        let same = shrink(&packed(&tiny), (100, 100)).unwrap();
+        let same = shrink(tiny, (100, 100));
         assert_eq!((same.width(), same.height()), (20, 20));
-        assert!(shrink(b"not a picture", (100, 100)).is_none());
+        assert!(unpack(b"not a picture").is_none());
     }
 
     #[test]
@@ -646,6 +717,17 @@ mod tests {
         }
     }
 
+    fn put(shelf: &mut Shelf, wanted: Wanted, side: u32) {
+        let (picture, bytes) = on_screen(DynamicImage::from(RgbImage::new(side, side)));
+        let here = Kept::Here {
+            picture: Arc::new(picture),
+            bytes,
+            seen: Instant::now(),
+        };
+        shelf.bytes += bytes;
+        shelf.kept.insert(wanted, here);
+    }
+
     /// Also when both know the address of a picture.
     #[test]
     fn nobody_gets_the_pictures_of_another_account() {
@@ -657,17 +739,7 @@ mod tests {
                 .is_some()
         };
         assert!(!get() && pictures.shelf.borrow().waiting.is_empty());
-        let put = || {
-            let (picture, bytes) = on_screen(DynamicImage::from(RgbImage::new(2, 2)));
-            let here = Kept::Here {
-                picture: Arc::new(picture),
-                bytes,
-                seen: Instant::now(),
-            };
-            let mut shelf = pictures.shelf.borrow_mut();
-            shelf.bytes += bytes;
-            shelf.kept.insert(wanted(me, address), here);
-        };
+        let put = || put(&mut pictures.shelf.borrow_mut(), wanted(me, address), 2);
         pictures.change_hands(PLATFORM, Some(me));
         let here = || pictures.here(PLATFORM, Some(address), Shown::Small);
         assert!(here().is_none() && pictures.shelf.borrow().waiting.is_empty());
@@ -710,19 +782,9 @@ mod tests {
         let pictures = Pictures::new(None);
         let shelf = &mut *pictures.shelf.borrow_mut();
         let (side, _) = dots_of(Shown::Small, 1.0);
-        let put = |shelf: &mut Shelf, address: &str, side| {
-            let (picture, bytes) = on_screen(DynamicImage::from(RgbImage::new(side, side)));
-            let here = Kept::Here {
-                picture: Arc::new(picture),
-                bytes,
-                seen: Instant::now(),
-            };
-            shelf.bytes += bytes;
-            shelf.kept.insert(wanted("me", address), here);
-        };
-        put(shelf, "made smaller", side);
-        put(shelf, "came small", side - 1);
-        put(shelf, "large enough", side * 2);
+        put(shelf, wanted("me", "made smaller"), side);
+        put(shelf, wanted("me", "came small"), side - 1);
+        put(shelf, wanted("me", "large enough"), side * 2);
         assert_eq!(shelf.move_to(1.0).len(), 0);
         assert_eq!(shelf.move_to(2.0).len(), 1);
         assert!(!shelf.kept.contains_key(&wanted("me", "made smaller")));
@@ -730,6 +792,70 @@ mod tests {
         assert_eq!(shelf.move_to(2.0).len(), 0, "they are sharp enough");
         let left = shelf.keep(|_, _| false);
         assert_eq!((left.len(), shelf.bytes), (2, 0));
+    }
+
+    /// A card that gets wider shows what is there until the sharper copy comes. One that gets
+    /// narrower has nobody asked again.
+    #[test]
+    fn a_wide_card_has_its_own_copy() {
+        let widest = px(KEPT_LARGE.0);
+        assert_eq!(Shown::on_card(widest), Shown::Large);
+        assert_eq!(Shown::on_card(widest * 1.1), Shown::Wide);
+        let copy = |address, shown| Wanted {
+            shown,
+            ..wanted("me", address)
+        };
+        let pictures = Pictures::new(None);
+        pictures.change_hands(PLATFORM, Some("me"));
+        for (address, shown) in [("a", Shown::Large), ("b", Shown::Wide)] {
+            put(&mut pictures.shelf.borrow_mut(), copy(address, shown), 2);
+        }
+        let is_there = |address, shown| pictures.get(PLATFORM, Some(address), shown).is_some();
+        assert!(is_there("a", Shown::Large) && is_there("b", Shown::Wide));
+        assert!(is_there("b", Shown::Large));
+        assert!(pictures.shelf.borrow().waiting.is_empty());
+        for _ in 0..2 {
+            assert!(is_there("a", Shown::Wide));
+            assert_eq!(pictures.shelf.borrow().waiting, [copy("a", Shown::Wide)]);
+        }
+        assert!(pictures.shelf.borrow().next_to_load(|_| true).is_some());
+    }
+
+    /// Also when it is on its way for a card of another width, or was not there for that one.
+    #[test]
+    fn a_picture_is_asked_for_once() {
+        let copy = |shown| Wanted {
+            shown,
+            ..wanted("me", "a")
+        };
+        for (before, now) in [(Shown::Large, Shown::Wide), (Shown::Wide, Shown::Large)] {
+            let pictures = Pictures::new(None);
+            pictures.change_hands(PLATFORM, Some("me"));
+            let is = |kept| pictures.shelf.borrow_mut().kept.insert(copy(before), kept);
+            let next = || {
+                assert!(pictures.get(PLATFORM, Some("a"), now).is_none());
+                pictures.shelf.borrow().next_to_load(|_| true)
+            };
+            let until = Instant::now() + GONE_FOR;
+            is(Kept::Missing { until });
+            assert_eq!(next(), None, "{now:?}");
+            is(Kept::Loading);
+            assert_eq!(next(), None, "{now:?}");
+            pictures.shelf.borrow_mut().kept.remove(&copy(before));
+            assert_eq!(next(), Some(0), "{now:?}");
+        }
+    }
+
+    /// Otherwise VRX would ask for a picture again each time a card gets wider.
+    #[test]
+    fn a_saved_copy_is_large_enough_for_every_card() {
+        for shown in [Shown::Small, Shown::Large, Shown::Wide] {
+            for scale in [1.0, 1.25, 1.5, 2.0] {
+                let ((width, height), saved) =
+                    (dots_of(shown, scale), dots_of(shown.saved_as(), scale));
+                assert!(saved.0 >= width && saved.1 >= height, "{shown:?}, {scale}");
+            }
+        }
     }
 
     #[test]

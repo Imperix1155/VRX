@@ -390,10 +390,12 @@ Cards and pictures:
 | `ROW_COLUMNS` | 6 | Columns that tiles share |
 | `TILES_LEAST` | 520 | In less room, every tile gets a line of its own |
 | `PICTURE_CARD_LEAST`, `SMALL_CARD_LEAST` | 256, 164 | The narrowest picture cards |
+| `GROWING_CARDS`, `GROWING_CARD_MOST` | 5, 730 | Cards of worlds in a grid: when this many share a row, they get wider before there are more, but no wider than this |
 | `PICTURE_RATIO` | 16:7 | The picture on a world's card |
+| `LOW_PICTURE_HEIGHT`, `LOW_PICTURE_SHARE` | 268, 18% | The tallest that picture gets in a `picture_row`, where one card can be as wide as the page, and the most it takes of the window's height. The smaller one counts. |
 | `SMALL_PICTURE_RATIO` | 4:3 | On a small card, and an avatar's picture |
 | `DRAWER_PICTURE_RATIO` | 16:9 | The world in a friend's details |
-| `KEPT_SMALL`, `KEPT_LARGE` | 72 × 72, 420 × 315 | How large VRX keeps pictures: small and round ones, and those on cards and over details |
+| `KEPT_SMALL`, `KEPT_LARGE`, `KEPT_WIDE` | 72 × 72, 420 × 315, 730 × 319 | How large VRX keeps pictures: small and round ones, those on cards and over details, and those on cards wider than that |
 | `THUMB` | 60 × 45 | The avatar under **Wearing now**, and the user's background picture in **Settings** |
 | `BANNER_STAND_IN_BLUR`, `BANNER_STAND_IN_STRENGTH` | 40, 60% | A group without a banner gets its emblem, blurred |
 | `BANNER_STAND_IN` | 17% / 50% | How strong the platform's color is for a group with neither. It fades out from the top left. |
@@ -470,7 +472,7 @@ for screen readers. `cargo run -p vrx-gallery` shows them.
 | `section`, `group` | A title with content under it: the first in pixel letters, mostly for the Dashboard, the second in small capitals |
 | `folding_header` | A title that folds what is under it. `.quiet` for a part of another. |
 | `list`, `stack`, `centered` | Rows close together, parts further apart, one thing in the middle |
-| `card_grid`, `small_card_grid` | Picture cards, as many beside each other as fit. `.in_a_step` for a grid in a `step_card`. |
+| `card_grid`, `small_card_grid` | Picture cards, as many beside each other as fit. `.growing` for worlds, whose cards get wider on a large screen. `.in_a_step` for a grid in a `step_card`. |
 | `toolbar`, `pill_row`, `line` | Things in a line with `.at_end` at the right, pills, a thin line |
 | `title_and_detail` | A name, a quieter line under it, and its pills |
 | `setting` | A name, what it does, and its control at the right |
@@ -493,7 +495,7 @@ for screen readers. `cargo run -p vrx-gallery` shows them.
 | `button` | `Quiet` beside what matters, `Bare` for even less, `Plain`, `Confirm` for the likely answer, `Join` in green, `Danger` in red |
 | `round_button`, `close_button`, `star_button` | An icon with a tip that names it |
 | `segmented`, `on_off`, `platform_filter` | One choice of a few. The bubble slides to it. |
-| `stepper` | A number with minus and plus |
+| `stepper` | A number with minus and plus. `.by` when it goes in larger steps. |
 | `nav_item`, `count_chip` | A page in the sidebar, and the number on it |
 
 **Typing** ([fields.rs](../crates/vrx-ui/src/kit/fields.rs))
@@ -542,7 +544,7 @@ for screen readers. `cargo run -p vrx-gallery` shows them.
 
 | Piece | Is | In |
 | --- | --- | --- |
-| `long_list`, `long_card_grid` | Hundreds of rows or cards. Only those in sight are made. For a page. `long_list` also works in a `popup_page`, with rows that never need a second line. | [long.rs](../crates/vrx-ui/src/kit/long.rs) |
+| `long_list`, `long_card_grid` | Hundreds of rows or cards. Only those in sight are made. For a page. `long_card_grid` has `.small` and `.growing`, as the grids do. `long_list` also works in a `popup_page`, with rows that never need a second line. | [long.rs](../crates/vrx-ui/src/kit/long.rs) |
 | `order`, `tiles`, `arranged_tiles`, `arranged_card` | What the user puts in another order or makes wider | [arrange.rs](../crates/vrx-ui/src/kit/arrange.rs) |
 | `step_card`, `steps`, `step_title`, `look_choices` | The first steps, and small pictures to pick a look from | [steps.rs](../crates/vrx-ui/src/kit/steps.rs) |
 | `month` | A calendar | [calendar.rs](../crates/vrx-ui/src/kit/calendar.rs) |

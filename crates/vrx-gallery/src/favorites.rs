@@ -24,7 +24,7 @@ pub fn page(ui: &Ui) -> Page {
     let worlds = WORLDS.map(|(name, group)| picture_card(name, group).platform(platform));
     page.child(
         glass_panel()
-            .child(group("Worlds").child(card_grid().children(worlds)))
+            .child(group("Worlds").child(card_grid().growing().children(worlds)))
             .child(
                 group("New").child(
                     platform_row(platform)
