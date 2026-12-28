@@ -77,13 +77,16 @@ instances](pictures/dark-dashboard.jpg)
 | **Hot Instances** | The busiest [hot instances](#hot-instances) that fit, one from each platform first |
 | **Popular now** | Popular public worlds from [Explore](#explore) |
 
-You can make it yours. Right-click a section to choose:
+You can make it yours. Right-click a section:
 
-- **Width**: **One third**, **Half**, **Two thirds** or **Full width**.
-- **Expand to fill** or **Keep my width**, for when its row has room left.
-- **Compact**: two short cards instead of big ones. Only **Hot Instances** and **Popular now** have
-  it.
-- **Move up**, **Move down**, or **Reorder** to drag everything at once.
+- Point at **Reorder** to choose for this section:
+  - **Width**: **One third**, **Half**, **Two thirds** or **Full width**.
+  - **Expand to fill** or **Keep my width**, for when its row has room left.
+  - **Move up** or **Move down**.
+- Press **Reorder** to move all of them. While you drag a section, the others make room, and an
+  outline shows where it will be. <kbd>Esc</kbd> puts it back. Press **Done** at the end.
+- Turn on **Compact** for two short cards instead of big ones. Only **Hot Instances** and
+  **Popular now** have it.
 
 The **Settings** button at the bottom leads to what else you can
 [choose for the Dashboard](#dashboard-1). A section with nothing to show is hidden, unless you

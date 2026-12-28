@@ -70,11 +70,19 @@ pub fn world(ui: &Ui) -> impl IntoElement {
         ))
 }
 
-pub fn choices(menu: Menu) -> impl IntoElement {
+pub fn choices(menu: Menu, ui: &Ui) -> impl IntoElement + use<> {
+    let sizes = [("small", "Small", true), ("big", "Big", false)];
+    let sizes = sizes.map(|(id, name, chosen)| menu_item(id, name, |_, _, _| {}).chosen(chosen));
     menu.child(menu_title("How long"))
         .child(menu_item("hour", "1 hour", |_, _, _| {}).chosen(true))
         .child(menu_item("day", "1 day", |_, _, _| {}).chosen(false))
-        .child(menu_item("more", "Something else", |_, _, _| {}).off(true))
+        .child(menu_item("else", "Something else", |_, _, _| {}).off(true))
+        .child(line())
+        .more(menu_item("size", "Size", |_, _, _| {}), sizes)
+        .child(menu_setting(
+            "Quietly",
+            on_off("quietly", true, ui, |_, _, _| {}).label("Quietly"),
+        ))
 }
 
 pub fn friend(ui: &Ui) -> impl IntoElement {

@@ -7,6 +7,13 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
 
 ## [Unreleased]
 
+### Changed
+
+- While you drag a section of the Dashboard to another place, the others make room and an outline
+  shows where it will be. Esc puts it back.
+- The right-click menu of a Dashboard section is shorter. Point at Reorder for its width and for
+  Move up and Move down. Compact is a switch now.
+
 ## [2.0.0-dev.2] - 2026-12-28
 
 ### Changed

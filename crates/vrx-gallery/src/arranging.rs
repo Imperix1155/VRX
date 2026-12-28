@@ -66,9 +66,9 @@ fn arranged() -> impl IntoElement {
         .enumerate();
     let cards = cards.map(|(index, (share, name))| {
         let card = arranged_card(name, name, (&order, index), share, |_, _, _| {});
-        (share, card.pill(Some(plain_pill("Empty"))))
+        card.pill(Some(plain_pill("Empty")))
     });
-    arranged_tiles(cards)
+    arranged_tiles(&order, cards)
 }
 
 fn places() -> impl IntoElement {

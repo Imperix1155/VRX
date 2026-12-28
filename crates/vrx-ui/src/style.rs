@@ -412,6 +412,17 @@ pub(crate) trait TokenStyle: Styled {
             .border_color(ui.color(INK_MUTED))
     }
 
+    /// The place that something gets when the pointer lets go of it.
+    fn outline(self, radius: Radius, ui: &Ui) -> Self {
+        let (length, gap) = OUTLINE_DASH;
+        self.bg(ui.color(CONTROL_FILL))
+            .hairline(ui.color(INK_FAINT))
+            .border_dashed()
+            .border_dashed_length(length)
+            .border_dashed_gap(gap)
+            .corner(radius)
+    }
+
     /// Something that is on its way, `along` one breath.
     fn breathing(self, along: f32) -> Self {
         let least = f32::from(PULSE_LEAST) / 100.0;

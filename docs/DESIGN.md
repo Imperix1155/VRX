@@ -59,7 +59,8 @@ multiples of 4, so text fits the grid.
 things are equally far apart on every page.
 
 **Little moves.** Drawers and sheets slide in from their edge, and the bubble of a choice slides to
-the next one. Things start fast and settle. What is still loading pulses slowly.
+the next one. A card that is dragged lies over the others. They slide out of its way, and a dashed
+outline shows where it will be. Things start fast and settle. What is still loading pulses slowly.
 
 | | |
 | --- | --- |
@@ -376,6 +377,7 @@ Rows, the sidebar and popups:
 | `MENU_WIDTH`, `SETTINGS_MENU_WIDTH`, `CALENDAR_WIDTH` | 220, 340, 320 | Menus and the calendar |
 | `SHEET_HEIGHT`, `SHEET_GAP` | 554, 64 | A sheet, and the page seen above it when it is pulled up |
 | `GRAB_BAR`, `EDGE_BAR` | 44 × 4, 4 × 44 | The bar to drag a sheet, and the one to change a card's width |
+| `OUTLINE_DASH` | 6, 4 | The dashes, and the gaps between them, around the place that a dragged card will get |
 | `GRAB_SLACK`, `GRAB_CHANGES_AFTER`, `GRAB_CLOSES_AFTER` | 4, 56, 72 | How far to drag until it counts, opens in full, or closes |
 | `SCROLLBAR_WIDTH`, `SCROLL_THUMB_LEAST` | 8, 32 | The scrollbar, and its shortest thumb |
 | `KEY_SCROLL` | 48 | How far an arrow key scrolls |
@@ -535,7 +537,7 @@ for screen readers. `cargo run -p vrx-gallery` shows them.
 | `sheet` | Details from below. Its bar pulls it up and closes it. |
 | `dialog` | A question. `.answer` adds the buttons, `.footnote` a quiet one under them, `.problem` a `warning` above them that never scrolls away. |
 | `popup_list`, `choice_list`, `popup_page` | A list in a dialog, choices in a menu, a long list or text |
-| `menu_under`, `menu_at`, `menu_item`, `menu_title` | A menu under a button or at the pointer. `ButtonPlace` keeps where the button is. |
+| `menu_under`, `menu_at`, `menu_item`, `menu_title`, `menu_setting` | A menu under a button or at the pointer. `ButtonPlace` keeps where the button is. `.more` adds an item with a second menu beside it, which opens when the pointer is on the item. `menu_setting` is a name with a switch, and using it leaves the menu open. |
 | `settings_menu` | A menu that holds settings |
 
 ![The question before joining, over the dimmed Friends page](pictures/dark-join.jpg)
@@ -545,7 +547,7 @@ for screen readers. `cargo run -p vrx-gallery` shows them.
 | Piece | Is | In |
 | --- | --- | --- |
 | `long_list`, `long_card_grid` | Hundreds of rows or cards. Only those in sight are made. For a page. `long_card_grid` has `.small` and `.growing`, as the grids do. `long_list` also works in a `popup_page`, with rows that never need a second line. | [long.rs](../crates/vrx-ui/src/kit/long.rs) |
-| `order`, `tiles`, `arranged_tiles`, `arranged_card` | What the user puts in another order or makes wider | [arrange.rs](../crates/vrx-ui/src/kit/arrange.rs) |
+| `order`, `tiles`, `arranged_tiles`, `arranged_card` | What the user puts in another order or makes wider. `arranged_tiles` shows where a dragged card will be. | [arrange.rs](../crates/vrx-ui/src/kit/arrange.rs) |
 | `step_card`, `steps`, `step_title`, `look_choices` | The first steps, and small pictures to pick a look from | [steps.rs](../crates/vrx-ui/src/kit/steps.rs) |
 | `month` | A calendar | [calendar.rs](../crates/vrx-ui/src/kit/calendar.rs) |
 | `loading_rows`, `loading_cards`, `loading_small_cards`, `unseen_until` | Something on its way, in the shape it will have | [waiting.rs](../crates/vrx-ui/src/kit/waiting.rs) |
@@ -656,10 +658,11 @@ ring stays away while somebody uses the mouse.
 | Tab, Shift+Tab | Go to the next thing or the one before, and scroll it into sight |
 | Enter, Space | Press it |
 | Up, Down | Go through a long list or a menu, or scroll |
+| Right, Left | Go into the menu beside an item, and back |
 | Any arrow | Goes through one choice of a few |
 | Page Up, Page Down, Home, End | Scroll. So does Space while the keyboard is on no button. |
 | / | Goes to the search on **Friends** |
-| Escape | Closes what is open, or ends moving things around. A profile with unsaved changes stays open. |
+| Escape | Puts back what is being dragged, closes what is open, or ends moving things around. A profile with unsaved changes stays open. |
 
 Whatever can be dragged can be done with keys. Up and Down move a page or card, Left and Right
 change a card's width, and Up, Down, Enter and Space work the bar of a sheet. A dialog keeps Tab

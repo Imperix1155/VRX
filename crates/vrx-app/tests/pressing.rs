@@ -472,6 +472,15 @@ impl Vrx {
         self.move_held(from, from + point(Pixels::ZERO, down));
     }
 
+    /// Only goes there with the pointer.
+    fn point_at(&mut self, position: Point<Pixels>) {
+        let go = |_, window: &mut gpui::Window, cx: &mut gpui::App| {
+            window.simulate_mouse_move(position, cx);
+        };
+        self.cx.update_window(self.window, go).unwrap();
+        self.draw();
+    }
+
     /// Presses the other mouse button.
     fn press_right(&mut self, position: Point<Pixels>) {
         let down = MouseDownEvent {
@@ -4830,6 +4839,26 @@ fn things_can_be_put_in_another_order(vrx: &mut Vrx) {
     assert_eq!(share(vrx, DashboardSection::Hot), Share::Full);
     assert_eq!(others(vrx), before);
     vrx.key("up");
+    // The others make room for a section while it is held. Only letting go changes the order.
+    let before = sections(vrx);
+    let first = vrx.place_of("Numbers, Full width");
+    let held = vrx.place_of("Hot Instances, Full width");
+    vrx.hold(held, [first], |vrx| {
+        assert!(vrx.place_of("Numbers, Full width").y > first.y);
+        assert_eq!(sections(vrx), before);
+        // Escape puts it back, and only that.
+        vrx.key("escape");
+        assert_eq!(vrx.place_of("Numbers, Full width"), first);
+    });
+    assert!(is_arranging(vrx));
+    assert_eq!(sections(vrx), before);
+    // It goes to the nearest place, also when nothing is under the pointer there.
+    vrx.hold(
+        held,
+        [first, point(px(WINDOW_WIDTH - 1.0), px(1.0))],
+        |_| {},
+    );
+    assert_eq!(sections(vrx)[0], DashboardSection::Hot);
     // A page is not a section.
     let before = sections(vrx);
     vrx.drag("Inbox", "Numbers, Full width");
@@ -5091,16 +5120,62 @@ fn a_section_has_its_own_menu(vrx: &mut Vrx) {
     };
     vrx.press("Dashboard");
     on_hot(vrx);
-    assert!(vrx.shows("Reorder") && !vrx.shows("Keep my width"));
+    // How wide it is and where it goes show beside "Reorder" when the pointer is there.
+    let more = |vrx: &mut Vrx| {
+        on_hot(vrx);
+        let reorder = vrx.place_of("Reorder");
+        vrx.point_at(reorder);
+    };
+    assert!(vrx.shows("Reorder") && !vrx.shows("Half"));
+    more(vrx);
+    assert!(vrx.shows("Half") && !vrx.shows("Keep my width"));
     vrx.press("Half");
     assert_eq!(block(vrx, hot).1.share, Share::Half);
     assert!(!vrx.shows("Reorder"), "a choice closes it");
-    on_hot(vrx);
+    more(vrx);
     vrx.press("Keep my width");
     assert!(!block(vrx, hot).1.fills);
+    // The switch leaves it open.
     on_hot(vrx);
-    vrx.press("Compact");
-    assert!(vrx.store(|store| store.settings.compact.contains(&DashboardSection::Hot)));
+    let compact = |store: &Store| store.settings.compact.contains(&DashboardSection::Hot);
+    vrx.pick("Compact, Hot Instances", "On");
+    assert!(vrx.store(compact) && vrx.shows("Reorder"));
+    vrx.pick("Compact, Hot Instances", "Off");
+    assert!(!vrx.store(compact));
+
+    // Other choices can be on the way to those beside it. They stay for a moment.
+    let reorder = vrx.place_of("Reorder");
+    let switch = vrx.place_of("Compact, Hot Instances");
+    vrx.point_at(reorder);
+    vrx.point_at(switch);
+    assert!(vrx.shows("Half"));
+    let half = vrx.place_of("Half");
+    vrx.point_at(half);
+    vrx.wait(1);
+    assert!(vrx.shows("Half"));
+    vrx.point_at(switch);
+    vrx.wait(1);
+    assert!(!vrx.shows("Half") && vrx.shows("Reorder"));
+    // The keyboard goes there and back, and up and down in one of them.
+    vrx.key("escape");
+    on_hot(vrx);
+    assert!(vrx.is_on("Reorder"));
+    vrx.key("right");
+    assert!(vrx.is_on("One third"));
+    vrx.key("down");
+    assert!(vrx.is_on("Half"));
+    vrx.key("up");
+    vrx.key("up");
+    assert!(vrx.is_on("Move down") || vrx.is_on("Move up"));
+    vrx.key("left");
+    assert!(vrx.is_on("Reorder") && !vrx.shows("Half"));
+    vrx.key("down");
+    assert!(!vrx.is_on("Reorder"));
+    vrx.key("down");
+    assert!(vrx.is_on("Reorder"));
+    vrx.key("right");
+    vrx.key("escape");
+    assert!(!vrx.shows("Half") && !vrx.shows("Reorder"));
 
     // It passes what is not on screen, and stops at the ends.
     vrx.change(|store| {
@@ -5108,11 +5183,11 @@ fn a_section_has_its_own_menu(vrx: &mut Vrx) {
         store.settings.hidden_sections.extend(hidden);
     });
     let last = block(vrx, hot).0;
-    on_hot(vrx);
+    more(vrx);
     vrx.press("Move down");
     assert_eq!(block(vrx, hot).0, last);
     vrx.key("escape");
-    on_hot(vrx);
+    more(vrx);
     vrx.press("Move up");
     assert_eq!(
         block(vrx, hot).0 + 1,

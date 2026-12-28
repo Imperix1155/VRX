@@ -20,6 +20,13 @@ use super::{
 /// takes scroll. Call once, before the first window opens.
 pub fn load_keys(cx: &mut App) {
     cx.bind_keys(default_bindings().as_keybindings(Some(DEFAULT_INPUT_CONTEXT)));
+    // What the pointer holds goes back before anything closes.
+    cx.intercept_keystrokes(|event, window, cx| {
+        if event.keystroke.key == "escape" && cx.stop_active_drag(window) {
+            cx.stop_propagation();
+        }
+    })
+    .detach();
     // This hears a key after everything else, so an open popup comes first.
     cx.observe_keystrokes(|event, window, cx| {
         if event.action.is_some() {
