@@ -573,6 +573,9 @@ pub const SHEET_GAP: f32 = 64.0;
 pub const GRAB_BAR: (f32, f32) = (44.0, 4.0);
 /// The same bar on end, at the side of something that is dragged wider.
 pub const EDGE_BAR: (f32, f32) = (GRAB_BAR.1, GRAB_BAR.0);
+/// The dashed line where a card would go: how long a dash is, and the gap after it. Both
+/// count in how thick the line is.
+pub const OUTLINE_DASH: (f32, f32) = (6.0, 4.0);
 /// Pressing the bar is not pulling it until the pointer moved this far.
 pub const GRAB_SLACK: f32 = 4.0;
 /// How far to pull it for more or less, and how far down for the sheet to close.

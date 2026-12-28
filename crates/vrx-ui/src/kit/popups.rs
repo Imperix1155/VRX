@@ -5,10 +5,10 @@
 use std::{cell::Cell, rc::Rc};
 
 use gpui::{
-    AnimationExt, AnyElement, App, Bounds, ClickEvent, Div, ElementId, FocusHandle,
+    AnimationExt, AnyElement, App, Bounds, ClickEvent, Div, ElementId, Entity, FocusHandle,
     InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, Point, RenderOnce, Role,
-    ScrollHandle, SharedString, Size, Stateful, StatefulInteractiveElement, Styled, Window,
-    anchored, div, prelude::FluentBuilder, px,
+    ScrollHandle, SharedString, Size, Stateful, StatefulInteractiveElement, Styled, Task, Window,
+    anchored, div, point, prelude::FluentBuilder, px,
 };
 
 use crate::{
@@ -492,6 +492,7 @@ pub fn menu_at(at: Point<Pixels>, on_close: impl Fn(&mut Window, &mut App) + 'st
         at: Bounds::new(at, Size::default()),
         close: Box::new(on_close),
         children: Vec::new(),
+        more: None,
     }
 }
 
@@ -517,6 +518,103 @@ pub struct Menu {
     at: Bounds<Pixels>,
     close: Act,
     children: Vec<AnyElement>,
+    /// Before which of them a choice with more of them goes, that choice, and those.
+    more: Option<(usize, MenuItem, Vec<AnyElement>)>,
+}
+
+impl Menu {
+    /// Puts in a choice that has more of them beside it. They show when the pointer is on it,
+    /// or with the right arrow key. Pressing it still does what it says. A menu has only one.
+    pub fn more(
+        mut self,
+        item: MenuItem,
+        beside: impl IntoIterator<Item = impl IntoElement>,
+    ) -> Self {
+        let beside = beside.into_iter().map(IntoElement::into_any_element);
+        self.more = Some((self.children.len(), item, beside.collect()));
+        self
+    }
+}
+
+/// The choices beside a [`Menu`].
+struct Beside {
+    is_open: bool,
+    keys: FocusHandle,
+    /// What the keyboard was on when they opened.
+    before: Option<FocusHandle>,
+    /// The keyboard opened them, so it goes there.
+    takes_keyboard: bool,
+    /// Where the choice is that they belong to.
+    row: ButtonPlace,
+    /// Closes them in a moment. On the way there, the pointer can cross other choices.
+    closes: Option<Task<()>>,
+}
+
+impl Beside {
+    fn open(beside: &Entity<Self>, by_key: bool, window: &Window, cx: &mut App) {
+        let focused = window.focused(cx);
+        beside.update(cx, |beside, cx| {
+            beside.closes = None;
+            if by_key || !beside.is_open {
+                beside.before = focused;
+            }
+            beside.is_open = true;
+            beside.takes_keyboard |= by_key;
+            cx.notify();
+        });
+    }
+
+    fn close(beside: &Entity<Self>, window: &mut Window, cx: &mut App) {
+        let (keys, before) = beside.update(cx, |beside, cx| {
+            beside.closes = None;
+            beside.is_open = false;
+            cx.notify();
+            (beside.keys.clone(), beside.before.take())
+        });
+        if let Some(before) = before.filter(|_| keys.contains_focused(window, cx)) {
+            window.focus(&before, cx);
+        }
+    }
+
+    /// The pointer is on the choice they belong to, on another one, or on none.
+    fn follow_pointer(
+        beside: &Entity<Self>,
+        is_on_it: Option<bool>,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        if is_on_it == Some(true) {
+            return Self::open(beside, false, window, cx);
+        }
+        let closes = is_on_it.filter(|_| beside.read(cx).is_open).map(|_| {
+            let beside = beside.downgrade();
+            window.spawn(cx, async move |cx| {
+                let wait = Motion::Smooth.duration();
+                cx.background_executor().timer(wait).await;
+                // The menu can be gone meanwhile, and then there is nothing to close.
+                let _ = cx.update(|window, cx| {
+                    if let Some(beside) = beside.upgrade() {
+                        Self::close(&beside, window, cx);
+                    }
+                });
+            })
+        });
+        beside.update(cx, |beside, _| beside.closes = closes);
+    }
+
+    /// Where their list begins: at the right of the menu, or at its left without room there.
+    fn corner(row: Bounds<Pixels>, window: &Window) -> Point<Pixels> {
+        let edge = ITEM_GAP.pixels() + px(BORDER);
+        let (width, away) = (px(MENU_WIDTH), edge + CHIP_GAP.pixels());
+        let right = row.right() + away;
+        let most = window.viewport_size().width - WINDOW_PADDING.pixels();
+        let left = if right + width > most {
+            row.left() - away - width
+        } else {
+            right
+        };
+        point(left, row.top() - edge)
+    }
 }
 
 impl ParentElement for Menu {
@@ -528,15 +626,38 @@ impl ParentElement for Menu {
 impl RenderOnce for Menu {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let keyboard = PopupKeys::of_menu(window, cx);
-        let ui = cx.global::<Ui>();
         let at = self.at;
         let has_button = at.size != Size::default();
-        let popup = keyboard.clone();
-        let list = menu_list(self.children, self.close, &keyboard, ui)
-            .w(px(MENU_WIDTH))
-            .pad(ITEM_GAP)
-            .spaced(LIST_GAP)
-            .on_key_down(move |event: &KeyDownEvent, window, cx| {
+        let mut items = self.children;
+        let more = self.more.map(|(index, item, choices)| {
+            let beside = window.use_keyed_state("beside", cx, |_, cx| Beside {
+                is_open: false,
+                keys: cx.focus_handle(),
+                before: None,
+                takes_keyboard: false,
+                row: ButtonPlace::default(),
+                closes: None,
+            });
+            items.insert(index, item.opens(&beside, cx).into_any_element());
+            (beside, choices)
+        });
+        let beside = more.as_ref().map(|(beside, _)| beside.clone());
+        let beside_at = Rc::new(Cell::new(None));
+        items.extend(more.and_then(|(beside, choices)| {
+            let list = choices_beside(&beside, choices, beside_at.clone(), window, cx)?;
+            Some(list.into_any_element())
+        }));
+        let close: Act = Box::new(move |window, cx| {
+            let is_in = |list: Bounds<Pixels>| list.contains(&window.mouse_position());
+            if !beside_at.get().is_some_and(is_in) {
+                (self.close)(window, cx);
+            }
+        });
+        let (popup, keys) = (keyboard.clone(), beside.clone());
+        let list = choices(items, close, &keyboard, cx.global::<Ui>())
+            .id("menu")
+            // Before a switch in it takes the key.
+            .capture_key_down(move |event: &KeyDownEvent, window, cx| {
                 let step = match event.keystroke.key.as_str() {
                     _ if event.keystroke.modifiers.modified() => return,
                     "down" => Step::Next,
@@ -544,8 +665,32 @@ impl RenderOnce for Menu {
                     _ => return,
                 };
                 cx.stop_propagation();
-                step.take_inside(&popup, window, cx);
+                let is_beside = |window: &Window, cx: &App| {
+                    let keys = keys.as_ref().map(|beside| &beside.read(cx).keys);
+                    keys.is_some_and(|keys| keys.contains_focused(window, cx))
+                };
+                // Those beside it are in it, too, but only the right arrow key goes there.
+                let was_beside = is_beside(window, cx);
+                let is_there = |window: &Window, cx: &App| {
+                    popup.contains_focused(window, cx) && is_beside(window, cx) == was_beside
+                };
+                step.take_until(is_there, window, cx);
             });
+        let list = match beside {
+            Some(beside) => {
+                let row = beside.read(cx).row.clone();
+                list.on_hover_region(
+                    move |at, _| {
+                        let row = row.0.get();
+                        Some((row.top()..row.bottom()).contains(&at.y))
+                    },
+                    move |is_on_it, window, cx| {
+                        Beside::follow_pointer(&beside, *is_on_it, window, cx);
+                    },
+                )
+            }
+            None => list,
+        };
         let gap = if has_button {
             CHIP_GAP.pixels()
         } else {
@@ -562,6 +707,56 @@ impl RenderOnce for Menu {
         });
         div().absolute().inset_0().children(cover).child(place)
     }
+}
+
+/// The choices of a [`Menu`], or those beside it.
+fn choices(items: Vec<AnyElement>, close: Act, keyboard: &FocusHandle, ui: &Ui) -> Div {
+    menu_list(items, close, keyboard, ui)
+        .w(px(MENU_WIDTH))
+        .pad(ITEM_GAP)
+        .spaced(LIST_GAP)
+}
+
+/// The choices beside a menu while they are open. `at` gets where they are.
+fn choices_beside(
+    beside: &Entity<Beside>,
+    items: Vec<AnyElement>,
+    at: Rc<Cell<Option<Bounds<Pixels>>>>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<impl IntoElement + use<>> {
+    let takes_keyboard = beside.update(cx, |beside, _| std::mem::take(&mut beside.takes_keyboard));
+    let Beside {
+        is_open, keys, row, ..
+    } = beside.read(cx);
+    if !is_open {
+        return None;
+    }
+    let (keys, corner) = (keys.clone(), Beside::corner(row.0.get(), window));
+    if takes_keyboard {
+        window.focus(&keys, cx);
+        let keys = keys.clone();
+        // They are there after this drawing.
+        window.defer(cx, move |window, cx| {
+            Step::Next.take_inside(&keys, window, cx);
+        });
+    }
+    let (by_pointer, by_key) = (beside.clone(), beside.clone());
+    let close = Box::new(move |window: &mut Window, cx: &mut App| {
+        Beside::close(&by_pointer, window, cx);
+    });
+    let list = choices(items, close, &keys, cx.global::<Ui>())
+        .id("beside")
+        .on_prepaint(move |list, _, _| at.set(Some(list.bounds)))
+        .on_key_down(move |event: &KeyDownEvent, window, cx| {
+            let held = event.keystroke.modifiers;
+            if event.keystroke.key == "left" && !held.modified() {
+                cx.stop_propagation();
+                Beside::close(&by_key, window, cx);
+            }
+        });
+    let place = anchored().snap_to_window_with_margin(WINDOW_PADDING.pixels());
+    Some(place.position(corner).child(list))
 }
 
 fn menu_list(items: Vec<AnyElement>, close: Act, keyboard: &FocusHandle, ui: &Ui) -> Div {
@@ -668,6 +863,35 @@ impl RenderOnce for MenuTitle {
     }
 }
 
+/// A setting in a [`Menu`]: its name, and the control for it at the end, such as an
+/// [`on_off`](super::on_off).
+pub fn menu_setting(name: impl Into<SharedString>, control: impl IntoElement) -> MenuSetting {
+    MenuSetting {
+        name: name.into(),
+        control: control.into_any_element(),
+    }
+}
+
+#[derive(IntoElement)]
+pub struct MenuSetting {
+    name: SharedString,
+    control: AnyElement,
+}
+
+impl RenderOnce for MenuSetting {
+    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_between()
+            .spaced(ITEM_GAP)
+            .pl(CONTROL_PADDING_X.pixels())
+            .child(div().min_w_0().truncate().child(said(self.name)))
+            .child(self.control)
+    }
+}
+
 /// One choice in a [`Menu`] or a [`choice_list`].
 pub fn menu_item(
     id: impl Into<ElementId>,
@@ -680,6 +904,7 @@ pub fn menu_item(
         detail: None,
         chosen: None,
         off: false,
+        opens: None,
         press: Box::new(on_press),
     }
 }
@@ -691,6 +916,8 @@ pub struct MenuItem {
     detail: Option<SharedString>,
     chosen: Option<bool>,
     off: bool,
+    /// What is beside it, and whether that is open.
+    opens: Option<(Entity<Beside>, bool)>,
     press: Press,
 }
 
@@ -710,6 +937,11 @@ impl MenuItem {
     /// Cannot be chosen right now.
     pub fn off(mut self, off: bool) -> Self {
         self.off = off;
+        self
+    }
+
+    fn opens(mut self, beside: &Entity<Beside>, cx: &App) -> Self {
+        self.opens = Some((beside.clone(), beside.read(cx).is_open));
         self
     }
 }
@@ -739,7 +971,12 @@ impl RenderOnce for MenuItem {
             .items_center()
             .spaced(ITEM_GAP)
             .children(self.detail.clone().map(note))
-            .children((self.chosen == Some(true)).then(|| super::icon(super::Icon::Check)));
+            .children((self.chosen == Some(true)).then(|| super::icon(super::Icon::Check)))
+            .children(
+                self.opens
+                    .is_some()
+                    .then(|| super::icon(super::Icon::ChevronRight)),
+            );
         let item = says_state(item.child(end), self.chosen);
         let name = match self.detail {
             Some(detail) => format!("{}, {detail}", self.label).into(),
@@ -749,6 +986,22 @@ impl RenderOnce for MenuItem {
             return turned_off(item, name, ui).into_any_element();
         }
         let item = item.hover(|style| style.bg(ui.color(CONTROL_HOVER)));
+        let item = match self.opens {
+            Some((beside, is_open)) => {
+                let row = beside.read(cx).row.clone();
+                item.aria_expanded(is_open)
+                    .when(is_open, |item| item.bg(ui.color(CONTROL_HOVER)))
+                    .on_prepaint(move |item, _, _| row.0.set(item.bounds))
+                    .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                        let held = event.keystroke.modifiers;
+                        if event.keystroke.key == "right" && !held.modified() {
+                            cx.stop_propagation();
+                            Beside::open(&beside, true, window, cx);
+                        }
+                    })
+            }
+            None => item,
+        };
         pressable(item, name, self.press, ui).into_any_element()
     }
 }

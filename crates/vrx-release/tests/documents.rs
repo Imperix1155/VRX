@@ -5,10 +5,8 @@ use std::{
     collections::HashSet,
     fs,
     path::{Path, PathBuf},
+    process::Command,
 };
-
-/// Folders that are not VRX's own words.
-const NOT_IN: [&str; 6] = [".git", ".claude", "target", "dist", "node_modules", "shots"];
 
 /// What people and agents look up, in one place for all of it.
 const CODE: [&str; 9] = [
@@ -19,23 +17,26 @@ fn workspace() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// Every file, as it is called from the root: `docs/GUIDE.md`.
+/// Every file of VRX, as it is called from the root: `docs/GUIDE.md`. New ones count, too. What git
+/// ignores does not: it was built, or somebody keeps it beside the code for themselves.
 fn files() -> Vec<String> {
-    fn look(folder: &Path, within: &str, found: &mut Vec<String>) {
-        for entry in fs::read_dir(folder).unwrap() {
-            let path = entry.unwrap().path();
-            let name = path.file_name().unwrap().to_string_lossy().into_owned();
-            let whole = format!("{within}{name}");
-            if !path.is_dir() {
-                found.push(whole);
-            } else if !NOT_IN.contains(&name.as_str()) {
-                look(&path, &format!("{whole}/"), found);
-            }
-        }
-    }
-    let mut found = Vec::new();
-    look(&workspace(), "", &mut found);
-    found
+    let git = Command::new("git")
+        .args([
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+        ])
+        .current_dir(workspace())
+        .output()
+        .unwrap();
+    assert!(git.status.success(), "git says which files are VRX's");
+    let found = String::from_utf8(git.stdout).unwrap();
+    let found = found.split_terminator('\0').map(str::to_owned);
+    // Git still names a file that was deleted and not committed yet.
+    let found = found.filter(|file| workspace().join(file).is_file());
+    found.collect()
 }
 
 fn read(file: &str) -> String {

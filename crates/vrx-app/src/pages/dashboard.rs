@@ -357,15 +357,14 @@ fn arranged(ui: &Ui, store: &Store) -> Section {
         let fills = fills.then(|| fill_switch(block, ui));
         let id = format!("arranged {section:?}");
         let name = ui.say(section.label());
-        let card = arranged_card(id, name, (&order, index), block.share, widen)
+        arranged_card(id, name, (&order, index), block.share, widen)
             .pill(is_off.then(|| plain_pill(ui.say(OFF))))
             .children(fills)
-            .children(compact);
-        (block.share, card)
+            .children(compact)
     });
     section(ui.say(ARRANGE))
         .child(note(ui.say(ARRANGE_HINT)))
-        .child(arranged_tiles(cards))
+        .child(arranged_tiles(&order, cards))
         .child(arrange::ending(ui, store))
 }
 
