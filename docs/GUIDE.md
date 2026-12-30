@@ -232,9 +232,9 @@ Find people and worlds you do not have yet.
 ![The Search page after a search: no people found, and two worlds, one from each
 platform](pictures/dark-found.jpg)
 
-Type at least two letters and press <kbd>Enter</kbd>. VRX asks the platforms only then, not while
-you type. Friends come first, then other people, then worlds, up to ten people and ten worlds from
-each platform. Press somebody to see their profile, with **Add friend** and **Block or unblock**, or
+Type two to 64 letters and press <kbd>Enter</kbd>. VRX asks the platforms only then, not while you
+type. Friends come first, then other people, then worlds, up to ten people and ten worlds from each
+platform. Press somebody to see their profile, with **Add friend** and **Block or unblock**, or
 a world to [open it](#explore).
 
 ## Groups

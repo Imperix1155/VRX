@@ -68,6 +68,8 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
   that nothing is waiting. The number in the sidebar also counts what reached VRX late.
 - An instance whose platform does not answer is no longer called gone. VRX says that it couldn’t load
   it.
+- **Search** says so when you typed more than 64 letters. Before, it said that it couldn’t search,
+  and **Try again** never helped.
 - An instance in your log lists the first 200 people who were there. It says so now when there were
   more.
 - <kbd>Ctrl</kbd>+<kbd>X</kbd> in an empty box no longer ends VRX, and neither does

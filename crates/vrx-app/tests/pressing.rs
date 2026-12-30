@@ -2263,6 +2263,20 @@ fn search_leads_from_a_world_to_a_friend(vrx: &mut Vrx) {
     assert!(vrx.store(|store| matches!(store.details, Some(Details::World(_)))));
 }
 
+/// VRX asks nobody for them, so trying again would not help.
+fn words_that_are_too_long_are_not_searched_for(vrx: &mut Vrx) {
+    let too_long = "Type at most 64 letters.";
+    vrx.press("Search");
+    vrx.type_in(&"a".repeat(65));
+    vrx.key("enter");
+    assert!(vrx.shows(too_long) && !vrx.shows("Try again"));
+    assert_eq!(vrx.store(|store| store.searching.clone()), None);
+    vrx.key("backspace");
+    vrx.key("enter");
+    assert!(!vrx.shows(too_long));
+    assert!(vrx.store(|store| store.searching.is_some()));
+}
+
 /// What was found is still there when the window opens again, and so are the words.
 fn a_search_survives_its_window(vrx: &mut Vrx) {
     let world = "Aurora Transit Lounge";
@@ -7733,6 +7747,10 @@ const SIGNED_IN: &[Check] = &[
         all_licenses_can_be_read,
     ),
     ("every page opens", every_page_opens),
+    (
+        "words that are too long are not searched for",
+        words_that_are_too_long_are_not_searched_for,
+    ),
     (
         "an instance is only gone when the platform says so",
         an_instance_is_only_gone_when_the_platform_says_so,
