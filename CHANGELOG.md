@@ -29,6 +29,8 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
 - An alert about an invite names the newest one, as the **Inbox** does, and says nothing about one
   that was taken back. The name somebody gave an instance no longer stands for the world's.
 - <kbd>Esc</kbd> also puts back the width of a **Dashboard** section while you drag its side.
+- On Linux, closing the window right after VRX opened no longer ends it when its icon beside the
+  clock is still on its way.
 - Turning **Save notes to my accounts** off now also stops a note that was still waiting to go out.
 - When answers keep breaking off, VRX now leaves the platform alone for a minute, as it does when
   there is no answer at all.

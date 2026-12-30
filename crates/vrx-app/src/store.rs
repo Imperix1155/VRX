@@ -244,6 +244,9 @@ pub struct Store {
     pub computer: Arc<dyn Computer>,
     /// The icon beside the clock, on a computer that has a place for it.
     pub tray: Option<Tray>,
+    /// Runs while the icon is missing and may still come. It ends in what VRX does without
+    /// one.
+    pub misses_icon: Task<()>,
     /// What the icon and a second VRX ask for. Closed once VRX ends.
     pub wishes: Option<Receiver<Wish>>,
     /// VRX goes on without its window while there is an icon.
@@ -363,6 +366,7 @@ impl Store {
             updates,
             computer,
             tray: None,
+            misses_icon: Task::ready(()),
             wishes: None,
             window: None,
             is_put_away: false,

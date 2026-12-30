@@ -272,7 +272,8 @@ While the icon is there, closing the window does not end VRX, so alerts still co
 - **Quit VRX**, or Ctrl+Q in the window, ends VRX. It saves everything first.
 - Opening VRX while it runs shows the window of the one that is open.
 - On Linux, the icon is only there while a panel shows it. Without one, closing the window ends VRX.
-  When the icon goes while the window is closed, the window opens again after a moment.
+  Right after VRX opened, that can take up to 20 seconds, because the icon may still come. When the
+  icon goes while the window is closed, the window opens again after a moment.
 
 ## Where the files are
 

@@ -327,7 +327,8 @@ game](#join), on Linux what VRX 1 still wants from its own program after this on
 8. **The tray icon** appears. While it is there, VRX goes on without its window, and alerts still
    come. Without one, the window always opens, and closing it ends VRX. On Linux the icon comes and
    goes with the panel that shows it. When it is gone for 20 seconds and there is no window, the
-   window opens.
+   window opens. Whoever closes the window within these 20 seconds has VRX wait for the rest of
+   them: when the icon comes, VRX stays, and when not, it ends.
 
 `leave` in `start.rs` ends VRX. It saves everything first, because GPUI gives the code that runs
 at the end only 200 milliseconds. `on_app_quit` saves once more, for when the computer ends VRX.

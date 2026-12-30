@@ -310,22 +310,25 @@ fn follow_icon(cx: &mut App) {
     label_icon(cx);
     // The settings only offer the icon where there is one.
     cx.refresh_windows();
-    let misses = if has_icon(Store::of(cx)) {
-        Task::ready(())
+    if has_icon(Store::of(cx)) {
+        cx.global_mut::<Store>().misses_icon = Task::ready(());
     } else {
-        cx.spawn(async move |cx| {
-            cx.background_executor().timer(ICON_COMES_WITHIN).await;
-            cx.update(|cx| {
-                let store = Store::of(cx);
-                if store.window.is_none() && store.leaving.is_none() {
-                    show_window(cx);
-                }
-            });
-        })
-    };
-    if let Some(tray) = &mut cx.global_mut::<Store>().tray {
-        tray.misses = misses;
+        without_icon(cx, show_window);
     }
+}
+
+/// Does this when nobody can see VRX's icon for a while, and no window either.
+fn without_icon(cx: &mut App, then: fn(&mut App)) {
+    let misses = cx.spawn(async move |cx| {
+        cx.background_executor().timer(ICON_COMES_WITHIN).await;
+        cx.update(|cx| {
+            let store = Store::of(cx);
+            if store.window.is_none() && store.leaving.is_none() {
+                then(cx);
+            }
+        });
+    });
+    cx.global_mut::<Store>().misses_icon = misses;
 }
 
 /// Says in the icon's menu what it does now.
@@ -588,11 +591,15 @@ fn window_closed(cx: &mut App, window: WindowId) {
     }
     store.window = None;
     let ends = !has_icon(store) && store.leaving.is_none();
+    let may_come = !store.misses_icon.is_ready();
     Pictures::let_go(cx);
     Background::let_go(cx);
     Asks::look_after(cx);
     label_icon(cx);
-    if ends {
+    if ends && may_come {
+        // The panel can take a moment to show it, as right after VRX opened.
+        without_icon(cx, leave);
+    } else if ends {
         leave(cx);
     }
 }
@@ -819,6 +826,43 @@ pub mod tests {
         cx.update(leave);
         cx.update(leave);
         assert!(cx.read(|cx| Store::of(cx).updates.leaves()));
+    }
+
+    /// Somebody can close the window before the panel shows VRX's icon.
+    #[test]
+    fn vrx_waits_a_moment_for_its_icon_before_it_ends() {
+        let mut cx = sample();
+        let is_leaving = |cx: &Vrx| cx.read(|cx| Store::of(cx).leaving.is_some());
+        let opens = |cx: &mut Vrx| {
+            let window = cx.0.add_window(Shell::new);
+            cx.update(|cx| cx.global_mut::<Store>().window = Some(window.into()));
+        };
+        let waits = |cx: &Vrx, long: Duration| {
+            cx.executor().advance_clock(long);
+            cx.run_until_parked();
+        };
+        let little = Duration::from_secs(1);
+        // One that never comes.
+        opens(&mut cx);
+        cx.update(follow_icon);
+        cx.update(close_window);
+        waits(&cx, ICON_COMES_WITHIN - little);
+        assert!(!is_leaving(&cx));
+        waits(&cx, little);
+        assert!(is_leaving(&cx));
+        // Whoever opened VRX again in between wants it to stay. From then on it is clear that
+        // there is no icon.
+        let mut cx = sample();
+        opens(&mut cx);
+        cx.update(follow_icon);
+        cx.update(close_window);
+        waits(&cx, little);
+        opens(&mut cx);
+        waits(&cx, ICON_COMES_WITHIN);
+        assert!(!is_leaving(&cx));
+        cx.update(close_window);
+        cx.run_until_parked();
+        assert!(is_leaving(&cx));
     }
 
     #[test]

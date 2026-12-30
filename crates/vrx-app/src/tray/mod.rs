@@ -2,7 +2,6 @@
 //! closed, so that alerts still come.
 
 use async_channel::Sender;
-use gpui::Task;
 
 #[cfg(any(windows, target_os = "macos"))]
 mod native;
@@ -27,8 +26,6 @@ pub enum Wish {
 /// The icon goes when this does.
 pub struct Tray {
     icon: Icon,
-    /// What happens when nobody can see it for a while.
-    pub misses: Task<()>,
 }
 
 impl Tray {
@@ -36,7 +33,6 @@ impl Tray {
     pub fn new(say: Sender<Wish>) -> Option<Self> {
         Some(Self {
             icon: Icon::new(say)?,
-            misses: Task::ready(()),
         })
     }
 
