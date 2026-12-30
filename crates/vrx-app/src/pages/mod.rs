@@ -46,8 +46,10 @@ use crate::{
 };
 
 const SAVE_FAILED: Words = words(
-    "Your settings cannot be saved. Is VRX open twice? They last until this one closes.",
-    "設定を保存できません。VRXが2つ開いていませんか？このVRXを閉じるまでは有効です。",
+    "Your settings cannot be saved. Is VRX open twice, or the disk full? They last until this one \
+     closes.",
+    "設定を保存できません。VRXが2つ開いているか、ディスクがいっぱいかもしれません。\
+     このVRXを閉じるまでは有効です。",
 );
 const FROM_A_NEWER: Words = words(
     "A newer VRX saved your settings, so changes made here last only until VRX closes. Update \

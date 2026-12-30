@@ -349,7 +349,7 @@ Words in quotation marks are what VRX shows.
 
 | You see | Why | What to do |
 | --- | --- | --- |
-| "Your settings cannot be saved. Is VRX open twice? They last until this one closes." | Another VRX has VRX's folder, or the folder cannot be written to. | Quit every VRX, also the icon beside the clock, and open it once. If the words stay, make sure that you may write to [VRX's folder](#where-the-files-are). `logs/vrx.second.log` in there says why. |
+| "Your settings cannot be saved. Is VRX open twice, or the disk full? They last until this one closes." | Another VRX has VRX's folder, the disk is full, or the folder cannot be written to. | Quit every VRX, also the icon beside the clock, and open it once. If the words stay, make room on the disk, and make sure that you may write to [VRX's folder](#where-the-files-are). VRX tries again every minute. `logs/vrx.log` or `logs/vrx.second.log` in there says why. |
 | "VRX already tried. Try again in a little while." | You pressed **Retry** or **Try again** many times within a minute. | Wait a minute. |
 | "No sign-in here. Close the other VRX, then open this one again." | The same. This VRX leaves the sign-ins to the other one. | The same. |
 | "A newer VRX saved your settings, so changes made here last only until VRX closes. Update VRX to keep them." | You went back to an older VRX. It does not write over what the newer one saved. | Update VRX. |

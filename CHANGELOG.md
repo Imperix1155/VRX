@@ -60,7 +60,8 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
   turned its platform off and on.
 - Friend requests on ChilloutVR work again at once after you turn it off and on.
 - On Linux, VRX notices within a minute that its live connection is dead. It took up to twelve.
-- When your settings could not be saved for a moment, VRX tries again by itself within a minute.
+- When your settings could not be saved for a moment, VRX tries again by itself within a minute. And
+  the notice about it names a full disk as a reason, too.
 - Do not disturb says "1 minute left".
 - The box for the name of friends you linked takes no more letters than VRX keeps.
 
