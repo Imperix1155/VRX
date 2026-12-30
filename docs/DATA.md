@@ -398,7 +398,9 @@ the platform. VRX 1 wrote format 1. Raise `FORMAT` in `export.rs` when the file 
 read-only, and deletes it afterwards. It refuses while the other app has unsaved changes beside its
 file. One that was cut off leaves such changes behind, too, until somebody opens and closes it, and
 VRX cannot tell the two apart. It also refuses before VRX knows who the friends are: it saves the
-date somebody became a friend only for them. That date is taken however old it is, if VRX has none.
+date somebody became a friend only for them. When some of them did not come yet, the answer on screen
+says so, and doing it again later adds the rest. That date is taken however old it is, if VRX has
+none.
 Names and stays older than `keep_for` are left out, by [the same time](#how-much-stays) as
 everywhere. A stay that VRX has already, within 60 seconds, is not added twice. The other app has
 one log for everybody who plays on the computer. When the user was only a guest in somebody else's

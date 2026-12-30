@@ -7,6 +7,7 @@
 )]
 
 use std::{
+    path::{Path, PathBuf},
     sync::{Arc, OnceLock, atomic::Ordering},
     time::{Duration, SystemTime},
 };
@@ -4178,9 +4179,9 @@ fn notes_are_backed_up_without_the_history(vrx: &mut Vrx) {
     std::fs::remove_dir_all(all).unwrap();
 }
 
-/// What another app kept comes along when the user presses for it, and no platform
-/// hears of it.
-fn another_apps_history_comes_along(vrx: &mut Vrx) {
+/// Another app is on this computer: what the button for it says, its file, and the folder
+/// that all of this is in.
+fn there_is_another_app(vrx: &mut Vrx) -> (String, PathBuf, PathBuf) {
     let all = std::env::temp_dir().join(format!("vrx-other-app-{}", std::process::id()));
     let (home, apps) = (all.join("vrx"), all.join("apps"));
     std::fs::create_dir_all(&home).unwrap();
@@ -4191,8 +4192,65 @@ fn another_apps_history_comes_along(vrx: &mut Vrx) {
     *vrx.computer.apps.lock().unwrap() = Some(apps.clone());
     let give = move |store: &mut Store| store.backups = Backups::new(Some(home));
     vrx.cx.update(|cx| Store::change(cx, give));
-    let ended = |vrx: &mut Vrx| vrx.store(|store| format!("{:?}", store.backups.ended));
     let bring = format!("Bring in from {}", app.name);
+    (bring, apps.join(app.file), all)
+}
+
+/// It knows since when whoever is signed in is a friend of Iris, and what she was called.
+fn it_knows_iris(vrx: &mut Vrx, file: &Path) {
+    let account = vrx.store(|store| store.links.owner(FIRST).unwrap().account);
+    let table: String = account
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .collect();
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let theirs = rusqlite::Connection::open(file).unwrap();
+    let friends = format!(
+        "CREATE TABLE {table}_friend_log_history (id INTEGER PRIMARY KEY, created_at TEXT,
+             type TEXT, user_id TEXT, display_name TEXT, previous_display_name TEXT);
+         INSERT INTO {table}_friend_log_history VALUES
+             (1, '2025-01-02T03:04:05.000Z', 'Friend', 'usr-iris', 'Iris', NULL),
+             (2, '{}', 'DisplayName', 'usr-iris', 'Iris', 'Before');",
+        jiff::Timestamp::now() - jiff::SignedDuration::from_hours(100 * 24)
+    );
+    theirs.execute_batch(&friends).unwrap();
+    theirs.close().unwrap();
+}
+
+/// Since when somebody is a friend is only saved for whom VRX knows as one. When some did not
+/// come this time, that can lack for them, and VRX says so.
+fn another_apps_history_can_lack_some_friends(vrx: &mut Vrx) {
+    let (bring, file, all) = there_is_another_app(vrx);
+    let lacks = format!(
+        "Some of your {} friends aren’t loaded yet.",
+        FIRST.info().name
+    );
+    for (key, brings, is_whole) in [
+        ("key", "friends since: 1", true),
+        // The friends are known from the time before.
+        (GAPS, "had nothing new to bring in", false),
+    ] {
+        sign_in(vrx, key);
+        vrx.press("Activity");
+        if is_whole {
+            it_knows_iris(vrx, &file);
+        }
+        vrx.press("Kept: 90 days");
+        vrx.press(&bring);
+        assert!(vrx.shows(brings), "{key}");
+        assert_eq!(vrx.shows(&lacks), !is_whole, "{key}");
+        vrx.key("escape");
+        vrx.cx.update(|cx| Accounts::sign_out(cx, FIRST));
+        vrx.draw();
+    }
+    std::fs::remove_dir_all(all).unwrap();
+}
+
+/// What another app kept comes along when the user presses for it, and no platform
+/// hears of it.
+fn another_apps_history_comes_along(vrx: &mut Vrx) {
+    let (bring, file, all) = there_is_another_app(vrx);
+    let ended = |vrx: &mut Vrx| vrx.store(|store| format!("{:?}", store.backups.ended));
 
     // Nobody is told to sign in who did, or who has no use for it.
     let sign_out = |cx: &mut gpui::App| Accounts::sign_out(cx, FIRST);
@@ -4240,24 +4298,7 @@ fn another_apps_history_comes_along(vrx: &mut Vrx) {
     vrx.press(&bring);
     assert!(ended(vrx).contains("NotFound"), "{}", ended(vrx));
 
-    let account = vrx.store(|store| store.links.owner(FIRST).unwrap().account);
-    let table: String = account
-        .chars()
-        .filter(char::is_ascii_alphanumeric)
-        .collect();
-    let file = apps.join(app.file);
-    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-    let theirs = rusqlite::Connection::open(&file).unwrap();
-    let friends = format!(
-        "CREATE TABLE {table}_friend_log_history (id INTEGER PRIMARY KEY, created_at TEXT,
-             type TEXT, user_id TEXT, display_name TEXT, previous_display_name TEXT);
-         INSERT INTO {table}_friend_log_history VALUES
-             (1, '2025-01-02T03:04:05.000Z', 'Friend', 'usr-iris', 'Iris', NULL),
-             (2, '{}', 'DisplayName', 'usr-iris', 'Iris', 'Before');",
-        jiff::Timestamp::now() - jiff::SignedDuration::from_hours(100 * 24)
-    );
-    theirs.execute_batch(&friends).unwrap();
-    theirs.close().unwrap();
+    it_knows_iris(vrx, &file);
     vrx.asked.say_that_it_is(Some(SystemTime::now()));
     vrx.press(&bring);
     assert!(
@@ -7800,6 +7841,10 @@ const SIGNED_OUT: &[Check] = &[
         one_silent_platform_leaves_the_other,
     ),
     (
+        "nothing is only said when everybody answered",
+        nothing_is_only_said_when_everybody_answered,
+    ),
+    (
         "what is on its way is not missing",
         what_is_on_its_way_is_not_missing,
     ),
@@ -7873,12 +7918,12 @@ const SIGNED_OUT: &[Check] = &[
     ("who is online is not made up", who_is_online_is_not_made_up),
     ("a zero is not made up", a_zero_is_not_made_up),
     (
-        "the Inbox waits for what waited",
-        the_inbox_waits_for_what_waited,
+        "another app's history can lack some friends",
+        another_apps_history_can_lack_some_friends,
     ),
     (
-        "nothing is only said when everybody answered",
-        nothing_is_only_said_when_everybody_answered,
+        "the Inbox waits for what waited",
+        the_inbox_waits_for_what_waited,
     ),
     (
         "a list that stays away after a long sleep is told",

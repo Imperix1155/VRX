@@ -32,9 +32,9 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
   deleted, or a sign-out that is not over. A backup that you pressed for is always finished first.
   When something is still not done after that, the window comes back and says what it is.
 - **Bring in from VRCX** waits until your friends are loaded. Before that, it left out since when
-  you are friends. When you came to somebody's instance twice, both times are in your history, also
-  when you were back within a minute. And when VRCX was cut off and looks open to VRX, the message
-  says what helps.
+  you are friends. When only some of them loaded, it says so, and you can do it again later. When
+  you came to somebody's instance twice, both times are in your history, also when you were back
+  within a minute. And when VRCX was cut off and looks open to VRX, the message says what helps.
 - Restoring a backup works while nobody may write to your backup folder, or its drive is full: the
   copy of what you had goes to VRX's own folder then. A backup with nothing but earlier names of your
   friends brings those back, too.

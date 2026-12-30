@@ -89,6 +89,12 @@ const LEFT_OUT_OTHERS: Words = words(
     "Rooms that may belong to another account were left out.",
     "別のアカウントの可能性があるルームは取り込んでいません。",
 );
+const LEFT_OUT_FRIENDS: Words = words(
+    "Some of your {} friends aren’t loaded yet. To get since when you are friends with them, too, \
+     bring it in again later.",
+    "{}のフレンドの一部をまだ読み込めていません。その人たちとフレンドになった日も取り込むには、\
+     あとでもう一度取り込んでください。",
+);
 
 const RESTORE_TITLE: Words = words("Restore a backup?", "バックアップを復元しますか？");
 const RESTORE_DETAIL: Words = words(
@@ -203,7 +209,7 @@ pub fn says(ended: Ended, ui: &Ui) -> (bool, String) {
             "The backup couldn’t be restored. Nothing was changed.",
             "バックアップを復元できませんでした。何も変更されていません。",
         ),
-        Ended::BroughtIn(app, brought) => (true, brought_in(app, brought, ui)),
+        Ended::BroughtIn(app, brought, lacks) => (true, brought_in(app, brought, lacks, ui)),
         Ended::NotBroughtIn(app, why) => (false, not_brought_in(app, why, ui)),
         Ended::Exported(counts) => (true, exported(counts, ui)),
         Ended::NotExported(None) => bad(
@@ -304,7 +310,7 @@ fn exported(counts: Counts, ui: &Ui) -> String {
     together(std::iter::once(done).chain(friends).chain(favorites), ui)
 }
 
-fn brought_in(app: &str, brought: Brought, ui: &Ui) -> String {
+fn brought_in(app: &str, brought: Brought, lacks: Option<Platform>, ui: &Ui) -> String {
     let counts = [brought.rooms, brought.friends, brought.names];
     let first = if counts == [0; 3] {
         fill(ui.say(NOTHING_NEW), app)
@@ -315,7 +321,8 @@ fn brought_in(app: &str, brought: Brought, ui: &Ui) -> String {
     let others = brought.has_others.then_some(LEFT_OUT_OTHERS);
     let more = older.into_iter().chain(others);
     let more = more.map(|says| ui.say(says).to_owned());
-    together(std::iter::once(first).chain(more), ui)
+    let friends = lacks.map(|platform| fill(ui.say(LEFT_OUT_FRIENDS), platform.info().name));
+    together(std::iter::once(first).chain(more).chain(friends), ui)
 }
 
 fn not_brought_in(app: &str, why: NotIn, ui: &Ui) -> String {

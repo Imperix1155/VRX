@@ -86,8 +86,9 @@ pub enum Ended {
     /// closes, and gets them from the history when it starts again.
     HalfRestored,
     NotRestored(Unfit),
-    /// From the app with this name.
-    BroughtIn(&'static str, Brought),
+    /// From the app with this name. When some friends on this platform did not come yet, it
+    /// lacks since when they are.
+    BroughtIn(&'static str, Brought, Option<Platform>),
     NotBroughtIn(&'static str, NotIn),
     Exported(Counts),
     /// The file did not work, or there is nothing to write yet.
@@ -280,6 +281,7 @@ impl Backups {
             backups.ended = Some(Ended::NotBroughtIn(app.name, NotIn::NoFriends(platform)));
             return cx.refresh_windows();
         }
+        let lacks = store.links.lacks_some(platform).then_some(platform);
         let (keep, history) = (store.settings.keep_for, store.history.clone());
         // This computer's clock can be wrong, and then nothing would be new enough.
         let by = history.time_by(SystemTime::now(), store.time());
@@ -301,7 +303,7 @@ impl Backups {
             };
             let brought = cx.update(|cx| history.bring(cx, owner, what));
             Some(match brought.await {
-                Ok(brought) => Ended::BroughtIn(app.name, brought),
+                Ok(brought) => Ended::BroughtIn(app.name, brought, lacks),
                 Err(why) => Ended::NotBroughtIn(app.name, NotIn::Because(why)),
             })
         });
