@@ -264,7 +264,8 @@ the computer slept, `Links::wake` opens each live connection anew, because an ol
 open and never say anything again. On macOS and Linux the clock that VRX waits by stands still in a
 sleep. `Links::slept` moves back whatever VRX remembers the time of, so that it gets old all the
 same. After 10 minutes or more (`PLACES_LAST` in `link.rs`), VRX also forgets where friends are
-until the next list says it. Take the time from `cx.background_executor().now()` where a test
+until the next list says it. It sees that by itself every minute, too, because a system does not
+always say that it woke up. Take the time from `cx.background_executor().now()` where a test
 should be able to move it.
 
 ## Accounts
@@ -327,8 +328,8 @@ game](#join), on Linux what VRX 1 still wants from its own program after this on
 8. **The tray icon** appears. While it is there, VRX goes on without its window, and alerts still
    come. Without one, the window always opens, and closing it ends VRX. On Linux the icon comes and
    goes with the panel that shows it. When it is gone for 20 seconds and there is no window, the
-   window opens. Whoever closes the window within these 20 seconds has VRX wait for the rest of
-   them: when the icon comes, VRX stays, and when not, it ends.
+   window opens. Closing the window within these 20 seconds does not end VRX right away: it waits
+   20 more, and when the icon comes by then, VRX stays.
 
 `leave` in `start.rs` ends VRX. It saves everything first, because GPUI gives the code that runs
 at the end only 200 milliseconds. `on_app_quit` saves once more, for when the computer ends VRX.

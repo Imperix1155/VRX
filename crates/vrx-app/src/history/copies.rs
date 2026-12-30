@@ -8,6 +8,7 @@ use std::{
     fs::{self, File},
     io::{self, Read},
     path::{Path, PathBuf},
+    time::SystemTime,
 };
 
 use gpui::{App, Task};
@@ -518,7 +519,7 @@ impl History {
         // what comes back.
         let restored = self.answer(move |book| {
             let mut set_aside = None;
-            let after = oldest_kept(keep).map_or(i64::MIN, seconds);
+            let after = oldest_kept(keep, SystemTime::now()).map_or(i64::MIN, seconds);
             let stays = (keep != KeepFor::Session, after);
             let restored = book.restore(&private, settings, stays, &safety, &mut set_aside);
             // Before the answer, so whoever reads from now on knows.

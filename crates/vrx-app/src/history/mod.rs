@@ -1140,23 +1140,36 @@ impl History {
         }));
     }
 
-    /// Whether the computer's clock, which says `now`, tells what is too old. After a leap
-    /// that takes a day.
-    pub fn goes_by_clock(&self, now: SystemTime) -> impl Future<Output = bool> + Send + use<> {
-        let now = seconds(now);
-        let goes = self.answer(move |book| clock::goes_by(&book.connection, now));
-        async move { matches!(goes.await, Some(Ok(true))) }
+    /// What time tells what is too old, when the computer's clock says `now`. After the clock
+    /// leapt, that is the time before. `None` when the file could not say it.
+    pub fn time_by(
+        &self,
+        now: SystemTime,
+    ) -> impl Future<Output = Option<SystemTime>> + Send + use<> {
+        let clock = seconds(now);
+        let by = self.answer(move |book| clock::goes_by(&book.connection, clock));
+        async move {
+            match by.await {
+                Some(by) => by.ok().map(moment),
+                // Without a history, there is nothing to lose.
+                None => Some(now),
+            }
+        }
     }
 
     /// Forgets what is older than the user wants, and worlds that VRX would ask
     /// about again anyway.
     pub fn tidy(&self, keep: KeepFor) {
-        self.tidy_to(keep, EVENTS_MOST);
+        self.tidy_by(keep, SystemTime::now());
+    }
+
+    /// The same, by another time than the clock's.
+    pub fn tidy_by(&self, keep: KeepFor, now: SystemTime) {
+        self.tidy_to(keep, now, EVENTS_MOST);
     }
 
     /// The same, with at most this many entries.
-    fn tidy_to(&self, keep: KeepFor, most: i64) {
-        let now = SystemTime::now();
+    fn tidy_to(&self, keep: KeepFor, now: SystemTime, most: i64) {
         if let Some(days) = keep.days() {
             let at = seconds(now - Duration::from_secs(days * 24 * 60 * 60));
             self.do_write(Write::Delete(if keep == KeepFor::Session {
@@ -1504,7 +1517,7 @@ mod tests {
         let entries = (1..=5).map(|id| did(id, Happening::Offline, 0));
         history.add(&owner("me"), entries.collect());
         for (most, left) in [(5, 5), (9, 5), (3, 3)] {
-            history.tidy_to(KeepFor::Forever, most);
+            history.tidy_to(KeepFor::Forever, SystemTime::now(), most);
             let found = all(&mut cx, &history, "me");
             assert_eq!((found.len(), found[0].id), (left, 5));
         }

@@ -12,7 +12,7 @@ use std::{
     io::Write,
     mem,
     path::{Path, PathBuf},
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 
 use gpui::{App, AsyncApp, Task};
@@ -259,7 +259,7 @@ impl Backups {
             backups.ended = Some(Ended::NotBroughtIn(app.name, NotIn::SignedOut(platform)));
             return cx.refresh_windows();
         };
-        let since = oldest_kept(store.settings.keep_for);
+        let since = oldest_kept(store.settings.keep_for, SystemTime::now());
         let history = store.history.clone();
         // Signing out ends it, and so does the wish to keep nothing.
         let stop = caller.stop.part();

@@ -624,24 +624,27 @@ impl Links {
         }
     }
 
-    /// Sees whether the computer slept since the last time.
-    fn look_at_the_clocks(cx: &mut App) {
+    /// Sees whether the computer slept since the last time, and gives back whether that was
+    /// for long. Then nobody knows anymore where friends are.
+    fn look_at_the_clocks(cx: &mut App) -> bool {
         let now = (cx.background_executor().now(), SystemTime::now());
         let Some(before) = cx.global_mut::<Store>().links.clocks.replace(now) else {
-            return;
+            return false;
         };
         if let Some(slept) = slept(before, now) {
             Self::slept(cx, slept);
         }
         // While the computer is awake, that is a minute at most.
         let passed = now.1.duration_since(before.1);
-        if passed.is_ok_and(|passed| passed >= PLACES_LAST) {
+        let is_long = passed.is_ok_and(|passed| passed >= PLACES_LAST);
+        if is_long {
             let Store { links, data, .. } = cx.global_mut::<Store>();
             for link in links.links.values() {
                 link.live.forget_places(data);
             }
             cx.refresh_windows();
         }
+        is_long
     }
 
     /// Counts that time for everything that gets old. Otherwise what VRX has from yesterday
@@ -656,7 +659,10 @@ impl Links {
 
     /// What has to happen now and then. While nobody sees VRX, it asks for less.
     pub fn minute(cx: &mut App, is_seen: bool) {
-        Self::look_at_the_clocks(cx);
+        if Self::look_at_the_clocks(cx) {
+            // A system does not always say that it woke up.
+            Self::wake(cx);
+        }
         let now = cx.background_executor().now();
         let Store {
             links, settings, ..
@@ -1346,14 +1352,14 @@ fn look_up_next(cx: &mut App, platform: Platform) {
     }
 }
 
-/// When entries become too old to keep. `None` keeps them all.
-pub fn oldest_kept(keep: KeepFor) -> Option<SystemTime> {
+/// When entries become too old to keep, if it is `now`. `None` keeps them all.
+pub fn oldest_kept(keep: KeepFor, now: SystemTime) -> Option<SystemTime> {
     let days = match keep {
         // What happens now stays until VRX closes.
         KeepFor::Session | KeepFor::Forever => return None,
         KeepFor::Month | KeepFor::Quarter | KeepFor::Year => keep.days()?,
     };
-    Some(SystemTime::now() - Duration::from_secs(days * 24 * 60 * 60))
+    Some(now - Duration::from_secs(days * 24 * 60 * 60))
 }
 
 #[cfg(test)]
@@ -1651,13 +1657,20 @@ mod tests {
         };
         let all = can_be_joined();
         assert!(all > 0);
-        for (slept, stay) in [(PLACES_LAST / 2, all), (PLACES_LAST, 0)] {
+        // A system does not always say that it woke up. Then VRX sees it by itself.
+        let unsaid: fn(&mut App) = |cx| Links::minute(cx, false);
+        for (slept, wakes, stay) in [
+            (PLACES_LAST / 2, Links::wake as fn(&mut App), all),
+            (PLACES_LAST / 2, unsaid, all),
+            (PLACES_LAST, Links::wake, 0),
+            (PLACES_LAST, unsaid, 0),
+        ] {
             cx.update(|cx| {
                 let now = cx.background_executor().now();
                 let links = &mut cx.global_mut::<Store>().links;
                 links.clocks = Some((now, SystemTime::now() - slept));
                 links.woke_at = None;
-                Links::wake(cx);
+                wakes(cx);
             });
             assert_eq!(can_be_joined(), stay, "{slept:?}");
             cx.executor().advance_clock(Duration::from_secs(10));
@@ -1683,10 +1696,12 @@ mod tests {
             nameless: None,
         };
         cx.update(|cx| cx.global_mut::<Store>().data.note(vec![old]));
+        // Whether VRX goes by it, too.
         let clock_said = |at: SystemTime| {
-            let goes = cx.read(|cx| Store::of(cx).history.goes_by_clock(at));
+            let by = cx.read(|cx| Store::of(cx).history.time_by(at));
             cx.run_until_parked();
-            cx.foreground_executor().block_test(goes)
+            let by = cx.foreground_executor().block_test(by).unwrap();
+            at.duration_since(by).unwrap() < Duration::from_secs(1)
         };
         let tidies = || {
             cx.update(|cx| {

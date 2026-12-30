@@ -1023,12 +1023,13 @@ impl Store {
         Links::follow_rooms_anew(cx, Some(SystemTime::now()));
     }
 
-    /// Forgets what is too old to keep, as long as the computer's clock can tell what that is.
+    /// Forgets what is too old to keep when the user did not ask for it. The computer's clock
+    /// can be wrong then without anybody knowing.
     pub fn tidy_by_itself(cx: &App) {
-        let goes_by_clock = Self::of(cx).history.goes_by_clock(SystemTime::now());
+        let by = Self::of(cx).history.time_by(SystemTime::now());
         cx.spawn(async move |cx| {
-            if goes_by_clock.await {
-                cx.update(Self::tidy);
+            if let Some(by) = by.await {
+                cx.update(|cx| Self::tidy_by(cx, by));
             }
         })
         .detach();
@@ -1036,10 +1037,14 @@ impl Store {
 
     /// Forgets what is too old to keep.
     pub fn tidy(cx: &mut App) {
+        Self::tidy_by(cx, SystemTime::now());
+    }
+
+    fn tidy_by(cx: &mut App, now: SystemTime) {
         let store = Self::of(cx);
         let keep = store.settings.keep_for;
-        store.history.tidy(keep);
-        if let Some(oldest) = oldest_kept(keep) {
+        store.history.tidy_by(keep, now);
+        if let Some(oldest) = oldest_kept(keep, now) {
             let data = &mut cx.global_mut::<Self>().data;
             data.clear(|event| event.at < oldest);
         }

@@ -216,7 +216,7 @@ own account, so each account has its own history. Times are seconds since 1970.
 | `met` | Somebody who was in that instance | `stay`, `person`, `name`, `came`, `gone` |
 | `logs` | A game log file VRX has read | `file`, `began`, `until`: how far it is saved |
 | `forgotten` | Until when instances were deleted, by the user or because they were too old or too many | `at`. A row with empty `platform` and `account` is for all accounts. Reading a log again brings nothing back. |
-| `extra` | A named value | In `history.db`: `clock`, which is what the computer's clock said last and [from when on VRX goes by it](#how-much-stays), and `restored` during a restore. A backup has the settings here. |
+| `extra` | A named value | In `history.db`: `clock`, which is what the computer's clock said last, and [what time VRX went by](#how-much-stays) and until when, and `restored` during a restore. A backup has the settings here. |
 
 In code, an instance is a room and a visit is a stay.
 
@@ -226,7 +226,7 @@ In code, an instance is a room and a visit is a stay.
   the friends list instead.
 - What is too old depends on the computer's clock. When that says that more than seven days passed
   since VRX tidied last, VRX was not open for so long, or the clock is wrong and everything looks
-  too old. So nothing goes by itself for a day then (`history/clock.rs`).
+  too old. So for a day, VRX goes by what the clock said before that (`history/clock.rs`).
 - `Session` saves none of these four and deletes what is in them, and in `logs`. `forgotten`
   stays.
 - When a longer time follows, VRX saves what it has in memory, friends and entries. It passes
