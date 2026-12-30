@@ -106,7 +106,13 @@ impl Identities {
         let name = Typed::new(&name.unwrap_or_default(), cx);
         let typed = name.clone();
         let naming = name.on_change(cx, move |cx| {
-            let name: String = typed.text(cx).trim().chars().take(NAME_LENGTH).collect();
+            let written = typed.text(cx);
+            let kept: String = written.chars().take(NAME_LENGTH).collect();
+            if kept != written {
+                // This runs again for the shorter one.
+                return typed.set(&kept, cx);
+            }
+            let name = kept.trim().to_owned();
             if let Some(account) = &account {
                 change(cx, account, |linked| {
                     linked.name = Some(name).filter(|name| !name.is_empty());

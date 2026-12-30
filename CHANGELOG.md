@@ -49,6 +49,7 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
 - On Linux, VRX notices within a minute that its live connection is dead. It took up to twelve.
 - When your settings could not be saved for a moment, VRX tries again by itself within a minute.
 - Do not disturb says "1 minute left".
+- The box for the name of friends you linked takes no more letters than VRX keeps.
 
 ### Security
 

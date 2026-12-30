@@ -2188,6 +2188,10 @@ fn accounts_can_be_linked(vrx: &mut Vrx) {
     vrx.press("Link accounts");
     assert_eq!(count(vrx), before + 1);
     vrx.press("VRX name");
+    vrx.type_in(&"T".repeat(70));
+    let written = vrx.heard("VRX name", |node| node.value().map(str::len));
+    assert_eq!(written, Some(64), "VRX keeps no more, so no more shows");
+    vrx.key("secondary-a");
     vrx.type_in("Tea friend");
     vrx.pick("Preferred platform", Platform::ALL[1].info().name);
     vrx.pick("Half of each picture", "On");
