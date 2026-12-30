@@ -15,6 +15,7 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
 - Turning **Save notes to my accounts** off now also stops a note that was still waiting to go out.
 - When answers keep breaking off, VRX now leaves the platform alone for a minute, as it does when
   there is no answer at all.
+- Friend requests on ChilloutVR work again at once after you turn it off and on.
 
 ### Security
 
