@@ -474,10 +474,7 @@ pub fn say_not_again(cx: &mut App, has_failed: bool) {
 /// Asks for the newest of what is on screen.
 fn refresh_all(cx: &mut App, platforms: &[Platform]) {
     let mut is_anything = Asks::refresh(cx);
-    let shows_friends = matches!(
-        Store::of(cx).page,
-        PageId::Dashboard | PageId::Friends | PageId::Hot
-    );
+    let shows_friends = Store::of(cx).page == PageId::Friends;
     for platform in platforms.iter().filter(|_| shows_friends) {
         is_anything |= Links::refresh(cx, *platform);
     }

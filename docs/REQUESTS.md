@@ -79,8 +79,9 @@ be read, VRX connects again at most twice in a row (`NEW_STARTS` in
 
 - With up to 99 friends online and up to 99 offline, a list on VRChat is 3 requests. Every 100 more
   are one more. VRX stops at 5000 friends (`MAX_FRIENDS`).
-- The 4 an hour hold whatever the reasons are. **Refresh** on **Dashboard**, **Friends** and **Hot
-  Instances** reads the list, too. That counts, so VRX then reads fewer by itself.
+- The 4 an hour hold whatever the reasons are. **Refresh** on **Friends** reads the list, too, and so
+  does **Try again** beside a notice about friends on any page. That counts, so VRX then reads fewer
+  by itself.
 - There is one exception. ChilloutVR only says that the list changed, not how. So after the user
   accepts a friend request, VRX may read the list once more, as if they had pressed **Refresh**, but
   not within a minute of the last one.
