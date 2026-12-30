@@ -1366,6 +1366,12 @@ mod tests {
         turn(&vrx.computer.says_nothing, false);
         vrx.wait(60);
         assert!(is_quiet());
+        // Nor one whose platform was off for a while.
+        for on in [&Platform::ALL[1..], Platform::ALL] {
+            vrx.set(|settings| settings.platforms = on.to_vec());
+            vrx.wait(60);
+            assert!(is_quiet(), "{on:?}");
+        }
         // Nor one that was open before the user picked another length.
         open(false);
         vrx.wait(60);

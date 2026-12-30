@@ -366,24 +366,30 @@ const GAMES_AGAIN_AFTER: Duration = Duration::from_secs(20);
 
 /// Ends do not disturb when a game starts that was not open when this began.
 async fn end_quiet_with_a_game(cx: &mut AsyncApp) {
-    let mut before: Option<Vec<Game>> = None;
+    // The ones that VRX looked for the last time and that were not open. Any other can have
+    // been open for long, such as that of a platform that is on again.
+    let mut closed: Vec<Game> = Vec::new();
     loop {
-        let look = cx.update(|cx| {
+        let (games, look) = cx.update(|cx| {
             let store = Store::of(cx);
             let on = store.settings.platforms.iter();
             let adapters = on.filter_map(|platform| store.accounts.adapter(*platform));
             let games: Vec<Game> = adapters.map(|adapter| adapter.game()).collect();
             let computer = store.computer.clone();
-            away(cx, move || computer.open_games(&games))
+            let look = away(cx, {
+                let games = games.clone();
+                move || computer.open_games(&games)
+            });
+            (games, look)
         });
         // An answer that does not come says nothing about what is open.
         if let Some(open) = look.await {
-            let is_new = |game: &Game| before.as_ref().is_some_and(|before| !before.contains(game));
-            if open.iter().any(is_new) {
+            if open.iter().any(|game| closed.contains(game)) {
                 cx.update(|cx| Store::be_quiet(cx, None));
                 return;
             }
-            before = Some(open);
+            closed = games;
+            closed.retain(|game| !open.contains(game));
         }
         cx.background_executor().timer(GAMES_AGAIN_AFTER).await;
     }

@@ -442,7 +442,7 @@ glass frost, motion, language and instance labels](pictures/dark-settings.jpg)
 | Setting | Choices | Starts as | What it does |
 | --- | --- | --- | --- |
 | **Do not disturb** | Off, 1 hour, 3 hours, Until off | Off | Mutes alerts, except from friends who may bypass it |
-| **End when a game starts** | On, Off | Off | Turns **Do not disturb** off when you start a game on this computer |
+| **End when a game starts** | On, Off | Off | Turns **Do not disturb** off when you start a game on this computer. One that was open before does not |
 | **Follow my status** | On, Off | Off | Also mutes while your VRChat status is Ask Me or Do Not Disturb. ChilloutVR has no such status |
 | **Who alerts you** | Everyone, Picked friends | Everyone | For **Picked friends**, choose them with the bell in their details |
 | **Friend comes online** | On, Off | Off | |
