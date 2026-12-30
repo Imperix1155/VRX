@@ -61,6 +61,8 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
 - <kbd>Esc</kbd> also puts back the width of a **Dashboard** section while you drag its side.
 - On Linux, closing the window right after VRX opened no longer ends it when its icon beside the
   clock is still on its way.
+- On Windows, the icon beside the clock says **VRX** when you point at it, also when VRX started
+  before the taskbar was there.
 - Turning **Save notes to my accounts** off now also stops a note that was still waiting to go out.
 - When answers keep breaking off, VRX now leaves the platform alone for a minute, as it does when
   there is no answer at all. When a platform says until when to wait, VRX does so, also while your
