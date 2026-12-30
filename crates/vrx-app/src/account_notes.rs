@@ -170,14 +170,15 @@ fn keeper(store: &Store, one: &Account) -> Option<(Platform, Arc<dyn Adapter>)> 
 }
 
 /// Calls off every note that waits, but that the user does not want on their account
-/// anymore.
+/// anymore. One that waits for another one that is already called off counts, too.
 pub fn follow_settings(cx: &mut App) {
     let store = Store::of(cx);
     let goes_there = |who: &Key| {
         let one = store.account_of(who);
         one.is_some_and(|one| keeper(store, &one).is_some())
     };
-    let waiting = store.account_notes.stops.keys();
+    let AccountNotes { stops, again, .. } = &store.account_notes;
+    let waiting = stops.keys().chain(again.keys());
     let called_off: Vec<_> = waiting.filter(|who| !goes_there(who)).cloned().collect();
     let notes = &mut cx.global_mut::<Store>().account_notes;
     for who in called_off {
@@ -866,6 +867,13 @@ mod tests {
             });
             keep_from_account(true);
             // Nor does it go out after all when that is undone at once.
+            keep_from_account(false);
+            // The same goes for what the user writes before the first one is gone.
+            cx.update(|cx| {
+                Store::keep(cx, &one, |kept| "milk".clone_into(&mut kept.note));
+                save(cx, &one, None);
+            });
+            keep_from_account(true);
             keep_from_account(false);
             cx.run_until_parked();
             assert_eq!(sent(&asked), (0, 0), "linked: {is_linked}");
