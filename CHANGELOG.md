@@ -7,6 +7,12 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
 
 ## [Unreleased]
 
+### Fixed
+
+- Friends who just hid where they are stay hidden, also when a list from a moment before comes in.
+- VRX no longer notes that somebody stopped being your friend when the platform only left them out
+  of a list now and then.
+
 ### Security
 
 - On Linux, VRX uses newer, corrected versions of the packages that talk to your desktop.

@@ -467,7 +467,13 @@ impl Live {
             if let Some((heard, profile)) = changes.get(&friend.id)
                 && last < Some(*heard)
             {
+                // Without a status in it, the last one that VRX heard of can be newer than
+                // the list. When that hides where they are, it counts.
+                let live = data.friend(&Key::of(&friend));
+                let hides = live.and_then(|live| live.status);
+                let hides = hides.filter(|one| profile.status.is_none() && one.hides_location());
                 friend = changed(profile.clone(), &friend);
+                friend.status = hides.or(friend.status);
             }
             if friend.presence == Presence::Offline {
                 leave(&mut friend);
@@ -516,6 +522,13 @@ impl Live {
         let about = self.about.iter().filter(|(_, (heard, _))| *heard > asked);
         present.extend(about.map(|(id, _)| id.clone()));
         present.extend(changes.into_keys());
+        // Only lists in a row count, so whoever is still a friend begins anew.
+        for id in &present {
+            if let Some(listed) = self.listed.get_mut(id).filter(|one| one.missed > 0) {
+                listed.missed = 0;
+                self.to_save.push(listed.clone());
+            }
+        }
         // A platform that is not itself can answer with nobody. That nobody is left of
         // several is not believed at all, and of one only if the platform said more.
         let is_believed = !is_empty || self.has_changed.is_some() && self.listed.len() == 1;
@@ -993,6 +1006,26 @@ mod tests {
         assert_eq!((name.as_str(), world.as_str()), ("Name of iris", "garden"));
     }
 
+    /// The last thing heard about them left their status out, and the list is older than the
+    /// one that hides them.
+    #[test]
+    fn a_change_without_a_status_shows_nobody_who_hides() {
+        let (mut live, mut data) = start(LooksUp::Worlds);
+        let asked = live.now();
+        for (name, status) in [("Iris", Some(UserStatus::AskMe)), ("Iris II", None)] {
+            let mut change = friend("iris", Presence::Offline, None);
+            change.name = name.into();
+            change.status = status;
+            live.hear(&mut data, News::Changed(change));
+        }
+        let iris = friend("iris", Presence::InGame, place("garden", "7"));
+        live.read(&mut data, roster(vec![iris]), asked);
+        let iris = data.friend(&Key::new(PLATFORM, "iris")).unwrap();
+        assert_eq!(iris.name, "Iris II");
+        assert_eq!(iris.status, Some(UserStatus::AskMe));
+        assert_eq!(iris.whereabouts(), Whereabouts::Private);
+    }
+
     /// A list with gaps says nothing about who was a friend before.
     #[test]
     fn whoever_a_first_list_leaves_out_is_not_new_on_the_next() {
@@ -1387,6 +1420,33 @@ mod tests {
         assert_eq!(read(&mut live, true), None);
         assert_eq!(done(&mut live), [Happening::Removed]);
         assert_eq!(live.to_forget, ["iris"]);
+    }
+
+    /// In between, a list only named her, or VRX heard about her while it was on its way.
+    #[test]
+    fn only_lists_in_a_row_say_that_someone_is_gone() {
+        for is_named in [true, false] {
+            let (mut live, mut data) = start(LooksUp::Worlds);
+            let mut read = |live: &mut Live, says_iris: bool| {
+                let mut roster = roster(vec![friend("mica", Presence::Offline, None)]);
+                let asked = live.now();
+                if says_iris && is_named {
+                    roster.only_named.push("iris".into());
+                } else if says_iris {
+                    live.hear(&mut data, News::Offline("iris".into()));
+                }
+                live.read(&mut data, roster, asked);
+            };
+            let is_gone = |live: &mut Live| done(live).contains(&Happening::Removed);
+            for says_iris in [false, true, false] {
+                read(&mut live, says_iris);
+            }
+            assert!(!is_gone(&mut live), "named: {is_named}");
+            let missed = live.to_save.iter().map(|one| one.missed);
+            assert!(missed.eq([0, 0, 1, 0, 1]), "it is saved, too");
+            read(&mut live, false);
+            assert!(is_gone(&mut live), "named: {is_named}");
+        }
     }
 
     #[test]
