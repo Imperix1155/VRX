@@ -12,14 +12,20 @@ const DAY: i64 = 24 * 60 * 60;
 /// before that.
 const LONG: i64 = 7 * DAY;
 
-/// What time VRX goes by when the clock says `now`, in seconds. Remembers both.
-pub fn goes_by(history: &Connection, now: i64) -> rusqlite::Result<i64> {
+/// What time VRX goes by when the clock says `now`, in seconds. Remembers both. `is_first`
+/// is whether VRX has not asked since it opened.
+pub fn goes_by(history: &Connection, now: i64, is_first: bool) -> rusqlite::Result<i64> {
     let said = "SELECT value FROM extra WHERE name = ?1";
     let said = history.query_row(said, [CLOCK], |row| row.get::<_, String>(0));
     let said = said.optional()?.and_then(|said| read(&said));
     let is_long_after = |before: i64| now.saturating_sub(before) > LONG;
     let (by, until) = match said {
-        Some([last, _, _]) if is_long_after(last) => (last, now.saturating_add(DAY)),
+        Some([last, by, until]) if is_long_after(last) => {
+            // While VRX is open, a second one says that the clock is wrong. But whoever opens
+            // it for an hour a week has one each time, and what is too old has to go someday.
+            let is_another = last < until && !is_first;
+            (if is_another { by } else { last }, now.saturating_add(DAY))
+        }
         // Still the same leap.
         Some([_, by, until]) if is_long_after(by) && now < until => (by, until),
         // Or there is nothing to compare it with yet.
@@ -44,36 +50,53 @@ mod tests {
 
     #[test]
     fn after_a_leap_it_goes_by_the_time_before_for_a_day() {
+        let (hour, year, week) = (60 * 60, 365 * DAY, LONG + 60 * 60);
+        // How much passes on the clock, whether VRX was closed until then, and how far behind
+        // the clock is what it goes by.
+        let days: [&[(i64, bool, i64)]; 5] = [
+            &[
+                (0, true, 0),
+                (hour, false, 0),
+                (3 * DAY, false, 0),
+                (LONG, false, 0),
+            ],
+            // Somebody sets it a year ahead, a little back, another year ahead, and right.
+            &[
+                (year, false, year),
+                (2 * hour, false, year + 2 * hour),
+                (-hour, false, year + hour),
+                (year, false, 2 * year + hour),
+                (-2 * year, false, 0),
+            ],
+            // Whoever comes back after a year has what is too old for one more day.
+            &[
+                (year, true, year),
+                (DAY - hour, false, year + DAY - hour),
+                (hour, false, 0),
+                (hour, false, 0),
+            ],
+            // Whoever opens it for an hour a week has it for one more week, and not forever.
+            &[
+                (week, true, week),
+                (hour, false, week + hour),
+                (week, true, week),
+                (hour, false, week + hour),
+                (DAY, false, 0),
+            ],
+            // Its battery was empty, and then it is right again.
+            &[
+                (-20 * year, true, 0),
+                (20 * year, false, 20 * year),
+                (DAY, false, 0),
+            ],
+        ];
         let mut history = Connection::open_in_memory().unwrap();
         tables::bring_up_to_date(&mut history).unwrap();
         let mut now = 1_800_000_000;
-        let mut behind_after = |passed| {
-            now += passed;
-            now - goes_by(&history, now).unwrap()
-        };
-        let (hour, year) = (60 * 60, 365 * DAY);
-        for passed in [0, hour, 3 * DAY, LONG] {
-            assert_eq!(behind_after(passed), 0);
+        for (passes, is_first, behind) in days.into_iter().flatten() {
+            now += passes;
+            let by = goes_by(&history, now, *is_first).unwrap();
+            assert_eq!(now - by, *behind, "{passes} seconds later");
         }
-        // Somebody sets it a year ahead, a little back, and right a few hours later.
-        assert_eq!(behind_after(year), year);
-        assert_eq!(behind_after(2 * hour), year + 2 * hour);
-        assert_eq!(behind_after(-hour), year + hour);
-        assert_eq!(behind_after(-year), 0);
-        // Whoever comes back after a year has what is too old for one more day.
-        assert_eq!(behind_after(year), year);
-        assert_eq!(behind_after(DAY - hour), year + DAY - hour);
-        assert_eq!([behind_after(hour), behind_after(hour)], [0, 0]);
-        // Whoever opens it for an hour a week has it for one more week, and not forever.
-        let week = LONG + hour;
-        for _ in 0..3 {
-            assert_eq!(behind_after(week), week);
-            assert_eq!(behind_after(hour), week + hour);
-        }
-        assert_eq!(behind_after(DAY), 0);
-        // Its battery was empty, and then it is right again.
-        assert_eq!(behind_after(-20 * year), 0);
-        assert_eq!(behind_after(20 * year), 20 * year);
-        assert_eq!(behind_after(DAY), 0);
     }
 }

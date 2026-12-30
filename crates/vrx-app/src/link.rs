@@ -370,6 +370,8 @@ pub struct Links {
     woke_at: Option<SystemTime>,
     /// When VRX looked at both clocks the last time.
     clocks: Option<(Instant, SystemTime)>,
+    /// How often the computer slept for so long that nobody knows anymore where friends are.
+    long_sleeps: u32,
 }
 
 impl Links {
@@ -639,6 +641,7 @@ impl Links {
         let is_long = passed.is_ok_and(|passed| passed >= PLACES_LAST);
         if is_long {
             let Store { links, data, .. } = cx.global_mut::<Store>();
+            links.long_sleeps += 1;
             for link in links.links.values() {
                 link.live.forget_places(data);
             }
@@ -1217,6 +1220,7 @@ fn read_friends(cx: &mut App, platform: Platform) {
     }
     link.due = None;
     let asked = link.live.now();
+    let long_sleeps = links.long_sleeps;
     let (adapter, caller) = (link.adapter.clone(), link.caller(Urgency::Soon));
     let roster = away(cx, move || adapter.friends(&caller));
     let reading = cx.spawn(async move |cx| {
@@ -1231,7 +1235,14 @@ fn read_friends(cx: &mut App, platform: Platform) {
             link.read_at = Some(now);
             let problem = match roster {
                 Err(Problem::Stopped) => return,
-                Ok(roster) => {
+                Ok(mut roster) => {
+                    if links.long_sleeps != long_sleeps {
+                        // It comes in parts, and some can be from before.
+                        for friend in &mut roster.friends {
+                            friend.move_to(None);
+                        }
+                        link.live.wants_list = true;
+                    }
                     let was_partial = mem::replace(&mut link.is_partial, !roster.complete);
                     link.owes_rest = link.is_partial && !was_partial;
                     link.list_lasts = with_jitter(if link.owes_rest {
@@ -1659,6 +1670,12 @@ mod tests {
         assert!(all > 0);
         // A system does not always say that it woke up. Then VRX sees it by itself.
         let unsaid: fn(&mut App) = |cx| Links::minute(cx, false);
+        let sleeps = |cx: &mut App, slept| {
+            let now = cx.background_executor().now();
+            let links = &mut cx.global_mut::<Store>().links;
+            links.clocks = Some((now, SystemTime::now() - slept));
+            links.woke_at = None;
+        };
         for (slept, wakes, stay) in [
             (PLACES_LAST / 2, Links::wake as fn(&mut App), all),
             (PLACES_LAST / 2, unsaid, all),
@@ -1666,10 +1683,7 @@ mod tests {
             (PLACES_LAST, unsaid, 0),
         ] {
             cx.update(|cx| {
-                let now = cx.background_executor().now();
-                let links = &mut cx.global_mut::<Store>().links;
-                links.clocks = Some((now, SystemTime::now() - slept));
-                links.woke_at = None;
+                sleeps(cx, slept);
                 wakes(cx);
             });
             assert_eq!(can_be_joined(), stay, "{slept:?}");
@@ -1677,6 +1691,20 @@ mod tests {
             cx.run_until_parked();
             assert_eq!(can_be_joined(), all, "the list says it again");
         }
+        // One that was on its way then says where they were. The ones until now do not count
+        // anymore.
+        cx.executor().advance_clock(Duration::from_secs(60 * 60));
+        cx.update(|cx| {
+            assert!(Links::refresh(cx, PLATFORM));
+            sleeps(cx, PLACES_LAST);
+            Links::wake(cx);
+        });
+        cx.run_until_parked();
+        let is_reading = cx.read(|cx| Store::of(cx).links.is_reading(PLATFORM));
+        assert_eq!((is_reading, can_be_joined()), (false, 0));
+        cx.executor().advance_clock(REFRESH_AGAIN_AFTER);
+        cx.run_until_parked();
+        assert_eq!(can_be_joined(), all, "and the next one where they are");
     }
 
     /// While the computer's clock is wrong and ahead, everything looks too old.

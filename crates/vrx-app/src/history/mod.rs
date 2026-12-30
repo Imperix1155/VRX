@@ -14,6 +14,7 @@ mod tables;
 use std::{
     cmp::Reverse,
     collections::{BTreeSet, HashMap, VecDeque},
+    mem,
     path::{Path, PathBuf},
     sync::{
         Arc,
@@ -358,6 +359,8 @@ struct Book {
     unwritten: VecDeque<Write>,
     /// The file did not open, so all of this ends with VRX.
     is_lost: bool,
+    /// It said already what time VRX goes by.
+    has_told_time: bool,
     health: Health,
 }
 
@@ -672,6 +675,7 @@ fn open(file: Option<&Path>, health: Health) -> rusqlite::Result<Book> {
         last,
         unwritten: VecDeque::new(),
         is_lost,
+        has_told_time: false,
         health,
     };
     // While nobody can write to the file, this waits, and all that is in it is there to read.
@@ -1147,7 +1151,10 @@ impl History {
         now: SystemTime,
     ) -> impl Future<Output = Option<SystemTime>> + Send + use<> {
         let clock = seconds(now);
-        let by = self.answer(move |book| clock::goes_by(&book.connection, clock));
+        let by = self.answer(move |book| {
+            let is_first = !mem::replace(&mut book.has_told_time, true);
+            clock::goes_by(&book.connection, clock, is_first)
+        });
         async move {
             match by.await {
                 Some(by) => by.ok().map(moment),
