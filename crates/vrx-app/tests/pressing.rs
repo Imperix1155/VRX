@@ -3346,6 +3346,21 @@ fn the_rooms_are_there(vrx: &mut Vrx) {
     assert!(vrx.shows("No instances yet"));
 }
 
+/// Whoever looks for somebody there has to know that the list has an end.
+fn a_crowd_in_an_instance_is_not_all_listed(vrx: &mut Vrx) {
+    for (world, many) in [("Small Station", 200), ("Grand Station", 201)] {
+        vrx.cx
+            .update(|cx| pretend::met_a_crowd(cx, FIRST, world, many));
+        vrx.press("Activity");
+        vrx.press("Instances");
+        vrx.press(world);
+        assert!(vrx.shows("Passenger 7"));
+        let is_cut = vrx.shows("VRX only shows the first 200 people.");
+        assert_eq!(is_cut, many > 200, "{world}");
+        vrx.press(world);
+    }
+}
+
 /// When something happened takes as much room in every row, or the pills before it would
 /// not line up.
 fn every_time_fits_at_the_end_of_a_row(vrx: &mut Vrx) {
@@ -7836,6 +7851,10 @@ const SIGNED_IN: &[Check] = &[
     ("a friend's history opens", a_friends_history_opens),
     ("a long popup scrolls", a_long_popup_scrolls),
     ("the rooms are there", the_rooms_are_there),
+    (
+        "a crowd in an instance is not all listed",
+        a_crowd_in_an_instance_is_not_all_listed,
+    ),
     (
         "every time fits at the end of a row",
         every_time_fits_at_the_end_of_a_row,

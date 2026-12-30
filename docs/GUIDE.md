@@ -157,9 +157,10 @@ press one day in the calendar, or the first and the last one. **Show older** at 
 goes further back.
 
 **Instances** is your own log: which instances you were in, for how long, and with how many people.
-Press one to see who was there and when. For VRChat, VRX reads that from the game's log file, so it
-only knows what you played on this computer. The game writes it only while **Logging** is on
-**Full**, under **Debug** in its settings. For ChilloutVR it comes over the live connection.
+Press one to see who was there and when, up to 200 people. For VRChat, VRX reads that from the
+game's log file, so it only knows what you played on this computer. The game writes it only while
+**Logging** is on **Full**, under **Debug** in its settings. For ChilloutVR it comes over the live
+connection.
 
 VRX sees friends come, go and move only while it is open. It saves that even when you hide this
 page.

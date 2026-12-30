@@ -412,6 +412,34 @@ pub fn times_in_rows(ui: &Ui) -> Vec<String> {
     times.collect()
 }
 
+/// The user was in this world while so many people came by.
+pub fn met_a_crowd(cx: &mut App, platform: Platform, world: &str, many: usize) {
+    let store = Store::of(cx);
+    let Some(owner) = store.links.owner(platform) else {
+        return;
+    };
+    let now = SystemTime::now();
+    let came = now - Duration::from_secs(60 * 60);
+    let room = InRoom {
+        room: world.to_owned(),
+        came,
+        line: Line {
+            log: world.into(),
+            at: 0,
+        },
+    };
+    let people = (0..many).map(|one| Moved::Came {
+        id: format!("passenger-{one}"),
+        name: format!("Passenger {one}"),
+        at: came,
+    });
+    let entered = Moved::Entered(Some(world.to_owned()));
+    let moves = std::iter::once(entered).chain(people);
+    let moves = moves.chain([Moved::Left(now)]);
+    let moves = moves.map(|moved| (room.clone(), moved)).collect();
+    store.history.visited(&owner, moves);
+}
+
 /// Puts a history in the place of VRX's own that says nothing. Gives back the one before.
 pub fn break_history(cx: &mut App) -> History {
     let history = &mut cx.global_mut::<Store>().history;

@@ -910,6 +910,7 @@ mod tests {
                 .update(|cx| here.history.met(cx, &here.owner, guest.id)),
         );
         let met: Vec<_> = met
+            .first
             .iter()
             .map(|one| (one.name.as_str(), one.came))
             .collect();

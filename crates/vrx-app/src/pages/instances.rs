@@ -5,10 +5,11 @@ use std::{rc::Rc, time::SystemTime};
 
 use gpui::{Context, IntoElement, ParentElement, Render, Task, Window};
 use vrx_core::folded;
+use vrx_platforms::Few;
 use vrx_ui::{
     Ui,
     kit::*,
-    labels::{Words, words},
+    labels::{Words, fill, words},
     tokens::ControlSize,
 };
 
@@ -54,6 +55,10 @@ const PEOPLE_FAILED: Words = words(
     "いた人を読み込めませんでした。",
 );
 const STILL_HERE: Words = words("still here", "まだいます");
+const NOT_ALL: Words = words(
+    "VRX only shows the first {} people.",
+    "VRX に表示されるのは最初の {} 人だけです。",
+);
 const WHO_WAS_THERE: Words = words("Show who was there", "いた人を表示");
 
 /// How many rooms show at first, and how many more every time the user wants older
@@ -89,7 +94,7 @@ enum Read<T> {
 
 struct Open {
     stay: i64,
-    people: Read<Vec<Met>>,
+    people: Read<Few<Met>>,
     _reading: Task<()>,
 }
 
@@ -299,7 +304,10 @@ impl Instances {
 
 /// Who was there, and from when to when.
 fn who(open: &Open, stay: &Stay, ui: &Ui, store: &Store) -> Surface {
-    let people = match &open.people {
+    let Few {
+        first: people,
+        is_all,
+    } = match &open.people {
         Read::Reading => return glass_card().child(note(ui.say(LOADING))),
         Read::Failed => return glass_card().child(warning(ui.say(PEOPLE_FAILED))),
         Read::Here(people) => people,
@@ -323,7 +331,8 @@ fn who(open: &Open, stay: &Stay, ui: &Ui, store: &Store) -> Surface {
             Store::open(cx, Details::Person(key.clone()));
         })
     });
-    glass_card().child(list().children(rows))
+    let not_all = (!is_all).then(|| note(fill(ui.say(NOT_ALL), people.len())).spoken());
+    glass_card().children(not_all).child(list().children(rows))
 }
 
 impl Render for Instances {

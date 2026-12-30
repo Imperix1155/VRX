@@ -61,6 +61,8 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
 - **Explore** says so when **Favorites** does not show all the worlds from your game account. VRX
   reads the first 400, and of a world that is gone, VRChat does not say which one it was. The star's
   menu counts those that are gone, too, and says no number where it could be too low.
+- An instance in your log lists the first 200 people who were there. It says so now when there were
+  more.
 - <kbd>Esc</kbd> also puts back the width of a **Dashboard** section while you drag its side.
 - On Linux, closing the window right after VRX opened no longer ends it when its icon beside the
   clock is still on its way.
