@@ -167,7 +167,13 @@ fn connect(host: &str, port: u16) -> io::Result<TcpStream> {
                     .with_time(KEEP_ALIVE)
                     .with_interval(KEEP_ALIVE_AGAIN_AFTER)
                     .with_retries(KEEP_ALIVE_TRIES);
-                SockRef::from(&stream).set_tcp_keepalive(&keep_alive)?;
+                // An old Windows 10 does not know how often to try. Then it uses its own number.
+                if SockRef::from(&stream)
+                    .set_tcp_keepalive(&keep_alive)
+                    .is_err()
+                {
+                    log::warn!("The system cannot look after the live connection as VRX wants");
+                }
                 return Ok(stream);
             }
             Err(error) => last = error,
