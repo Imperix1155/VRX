@@ -34,7 +34,7 @@ VRX do not ask in step.
 | What happened | What VRX does |
 | --- | --- |
 | "Too many requests" | Nothing goes to that platform for as long as it asks. Without a time: 1 s, then doubling up to 30 s (`COOLDOWN_FIRST`, `COOLDOWN_LONGEST`) |
-| 3 failures in a row: no answer, or the platform is broken | 60 s of rest (`FAILURES_IN_A_ROW`, `PAUSE_AFTER_FAILURES`). Only signing in, checking a sign-in and the live connection go through |
+| 3 failures in a row: no answer, only a part of one, or the platform is broken | 60 s of rest (`FAILURES_IN_A_ROW`, `PAUSE_AFTER_FAILURES`). Only signing in, checking a sign-in and the live connection go through |
 | No answer to something on screen | Asks again after 1, 2, 4, 8 and then every 10 minutes, while it stays on screen (`REFRESH_AGAIN_AFTER`, `RETRY_LONGEST_WAIT`) |
 | The platform is broken, or wants a pause | The same waits, but only when it comes on screen again |
 | An answer VRX cannot read | Asks again after 5 minutes, or 30 s for the user's own profile, but only when it comes on screen again |

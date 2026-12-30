@@ -92,19 +92,29 @@ impl Downloads {
             self.gate.failed();
             return Err(Problem::ServiceDown);
         }
-        self.gate.answered();
-        if !status.is_success() {
-            return Err(Problem::Refused);
+        let picture = if status.is_success() {
+            let body = answer.body_mut().with_config().limit(LARGEST_PICTURE);
+            body.read_to_vec().map_err(|error| problem(&error))
+        } else {
+            Err(Problem::Refused)
+        };
+        if matches!(picture, Err(Problem::Offline)) {
+            // It broke off.
+            self.gate.failed();
+        } else {
+            self.gate.answered();
         }
-        let body = answer.body_mut().with_config().limit(LARGEST_PICTURE);
-        body.read_to_vec().map_err(|error| problem(&error))
+        picture
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pretend::caller;
+    use crate::{
+        limits::FAILURES_IN_A_ROW,
+        pretend::{Pretend, caller, reply},
+    };
 
     #[test]
     fn only_plain_secure_addresses_are_followed() {
@@ -130,6 +140,22 @@ mod tests {
         ] {
             assert!(safe(bad).is_none(), "{bad}");
         }
+    }
+
+    /// Half a picture is none.
+    #[test]
+    fn hosts_that_keep_breaking_off_are_left_alone() {
+        let halves = (0..FAILURES_IN_A_ROW).map(|_| reply(200, "a pic").cut_off());
+        let platform = Pretend::answering(halves.chain([reply(200, "a picture")]));
+        let downloads = Downloads {
+            agent: agent(false),
+            ..Downloads::new(&[])
+        };
+        let load = || downloads.load(&caller(), platform.address.parse().expect("an address"));
+        for _ in 0..FAILURES_IN_A_ROW {
+            assert_eq!(load(), Err(Problem::Offline));
+        }
+        assert_eq!(load(), Err(Problem::ServiceDown));
     }
 
     #[test]

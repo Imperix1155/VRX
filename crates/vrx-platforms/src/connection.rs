@@ -333,11 +333,7 @@ impl Connection {
         let is_only_this = question.is_optional && status == StatusCode::INTERNAL_SERVER_ERROR;
         if status == StatusCode::TOO_MANY_REQUESTS {
             self.gate.close(asked_pause(answer.headers()));
-        } else if is_picture {
-            // It says nothing about how the platform is doing.
-        } else if !status.is_server_error() {
-            self.gate.answered();
-        } else if !is_only_this {
+        } else if status.is_server_error() && !is_picture && !is_only_this {
             self.gate.failed();
         }
         if status.is_client_error() || status.is_server_error() {
@@ -355,14 +351,22 @@ impl Connection {
         }
         let body = answer.body_mut().with_config().limit(LARGEST_ANSWER);
         let body = match body.read_to_vec() {
-            Ok(body) => body,
             // The status says already how it went.
-            Err(_) if is_change => Vec::new(),
-            Err(error) => {
-                write_down(question.at, unanswered(&error));
-                return Err(problem(&error));
-            }
+            Err(_) if is_change => Ok(Vec::new()),
+            read => read,
         };
+        let has_broken_off = |error: &Error| problem(error) == Problem::Offline;
+        if is_picture {
+            // It says nothing about how the platform is doing.
+        } else if body.as_ref().is_err_and(has_broken_off) {
+            self.gate.failed();
+        } else {
+            self.gate.answered();
+        }
+        let body = body.map_err(|error| {
+            write_down(question.at, unanswered(&error));
+            problem(&error)
+        })?;
         Ok(Answer {
             status,
             headers: std::mem::take(answer.headers_mut()),
@@ -808,6 +812,20 @@ mod tests {
             let answer = connection.ask(&caller(), &Question::get(PATH));
             assert_eq!(answer.err(), last, "{status}");
         }
+    }
+
+    /// Half an answer is none, whatever its status says.
+    #[test]
+    fn a_platform_that_keeps_breaking_off_is_left_alone() {
+        let halves = (0..FAILURES_IN_A_ROW).map(|_| reply(200, "{").cut_off());
+        let platform = Pretend::answering(halves.chain([reply(200, "{}")]));
+        let connection = Connection::for_test(&platform.address, &[]);
+        let ask = || connection.ask(&caller(), &Question::get(PATH)).err();
+        for _ in 0..FAILURES_IN_A_ROW {
+            assert_eq!(ask(), Some(Problem::Offline));
+        }
+        assert_eq!(ask(), Some(Problem::ServiceDown));
+        assert_eq!(platform.asked().len(), FAILURES_IN_A_ROW as usize);
     }
 
     #[test]

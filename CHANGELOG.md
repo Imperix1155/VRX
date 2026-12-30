@@ -13,6 +13,8 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
 - VRX no longer notes that somebody stopped being your friend when the platform only left them out
   of a list now and then.
 - Turning **Save notes to my accounts** off now also stops a note that was still waiting to go out.
+- When answers keep breaking off, VRX now leaves the platform alone for a minute, as it does when
+  there is no answer at all.
 
 ### Security
 
