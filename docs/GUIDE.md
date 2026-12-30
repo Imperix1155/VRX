@@ -497,9 +497,11 @@ Below the platforms is your data:
 **Restore…** goes back to a backup. It replaces what is in VRX now, and first keeps a copy of that
 in the backup folder. When that folder cannot be used, the copy goes to VRX's folder, and VRX says
 so. What is older than the time you keep activity for does not come back. To get it too, pick a
-longer time on [Activity](#activity) first. If your history was damaged once, the list says which
-backups were **Made after your history was damaged**. A backup has your friends' names and your
-notes in it, so keep it to yourself.
+longer time on [Activity](#activity) first. While VRX has never had an answer from a platform or from
+GitHub, it can't be sure what day it is. Then everything comes back, and what is too old goes after
+the first answer. If your history was damaged once, the list says which backups were **Made after
+your history was damaged**. A backup has your friends' names and your notes in it, so keep it to
+yourself.
 
 ### About
 

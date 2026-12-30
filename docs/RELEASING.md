@@ -147,10 +147,12 @@ Nothing brings people back to a lower version, so the way out is a higher one.
    - Beta and Dev: only deleting the release helps. Until the next one is out, looking for updates
      can fail for people there. The tool does not know a deleted version anymore, so make sure
      yourself that the next one is higher.
-3. Whoever's VRX has downloaded the bad one already gets the next one instead, if VRX is open for
-   up to about 4 hours after that is out. Whoever quits VRX before that gets the bad one first.
-   Taking the release away does not change that: a downloaded version goes only when a newer one is
-   there.
+3. Whoever's VRX has downloaded the bad one already does not get it anymore once VRX has seen the
+   next one. While VRX is open, that takes up to about 4 hours. With **Automatic updates** on, VRX
+   downloads the next one, too. With them off, it offers it, and the user has to press for it.
+   Whoever quits VRX before that gets the bad one first. With the `.deb`, only whoever presses
+   **Restart to update** does. Taking the release away does not change any of this: a downloaded
+   version goes only when a newer one is there.
 
 How people go back to VRX 1 by themselves is in [Install](INSTALL.md).
 
