@@ -99,7 +99,7 @@ describe('advisory resolutions', () => {
     expect(installed.length).toBeGreaterThan(0)
     const pin = manifest.overrides.minimatch
     expect(valid(pin)).toBe(pin)
-    expect(gte(pin, '11.0.8')).toBe(true)
+    expect(gte(pin, '11.0.31')).toBe(true)
     expect(satisfies(pin, minimatchCompileAdvisory)).toBe(false)
     expect(satisfies(pin, minimatchEscapeAdvisory)).toBe(false)
     for (const copy of installed) {
@@ -115,12 +115,12 @@ describe('advisory resolutions', () => {
     expect(installed.length).toBeGreaterThan(0)
     const pin = manifest.overrides.tar
     expect(valid(pin)).toBe(pin)
-    expect(gte(pin, '8.0.0')).toBe(true)
+    expect(gte(pin, '8.2.3')).toBe(true)
     expect(satisfies(pin, tarAdvisory)).toBe(false)
     for (const copy of installed) {
       expect(copy.dev, copy.path).toBe(true)
       expect(copy.version, copy.path).toBe(pin)
-      expect(gte(copy.version, '8.0.0'), `${copy.path}@${copy.version}`).toBe(true)
+      expect(gte(copy.version, '8.2.3'), `${copy.path}@${copy.version}`).toBe(true)
       expect(satisfies(copy.version, tarAdvisory), `${copy.path}@${copy.version}`).toBe(false)
     }
   })
