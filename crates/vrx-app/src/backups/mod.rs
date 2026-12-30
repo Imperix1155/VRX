@@ -906,7 +906,8 @@ mod tests {
                 let (_, now) = time(clock, Some(right));
                 let file = folder::next(&own, Why::Safety, 5, now);
                 let made = rusqlite::Connection::open(&file).unwrap();
-                made.execute_batch("CREATE TABLE kept (it)").unwrap();
+                let ours = "PRAGMA application_id = 0x56525868; CREATE TABLE kept (it)";
+                made.execute_batch(ours).unwrap();
                 file
             };
             let (first, second) = (copy(clock), copy(later));
