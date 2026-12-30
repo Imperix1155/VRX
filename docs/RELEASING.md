@@ -7,24 +7,13 @@ rest. Nobody builds, uploads or tags anything by hand.
 - Every such merge needs the owner's OK for that version, on that channel. So does replacing a VRX
   that somebody has installed, and deleting a release.
 - What is out stays as it is. Never change the files of a release, and never move its tag.
-- **The first merge of this code into `dev` publishes, too.** That branch has no `Cargo.toml` before
-  it, so the version in there counts as new. The OK for that merge is the OK for that version.
+- **The first merge of this code into `beta` and into `main` publishes, too.** Those branches still
+  have VRX 1 and no `Cargo.toml`, so the version in there counts as new. The OK for that merge is the
+  OK for that version.
 
-### How this code gets there
-
-It has a history of its own, so a plain merge would clash with VRX 1 in every file. One commit does
-it instead: it comes after VRX 1's `dev` and has exactly the files of this code. The history of this
-code stays where it is. In a checkout of this code:
-
-```sh
-git fetch https://github.com/Imperix1155/VRX.git dev
-git commit-tree 'HEAD^{tree}' -p FETCH_HEAD -m 'feat!: VRX 2.0, rewritten in Rust'
-```
-
-That prints the commit. Pushed as a branch, it merges into `dev` like any other. For `beta` and
-`main`, which have commits of VRX 1 that `dev` has not, make one with two parents: the branch itself
-first and then `dev`. The branch `electron` is to keep the last code of VRX 1: push it before the
-first merge.
+`dev` has this code since `2.0.0-dev.1`. It merges into `beta` and `main` like any other branch: what
+is there afterwards are exactly the files of `dev`. The branch `electron` keeps the last code of
+VRX 1.
 
 ## Channels
 

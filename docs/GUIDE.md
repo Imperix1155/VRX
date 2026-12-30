@@ -494,10 +494,11 @@ Below the platforms is your data:
 | **Backup folder** | **Change folder…** | VRX's folder | |
 
 **Restore…** goes back to a backup. It replaces what is in VRX now, and first keeps a copy of that
-in the backup folder. What is older than the time you keep activity for does not come back. To get
-it too, pick a longer time on [Activity](#activity) first. If your history was damaged once, the
-list says which backups were **Made after your history was damaged**. A backup has your friends'
-names and your notes in it, so keep it to yourself.
+in the backup folder. When that folder cannot be used, the copy goes to VRX's folder, and VRX says
+so. What is older than the time you keep activity for does not come back. To get it too, pick a
+longer time on [Activity](#activity) first. If your history was damaged once, the list says which
+backups were **Made after your history was damaged**. A backup has your friends' names and your
+notes in it, so keep it to yourself.
 
 ### About
 
