@@ -255,7 +255,7 @@ In code, an instance is a room and a visit is a stay.
 | Is damaged, is no SQLite file, or is not VRX's | Sets it aside and begins a new one. See [below](#a-damaged-history). | A notice on every page that names the file, with **Restore…** and **Close** |
 | Is damaged in a part that VRX only reads | What cannot be read is not shown. The log has SQLite's code. | A notice on **Activity** that the saved activity could not be read |
 | Cannot be opened for another reason | Keeps history in memory until VRX closes | A notice on **Activity** that it cannot save |
-| Is read-only, locked, or the disk is full | Still reads. Up to 500 writes wait and are tried again. Beyond that, the oldest additions are dropped. A deletion is never dropped. | A notice on **Activity** that fits: the disk is full, cannot save, still to delete, or a part is missing |
+| Is read-only, locked, or the disk is full | Still reads. Up to 500 writes wait and are tried again. Beyond that, the oldest additions are dropped. A deletion is never dropped. | A notice on **Activity** that fits: the disk is full, cannot save, still to delete, or a part is missing. When the user ends VRX before it is over, the same on every page |
 
 A row whose `kind` VRX does not know is left out when reading. The other rows show.
 

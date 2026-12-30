@@ -322,7 +322,7 @@ GitHub gets no sign-in and nothing about the user, only VRX's name and version. 
 | --- | --- | --- |
 | Is there a newer VRX? | 5 s after opening, then every 4 hours plus up to 10%. When the user presses **Check for updates** or picks another **Update channel** | **Stable**: 1. **Beta** and **Dev**: 1, or 2 when that page has no finished version |
 | Which file is it? | There is a newer one | 1, or up to 3 when a release has no files yet |
-| The file | The user presses **Update to v…**, or **Automatic updates** is on. It is off at first. Also when a still newer one is out while one waits | 1 |
+| The file | The user presses **Update to v…**, or **Automatic updates** is on. It is off at first. When it is on, also when a still newer one is out while one waits | 1 |
 
 - GitHub keeps files elsewhere, so each request for one can lead on up to 3 times. VRX follows only
   to `github.com` and `githubusercontent.com`.

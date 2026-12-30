@@ -18,21 +18,30 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
 - VRX no longer notes that somebody stopped being your friend when the platform only left them out
   of a list now and then.
 - After your computer slept for a while, **Join** no longer leads to where a friend was before. And
-  nobody shows as **Private** only because VRX does not know yet where they are now. **Hot
-  Instances** says that none are hot only when VRX knows it.
+  nobody shows as **Private** only because VRX does not know yet where they are now. When it takes a
+  while until VRX knows it, a page says so, and **Try again** asks at once.
+- VRX no longer says that you have no friends online, or that nothing is hot, when it cannot know
+  that. Instead of the number it shows **…**.
 - The **Inbox** says **Nothing waiting** only when VRX can know that. When there has been no live
   connection for two minutes, it says so, and so do the pages about friends. It no longer says that
   something is wrong when only the list of friends did not load.
 - When your computer's clock is wrong and far ahead, VRX no longer deletes your whole history as too
-  old. It goes by the time that VRChat and ChilloutVR say, also when you bring in your history from
-  VRCX. While neither of them answers, it waits for a day until it goes by such a clock.
-- **Quit VRX** waits up to three seconds for something that is not saved yet, or a sign-out that is
-  not over. When your settings cannot be saved, the window comes back and says so.
+  old. It goes by the time that VRChat, ChilloutVR and GitHub say, also when you bring in your history
+  from VRCX or restore a backup. While none of them ever answered, nothing is too old.
+- **Quit VRX** and **Restart to update** wait up to three seconds for what is not saved yet, what you
+  deleted, or a sign-out that is not over. A backup that you pressed for is always finished first.
+  When something is still not done after that, the window comes back and says what it is.
 - **Bring in from VRCX** waits until your friends are loaded. Before that, it left out since when
-  you are friends. When you came to somebody's instance twice, both times are in your history. And
-  when VRCX was cut off and looks open to VRX, the message says what helps.
+  you are friends. When you came to somebody's instance twice, both times are in your history, also
+  when you were back within a minute. And when VRCX was cut off and looks open to VRX, the message
+  says what helps.
 - Restoring a backup works while nobody may write to your backup folder, or its drive is full: the
-  copy of what you had goes to VRX's own folder then.
+  copy of what you had goes to VRX's own folder then. A backup with nothing but earlier names of your
+  friends brings those back, too.
+- **Clear** on **Activity** can be pressed while the list is empty, because it also deletes what does
+  not show there.
+- With **Automatic updates** off, VRX no longer downloads a still newer version by itself while one
+  waits. It offers it to you.
 - The notice about a damaged history stays when a restored backup brought no history back.
 - One file that VRX cannot delete no longer keeps it from tidying up the pictures it saved. And a
   picture that a platform does not have is not asked for again when the window moves to another
@@ -44,7 +53,11 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
   clock is still on its way.
 - Turning **Save notes to my accounts** off now also stops a note that was still waiting to go out.
 - When answers keep breaking off, VRX now leaves the platform alone for a minute, as it does when
-  there is no answer at all.
+  there is no answer at all. When a platform says until when to wait, VRX does so, also while your
+  computer's clock is wrong.
+- A platform that you turn off right after VRX opened is not asked about your account anymore.
+- **End when a game starts** no longer takes a game that was open all along for a new one after you
+  turned its platform off and on.
 - Friend requests on ChilloutVR work again at once after you turn it off and on.
 - On Linux, VRX notices within a minute that its live connection is dead. It took up to twelve.
 - When your settings could not be saved for a moment, VRX tries again by itself within a minute.

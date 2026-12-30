@@ -222,9 +222,10 @@ The code is in `crates/vrx-updates` and `crates/vrx-app/src/updates.rs`.
    `.deb` is installed only with **Restart to update**, because the system asks for the password,
    and nobody expects that from a VRX that is gone.
 
-While a downloaded version waits, VRX goes on looking. It fetches a still newer one right away, also
-for somebody who pressed **Update** themselves. The one that waits stays until all of the newer one is
-here and right. If that fails, only the log says so, and VRX tries again 4 hours later.
+While a downloaded version waits, VRX goes on looking. With **Automatic updates** on, it fetches a
+still newer one right away. The one that waits stays until all of the newer one is here and right. If
+that fails, only the log says so, and VRX tries again 4 hours later. When the setting is off, VRX
+fetches nothing by itself. It offers the newer one in place of the one that waits.
 
 ## How VRX 1 finds this one
 

@@ -342,10 +342,12 @@ game](#join), on Linux what VRX 1 still wants from its own program after this on
    20 more, and when the icon comes by then, VRX stays.
 
 `leave` in `start.rs` ends VRX. It saves everything first, because GPUI gives the code that runs
-at the end only 200 milliseconds. Settings that cannot be saved, and a sign-out that is not over,
-get a little longer (`ENDS_WITHIN`). When the settings still cannot be saved and no page has said so
-before, the window comes back and says it. Whoever quits again after that wants to. `on_app_quit`
-saves once more, for when the computer ends VRX.
+at the end only 200 milliseconds. `undone.rs` knows what is not done by then: settings or activity
+that are not saved, something the user deleted that is still in its file, a sign-out that is not
+over. `undone::wait` gives that three seconds, and a backup that the user pressed for as long as it
+takes. What is left after that and was not said before, `undone::may_end` has every page say, and the
+window comes back. Whoever quits again after that wants to. **Restart to update** goes the same way.
+`on_app_quit` saves once more, for when the computer ends VRX.
 A newer VRX that waits is installed after that, as the last thing: its installer ends what is left
 of this one. On Linux, **Restart to update** puts the newer one in its place while VRX still runs,
 so that VRX can say when that did not work. A `.deb` only goes this way.
