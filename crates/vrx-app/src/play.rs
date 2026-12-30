@@ -292,7 +292,12 @@ pub trait Computer: Send + Sync {
     fn pack(&self) -> Option<Pack>;
     /// Does as much of that as it can while VRX runs, as
     /// [`Installed::prepare`](vrx_updates::Installed::prepare) says. It can wait.
-    fn prepare(&self, file: &Path, packed: &Packed) -> Result<Option<PathBuf>, Trouble>;
+    fn prepare(
+        &self,
+        file: &Path,
+        packed: &Packed,
+        goes_on: &dyn Fn() -> bool,
+    ) -> Result<Option<PathBuf>, Trouble>;
     /// Does the rest, as the last thing that VRX does.
     fn install(&self, file: &Path, packed: &Packed, opens: bool) -> Result<(), Trouble>;
     /// Looks how much of it VRX uses.

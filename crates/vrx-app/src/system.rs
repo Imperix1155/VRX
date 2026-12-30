@@ -195,9 +195,14 @@ impl Computer for ThisComputer {
         self.installed.as_ref().map(Installed::pack)
     }
 
-    fn prepare(&self, file: &Path, packed: &Packed) -> Result<Option<PathBuf>, Trouble> {
+    fn prepare(
+        &self,
+        file: &Path,
+        packed: &Packed,
+        goes_on: &dyn Fn() -> bool,
+    ) -> Result<Option<PathBuf>, Trouble> {
         let installed = self.installed.as_ref().ok_or(Trouble::Stopped)?;
-        installed.prepare(file, packed)
+        installed.prepare(file, packed, goes_on)
     }
 
     fn install(&self, file: &Path, packed: &Packed, opens: bool) -> Result<(), Trouble> {

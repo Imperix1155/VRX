@@ -1338,9 +1338,17 @@ impl Computer for PretendComputer {
         None
     }
 
-    fn prepare(&self, file: &Path, packed: &Packed) -> Result<Option<PathBuf>, Trouble> {
-        self.prepared.fetch_add(1, Ordering::Relaxed);
+    fn prepare(
+        &self,
+        file: &Path,
+        packed: &Packed,
+        goes_on: &dyn Fn() -> bool,
+    ) -> Result<Option<PathBuf>, Trouble> {
         packed.is_in(&mut File::open(file)?)?;
+        if !goes_on() {
+            return Err(Trouble::Stopped);
+        }
+        self.prepared.fetch_add(1, Ordering::Relaxed);
         if self.gets_no_password.load(Ordering::Relaxed) {
             return Err(Trouble::NoPassword);
         }
@@ -1350,7 +1358,7 @@ impl Computer for PretendComputer {
     }
 
     fn install(&self, file: &Path, packed: &Packed, opens: bool) -> Result<(), Trouble> {
-        self.prepare(file, packed)?;
+        self.prepare(file, packed, &|| true)?;
         self.note(if opens {
             "the newer VRX"
         } else {

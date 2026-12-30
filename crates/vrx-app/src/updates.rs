@@ -403,7 +403,9 @@ impl Updates {
             let prepares = cx.update(|cx| {
                 // Meanwhile the user may have changed their mind about which one they want.
                 let may = !stop.is_stopped() && undone::may_end(cx);
-                may.then(|| away(cx, move || computer.prepare(&file, &packed)))
+                let goes_on = stop.clone();
+                let prepare = move || computer.prepare(&file, &packed, &|| !goes_on.is_stopped());
+                may.then(|| away(cx, prepare))
             });
             let prepared = match prepares {
                 Some(prepares) => Some(prepares.await),

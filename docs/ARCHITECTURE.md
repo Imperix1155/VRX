@@ -357,7 +357,8 @@ says it once more. **Restart to update** goes the same way. `on_app_quit` saves 
 the computer ends VRX.
 A newer VRX that waits is installed after that, as the last thing: its installer ends what is left
 of this one. On Linux, **Restart to update** puts the newer one in its place while VRX still runs,
-so that VRX can say when that did not work. A `.deb` only goes this way.
+so that VRX can say when that did not work. A `.deb` only goes this way. Until all of it has arrived
+there, the user can pick another channel, and then nothing is installed.
 
 A build is a preview unless `VRX_RELEASED` is set. On GitHub only
 [packages.yml](../.github/workflows/packages.yml) does that, and the release workflow runs it. A

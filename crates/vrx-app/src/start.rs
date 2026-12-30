@@ -1220,6 +1220,40 @@ pub mod tests {
         }
     }
 
+    /// That is so at every single moment until VRX ends, also while the computer is at it.
+    #[test]
+    fn another_channel_counts_until_the_last_moment() {
+        let home = std::env::temp_dir().join(format!("vrx-moments-{}", std::process::id()));
+        let mut has_prepared = false;
+        for moments in 0.. {
+            let cx = TestAppContext::single();
+            let (_, computer) = cx.update(|cx| set_up_sample(cx, true)).unwrap();
+            cx.run_until_parked();
+            let cx = Vrx(cx);
+            cx.update(|cx| {
+                waits(cx, &home, "99.0.0");
+                Updates::go_on(cx);
+            });
+            for _ in 0..moments {
+                cx.executor().tick();
+            }
+            let prepared = || computer.prepared.load(Ordering::Relaxed);
+            let before = (prepared(), cx.read(|cx| Store::of(cx).updates.leaves()));
+            cx.update(|cx| {
+                Store::change_settings(cx, |settings| settings.channel = Channel::Beta);
+            });
+            let has_ended = after(&cx, WITHIN).0;
+            assert_eq!((prepared(), has_ended), before, "{moments}");
+            drop(cx);
+            std::fs::remove_dir_all(&home).unwrap();
+            if has_ended {
+                break;
+            }
+            has_prepared |= before.0 > 0;
+        }
+        assert!(has_prepared, "it can be there, and VRX still open");
+    }
+
     /// The same goes for the button that restarts VRX for a newer one.
     #[test]
     fn restarting_waits_like_quitting() {

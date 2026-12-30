@@ -50,7 +50,8 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
   wrong for a while.
 - With **Automatic updates** off, VRX no longer downloads a still newer version by itself while one
   waits. It offers it to you. When you turn them off, only a version that you pressed for stays ready
-  to install.
+  to install. And when you pick another **Update channel** while **Restart to update** is still at
+  work, or your computer asks for your password, the version from the old one is not installed.
 - The notice about a damaged history stays when a restored backup brought no history back.
 - One file that VRX cannot delete no longer keeps it from tidying up the pictures it saved. And a
   picture that a platform does not have is not asked for again when the window moves to another
