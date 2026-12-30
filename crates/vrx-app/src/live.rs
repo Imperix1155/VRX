@@ -354,7 +354,7 @@ impl Live {
                 let is_it = |one: &InboxItem| one.platform == self.platform && one.id == id;
                 data.inbox.retain(|one| !is_it(one));
             }
-            News::InboxEmpty => data.inbox.retain(|one| one.platform != self.platform),
+            News::InboxEmpty => data.empty_inbox(self.platform),
             News::Mine(status) => (self.mine, self.mine_heard) = (Some(status), self.heard),
         }
     }

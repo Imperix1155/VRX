@@ -12,8 +12,9 @@ use super::{
 };
 use crate::adapter::News;
 
-/// Most invites and requests VRX reads from one message.
-const MOST_AT_ONCE: usize = 50;
+/// Most invites and requests VRX reads from one message. That is more than it shows, so it knows
+/// when there are more.
+const MOST_AT_ONCE: usize = 200;
 /// The longest id of an instance or an invite.
 const LONGEST_ID: usize = 128;
 

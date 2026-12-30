@@ -350,8 +350,9 @@ game](#join), on Linux what VRX 1 still wants from its own program after this on
 at the end only 200 milliseconds. `undone.rs` knows what is not done by then: settings or activity
 that are not saved, something the user deleted that is still in its file, a sign-out that is not
 over, a backup that did not work while nobody saw VRX. `undone::wait` gives what VRX tries again by
-itself three seconds, and a backup that the user pressed for as long as it takes. What is left after
-that and was not said before, `undone::may_end` has every page say, and the window comes back.
+itself three seconds, and a backup that the user pressed for as long as it takes. The history does
+one thing after another, so a backup that is due and has begun is finished first, too. What is left
+after that and was not said before, `undone::may_end` has every page say, and the window comes back.
 Whoever quits again after that wants to. When something works in between and goes wrong once more, VRX
 says it once more. **Restart to update** goes the same way. `on_app_quit` saves once more, for when
 the computer ends VRX.

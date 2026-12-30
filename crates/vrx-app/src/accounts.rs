@@ -35,6 +35,8 @@ pub struct Held {
     pub session: Session,
     /// The credential store has it just like this.
     pub saved: bool,
+    /// It has that, or an earlier one of the same account, which can work just as well.
+    pub is_there: bool,
 }
 
 /// How it stands between the user and one platform.
@@ -88,6 +90,9 @@ pub enum Trouble {
 struct Seat {
     standing: Standing,
     trouble: Option<Trouble>,
+    /// The user signed out, and the credential store still has the sign-in. Whatever a platform
+    /// says about that sign-in later does not change this.
+    is_to_forget: bool,
     /// Its platform went off while a job is under way.
     stop: Stop,
 }
@@ -96,7 +101,7 @@ impl Seat {
     /// Whether it stays while its platform is off. A sign-out that did not work is not over
     /// with that: the user has to hear of it, also when they quit.
     fn stays(&self) -> bool {
-        self.standing.is_busy() || self.trouble == Some(Trouble::CannotForget)
+        self.standing.is_busy() || self.is_to_forget
     }
 }
 
@@ -159,9 +164,9 @@ impl Accounts {
     /// Whether the user signed out there, and the credential store still has the sign-in, or
     /// may have it.
     pub fn is_to_forget(&self, platform: Platform) -> bool {
-        self.seats.get(&platform).is_some_and(|seat| {
-            seat.standing == Standing::SigningOut || seat.trouble == Some(Trouble::CannotForget)
-        })
+        self.seats
+            .get(&platform)
+            .is_some_and(|seat| seat.standing == Standing::SigningOut || seat.is_to_forget)
     }
 
     /// The credential store does not open from now on.
@@ -180,6 +185,7 @@ impl Accounts {
                 Standing::SignedOut
             },
             trouble: None,
+            is_to_forget: false,
             stop: Stop::default(),
         };
         self.seats.insert(platform, seat);
@@ -192,7 +198,9 @@ impl Accounts {
     }
 
     pub fn trouble(&self, platform: Platform) -> Option<Trouble> {
-        self.seats.get(&platform)?.trouble
+        let seat = self.seats.get(&platform)?;
+        let to_forget = seat.is_to_forget.then_some(Trouble::CannotForget);
+        seat.trouble.or(to_forget)
     }
 
     /// Gives every platform that is on a seat and takes away the others'. A saved
@@ -222,7 +230,7 @@ impl Accounts {
         }
         start(cx, platform, Standing::SigningIn, move |desk| {
             match desk.adapter.sign_in(&name, &password, &desk.stop) {
-                Ok(Step::SignedIn(session)) => desk.keep(session),
+                Ok(Step::SignedIn(session)) => desk.keep(session, false),
                 Ok(Step::NeedsCode(waiting)) => (needs_code(waiting, None), None),
                 Err(Problem::Stopped) => NOT_ASKED,
                 Err(problem) => (Standing::SignedOut, Some(Trouble::With(problem))),
@@ -385,9 +393,13 @@ fn start(
         stop: stop.clone(),
     };
     let is_leaving = during == Standing::SigningOut;
+    let before = accounts.seats.get(&platform);
+    let before = before.filter(|seat| seat.is_to_forget && !is_leaving);
+    let before = before.map(|seat| seat.standing.clone());
     let seat = Seat {
         standing: during,
         trouble: None,
+        is_to_forget: before.is_some(),
         stop,
     };
     Store::change(cx, |store| {
@@ -404,14 +416,19 @@ fn start(
         cx.update(|cx| {
             let is_asked = standing != NOT_ASKED.0;
             Store::change(cx, |store| {
+                let is_to_forget = trouble == Some(Trouble::CannotForget)
+                    || before.is_some() && standing != Standing::SignedOut;
+                // Without an answer, it is as it was.
+                let standing = before.filter(|_| !is_asked).unwrap_or(standing);
                 let seat = Seat {
                     standing,
                     trouble,
+                    is_to_forget,
                     stop: Stop::default(),
                 };
                 let is_on = store.settings.platforms.contains(&platform);
                 let seats = &mut store.accounts.seats;
-                if is_asked && (is_on || seat.stays()) {
+                if is_asked && is_on || seat.is_to_forget {
                     seats.insert(platform, seat);
                 } else {
                     seats.remove(&platform);
@@ -447,6 +464,7 @@ impl Desk {
             Ok(Some(session)) => self.check(Held {
                 session,
                 saved: true,
+                is_there: true,
             }),
             Ok(None) => (Standing::SignedOut, None),
             Err(VaultClosed) => (Standing::SignedOut, Some(Trouble::CannotRead)),
@@ -470,7 +488,7 @@ impl Desk {
             Err(why) => return not(Trouble::NotElsewhere(why)),
         };
         match self.adapter.sign_in_with(&found, &self.stop) {
-            Ok(Step::SignedIn(session)) => self.keep(session),
+            Ok(Step::SignedIn(session)) => self.keep(session, false),
             Ok(Step::NeedsCode(waiting)) => (needs_code(waiting, None), None),
             Err(Problem::Stopped) => NOT_ASKED,
             Err(Problem::Ended) => not(Trouble::EndedElsewhere),
@@ -484,7 +502,7 @@ impl Desk {
                 (Standing::SignedIn(held), None)
             }
             // The platform gave a new key, or the user has a new name.
-            Ok(Step::SignedIn(session)) => self.keep(session),
+            Ok(Step::SignedIn(session)) => self.keep(session, held.is_there),
             Ok(Step::NeedsCode(waiting)) => (needs_code(waiting, Some(held)), None),
             Err(Problem::Ended) => {
                 // If it stays, the platform says the same thing next time.
@@ -494,7 +512,7 @@ impl Desk {
             Err(Problem::Stopped) => {
                 // No code works twice, so the key that came for one waits until then.
                 if !held.saved {
-                    self.save(held.session);
+                    self.save(held.session, held.is_there);
                 }
                 NOT_ASKED
             }
@@ -503,7 +521,7 @@ impl Desk {
                 let held = if held.saved {
                     held
                 } else {
-                    self.save(held.session)
+                    self.save(held.session, held.is_there)
                 };
                 let standing = Standing::Unreachable { held, busy: false };
                 (standing, Some(Trouble::With(problem)))
@@ -527,10 +545,12 @@ impl Desk {
             Err(problem) => return (needs_code(waiting, held), Some(Trouble::With(problem))),
         };
         // The platform only said that the code was right, not whose it was.
+        let is_there = held.as_ref().is_some_and(|held| held.is_there);
         let account = held.map(|held| held.session.account).unwrap_or_default();
         let (standing, trouble) = self.check(Held {
             session: Session { account, key },
             saved: false,
+            is_there,
         });
         // It wants another one, so this one did not count.
         let wants_another = matches!(standing, Standing::NeedsCode { .. });
@@ -538,14 +558,20 @@ impl Desk {
         (standing, trouble.or(did_not_count))
     }
 
-    fn save(&self, session: Session) -> Held {
+    /// `was_there` says whether the credential store has an earlier one, which stays when it
+    /// does not take this one.
+    fn save(&self, session: Session, was_there: bool) -> Held {
         let saved = self.vault.save(self.platform, &session).is_ok();
-        Held { session, saved }
+        Held {
+            session,
+            saved,
+            is_there: saved || was_there,
+        }
     }
 
     /// Signed in, and saved for the next time VRX opens.
-    fn keep(&self, session: Session) -> Outcome {
-        let held = self.save(session);
+    fn keep(&self, session: Session, was_there: bool) -> Outcome {
+        let held = self.save(session, was_there);
         let trouble = (!held.saved).then_some(Trouble::CannotSave);
         (Standing::SignedIn(held), trouble)
     }
@@ -553,12 +579,12 @@ impl Desk {
     /// Whoever is saved stays signed in until the credential store forgets them,
     /// or VRX would sign them in again the next time it opens.
     fn sign_out(&self, before: Standing) -> Outcome {
-        let is_saved = match &before {
+        let is_there = match &before {
             Standing::SignedIn(held)
             | Standing::Unreachable { held, .. }
             | Standing::NeedsCode {
                 held: Some(held), ..
-            } => held.saved,
+            } => held.is_there,
             Standing::NeedsCode { held: None, .. }
             | Standing::Checking
             | Standing::SignedOut
@@ -567,7 +593,7 @@ impl Desk {
         };
         match self.vault.forget(self.platform) {
             Ok(()) => (Standing::SignedOut, None),
-            Err(VaultClosed) if is_saved => (before, Some(Trouble::CannotForget)),
+            Err(VaultClosed) if is_there => (before, Some(Trouble::CannotForget)),
             Err(VaultClosed) => (Standing::SignedOut, Some(Trouble::CannotRead)),
         }
     }
@@ -575,7 +601,7 @@ impl Desk {
 
 #[cfg(test)]
 mod tests {
-    use vrx_platforms::CodeFrom;
+    use vrx_platforms::{Account, CodeFrom};
 
     use super::*;
     use crate::{
@@ -624,7 +650,7 @@ mod tests {
     #[test]
     fn without_a_credential_store_a_sign_in_can_still_end() {
         let desk = desk(Arc::new(Locked));
-        let (standing, trouble) = desk.keep(pretend::session("mica", "key"));
+        let (standing, trouble) = desk.keep(pretend::session("mica", "key"), false);
         assert_eq!(trouble, Some(Trouble::CannotSave));
         let after = desk.sign_out(standing);
         assert_eq!(after, (Standing::SignedOut, Some(Trouble::CannotRead)));
@@ -653,9 +679,41 @@ mod tests {
         let signed_in = Standing::SignedIn(Held {
             session: pretend::session("mica", "key"),
             saved: true,
+            is_there: true,
         });
         let after = desk.sign_out(signed_in.clone());
         assert_eq!(after, (signed_in, Some(Trouble::CannotForget)));
+    }
+
+    /// Now it is clear whose sign-in it is, and the credential store does not take that. The one
+    /// from before is still there, and would sign them in again.
+    #[test]
+    fn an_earlier_sign_in_counts_as_saved() {
+        struct Full(Session);
+
+        impl Vault for Full {
+            fn load(&self, _: Platform) -> Result<Option<Session>, VaultClosed> {
+                Ok(Some(self.0.clone()))
+            }
+
+            fn save(&self, _: Platform, _: &Session) -> Result<(), VaultClosed> {
+                Err(VaultClosed)
+            }
+
+            fn forget(&self, _: Platform) -> Result<(), VaultClosed> {
+                Err(VaultClosed)
+            }
+        }
+
+        let of_nobody_yet = Session {
+            account: Account::default(),
+            ..pretend::session(pretend::SOMEONE, "key")
+        };
+        let desk = desk(Arc::new(Full(of_nobody_yet)));
+        let (standing, trouble) = desk.restore();
+        assert_eq!(trouble, Some(Trouble::CannotSave));
+        let after = desk.sign_out(standing.clone());
+        assert_eq!(after, (standing, Some(Trouble::CannotForget)));
     }
 
     /// The code would not work a second time, so its key must not get lost.
@@ -686,6 +744,7 @@ mod tests {
         let held = |key: &str| Held {
             session: pretend::session("mica", key),
             saved: true,
+            is_there: true,
         };
         let away = held(GOES_AWAY);
         assert!(matches!(
@@ -705,6 +764,7 @@ mod tests {
         let held = |saved| Held {
             session: pretend::session("mica", "key"),
             saved,
+            is_there: saved,
         };
         desk.stop.now();
         assert_eq!(desk.check(held(true)), NOT_ASKED);

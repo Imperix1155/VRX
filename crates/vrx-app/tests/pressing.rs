@@ -3606,13 +3606,54 @@ fn the_inbox_counts_what_is_new(vrx: &mut Vrx) {
     vrx.press("Inbox");
     vrx.draw();
     assert_eq!(new(vrx), 0);
+    vrx.press("Friends");
     vrx.change(|store| {
         let mut item = store.data.inbox[0].clone();
-        (item.id, item.at) = ("another".into(), SystemTime::now());
-        store.data.inbox.insert(0, item);
+        // It can have waited for longer than what came before it.
+        (item.id, item.at) = ("another".into(), SystemTime::UNIX_EPOCH);
+        store.data.inbox.push(item);
     });
-    vrx.press("Friends");
+    assert_eq!(new(vrx), 1);
     assert_eq!(vrx.store(|store| store.data.inbox.len()), waiting + 1);
+}
+
+/// Some people get more requests than anybody could look through here.
+fn an_inbox_that_is_full_says_so(vrx: &mut Vrx) {
+    let name = FIRST.info().name;
+    let more = format!("More waited on {name} than VRX shows.");
+    let arrive = |vrx: &mut Vrx, ids: std::ops::Range<u64>| {
+        vrx.change(|store| {
+            for id in ids {
+                assert!(store.data.receive(InboxItem {
+                    platform: FIRST,
+                    id: format!("request-{id}"),
+                    from_id: format!("stranger-{id}"),
+                    from: format!("Stranger {id}"),
+                    what: Request::Friend,
+                    at: SystemTime::UNIX_EPOCH + Duration::from_secs(id),
+                }));
+            }
+        });
+    };
+    vrx.change(|store| store.data.inbox.clear());
+    vrx.press("Inbox");
+    arrive(vrx, 1..101);
+    vrx.draw();
+    assert!(vrx.shows("100 waiting") && !vrx.shows(&more));
+    arrive(vrx, 101..102);
+    vrx.draw();
+    assert!(vrx.shows("100 waiting") && vrx.shows(&more));
+    assert!(
+        vrx.shows("Stranger 101")
+            && !vrx.store(|store| { store.data.inbox.iter().any(|item| item.id == "request-1") })
+    );
+    vrx.press("Hide all");
+    assert!(!vrx.shows("Nothing waiting") && vrx.shows(&more));
+    // Only this platform knows whether that is over.
+    vrx.change(|store| store.data.empty_inbox(FIRST));
+    vrx.wait(12);
+    assert!(!vrx.shows(&more));
+    assert!(vrx.shows("Nothing waiting"));
 }
 
 /// A press reaches whoever stood there when the user went for the button, or nobody. News
@@ -7888,6 +7929,10 @@ const SIGNED_IN: &[Check] = &[
         a_search_finds_what_is_long_ago,
     ),
     ("the inbox counts what is new", the_inbox_counts_what_is_new),
+    (
+        "an inbox that is full says so",
+        an_inbox_that_is_full_says_so,
+    ),
     ("a sheet can be pulled", a_sheet_can_be_pulled),
     (
         "a newer VRX comes step by step",

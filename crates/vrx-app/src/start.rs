@@ -690,7 +690,7 @@ pub mod tests {
 
     use super::*;
     use crate::{
-        accounts::Trouble,
+        accounts::{Standing, Trouble},
         backups::Ended,
         events::Kind,
         undone::{LOOKS, Undone, WITHIN},
@@ -980,6 +980,38 @@ pub mod tests {
         }
     }
 
+    /// A platform can say about a sign-in whatever it wants: it is still on this computer.
+    #[test]
+    fn a_sign_out_that_did_not_work_stays_that_way() {
+        let platform = Platform::ALL[0];
+        let cx = sample();
+        cx.update(|cx| {
+            cx.global_mut::<Store>().accounts.lock();
+            Accounts::sign_out(cx, platform);
+        });
+        after(&cx, WITHIN);
+        let trouble = || cx.read(|cx| Store::of(cx).accounts.trouble(platform));
+        assert_eq!(trouble(), Some(Trouble::CannotForget));
+        cx.update(|cx| Accounts::doubt(cx, platform));
+        after(&cx, WITHIN);
+        assert!(cx.read(|cx| {
+            let standing = Store::of(cx).accounts.standing(platform);
+            matches!(standing, Some(Standing::SignedIn(_)))
+        }));
+        assert_eq!(trouble(), Some(Trouble::CannotForget));
+        // Also when the platform goes off while VRX asks once more.
+        cx.update(|cx| {
+            Accounts::doubt(cx, platform);
+            Store::change_settings(cx, |settings| {
+                settings.platforms.retain(|one| *one != platform);
+            });
+        });
+        after(&cx, WITHIN);
+        assert_eq!(trouble(), Some(Trouble::CannotForget));
+        cx.update(|cx| grant(cx, Wish::Quit));
+        assert_eq!(after(&cx, 2 * WITHIN), (false, true));
+    }
+
     /// What was over in between has to be told again, also when that was a moment ago.
     #[test]
     fn nobody_knows_what_is_wrong_since_it_worked_again() {
@@ -1171,6 +1203,30 @@ pub mod tests {
         let updates = Updates::new(releases, Some(Pack::Installer), Some(home.to_owned()));
         cx.global_mut::<Store>().updates = updates;
         Updates::pretend(cx, Some(release), (Now::Ready, None));
+    }
+
+    /// The user looks at VRX, but it would end in the same moment.
+    #[test]
+    fn a_backup_that_fails_keeps_vrx_from_restarting() {
+        let home = std::env::temp_dir().join(format!("vrx-fails-{}", std::process::id()));
+        let mut cx = sample();
+        let window = cx.0.add_window(Shell::new);
+        cx.update(|cx| {
+            waits(cx, &home, "99.0.0");
+            let store = cx.global_mut::<Store>();
+            let wants = (store.settings.channel, store.settings.updates_itself);
+            store.updates.begin_with(wants.0, wants.1);
+            store.window = Some(window.into());
+            assert!(is_seen(cx));
+            Backups::takes(cx, WITHIN, Some(Ended::NotBackedUp));
+            Updates::go_on(cx);
+        });
+        assert_eq!(after(&cx, 2 * WITHIN), (false, true));
+        let unseen = cx.read(|cx| Store::of(cx).backups.unseen());
+        assert_eq!(unseen, Some(Ended::NotBackedUp));
+        cx.update(Updates::go_on);
+        assert!(after(&cx, 2 * WITHIN).0, "now they know");
+        std::fs::remove_dir_all(home).unwrap();
     }
 
     /// Nobody could read in a minimized window why VRX is still open.

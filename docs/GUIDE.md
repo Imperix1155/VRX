@@ -194,7 +194,8 @@ An invite without **Join**, and somebody who asks you for one, can only be answe
 number in the sidebar is how many you have not seen yet.
 
 What came while VRX was closed, or had no connection, is not here with VRChat. Look for it in the
-game. ChilloutVR tells VRX about it when the connection is back.
+game. ChilloutVR tells VRX about it when the connection is back. The Inbox has the newest 100 of each
+platform, and says when there were more.
 
 When something new moves the list right before you press, the button under your pointer belongs to
 somebody else. VRX does nothing then, and says so. Press again.
@@ -357,8 +358,8 @@ end it. Some Linux desktops show no such icons. There, closing the window ends V
 
 <kbd>Ctrl</kbd>+<kbd>Q</kbd> also quits. VRX first finishes a backup that you pressed for, and waits a
 moment for what it still has to save, to delete or to sign out of. When something of that does not
-work, the window comes back and says so. Quit once more to end VRX all the same. **Restart to update**
-does the same.
+work, the window comes back and says so. Quit once more to end VRX all the same, also while it still
+finishes a backup: that one is not there then. **Restart to update** does the same.
 
 ## Where the platforms differ
 

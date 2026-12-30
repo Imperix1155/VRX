@@ -32,6 +32,7 @@ use crate::{
     settings::{AboutFriends, BeganAnew, Known, Settings},
     store::{Popup, Store},
     undone::{self, Undone},
+    updates::Now,
 };
 
 pub use export::{Counts, NotYet};
@@ -547,7 +548,8 @@ fn start(
         let ended = job(cx).await;
         cx.update(|cx| {
             let store = cx.global_mut::<Store>();
-            let is_seen = store.is_seen();
+            // Right before VRX ends, a sentence that nobody pressed away is no answer.
+            let is_seen = store.is_seen() && store.updates.now() != Now::Installing;
             let backups = &mut store.backups;
             // Something else may wait for the end of this already.
             if backups
@@ -685,7 +687,7 @@ async fn look(cx: &mut AsyncApp, folder: PathBuf, is_own: bool) {
                         return Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied));
                     }
                     folder::clear_unfinished(&folder, mark)?;
-                    let next = folder::next(&folder, why, mark);
+                    let next = folder::next(&folder, why, mark, SystemTime::now());
                     Ok((folder::to_pick(&folder, &home)?, next))
                 };
                 // What a restore put in VRX's own folder is there all the same.
@@ -729,13 +731,13 @@ async fn look(cx: &mut AsyncApp, folder: PathBuf, is_own: bool) {
         // before this one.
         let goes = settings.backs_up && settings.backup_mark == mark;
         let keep = goes.then_some(settings.backups_kept as usize);
-        let recent = recent_safeties(cx);
+        let (recent, now) = (recent_safeties(cx), at_least(cx));
         away(cx, move || {
             let copies = folder::to_pick(&folder, &home)?;
             let Some(keep) = keep else {
                 return Ok(copies);
             };
-            folder::thin_out(&copies, &recent, mark, keep);
+            folder::thin_out(&copies, &recent, mark, keep, now);
             folder::to_pick(&folder, &home)
         })
     });
@@ -750,6 +752,18 @@ async fn look(cx: &mut AsyncApp, folder: PathBuf, is_own: bool) {
     });
 }
 
+/// What time it is at least, and at most, by this computer's clock and whoever else says it.
+/// What a restore puts aside goes by the later one, and what is old by the earlier one. So it
+/// does not go too soon, also when the clock was wrong and VRX was closed since.
+fn time(now: SystemTime, told: Option<SystemTime>) -> (SystemTime, SystemTime) {
+    let told = told.unwrap_or(now);
+    (now.min(told), now.max(told))
+}
+
+fn at_least(cx: &App) -> SystemTime {
+    time(SystemTime::now(), Store::of(cx).time()).0
+}
+
 fn recent_safeties(cx: &App) -> Vec<PathBuf> {
     let now = cx.background_executor().now();
     Store::of(cx).backups.recent_safeties(now)
@@ -762,13 +776,15 @@ async fn restore(cx: &mut AsyncApp, from: PathBuf) -> Ended {
     let started = cx.update(|cx| {
         now_is(cx, Work::Restoring);
         let mark = mark(cx);
-        let home = Store::of(cx).backups.home.clone()?;
-        let chosen = Store::of(cx).settings.backup_folder.clone();
+        let store = Store::of(cx);
+        let home = store.backups.home.clone()?;
+        let chosen = store.settings.backup_folder.clone();
+        let (_, now) = time(SystemTime::now(), store.time());
         let is_chosen = chosen.is_some();
         let ready = away(cx, move || {
             let named = |folder: PathBuf| {
                 let fits = may_write(&folder, Some(&home));
-                fits.then(|| folder::next(&folder, Why::Safety, mark))
+                fits.then(|| folder::next(&folder, Why::Safety, mark, now))
             };
             let own = folder::own(&home);
             files::make_folder(&own).ok();
@@ -836,8 +852,10 @@ async fn restore(cx: &mut AsyncApp, from: PathBuf) -> Ended {
             let is_saved = cx.update(Store::save).await;
             if is_saved {
                 let cleared = cx.update(|cx| {
-                    let recent = recent_safeties(cx);
-                    away(cx, move || folder::clear_safeties(&recent, &home, mark))
+                    let (recent, now) = (recent_safeties(cx), at_least(cx));
+                    away(cx, move || {
+                        folder::clear_safeties(&recent, &home, mark, now)
+                    })
                 });
                 cleared.await;
                 Ended::Restored(Back {
@@ -859,6 +877,7 @@ mod tests {
         fs,
         future::{Future as _, poll_fn},
         pin::pin,
+        slice,
         task::Poll,
     };
 
@@ -872,6 +891,34 @@ mod tests {
         settings::{Loaded, Settings, SettingsFile},
         start::{set_up_sample, tests::Vrx},
     };
+
+    /// Two restores, and VRX was closed in between, so it did not see when the first was.
+    #[test]
+    fn a_wrong_clock_makes_no_copy_old_when_somebody_knows_the_time() {
+        const WRONG: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+        let home = std::env::temp_dir().join(format!("vrx-wrong-{}", std::process::id()));
+        let own = folder::own(&home);
+        fs::create_dir_all(&own).unwrap();
+        let right = SystemTime::now();
+        let (behind, ahead) = (right - WRONG, right + WRONG);
+        for (clock, later) in [(behind, right), (right, ahead)] {
+            let copy = |clock| {
+                let (_, now) = time(clock, Some(right));
+                let file = folder::next(&own, Why::Safety, 5, now);
+                let made = rusqlite::Connection::open(&file).unwrap();
+                made.execute_batch("CREATE TABLE kept (it)").unwrap();
+                file
+            };
+            let (first, second) = (copy(clock), copy(later));
+            let (now, _) = time(later, Some(right));
+            folder::clear_safeties(slice::from_ref(&second), &home, 5, now);
+            assert!(first.exists() && second.exists());
+            for file in [first, second] {
+                fs::remove_file(file).unwrap();
+            }
+        }
+        fs::remove_dir_all(home).unwrap();
+    }
 
     /// VRX cannot tell whether a restore was cut off, and does not know what its own
     /// settings said. Saving them now could empty what the next start can still get.

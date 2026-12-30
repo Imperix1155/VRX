@@ -3,7 +3,7 @@
 use std::time::{Duration, Instant};
 
 use gpui::{App, Context, IntoElement, ParentElement, Render, WeakEntity, Window};
-use vrx_core::{InboxItem, Request};
+use vrx_core::{InboxItem, Platform, Request};
 use vrx_ui::{
     Ui,
     kit::*,
@@ -42,6 +42,10 @@ const EMPTY_DETAIL: Words = words(
      earlier ones in the game.",
     "VRXが接続している間に届いた招待とフレンドリクエストがここに表示されます。それより前のものは\
      ゲーム内で確認してください。",
+);
+const MORE: Words = words(
+    "More waited on {} than VRX shows. Look for the older ones in the game.",
+    "{}には、VRXに表示されているより多くのものが届いています。古いものはゲーム内で確認してください。",
 );
 const HELP: Words = words("About the inbox", "受信箱について");
 const HELP_ANSWER: Words = words(
@@ -210,6 +214,9 @@ impl Render for Inbox {
         let waiting = requests.len() + invites.len();
         let mut notices = sources.notices(ui);
         notices.extend(sources::out_of_touch(ui, store, now));
+        let there = Platform::ALL.iter().filter(|platform| ui.shows(**platform));
+        let more = there.filter(|platform| store.data.waits_for_more(**platform));
+        notices.extend(more.map(|platform| warning(fill(ui.say(MORE), platform.info().name))));
         let rows = invites.iter().chain(&requests);
         let rows = rows.map(|item| Key::new(item.platform, &item.id));
         self.draws(rows.collect(), notices.len(), cx);

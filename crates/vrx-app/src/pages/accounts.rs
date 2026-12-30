@@ -303,6 +303,9 @@ impl AccountsTab {
             );
             is_on && !(is_said && matches!(trouble, Trouble::With(_)))
         });
+        let is_to_forget =
+            is_on && standing != Some(&Standing::SigningOut) && accounts.is_to_forget(platform);
+        let trouble = trouble.or(is_to_forget.then_some(Trouble::CannotForget));
         let elsewhere = accounts.adapter(platform).and_then(|it| it.elsewhere());
         let trouble = trouble.map(|it| {
             let about = match (it, elsewhere) {

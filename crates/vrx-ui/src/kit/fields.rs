@@ -27,7 +27,7 @@ use super::{
     keyboard::{Step, in_sight},
     reader::{hears_focus, hears_press, said, spoken},
     round_button,
-    undo::{Past, end_of_change},
+    undo::{Moment, Past},
 };
 
 /// What is typed in a box. A page keeps one for each of its boxes.
@@ -81,32 +81,34 @@ impl Typed {
     /// for Japanese, and then this is `false`.
     fn remember(&self, window: &mut Window, cx: &mut App) -> bool {
         let is_here = self.is_focused(window, cx);
-        let is_unfinished = self.state.update(cx, |state, cx| {
+        let (is_unfinished, caret) = self.state.update(cx, |state, cx| {
             // A word that somebody left in the middle stays. The next one would take its
             // place, for GPUI.
             if !is_here {
                 state.unmark_text(window, cx);
             }
-            state.marked_text_range(window, cx).is_some()
+            let is_unfinished = state.marked_text_range(window, cx).is_some();
+            let caret = state.selected_text_range(true, window, cx);
+            (is_unfinished, caret.map(|it| it.range).unwrap_or_default())
         });
         if let Some(past) = self.past.as_ref().filter(|_| !is_unfinished) {
             let now = cx.background_executor().now();
-            past.borrow_mut().sees(self.state.read(cx).as_str(), now);
+            let text = self.state.read(cx).as_str();
+            past.borrow_mut().sees(text, caret, now);
         }
         !is_unfinished
     }
 
     /// Undo or Redo.
-    fn take(&self, step: fn(&mut Past) -> Option<String>, window: &mut Window, cx: &mut App) {
+    fn take(&self, step: fn(&mut Past) -> Option<Moment>, window: &mut Window, cx: &mut App) {
         let past = self.past.as_ref();
         let past = past.filter(|_| self.remember(window, cx));
-        let Some(text) = past.and_then(|past| step(&mut past.borrow_mut())) else {
+        let Some(moment) = past.and_then(|past| step(&mut past.borrow_mut())) else {
             return;
         };
         self.state.update(cx, |state, cx| {
-            let place = end_of_change(state.as_str(), &text);
-            state.emplace(&text, cx);
-            state.move_to(place, cx);
+            state.emplace(&moment.text, cx);
+            state.set_selected_text_range(moment.caret, window, cx);
         });
     }
 
@@ -741,6 +743,27 @@ mod tests {
         cx.run_until_parked();
         cx.simulate_keystrokes("secondary-z");
         assert_eq!(shown(cx), "Rin");
+    }
+
+    #[gpui::test]
+    fn undo_takes_back_one_place_at_a_time(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            cx.set_global(Ui::default());
+            crate::kit::load_keys(cx);
+        });
+        let page =
+            |window: &mut Window, cx: &mut Context<Page>| Page::new(FieldKind::Line, window, cx);
+        let (page, cx) = cx.add_window_view(page);
+        let typed = page.read_with(cx, |page, _| page.typed.clone());
+        cx.update(|window, _| window.activate());
+        // No time goes by, so somebody very quick.
+        cx.simulate_input("in!");
+        cx.simulate_keystrokes("left left left");
+        cx.simulate_input("R");
+        for left in ["Rin!", "in!", ""] {
+            assert_eq!(cx.update(|_, cx| typed.text(cx)), left);
+            cx.simulate_keystrokes("secondary-z");
+        }
     }
 
     /// What a box does: it looks for places in what it shows, and changes them.

@@ -83,10 +83,9 @@ fn name(why: Why, mark: u32, at: SystemTime) -> String {
 
 /// Where the next copy goes. Its name is always the newest of its kind, also when two
 /// are made within a second, or somebody set the clock back.
-pub fn next(folder: &Path, why: Why, mark: u32) -> PathBuf {
+pub fn next(folder: &Path, why: Why, mark: u32, now: SystemTime) -> PathBuf {
     const TRIES: u32 = 60;
     const SECOND: Duration = Duration::from_secs(1);
-    let now = SystemTime::now();
     let copies = copies(folder).unwrap_or_default();
     let mut alike = copies.iter().filter(|it| it.mark == mark && it.why == why);
     let newest = alike.find(|copy| !is_misdated(copy, now));
@@ -199,8 +198,7 @@ pub fn is_due(copies: &[Backup], why: Why, mark: u32, every: Duration) -> bool {
 /// made goes with them, but not within a week. That there is a newer one like it says
 /// nothing: that restore may not have worked. [`clear_safeties`] is for one that did.
 /// `recent` is as there.
-pub fn thin_out(copies: &[Backup], recent: &[PathBuf], mark: u32, keep: usize) {
-    let now = SystemTime::now();
+pub fn thin_out(copies: &[Backup], recent: &[PathBuf], mark: u32, keep: usize, now: SystemTime) {
     let (mut backups, mut without_history) = (0, 0);
     for copy in copies.iter().filter(|copy| copy.mark == mark) {
         let goes = match copy.why {
@@ -224,7 +222,7 @@ pub fn thin_out(copies: &[Backup], recent: &[PathBuf], mark: u32, keep: usize) {
 /// a new one. Whoever tries one backup after another can still go back to what they had
 /// before the first. `recent` are the ones that VRX saw being made within [`SAFETY_STAYS`],
 /// and the last of them is the new one.
-pub fn clear_safeties(recent: &[PathBuf], home: &Path, mark: u32) {
+pub fn clear_safeties(recent: &[PathBuf], home: &Path, mark: u32, now: SystemTime) {
     let safety = recent.last();
     let copies = safety.and_then(|safety| to_pick(safety.parent()?, home).ok());
     let copies = copies.unwrap_or_default();
@@ -232,7 +230,6 @@ pub fn clear_safeties(recent: &[PathBuf], home: &Path, mark: u32) {
     let Some(kept) = copies.iter().find(|copy| Some(&copy.file) == safety) else {
         return;
     };
-    let now = SystemTime::now();
     let is_like_it = |copy: &&Backup| copy.why == kept.why && copy.mark == mark;
     for (index, copy) in copies.iter().filter(is_like_it).enumerate() {
         let goes = is_old(copy, recent, now) || index >= SAFETIES_MOST;
@@ -404,7 +401,7 @@ mod tests {
         });
         let there = |name: &str| folder.join(name).exists();
         let [one, two] = [(); 2].map(|()| {
-            let next = next(&folder, Why::Due, 5);
+            let next = next(&folder, Why::Due, 5, SystemTime::now());
             fs::write(&next, "x").unwrap();
             next
         });
@@ -419,10 +416,10 @@ mod tests {
         // Something else took a name since VRX looked.
         let taken = folder.join(&third);
         fs::write(&taken, "x").unwrap();
-        thin_out(&found, &[], MINE, 2);
+        thin_out(&found, &[], MINE, 2, SystemTime::now());
         assert!(there(&third));
         fs::write(&taken, &whole).unwrap();
-        thin_out(&found, &[], MINE, 2);
+        thin_out(&found, &[], MINE, 2, SystemTime::now());
         clear_unfinished(&folder, MINE).unwrap();
         assert!(there(&newest) && there(&second) && there(&of_another));
         assert!(there("holiday.db") && there(&empty) && there(&half));
@@ -448,12 +445,12 @@ mod tests {
         let mut before = safeties();
         assert_eq!(before.pop(), Some(older.clone()));
         for _ in 0..5 {
-            let made = self::next(&folder, Why::Safety, MINE);
+            let made = self::next(&folder, Why::Safety, MINE, SystemTime::now());
             let made = [made];
-            clear_safeties(&made, &folder.join("vrx"), MINE);
+            clear_safeties(&made, &folder.join("vrx"), MINE, SystemTime::now());
             assert!(before.iter().all(|one| one.exists()), "it is not there yet");
             fs::write(&made[0], &whole).unwrap();
-            clear_safeties(&made, &folder.join("vrx"), MINE);
+            clear_safeties(&made, &folder.join("vrx"), MINE, SystemTime::now());
             assert!(!older.exists());
             // Those of the last week stay, and of too many the oldest goes.
             before.insert(0, made[0].clone());
@@ -486,11 +483,19 @@ mod tests {
             file
         };
         let (first, of_another_time) = (put(Why::Safety, 8), put(Why::Safety, 9));
-        let second = next(&folder, Why::Safety, MINE);
+        let second = next(&folder, Why::Safety, MINE, SystemTime::now());
         fs::write(&second, &whole).unwrap();
         let recent = [first.clone(), second.clone()];
-        let thin_out = |recent| thin_out(&copies(&folder).unwrap(), recent, MINE, 1);
-        clear_safeties(&recent, &folder.join("vrx"), MINE);
+        let thin_out = |recent| {
+            thin_out(
+                &copies(&folder).unwrap(),
+                recent,
+                MINE,
+                1,
+                SystemTime::now(),
+            )
+        };
+        clear_safeties(&recent, &folder.join("vrx"), MINE, SystemTime::now());
         assert!(first.exists() && second.exists() && !of_another_time.exists());
         // An automatic backup comes after that.
         let backup = put(Why::Due, 0);
@@ -518,7 +523,7 @@ mod tests {
         let found = copies(&folder).unwrap();
         assert!(is_due(&found, Why::Due, MINE, DAY));
         assert!(!is_due(&found, Why::DueWithoutHistory, MINE, DAY));
-        thin_out(&found, &[], MINE, 2);
+        thin_out(&found, &[], MINE, 2, SystemTime::now());
         assert!(with.exists());
         let there = without.map(|file| file.exists());
         assert_eq!(there, [true, true, false]);
@@ -559,15 +564,32 @@ mod tests {
         assert_eq!(found(&own).len(), 4, "everything is there once");
         assert_eq!(set_aside(&home).len(), 3);
 
-        thin_out(&to_pick(&chosen, &home).unwrap(), &[], MINE, 2);
+        thin_out(
+            &to_pick(&chosen, &home).unwrap(),
+            &[],
+            MINE,
+            2,
+            SystemTime::now(),
+        );
         assert!(too_old.exists(), "there are not enough others yet");
-        thin_out(&to_pick(&chosen, &home).unwrap(), &[], MINE, 1);
+        thin_out(
+            &to_pick(&chosen, &home).unwrap(),
+            &[],
+            MINE,
+            1,
+            SystemTime::now(),
+        );
         assert!(!too_old.exists() && in_time.exists() && earlier.exists());
 
         // The next restore looks there, too.
         let too_old = put(&own, Why::Safety, MINE, 9);
         let safety = put(&chosen, Why::Safety, MINE, 0);
-        clear_safeties(std::slice::from_ref(&safety), &home, MINE);
+        clear_safeties(
+            std::slice::from_ref(&safety),
+            &home,
+            MINE,
+            SystemTime::now(),
+        );
         assert!(!too_old.exists() && in_time.exists());
         assert!(safety.exists() && earlier.exists());
         fs::remove_dir_all(all).unwrap();

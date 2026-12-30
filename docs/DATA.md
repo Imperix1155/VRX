@@ -322,7 +322,9 @@ The IDs of the user's own accounts are in it.
   days, and beyond 5 the oldest. So somebody who tries one backup after another can still go back
   to what they had first. Without another restore, one goes with the automatic backups: after 7
   days, once `backups_kept` newer backups with history are there. When the computer's clock leaps,
-  VRX still knows how old a copy is that it made since it opened.
+  VRX still knows how old a copy is that it made since it opened. Beyond that it goes by what the
+  platforms and GitHub say (`Store::time`): a copy gets the later of both times, and only the
+  earlier of both makes one old.
 - The list to restore from has the safety copies in VRX's own folder whatever their mark is.
 - A copy is written to `copying.db`, checked like a backup that is to be restored, and only
   then put in place.

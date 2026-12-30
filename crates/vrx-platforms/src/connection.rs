@@ -331,11 +331,7 @@ impl Connection {
                 problem(&error)
             }
         })?;
-        let date = date(answer.headers()).and_then(|date| date.try_into().ok());
-        if let Some(date) = date {
-            let mut time = self.time.lock().unwrap_or_else(PoisonError::into_inner);
-            *time = Some((Instant::now(), date));
-        }
+        self.hears_time(answer.headers());
         // What the platform wants counts, even if the rest cannot be read.
         let status = answer.status();
         self.pauses(status, answer.headers());
@@ -413,6 +409,7 @@ impl Connection {
                 }
                 SocketProblem::Refused(status, headers) => (status, headers),
             };
+            self.hears_time(&headers);
             self.pauses(status, &headers);
             write_down(at, format_args!("got {}", status.as_u16()));
             match status {
@@ -422,6 +419,14 @@ impl Connection {
                 _ => Problem::Unexpected,
             }
         })
+    }
+
+    /// Remembers what time it is there, if an answer says it.
+    fn hears_time(&self, headers: &HeaderMap) {
+        if let Some(date) = date(headers).and_then(|date| date.try_into().ok()) {
+            let mut time = self.time.lock().unwrap_or_else(PoisonError::into_inner);
+            *time = Some((Instant::now(), date));
+        }
     }
 
     /// Lets nothing more through for as long as the platform wants, if it does.
@@ -720,6 +725,24 @@ mod tests {
             assert_eq!(ask().err(), Some(Problem::TooManyRequests));
             assert_eq!(platform.asked().len(), 2, "{status}");
         }
+    }
+
+    /// Also when it only said it to a live connection that it refused.
+    #[test]
+    fn a_refused_live_connection_says_what_time_it_is() {
+        let platform = Pretend::answering([
+            reply(200, "{}"),
+            reply(503, "").with("Date", "Thu, 01 Jan 2026 00:00:00 GMT"),
+            reply(503, "").with("Retry-After", "Thu, 01 Jan 2026 00:02:00 GMT"),
+        ]);
+        let connection = Connection::for_test(&platform.address, &[]);
+        assert!(ask_over(&connection).is_ok());
+        let address = platform.address.replace("http", "ws");
+        for _ in 0..2 {
+            let opened = connection.open_socket(&caller(), &address, &[]);
+            assert_eq!(opened.err(), Some(Problem::ServiceDown));
+        }
+        assert!(connection.gate.opens_in() > Duration::from_secs(110));
     }
 
     /// One that is broken can say for how long, too. Without that, VRX tries again.

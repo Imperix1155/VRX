@@ -31,11 +31,13 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
   old. It goes by the time that VRChat, ChilloutVR and GitHub say, also when you bring in your history
   from VRCX or restore a backup. While none of them ever answered, nothing is too old.
 - **Quit VRX** and **Restart to update** wait up to three seconds for what is not saved yet, what you
-  deleted, or a sign-out that is not over. A backup that you pressed for is always finished first.
+  deleted, or a sign-out that is not over. A backup that has begun is finished first.
   When something is still not done after that, or a backup did not work while the window was closed,
   the window comes back and says what it is.
-- When signing out did not work and you turn that platform off, VRX still says that your sign-in is
-  on your computer.
+- When signing out did not work, VRX keeps saying that your sign-in is still on your computer: also
+  when you turn that platform off, when VRX asks it once more whether you are signed in, and when
+  only an earlier sign-in of yours is still there. And a backup that fails while **Restart to
+  update** waits for it keeps VRX open until you have seen that.
 - **Bring in from VRCX** waits until your friends are loaded. Before that, it left out since when
   you are friends. When only some of them loaded, it says so, and you can do it again later. Doing it
   again also adds the instances that were missing right before or after one that you have already.
@@ -44,7 +46,7 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
 - Restoring a backup works while nobody may write to your backup folder, or its drive is full: the
   copy of what you had goes to VRX's own folder then. A backup with nothing but earlier names of your
   friends brings those back, too. And that copy stays when your computer's clock leaps before you
-  restore another one.
+  restore another one, or was wrong until you opened VRX again.
 - **Clear** on **Activity** can be pressed while the list is empty, because it also deletes what does
   not show there. It deletes all earlier names of your friends, also when your computer's clock was
   wrong for a while.
@@ -62,6 +64,8 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
   reads the first 400, and of a world that is gone, VRChat does not say which one it was. The star's
   menu counts those that are gone, too, and says no number where it could be too low. **Export…**
   says it as well when some of your favorites are not in the file for that reason.
+- The **Inbox** has the newest 100 of each platform. When more waited, it says so now, and no longer
+  that nothing is waiting. The number in the sidebar also counts what reached VRX late.
 - An instance in your log lists the first 200 people who were there. It says so now when there were
   more.
 - <kbd>Ctrl</kbd>+<kbd>X</kbd> in an empty box no longer ends VRX, and neither does
