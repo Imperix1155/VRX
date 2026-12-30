@@ -200,6 +200,12 @@ impl Shelf {
         });
     }
 
+    /// Forgets the pictures that were missing and can be asked for again.
+    fn forget_missing(&mut self, now: Instant) {
+        self.kept
+            .retain(|_, kept| !matches!(kept, Kept::Missing { until } if *until <= now));
+    }
+
     /// Takes in the scale of the screen that the window is on now, and gives back the
     /// pictures that would be sharper there if VRX got them again.
     fn move_to(&mut self, scale: f32) -> Vec<Arc<RenderImage>> {
@@ -213,8 +219,8 @@ impl Shelf {
         let before = mem::replace(&mut self.scale, scale);
         self.keep(|wanted, kept| match kept {
             Kept::Here { picture, .. } => !can_be_sharper(picture, wanted.shown, before, scale),
-            Kept::Missing { .. } => false,
-            Kept::Waiting(_) | Kept::Loading => true,
+            // One that is missing is so on every screen.
+            Kept::Waiting(_) | Kept::Loading | Kept::Missing { .. } => true,
         })
     }
 }
@@ -382,10 +388,13 @@ impl Pictures {
         away(cx, remove).detach();
     }
 
-    /// Takes away files that are too old or too many.
+    /// Takes away files that are too old or too many, and forgets what nobody needs to
+    /// remember anymore.
     pub fn tidy(cx: &App) {
-        if let Some(folder) = Store::of(cx).pictures.folder.clone() {
-            away(cx, move || tidy(&folder).ok()).detach();
+        let pictures = &Store::of(cx).pictures;
+        pictures.shelf.borrow_mut().forget_missing(Instant::now());
+        if let Some(folder) = pictures.folder.clone() {
+            away(cx, move || tidy(&folder)).detach();
         }
     }
 }
@@ -656,13 +665,16 @@ pub fn save(file: &Path, picture: &DynamicImage) -> io::Result<()> {
     fs::rename(unfinished, file)
 }
 
-fn tidy(all: &Path) -> io::Result<()> {
+/// Whatever cannot be read or deleted right now keeps none of the others.
+fn tidy(all: &Path) {
     let mut files = Vec::new();
-    for folder in fs::read_dir(all)? {
-        for file in fs::read_dir(folder?.path())? {
-            let file = file?;
-            let about = file.metadata()?;
-            files.push((about.modified()?, about.len(), file.path()));
+    for &platform in Platform::ALL {
+        let inside = fs::read_dir(folder_of(all, platform));
+        for file in inside.into_iter().flatten().flatten() {
+            let about = file.metadata();
+            if let Ok((at, size)) = about.and_then(|it| Ok((it.modified()?, it.len()))) {
+                files.push((at, size, file.path()));
+            }
         }
     }
     // The newest first.
@@ -671,10 +683,9 @@ fn tidy(all: &Path) -> io::Result<()> {
     for (index, (at, size, file)) in files.iter().enumerate() {
         bytes += size;
         if !is_fresh(*at) || bytes > DISK_MOST || index >= FILES_MOST {
-            fs::remove_file(file)?;
+            fs::remove_file(file).ok();
         }
     }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -799,6 +810,26 @@ mod tests {
         assert_eq!((left.len(), shelf.bytes), (2, 0));
     }
 
+    /// Whoever moves the window between two screens does not have VRX ask each time.
+    #[test]
+    fn a_missing_picture_is_missing_on_every_screen() {
+        let pictures = Pictures::new(None);
+        pictures.change_hands(PLATFORM, Some("me"));
+        let until = Instant::now() + GONE_FOR;
+        let gone = wanted("me", "gone");
+        let shelf = || pictures.shelf.borrow_mut();
+        shelf().kept.insert(gone.clone(), Kept::Missing { until });
+        for scale in [1.5, 2.0, 1.0] {
+            assert_eq!(shelf().move_to(scale).len(), 0);
+            let picture = pictures.get(PLATFORM, Some("gone"), Shown::Small);
+            assert!(picture.is_none() && shelf().waiting.is_empty(), "{scale}");
+        }
+        shelf().forget_missing(until.checked_sub(Duration::from_secs(1)).unwrap());
+        assert!(shelf().kept.contains_key(&gone));
+        shelf().forget_missing(until);
+        assert!(shelf().kept.is_empty(), "or they add up");
+    }
+
     /// A card that gets wider shows what is there until the sharper copy comes. One that gets
     /// narrower has nobody asked again.
     #[test]
@@ -887,8 +918,18 @@ mod tests {
         opened.set_modified(long_ago).unwrap();
         drop(opened);
         assert!(saved(&other).is_none());
-        tidy(&all).unwrap();
-        assert!(file.exists() && !other.exists());
+        // Something else lies there, and something that cannot be deleted has its turn first.
+        let stray = all.join("stray");
+        fs::write(&stray, "").unwrap();
+        if cfg!(unix) {
+            let folder = file.with_file_name("folder");
+            fs::create_dir(&folder).unwrap();
+            let folder = fs::File::open(folder).unwrap();
+            let a_little_later = long_ago + Duration::from_millis(500);
+            folder.set_modified(a_little_later).unwrap();
+        }
+        tidy(&all);
+        assert!(file.exists() && !other.exists() && stray.exists());
         fs::remove_dir_all(all).unwrap();
     }
 }
