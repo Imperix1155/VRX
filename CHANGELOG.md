@@ -24,8 +24,8 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
   connection for two minutes, it says so, and so do the pages about friends. It no longer says that
   something is wrong when only the list of friends did not load.
 - When your computer's clock is wrong and far ahead, VRX no longer deletes your whole history as too
-  old. It goes by the time that VRChat and ChilloutVR say. While neither of them answers, it waits
-  for a day until it goes by such a clock.
+  old. It goes by the time that VRChat and ChilloutVR say, also when you bring in your history from
+  VRCX. While neither of them answers, it waits for a day until it goes by such a clock.
 - **Quit VRX** waits up to three seconds for something that is not saved yet, or a sign-out that is
   not over. When your settings cannot be saved, the window comes back and says so.
 - **Bring in from VRCX** waits until your friends are loaded. Before that, it left out since when

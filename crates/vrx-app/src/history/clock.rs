@@ -16,11 +16,28 @@ const LONG: i64 = 7 * DAY;
 /// What time VRX goes by when the clock says `now`, in seconds. `told` is what a platform says.
 /// Remembers what it needs for the next time.
 pub fn goes_by(history: &Connection, now: i64, told: Option<i64>) -> rusqlite::Result<i64> {
+    let [last, by, until] = times(history, now, told)?;
+    // On a full disk it stays as it was, and what is too old goes all the same.
+    let remembers = "INSERT OR REPLACE INTO extra VALUES (?1, ?2)";
+    history
+        .execute(remembers, [CLOCK, &format!("{last} {by} {until}")])
+        .ok();
+    Ok(by)
+}
+
+/// The same for a file that may be damaged, and then has to stay as it is.
+pub fn would_go_by(history: &Connection, now: i64, told: Option<i64>) -> rusqlite::Result<i64> {
+    let [_, by, _] = times(history, now, told)?;
+    Ok(by)
+}
+
+/// What the clock says, what VRX goes by, and until when that can be something else.
+fn times(history: &Connection, now: i64, told: Option<i64>) -> rusqlite::Result<[i64; 3]> {
     let said = "SELECT value FROM extra WHERE name = ?1";
     let said = history.query_row(said, [CLOCK], |row| row.get::<_, String>(0));
     let said = said.optional()?.and_then(|said| read(&said));
     let is_long_after = |before: i64| now.saturating_sub(before) > LONG;
-    let [last, by, until] = match (told, said) {
+    Ok(match (told, said) {
         (Some(told), _) => [told.min(now); 3],
         // Another one within that day says all the more that the clock is wrong.
         (None, Some([last, by, until])) if is_long_after(last) => {
@@ -31,13 +48,7 @@ pub fn goes_by(history: &Connection, now: i64, told: Option<i64>) -> rusqlite::R
         (None, Some([_, by, until])) if is_long_after(by) && now < until => [now, by, until],
         // Or there is nothing to compare it with yet.
         (None, Some(_) | None) => [now; 3],
-    };
-    // On a full disk it stays as it was, and what is too old goes all the same.
-    let remembers = "INSERT OR REPLACE INTO extra VALUES (?1, ?2)";
-    history
-        .execute(remembers, [CLOCK, &format!("{last} {by} {until}")])
-        .ok();
-    Ok(by)
+    })
 }
 
 fn read(said: &str) -> Option<[i64; 3]> {

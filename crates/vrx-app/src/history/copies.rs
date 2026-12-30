@@ -16,7 +16,7 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension, config::DbConfig, limit
 use serde::{Deserialize, Serialize};
 
 use super::{
-    Book, History, KeepFor, Listed, Owner, seconds, stays,
+    Book, History, KeepFor, Listed, Owner, clock, moment, seconds, stays,
     tables::{self, OURS, TABLES, VERSION},
 };
 use crate::{files, link::oldest_kept, logbook, settings::AboutFriends};
@@ -487,12 +487,12 @@ impl History {
     /// Puts a backup in the place of everything there is, after a copy of that went to
     /// `safety`. An answer from before may still have what was there, so ask again. While
     /// the user keeps nothing, no history comes back. What is older than they `keep` it is
-    /// not to stay.
+    /// not to stay, and with that goes the time that a platform `told`.
     pub fn restore(
         &self,
         cx: &App,
         from: PathBuf,
-        keep: KeepFor,
+        keep: (KeepFor, Option<SystemTime>),
         safety: Copying,
     ) -> Task<Result<Restored, Unfit>> {
         let this = self.clone();
@@ -509,7 +509,7 @@ impl History {
         &self,
         from: &Path,
         private: &Path,
-        keep: KeepFor,
+        (keep, told): (KeepFor, Option<SystemTime>),
         safety: Copying,
     ) -> Result<Restored, Unfit> {
         take_in(from, private)?;
@@ -519,7 +519,10 @@ impl History {
         // what comes back.
         let restored = self.answer(move |book| {
             let mut set_aside = None;
-            let after = oldest_kept(keep, SystemTime::now()).map_or(i64::MIN, seconds);
+            let now = SystemTime::now();
+            let by = clock::would_go_by(&book.connection, seconds(now), told.map(seconds));
+            let after = oldest_kept(keep, by.map_or(now, moment));
+            let after = after.map_or(i64::MIN, seconds);
             let stays = (keep != KeepFor::Session, after);
             let restored = book.restore(&private, settings, stays, &safety, &mut set_aside);
             // Before the answer, so whoever reads from now on knows.
@@ -693,7 +696,8 @@ mod tests {
 
         fn restore(&self, from: &Path, safety: &Path, note: &str) -> Result<Restored, Unfit> {
             let (from, safety) = (from.to_owned(), self.copying(safety, note));
-            let restored = |cx: &mut App| self.history.restore(cx, from, KeepFor::Forever, safety);
+            let keep = (KeepFor::Forever, None);
+            let restored = |cx: &mut App| self.history.restore(cx, from, keep, safety);
             self.wait(self.cx.update(restored))
         }
     }
@@ -779,10 +783,10 @@ mod tests {
                 fs::create_dir(folder.join("drive")).unwrap();
             }
             let now = Vrx::new(&home, "iris", 60);
+            let keep = (KeepFor::Forever, None);
             let mut safety = now.copying(&first, "");
             safety.or_to = Some(second.clone());
-            let restored =
-                |cx: &mut App| (now.history).restore(cx, backup.clone(), KeepFor::Forever, safety);
+            let restored = |cx: &mut App| (now.history).restore(cx, backup.clone(), keep, safety);
             let restored = now.wait(now.cx.update(restored)).unwrap();
             assert_eq!(&restored.safety, place);
             assert_eq!(now.friends(), "mica");
@@ -840,7 +844,13 @@ mod tests {
         let [backup, safety] = ["backup.db", "safety.db"].map(|name| folder.join(name));
         Vrx::new(&home, "mica", 70).back_up(&backup, "").unwrap();
         let now = Vrx::new(&home, "iris", 60);
-        for (keep, has_older) in [(KeepFor::Forever, false), (KeepFor::Year, true)] {
+        // The computer's clock can be ahead, and a platform then says so.
+        let long_ago = Some(moment(100));
+        for (keep, has_older) in [
+            ((KeepFor::Forever, None), false),
+            ((KeepFor::Year, None), true),
+            ((KeepFor::Year, long_ago), false),
+        ] {
             let safety = now.copying(&safety, "");
             let restored = |cx: &mut App| now.history.restore(cx, backup.clone(), keep, safety);
             let restored = now.wait(now.cx.update(restored)).unwrap();
@@ -859,7 +869,8 @@ mod tests {
         let now = Vrx::new(&home, "iris", 60);
         now.history.tidy(KeepFor::Session);
         let safety = now.copying(&safety, "");
-        let restored = |cx: &mut App| now.history.restore(cx, backup, KeepFor::Session, safety);
+        let keep = (KeepFor::Session, None);
+        let restored = |cx: &mut App| now.history.restore(cx, backup, keep, safety);
         let restored = now.wait(now.cx.update(restored)).unwrap();
         assert!(!restored.has_history);
         let notes = AboutFriends::read(&settings("one"));
@@ -992,7 +1003,7 @@ mod tests {
         let what = now.copying(&safety, "");
         let restored = now.cx.update(|cx| {
             now.history
-                .restore(cx, file.clone(), KeepFor::Forever, what)
+                .restore(cx, file.clone(), (KeepFor::Forever, None), what)
         });
         for id in 0..200 {
             now.run(&format!(

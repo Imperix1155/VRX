@@ -394,14 +394,16 @@ the platform. VRX 1 wrote format 1. Raise `FORMAT` in `export.rs` when the file 
 
 ## Bringing in another app's history
 
-**Bring in from VRCX** reads the tables `gamelog_location`, `gamelog_join_leave` and the
-account's `_friend_log_history` (`history/other_app.rs`). VRX copies the file to `bringing.db`,
-opens the copy read-only, and deletes it afterwards. It refuses while the other app has unsaved
-changes beside its file, and before VRX knows who the friends are: it saves the date somebody
-became a friend only for them. That date is taken however old it is, if VRX has none. Names and
-stays older than `keep_for` are left out. A stay that VRX has already, within 60 seconds, is not
-added twice. The other app has one log for everybody who plays on the computer. When the user was
-only a guest in somebody else's room, each time they came is a stay of its own.
+**Bring in from VRCX** reads the tables `gamelog_location`, `gamelog_join_leave` and the account's
+`_friend_log_history` (`history/other_app.rs`). VRX copies the file to `bringing.db`, opens the copy
+read-only, and deletes it afterwards. It refuses while the other app has unsaved changes beside its
+file. One that was cut off leaves such changes behind, too, until somebody opens and closes it, and
+VRX cannot tell the two apart. It also refuses before VRX knows who the friends are: it saves the
+date somebody became a friend only for them. That date is taken however old it is, if VRX has none.
+Names and stays older than `keep_for` are left out, by [the same time](#how-much-stays) as
+everywhere. A stay that VRX has already, within 60 seconds, is not added twice. The other app has
+one log for everybody who plays on the computer. When the user was only a guest in somebody else's
+room, each time they came is a stay of its own.
 
 ## pictures/
 

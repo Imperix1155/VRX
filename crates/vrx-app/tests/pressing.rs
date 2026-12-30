@@ -4246,14 +4246,27 @@ fn another_apps_history_comes_along(vrx: &mut Vrx) {
         "CREATE TABLE {table}_friend_log_history (id INTEGER PRIMARY KEY, created_at TEXT,
              type TEXT, user_id TEXT, display_name TEXT, previous_display_name TEXT);
          INSERT INTO {table}_friend_log_history VALUES
-             (1, '2025-01-02T03:04:05.000Z', 'Friend', 'usr-iris', 'Iris', NULL);"
+             (1, '2025-01-02T03:04:05.000Z', 'Friend', 'usr-iris', 'Iris', NULL),
+             (2, '{}', 'DisplayName', 'usr-iris', 'Iris', 'Before');",
+        jiff::Timestamp::now() - jiff::SignedDuration::from_hours(100 * 24)
     );
     theirs.execute_batch(&friends).unwrap();
     theirs.close().unwrap();
     vrx.press(&bring);
-    assert!(ended(vrx).contains("friends: 1"), "{}", ended(vrx));
+    assert!(
+        ended(vrx).contains("friends: 1, names: 0, has_older: true"),
+        "{}",
+        ended(vrx)
+    );
+    // The computer's clock is ahead, and the platform knows it.
+    let day = Duration::from_secs(24 * 60 * 60);
+    vrx.asked.say_that_it_is(Some(SystemTime::now() - 50 * day));
     vrx.press(&bring);
-    assert!(ended(vrx).contains("friends: 0"), "{}", ended(vrx));
+    assert!(
+        ended(vrx).contains("friends: 0, names: 1, has_older: false"),
+        "{}",
+        ended(vrx)
+    );
     assert!(vrx.asked.take().is_empty());
     std::fs::remove_dir_all(all).unwrap();
 }
