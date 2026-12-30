@@ -912,6 +912,13 @@ impl History {
         self.health.set_aside.1.clone()
     }
 
+    /// A file that somebody else has does not work right away, and not only after a while.
+    #[cfg(test)]
+    pub fn waits_for_nobody(&self) {
+        let job = |book: &mut Book| book.connection.busy_timeout(Duration::ZERO).unwrap();
+        self.jobs.try_send(Box::new(job)).unwrap();
+    }
+
     /// Whether something waits to be written.
     pub fn is_behind(&self) -> bool {
         matches!(

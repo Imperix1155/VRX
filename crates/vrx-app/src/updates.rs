@@ -12,7 +12,7 @@ use gpui::{App, AppContext, Task};
 use vrx_platforms::{Stop, with_jitter};
 use vrx_updates::{Channel, PAGE, Pack, Packed, Release, Source, Trouble, Version};
 
-use crate::{link::away, logbook, report, start, store::Store};
+use crate::{link::away, logbook, report, start, store::Store, undone};
 
 /// How long after VRX opened it looks the first time, and how long after that again.
 const FIRST_LOOK_AFTER: Duration = Duration::from_secs(5);
@@ -198,15 +198,24 @@ impl Updates {
             }
         } else if is_automatic && !was_automatic {
             Self::fetch(false, cx);
-        } else if was_automatic && !is_automatic && !updates.is_asked_for {
+        } else if was_automatic && !is_automatic {
             // It is still offered.
             match updates.now {
-                Now::Fetching(_) => updates.stop.now(),
+                Now::Ready if updates.is_asked_for => updates.stays_with_this_one(),
+                Now::Fetching(_) if !updates.is_asked_for => updates.stop.now(),
                 Now::Ready if updates.looks_on => updates.stops_looking_on(),
                 // What was said about a password names the button that goes.
                 Now::Ready => (updates.now, updates.failed) = (Now::Nothing, None),
-                Now::Nothing | Now::Looking | Now::Installing => {}
+                Now::Nothing | Now::Looking | Now::Fetching(_) | Now::Installing => {}
             }
+        }
+    }
+
+    /// The user pressed for the one that waits. A still newer one is not that.
+    fn stays_with_this_one(&mut self) {
+        if mem::take(&mut self.looks_on) {
+            mem::take(&mut self.stop).now();
+            self.work = Task::ready(());
         }
     }
 
@@ -219,7 +228,8 @@ impl Updates {
     /// Goes on after something was stopped.
     fn begin_again(cx: &mut App) {
         let updates = &mut cx.global_mut::<Store>().updates;
-        (updates.now, updates.looks_on) = (Now::Nothing, false);
+        // What was said about a password was about the one that is gone.
+        (updates.now, updates.looks_on, updates.failed) = (Now::Nothing, false, None);
         if updates.newest.is_none() {
             Self::look(cx);
         } else if updates.is_automatic {
@@ -278,8 +288,9 @@ impl Updates {
         cx.refresh_windows();
     }
 
-    /// A repaired version can come after the one that waits here. That one stays until all
-    /// of the newer one is here, and is right. Until then nothing looks different.
+    /// A repaired version can come after the one that waits here. With automatic updates,
+    /// that one stays until all of the newer one is here, and is right. Until then nothing
+    /// looks different. Without them, the newer one is only offered in its place.
     fn look_on(cx: &mut App) {
         let updates = &mut cx.global_mut::<Store>().updates;
         let what = updates.place.clone().zip(updates.newest.clone());
@@ -290,29 +301,33 @@ impl Updates {
         updates.stop = Stop::default();
         let (source, stop) = (updates.source.clone(), updates.stop.clone());
         let (channel, goes_on) = (updates.channel, stop.clone());
+        let fetches = updates.is_automatic;
         let old = place.folder.join(&waits.file.name);
-        let fetches = away(cx, move || {
+        let looks = away(cx, move || {
             let newer = source.newest(channel, &waits.version, place.pack)?;
-            if let Some(newer) = &newer {
+            if let Some(newer) = newer.as_ref().filter(|_| fetches) {
                 let to = place.folder.join(&newer.file.name);
                 source.fetch(newer, &to, &mut |_| !goes_on.is_stopped())?;
             }
             Ok::<_, Trouble>(newer)
         });
         let work = cx.spawn(async move |cx| {
-            let fetched = fetches.await;
+            let found = looks.await;
             cx.update(|cx| {
                 if stop.is_stopped() {
                     return Self::begin_again(cx);
                 }
                 let updates = &mut cx.global_mut::<Store>().updates;
                 updates.looks_on = false;
-                match fetched {
+                match found {
                     Ok(None) => {}
                     Ok(newer) => {
                         updates.newest = newer;
                         cx.background_spawn(async move { fs::remove_file(old).ok() })
                             .detach();
+                        if !fetches {
+                            Self::begin_again(cx);
+                        }
                     }
                     Err(why) => logbook::write_why(NOT_NEWER, &why),
                 }
@@ -379,31 +394,41 @@ impl Updates {
             return;
         };
         (updates.now, updates.failed) = (Now::Installing, None);
-        if mem::take(&mut updates.looks_on) {
-            // What waits is what the user pressed for.
-            mem::take(&mut updates.stop).now();
-        }
+        updates.stays_with_this_one();
         let stop = updates.stop.clone();
-        let prepares = away(cx, move || computer.prepare(&file, &packed));
         let work = cx.spawn(async move |cx| {
-            let prepared = prepares.await;
-            // There is little time for that once VRX ends.
-            cx.update(Store::finish).await;
+            // VRX ends here just as when the user quits it.
+            undone::wait(cx).await;
+            let prepares = cx.update(|cx| {
+                let may = undone::may_end(cx);
+                may.then(|| away(cx, move || computer.prepare(&file, &packed)))
+            });
+            let prepared = match prepares {
+                Some(prepares) => Some(prepares.await),
+                None => None,
+            };
+            // The user may have needed a while for the password.
+            undone::wait(cx).await;
             cx.update(|cx| {
+                let may = undone::may_end(cx);
                 let updates = &mut cx.global_mut::<Store>().updates;
                 match prepared {
                     // It is there already, and only has to open.
-                    Ok(Some(image)) => {
+                    Some(Ok(Some(image))) if may => {
                         cx.set_restart_path(image);
                         cx.restart();
                     }
-                    Ok(None) | Err(_) if stop.is_stopped() => return Self::begin_again(cx),
-                    Ok(None) => {
+                    None | Some(Ok(None) | Err(_)) if stop.is_stopped() => {
+                        return Self::begin_again(cx);
+                    }
+                    Some(Ok(None)) if may => {
                         updates.opens = true;
                         start::end(cx);
                     }
-                    Err(Trouble::NoPassword) => updates.put_off(),
-                    Err(why) => updates.fails(Failed::Install, why),
+                    // The page says why VRX stays. The newer one still waits.
+                    None | Some(Ok(_)) => updates.now = Now::Ready,
+                    Some(Err(Trouble::NoPassword)) => updates.put_off(),
+                    Some(Err(why)) => updates.fails(Failed::Install, why),
                 }
                 cx.refresh_windows();
             });

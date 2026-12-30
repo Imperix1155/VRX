@@ -6582,6 +6582,52 @@ fn a_newer_vrx_gives_way_to_a_newer_one(vrx: &mut Vrx) {
     std::fs::remove_dir_all(home).unwrap();
 }
 
+/// Whoever presses for each version gets a still newer one offered, and nothing of it comes
+/// before they press again.
+fn a_newer_vrx_is_only_offered_while_one_waits(vrx: &mut Vrx) {
+    const HOURS: u64 = 5 * 60 * 60;
+    let (releases, home) = is_installed(vrx, "only-offered");
+    let file = |version: &str| home.join(format!("newer/VRX-{version}-setup.exe"));
+    there_is(&releases, "Stable", "2.1.0");
+    vrx.cx.update(|cx| Updates::look_now_and_then(cx));
+    vrx.wait(10);
+    vrx.press("Update to v2.1.0");
+    let password = |vrx: &Vrx, is_missing| {
+        let password = &vrx.computer.gets_no_password;
+        password.store(is_missing, Ordering::Relaxed);
+    };
+    password(vrx, true);
+    vrx.press("Restart to update");
+    password(vrx, false);
+    assert!(vrx.shows("Press Restart to update to try again."));
+    was_asked(&releases);
+    vrx.wait(HOURS);
+    assert!(vrx.shows("Restart to update"));
+
+    there_is(&releases, "Stable", "2.1.1");
+    was_asked(&releases);
+    vrx.wait(HOURS);
+    assert_eq!(was_asked(&releases), ["Stable"]);
+    assert!(vrx.shows("Update to v2.1.1") && !vrx.shows("Restart to update"));
+    assert!(ends(vrx, true).is_empty() && !file("2.1.0").exists());
+    vrx.press("Update to v2.1.1");
+    assert_eq!(was_asked(&releases), ["v2.1.1"]);
+    assert!(vrx.shows("Restart to update"));
+
+    // Turning it on and off again leaves what they pressed for, in the middle of the next
+    // one too.
+    vrx.pick("Automatic updates", "On");
+    there_is(&releases, "Stable", "2.1.2");
+    vrx.cx.update(|cx| {
+        Updates::look(cx);
+        Store::change_settings(cx, |settings| settings.updates_itself = false);
+    });
+    vrx.draw();
+    assert!(vrx.shows("Restart to update") && file("2.1.1").exists());
+    assert_eq!(ends(vrx, true), ["the newer VRX, unseen"]);
+    std::fs::remove_dir_all(home).unwrap();
+}
+
 /// Whoever changes their mind gets nothing that they did not press for.
 fn a_newer_vrx_can_be_put_off(vrx: &mut Vrx) {
     let (releases, home) = is_installed(vrx, "put-off");
@@ -7311,6 +7357,10 @@ const SIGNED_IN: &[Check] = &[
     (
         "a newer VRX gives way to a newer one",
         a_newer_vrx_gives_way_to_a_newer_one,
+    ),
+    (
+        "a newer VRX is only offered while one waits",
+        a_newer_vrx_is_only_offered_while_one_waits,
     ),
     ("a newer VRX can be put off", a_newer_vrx_can_be_put_off),
     (

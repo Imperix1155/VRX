@@ -362,8 +362,10 @@ impl Ended {
 
 /// How it goes with what the user pressed for, or how it ended.
 fn progress(backups: &Backups, ui: &Ui, is_export: bool) -> Vec<AnyElement> {
+    let exports = backups.work() == Some(Work::Exporting);
     let work = match backups.work() {
         Some(Work::BackingUp) => Some(words("Saving the backup…", "バックアップを保存中…")),
+        Some(Work::Exporting) => Some(words("Saving the file…", "ファイルを保存中…")),
         Some(Work::Restoring) => Some(words("Restoring…", "復元中…")),
         Some(Work::BringingIn(_)) => Some(READING),
         Some(Work::Asking | Work::ByItself) | None => None,
@@ -372,7 +374,7 @@ fn progress(backups: &Backups, ui: &Ui, is_export: bool) -> Vec<AnyElement> {
         Some(Work::BringingIn(app)) => app,
         Some(_) | None => "",
     };
-    let work = work.filter(|_| !is_export);
+    let work = work.filter(|_| exports == is_export);
     let work = work.map(|work| note(fill(ui.say(work), app)).into_any_element());
     let ended = backups.ended;
     let ended = ended.filter(|ended| ended.is_export() == is_export);

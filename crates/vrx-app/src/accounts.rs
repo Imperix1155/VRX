@@ -128,17 +128,31 @@ impl Accounts {
         self.adapters.get(&platform).cloned()
     }
 
-    /// What time it is, as the platform said that answered last. `None` while none did.
-    pub fn time(&self) -> Option<SystemTime> {
+    /// What time it was by the clock of the platform that answered last, and when that came.
+    /// `None` while none did.
+    pub fn time(&self) -> Option<(Instant, SystemTime)> {
         let said = self.adapters.values().filter_map(|adapter| adapter.time());
-        let (at, said) = said.max_by_key(|(at, _)| *at)?;
-        said.checked_add(at.elapsed())
+        said.max_by_key(|(at, _)| *at)
     }
 
     /// Whether a job is under way. A new key may not be saved yet, or a sign-in only be half
     /// forgotten.
     pub fn is_busy(&self) -> bool {
         self.seats.values().any(|seat| seat.standing.is_busy())
+    }
+
+    /// Whether the user signed out there, and the credential store still has the sign-in, or
+    /// may have it.
+    pub fn is_to_forget(&self, platform: Platform) -> bool {
+        self.seats.get(&platform).is_some_and(|seat| {
+            seat.standing == Standing::SigningOut || seat.trouble == Some(Trouble::CannotForget)
+        })
+    }
+
+    /// The credential store does not open from now on.
+    #[cfg(test)]
+    pub fn lock(&mut self) {
+        self.vault = Arc::new(tests::Locked);
     }
 
     /// As if the user were signing out there, until that ends.
@@ -521,7 +535,7 @@ mod tests {
     };
 
     /// A credential store that is locked, or not there at all.
-    struct Locked;
+    pub struct Locked;
 
     impl Vault for Locked {
         fn load(&self, _: Platform) -> Result<Option<Session>, VaultClosed> {

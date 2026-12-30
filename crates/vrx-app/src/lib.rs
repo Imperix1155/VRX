@@ -62,6 +62,7 @@ mod startup;
 mod store;
 mod system;
 mod tray;
+mod undone;
 mod updates;
 mod words;
 mod worlds;

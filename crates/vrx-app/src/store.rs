@@ -42,6 +42,7 @@ use crate::{
         WindowPlace, WithComputer,
     },
     tray::{Tray, Wish},
+    undone::Undone,
     updates::Updates,
 };
 
@@ -255,6 +256,9 @@ pub struct Store {
     pub is_put_away: bool,
     /// The user ends VRX, and what was not saved yet comes first.
     pub leaving: Option<Task<()>>,
+    /// What the user knows is [not done](undone), and whether VRX stays open only for that.
+    pub told: BTreeSet<Undone>,
+    pub stays_for_that: bool,
     pub settings: Settings,
     /// Shows in the place of every page.
     pub setup: Option<SetupStep>,
@@ -371,6 +375,8 @@ impl Store {
             window: None,
             is_put_away: false,
             leaving: None,
+            told: BTreeSet::new(),
+            stays_for_that: false,
             setup: (!settings.is_set_up).then_some(SetupStep::Welcome),
             settings,
             page: PageId::Dashboard,

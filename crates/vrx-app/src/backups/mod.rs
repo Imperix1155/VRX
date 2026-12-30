@@ -66,6 +66,7 @@ pub enum Work {
     /// The user picks a file or a folder.
     Asking,
     BackingUp,
+    Exporting,
     Restoring,
     /// Reads what the app with this name kept.
     BringingIn(&'static str),
@@ -173,6 +174,25 @@ impl Backups {
 
     pub fn work(&self) -> Option<Work> {
         self.busy.as_ref().map(|busy| busy.work)
+    }
+
+    /// Whether a file that the user pressed for is on its way. One that VRX makes by itself
+    /// it makes the next time, too.
+    pub fn is_writing(&self) -> bool {
+        match self.work() {
+            Some(Work::BackingUp | Work::Exporting | Work::Restoring) => true,
+            Some(Work::Asking | Work::BringingIn(_) | Work::ByItself) | None => false,
+        }
+    }
+
+    /// As if the user had pressed for a backup, and it took this long.
+    #[cfg(test)]
+    pub fn takes(cx: &mut App, long: Duration) {
+        let slow = cx.background_executor().timer(long);
+        start(cx, Work::BackingUp, async move |_| {
+            slow.await;
+            Some(Ended::BackedUp)
+        });
     }
 
     /// Whether the user can press for something now. What VRX does by itself goes on to
@@ -318,7 +338,10 @@ impl Backups {
             }
             // By now somebody may have signed out.
             let written = cx.update(|cx| match export::write(Store::of(cx), cx.global::<Ui>()) {
-                Ok((written, counts)) => Ok((away(cx, move || put(&to, &written)), counts)),
+                Ok((written, counts)) => {
+                    now_is(cx, Work::Exporting);
+                    Ok((away(cx, move || put(&to, &written)), counts))
+                }
                 Err(why) => Err(why),
             });
             Some(match written {

@@ -37,6 +37,7 @@ use crate::{
     accounts::{Standing, Trouble},
     backups::{Backups, screens::RESTORE},
     store::{PageId, Store},
+    undone::{self, Undone},
     words::{
         CONNECTING, DOWN, FRIEND_ONLINE, FRIENDS_ONLINE, LIVE, NEEDS_CODE, SIGNED_OUT, number,
         page_name,
@@ -52,6 +53,15 @@ const FROM_A_NEWER: Words = words(
      VRX to keep them.",
     "設定は新しいバージョンのVRXで保存されています。ここでの変更はVRXを閉じるまでの間だけ有効です。\
      保持するにはVRXを更新してください。",
+);
+const NOT_SIGNED_OUT: Words = words(
+    "VRX has not signed you out of {} yet, so it would sign you in again the next time it opens.",
+    "まだ{}からサインアウトできていないため、次にVRXを開くと再びサインインします。",
+);
+/// It comes after the notices that say what is not done.
+const STAYS_OPEN: Words = words(
+    "That is why VRX is still open. Quit or restart again, and it closes all the same.",
+    "そのため、VRXはまだ開いています。もう一度終了または再起動すると、そのまま閉じます。",
 );
 /// `{}` is the name of a file.
 const LOST_SETTINGS: Words = words(
@@ -125,10 +135,31 @@ fn lost_history(ui: &Ui, store: &Store) -> Option<Warning> {
     Some(says.child(restore).child(seen))
 }
 
-/// What is wrong with the settings. It comes before everything else on a page.
+/// Why VRX is still open, although the user wanted it to end.
+fn not_done(ui: &Ui, store: &Store) -> Vec<Warning> {
+    let undone = undone::all(store);
+    let left: Vec<Undone> = undone.intersection(&store.told).copied().collect();
+    if left.is_empty() || !store.stays_for_that {
+        return Vec::new();
+    }
+    let says = left.into_iter().filter_map(|one| match one {
+        // Every page says that already.
+        Undone::Settings => None,
+        Undone::Deletion | Undone::Activity => {
+            let trouble = store.history.trouble()?;
+            Some(ui.say(activity::says(trouble)).to_owned())
+        }
+        Undone::SignOut(platform) => Some(fill(ui.say(NOT_SIGNED_OUT), platform.info().name)),
+    });
+    let stays = ui.say(STAYS_OPEN).to_owned();
+    says.chain([stays]).map(warning).collect()
+}
+
+/// What is wrong with the settings, or why VRX did not end. It comes before everything else on
+/// a page.
 fn settings_trouble(ui: &Ui, store: &Store) -> impl Iterator<Item = Warning> {
-    let notices = [unsaved(ui, store), lost_settings(ui, store)];
-    notices.into_iter().flatten()
+    let notices = unsaved(ui, store).into_iter().chain(not_done(ui, store));
+    notices.chain(lost_settings(ui, store))
 }
 
 /// A page with the top every page has: its name, the platform filter, how many
