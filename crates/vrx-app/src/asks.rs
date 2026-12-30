@@ -26,7 +26,7 @@ use vrx_ui::Ui;
 use crate::{
     account_notes,
     data::{Data, Key},
-    favorites,
+    favorites::{self, GameWorlds},
     link::{Links, after_failures, away, moved_back},
     logbook,
     settings::DashboardSection,
@@ -288,10 +288,9 @@ impl Question {
                 Box::new(move |data| data.favorites_mut().read(on, favorites))
             }
             Self::FavoriteWorlds => {
-                let worlds = of.favorite_worlds(by, groups)?;
+                let read = of.favorite_worlds(by, groups)?;
                 Box::new(move |data| {
-                    let worlds = worlds.into_iter();
-                    let worlds = worlds.map(|one| {
+                    let known = read.worlds.into_iter().map(|one| {
                         // One without a name is still a favorite.
                         let key = if one.world.name.is_empty() {
                             Key::new(on, &one.world.id)
@@ -300,7 +299,11 @@ impl Question {
                         };
                         (key, one.groups)
                     });
-                    let worlds = worlds.collect();
+                    let worlds = GameWorlds {
+                        known: known.collect(),
+                        unknown: read.unknown,
+                        is_all: read.is_all,
+                    };
                     data.favorites_mut().read_worlds(on, worlds);
                 })
             }

@@ -57,6 +57,17 @@ pub struct FavoriteWorld {
     pub groups: Vec<InGroup>,
 }
 
+/// The worlds in the groups, in the platform's own order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FavoriteWorlds {
+    pub worlds: Vec<FavoriteWorld>,
+    /// Where more of them are, of which the platform does not say which worlds they are.
+    /// They may be gone.
+    pub unknown: Vec<InGroup>,
+    /// Nothing says that there are others.
+    pub is_all: bool,
+}
+
 /// One favorite that goes into a group, or out of it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FavoriteChange {

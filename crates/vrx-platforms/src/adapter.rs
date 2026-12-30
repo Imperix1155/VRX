@@ -4,7 +4,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use jiff::tz::TimeZone;
 use vrx_core::{
-    Avatar, FavoriteChange, FavoriteWorld, Friend, Group, InGroup, InboxItem, Mark, MyChanges,
+    Avatar, FavoriteChange, FavoriteWorlds, Friend, Group, InGroup, InboxItem, Mark, MyChanges,
     MyProfile, Place, Profile, Rating, Room, Secret, UserStatus, World,
 };
 
@@ -309,13 +309,8 @@ pub trait Notes: Send + Sync {
 pub trait Favorites: Send + Sync {
     fn favorites(&self, by: &Caller) -> Result<vrx_core::Favorites, Problem>;
 
-    /// The worlds that are in these groups of worlds, in the platform's own order. There
-    /// can be more. `groups` are the ids.
-    fn favorite_worlds(
-        &self,
-        by: &Caller,
-        groups: &[String],
-    ) -> Result<Vec<FavoriteWorld>, Problem>;
+    /// The worlds that are in these groups of worlds. `groups` are the ids.
+    fn favorite_worlds(&self, by: &Caller, groups: &[String]) -> Result<FavoriteWorlds, Problem>;
 
     /// Whether a change begins with looking at the friend or the world itself, because
     /// the platform takes all the groups of something at once.

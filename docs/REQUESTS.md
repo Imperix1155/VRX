@@ -296,7 +296,8 @@ Read from the source of each app at these commits:
   answer is clear. CVRX never does. VRX 1 does once on ChilloutVR, and on VRChat only when
   `GET /auth` is refused, too.
 - **Large favorites on VRChat.** VRCX reads 300 a page. VRX reads 100, as VRX 1 does, so many
-  favorites are a few more requests, a second apart.
+  favorites are a few more requests, a second apart. With VRC+ an account can have 800 favorite
+  worlds. VRX reads the first 400 (`FAVORITE_WORLDS`) and says that some are missing.
 
 No decision about these is written down. For each one, the owner decides whether it stays or VRX
 changes.

@@ -7429,11 +7429,13 @@ fn the_inbox_is_up_to_the_live_connection_alone(vrx: &mut Vrx) {
 fn a_list_that_is_not_whole_says_so(vrx: &mut Vrx) {
     const AVATARS: &str = "Some avatars couldn’t be shown.";
     const GROUPS: &str = "Some groups could not be shown.";
-    let garden = "The Conservatory After Rain";
-    let favorites = format!(
-        "VRX only shows your {} favorites from the first ",
-        FIRST.info().name
-    );
+    const NO_FAVORITES: &str = "No favorite worlds yet";
+    let (garden, aurora) = ("The Conservatory After Rain", "Aurora Transit Lounge");
+    let night = "Night Shift Radio Telescope";
+    let platform = FIRST.info().name;
+    let favorites = format!("VRX only shows your {platform} favorites from the first ");
+    let worlds = format!("Some of your {platform} favorites couldn’t be shown.");
+    let may_be_one = format!("VRX doesn’t know all of your {platform} favorites");
     for (key, is_whole) in [(GAPS, false), ("key", true)] {
         vrx.cx.update(|cx| {
             Accounts::sign_in(cx, FIRST, "Mica".into(), Secret::new(key));
@@ -7445,9 +7447,20 @@ fn a_list_that_is_not_whole_says_so(vrx: &mut Vrx) {
         vrx.press("Explore");
         vrx.press("Favorites");
         assert_eq!(vrx.shows(&favorites), !is_whole);
+        assert_eq!(vrx.shows(&worlds), !is_whole);
         vrx.press(garden);
         vrx.press(&format!("Favorites for {garden}, starred"));
         assert_eq!(vrx.shows("VRX only shows the first "), !is_whole);
+        // It says no number that can be too low. This one is in a group, and that is all.
+        assert_eq!(vrx.shows("Quiet places, 2/100"), is_whole);
+        assert!(!vrx.shows(&may_be_one));
+        vrx.key("escape");
+        vrx.key("escape");
+        vrx.press("Popular now");
+        vrx.press(aurora);
+        vrx.press(&format!("Favorites for {aurora}"));
+        assert!(vrx.shows("Quiet places"));
+        assert_eq!(vrx.shows(&may_be_one), !is_whole);
         vrx.key("escape");
         vrx.key("escape");
         vrx.cx.update(|cx| Accounts::sign_out(cx, FIRST));
@@ -7472,6 +7485,26 @@ fn a_list_that_is_not_whole_says_so(vrx: &mut Vrx) {
         vrx.draw();
         assert!(vrx.shows(note) && !vrx.shows(nothing), "{page}");
     }
+    vrx.press("Explore");
+    vrx.press("Favorites");
+    for world in [garden, night] {
+        vrx.press(world);
+        vrx.press(&format!("Favorites for {world}, starred"));
+        vrx.press("Quiet places");
+        vrx.key("escape");
+        vrx.key("escape");
+        assert!(!vrx.shows(world), "it is no favorite anymore");
+        vrx.wait(5);
+    }
+    assert!(vrx.shows(&worlds) && !vrx.shows(NO_FAVORITES));
+    vrx.cx.update(|cx| Accounts::sign_out(cx, FIRST));
+    vrx.draw();
+    vrx.cx.update(|cx| {
+        Accounts::sign_in(cx, FIRST, "Mica".into(), Secret::new("key"));
+    });
+    vrx.press("Friends");
+    vrx.press("Explore");
+    assert!(!vrx.shows(&worlds) && vrx.shows(NO_FAVORITES));
 }
 
 /// While an account is not known, VRX cannot say that there are no rooms.

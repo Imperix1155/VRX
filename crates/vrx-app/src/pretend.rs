@@ -19,9 +19,9 @@ use image::{ImageFormat, RgbaImage};
 use jiff::{ToSpan, ZonedDateTime};
 use sha2::{Digest, Sha512};
 use vrx_core::{
-    Access, Avatar, Door, Event, FavoriteChange, FavoriteKind, FavoriteWorld, Friend, Group,
-    Happening, InGroup, InboxItem, Mark, MyChanges, MyProfile, MyStatus, Place, Platform, Presence,
-    Profile, Rating, Room, Secret, UserStatus, Visit, World,
+    Access, Avatar, Door, Event, FavoriteChange, FavoriteKind, FavoriteWorld, FavoriteWorlds,
+    Friend, Group, Happening, InGroup, InboxItem, Mark, MyChanges, MyProfile, MyStatus, Place,
+    Platform, Presence, Profile, Rating, Room, Secret, UserStatus, Visit, World,
 };
 use vrx_platforms::{
     Account, Adapter, Asked as Requests, Belongings, Caller, CodeFrom, Counts, Elsewhere,
@@ -76,8 +76,8 @@ pub const LATE: &str = "late";
 /// Signs in, but the list of friends only comes every second time, and then every
 /// second time without the rest of it.
 pub const MOODY: &str = "moody";
-/// Signs in, but the lists of friends, avatars and groups never come whole, and there are
-/// more groups of favorites.
+/// Signs in, but the lists of friends, avatars, groups and favorite worlds never come
+/// whole, and there are more groups of favorites.
 pub const GAPS: &str = "gaps";
 /// Signs in, but the platform says that it is broken whenever it is asked whether that
 /// still works, or about a world or an instance.
@@ -810,11 +810,7 @@ impl Favorites for Pretend {
         Ok(favorites)
     }
 
-    fn favorite_worlds(
-        &self,
-        by: &Caller,
-        groups: &[String],
-    ) -> Result<Vec<FavoriteWorld>, Problem> {
+    fn favorite_worlds(&self, by: &Caller, groups: &[String]) -> Result<FavoriteWorlds, Problem> {
         self.answers(by, "favorite_worlds")?;
         let worlds = self.worlds().map(|world| FavoriteWorld {
             groups: self.groups_with(FavoriteKind::World, &world.id),
@@ -824,7 +820,12 @@ impl Favorites for Pretend {
             },
         });
         let is_in = |one: &FavoriteWorld| one.groups.iter().any(|it| groups.contains(&it.group));
-        Ok(worlds.filter(is_in).collect())
+        let Few { first, is_all } = Self::as_far_as_it_goes(by, worlds.filter(is_in).collect());
+        Ok(FavoriteWorlds {
+            worlds: first,
+            unknown: Vec::new(),
+            is_all,
+        })
     }
 
     fn reads_before_change(&self) -> bool {

@@ -36,6 +36,10 @@ const NOT_ALL: Words = words(
     "VRX only shows your {} favorites from the first {} groups.",
     "{} のお気に入りは、最初の {} グループのものだけが表示されます。",
 );
+const SOME_MISSING: Words = words(
+    "Some of your {} favorites couldn’t be shown.",
+    "{} のお気に入りの一部を表示できませんでした。",
+);
 
 /// What a list is called, and what is in it. `None` is the user's favorites.
 const ALL: [(Option<WorldList>, Words, Words); 4] = [
@@ -91,6 +95,19 @@ fn full_rows(wanted: u32, across: u32, there: Option<usize>) -> (u32, (u32, u32)
     (full(wanted), (full(WORLDS_FEWEST), full(WORLDS_MOST)))
 }
 
+/// What VRX does not show of the favorites that the user has in a game.
+fn missing(platform: Platform, ui: &Ui, store: &Store) -> impl Iterator<Item = String> {
+    let name = platform.info().name;
+    let in_games = store.data.favorites();
+    let groups = in_games.has_more(platform, FavoriteKind::World).then(|| {
+        let words = fill(ui.say(NOT_ALL), name);
+        fill(&words, in_games.world_groups(platform).len())
+    });
+    let worlds = in_games.lacks_worlds(platform);
+    let worlds = worlds.then(|| fill(ui.say(SOME_MISSING), name));
+    groups.into_iter().chain(worlds)
+}
+
 pub struct Explore;
 
 impl Explore {
@@ -132,17 +149,12 @@ impl Explore {
             return content.child(connect);
         }
         let notices = sources.notices(ui);
-        let is_whole = notices.is_empty() && !sources.is_loading();
         let shown = || ui.platforms.iter().filter(|one| ui.shows(*one));
-        let in_games = store.data.favorites();
-        let has_more = |one: &Platform| {
-            store.settings.game_favorites && in_games.has_more(*one, FavoriteKind::World)
-        };
-        let not_all = shown().filter(has_more).map(|platform| {
-            let words = fill(ui.say(NOT_ALL), platform.info().name);
-            note(fill(&words, in_games.world_groups(platform).len())).spoken()
-        });
-        let content = content.children(notices).children(not_all);
+        let in_games = shown().filter(|_| store.settings.game_favorites);
+        let missing: Vec<String> = in_games.flat_map(|one| missing(one, ui, store)).collect();
+        let is_whole = notices.is_empty() && missing.is_empty() && !sources.is_loading();
+        let missing = missing.into_iter().map(|words| note(words).spoken());
+        let content = content.children(notices).children(missing);
         let favorites = in_turns(shown().map(|platform| favorites::worlds(platform, store)));
         if favorites.is_empty() {
             if sources.is_loading() {
@@ -197,7 +209,7 @@ impl Render for Explore {
                 let content = content.child(about.at_end(shown));
                 Self::list(&sources, (worlds, count), content, ui)
             }
-            // The user's own favorites are always all there.
+            // However many the user has, there is nothing to pick here.
             None => Self::favorites(content.child(about), ui, store),
         };
         page_with_top(PageId::Explore, cx).child(glass_panel().child(content))

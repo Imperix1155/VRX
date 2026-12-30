@@ -207,9 +207,9 @@ with a picture, a name, how many people are there, and View rooms](pictures/dark
 
 Pick a list: **Popular now**, **New**, **Recently updated** or **Favorites**. The platforms take
 turns, so both show. **Worlds shown** is how many, from 2 to 12, and starts at 6. VRX fills the last
-row, so it can be a few more in a wide window. **Favorites** shows all of them: the worlds you
-starred in VRX, then those from your game accounts. VRX reads the first 20 groups there, and says so
-when you have more.
+row, so it can be a few more in a wide window. **Favorites** has no such number: it shows the worlds
+you starred in VRX, then those from your game accounts. VRX reads the first 20 groups and the first
+400 worlds there, and says so when some are missing.
 
 Press a world to open it:
 

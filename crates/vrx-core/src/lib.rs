@@ -22,7 +22,7 @@ pub use access::{Access, AccessTier, InstanceAccess, PolicySpace};
 pub use belongings::{Avatar, Group};
 pub use events::{Event, Happening, InboxItem, Request, Visit};
 pub use favorites::{
-    FavoriteChange, FavoriteGroup, FavoriteKind, FavoriteWorld, Favorites, InGroup,
+    FavoriteChange, FavoriteGroup, FavoriteKind, FavoriteWorld, FavoriteWorlds, Favorites, InGroup,
 };
 pub use me::{ABOUT_LONGEST, MyChanges, MyProfile, MyStatus, PRONOUNS_LONGEST, SAYS_LONGEST};
 pub use names::{find_in, folded, name_order};
