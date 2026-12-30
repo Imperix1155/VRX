@@ -183,6 +183,8 @@ pub struct Sources {
     all: Vec<(Platform, Option<Answer>)>,
     /// The ones whose friends only came in part.
     in_part: Vec<Platform>,
+    /// After a long sleep, only the next list says where friends are.
+    awaits_places: bool,
     /// What to ask again when that did not work.
     about: About,
     told: Told,
@@ -202,6 +204,8 @@ impl Sources {
         let mut sources = Self::new(About::Friends, told, ui, store, answer);
         let shown = sources.all.iter().map(|(platform, _)| *platform);
         sources.in_part = shown.filter(|one| store.links.lacks_some(*one)).collect();
+        let mut shown = sources.all.iter().map(|(platform, _)| *platform);
+        sources.awaits_places = shown.any(|one| store.links.awaits_places(one));
         sources
     }
 
@@ -258,6 +262,7 @@ impl Sources {
         Self {
             all: shown.map(|one| (one, answer(one))).collect(),
             in_part: Vec::new(),
+            awaits_places: false,
             about,
             told,
         }
@@ -277,6 +282,11 @@ impl Sources {
     pub fn is_loading(&self) -> bool {
         let mut answers = self.all.iter();
         answers.any(|(_, answer)| *answer == Some(Answer::Loading))
+    }
+
+    /// Whether it is on its way where friends are.
+    pub fn is_loading_places(&self) -> bool {
+        self.is_loading() || self.awaits_places
     }
 
     /// What the page shows instead, when nobody is signed in on any platform that

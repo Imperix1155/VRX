@@ -135,13 +135,13 @@ impl Render for Hot {
                 card(room, shown, cx.global::<Ui>(), Store::of(cx))
             });
             content.child(cards.sharing())
-        } else if sources.is_all_here() {
-            let detail = fill(ui.say(EMPTY_DETAIL), least);
-            content.child(empty_state(Icon::Hot, ui.say(NOTHING_HOT), detail))
-        } else {
+        } else if sources.is_loading_places() {
             let across = row_width(window).sharing();
-            let loading = sources.is_loading();
-            content.children(loading.then(|| loading_cards("loading", across).sharing()))
+            content.child(loading_cards("loading", across).sharing())
+        } else {
+            let detail = fill(ui.say(EMPTY_DETAIL), least);
+            let nothing = || empty_state(Icon::Hot, ui.say(NOTHING_HOT), detail);
+            content.children(sources.is_here().then(nothing))
         };
         page.child(glass_panel().child(content))
     }

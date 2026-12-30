@@ -5537,7 +5537,7 @@ fn one_silent_platform_leaves_the_other(vrx: &mut Vrx) {
 }
 
 /// While one platform's friends are on their way, nothing is said about how many there
-/// are, or that there are none.
+/// are, or that there are none. The Inbox does not need them: the live connection is there.
 fn what_is_on_its_way_is_not_missing(vrx: &mut Vrx) {
     vrx.cx.update(|cx| {
         for platform in Platform::ALL {
@@ -5567,7 +5567,31 @@ fn what_is_on_its_way_is_not_missing(vrx: &mut Vrx) {
     assert_eq!(says_nothing(vrx), [true; 3]);
     vrx.cx.update(|cx| Links::hold_list(cx, FIRST));
     assert!(vrx.store(|store| !store.data.friends().is_empty()));
-    assert_eq!(says_nothing(vrx), [false; 3]);
+    assert_eq!(says_nothing(vrx), [false, false, true]);
+}
+
+/// After a long sleep, VRX does not know where anybody is until the next list says it.
+fn nothing_is_called_cold_after_a_long_sleep(vrx: &mut Vrx) {
+    let is_hot = |vrx: &mut Vrx| {
+        vrx.cx.update(|cx| {
+            let ui = cx.global::<Ui>();
+            !Store::of(cx).data.hot_rooms(ui, 2).is_empty()
+        })
+    };
+    let nothing =
+        |vrx: &mut Vrx| vrx.shows("No hot instances right now") || vrx.shows("Hot instances: 0");
+    for page in ["Hot Instances", "Dashboard"] {
+        vrx.press(page);
+        assert!(is_hot(vrx) && !nothing(vrx), "{page}");
+        vrx.cx.update(|cx| {
+            Links::sleeps(cx, Duration::from_secs(60 * 60));
+            Links::wake(cx);
+        });
+        vrx.draw();
+        assert!(!is_hot(vrx) && !nothing(vrx), "{page}");
+        vrx.wait(12);
+        assert!(is_hot(vrx), "{page}");
+    }
 }
 
 /// A list that came only in part says so, until a whole one is here.
@@ -6984,6 +7008,10 @@ const SIGNED_IN: &[Check] = &[
     ("words fit on another screen", words_fit_on_another_screen),
     ("a card alone stays low", a_card_alone_stays_low),
     ("hot places fill their rows", hot_places_fill_their_rows),
+    (
+        "nothing is called cold after a long sleep",
+        nothing_is_called_cold_after_a_long_sleep,
+    ),
     ("worlds grow with the window", worlds_grow_with_the_window),
     (
         "a wider window asks for no picture again",

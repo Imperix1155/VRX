@@ -142,6 +142,8 @@ struct Link {
     is_connected: bool,
     /// There was a live connection at some time.
     was_connected: bool,
+    /// The computer slept for so long that only the next list says where friends are.
+    awaits_places: bool,
     /// Since when there is no live connection. `None` while there is one.
     gone_since: Option<Instant>,
     /// How many connections in a row broke off before they were steady.
@@ -392,6 +394,21 @@ impl Links {
     pub fn knows_friends(&self, platform: Platform) -> bool {
         let link = self.links.get(&platform);
         link.is_some_and(|link| link.had_all || !link.live.listed().is_empty())
+    }
+
+    /// Whether nobody knows where friends are until their next list is there.
+    pub fn awaits_places(&self, platform: Platform) -> bool {
+        let link = self.links.get(&platform);
+        link.is_some_and(|link| link.awaits_places)
+    }
+
+    /// As if the computer had slept for so long since VRX looked at the clocks.
+    #[cfg(any(test, feature = "pretend"))]
+    pub fn sleeps(cx: &mut App, slept: Duration) {
+        let now = cx.background_executor().now();
+        let links = &mut cx.global_mut::<Store>().links;
+        links.clocks = Some((now, SystemTime::now() - slept));
+        links.woke_at = None;
     }
 
     /// Whether friends are missing, because their list only came in part.
@@ -656,8 +673,9 @@ impl Links {
         if is_long {
             let Store { links, data, .. } = cx.global_mut::<Store>();
             links.long_sleeps += 1;
-            for link in links.links.values() {
+            for link in links.links.values_mut() {
                 link.live.forget_places(data);
+                link.awaits_places = link.has_list;
             }
             cx.refresh_windows();
         }
@@ -843,6 +861,7 @@ fn begin(cx: &mut App, platform: Platform, session: Session, adapter: Arc<dyn Ad
         watch: Watch::default(),
         is_connected: false,
         was_connected: false,
+        awaits_places: false,
         gone_since: Some(cx.background_executor().now()),
         breaks: 0,
         is_back: false,
@@ -1249,10 +1268,13 @@ fn read_friends(cx: &mut App, platform: Platform) {
             };
             link.reading = None;
             link.read_at = Some(now);
+            let is_from_before = links.long_sleeps != long_sleeps;
+            // When it did not come, the page says that.
+            link.awaits_places &= is_from_before;
             let problem = match roster {
                 Err(Problem::Stopped) => return,
                 Ok(mut roster) => {
-                    if links.long_sleeps != long_sleeps {
+                    if is_from_before {
                         // It comes in parts, and some can be from before.
                         for friend in &mut roster.friends {
                             friend.lose();
@@ -1693,14 +1715,9 @@ mod tests {
         assert!(all > 0);
         // A system does not always say that it woke up. Then VRX sees it by itself.
         let unsaid: fn(&mut App) = |cx| Links::minute(cx, false);
-        let sleeps = |cx: &mut App, slept| {
-            let now = cx.background_executor().now();
-            let links = &mut cx.global_mut::<Store>().links;
-            // VRX looks when it opens, so the first sleep counts before a minute is over.
-            assert!(links.clocks.is_some());
-            links.clocks = Some((now, SystemTime::now() - slept));
-            links.woke_at = None;
-        };
+        // VRX looks when it opens, so the first sleep counts before a minute is over.
+        assert!(cx.read(|cx| Store::of(cx).links.clocks.is_some()));
+        let is_unknown = || cx.read(|cx| Store::of(cx).links.awaits_places(PLATFORM));
         for (slept, wakes, stay) in [
             (PLACES_LAST / 2, Links::wake as fn(&mut App), all),
             (PLACES_LAST / 2, unsaid, all),
@@ -1708,29 +1725,33 @@ mod tests {
             (PLACES_LAST, unsaid, 0),
         ] {
             cx.update(|cx| {
-                sleeps(cx, slept);
+                Links::sleeps(cx, slept);
                 wakes(cx);
             });
             assert_eq!(can_be_joined(), stay, "{slept:?}");
+            assert_eq!(is_unknown(), stay == 0);
             assert_eq!(hide(), hid, "nobody hides because the computer slept");
             cx.executor().advance_clock(Duration::from_secs(10));
             cx.run_until_parked();
             assert_eq!(can_be_joined(), all, "the list says it again");
+            assert!(!is_unknown());
         }
         // One that was on its way then says where they were. The ones until now do not count
         // anymore.
         cx.executor().advance_clock(Duration::from_secs(60 * 60));
         cx.update(|cx| {
             assert!(Links::refresh(cx, PLATFORM));
-            sleeps(cx, PLACES_LAST);
+            Links::sleeps(cx, PLACES_LAST);
             Links::wake(cx);
         });
         cx.run_until_parked();
         let is_reading = cx.read(|cx| Store::of(cx).links.is_reading(PLATFORM));
         assert_eq!((is_reading, can_be_joined(), hide()), (false, 0, hid));
+        assert!(is_unknown());
         cx.executor().advance_clock(REFRESH_AGAIN_AFTER);
         cx.run_until_parked();
         assert_eq!(can_be_joined(), all, "and the next one where they are");
+        assert!(!is_unknown());
     }
 
     /// While the computer's clock is wrong and ahead, everything looks too old.

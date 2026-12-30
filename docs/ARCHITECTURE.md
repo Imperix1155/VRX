@@ -263,13 +263,13 @@ it ends right away.
 **What happens by itself.** `a_minute_passed` in `start.rs` runs every minute, and `Links::minute`
 does what is due. While nobody sees the window, it does less. Waits between requests are a little
 longer at random (`with_jitter`), so that many copies of VRX do not ask at the same moment. After
-the computer slept, `Links::wake` opens each live connection anew, because an old one can look
-open and never say anything again. On macOS and Linux the clock that VRX waits by stands still in a
+the computer slept, `Links::wake` opens each live connection anew, because an old one can look open
+and never say anything again. On macOS and Linux the clock that VRX waits by stands still in a
 sleep. `Links::slept` moves back whatever VRX remembers the time of, so that it gets old all the
 same. After 10 minutes or more (`PLACES_LAST` in `link.rs`), VRX also forgets where friends are
-until the next list says it. It sees that by itself every minute, too, because a system does not
-always say that it woke up. Take the time from `cx.background_executor().now()` where a test
-should be able to move it.
+until the next list says it, and pages about places wait for that (`Links::awaits_places`). It sees
+that by itself every minute, too, because a system does not always say that it woke up. Take the
+time from `cx.background_executor().now()` where a test should be able to move it.
 
 ## Accounts
 

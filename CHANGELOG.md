@@ -18,7 +18,8 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
 - VRX no longer notes that somebody stopped being your friend when the platform only left them out
   of a list now and then.
 - After your computer slept for a while, **Join** no longer leads to where a friend was before. And
-  nobody shows as **Private** only because VRX does not know yet where they are now.
+  nobody shows as **Private** only because VRX does not know yet where they are now. **Hot
+  Instances** says that none are hot only when VRX knows it.
 - The **Inbox** says **Nothing waiting** only when VRX can know that. When there has been no live
   connection for two minutes, it says so, and so do the pages about friends. It no longer says that
   something is wrong when only the list of friends did not load.

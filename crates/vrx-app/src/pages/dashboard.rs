@@ -96,8 +96,7 @@ fn empty(section: Section, words: Words, ui: &Ui, store: &Store) -> Option<Secti
 /// How many friends are around. The number of hot instances goes with the section
 /// that lists them, which can be off.
 fn numbers(sources: &Sources, ui: &Ui, store: &Store) -> Columns {
-    let is_known = sources.is_all_here();
-    let number = |count: usize| match is_known {
+    let number = |count: usize, is_known: bool| match is_known {
         true => count.to_string(),
         // The others are on their way.
         false => NOT_YET.to_owned(),
@@ -105,7 +104,7 @@ fn numbers(sources: &Sources, ui: &Ui, store: &Store) -> Columns {
     let people = store.data.people(ui);
     let count = |is_counted: fn(&Person) -> bool| {
         let people = people.iter().filter(|person| is_counted(person));
-        number(people.count())
+        number(people.count(), sources.is_all_here())
     };
     let hot = !store
         .settings
@@ -113,7 +112,10 @@ fn numbers(sources: &Sources, ui: &Ui, store: &Store) -> Columns {
         .contains(&DashboardSection::Hot);
     let hot = hot.then(|| {
         let rooms = store.data.hot_rooms(ui, store.settings.hot_least);
-        number_card(number(rooms.len()), ui.say(HOT_NOW))
+        number_card(
+            number(rooms.len(), !sources.is_loading_places()),
+            ui.say(HOT_NOW),
+        )
     });
     columns()
         .child(number_card(count(Person::is_online), ui.say(ONLINE)))
@@ -265,7 +267,7 @@ fn hot<'a>(
         .control(least_friends(ui, store))
         .control(help)
         .children(answer(is_open, ui));
-    if rooms.is_empty() && sources.is_loading() {
+    if rooms.is_empty() && sources.is_loading_places() {
         return whole(Some(section.child(loading_rows("loading-hot", 1))));
     }
     if rooms.is_empty() {
