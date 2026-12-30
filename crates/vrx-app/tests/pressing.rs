@@ -6748,8 +6748,29 @@ fn a_page_says_when_it_may_be_out_of_date(vrx: &mut Vrx) {
         vrx.press(page);
         assert!(vrx.shows(&is_old) && !vrx.shows(NOTHING), "{page}");
     }
-    vrx.cx.update(|cx| Accounts::sign_out(cx, FIRST));
-    vrx.draw();
+    let signs_out = |vrx: &mut Vrx| {
+        vrx.cx.update(|cx| Accounts::sign_out(cx, FIRST));
+        vrx.draw();
+    };
+    signs_out(vrx);
+    // Once is enough.
+    signs_in(vrx, SILENT);
+    vrx.wait(3 * 60);
+    for (page, says) in [
+        (
+            "Inbox",
+            "could not be reached, so invites may be missing here.",
+        ),
+        (
+            "Friends",
+            "friends could not load, so they are missing here.",
+        ),
+    ] {
+        vrx.press(page);
+        assert!(vrx.shows(&format!("{name} {says}")), "{page}");
+        assert!(!vrx.shows(&is_old) && !vrx.shows(NOTHING), "{page}");
+    }
+    signs_out(vrx);
     signs_in(vrx, "key");
     vrx.change(|store| store.data.inbox.clear());
     vrx.press("Inbox");

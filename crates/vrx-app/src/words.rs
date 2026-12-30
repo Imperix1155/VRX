@@ -529,7 +529,7 @@ mod tests {
             assert_eq!(quiet_for(&ui, quiet(seconds)), words);
         }
         let a_minute = Quiet {
-            until: Some(SystemTime::now() + Duration::from_millis(60_900)),
+            until: Some(SystemTime::now() + Duration::from_secs(121) / 2),
             hours: Some(3),
         };
         assert_eq!(quiet_for(&ui, a_minute), "1 minute left.");

@@ -925,7 +925,7 @@ mod tests {
             let folder = file.with_file_name("folder");
             fs::create_dir(&folder).unwrap();
             let folder = fs::File::open(folder).unwrap();
-            let a_little_later = long_ago + Duration::from_millis(500);
+            let a_little_later = long_ago + Duration::from_secs(1) / 2;
             folder.set_modified(a_little_later).unwrap();
         }
         tidy(&all);

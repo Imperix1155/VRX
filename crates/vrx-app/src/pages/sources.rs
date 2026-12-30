@@ -207,9 +207,10 @@ impl Sources {
 
     /// For what only the live connection brings. Before the first one, nobody knows.
     pub fn live(told: Told, ui: &Ui, store: &Store) -> Self {
-        let answer = |platform| match store.links.list(platform)? {
-            Answer::Here(_) if store.links.heard(platform) == 0 => Some(Answer::Loading),
-            answer => Some(answer),
+        let answer = |platform| {
+            let list = store.links.list(platform)?;
+            let is_silent = matches!(list, Answer::Here(_)) && store.links.heard(platform) == 0;
+            Some(if is_silent { Answer::Loading } else { list })
         };
         Self::new(About::Friends, told, ui, store, answer)
     }
@@ -359,9 +360,14 @@ pub fn out_of_touch(ui: &Ui, store: &Store, now: Instant) -> Vec<Warning> {
         .collect()
 }
 
+/// When the list did not come either, the page says that already.
 fn without_touch(ui: &Ui, store: &Store, now: Instant) -> impl Iterator<Item = Platform> {
+    let is_said = |one| {
+        let list = store.links.list(one);
+        matches!(list, Some(Answer::Failed(_) | Answer::Here(Some(_))))
+    };
     let shown = ui.platforms.iter().filter(|one| ui.shows(*one));
-    shown.filter(move |one| store.links.is_out_of_touch(*one, now))
+    shown.filter(move |one| store.links.is_out_of_touch(*one, now) && !is_said(*one))
 }
 
 fn said_of(words: Words, platform: Platform, ui: &Ui) -> Warning {

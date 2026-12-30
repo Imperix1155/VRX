@@ -206,9 +206,8 @@ impl Render for Inbox {
             shown.partition(|item| matches!(item.what, Request::Friend));
         let waiting = requests.len() + invites.len();
         let mut notices = sources.notices(ui);
-        let silent = sources::out_of_touch(ui, store, cx.background_executor().now());
-        let is_silent = !silent.is_empty();
-        notices.extend(silent);
+        let now = cx.background_executor().now();
+        notices.extend(sources::out_of_touch(ui, store, now));
         let rows = invites.iter().chain(&requests);
         let rows = rows.map(|item| Key::new(item.platform, &item.id));
         self.draws(rows.collect(), notices.len(), cx);
@@ -232,8 +231,8 @@ impl Render for Inbox {
                 cx.notify();
             }));
         let answer = self.explaining.then(|| note(ui.say(HELP_ANSWER)));
-        // Nothing is only nothing once every platform answered, and can still say more.
-        let is_nothing = waiting == 0 && !is_silent;
+        // Nothing is only nothing once every platform answered, and when nothing may be missing.
+        let is_nothing = waiting == 0 && notices.is_empty();
         let empty = (is_nothing && sources.is_all_here())
             .then(|| empty_state(Icon::Inbox, ui.say(EMPTY), ui.say(EMPTY_DETAIL)));
         let loading = (is_nothing && sources.is_loading()).then(|| loading_rows("loading", ROWS));

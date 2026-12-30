@@ -808,8 +808,8 @@ fn scenes() -> Vec<Scene> {
             ..scene
         });
     }
-    // Nobody says who is online on the second platform.
-    for one in [PageId::Friends, PageId::Dashboard] {
+    // Nobody says who is online on the second platform, and what the first one said gets old.
+    for one in [PageId::Friends, PageId::Dashboard, PageId::Inbox] {
         let scene = page(one);
         scenes.push(Scene {
             name: format!("deaf-{}", scene.name),
@@ -1069,8 +1069,10 @@ fn main() -> Result<()> {
                 cx.update_window(window.into(), named)?;
             }
             draw(&mut cx, window.into())?;
-            // Some things are only asked for once they were on screen for a moment.
-            cx.advance_clock(Duration::from_secs(2));
+            // Some things are only asked for once they were on screen for a moment, and VRX
+            // does not talk about a short break.
+            let is_deaf = scene.password == Some(pretend::DEAF);
+            cx.advance_clock(Duration::from_secs(if is_deaf { 3 * 60 } else { 2 }));
             draw(&mut cx, window.into())?;
             for name in scene.presses {
                 press(&mut cx, window.into(), name)?;
