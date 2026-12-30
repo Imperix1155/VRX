@@ -78,6 +78,8 @@ pub struct Live {
     regrouped: HashMap<String, u64>,
     /// Everyone who is online, on a platform where only the connection says it.
     online: Option<HashMap<String, Option<Place>>>,
+    /// The connection ended after it said that, so nobody knows anymore where they are.
+    is_cut_off: bool,
     /// What was true already when VRX connected is not news. Only a platform that
     /// says who is online all at once has something to catch up on.
     catching_up: bool,
@@ -135,6 +137,7 @@ impl Live {
             removed: HashMap::new(),
             regrouped: HashMap::new(),
             online: None,
+            is_cut_off: false,
             catching_up: true,
             list_has_presence: None,
             knows_rooms: false,
@@ -355,6 +358,7 @@ impl Live {
         for place in online.values_mut() {
             *place = None;
         }
+        self.is_cut_off = true;
         self.forget_places(data);
     }
 
@@ -362,7 +366,7 @@ impl Live {
     pub fn forget_places(&self, data: &mut Data) {
         let friends = data.friends_mut().values_mut();
         for friend in friends.filter(|friend| friend.platform == self.platform) {
-            friend.move_to(None);
+            friend.lose();
         }
     }
 
@@ -425,7 +429,7 @@ impl Live {
         }
         // Everybody else is offline.
         self.unsure.clear();
-        self.online = Some(online);
+        (self.online, self.is_cut_off) = (Some(online), false);
     }
 
     /// Takes in the list of friends. `asked` is what [`Live::now`] said when VRX
@@ -460,6 +464,9 @@ impl Live {
                 Some(_) | None if !roster.has_presence => {
                     let online = self.online.as_ref().and_then(|all| all.get(&friend.id));
                     be(&mut friend, online);
+                    if self.is_cut_off {
+                        friend.lose();
+                    }
                 }
                 Some(live) if since.is_some() => {
                     // The connection never says this, so only the list knows.
@@ -510,7 +517,7 @@ impl Live {
             // Whoever nobody named can be anywhere by now.
             for id in &self.unsure {
                 if let Some(friend) = data.friends_mut().get_mut(&self.key(id)) {
-                    friend.move_to(None);
+                    friend.lose();
                 }
             }
         }
@@ -571,7 +578,7 @@ impl Live {
                 return true;
             }
             let stays = self.listed.contains_key(id);
-            friend.move_to(None);
+            friend.lose();
             stays
         });
     }
@@ -767,9 +774,8 @@ fn fill_gaps(friend: &mut Friend, before: &Friend) {
 
 /// A friend who changed something about themselves. Where they are is not in that.
 fn changed(mut friend: Friend, before: &Friend) -> Friend {
-    let mut place = before.clone();
     friend.presence = before.presence;
-    friend.move_to(place.place_mut().cloned());
+    friend.stay_as(before);
     fill_gaps(&mut friend, before);
     friend
 }
@@ -1599,10 +1605,16 @@ mod tests {
         assert!(can_be_joined(&data));
 
         live.cut_off(&mut data);
+        let hides = |data: &Data| {
+            let mut friends = data.friends().values();
+            friends.any(|friend| friend.whereabouts() == Whereabouts::Private)
+        };
+        assert!(!hides(&data));
         let asked = live.now();
         live.read(&mut data, list.clone(), asked);
         assert_eq!(presence(&data, "iris"), Presence::InGame);
         assert!(!can_be_joined(&data));
+        assert!(!hides(&data), "nobody knows where they are, that is all");
         assert_eq!(done(&mut live), []);
 
         // A new connection that says nothing leaves nobody where they were.
@@ -1610,6 +1622,10 @@ mod tests {
         let asked = live.now();
         live.read(&mut data, list, asked);
         assert_eq!(presence(&data, "iris"), Presence::Offline);
+
+        // One that says who is there without a room says that they hide it.
+        live.hear(&mut data, News::Online(vec![("iris".into(), None)]));
+        assert!(hides(&data));
     }
 
     /// The list that is on its way has everyone's name.

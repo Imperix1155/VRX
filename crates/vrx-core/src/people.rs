@@ -39,7 +39,7 @@ pub enum Whereabouts<'a> {
     At(&'a Place),
     /// In a world, but it is not for others to see.
     Private,
-    /// Not in a world.
+    /// Not in a world. Or in one, and VRX does not know anymore in which.
     Nowhere,
 }
 
@@ -84,6 +84,8 @@ pub struct Friend {
     pub favorite_groups: Option<Vec<String>>,
     /// Private, so that every reader goes through [`Friend::whereabouts`].
     place: Option<Place>,
+    /// VRX has no place for them because it lost sight of them, not because they hide it.
+    is_lost: bool,
 }
 
 impl Friend {
@@ -99,6 +101,7 @@ impl Friend {
             trust: None,
             favorite_groups: None,
             place: None,
+            is_lost: false,
         }
     }
 
@@ -110,7 +113,18 @@ impl Friend {
     }
 
     pub fn move_to(&mut self, place: Option<Place>) {
-        self.place = place;
+        (self.place, self.is_lost) = (place, false);
+    }
+
+    /// They can be anywhere by now, until the platform says it again.
+    pub fn lose(&mut self) {
+        (self.place, self.is_lost) = (None, self.presence == Presence::InGame);
+    }
+
+    /// They are where they were `before`: whatever is new about them does not say it.
+    pub fn stay_as(&mut self, before: &Self) {
+        self.place.clone_from(&before.place);
+        self.is_lost = before.is_lost;
     }
 
     /// Where the platform says they are, for VRX to fill in what it learns about
@@ -139,10 +153,11 @@ impl Friend {
         match self.presence {
             Presence::Active | Presence::Offline => Whereabouts::Nowhere,
             Presence::InGame if self.hides_location() => Whereabouts::Private,
-            Presence::InGame => self
-                .place
-                .as_ref()
-                .map_or(Whereabouts::Private, Whereabouts::At),
+            Presence::InGame => match &self.place {
+                Some(place) => Whereabouts::At(place),
+                None if self.is_lost => Whereabouts::Nowhere,
+                None => Whereabouts::Private,
+            },
         }
     }
 
@@ -329,6 +344,33 @@ mod tests {
             let friend = friend(Presence::InGame, Some(status), open);
             assert!(friend.joinable_place().is_some(), "{status:?}");
         }
+    }
+
+    #[test]
+    fn whoever_vrx_lost_sight_of_does_not_hide() {
+        let open = Access::Tier(AccessTier::Public);
+        let mut one = friend(Presence::InGame, Some(UserStatus::Online), open);
+        let before = one.clone();
+        one.lose();
+        assert_eq!(one.whereabouts(), Whereabouts::Nowhere);
+        // Something else about them says as little.
+        let mut newer = before.clone();
+        newer.stay_as(&one);
+        assert_eq!(newer.whereabouts(), Whereabouts::Nowhere);
+        one.move_to(None);
+        assert_eq!(one.whereabouts(), Whereabouts::Private, "now they do");
+        one.stay_as(&before);
+        assert_eq!(one.whereabouts(), before.whereabouts());
+
+        // A status that hides says so, wherever they are.
+        let mut one = friend(Presence::InGame, Some(UserStatus::AskMe), open);
+        one.lose();
+        assert_eq!(one.whereabouts(), Whereabouts::Private);
+        // And whoever comes into the game later is not lost.
+        let mut one = friend(Presence::Offline, Some(UserStatus::Online), open);
+        one.lose();
+        one.presence = Presence::InGame;
+        assert_eq!(one.whereabouts(), Whereabouts::Private);
     }
 
     #[test]

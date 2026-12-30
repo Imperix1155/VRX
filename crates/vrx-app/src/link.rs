@@ -1255,7 +1255,7 @@ fn read_friends(cx: &mut App, platform: Platform) {
                     if links.long_sleeps != long_sleeps {
                         // It comes in parts, and some can be from before.
                         for friend in &mut roster.friends {
-                            friend.move_to(None);
+                            friend.lose();
                         }
                         link.live.wants_list = true;
                     }
@@ -1392,7 +1392,7 @@ pub fn oldest_kept(keep: KeepFor, now: SystemTime) -> Option<SystemTime> {
 #[cfg(test)]
 mod tests {
     use gpui::TestAppContext;
-    use vrx_core::{Event, Friend, Happening, Secret};
+    use vrx_core::{Event, Friend, Happening, Secret, Whereabouts};
 
     use super::*;
     use crate::{
@@ -1682,7 +1682,14 @@ mod tests {
                 theirs.filter_map(Friend::joinable_place).count()
             })
         };
-        let all = can_be_joined();
+        let hide = || {
+            cx.read(|cx| {
+                let friends = Store::of(cx).data.friends().values();
+                let hide = friends.filter(|friend| friend.whereabouts() == Whereabouts::Private);
+                hide.count()
+            })
+        };
+        let (all, hid) = (can_be_joined(), hide());
         assert!(all > 0);
         // A system does not always say that it woke up. Then VRX sees it by itself.
         let unsaid: fn(&mut App) = |cx| Links::minute(cx, false);
@@ -1705,6 +1712,7 @@ mod tests {
                 wakes(cx);
             });
             assert_eq!(can_be_joined(), stay, "{slept:?}");
+            assert_eq!(hide(), hid, "nobody hides because the computer slept");
             cx.executor().advance_clock(Duration::from_secs(10));
             cx.run_until_parked();
             assert_eq!(can_be_joined(), all, "the list says it again");
@@ -1719,7 +1727,7 @@ mod tests {
         });
         cx.run_until_parked();
         let is_reading = cx.read(|cx| Store::of(cx).links.is_reading(PLATFORM));
-        assert_eq!((is_reading, can_be_joined()), (false, 0));
+        assert_eq!((is_reading, can_be_joined(), hide()), (false, 0, hid));
         cx.executor().advance_clock(REFRESH_AGAIN_AFTER);
         cx.run_until_parked();
         assert_eq!(can_be_joined(), all, "and the next one where they are");
