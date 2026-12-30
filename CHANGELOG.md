@@ -63,7 +63,7 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
 - Turning **Save notes to my accounts** off now also stops a note that was still waiting to go out.
 - When answers keep breaking off, VRX now leaves the platform alone for a minute, as it does when
   there is no answer at all. When a platform says until when to wait, VRX does so, also while your
-  computer's clock is wrong.
+  computer's clock is wrong, and also when the platform says that it is down.
 - A platform that you turn off right after VRX opened is not asked about your account anymore.
 - **End when a game starts** no longer takes a game that was open all along for a new one after you
   turned its platform off and on.

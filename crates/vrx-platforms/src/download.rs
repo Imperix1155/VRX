@@ -84,8 +84,9 @@ impl Downloads {
             problem(&error)
         })?;
         let status = answer.status();
+        self.gate
+            .closes(status, asked_pause(answer.headers(), None));
         if status == StatusCode::TOO_MANY_REQUESTS {
-            self.gate.close(asked_pause(answer.headers()));
             return Err(Problem::TooManyRequests);
         }
         if status.is_server_error() {
@@ -156,6 +157,23 @@ mod tests {
             assert_eq!(load(), Err(Problem::Offline));
         }
         assert_eq!(load(), Err(Problem::ServiceDown));
+    }
+
+    /// Whether there are too many or they are broken.
+    #[test]
+    fn hosts_that_want_a_pause_get_one() {
+        for (status, problem) in [(429, Problem::TooManyRequests), (503, Problem::ServiceDown)] {
+            let wait = reply(status, "").with("Retry-After", "60");
+            let platform = Pretend::answering([wait, reply(200, "a picture")]);
+            let downloads = Downloads {
+                agent: agent(false),
+                ..Downloads::new(&[])
+            };
+            let load = || downloads.load(&caller(), platform.address.parse().expect("an address"));
+            assert_eq!(load(), Err(problem));
+            assert_eq!(load(), Err(Problem::TooManyRequests));
+            assert_eq!(platform.asked().len(), 1);
+        }
     }
 
     #[test]

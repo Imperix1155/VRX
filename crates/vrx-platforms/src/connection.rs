@@ -338,11 +338,10 @@ impl Connection {
         }
         // What the platform wants counts, even if the rest cannot be read.
         let status = answer.status();
+        self.pauses(status, answer.headers());
         // This one can mean that only what was asked about is broken.
         let is_only_this = question.is_optional && status == StatusCode::INTERNAL_SERVER_ERROR;
-        if status == StatusCode::TOO_MANY_REQUESTS {
-            self.gate.close(asked_pause(answer.headers()));
-        } else if status.is_server_error() && !is_picture && !is_only_this {
+        if status.is_server_error() && !is_picture && !is_only_this {
             self.gate.failed();
         }
         if status.is_client_error() || status.is_server_error() {
@@ -414,9 +413,7 @@ impl Connection {
                 }
                 SocketProblem::Refused(status, headers) => (status, headers),
             };
-            if status == StatusCode::TOO_MANY_REQUESTS {
-                self.gate.close(asked_pause(&headers));
-            }
+            self.pauses(status, &headers);
             write_down(at, format_args!("got {}", status.as_u16()));
             match status {
                 StatusCode::TOO_MANY_REQUESTS => Problem::TooManyRequests,
@@ -425,6 +422,16 @@ impl Connection {
                 _ => Problem::Unexpected,
             }
         })
+    }
+
+    /// Lets nothing more through for as long as the platform wants, if it does.
+    fn pauses(&self, status: StatusCode, headers: &HeaderMap) {
+        // One that does not say what time it is there may have said it before.
+        let its_time = self.time().and_then(|(at, time)| {
+            let time = time.checked_add(at.elapsed())?;
+            Timestamp::try_from(time).ok()
+        });
+        self.gate.closes(status, asked_pause(headers, its_time));
     }
 
     /// How many requests went out.
@@ -597,12 +604,12 @@ fn date(headers: &HeaderMap) -> Option<Timestamp> {
     Some(rfc2822::parse(date.trim()).ok()?.timestamp())
 }
 
-/// How long an answer asks to wait.
-pub fn asked_pause(headers: &HeaderMap) -> Option<Duration> {
+/// How long an answer asks to wait. `its_time` is what time it is there, as far as VRX knows.
+pub fn asked_pause(headers: &HeaderMap, its_time: Option<Timestamp>) -> Option<Duration> {
     let wait = headers.get(RETRY_AFTER)?;
     // Whoever says until when goes by their own clock. This computer's may be far from it.
-    let now = date(headers).unwrap_or_else(Timestamp::now);
-    pause(wait.to_str().ok()?, now)
+    let now = date(headers).or(its_time);
+    pause(wait.to_str().ok()?, now.unwrap_or_else(Timestamp::now))
 }
 
 /// How long `Retry-After` asks to wait: a number of seconds, or until a date.
@@ -655,11 +662,60 @@ mod tests {
             headers.extend(date.map(|date| (DATE, HeaderValue::from_static(date))));
             headers
         };
-        let asked = asked_pause(&headers(Some("Thu, 01 Jan 2026 00:00:00 GMT")));
-        assert_eq!(asked, Some(Duration::from_secs(120)));
-        // By this computer's clock, that is over.
+        let earlier: Timestamp = "2026-01-01T00:01:00Z".parse().expect("a time");
+        let says = headers(Some("Thu, 01 Jan 2026 00:00:00 GMT"));
+        for known in [None, Some(earlier)] {
+            assert_eq!(asked_pause(&says, known), Some(Duration::from_secs(120)));
+        }
         for nothing in [None, Some("soon")] {
-            assert_eq!(asked_pause(&headers(nothing)), None);
+            let says = headers(nothing);
+            let asked = asked_pause(&says, Some(earlier));
+            assert_eq!(asked, Some(Duration::from_secs(60)));
+            // By this computer's clock, that is over.
+            assert_eq!(asked_pause(&says, None), None);
+        }
+    }
+
+    /// What time it is there, it can have said with another answer.
+    #[test]
+    fn a_wait_until_a_date_goes_by_what_the_platform_said_before() {
+        let until = |status| reply(status, "").with("Retry-After", "Thu, 01 Jan 2026 00:02:00 GMT");
+        for status in [429, 503] {
+            let first = reply(200, "{}").with("Date", "Thu, 01 Jan 2026 00:00:00 GMT");
+            let platform = Pretend::answering([first, until(status), until(status)]);
+            let connection = Connection::for_test(&platform.address, &[]);
+            let ask = || connection.ask_about_sign_in(&Question::get(PATH));
+            assert!(ask().is_ok());
+            assert!(ask().is_err() && connection.gate.opens_in() > Duration::from_secs(110));
+            // While it lasts, nothing goes out.
+            assert_eq!(ask().err(), Some(Problem::TooManyRequests));
+            assert_eq!(platform.asked().len(), 2, "{status}");
+        }
+    }
+
+    /// One that is broken can say for how long, too. Without that, VRX tries again.
+    #[test]
+    fn a_broken_platform_can_ask_for_a_pause() {
+        for (wait, is_paused) in [(Some("120"), true), (Some("soon"), false), (None, false)] {
+            let broken = || {
+                let broken = reply(503, "");
+                match wait {
+                    Some(wait) => broken.with("Retry-After", wait),
+                    None => broken,
+                }
+            };
+            let platform = Pretend::answering([broken()]);
+            let connection = Connection::for_test(&platform.address, &[]);
+            let answer = connection.ask_about_sign_in(&Question::get(PATH));
+            assert_eq!(answer.err(), Some(Problem::ServiceDown));
+            assert_eq!(connection.is_paused(), is_paused, "{wait:?}");
+            // The live connection is asked for in another way.
+            let platform = Pretend::answering([broken()]);
+            let connection = Connection::for_test(&platform.address, &[]);
+            let address = platform.address.replace("http", "ws");
+            let opened = connection.open_socket(&caller(), &address, &[]);
+            assert_eq!(opened.err(), Some(Problem::ServiceDown));
+            assert_eq!(connection.is_paused(), is_paused, "{wait:?}");
         }
     }
 
