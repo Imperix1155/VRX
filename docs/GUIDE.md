@@ -51,6 +51,9 @@ At the top of every page:
   **Needs code**.
 - How many people are playing each platform, under that.
 
+While VRX does not know how many friends are online, or how many are in a game, it shows **…**
+instead of a number.
+
 **Refresh**, on the pages and worlds that have it, asks the platforms again. If VRX asked only just
 now, it says "This is from a moment ago. Try again soon."
 
@@ -116,13 +119,14 @@ offline.
 - To join, press the pill on the right. It says who may enter. **Private** means that they keep
   to themselves where they are. **2 locations** means that a [linked friend](#linked-friends) is in
   two places, and opens their details so you can choose. When somebody in game has no pill, VRX does
-  not know where they are, for example right after your computer slept.
+  not know where they are, for example right after your computer slept. When that takes a while, a
+  line above the list says so, and **Try again** there asks at once.
 - To see more, press the row for their [details](#details-of-a-friend).
 
 The list is live. **Refresh** reads it again in full, if something looks wrong. If a platform could
 not say who all your friends are, a line above the list says that some are missing. ChilloutVR says
-who is online only over the live connection. While that does not work from the start, everybody there
-looks offline, and VRX says so above the list.
+who is online only over the live connection. While that does not work from the start, or says
+nothing, everybody there looks offline, and VRX says so above the list.
 
 ## Hot Instances
 

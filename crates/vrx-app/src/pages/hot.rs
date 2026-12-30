@@ -13,10 +13,11 @@ use vrx_ui::{
 
 use super::{
     page_with_top,
-    sources::{self, Places, Sources},
+    sources::{self, Sources},
 };
 use crate::{
     data::{HotRoom, Key},
+    link::Places,
     pictures::Shown,
     settings::{HOT_FEWEST, HOT_MOST},
     store::{Details, PageId, Store},

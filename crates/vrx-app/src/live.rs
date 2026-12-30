@@ -194,9 +194,19 @@ impl Live {
             .is_some_and(|has_presence| has_presence || !self.catching_up)
     }
 
+    /// Whether the list says who is online and where. Otherwise only the connection does.
+    pub fn list_says_who_is_online(&self) -> bool {
+        self.list_has_presence == Some(true)
+    }
+
     /// Whether anything said so far who is online. Without that, everybody looks offline.
-    pub const fn saw_who_is_online(&self) -> bool {
-        matches!(self.list_has_presence, Some(true)) || self.online.is_some()
+    pub fn saw_who_is_online(&self) -> bool {
+        self.list_says_who_is_online() || self.online.is_some()
+    }
+
+    /// Whether that is still so, and VRX knows where they are, too.
+    pub fn sees_who_is_online(&self) -> bool {
+        self.list_says_who_is_online() || self.online.is_some() && !self.is_cut_off
     }
 
     /// Whether friends still are where VRX saw them last. While there was no

@@ -124,7 +124,7 @@ impl Render for Avatars {
                 Some(not_all) => not_all.into_any_element(),
                 None => empty_state(Icon::Avatars, ui.say(EMPTY), "").into_any_element(),
             };
-            panel.children(sources.is_here().then(nothing))
+            panel.children(sources.is_all_here().then(nothing))
         };
         page.child(panel)
     }

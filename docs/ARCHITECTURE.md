@@ -267,9 +267,15 @@ the computer slept, `Links::wake` opens each live connection anew, because an ol
 and never say anything again. On macOS and Linux the clock that VRX waits by stands still in a
 sleep. `Links::slept` moves back whatever VRX remembers the time of, so that it gets old all the
 same. After 10 minutes or more (`PLACES_LAST` in `link.rs`), VRX also forgets where friends are
-until the next list says it. What a page then says about them is up to `Sources::places`. VRX sees
-a sleep by itself every minute, too, because a system does not always say that it woke up. Take the
-time from `cx.background_executor().now()` where a test should be able to move it.
+until the next list or connection says it. VRX sees a sleep by itself every minute, too, because a
+system does not always say that it woke up. Take the time from `cx.background_executor().now()` where
+a test should be able to move it.
+
+**What VRX does not know.** Who is online, and where, can be known, on its way or missing. `Links`
+keeps that for each platform (`Links::places`), and `Sources::places` puts it together for a page.
+Only when it is known may a page say that there is nothing. `Sources::count` writes "…" where a zero
+would be a guess, and `sources::unseen` says why something is missing. The Inbox goes only by the live
+connection (`Sources::live`).
 
 ## Accounts
 

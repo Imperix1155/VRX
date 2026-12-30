@@ -5601,6 +5601,9 @@ fn what_is_on_its_way_is_not_missing(vrx: &mut Vrx) {
             vrx.shows(nothing)
         })
     };
+    // One of them is about to repeat what waits there.
+    assert_eq!(says_nothing(vrx), [true, true, false]);
+    vrx.wait(10);
     assert_eq!(says_nothing(vrx), [true; 3]);
     vrx.cx.update(|cx| Links::hold_list(cx, FIRST));
     assert!(vrx.store(|store| !store.data.friends().is_empty()));
@@ -5637,6 +5640,84 @@ fn nothing_is_called_cold_after_a_long_sleep(vrx: &mut Vrx) {
         assert!(!says_nothing_is_hot(vrx), "{page}");
         vrx.wait(12);
         assert!(is_anything_hot(vrx) && !vrx.shows("Loading…"), "{page}");
+    }
+}
+
+/// VRX reads four lists an hour by itself at most, and the ones that the user pressed for
+/// count. When they are used up before a long sleep, the page does not look as if it were
+/// loading, and the user can press for one more.
+fn a_list_that_has_to_wait_after_a_long_sleep_is_told(vrx: &mut Vrx) {
+    let name = FIRST.info().name;
+    let told = format!("so VRX doesn’t know where your {name} friends are now.");
+    let can_be_joined = |vrx: &mut Vrx, platform| {
+        vrx.store(|store| {
+            let friends = store.data.friends().values();
+            let mut friends = friends.filter(|friend| friend.platform == platform);
+            friends.any(|friend| friend.joinable_place().is_some())
+        })
+    };
+    vrx.press("Friends");
+    for _ in 0..3 {
+        vrx.wait(61);
+        vrx.press("Refresh");
+    }
+    vrx.wait(61);
+    vrx.press("Hot Instances");
+    assert!(can_be_joined(vrx, FIRST) && !vrx.shows(&told));
+    vrx.asked.take();
+    sleeps(vrx, 11);
+    vrx.wait(12);
+    // Where the connection says it, nobody waits for a list.
+    assert!(can_be_joined(vrx, Platform::ALL[1]) && !can_be_joined(vrx, FIRST));
+    for page in ["Hot Instances", "Dashboard", "Friends"] {
+        vrx.press(page);
+        assert!(vrx.shows(&told) && !vrx.shows("Loading…"), "{page}");
+    }
+    vrx.change(|store| store.settings.hot_least = 10);
+    for page in ["Hot Instances", "Dashboard"] {
+        vrx.press(page);
+        assert!(!says_nothing_is_hot(vrx), "{page}");
+    }
+    assert_eq!(
+        asked(vrx)
+            .iter()
+            .filter(|(what, _)| *what == "friends")
+            .count(),
+        0
+    );
+    vrx.press("Try again");
+    vrx.wait(1);
+    assert!(can_be_joined(vrx, FIRST) && !vrx.shows(&told));
+    assert!(says_nothing_is_hot(vrx));
+}
+
+/// Between two connections, nobody knows where anybody is on a platform where only those
+/// say it.
+fn nothing_is_called_cold_without_a_connection(vrx: &mut Vrx) {
+    vrx.cx.update(|cx| Accounts::sign_out(cx, FIRST));
+    vrx.draw();
+    vrx.change(|store| store.settings.hot_least = 1);
+    let online = |vrx: &mut Vrx| {
+        let named = vrx.named().into_iter();
+        let mut named = named.map(|(name, _)| name);
+        named.find(|name| name.starts_with("Friends online: "))
+    };
+    for page in ["Hot Instances", "Dashboard"] {
+        vrx.press(page);
+        let before = online(vrx);
+        assert!(
+            !says_nothing_is_hot(vrx) && !vrx.shows("Loading…"),
+            "{page}"
+        );
+        // A short nap, so the connection begins anew.
+        sleeps(vrx, 5);
+        assert!(!says_nothing_is_hot(vrx) && vrx.shows("Loading…"), "{page}");
+        assert_eq!(online(vrx), before, "most still are");
+        vrx.wait(12);
+        assert!(
+            !says_nothing_is_hot(vrx) && !vrx.shows("Loading…"),
+            "{page}"
+        );
     }
 }
 
@@ -6881,6 +6962,79 @@ fn a_sign_in_is_not_checked_without_end(vrx: &mut Vrx) {
     }
 }
 
+/// That there is none is only said once every platform said so.
+fn a_zero_is_not_made_up(vrx: &mut Vrx) {
+    const ZEROS: [&str; 4] = [
+        "Friends online: 0",
+        "In game right now: 0",
+        "Hot instances: 0",
+        "0 friends",
+    ];
+    let other = Platform::ALL[1];
+    vrx.change(|store| store.settings.hot_least = 10);
+    for (keys, has_some) in [
+        // Nobody says who is online there.
+        (&[(other, DEAF)] as &[_], false),
+        // One list did not come, and the other platform is there.
+        (&[(FIRST, SILENT), (other, "key")], true),
+    ] {
+        vrx.cx.update(|cx| {
+            for (platform, key) in keys {
+                Accounts::sign_in(cx, *platform, "Mica".into(), Secret::new(*key));
+            }
+        });
+        vrx.draw();
+        // For a moment it can still come, and later it did not.
+        for wait in [0, 3 * 60] {
+            vrx.wait(wait);
+            vrx.press("Hot Instances");
+            assert!(!vrx.shows("No hot instances right now"), "{keys:?}");
+            vrx.press("Dashboard");
+            assert!(vrx.shows("Hot instances: …"), "{keys:?}");
+            assert_eq!(vrx.shows("Friends online: …"), !has_some, "{keys:?}");
+            assert_eq!(ZEROS.map(|zero| vrx.shows(zero)), [false; 4], "{keys:?}");
+            vrx.press("Friends");
+            assert_eq!(vrx.shows("In-Game (…)"), !has_some, "{keys:?}");
+            // Whoever is not there yet can be among those.
+            assert!(vrx.shows("Offline (…)") && !vrx.shows("(0)"), "{keys:?}");
+        }
+        vrx.cx.update(|cx| {
+            for (platform, _) in keys {
+                Accounts::sign_out(cx, *platform);
+            }
+        });
+        vrx.draw();
+    }
+}
+
+/// One platform repeats what waits there once it is connected. Until then, nobody knows
+/// whether that is nothing.
+fn the_inbox_waits_for_what_waited(vrx: &mut Vrx) {
+    let says_nothing = |vrx: &mut Vrx| (vrx.shows("Nothing waiting"), vrx.shows("0 waiting"));
+    vrx.press("Inbox");
+    for (platform, takes) in [(FIRST, 0), (Platform::ALL[1], 10)] {
+        vrx.cx.update(|cx| {
+            Accounts::sign_in(cx, platform, "Mica".into(), Secret::new("key"));
+        });
+        vrx.draw();
+        vrx.change(|store| store.data.inbox.clear());
+        let is_known = takes == 0;
+        assert_eq!(says_nothing(vrx), (is_known, is_known), "{platform:?}");
+        assert_eq!(vrx.shows("Loading…"), !is_known, "{platform:?}");
+        vrx.wait(takes);
+        assert_eq!(says_nothing(vrx), (true, true), "{platform:?}");
+        // After a short break it is still so.
+        vrx.cx.update(Links::wake);
+        vrx.draw();
+        assert_eq!(says_nothing(vrx), (true, true), "{platform:?}");
+        vrx.wait(12);
+        vrx.change(|store| store.data.inbox.clear());
+        assert_eq!(says_nothing(vrx), (true, true), "{platform:?}");
+        vrx.cx.update(|cx| Accounts::sign_out(cx, platform));
+        vrx.draw();
+    }
+}
+
 /// Only the connection may say who is online. Before it did, nobody is offline for sure.
 fn who_is_online_is_not_made_up(vrx: &mut Vrx) {
     const UNSEEN: &str = "VRX can’t see yet who is online on ";
@@ -6951,12 +7105,16 @@ fn a_page_says_when_it_may_be_out_of_date(vrx: &mut Vrx) {
         vrx.wait(3 * 60);
         vrx.press("Friends");
         vrx.press("Refresh");
-        let inbox = "could not be reached, so invites may be missing here.";
-        for (page, says) in [("Friends", friends), ("Inbox", inbox)] {
-            vrx.press(page);
-            assert!(vrx.shows(&format!("{name} {says}")), "{key}, {page}");
-            assert!(!vrx.shows(&is_old) && !vrx.shows(NOTHING), "{key}, {page}");
-        }
+        assert!(vrx.shows(&format!("{name} {friends}")), "{key}");
+        assert!(!vrx.shows(&is_old), "{key}");
+        // Another list would not help the Inbox, and VRX connects again by itself.
+        vrx.press("Inbox");
+        assert!(vrx.shows(&is_old) && !vrx.shows(NOTHING), "{key}");
+        let again = vrx
+            .named()
+            .into_iter()
+            .find(|(name, _)| name == "Try again");
+        assert_eq!(again, None, "{key}");
         signs_out(vrx);
     }
     signs_in(vrx, "key");
@@ -7158,6 +7316,14 @@ const SIGNED_IN: &[Check] = &[
     (
         "nothing is called cold after a long sleep",
         nothing_is_called_cold_after_a_long_sleep,
+    ),
+    (
+        "nothing is called cold without a connection",
+        nothing_is_called_cold_without_a_connection,
+    ),
+    (
+        "a list that has to wait after a long sleep is told",
+        a_list_that_has_to_wait_after_a_long_sleep_is_told,
     ),
     ("worlds grow with the window", worlds_grow_with_the_window),
     (
@@ -7632,6 +7798,11 @@ const SIGNED_OUT: &[Check] = &[
         a_sign_in_is_not_checked_without_end,
     ),
     ("who is online is not made up", who_is_online_is_not_made_up),
+    ("a zero is not made up", a_zero_is_not_made_up),
+    (
+        "the Inbox waits for what waited",
+        the_inbox_waits_for_what_waited,
+    ),
     (
         "a list that stays away after a long sleep is told",
         a_list_that_stays_away_after_a_long_sleep_is_told,

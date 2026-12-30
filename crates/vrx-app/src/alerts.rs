@@ -34,7 +34,7 @@ const FRIENDS_ALERT_AGAIN_AFTER: Duration = Duration::from_secs(10);
 const INBOX_ALERTS_AGAIN_AFTER: Duration = Duration::from_secs(60);
 /// What comes into the inbox right after VRX connected waited there already, on a
 /// platform that repeats it.
-const INBOX_SETTLES_FOR: Duration = Duration::from_secs(10);
+pub const INBOX_SETTLES_FOR: Duration = Duration::from_secs(10);
 /// How long an alert waits for the name of a world.
 const NAMED_WITHIN: Duration = Duration::from_secs(10);
 

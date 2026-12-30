@@ -17,7 +17,7 @@ use crate::{
     accounts::{Accounts, Standing, Trouble},
     asks::{Answer, Asks, Question},
     favorites,
-    link::Links,
+    link::{Links, Places},
     store::{PageId, Store},
     words::{JUST_TRIED, REFRESH, REFRESHING, TRY_AGAIN, UP_TO_DATE},
 };
@@ -33,6 +33,16 @@ const NOBODY_SEEN: Words = words(
     "VRX can’t see yet who is online on {}. It keeps trying.",
     "{}で誰がオンラインかまだ確認できません。接続を試み続けています。",
 );
+
+const SLEPT: Words = words(
+    "This computer slept, so VRX doesn’t know where your {} friends are now. It checks again \
+     within the hour.",
+    "このコンピューターがスリープしていたため、いま{}のフレンドがどこにいるかわかりません。\
+     1時間以内に自動で確認します。",
+);
+
+/// Stands for a number that nobody knows yet.
+pub const NOT_YET: &str = "…";
 
 const OUT_OF_TOUCH: Words = words(
     "No live connection to {} right now, so this may be out of date. VRX keeps trying.",
@@ -188,17 +198,6 @@ pub struct Sources {
     told: Told,
 }
 
-/// What VRX knows about where friends are.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Places {
-    /// Whatever is not here is not there.
-    Known,
-    /// It is on its way.
-    Loading,
-    /// It did not come, and a notice says so.
-    Missing,
-}
-
 #[derive(Clone)]
 enum About {
     Friends,
@@ -216,18 +215,17 @@ impl Sources {
         sources
     }
 
-    /// For what only the live connection brings. While there is one, it does not matter how
-    /// it stands with the list of friends. Before the first one, nobody knows.
-    pub fn live(told: Told, ui: &Ui, store: &Store) -> Self {
+    /// For what only the live connection brings. How it stands with the list of friends does
+    /// not matter for that. VRX opens a connection again by itself, and says so where it has
+    /// been [gone for a while](out_of_touch).
+    pub fn live(told: Told, ui: &Ui, store: &Store, now: Instant) -> Self {
         let links = &store.links;
         let answer = |platform| {
-            let list = links.list(platform)?;
-            Some(if links.is_connected(platform) {
+            links.list(platform)?;
+            Some(if links.knows_inbox(platform, now) {
                 Answer::Here(None)
-            } else if list == Answer::Here(None) && !links.was_connected(platform) {
-                Answer::Loading
             } else {
-                list
+                Answer::Loading
             })
         };
         Self::new(About::Friends, told, ui, store, answer)
@@ -280,9 +278,10 @@ impl Sources {
         answers.any(|(_, answer)| matches!(answer, Some(Answer::Here(_))))
     }
 
-    /// Nothing is on its way anymore, so what is not here is not there.
+    /// Everybody answered, so what is not here is not there.
     pub fn is_all_here(&self) -> bool {
-        self.is_here() && !self.is_loading()
+        let mut answers = self.all.iter().filter_map(|(_, answer)| answer.as_ref());
+        self.is_here() && answers.all(|answer| matches!(answer, Answer::Here(_)))
     }
 
     pub fn is_loading(&self) -> bool {
@@ -290,19 +289,26 @@ impl Sources {
         answers.any(|(_, answer)| *answer == Some(Answer::Loading))
     }
 
-    /// How far VRX is with where friends are. After a long sleep, only the next list says it.
+    /// How far VRX is with where friends are, on every platform that is showing.
     pub fn places(&self, store: &Store, now: Instant) -> Places {
-        let waits = |platform| store.links.awaits_places(platform);
-        let comes = |(platform, answer): &(Platform, Option<Answer>)| {
-            let is_told = store.links.is_out_of_touch(*platform, now);
-            waits(*platform) && *answer == Some(Answer::Here(None)) && !is_told
-        };
-        if self.is_loading() || self.all.iter().any(comes) {
-            Places::Loading
-        } else if !self.is_here() || self.all.iter().any(|(one, _)| waits(*one)) {
-            Places::Missing
+        let each = self.all.iter().filter_map(|(platform, answer)| {
+            Some(match answer.as_ref()? {
+                Answer::Loading => Places::Loading,
+                Answer::Failed(_) => Places::Missing,
+                Answer::Here(_) => store.links.places(*platform, now),
+            })
+        });
+        // Where nobody is signed in there is nothing to know.
+        each.max().unwrap_or(Places::Known)
+    }
+
+    /// A number of friends or of the places they are at. As long as some are missing, nobody
+    /// knows that it is none, and before the first list nobody knows any number.
+    pub fn count(&self, how_many: usize, places: Places) -> String {
+        if places == Places::Known || how_many > 0 && !self.is_loading() {
+            how_many.to_string()
         } else {
-            Places::Known
+            NOT_YET.to_owned()
         }
     }
 
@@ -361,47 +367,51 @@ impl Sources {
                 Some(why) => format!("{words} {}", fill(ui.say(why), name)),
                 None => words,
             };
-            let about = self.about.clone();
-            let again = button(
-                format!("again {}", platform.info().acronym),
-                ui.say(TRY_AGAIN),
-            )
-            .sized(ControlSize::Small)
-            .on_press(move |_, _, cx| try_again(cx, platform, &about));
+            let id = format!("again {}", platform.info().acronym);
+            let again = again(id, platform, self.about.clone(), ui);
             Some(warning(words).child(again))
         };
         self.all.iter().filter_map(notice).collect()
     }
 }
 
-/// Says where everybody looks offline because VRX does not know better, and where they
-/// may have gone somewhere else since.
+/// Says where everybody looks offline because VRX does not know better, where they may
+/// have gone somewhere else since, and where nobody will say soon where they are.
 pub fn unseen(ui: &Ui, store: &Store, now: Instant) -> Vec<Warning> {
-    let lacks = |platform: &Platform| store.links.lacks_who_is_online(*platform);
+    let links = &store.links;
     let shown = ui.platforms.iter().filter(|one| ui.shows(*one));
-    let nobody = shown.filter(lacks).map(|one| said_of(NOBODY_SEEN, one, ui));
-    let old = without_touch(ui, store, now).filter(|one| !lacks(one));
-    let old = old.map(|one| said_of(OUT_OF_TOUCH, one, ui));
-    nobody.chain(old).collect()
+    let said = shown.filter_map(|one| {
+        if links.lacks_who_is_online(one, now) {
+            Some(said_of(NOBODY_SEEN, one, ui))
+        } else if links.list(one) != Some(Answer::Here(None)) {
+            // The page says that already.
+            None
+        } else if links.is_out_of_touch(one, now) {
+            Some(said_of(OUT_OF_TOUCH, one, ui))
+        } else {
+            let is_missing = links.places(one, now) == Places::Missing;
+            is_missing.then(|| {
+                let id = format!("look {}", one.info().acronym);
+                said_of(SLEPT, one, ui).child(again(id, one, About::Friends, ui))
+            })
+        }
+    });
+    said.collect()
 }
 
-/// Says from where VRX has heard nothing for a while, also about what only the live
-/// connection brings.
+/// Says from where VRX has heard nothing for a while, for what only the live connection
+/// brings.
 pub fn out_of_touch(ui: &Ui, store: &Store, now: Instant) -> Vec<Warning> {
-    let platforms = without_touch(ui, store, now);
-    platforms
-        .map(|one| said_of(OUT_OF_TOUCH, one, ui))
-        .collect()
+    let shown = ui.platforms.iter().filter(|one| ui.shows(*one));
+    let gone = shown.filter(|one| store.links.is_out_of_touch(*one, now));
+    gone.map(|one| said_of(OUT_OF_TOUCH, one, ui)).collect()
 }
 
-/// When the list did not come either, the page says that already.
-fn without_touch(ui: &Ui, store: &Store, now: Instant) -> impl Iterator<Item = Platform> {
-    let is_said = |one| {
-        let list = store.links.list(one);
-        matches!(list, Some(Answer::Failed(_) | Answer::Here(Some(_))))
-    };
-    let shown = ui.platforms.iter().filter(|one| ui.shows(*one));
-    shown.filter(move |one| store.links.is_out_of_touch(*one, now) && !is_said(*one))
+/// The button that asks for it once more.
+fn again(id: String, platform: Platform, about: About, ui: &Ui) -> Button {
+    button(id, ui.say(TRY_AGAIN))
+        .sized(ControlSize::Small)
+        .on_press(move |_, _, cx| try_again(cx, platform, &about))
 }
 
 fn said_of(words: Words, platform: Platform, ui: &Ui) -> Warning {

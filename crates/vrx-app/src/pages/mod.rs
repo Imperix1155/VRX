@@ -33,6 +33,7 @@ pub use setup::Setup;
 pub use sources::say_not_again;
 pub use updates::offer;
 
+use self::sources::Sources;
 use crate::{
     accounts::{Standing, Trouble},
     backups::{Backups, screens::RESTORE},
@@ -190,7 +191,10 @@ pub fn page_with_top(page: PageId, cx: &App) -> Page {
         top.header(platform_filter(|only, _, cx| Store::show_only(cx, only)))
     };
     let (worst, words) = connection(ui, store);
-    let count = friends_count(online, ui.say(word)).connection(worst, words);
+    let friends = Sources::friends(sources::FRIENDS, ui, store);
+    let places = friends.places(store, cx.background_executor().now());
+    let count = friends_count(friends.count(online, places), ui.say(word));
+    let count = count.connection(worst, words);
     let notices = settings_trouble(ui, store).chain(lost_history(ui, store));
     top.header(count.players(players))
         .children(notices.map(|notice| glass_card().child(notice)))

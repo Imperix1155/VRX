@@ -199,7 +199,8 @@ impl Render for Inbox {
         let ui = cx.global::<Ui>();
         let store = Store::of(cx);
         let page = page_with_top(PageId::Inbox, cx);
-        let sources = Sources::live(sources::INBOX, ui, store);
+        let now = cx.background_executor().now();
+        let sources = Sources::live(sources::INBOX, ui, store, now);
         if let Some(connect) = sources.connect(Icon::Inbox, ui) {
             return page.child(glass_panel().child(connect));
         }
@@ -208,7 +209,6 @@ impl Render for Inbox {
             shown.partition(|item| matches!(item.what, Request::Friend));
         let waiting = requests.len() + invites.len();
         let mut notices = sources.notices(ui);
-        let now = cx.background_executor().now();
         notices.extend(sources::out_of_touch(ui, store, now));
         let rows = invites.iter().chain(&requests);
         let rows = rows.map(|item| Key::new(item.platform, &item.id));
@@ -235,15 +235,21 @@ impl Render for Inbox {
         let answer = self.explaining.then(|| note(ui.say(HELP_ANSWER)));
         // Nothing is only nothing once every platform answered, and when nothing may be missing.
         let is_nothing = waiting == 0 && notices.is_empty();
-        let empty = (is_nothing && sources.is_all_here())
-            .then(|| empty_state(Icon::Inbox, ui.say(EMPTY), ui.say(EMPTY_DETAIL)));
+        let is_certain = is_nothing && sources.is_all_here();
+        let empty =
+            is_certain.then(|| empty_state(Icon::Inbox, ui.say(EMPTY), ui.say(EMPTY_DETAIL)));
+        let count = if waiting > 0 || is_certain {
+            waiting.to_string()
+        } else {
+            sources::NOT_YET.to_owned()
+        };
         let loading = (is_nothing && sources.is_loading()).then(|| loading_rows("loading", ROWS));
         page.child(
             glass_panel().child(
                 stack()
                     .child(
                         toolbar()
-                            .child(page_note(fill(ui.say(WAITING), waiting)))
+                            .child(page_note(fill(ui.say(WAITING), count)))
                             .at_end(hide_all)
                             .at_end(help),
                     )

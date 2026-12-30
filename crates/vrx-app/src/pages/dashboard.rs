@@ -17,12 +17,13 @@ use super::{
     in_turns,
     inbox::{request, sender_avatar},
     page_with_top,
-    sources::{self, Places, Sources},
+    sources::{self, Sources},
 };
 use crate::{
     arrange::{self, PointedAt, change_block, compact_switch, fill_switch},
     asks::Question,
     data::{HotRoom, Key},
+    link::Places,
     pictures::Shown,
     play::{Destination, Play},
     settings::{DashboardSection, HOT_USUAL},
@@ -60,8 +61,6 @@ const NO_INVITES: Words = words(
     "いま表示できる招待はありません。",
 );
 
-/// Stands for a number that nobody knows yet.
-const NOT_YET: &str = "…";
 /// How many cards a section of wide cards shows.
 const FEW: usize = 2;
 
@@ -96,15 +95,10 @@ fn empty(section: Section, words: Words, ui: &Ui, store: &Store) -> Option<Secti
 /// How many friends are around. The number of hot instances goes with the section
 /// that lists them, which can be off.
 fn numbers(sources: &Sources, places: Places, ui: &Ui, store: &Store) -> Columns {
-    let number = |count: usize, is_known: bool| match is_known {
-        true => count.to_string(),
-        // The others are on their way.
-        false => NOT_YET.to_owned(),
-    };
     let people = store.data.people(ui);
     let count = |is_counted: fn(&Person) -> bool| {
         let people = people.iter().filter(|person| is_counted(person));
-        number(people.count(), sources.is_all_here())
+        sources.count(people.count(), places)
     };
     let hot = !store
         .settings
@@ -112,10 +106,7 @@ fn numbers(sources: &Sources, places: Places, ui: &Ui, store: &Store) -> Columns
         .contains(&DashboardSection::Hot);
     let hot = hot.then(|| {
         let rooms = store.data.hot_rooms(ui, store.settings.hot_least);
-        number_card(
-            number(rooms.len(), places == Places::Known),
-            ui.say(HOT_NOW),
-        )
+        number_card(sources.count(rooms.len(), places), ui.say(HOT_NOW))
     });
     columns()
         .child(number_card(count(Person::is_online), ui.say(ONLINE)))

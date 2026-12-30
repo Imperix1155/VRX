@@ -120,7 +120,7 @@ impl Explore {
         }
         content.children(
             sources
-                .is_here()
+                .is_all_here()
                 .then(|| empty_state(Icon::Explore, ui.say(NO_WORLDS), "")),
         )
     }

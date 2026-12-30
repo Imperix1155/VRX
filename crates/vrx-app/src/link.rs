@@ -27,7 +27,7 @@ use vrx_ui::Ui;
 
 use crate::{
     accounts::{Accounts, Standing, Trouble},
-    alerts::{self, Fresh, Watch},
+    alerts::{self, Fresh, INBOX_SETTLES_FOR, Watch},
     asks::{Answer, Asks},
     data::{Data, Entry, Key},
     history::{Before, FIRST_PAGE, History, KeepFor, Numbers, Owner, Wanted},
@@ -106,6 +106,18 @@ pub fn moved_back(at: Instant, slept: Duration) -> Instant {
     at.checked_sub(slept).unwrap_or(at)
 }
 
+/// What VRX knows about who is online and where they are. The later one counts where
+/// platforms differ.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Places {
+    /// Whatever is not here is not there.
+    Known,
+    /// It did not come, and a notice says so.
+    Missing,
+    /// It is on its way.
+    Loading,
+}
+
 /// A place VRX wants to ask about.
 struct LookUp {
     place: Place,
@@ -140,10 +152,15 @@ struct Link {
     live: Live,
     watch: Watch,
     is_connected: bool,
-    /// There was a live connection at some time.
-    was_connected: bool,
+    /// From when on VRX has heard what waits in the inbox. A platform that repeats that takes
+    /// a moment for it once it is connected, and the page is drawn again then.
+    inbox_from: Option<Instant>,
+    inbox_settles: Option<Task<()>>,
     /// The computer slept for so long that only the next list says where friends are.
     awaits_places: bool,
+    /// Since when VRX does not know who is online there, or where they are. `None` while it
+    /// does.
+    blind_since: Option<Instant>,
     /// Since when there is no live connection. `None` while there is one.
     gone_since: Option<Instant>,
     /// How many connections in a row broke off before they were steady.
@@ -344,6 +361,41 @@ impl Link {
             || self.awaits_friend && self.can_read(now, after_failures(self.failures))
     }
 
+    /// Sees whether VRX knows who is online there and where they are. Call it after anything
+    /// that can change that.
+    fn look(&mut self, now: Instant) {
+        let sees = self.has_list && !self.awaits_places && self.live.sees_who_is_online();
+        self.blind_since = if sees {
+            None
+        } else {
+            self.blind_since.or(Some(now))
+        };
+    }
+
+    /// Whether there has been no live connection for so long that a lot can have happened
+    /// without VRX.
+    fn is_gone_for_long(&self, now: Instant) -> bool {
+        let since = self.gone_since;
+        since.is_some_and(|since| now.duration_since(since) >= OUT_OF_TOUCH_AFTER)
+    }
+
+    fn is_blind_for_long(&self, now: Instant) -> bool {
+        let since = self.blind_since;
+        since.is_some_and(|since| now.duration_since(since) >= OUT_OF_TOUCH_AFTER)
+    }
+
+    /// Whether VRX is about to know it, without anybody who does something about it.
+    fn is_about_to_see(&self, now: Instant) -> bool {
+        if !self.awaits_places {
+            return !self.is_blind_for_long(now);
+        }
+        // Without a connection, nothing asks for the list.
+        let asks = self.is_connected || !self.is_blind_for_long(now);
+        let soon = now + REFRESH_AGAIN_AFTER;
+        let is_asked = self.reading.is_some() || asks && self.can_read_for_news(soon);
+        is_asked && self.trouble.is_none()
+    }
+
     /// The computer slept for so long, and all that time counts.
     fn slept(&mut self, slept: Duration) {
         for at in self.lists.iter_mut().chain(&mut self.read_at) {
@@ -397,10 +449,13 @@ impl Links {
         link.is_some_and(|link| link.had_all || !link.live.listed().is_empty())
     }
 
-    /// Whether nobody knows where friends are until their next list is there.
-    pub fn awaits_places(&self, platform: Platform) -> bool {
-        let link = self.links.get(&platform);
-        link.is_some_and(|link| link.awaits_places)
+    /// How far VRX is with who is online there and where they are, once their list is here.
+    pub fn places(&self, platform: Platform, now: Instant) -> Places {
+        match self.links.get(&platform) {
+            Some(link) if link.blind_since.is_none() => Places::Known,
+            Some(link) if !link.is_about_to_see(now) => Places::Missing,
+            Some(_) | None => Places::Loading,
+        }
     }
 
     /// As if the computer had slept for so long since VRX looked at the clocks.
@@ -441,24 +496,25 @@ impl Links {
         link.is_some_and(|link| link.is_connected)
     }
 
-    /// Whether there was a live connection at any time, so that it has said something.
-    pub fn was_connected(&self, platform: Platform) -> bool {
-        let link = self.links.get(&platform);
-        link.is_some_and(|link| link.was_connected)
+    /// Whether VRX has heard what waits in the inbox there. It still has that when the
+    /// connection is gone.
+    pub fn knows_inbox(&self, platform: Platform, now: Instant) -> bool {
+        let from = self.links.get(&platform).and_then(|link| link.inbox_from);
+        from.is_some_and(|from| from <= now)
     }
 
-    /// Whether there has been no live connection for so long that a lot can have happened
-    /// without VRX.
+    /// Whether there has been no live connection for so long that pages say so.
     pub fn is_out_of_touch(&self, platform: Platform, now: Instant) -> bool {
-        let gone = self.links.get(&platform).and_then(|link| link.gone_since);
-        gone.is_some_and(|gone| now.duration_since(gone) >= OUT_OF_TOUCH_AFTER)
+        let link = self.links.get(&platform);
+        link.is_some_and(|link| link.is_gone_for_long(now))
     }
 
     /// Whether the friends are here, but not who of them is online: only the connection
-    /// says it there, and that did not come.
-    pub fn lacks_who_is_online(&self, platform: Platform) -> bool {
+    /// says it there, and that did not come, or says nothing.
+    pub fn lacks_who_is_online(&self, platform: Platform, now: Instant) -> bool {
         self.links.get(&platform).is_some_and(|link| {
-            link.has_list && !link.is_connected && !link.live.saw_who_is_online()
+            let is_told = !link.is_connected || link.is_blind_for_long(now);
+            link.has_list && is_told && !link.live.saw_who_is_online()
         })
     }
 
@@ -676,7 +732,9 @@ impl Links {
             links.long_sleeps += 1;
             for link in links.links.values_mut() {
                 link.live.forget_places(data);
-                link.awaits_places = link.has_list;
+                // Elsewhere, the next connection says it.
+                link.awaits_places = link.live.list_says_who_is_online();
+                link.look(now.0);
             }
             cx.refresh_windows();
         }
@@ -770,6 +828,7 @@ impl Links {
         let now = cx.background_executor().now();
         for link in cx.global_mut::<Store>().links.links.values_mut() {
             link.gone_since = link.gone_since.map(|_| now);
+            link.blind_since = link.blind_since.map(|_| now);
         }
     }
 
@@ -864,8 +923,10 @@ fn begin(cx: &mut App, platform: Platform, session: Session, adapter: Arc<dyn Ad
         live,
         watch: Watch::default(),
         is_connected: false,
-        was_connected: false,
+        inbox_from: None,
+        inbox_settles: None,
         awaits_places: false,
+        blind_since: Some(cx.background_executor().now()),
         gone_since: Some(cx.background_executor().now()),
         breaks: 0,
         is_back: false,
@@ -1080,17 +1141,27 @@ pub fn hear(cx: &mut App, platform: Platform, news: Vec<News>) {
         return;
     };
     data.forget_answered(now);
+    let connects = news.contains(&News::Connected);
     // What only brings VRX up to date is not news.
     let (heard_news, knew_rooms) = (link.live.hears_news(), link.live.knows_rooms());
     for news in news {
         if news == News::Connected {
             logbook::write_why("The live connection is there", &platform);
-            (link.is_connected, link.was_connected) = (true, true);
-            link.gone_since = None;
+            let repeats = link.adapter.repeats_inbox();
+            // After a short break, VRX has everything but what is about to come.
+            if link.inbox_from.is_none() || link.is_gone_for_long(now) {
+                let takes = if repeats {
+                    INBOX_SETTLES_FOR
+                } else {
+                    Duration::ZERO
+                };
+                link.inbox_from = Some(now + takes);
+            }
+            (link.is_connected, link.gone_since) = (true, None);
             // When they keep breaking off, one more says nothing.
             link.is_back = link.trouble == Some(Problem::Offline) && link.breaks <= 1;
             links.refused.remove(&platform);
-            if link.adapter.repeats_inbox() {
+            if repeats {
                 link.watch.hears_inbox_again(now);
             }
             // When they keep breaking off, that is no reason to ask for more.
@@ -1117,6 +1188,16 @@ pub fn hear(cx: &mut App, platform: Platform, news: Vec<News>) {
     };
     settle(cx, platform, fresh);
     follow_me(cx, platform);
+    if connects {
+        let settles = cx.spawn(async move |cx| {
+            cx.background_executor().timer(INBOX_SETTLES_FOR).await;
+            cx.update(|cx| cx.refresh_windows());
+        });
+        let links = &mut cx.global_mut::<Store>().links;
+        if let Some(link) = links.links.get_mut(&platform) {
+            link.inbox_settles = Some(settles);
+        }
+    }
 }
 
 /// The connection ended after a while.
@@ -1134,7 +1215,10 @@ pub fn cut_off(cx: &mut App, platform: Platform, why: Problem, lasted: Duration)
     let was_there = mem::take(&mut link.is_connected);
     link.gone_since.get_or_insert(now);
     link.is_back = false;
+    // It ended before it had said everything.
+    link.inbox_from = link.inbox_from.filter(|from| *from <= now);
     link.live.cut_off(data);
+    link.look(now);
     link.let_go_of_mine();
     if was_there {
         link.breaks = if lasted >= CONNECTION_IS_STEADY_AFTER {
@@ -1161,10 +1245,12 @@ pub fn cut_off(cx: &mut App, platform: Platform, why: Problem, lasted: Duration)
 
 /// Does what follows from something the platform said.
 fn settle(cx: &mut App, platform: Platform, fresh: Fresh) {
+    let now = cx.background_executor().now();
     let store = cx.global_mut::<Store>();
     let Some(link) = store.links.links.get_mut(&platform) else {
         return;
     };
+    link.look(now);
     let live = &mut link.live;
     let (save, forget) = (mem::take(&mut live.to_save), mem::take(&mut live.to_forget));
     let unknown = mem::take(&mut live.unknown);
@@ -1275,7 +1361,7 @@ fn read_friends(cx: &mut App, platform: Platform) {
             let problem = match roster {
                 Err(Problem::Stopped) => return,
                 Ok(mut roster) => {
-                    link.awaits_places = links.long_sleeps != long_sleeps;
+                    link.awaits_places = roster.has_presence && links.long_sleeps != long_sleeps;
                     if link.awaits_places {
                         // It comes in parts, and some can be from before.
                         for friend in &mut roster.friends {
@@ -1719,7 +1805,10 @@ mod tests {
         let unsaid: fn(&mut App) = |cx| Links::minute(cx, false);
         // VRX looks when it opens, so the first sleep counts before a minute is over.
         assert!(cx.read(|cx| Store::of(cx).links.clocks.is_some()));
-        let is_unknown = || cx.read(|cx| Store::of(cx).links.awaits_places(PLATFORM));
+        let is_unknown = || {
+            let now = cx.executor().now();
+            cx.read(|cx| Store::of(cx).links.places(PLATFORM, now)) != Places::Known
+        };
         for (slept, wakes, stay) in [
             (PLACES_LAST / 2, Links::wake as fn(&mut App), all),
             (PLACES_LAST / 2, unsaid, all),
@@ -1754,6 +1843,48 @@ mod tests {
         cx.run_until_parked();
         assert_eq!(can_be_joined(), all, "and the next one where they are");
         assert!(!is_unknown());
+    }
+
+    /// A connection can be there and say nothing, or break off again and again. Either way,
+    /// it is not on its way for good.
+    #[test]
+    fn who_is_online_is_only_on_its_way_for_a_while() {
+        let other = Platform::ALL[1];
+        for breaks_off in [false, true] {
+            let cx = TestAppContext::single();
+            cx.update(|cx| set_up_sample(cx, true)).unwrap();
+            cx.run_until_parked();
+            let cx = Vrx(cx);
+            let state = || {
+                let now = cx.executor().now();
+                cx.read(|cx| {
+                    let links = &Store::of(cx).links;
+                    (
+                        links.places(other, now),
+                        links.lacks_who_is_online(other, now),
+                    )
+                })
+            };
+            let connects = || cx.update(|cx| hear(cx, other, vec![News::Connected]));
+            let ends = || {
+                cx.update(|cx| cut_off(cx, other, Problem::Offline, Duration::ZERO));
+            };
+            assert_eq!(state(), (Places::Known, false));
+            ends();
+            assert_eq!(state(), (Places::Loading, false));
+            connects();
+            for _ in 0..4 {
+                assert_eq!(state(), (Places::Loading, false));
+                cx.executor().advance_clock(OUT_OF_TOUCH_AFTER / 4);
+                if breaks_off {
+                    ends();
+                    connects();
+                }
+            }
+            assert_eq!(state(), (Places::Missing, true));
+            cx.update(|cx| hear(cx, other, vec![News::Online(Vec::new())]));
+            assert_eq!(state(), (Places::Known, false));
+        }
     }
 
     /// While the computer's clock is wrong and ahead, everything looks too old.
