@@ -5573,6 +5573,49 @@ fn one_silent_platform_leaves_the_other(vrx: &mut Vrx) {
     assert!(!vrx.shows(PICK_ONE) && vrx.shows(PICKED_LATER));
 }
 
+/// Where one platform did not answer and the other has nothing, a page does not say that
+/// there is nothing. It does when only the other one is showing.
+fn nothing_is_only_said_when_everybody_answered(vrx: &mut Vrx) {
+    vrx.cx.update(|cx| {
+        for (platform, key) in Platform::ALL.iter().zip([SILENT, "key"]) {
+            Accounts::sign_in(cx, *platform, "Mica".into(), Secret::new(key));
+        }
+    });
+    vrx.draw();
+    for (page, nothing) in [
+        ("Explore", "No worlds to show right now."),
+        ("Groups", "You aren’t in any groups yet."),
+        ("Avatars", "You haven’t uploaded any avatars yet."),
+        ("Friends", "No friends yet"),
+        ("Search", "No people found."),
+        ("Search", "No worlds found."),
+    ] {
+        vrx.press(page);
+        if page == "Search" {
+            vrx.type_in("zzzz");
+            vrx.key("enter");
+            vrx.wait(1);
+        }
+        vrx.change(|store| {
+            let data = &mut store.data;
+            data.lists.clear();
+            data.groups.clear();
+            data.avatars.clear();
+        });
+        for only in [None, Some(Platform::ALL[1])] {
+            vrx.cx.update(|cx| Store::show_only(cx, only));
+            vrx.draw();
+            let says = vrx.shows(nothing);
+            assert_eq!(
+                says,
+                only.is_some() && page != "Friends",
+                "{page}, {only:?}"
+            );
+        }
+        vrx.cx.update(|cx| Store::show_only(cx, None));
+    }
+}
+
 /// While one platform's friends are on their way, nothing is said about how many there
 /// are, or that there are none. The Inbox does not need them: the live connection is there.
 fn what_is_on_its_way_is_not_missing(vrx: &mut Vrx) {
@@ -7802,6 +7845,10 @@ const SIGNED_OUT: &[Check] = &[
     (
         "the Inbox waits for what waited",
         the_inbox_waits_for_what_waited,
+    ),
+    (
+        "nothing is only said when everybody answered",
+        nothing_is_only_said_when_everybody_answered,
     ),
     (
         "a list that stays away after a long sleep is told",

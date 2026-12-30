@@ -118,8 +118,8 @@ fn found<'a>(words: &str, ui: &Ui, store: &'a Store) -> Vec<&'a Found> {
 struct Results<'a> {
     found: Vec<&'a Found>,
     is_loading: bool,
-    /// At least one platform answered, so nothing found is nothing there.
-    is_here: bool,
+    /// Every platform answered, so nothing found is nothing there.
+    is_all_here: bool,
 }
 
 /// Somebody a search found.
@@ -215,9 +215,9 @@ fn worlds(results: &Results<'_>, shown: Shown, ui: &Ui, store: &Store) -> Option
 }
 
 impl Results<'_> {
-    /// A part of the page. `None` when no platform could say what goes there.
+    /// A part of the page. `None` when a platform that could not say it may have something.
     fn section(&self, title: Words, none: Words, is_empty: bool, ui: &Ui) -> Option<Section> {
-        if is_empty && !self.is_loading && !self.is_here {
+        if is_empty && !self.is_loading && !self.is_all_here {
             return None;
         }
         let none = (is_empty && !self.is_loading).then(|| note(ui.say(none)).spoken());
@@ -255,7 +255,7 @@ impl Render for Search {
             let results = Results {
                 found: found(&words, ui, store),
                 is_loading: sources.is_loading(),
-                is_here: sources.is_here(),
+                is_all_here: sources.is_all_here(),
             };
             glass_panel()
                 .child(head.children(sources.notices(ui)))
