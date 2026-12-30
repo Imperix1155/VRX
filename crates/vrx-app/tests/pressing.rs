@@ -4814,6 +4814,15 @@ fn things_can_be_put_in_another_order(vrx: &mut Vrx) {
     vrx.move_held(edge, edge + point(px(WINDOW_WIDTH), px(0.0)));
     assert_eq!(share(vrx, DashboardSection::Hot), Share::Full);
     assert_eq!(sections(vrx)[1], DashboardSection::Hot, "it stays in place");
+    // Escape puts it back, and only that.
+    let edge = vrx.place_of("Width of Hot Instances");
+    vrx.hold(edge, [point(numbers.x, edge.y)], |vrx| {
+        assert_eq!(share(vrx, DashboardSection::Hot), Share::Third);
+        vrx.key("escape");
+        assert_eq!(share(vrx, DashboardSection::Hot), Share::Full);
+    });
+    assert_eq!(share(vrx, DashboardSection::Hot), Share::Full);
+    assert!(vrx.store(|store| store.arranging));
     // Also when the pointer is there at once, and when the keyboard moves the section
     // meanwhile.
     let edge = vrx.place_of("Width of Hot Instances");

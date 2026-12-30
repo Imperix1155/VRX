@@ -11,6 +11,7 @@ use gpui_ce_elements::editable_text::actions::{DEFAULT_INPUT_CONTEXT, default_bi
 
 use super::{
     Typed,
+    arrange::put_back,
     places::{Place, Places, path_to},
     reader::{hears_focus, hears_press, reads_whole},
     scroll,
@@ -22,7 +23,7 @@ pub fn load_keys(cx: &mut App) {
     cx.bind_keys(default_bindings().as_keybindings(Some(DEFAULT_INPUT_CONTEXT)));
     // What the pointer holds goes back before anything closes.
     cx.intercept_keystrokes(|event, window, cx| {
-        if event.keystroke.key == "escape" && cx.stop_active_drag(window) {
+        if event.keystroke.key == "escape" && put_back(window, cx) {
             cx.stop_propagation();
         }
     })
