@@ -404,6 +404,10 @@ fn scenes() -> Vec<Scene> {
         presses: &["Favorites"],
         ..scene("explore-favorites", |cx| Store::go(cx, PageId::Explore))
     });
+    scenes.push(scene("inbox-empty", |cx| {
+        Store::go(cx, PageId::Inbox);
+        Store::change(cx, |store| store.data.inbox.clear());
+    }));
     scenes.push(scene("empty", |cx| {
         Store::go(cx, PageId::Dashboard);
         Store::change(cx, |store| store.data.inbox.clear());
