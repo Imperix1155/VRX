@@ -7,6 +7,7 @@
 )]
 
 use std::{
+    path::{Path, PathBuf},
     sync::{Arc, OnceLock, atomic::Ordering},
     time::{Duration, SystemTime},
 };
@@ -24,8 +25,8 @@ use vrx_app::{
     SettingsFile, SettingsTab, SetupStep, Shell, Standing, Store, Theme, Trouble, Updates, Ways,
     WhoAlerts, WithComputer,
     pretend::{
-        self, Asked, BREAKS, CHANGED, CHANGES, DEAF, DOWN, ENDS, GAPS, GOES_AWAY, HALF, NEEDS_CODE,
-        PretendComputer, PretendReleases, RESTLESS, SILENT, VAGUE, WRONG,
+        self, Asked, BREAKS, CHANGED, CHANGES, DEAF, DOWN, ENDS, FADES, GAPS, GOES_AWAY, HALF,
+        LOSES, MOODY, NEEDS_CODE, PretendComputer, PretendReleases, RESTLESS, SILENT, VAGUE, WRONG,
     },
     set_up_sample, show_window,
 };
@@ -2188,6 +2189,10 @@ fn accounts_can_be_linked(vrx: &mut Vrx) {
     vrx.press("Link accounts");
     assert_eq!(count(vrx), before + 1);
     vrx.press("VRX name");
+    vrx.type_in(&"T".repeat(70));
+    let written = vrx.heard("VRX name", |node| node.value().map(str::len));
+    assert_eq!(written, Some(64), "VRX keeps no more, so no more shows");
+    vrx.key("secondary-a");
     vrx.type_in("Tea friend");
     vrx.pick("Preferred platform", Platform::ALL[1].info().name);
     vrx.pick("Half of each picture", "On");
@@ -2256,6 +2261,20 @@ fn search_leads_from_a_world_to_a_friend(vrx: &mut Vrx) {
     assert!(vrx.store(|store| matches!(store.details, Some(Details::Room { .. }))));
     vrx.press("About this world");
     assert!(vrx.store(|store| matches!(store.details, Some(Details::World(_)))));
+}
+
+/// VRX asks nobody for them, so trying again would not help.
+fn words_that_are_too_long_are_not_searched_for(vrx: &mut Vrx) {
+    let too_long = "Type at most 64 letters.";
+    vrx.press("Search");
+    vrx.type_in(&"a".repeat(65));
+    vrx.key("enter");
+    assert!(vrx.shows(too_long) && !vrx.shows("Try again"));
+    assert_eq!(vrx.store(|store| store.searching.clone()), None);
+    vrx.key("backspace");
+    vrx.key("enter");
+    assert!(!vrx.shows(too_long));
+    assert!(vrx.store(|store| store.searching.is_some()));
 }
 
 /// What was found is still there when the window opens again, and so are the words.
@@ -2620,29 +2639,46 @@ fn the_export_has_the_favorites_from_the_game(vrx: &mut Vrx) {
         (vrx.said(), written["platforms"][FIRST.info().name].clone())
     };
     let lacks = "Some of your game favorites aren’t in it";
+    let name = FIRST.info().name;
+    let not_all = format!("VRX doesn’t know all of your {name} favorites, so some aren’t in it.");
+    let garden = |written: &serde_json::Value| {
+        let mut worlds = written["favoriteWorlds"].as_array().unwrap().iter();
+        let garden = worlds.find(|one| one["name"] == "The Conservatory After Rain");
+        garden.unwrap().clone()
+    };
     let (said, before) = export(vrx);
     assert!(said.contains(lacks), "{said}");
     assert_eq!(before["gameFavorites"], "unavailable");
     vrx.press("Explore");
     vrx.press("Favorites");
     let (said, written) = export(vrx);
-    assert!(!said.contains(lacks), "{said}");
+    assert!(!said.contains(lacks) && !said.contains(&not_all), "{said}");
     assert_eq!(written["gameFavorites"], "included");
-    let worlds = written["favoriteWorlds"].as_array().unwrap();
-    let garden = worlds.iter();
-    let mut garden = garden.filter(|one| one["name"] == "The Conservatory After Rain");
-    let garden = garden.next().unwrap();
-    assert_eq!(garden["favorite"], false);
-    assert_eq!(
-        garden["favoriteGroups"],
-        serde_json::json!(["Quiet places"])
-    );
+    let whole = garden(&written);
+    assert_eq!(whole["favorite"], false);
+    assert_eq!(whole["favoriteGroups"], serde_json::json!(["Quiet places"]));
+
+    // Where one is gone, or there are more than VRX reads, what it has is in it, and
+    // looking once more would not help.
+    for key in [LOSES, GAPS] {
+        vrx.cx.update(|cx| Accounts::sign_out(cx, FIRST));
+        vrx.draw();
+        vrx.cx.update(|cx| {
+            Accounts::sign_in(cx, FIRST, "Mica".into(), Secret::new(key));
+        });
+        vrx.press("Explore");
+        vrx.press("Favorites");
+        let (said, written) = export(vrx);
+        assert!(!said.contains(lacks) && said.contains(&not_all), "{said}");
+        assert_eq!(written["gameFavorites"], "unavailable");
+        assert_eq!(garden(&written), whole);
+    }
 
     vrx.press("Settings");
     vrx.press("Behavior");
     vrx.pick("Use my game favorites", "Off");
     let (said, written) = export(vrx);
-    assert!(!said.contains(lacks), "{said}");
+    assert!(!said.contains(lacks) && !said.contains(&not_all), "{said}");
     assert_eq!(written["gameFavorites"], "off");
     let has_groups = |of: &str| {
         let all = written[of].as_array().unwrap().iter();
@@ -2909,6 +2945,8 @@ fn the_users_own_profile_can_be_changed(vrx: &mut Vrx) {
     assert_eq!(vrx.popup(), None);
     open(vrx);
     vrx.press("Bio");
+    // It stops at what the platform has.
+    vrx.key("secondary-z");
     vrx.key("escape");
     assert_eq!(vrx.popup(), None, "nothing was typed yet");
     open(vrx);
@@ -3341,6 +3379,21 @@ fn the_rooms_are_there(vrx: &mut Vrx) {
     assert!(vrx.shows("No instances yet"));
 }
 
+/// Whoever looks for somebody there has to know that the list has an end.
+fn a_crowd_in_an_instance_is_not_all_listed(vrx: &mut Vrx) {
+    for (world, many) in [("Small Station", 200), ("Grand Station", 201)] {
+        vrx.cx
+            .update(|cx| pretend::met_a_crowd(cx, FIRST, world, many));
+        vrx.press("Activity");
+        vrx.press("Instances");
+        vrx.press(world);
+        assert!(vrx.shows("Passenger 7"));
+        let is_cut = vrx.shows("VRX only shows the first 200 people.");
+        assert_eq!(is_cut, many > 200, "{world}");
+        vrx.press(world);
+    }
+}
+
 /// When something happened takes as much room in every row, or the pills before it would
 /// not line up.
 fn every_time_fits_at_the_end_of_a_row(vrx: &mut Vrx) {
@@ -3569,13 +3622,54 @@ fn the_inbox_counts_what_is_new(vrx: &mut Vrx) {
     vrx.press("Inbox");
     vrx.draw();
     assert_eq!(new(vrx), 0);
+    vrx.press("Friends");
     vrx.change(|store| {
         let mut item = store.data.inbox[0].clone();
-        (item.id, item.at) = ("another".into(), SystemTime::now());
-        store.data.inbox.insert(0, item);
+        // It can have waited for longer than what came before it.
+        (item.id, item.at) = ("another".into(), SystemTime::UNIX_EPOCH);
+        store.data.inbox.push(item);
     });
-    vrx.press("Friends");
+    assert_eq!(new(vrx), 1);
     assert_eq!(vrx.store(|store| store.data.inbox.len()), waiting + 1);
+}
+
+/// Some people get more requests than anybody could look through here.
+fn an_inbox_that_is_full_says_so(vrx: &mut Vrx) {
+    let name = FIRST.info().name;
+    let more = format!("More waited on {name} than VRX shows.");
+    let arrive = |vrx: &mut Vrx, ids: std::ops::Range<u64>| {
+        vrx.change(|store| {
+            for id in ids {
+                assert!(store.data.receive(InboxItem {
+                    platform: FIRST,
+                    id: format!("request-{id}"),
+                    from_id: format!("stranger-{id}"),
+                    from: format!("Stranger {id}"),
+                    what: Request::Friend,
+                    at: SystemTime::UNIX_EPOCH + Duration::from_secs(id),
+                }));
+            }
+        });
+    };
+    vrx.change(|store| store.data.inbox.clear());
+    vrx.press("Inbox");
+    arrive(vrx, 1..101);
+    vrx.draw();
+    assert!(vrx.shows("100 waiting") && !vrx.shows(&more));
+    arrive(vrx, 101..102);
+    vrx.draw();
+    assert!(vrx.shows("100 waiting") && vrx.shows(&more));
+    assert!(
+        vrx.shows("Stranger 101")
+            && !vrx.store(|store| { store.data.inbox.iter().any(|item| item.id == "request-1") })
+    );
+    vrx.press("Hide all");
+    assert!(!vrx.shows("Nothing waiting") && vrx.shows(&more));
+    // Only this platform knows whether that is over.
+    vrx.change(|store| store.data.empty_inbox(FIRST));
+    vrx.wait(12);
+    assert!(!vrx.shows(&more));
+    assert!(vrx.shows("Nothing waiting"));
 }
 
 /// A press reaches whoever stood there when the user went for the button, or nobody. News
@@ -3753,6 +3847,8 @@ fn a_history_that_does_not_open_says_why(vrx: &mut Vrx) {
 
 /// What is older than the user keeps anything does not come back, and that is no secret.
 fn a_restore_says_what_stays_away(vrx: &mut Vrx) {
+    // Only a platform's clock makes something too old.
+    vrx.asked.say_that_it_is(Some(SystemTime::now()));
     let all = std::env::temp_dir().join(format!("vrx-older-back-{}", std::process::id()));
     let (home, file) = (all.join("vrx"), all.join("mine.db"));
     std::fs::create_dir_all(&home).unwrap();
@@ -4150,12 +4246,31 @@ fn notes_are_backed_up_without_the_history(vrx: &mut Vrx) {
     // One with the history was missing until now.
     let is_whole = |name: &&String| name.starts_with("vrx-backup-");
     assert_eq!(others.iter().filter(is_whole).count(), 1, "{others:?}");
+    // A drive can be back, and nobody may write to it.
+    if cfg!(unix) {
+        vrx.cx.update(|cx| {
+            let chosen = Some(gone.clone());
+            Store::change_settings(cx, |settings| settings.backup_folder = chosen);
+        });
+        let before = gone.metadata().unwrap().permissions();
+        let mut only_reads = before.clone();
+        only_reads.set_readonly(true);
+        std::fs::set_permissions(&gone, only_reads).unwrap();
+        write(vrx, "something else");
+        restore(vrx);
+        std::fs::set_permissions(&gone, before).unwrap();
+        assert!(
+            vrx.said()
+                .ends_with("so the copy of what you had is in VRX’s folder.")
+        );
+        assert_eq!(note(vrx), "keep this");
+    }
     std::fs::remove_dir_all(all).unwrap();
 }
 
-/// What another app kept comes along when the user presses for it, and no platform
-/// hears of it.
-fn another_apps_history_comes_along(vrx: &mut Vrx) {
+/// Another app is on this computer: what the button for it says, its file, and the folder
+/// that all of this is in.
+fn there_is_another_app(vrx: &mut Vrx) -> (String, PathBuf, PathBuf) {
     let all = std::env::temp_dir().join(format!("vrx-other-app-{}", std::process::id()));
     let (home, apps) = (all.join("vrx"), all.join("apps"));
     std::fs::create_dir_all(&home).unwrap();
@@ -4166,8 +4281,65 @@ fn another_apps_history_comes_along(vrx: &mut Vrx) {
     *vrx.computer.apps.lock().unwrap() = Some(apps.clone());
     let give = move |store: &mut Store| store.backups = Backups::new(Some(home));
     vrx.cx.update(|cx| Store::change(cx, give));
-    let ended = |vrx: &mut Vrx| vrx.store(|store| format!("{:?}", store.backups.ended));
     let bring = format!("Bring in from {}", app.name);
+    (bring, apps.join(app.file), all)
+}
+
+/// It knows since when whoever is signed in is a friend of Iris, and what she was called.
+fn it_knows_iris(vrx: &mut Vrx, file: &Path) {
+    let account = vrx.store(|store| store.links.owner(FIRST).unwrap().account);
+    let table: String = account
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .collect();
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let theirs = rusqlite::Connection::open(file).unwrap();
+    let friends = format!(
+        "CREATE TABLE {table}_friend_log_history (id INTEGER PRIMARY KEY, created_at TEXT,
+             type TEXT, user_id TEXT, display_name TEXT, previous_display_name TEXT);
+         INSERT INTO {table}_friend_log_history VALUES
+             (1, '2025-01-02T03:04:05.000Z', 'Friend', 'usr-iris', 'Iris', NULL),
+             (2, '{}', 'DisplayName', 'usr-iris', 'Iris', 'Before');",
+        jiff::Timestamp::now() - jiff::SignedDuration::from_hours(100 * 24)
+    );
+    theirs.execute_batch(&friends).unwrap();
+    theirs.close().unwrap();
+}
+
+/// Since when somebody is a friend is only saved for whom VRX knows as one. When some did not
+/// come this time, that can lack for them, and VRX says so.
+fn another_apps_history_can_lack_some_friends(vrx: &mut Vrx) {
+    let (bring, file, all) = there_is_another_app(vrx);
+    let lacks = format!(
+        "Some of your {} friends aren’t loaded yet.",
+        FIRST.info().name
+    );
+    for (key, brings, is_whole) in [
+        ("key", "friends since: 1", true),
+        // The friends are known from the time before.
+        (GAPS, "had nothing new to bring in", false),
+    ] {
+        sign_in(vrx, key);
+        vrx.press("Activity");
+        if is_whole {
+            it_knows_iris(vrx, &file);
+        }
+        vrx.press("Kept: 90 days");
+        vrx.press(&bring);
+        assert!(vrx.shows(brings), "{key}");
+        assert_eq!(vrx.shows(&lacks), !is_whole, "{key}");
+        vrx.key("escape");
+        vrx.cx.update(|cx| Accounts::sign_out(cx, FIRST));
+        vrx.draw();
+    }
+    std::fs::remove_dir_all(all).unwrap();
+}
+
+/// What another app kept comes along when the user presses for it, and no platform
+/// hears of it.
+fn another_apps_history_comes_along(vrx: &mut Vrx) {
+    let (bring, file, all) = there_is_another_app(vrx);
+    let ended = |vrx: &mut Vrx| vrx.store(|store| format!("{:?}", store.backups.ended));
 
     // Nobody is told to sign in who did, or who has no use for it.
     let sign_out = |cx: &mut gpui::App| Accounts::sign_out(cx, FIRST);
@@ -4193,6 +4365,21 @@ fn another_apps_history_comes_along(vrx: &mut Vrx) {
         then(vrx);
         assert_eq!(ended(vrx), "None");
     }
+    // Before VRX knows who the friends are, it cannot save since when.
+    vrx.cx.update(sign_out);
+    vrx.draw();
+    vrx.cx
+        .update(|cx| Accounts::sign_in(cx, FIRST, "Kai".into(), Secret::new(SILENT)));
+    vrx.press("Activity");
+    vrx.press("Kept: 90 days");
+    vrx.press(&bring);
+    assert!(ended(vrx).contains("NoFriends"), "{}", ended(vrx));
+    let not_yet = format!("Your {} friends aren’t loaded yet.", FIRST.info().name);
+    assert!(vrx.shows(&not_yet));
+    vrx.key("escape");
+    vrx.cx.update(sign_out);
+    vrx.draw();
+    signs_in(vrx);
     vrx.asked.take();
 
     vrx.press("Activity");
@@ -4200,27 +4387,41 @@ fn another_apps_history_comes_along(vrx: &mut Vrx) {
     vrx.press(&bring);
     assert!(ended(vrx).contains("NotFound"), "{}", ended(vrx));
 
-    let account = vrx.store(|store| store.links.owner(FIRST).unwrap().account);
-    let table: String = account
-        .chars()
-        .filter(char::is_ascii_alphanumeric)
-        .collect();
-    let file = apps.join(app.file);
-    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-    let theirs = rusqlite::Connection::open(&file).unwrap();
-    let friends = format!(
-        "CREATE TABLE {table}_friend_log_history (id INTEGER PRIMARY KEY, created_at TEXT,
-             type TEXT, user_id TEXT, display_name TEXT, previous_display_name TEXT);
-         INSERT INTO {table}_friend_log_history VALUES
-             (1, '2025-01-02T03:04:05.000Z', 'Friend', 'usr-iris', 'Iris', NULL);"
+    it_knows_iris(vrx, &file);
+    vrx.asked.say_that_it_is(Some(SystemTime::now()));
+    vrx.press(&bring);
+    assert!(
+        ended(vrx).contains("friends: 1, names: 0, has_older: true"),
+        "{}",
+        ended(vrx)
     );
-    theirs.execute_batch(&friends).unwrap();
-    theirs.close().unwrap();
+    // The computer's clock is ahead, and the platform knows it.
+    let day = Duration::from_secs(24 * 60 * 60);
+    vrx.asked.say_that_it_is(Some(SystemTime::now() - 50 * day));
     vrx.press(&bring);
-    assert!(ended(vrx).contains("friends: 1"), "{}", ended(vrx));
-    vrx.press(&bring);
-    assert!(ended(vrx).contains("friends: 0"), "{}", ended(vrx));
+    assert!(
+        ended(vrx).contains("friends: 0, names: 1, has_older: false"),
+        "{}",
+        ended(vrx)
+    );
     assert!(vrx.asked.take().is_empty());
+
+    // What they were called is not on this page, and Clear takes it along, also when
+    // nothing else is left.
+    vrx.key("escape");
+    vrx.pick("Show", "Friends list");
+    for _ in 0..2 {
+        vrx.press("Clear");
+        vrx.press("Clear");
+        vrx.press("Kept: 90 days");
+        vrx.press(&bring);
+        assert!(ended(vrx).contains("names: 1"), "{}", ended(vrx));
+        vrx.key("escape");
+    }
+    vrx.pick("Show", "Offline");
+    vrx.press("Clear");
+    vrx.press("Clear");
+    assert!(vrx.heard("Clear", Node::is_disabled));
     std::fs::remove_dir_all(all).unwrap();
 }
 
@@ -4725,6 +4926,42 @@ fn trouble_with_the_settings_shows_everywhere(vrx: &mut Vrx) {
     assert!(!vrx.shows(LOST) && vrx.shows(UNSAVED));
 }
 
+/// What did not work with a backup while nobody saw VRX shows everywhere, until they close it.
+fn a_backup_that_failed_unseen_shows_everywhere(vrx: &mut Vrx) {
+    const FAILED: &str = "VRX can’t save in that folder.";
+    let home = std::env::temp_dir().join(format!("vrx-unseen-{}", std::process::id()));
+    std::fs::create_dir_all(&home).unwrap();
+    // Nothing of the user's goes into VRX's own folder.
+    *vrx.computer.picks.lock().unwrap() = Some(home.join("mine.db"));
+    let its_home = home.clone();
+    vrx.change(|store| store.backups = Backups::new(Some(its_home)));
+    let backs_up = |vrx: &mut Vrx, is_seen: bool| {
+        vrx.change(move |store| store.is_put_away = !is_seen);
+        vrx.cx.update(Backups::save_as);
+        vrx.draw();
+        assert!(vrx.said().starts_with(FAILED));
+        vrx.change(|store| store.is_put_away = false);
+        // That goes away by itself.
+        vrx.wait(10);
+    };
+    vrx.press("Friends");
+    backs_up(vrx, true);
+    assert!(!vrx.shows(FAILED));
+    backs_up(vrx, false);
+    for page in ["Inbox", "Settings", "Friends"] {
+        vrx.press(page);
+        assert!(vrx.shows(FAILED), "{page}");
+    }
+    vrx.press("Close");
+    assert!(!vrx.shows(FAILED));
+    // The user sees how the next one ends.
+    backs_up(vrx, false);
+    assert!(vrx.shows(FAILED));
+    backs_up(vrx, true);
+    assert!(!vrx.shows(FAILED));
+    std::fs::remove_dir_all(home).unwrap();
+}
+
 /// Pages and sections go where the user drags them, or moves them with the keys.
 fn things_can_be_put_in_another_order(vrx: &mut Vrx) {
     let pages = |vrx: &mut Vrx| vrx.store(|store| store.settings.pages.clone());
@@ -4814,6 +5051,15 @@ fn things_can_be_put_in_another_order(vrx: &mut Vrx) {
     vrx.move_held(edge, edge + point(px(WINDOW_WIDTH), px(0.0)));
     assert_eq!(share(vrx, DashboardSection::Hot), Share::Full);
     assert_eq!(sections(vrx)[1], DashboardSection::Hot, "it stays in place");
+    // Escape puts it back, and only that.
+    let edge = vrx.place_of("Width of Hot Instances");
+    vrx.hold(edge, [point(numbers.x, edge.y)], |vrx| {
+        assert_eq!(share(vrx, DashboardSection::Hot), Share::Third);
+        vrx.key("escape");
+        assert_eq!(share(vrx, DashboardSection::Hot), Share::Full);
+    });
+    assert_eq!(share(vrx, DashboardSection::Hot), Share::Full);
+    assert!(vrx.store(|store| store.arranging));
     // Also when the pointer is there at once, and when the keyboard moves the section
     // meanwhile.
     let edge = vrx.place_of("Width of Hot Instances");
@@ -5493,8 +5739,94 @@ fn one_silent_platform_leaves_the_other(vrx: &mut Vrx) {
     assert!(!vrx.shows(PICK_ONE) && vrx.shows(PICKED_LATER));
 }
 
+/// Where one platform did not answer and the other has nothing, a page does not say that
+/// there is nothing. It does when only the other one is showing.
+fn nothing_is_only_said_when_everybody_answered(vrx: &mut Vrx) {
+    vrx.cx.update(|cx| {
+        for (platform, key) in Platform::ALL.iter().zip([SILENT, "key"]) {
+            Accounts::sign_in(cx, *platform, "Mica".into(), Secret::new(key));
+        }
+    });
+    vrx.draw();
+    for (page, nothing) in [
+        ("Explore", "No worlds to show right now."),
+        ("Groups", "You aren’t in any groups yet."),
+        ("Avatars", "You haven’t uploaded any avatars yet."),
+        ("Friends", "No friends yet"),
+        ("Search", "No people found."),
+        ("Search", "No worlds found."),
+    ] {
+        vrx.press(page);
+        if page == "Search" {
+            vrx.type_in("zzzz");
+            vrx.key("enter");
+            vrx.wait(1);
+        }
+        vrx.change(|store| {
+            let data = &mut store.data;
+            data.lists.clear();
+            data.groups.clear();
+            data.avatars.clear();
+        });
+        for only in [None, Some(Platform::ALL[1])] {
+            vrx.cx.update(|cx| Store::show_only(cx, only));
+            vrx.draw();
+            let says = vrx.shows(nothing);
+            assert_eq!(
+                says,
+                only.is_some() && page != "Friends",
+                "{page}, {only:?}"
+            );
+        }
+        vrx.cx.update(|cx| Store::show_only(cx, None));
+    }
+}
+
+/// The same on the Dashboard, for somebody who wants to see empty sections, too.
+fn an_empty_section_says_why(vrx: &mut Vrx) {
+    const NOTHING: [&str; 3] = [
+        "No worlds to show right now.",
+        "No avatar to show right now.",
+        "No invites to show right now.",
+    ];
+    vrx.press("Dashboard");
+    vrx.change(|store| store.settings.hides_empty = false);
+    for (keys, says) in [
+        ([SILENT, "key"], [false; 3]),
+        (["key", "key"], [true; 3]),
+        (["key", DEAF], [true, true, false]),
+    ] {
+        vrx.cx.update(|cx| {
+            for (platform, key) in Platform::ALL.iter().zip(keys) {
+                Accounts::sign_in(cx, *platform, "Mica".into(), Secret::new(key));
+            }
+        });
+        vrx.draw();
+        vrx.wait(12);
+        vrx.change(|store| {
+            store.data.lists.clear();
+            store.data.worn.clear();
+            store.data.inbox.clear();
+        });
+        assert_eq!(NOTHING.map(|words| vrx.shows(words)), says, "{keys:?}");
+        let first = FIRST.info().name;
+        for what in [
+            format!("{first} worlds could not load."),
+            format!("Couldn’t load your {first} avatars."),
+        ] {
+            assert_eq!(vrx.shows(&what), !says[0], "{what} {keys:?}");
+        }
+        vrx.cx.update(|cx| {
+            for platform in Platform::ALL {
+                Accounts::sign_out(cx, *platform);
+            }
+        });
+        vrx.draw();
+    }
+}
+
 /// While one platform's friends are on their way, nothing is said about how many there
-/// are, or that there are none.
+/// are, or that there are none. The Inbox does not need them: the live connection is there.
 fn what_is_on_its_way_is_not_missing(vrx: &mut Vrx) {
     vrx.cx.update(|cx| {
         for platform in Platform::ALL {
@@ -5521,10 +5853,153 @@ fn what_is_on_its_way_is_not_missing(vrx: &mut Vrx) {
             vrx.shows(nothing)
         })
     };
+    // One of them is about to repeat what waits there.
+    assert_eq!(says_nothing(vrx), [true, true, false]);
+    vrx.wait(10);
     assert_eq!(says_nothing(vrx), [true; 3]);
     vrx.cx.update(|cx| Links::hold_list(cx, FIRST));
     assert!(vrx.store(|store| !store.data.friends().is_empty()));
-    assert_eq!(says_nothing(vrx), [false; 3]);
+    assert_eq!(says_nothing(vrx), [false, false, true]);
+}
+
+/// Whether a page says that nothing is hot.
+fn says_nothing_is_hot(vrx: &mut Vrx) -> bool {
+    vrx.shows("No hot instances right now") || vrx.shows("Hot instances: 0")
+}
+
+fn is_anything_hot(vrx: &mut Vrx) -> bool {
+    vrx.cx.update(|cx| {
+        let ui = cx.global::<Ui>();
+        !Store::of(cx).data.hot_rooms(ui, 2).is_empty()
+    })
+}
+
+fn sleeps(vrx: &mut Vrx, minutes: u64) {
+    vrx.cx.update(|cx| {
+        Links::sleeps(cx, Duration::from_secs(minutes * 60));
+        Links::wake(cx);
+    });
+    vrx.draw();
+}
+
+/// After a long sleep, VRX does not know where anybody is until the next list says it.
+fn nothing_is_called_cold_after_a_long_sleep(vrx: &mut Vrx) {
+    for page in ["Hot Instances", "Dashboard"] {
+        vrx.press(page);
+        assert!(is_anything_hot(vrx) && !says_nothing_is_hot(vrx), "{page}");
+        sleeps(vrx, 60);
+        assert!(!is_anything_hot(vrx) && vrx.shows("Loading…"), "{page}");
+        assert!(!says_nothing_is_hot(vrx), "{page}");
+        vrx.wait(12);
+        assert!(is_anything_hot(vrx) && !vrx.shows("Loading…"), "{page}");
+    }
+}
+
+/// VRX reads four lists an hour by itself at most, and the ones that the user pressed for
+/// count. When they are used up before a long sleep, the page does not look as if it were
+/// loading, and the user can press for one more.
+fn a_list_that_has_to_wait_after_a_long_sleep_is_told(vrx: &mut Vrx) {
+    let name = FIRST.info().name;
+    let told = format!("so VRX doesn’t know where your {name} friends are now.");
+    let can_be_joined = |vrx: &mut Vrx, platform| {
+        vrx.store(|store| {
+            let friends = store.data.friends().values();
+            let mut friends = friends.filter(|friend| friend.platform == platform);
+            friends.any(|friend| friend.joinable_place().is_some())
+        })
+    };
+    vrx.press("Friends");
+    for _ in 0..3 {
+        vrx.wait(61);
+        vrx.press("Refresh");
+    }
+    vrx.wait(61);
+    vrx.press("Hot Instances");
+    assert!(can_be_joined(vrx, FIRST) && !vrx.shows(&told));
+    vrx.asked.take();
+    sleeps(vrx, 11);
+    vrx.wait(12);
+    // Where the connection says it, nobody waits for a list.
+    assert!(can_be_joined(vrx, Platform::ALL[1]) && !can_be_joined(vrx, FIRST));
+    for page in ["Hot Instances", "Dashboard", "Friends"] {
+        vrx.press(page);
+        assert!(vrx.shows(&told) && !vrx.shows("Loading…"), "{page}");
+    }
+    vrx.change(|store| store.settings.hot_least = 10);
+    for page in ["Hot Instances", "Dashboard"] {
+        vrx.press(page);
+        assert!(!says_nothing_is_hot(vrx), "{page}");
+    }
+    assert_eq!(
+        asked(vrx)
+            .iter()
+            .filter(|(what, _)| *what == "friends")
+            .count(),
+        0
+    );
+    vrx.press("Try again");
+    vrx.wait(1);
+    assert!(can_be_joined(vrx, FIRST) && !vrx.shows(&told));
+    assert!(says_nothing_is_hot(vrx));
+}
+
+/// Between two connections, nobody knows where anybody is on a platform where only those
+/// say it.
+fn nothing_is_called_cold_without_a_connection(vrx: &mut Vrx) {
+    vrx.cx.update(|cx| Accounts::sign_out(cx, FIRST));
+    vrx.draw();
+    vrx.change(|store| store.settings.hot_least = 1);
+    let online = |vrx: &mut Vrx| {
+        let named = vrx.named().into_iter();
+        let mut named = named.map(|(name, _)| name);
+        named.find(|name| name.starts_with("Friends online: "))
+    };
+    for page in ["Hot Instances", "Dashboard"] {
+        vrx.press(page);
+        let before = online(vrx);
+        assert!(
+            !says_nothing_is_hot(vrx) && !vrx.shows("Loading…"),
+            "{page}"
+        );
+        // A short nap, so the connection begins anew.
+        sleeps(vrx, 5);
+        assert!(!says_nothing_is_hot(vrx) && vrx.shows("Loading…"), "{page}");
+        assert_eq!(online(vrx), before, "most still are");
+        vrx.wait(12);
+        assert!(
+            !says_nothing_is_hot(vrx) && !vrx.shows("Loading…"),
+            "{page}"
+        );
+    }
+}
+
+/// When that list does not come, a page says so. It neither goes on loading nor says that
+/// nothing is hot.
+fn a_list_that_stays_away_after_a_long_sleep_is_told(vrx: &mut Vrx) {
+    for (key, minutes, told) in [
+        // Nothing asks for a list without a connection. And here it is time for one.
+        (DEAF, 20, "No live connection to"),
+        (FADES, 120, "friends could not refresh."),
+    ] {
+        vrx.cx.update(|cx| {
+            Accounts::sign_in(cx, FIRST, "Mica".into(), Secret::new(key));
+        });
+        vrx.draw();
+        assert!(is_anything_hot(vrx), "{key}");
+        sleeps(vrx, minutes);
+        for page in ["Hot Instances", "Dashboard"] {
+            vrx.press(page);
+            assert!(vrx.shows("Loading…") && !vrx.shows(told), "{key}, {page}");
+        }
+        vrx.wait(3 * 60);
+        for page in ["Hot Instances", "Dashboard"] {
+            vrx.press(page);
+            assert!(vrx.shows(told) && !vrx.shows("Loading…"), "{key}, {page}");
+            assert!(!says_nothing_is_hot(vrx), "{key}, {page}");
+        }
+        vrx.cx.update(|cx| Accounts::sign_out(cx, FIRST));
+        vrx.draw();
+    }
 }
 
 /// A list that came only in part says so, until a whole one is here.
@@ -5535,11 +6010,42 @@ fn a_part_of_the_friends_is_not_all(vrx: &mut Vrx) {
         vrx.cx
             .update(|cx| Accounts::sign_in(cx, FIRST, "mica".into(), Secret::new(key)));
         vrx.draw();
-        for page in ["Friends", "Hot Instances"] {
+        // More than are together anywhere, but not with the usual number.
+        vrx.change(|store| store.settings.hot_least = 10);
+        assert!(is_anything_hot(vrx));
+        for page in ["Friends", "Hot Instances", "Dashboard"] {
             vrx.press(page);
             assert_eq!(vrx.shows(&missing), is_missing, "{page}");
             assert_eq!(vrx.shows("Try again"), is_missing, "{page}");
+            let nothing = ["No hot instances right now", "Hot instances: 0"];
+            let nothing = nothing.map(|words| vrx.shows(words));
+            let is_said = !is_missing;
+            let expected = match page {
+                "Hot Instances" => [is_said, false],
+                "Dashboard" => [is_said; 2],
+                _ => [false; 2],
+            };
+            assert_eq!(nothing, expected, "{page}");
         }
+        // The way to change that number stays.
+        assert!(vrx.shows("Min. friends"));
+        // Whoever did not come can be online, so nobody says that nobody is.
+        vrx.change(|store| {
+            let friends = store.data.friends_mut();
+            friends.retain(|_, friend| friend.presence == Presence::Offline);
+        });
+        let none = if is_missing { "…" } else { "0" };
+        for what in ["Friends online", "In game right now", "Hot instances"] {
+            assert!(vrx.shows(&format!("{what}: {none}")), "{what}");
+        }
+        vrx.press("Friends");
+        for section in ["In-Game", "Online"] {
+            assert!(vrx.shows(&format!("{section} ({none})")), "{section}");
+        }
+        assert!(vrx.shows("Offline (") && !vrx.shows("Offline (…)"));
+        vrx.change(|store| store.data.friends_mut().clear());
+        assert_eq!(vrx.shows("No friends yet"), !is_missing);
+        assert_eq!(vrx.shows("0 friends"), !is_missing);
         // Whoever takes the file somewhere else has to know, too.
         *vrx.computer.picks.lock().unwrap() = Some(file.clone());
         vrx.press("Settings");
@@ -6196,7 +6702,7 @@ fn a_sign_in_from_another_program_is_enough(vrx: &mut Vrx) {
     let vrcx = open_vrcx(&apps, ENDS);
     let is_open = Trouble::NotElsewhere(NotFound::IsOpen);
     assert_eq!(trouble(vrx), Some(is_open));
-    assert!(vrx.shows("VRCX is open. Close it and try again."));
+    assert!(vrx.shows("VRCX is open or didn’t close properly. Close it and try again."));
     assert!(vrx.asked.take().is_empty());
 
     vrcx.close().unwrap();
@@ -6440,6 +6946,123 @@ fn a_newer_vrx_gives_way_to_a_newer_one(vrx: &mut Vrx) {
     std::fs::remove_dir_all(home).unwrap();
 }
 
+/// Whoever presses for each version gets a still newer one offered, and nothing of it comes
+/// before they press again.
+fn a_newer_vrx_is_only_offered_while_one_waits(vrx: &mut Vrx) {
+    const HOURS: u64 = 5 * 60 * 60;
+    let (releases, home) = is_installed(vrx, "only-offered");
+    let file = |version: &str| home.join(format!("newer/VRX-{version}-setup.exe"));
+    there_is(&releases, "Stable", "2.1.0");
+    vrx.cx.update(|cx| Updates::look_now_and_then(cx));
+    vrx.wait(10);
+    vrx.press("Update to v2.1.0");
+    let password = |vrx: &Vrx, is_missing| {
+        let password = &vrx.computer.gets_no_password;
+        password.store(is_missing, Ordering::Relaxed);
+    };
+    password(vrx, true);
+    vrx.press("Restart to update");
+    password(vrx, false);
+    assert!(vrx.shows("Press Restart to update to try again."));
+    was_asked(&releases);
+    vrx.wait(HOURS);
+    assert!(vrx.shows("Restart to update"));
+
+    there_is(&releases, "Stable", "2.1.1");
+    was_asked(&releases);
+    vrx.wait(HOURS);
+    assert_eq!(was_asked(&releases), ["Stable"]);
+    assert!(vrx.shows("Update to v2.1.1") && !vrx.shows("Restart to update"));
+    assert!(ends(vrx, true).is_empty() && !file("2.1.0").exists());
+    vrx.press("Update to v2.1.1");
+    assert_eq!(was_asked(&releases), ["v2.1.1"]);
+    assert!(vrx.shows("Restart to update"));
+
+    // Turning it on and off again leaves what they pressed for, in the middle of the next
+    // one too.
+    vrx.pick("Automatic updates", "On");
+    there_is(&releases, "Stable", "2.1.2");
+    vrx.cx.update(|cx| {
+        Updates::look(cx);
+        Store::change_settings(cx, |settings| settings.updates_itself = false);
+    });
+    vrx.draw();
+    assert!(vrx.shows("Restart to update") && file("2.1.1").exists());
+    assert_eq!(ends(vrx, true), ["the newer VRX, unseen"]);
+
+    // But the one that comes by itself in its place is another one.
+    vrx.pick("Automatic updates", "On");
+    vrx.wait(HOURS);
+    assert!(file("2.1.2").exists() && !file("2.1.1").exists());
+    vrx.pick("Automatic updates", "Off");
+    assert!(vrx.shows("Update to v2.1.2") && !vrx.shows("Restart to update"));
+    assert!(ends(vrx, true).is_empty());
+    std::fs::remove_dir_all(home).unwrap();
+}
+
+/// Whoever restarts VRX for a newer one hears what would be lost with that, once.
+fn a_newer_vrx_waits_for_what_is_not_saved(vrx: &mut Vrx) {
+    const STAYS: &str = "That is why VRX is still open.";
+    let (releases, home) = is_installed(vrx, "unsaved");
+    there_is(&releases, "Stable", "2.1.0");
+    vrx.press("Check for updates");
+    vrx.press("Update to v2.1.0");
+    let file = SettingsFile::open(&home).unwrap();
+    // Something has the name that VRX writes to first.
+    std::fs::create_dir(home.join("settings.new")).unwrap();
+    vrx.change(|store| store.saves_to(Some(file)));
+    vrx.cx.update(|cx| {
+        Store::change_settings(cx, |settings| settings.show_players = false);
+    });
+
+    vrx.press("Restart to update");
+    vrx.wait(4);
+    assert!(vrx.shows("Your settings cannot be saved.") && vrx.shows(STAYS));
+    assert!(ends(vrx, false).is_empty());
+    vrx.press("Restart to update");
+    vrx.wait(4);
+    assert_eq!(ends(vrx, false), ["the newer VRX"]);
+    vrx.change(|store| store.saves_to(None));
+    std::fs::remove_dir_all(home).unwrap();
+}
+
+/// What is wrong with the history stands on a page once, also while VRX stays open for that.
+fn activity_says_once_why_vrx_stays_open(vrx: &mut Vrx) {
+    const STAYS: &str = "That is why VRX is still open.";
+    let (releases, home) = is_installed(vrx, "stays-open");
+    there_is(&releases, "Stable", "2.1.0");
+    vrx.press("Check for updates");
+    vrx.press("Update to v2.1.0");
+    let file = home.join("history.db");
+    vrx.cx.update(|cx| pretend::use_history(cx, &file));
+    vrx.draw();
+    // Another program has the file.
+    let other = rusqlite::Connection::open(&file).unwrap();
+    other.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let says = |vrx: &mut Vrx| {
+        let is_it = |words: &str| words.contains("what you deleted is still in there");
+        let says = vrx.read().iter().filter(|(words, _)| is_it(words)).count();
+        (says, vrx.shows(STAYS))
+    };
+    vrx.press("Activity");
+    vrx.press("Clear");
+    vrx.press("Clear");
+    vrx.wait(1);
+    assert_eq!(says(vrx), (1, false));
+    vrx.press("Restart");
+    vrx.wait(4);
+    assert_eq!(says(vrx), (1, true));
+    vrx.press("Friends");
+    assert_eq!(says(vrx), (1, true));
+    drop(other);
+    vrx.wait(61);
+    for page in ["Friends", "Activity"] {
+        vrx.press(page);
+        assert_eq!(says(vrx), (0, false), "{page}");
+    }
+    std::fs::remove_dir_all(home).ok();
+}
+
 /// Whoever changes their mind gets nothing that they did not press for.
 fn a_newer_vrx_can_be_put_off(vrx: &mut Vrx) {
     let (releases, home) = is_installed(vrx, "put-off");
@@ -6516,6 +7139,28 @@ fn a_password_stays_in_its_box(vrx: &mut Vrx) {
         other => panic!("not signed in but {other:?}"),
     });
     assert_eq!(key, "hunter2");
+}
+
+/// The credential store takes its time. When the platform is off by then, nobody asks it.
+fn a_platform_that_is_off_by_then_is_not_asked(vrx: &mut Vrx) {
+    let checks = |vrx: &mut Vrx| vrx.asked.take().get("check").copied();
+    sign_in(vrx, "hunter2");
+    checks(vrx);
+    vrx.cx.update(|cx| {
+        flick(cx);
+        turn_off(cx);
+    });
+    vrx.draw();
+    assert!(vrx.asked.take().is_empty());
+    assert!(!is_signed_in(vrx));
+    // It can be on again before VRX notices.
+    vrx.cx.update(|cx| {
+        flick(cx);
+        flick(cx);
+    });
+    vrx.draw();
+    assert_eq!(checks(vrx), Some(1));
+    assert!(is_signed_in(vrx));
 }
 
 /// Turning a platform off keeps its sign-in for later. When the platform cannot
@@ -6607,9 +7252,13 @@ fn lost_settings_sign_in_nowhere(vrx: &mut Vrx) {
     assert_eq!(on, [FIRST]);
 }
 
+fn turn_off(cx: &mut gpui::App) {
+    Store::change_settings(cx, |settings| settings.platforms.retain(|on| *on != FIRST));
+}
+
 /// Turns the first platform off and on without waiting for anything.
 fn flick(cx: &mut gpui::App) {
-    Store::change_settings(cx, |settings| settings.platforms.retain(|on| *on != FIRST));
+    turn_off(cx);
     Store::change_settings(cx, |settings| settings.platforms = Platform::ALL.to_vec());
 }
 
@@ -6667,6 +7316,87 @@ fn a_sign_in_is_not_checked_without_end(vrx: &mut Vrx) {
     }
 }
 
+/// That there is none is only said once every platform said so.
+fn a_zero_is_not_made_up(vrx: &mut Vrx) {
+    const ZEROS: [&str; 4] = [
+        "Friends online: 0",
+        "In game right now: 0",
+        "Hot instances: 0",
+        "0 friends",
+    ];
+    let other = Platform::ALL[1];
+    vrx.change(|store| store.settings.hot_least = 10);
+    for (keys, has_some) in [
+        // Nobody says who is online there.
+        (&[(other, DEAF)] as &[_], false),
+        // One list did not come, and the other platform is there.
+        (&[(FIRST, SILENT), (other, "key")], true),
+    ] {
+        vrx.cx.update(|cx| {
+            for (platform, key) in keys {
+                Accounts::sign_in(cx, *platform, "Mica".into(), Secret::new(*key));
+            }
+        });
+        vrx.draw();
+        // For a moment it can still come, and later it did not.
+        for wait in [0, 3 * 60] {
+            vrx.wait(wait);
+            vrx.press("Hot Instances");
+            assert!(!vrx.shows("No hot instances right now"), "{keys:?}");
+            vrx.press("Dashboard");
+            assert!(vrx.shows("Hot instances: …"), "{keys:?}");
+            assert_eq!(vrx.shows("Friends online: …"), !has_some, "{keys:?}");
+            assert_eq!(ZEROS.map(|zero| vrx.shows(zero)), [false; 4], "{keys:?}");
+            vrx.press("Friends");
+            assert_eq!(vrx.shows("In-Game (…)"), !has_some, "{keys:?}");
+            // Whoever is not there yet can be among those.
+            assert!(vrx.shows("Offline (…)") && !vrx.shows("(0)"), "{keys:?}");
+        }
+        vrx.cx.update(|cx| {
+            for (platform, _) in keys {
+                Accounts::sign_out(cx, *platform);
+            }
+        });
+        vrx.draw();
+    }
+}
+
+/// One platform repeats what waits there once it is connected. Until then, nobody knows
+/// whether that is nothing.
+fn the_inbox_waits_for_what_waited(vrx: &mut Vrx) {
+    let says_nothing = |vrx: &mut Vrx| (vrx.shows("Nothing waiting"), vrx.shows("0 waiting"));
+    vrx.press("Inbox");
+    for (platform, takes) in [(FIRST, 0), (Platform::ALL[1], 10)] {
+        vrx.cx.update(|cx| {
+            Accounts::sign_in(cx, platform, "Mica".into(), Secret::new("key"));
+        });
+        vrx.draw();
+        vrx.change(|store| store.data.inbox.clear());
+        let is_known = takes == 0;
+        assert_eq!(says_nothing(vrx), (is_known, is_known), "{platform:?}");
+        assert_eq!(vrx.shows("Loading…"), !is_known, "{platform:?}");
+        vrx.wait(takes);
+        assert_eq!(says_nothing(vrx), (true, true), "{platform:?}");
+        // After each break it says what came in the meantime, also after a short one.
+        for minutes in [0, 8 * 60] {
+            sleeps(vrx, minutes);
+            // Until it is connected again, and until that has said everything.
+            for second in 0..15 {
+                let expected = (is_known, is_known);
+                assert_eq!(says_nothing(vrx), expected, "{platform:?} {second}");
+                vrx.wait(1);
+                vrx.change(|store| store.data.inbox.clear());
+            }
+            assert_eq!(vrx.shows("Loading…"), !is_known, "{platform:?}");
+            vrx.wait(3);
+            vrx.change(|store| store.data.inbox.clear());
+            assert_eq!(says_nothing(vrx), (true, true), "{platform:?}");
+        }
+        vrx.cx.update(|cx| Accounts::sign_out(cx, platform));
+        vrx.draw();
+    }
+}
+
 /// Only the connection may say who is online. Before it did, nobody is offline for sure.
 fn who_is_online_is_not_made_up(vrx: &mut Vrx) {
     const UNSEEN: &str = "VRX can’t see yet who is online on ";
@@ -6695,15 +7425,138 @@ fn who_is_online_is_not_made_up(vrx: &mut Vrx) {
     assert!(friends(vrx, FIRST, DEAF) > 0 && !vrx.shows(UNSEEN));
 }
 
+/// Invites, and where friends go, only come over the connection. Without one for a while,
+/// a page cannot say that nothing is there, or that this is how it is.
+fn a_page_says_when_it_may_be_out_of_date(vrx: &mut Vrx) {
+    const NOTHING: &str = "Nothing waiting";
+    let name = FIRST.info().name;
+    let is_old = format!("No live connection to {name} right now, so this may be out of date.");
+    let signs_in = |vrx: &mut Vrx, key: &str| {
+        vrx.cx.update(|cx| {
+            Accounts::sign_in(cx, FIRST, "Mica".into(), Secret::new(key));
+            Store::change(cx, |store| store.data.inbox.clear());
+        });
+        vrx.draw();
+        assert!(is_signed_in(vrx));
+    };
+    signs_in(vrx, DEAF);
+    vrx.press("Inbox");
+    assert!(
+        !vrx.shows(NOTHING) && !vrx.shows(&is_old),
+        "it only just began"
+    );
+    vrx.wait(3 * 60);
+    for page in ["Inbox", "Friends", "Hot Instances", "Dashboard"] {
+        vrx.press(page);
+        assert!(vrx.shows(&is_old) && !vrx.shows(NOTHING), "{page}");
+    }
+    let signs_out = |vrx: &mut Vrx| {
+        vrx.cx.update(|cx| Accounts::sign_out(cx, FIRST));
+        vrx.draw();
+    };
+    signs_out(vrx);
+    // Once is enough, whether there never was a list or only an old one.
+    for (key, friends) in [
+        (SILENT, "friends could not load, so they are missing here."),
+        (
+            FADES,
+            "friends could not refresh. Showing what loaded last.",
+        ),
+    ] {
+        signs_in(vrx, key);
+        vrx.wait(3 * 60);
+        vrx.press("Friends");
+        vrx.press("Refresh");
+        assert!(vrx.shows(&format!("{name} {friends}")), "{key}");
+        assert!(!vrx.shows(&is_old), "{key}");
+        // Another list would not help the Inbox, and VRX connects again by itself.
+        vrx.press("Inbox");
+        assert!(vrx.shows(&is_old) && !vrx.shows(NOTHING), "{key}");
+        let again = vrx
+            .named()
+            .into_iter()
+            .find(|(name, _)| name == "Try again");
+        assert_eq!(again, None, "{key}");
+        signs_out(vrx);
+    }
+    signs_in(vrx, "key");
+    vrx.change(|store| store.data.inbox.clear());
+    vrx.press("Inbox");
+    assert!(vrx.shows(NOTHING) && !vrx.shows(&is_old));
+    // A short break is nothing to talk about.
+    vrx.cx.update(Links::wake);
+    vrx.draw();
+    assert!(vrx.shows(NOTHING) && !vrx.shows(&is_old));
+}
+
+/// Neither the list of friends says anything about it, nor what the user does in VRX.
+fn the_inbox_is_up_to_the_live_connection_alone(vrx: &mut Vrx) {
+    let signs_in = |vrx: &mut Vrx, key: &str| {
+        vrx.cx.update(|cx| {
+            Accounts::sign_in(cx, FIRST, "Mica".into(), Secret::new(key));
+        });
+        vrx.draw();
+    };
+    signs_in(vrx, MOODY);
+    vrx.wait(65);
+    vrx.press("Friends");
+    vrx.press("Refresh");
+    assert!(vrx.shows("friends could not refresh. Showing what loaded last."));
+    vrx.press("Inbox");
+    assert!(vrx.shows("Sent you a friend request") && !vrx.shows("could not be reached"));
+    vrx.cx.update(|cx| Accounts::sign_out(cx, FIRST));
+    vrx.draw();
+
+    signs_in(vrx, DEAF);
+    vrx.change(|store| store.data.inbox.clear());
+    a_friend_can_be_unfriended(vrx);
+    vrx.press("Inbox");
+    assert!(!vrx.shows("Nothing waiting"), "nobody knows that yet");
+}
+
+/// Only the platform can say that an instance is gone. While it does not answer, VRX does
+/// not know.
+fn an_instance_is_only_gone_when_the_platform_says_so(vrx: &mut Vrx) {
+    let (gone, unknown) = (
+        "This instance is no longer here.",
+        "Couldn’t load this instance.",
+    );
+    for (room, says, never) in [("77777", gone, unknown), (pretend::LOST, unknown, gone)] {
+        vrx.change(|store| {
+            for friend in store.data.friends_mut().values_mut() {
+                if let Some(place) = friend.place_mut() {
+                    place.world_id = "harbor".into();
+                    place.world = "Harbor".into();
+                    place.instance_id = room.into();
+                }
+            }
+        });
+        vrx.press("Hot Instances");
+        vrx.press("Harbor");
+        vrx.wait(5);
+        vrx.change(|store| {
+            for friend in store.data.friends_mut().values_mut() {
+                if let Some(place) = friend.place_mut() {
+                    place.instance_id = "elsewhere".into();
+                }
+            }
+        });
+        assert!(vrx.shows(says) && !vrx.shows(never), "{room}");
+        vrx.key("escape");
+    }
+}
+
 /// What a list leaves out is said, or the user looks for something that is not gone.
 fn a_list_that_is_not_whole_says_so(vrx: &mut Vrx) {
     const AVATARS: &str = "Some avatars couldn’t be shown.";
     const GROUPS: &str = "Some groups could not be shown.";
-    let garden = "The Conservatory After Rain";
-    let favorites = format!(
-        "VRX only shows your {} favorites from the first ",
-        FIRST.info().name
-    );
+    const NO_FAVORITES: &str = "No favorite worlds yet";
+    let (garden, aurora) = ("The Conservatory After Rain", "Aurora Transit Lounge");
+    let night = "Night Shift Radio Telescope";
+    let platform = FIRST.info().name;
+    let favorites = format!("VRX only shows your {platform} favorites from the first ");
+    let worlds = format!("Some of your {platform} favorites couldn’t be shown.");
+    let may_be_one = format!("VRX doesn’t know all of your {platform} favorites");
     for (key, is_whole) in [(GAPS, false), ("key", true)] {
         vrx.cx.update(|cx| {
             Accounts::sign_in(cx, FIRST, "Mica".into(), Secret::new(key));
@@ -6715,9 +7568,20 @@ fn a_list_that_is_not_whole_says_so(vrx: &mut Vrx) {
         vrx.press("Explore");
         vrx.press("Favorites");
         assert_eq!(vrx.shows(&favorites), !is_whole);
+        assert_eq!(vrx.shows(&worlds), !is_whole);
         vrx.press(garden);
         vrx.press(&format!("Favorites for {garden}, starred"));
         assert_eq!(vrx.shows("VRX only shows the first "), !is_whole);
+        // It says no number that can be too low. This one is in a group, and that is all.
+        assert_eq!(vrx.shows("Quiet places, 2/100"), is_whole);
+        assert!(!vrx.shows(&may_be_one));
+        vrx.key("escape");
+        vrx.key("escape");
+        vrx.press("Popular now");
+        vrx.press(aurora);
+        vrx.press(&format!("Favorites for {aurora}"));
+        assert!(vrx.shows("Quiet places"));
+        assert_eq!(vrx.shows(&may_be_one), !is_whole);
         vrx.key("escape");
         vrx.key("escape");
         vrx.cx.update(|cx| Accounts::sign_out(cx, FIRST));
@@ -6742,6 +7606,26 @@ fn a_list_that_is_not_whole_says_so(vrx: &mut Vrx) {
         vrx.draw();
         assert!(vrx.shows(note) && !vrx.shows(nothing), "{page}");
     }
+    vrx.press("Explore");
+    vrx.press("Favorites");
+    for world in [garden, night] {
+        vrx.press(world);
+        vrx.press(&format!("Favorites for {world}, starred"));
+        vrx.press("Quiet places");
+        vrx.key("escape");
+        vrx.key("escape");
+        assert!(!vrx.shows(world), "it is no favorite anymore");
+        vrx.wait(5);
+    }
+    assert!(vrx.shows(&worlds) && !vrx.shows(NO_FAVORITES));
+    vrx.cx.update(|cx| Accounts::sign_out(cx, FIRST));
+    vrx.draw();
+    vrx.cx.update(|cx| {
+        Accounts::sign_in(cx, FIRST, "Mica".into(), Secret::new("key"));
+    });
+    vrx.press("Friends");
+    vrx.press("Explore");
+    assert!(!vrx.shows(&worlds) && vrx.shows(NO_FAVORITES));
 }
 
 /// While an account is not known, VRX cannot say that there are no rooms.
@@ -6797,14 +7681,31 @@ fn a_second_vrx_signs_in_nowhere(vrx: &mut Vrx) {
     assert!(!is_signed_in(vrx));
 }
 
-/// What is under way when its platform goes off is finished: signing in, signing
-/// out, and saving a new key that has taken the old one's place.
+/// Goes on until the platform was asked this, and not until VRX has the answer.
+fn until_asked(vrx: &mut Vrx, what: &str) {
+    while !vrx.asked.take().contains_key(what) {
+        assert!(vrx.cx.background_executor.tick(), "nobody asks: {what}");
+    }
+}
+
+/// What a platform was asked before it goes off is finished: signing in, and saving a new key
+/// that has taken the old one's place. So is signing out. What waited in line until then does
+/// not go out anymore, and with the platform on again, VRX begins anew.
 fn turning_a_platform_off_leaves_nothing_half_done(vrx: &mut Vrx) {
     let secret = Secret::new;
-    vrx.cx.update(|cx| {
-        Accounts::sign_in(cx, FIRST, "mica".into(), secret("hunter2"));
-        flick(cx);
-    });
+    let signs_in = |password| {
+        move |cx: &mut gpui::App| Accounts::sign_in(cx, FIRST, "mica".into(), secret(password))
+    };
+    let standing = |vrx: &mut Vrx| vrx.store(|store| store.accounts.standing(FIRST).cloned());
+    vrx.cx.update(signs_in("hunter2"));
+    vrx.cx.update(flick);
+    vrx.draw();
+    assert_eq!(standing(vrx), Some(Standing::SignedOut));
+    assert!(vrx.asked.take().is_empty());
+
+    vrx.cx.update(signs_in("hunter2"));
+    until_asked(vrx, "sign in");
+    vrx.cx.update(flick);
     vrx.draw();
     assert!(is_signed_in(vrx));
 
@@ -6818,21 +7719,14 @@ fn turning_a_platform_off_leaves_nothing_half_done(vrx: &mut Vrx) {
     vrx.draw();
     assert!(!is_signed_in(vrx), "it was forgotten");
 
-    let sign_in = |cx: &mut gpui::App| {
-        Accounts::sign_in(cx, FIRST, "mica".into(), secret(CHANGES));
-    };
-    vrx.cx.update(sign_in);
+    vrx.cx.update(signs_in(CHANGES));
     vrx.draw();
-    vrx.cx.update(|cx| {
-        // The check begins, and its platform goes off before the answer.
-        flick(cx);
-        Store::change_settings(cx, |settings| settings.platforms.retain(|on| *on != FIRST));
-    });
+    vrx.asked.take();
+    vrx.cx.update(|cx| Accounts::doubt(cx, FIRST));
+    until_asked(vrx, "check");
+    vrx.cx.update(turn_off);
     vrx.draw();
-    assert_eq!(
-        vrx.store(|store| store.accounts.standing(FIRST).cloned()),
-        None
-    );
+    assert_eq!(standing(vrx), None);
     vrx.cx.update(flick);
     vrx.draw();
     let key = vrx.store(|store| match store.accounts.standing(FIRST) {
@@ -6853,9 +7747,29 @@ const SIGNED_IN: &[Check] = &[
         all_licenses_can_be_read,
     ),
     ("every page opens", every_page_opens),
+    (
+        "words that are too long are not searched for",
+        words_that_are_too_long_are_not_searched_for,
+    ),
+    (
+        "an instance is only gone when the platform says so",
+        an_instance_is_only_gone_when_the_platform_says_so,
+    ),
     ("words fit on another screen", words_fit_on_another_screen),
     ("a card alone stays low", a_card_alone_stays_low),
     ("hot places fill their rows", hot_places_fill_their_rows),
+    (
+        "nothing is called cold after a long sleep",
+        nothing_is_called_cold_after_a_long_sleep,
+    ),
+    (
+        "nothing is called cold without a connection",
+        nothing_is_called_cold_without_a_connection,
+    ),
+    (
+        "a list that has to wait after a long sleep is told",
+        a_list_that_has_to_wait_after_a_long_sleep_is_told,
+    ),
     ("worlds grow with the window", worlds_grow_with_the_window),
     (
         "a wider window asks for no picture again",
@@ -7052,6 +7966,10 @@ const SIGNED_IN: &[Check] = &[
     ("a long popup scrolls", a_long_popup_scrolls),
     ("the rooms are there", the_rooms_are_there),
     (
+        "a crowd in an instance is not all listed",
+        a_crowd_in_an_instance_is_not_all_listed,
+    ),
+    (
         "every time fits at the end of a row",
         every_time_fits_at_the_end_of_a_row,
     ),
@@ -7067,6 +7985,10 @@ const SIGNED_IN: &[Check] = &[
         a_search_finds_what_is_long_ago,
     ),
     ("the inbox counts what is new", the_inbox_counts_what_is_new),
+    (
+        "an inbox that is full says so",
+        an_inbox_that_is_full_says_so,
+    ),
     ("a sheet can be pulled", a_sheet_can_be_pulled),
     (
         "a newer VRX comes step by step",
@@ -7080,6 +8002,18 @@ const SIGNED_IN: &[Check] = &[
     (
         "a newer VRX gives way to a newer one",
         a_newer_vrx_gives_way_to_a_newer_one,
+    ),
+    (
+        "a newer VRX is only offered while one waits",
+        a_newer_vrx_is_only_offered_while_one_waits,
+    ),
+    (
+        "a newer VRX waits for what is not saved",
+        a_newer_vrx_waits_for_what_is_not_saved,
+    ),
+    (
+        "Activity says once why VRX stays open",
+        activity_says_once_why_vrx_stays_open,
     ),
     ("a newer VRX can be put off", a_newer_vrx_can_be_put_off),
     (
@@ -7203,6 +8137,10 @@ const SIGNED_IN: &[Check] = &[
         "trouble with the settings shows everywhere",
         trouble_with_the_settings_shows_everywhere,
     ),
+    (
+        "a backup that failed unseen shows everywhere",
+        a_backup_that_failed_unseen_shows_everywhere,
+    ),
     ("an hour costs little", an_hour_costs_little),
     ("looking around costs little", looking_around_costs_little),
     ("refresh keeps its distance", refresh_keeps_its_distance),
@@ -7253,6 +8191,11 @@ const SIGNED_OUT: &[Check] = &[
         "one silent platform leaves the other",
         one_silent_platform_leaves_the_other,
     ),
+    (
+        "nothing is only said when everybody answered",
+        nothing_is_only_said_when_everybody_answered,
+    ),
+    ("an empty section says why", an_empty_section_says_why),
     (
         "what is on its way is not missing",
         what_is_on_its_way_is_not_missing,
@@ -7325,6 +8268,27 @@ const SIGNED_OUT: &[Check] = &[
         a_sign_in_is_not_checked_without_end,
     ),
     ("who is online is not made up", who_is_online_is_not_made_up),
+    ("a zero is not made up", a_zero_is_not_made_up),
+    (
+        "another app's history can lack some friends",
+        another_apps_history_can_lack_some_friends,
+    ),
+    (
+        "the Inbox waits for what waited",
+        the_inbox_waits_for_what_waited,
+    ),
+    (
+        "a list that stays away after a long sleep is told",
+        a_list_that_stays_away_after_a_long_sleep_is_told,
+    ),
+    (
+        "a page says when it may be out of date",
+        a_page_says_when_it_may_be_out_of_date,
+    ),
+    (
+        "the inbox is up to the live connection alone",
+        the_inbox_is_up_to_the_live_connection_alone,
+    ),
     (
         "a list that is not whole says so",
         a_list_that_is_not_whole_says_so,
@@ -7333,6 +8297,10 @@ const SIGNED_OUT: &[Check] = &[
     (
         "a second VRX signs in nowhere",
         a_second_vrx_signs_in_nowhere,
+    ),
+    (
+        "a platform that is off by then is not asked",
+        a_platform_that_is_off_by_then_is_not_asked,
     ),
     (
         "turning a platform off leaves nothing half done",

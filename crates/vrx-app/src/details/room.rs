@@ -2,7 +2,7 @@
 
 use gpui::{Context, IntoElement, ParentElement, Render, Window};
 use vrx_core::{Friend, TagFamily, find_tag};
-use vrx_platforms::LinkTo;
+use vrx_platforms::{LinkTo, Problem};
 use vrx_ui::{
     Ui,
     kit::*,
@@ -34,6 +34,10 @@ const OPEN_WORLD: Words = words("About this world", "このワールドについ
 const GONE: Words = words(
     "This instance is no longer here.",
     "このインスタンスはもうありません。",
+);
+const NOT_LOADED: Words = words(
+    "Couldn’t load this instance.",
+    "このインスタンスを読み込めませんでした。",
 );
 
 pub struct RoomDetails {
@@ -67,10 +71,17 @@ impl Render for RoomDetails {
                 room: self.room.clone(),
             };
             let answer = platform.map(|platform| store.asks.answer(platform, &question));
-            return if answer == Some(Answer::Loading) {
-                details.child(loading_rows("loading", 3))
-            } else {
-                details.child(empty_state(Icon::Hot, ui.say(GONE), ""))
+            return match answer {
+                Some(Answer::Loading) => details.child(loading_rows("loading", 3)),
+                None
+                | Some(Answer::Here(None))
+                | Some(Answer::Failed(Problem::Refused) | Answer::Here(Some(Problem::Refused))) => {
+                    details.child(empty_state(Icon::Hot, ui.say(GONE), ""))
+                }
+                // It may well be there: the platform has not said.
+                Some(Answer::Failed(_) | Answer::Here(Some(_))) => {
+                    details.child(warning(ui.say(NOT_LOADED)))
+                }
             };
         };
         let name = store.data.world_name(&self.world);

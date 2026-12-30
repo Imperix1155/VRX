@@ -171,7 +171,7 @@ impl PersonDetails {
             return;
         };
         if let Some(theirs) = account_notes::settle(cx, about) {
-            self.note.set(&theirs, cx);
+            self.note.fill(&theirs, cx);
         }
     }
 }

@@ -26,6 +26,7 @@ use crate::{
     data::{Data, Key},
     favorites::{FirstGroup, is_in_a_group},
     history::{LastTimes, Owner},
+    link::Places,
     people::found_row,
     settings::{FriendOrder, Settings},
     store::{PageId, Store},
@@ -222,6 +223,15 @@ impl Fold {
         }
     }
 
+    /// Whether everybody in it looks offline.
+    fn is_offline(&self) -> bool {
+        match self {
+            Self::Section(section) => *section == Section::Offline,
+            Self::OfflineFavorites => true,
+            Self::Group(_) => false,
+        }
+    }
+
     fn turn(&self, settings: &mut Settings) {
         if let Self::OfflineFavorites = self {
             settings.offline_favorites = !settings.offline_favorites;
@@ -297,10 +307,12 @@ struct Asked {
     uses_game: bool,
     words: String,
     language: Language,
+    /// How far VRX is with who is online on the platforms that are showing.
+    places: Places,
 }
 
 impl Asked {
-    fn new(words: &str, ui: &Ui, store: &Store) -> Self {
+    fn new(words: &str, places: Places, ui: &Ui, store: &Store) -> Self {
         let settings = &store.settings;
         let newest = store.data.events.front().map(|entry| entry.id);
         Self {
@@ -314,6 +326,7 @@ impl Asked {
             uses_game: settings.game_favorites,
             words: words.trim().to_owned(),
             language: ui.language,
+            places,
         }
     }
 
@@ -343,10 +356,25 @@ impl Asked {
                 Section::InGame | Section::Online | Section::Offline => (who, Vec::new()),
             };
             let is_open = |fold: &Fold| is_searching || !self.folded.contains(&fold.key());
-            let header = |fold: Fold, name: &str, who: &[&Person], open: bool| Line::Header {
-                fold,
-                title: format!("{name} ({})", who.len()),
-                open,
+            let header = |fold: Fold, name: &str, who: &[&Person], open: bool| {
+                let is_known = match self.places {
+                    Places::Known => true,
+                    // Somebody who did not come can be the one.
+                    Places::InPart => !who.is_empty(),
+                    // As long as VRX does not know who is online, that can be anybody who
+                    // looks offline. So neither their number nor a zero is right.
+                    Places::Missing | Places::Loading => !who.is_empty() && !fold.is_offline(),
+                };
+                let how_many = if is_known {
+                    who.len().to_string()
+                } else {
+                    sources::NOT_YET.to_owned()
+                };
+                Line::Header {
+                    fold,
+                    title: format!("{name} ({how_many})"),
+                    open,
+                }
             };
             let line = |person: &&Person| Line::Person(section, Box::new((*person).clone()));
             let fold = Fold::Section(section);
@@ -446,7 +474,9 @@ impl Friends {
         self.ask_the_file(cx);
         let ui = cx.global::<Ui>();
         let store = Store::of(cx);
-        let asked = Asked::new(&self.search.text(cx), ui, store);
+        let sources = Sources::friends(sources::FRIENDS, ui, store);
+        let places = sources.places(store, cx.background_executor().now());
+        let asked = Asked::new(&self.search.text(cx), places, ui, store);
         if let Some((_, lines)) = self.listed.as_ref().filter(|(for_, _)| *for_ == asked) {
             return lines.clone();
         }
@@ -482,11 +512,14 @@ impl Render for Friends {
         let list = (count > 0)
             .then(|| long_list(lines, Line::kind, move |line, _, cx| line.draw(&words, cx)));
 
-        // While friends are on their way, nobody knows how many there are.
+        // While friends are on their way, nobody knows how many there are. When some did not
+        // come, a notice says so, and that there are none is not true.
         let how_many = if sources.is_loading() {
             ui.say(LOADING).to_owned()
-        } else {
+        } else if count > 0 || sources.is_all_here() {
             people(ui, count)
+        } else {
+            sources::NOT_YET.to_owned()
         };
         let orders = FriendOrder::ALL.map(|order| (order, ui.say(order.label())));
         let order = segmented(
@@ -511,7 +544,7 @@ impl Render for Friends {
                             .at_end(refresh),
                     )
                     .children(sources.notices(ui))
-                    .children(sources::nobody_seen(ui, store))
+                    .children(sources::unseen(ui, store, cx.background_executor().now()))
                     .child(text_field("search", &self.search, ui.say(SEARCH)))
                     .children(list)
                     .children(loading)
@@ -622,6 +655,7 @@ mod tests {
             uses_game: true,
             words: String::new(),
             language: ui.language,
+            places: Places::Known,
         };
         let count = |asked: &Asked, favorites| {
             let lines = asked.lines(&ui, &data, &LastTimes::new());

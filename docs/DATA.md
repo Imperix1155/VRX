@@ -121,7 +121,7 @@ form names accounts, friends and worlds.
 | `account_notes`, `game_favorites`, `reads_friends` | What VRX may send to or read from the accounts |
 | `backs_up`, `backup_every`, `backups_kept`, `backup_folder` | Automatic backups. No folder means `backups/`. |
 | `backup_mark` | A random number that tells this VRX's backups from another's in the same folder. 0 is none yet. |
-| `history_began_anew` | The history was damaged and a new one began: `file`, the name of the damaged one, and `is_seen`, whether the user closed the notice. Empty again once a restore brought a history back. |
+| `history_began_anew` | The history was damaged and a new one began: `file`, the name of the damaged one, and `is_seen`, whether the user closed the notice. Empty again once a restore brought a history back, which it does not while `keep_for` is `Session`. |
 | `restored` | The number of the restore these settings are from. See [Restoring](#restoring). |
 | `is_set_up` | The first-time setup is done |
 | `updates_itself`, `channel`, `with_computer` | Updates, and starting with the computer |
@@ -160,7 +160,7 @@ notes would look as if the user had deleted them, and VRX would delete them on t
 | Is no JSON object, or cannot be read | Starts with `Settings::lost()`: defaults, with the three safe values above. Keeps the file as `settings.unread.json`. | The setup, with a notice that names the copy |
 | Has `personal` or `linked` that cannot be read | Reads the rest, starts those empty, and keeps the file as `settings.unread.json` | The same notice |
 | Has a `format` above `FORMAT` | Reads what it knows. Never writes: `save` fails with `Unsupported`. | A notice to update VRX. Changes last until VRX closes. |
-| Cannot be written (read-only, disk full) | Keeps the settings in memory and tries again with the next change. When the last try at the end fails, the log says why. | A notice that settings cannot be saved |
+| Cannot be written (read-only, disk full) | Keeps the settings in memory, and tries again every minute and with the next change. The log says why, once. At the end VRX tries for three seconds. When that fails, the window comes back if no page has said so before. | A notice that settings cannot be saved |
 | Belongs to another VRX that does not answer | Runs without the folder, with the defaults | The setup, then the same notice |
 
 An unread copy is a second name for the same file where the disk allows it, and a copy
@@ -216,7 +216,7 @@ own account, so each account has its own history. Times are seconds since 1970.
 | `met` | Somebody who was in that instance | `stay`, `person`, `name`, `came`, `gone` |
 | `logs` | A game log file VRX has read | `file`, `began`, `until`: how far it is saved |
 | `forgotten` | Until when instances were deleted, by the user or because they were too old or too many | `at`. A row with empty `platform` and `account` is for all accounts. Reading a log again brings nothing back. |
-| `extra` | A named value | Empty in `history.db`, except during a restore. A backup has the settings here. |
+| `extra` | A named value | In `history.db`: `clock`, which is [what time it was at least](#how-much-stays) when VRX tidied last, and `restored` during a restore. A backup has the settings here. |
 
 In code, an instance is a room and a visit is a stay.
 
@@ -224,6 +224,10 @@ In code, an instance is a room and a visit is a stay.
 
 - `keep_for` decides how old a row in `events`, `names` and `stays` may be. `friends` follows
   the friends list instead.
+- While the computer's clock is wrong and ahead, everything looks too old. So somebody else has to
+  say what time it is (`history/clock.rs`): every answer of a platform and of GitHub does. While none
+  comes, VRX goes by the last one there was, and adds how long VRX has been open since. Before the
+  first one ever, nothing is too old. While the clock is behind, VRX goes by the clock.
 - `Session` saves none of these four and deletes what is in them, and in `logs`. `forgotten`
   stays.
 - When a longer time follows, VRX saves what it has in memory, friends and entries. It passes
@@ -231,7 +235,8 @@ In code, an instance is a room and a visit is a stay.
   (`Reading::passes_over` in `rooms.rs`).
 - 1,000,000 events and 100,000 stays at most. The oldest go first (`EVENTS_MOST`,
   `STAYS_MOST`).
-- `Store::tidy` runs once an hour and applies both, and the 24 hours for `worlds`.
+- `Store::tidy` applies both, and the 24 hours for `worlds`. It runs once an hour, when VRX first
+  hears what time it is, and when the user picks a shorter time.
 - VRX keeps the last 300 events of each account in memory when it starts, and what happens then.
   Of more than 3,000 (`ENTRIES_MOST`) it lets the oldest go, which are on file. Of those, it still
   keeps the last one of each friend (`Data::let_go`).
@@ -250,7 +255,7 @@ In code, an instance is a room and a visit is a stay.
 | Is damaged, is no SQLite file, or is not VRX's | Sets it aside and begins a new one. See [below](#a-damaged-history). | A notice on every page that names the file, with **Restore…** and **Close** |
 | Is damaged in a part that VRX only reads | What cannot be read is not shown. The log has SQLite's code. | A notice on **Activity** that the saved activity could not be read |
 | Cannot be opened for another reason | Keeps history in memory until VRX closes | A notice on **Activity** that it cannot save |
-| Is read-only, locked, or the disk is full | Still reads. Up to 500 writes wait and are tried again. Beyond that, the oldest additions are dropped. A deletion is never dropped. | A notice on **Activity** that fits: the disk is full, cannot save, still to delete, or a part is missing |
+| Is read-only, locked, or the disk is full | Still reads. Up to 500 writes wait and are tried again. Beyond that, the oldest additions are dropped. A deletion is never dropped. | A notice on **Activity** that fits: the disk is full, cannot save, still to delete, or a part is missing. When the user ends VRX before it is over, the same on every page |
 
 A row whose `kind` VRX does not know is left out when reading. The other rows show.
 
@@ -316,7 +321,10 @@ The IDs of the user's own accounts are in it.
 - A restore that worked deletes earlier safety copies (`clear_safeties`): those older than 7
   days, and beyond 5 the oldest. So somebody who tries one backup after another can still go back
   to what they had first. Without another restore, one goes with the automatic backups: after 7
-  days, once `backups_kept` newer backups with history are there.
+  days, once `backups_kept` newer backups with history are there. When the computer's clock leaps,
+  VRX still knows how old a copy is that it made since it opened. Beyond that it goes by what the
+  platforms and GitHub say (`Store::time`): a copy gets the later of both times, and only the
+  earlier of both makes one old.
 - The list to restore from has the safety copies in VRX's own folder whatever their mark is.
 - A copy is written to `copying.db`, checked like a backup that is to be restored, and only
   then put in place.
@@ -336,8 +344,8 @@ The IDs of the user's own accounts are in it.
 
 The file is copied to `restoring.db` first and opened so that nothing in it can run. Then:
 
-1. VRX makes a safety copy of what is there now. It goes to `backups/` when the chosen folder
-   cannot be used. When the history is damaged, VRX sets it aside, and the copy has only
+1. VRX makes a safety copy of what is there now. It goes to `backups/` when it cannot be written
+   to the chosen folder. When the history is damaged, VRX sets it aside, and the copy has only
    `AboutFriends`.
 2. `replace` swaps the tables in one transaction. A backup without history leaves the history
    as it is, and so does `keep_for` when it is `Session`. `forgotten` is merged, so a game's log
@@ -379,21 +387,30 @@ is for other programs, and VRX never reads it back.
 }
 ```
 
-`gameFavorites` is `included`, `off` or `unavailable`. Only accounts that are signed in are in
-it, and nothing says whose accounts they are. `friends` also has people who are not in the
-friends list, but have a note, a star or a place in a favorite group of the game. Their `name` is
-null, and so is that of a world whose name VRX does not know. While the friends list of a platform
-is not loaded, or only a part of it, `friendsListLoaded` is false, and the answer on screen names
-the platform. VRX 1 wrote format 1. Raise `FORMAT` in `export.rs` when the file is put together in another way.
+`gameFavorites` is `included`, `off` or `unavailable`. The last one also stands for a platform on
+which the user has more favorites than VRX reads, or one that is gone. What VRX has of them is in the file, and the
+answer on screen says that some are missing. Only accounts that are signed in are in it, and nothing
+says whose accounts they are. `friends` also has people who are not in the friends list, but have a
+note, a star or a place in a favorite group of the game. Their `name` is null, and so is that of a
+world whose name VRX does not know. While the friends list of a platform is not loaded, or only a
+part of it, `friendsListLoaded` is false, and the answer on screen names the platform. VRX 1 wrote
+format 1. Raise `FORMAT` in `export.rs` when the file is put together in another way.
 
 ## Bringing in another app's history
 
-**Bring in from VRCX** reads the tables `gamelog_location`, `gamelog_join_leave` and the
-account's `_friend_log_history` (`history/other_app.rs`). VRX copies the file to `bringing.db`,
-opens the copy read-only, and deletes it afterwards. It refuses while the other app has unsaved
-changes beside its file. Names and stays older than `keep_for` are left out. The date
-somebody became a friend is taken however old it is, if VRX has none. A stay that VRX has
-already, within 60 seconds, is not added twice.
+**Bring in from VRCX** reads the tables `gamelog_location`, `gamelog_join_leave` and the account's
+`_friend_log_history` (`history/other_app.rs`). VRX copies the file to `bringing.db`, opens the copy
+read-only, and deletes it afterwards. It refuses while the other app has unsaved changes beside its
+file. One that was cut off leaves such changes behind, too, until somebody opens and closes it, and
+VRX cannot tell the two apart. It also refuses before VRX knows who the friends are: it saves the
+date somebody became a friend only for them. When some of them did not come yet, the answer on screen
+says so, and doing it again later adds the rest. That date is taken however old it is, if VRX has
+none.
+Names and stays older than `keep_for` are left out, by [the same time](#how-much-stays) as
+everywhere. Nobody is in an instance twice at the same time. So a stay is not added when VRX has one
+in the same instance that overlaps with it, or one from the user's own log that began within 60
+seconds of it. The other app has one log for everybody who plays on the computer. When the user was
+only a guest in somebody else's instance, each time they came is a stay of its own.
 
 ## pictures/
 

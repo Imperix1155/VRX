@@ -69,7 +69,14 @@ impl ChilloutVr {
             Err(problem) => return problem,
         };
         let (line, to_say) = mpsc::channel::<Words>();
-        *self.line.open() = Some((by.session.account.id.clone(), line));
+        {
+            let mut open = self.line.open();
+            // It can take so long that there is a newer one by now.
+            if by.stop.is_stopped() {
+                return Problem::Stopped;
+            }
+            *open = Some((by.session.account.id.clone(), line));
+        }
         hear(News::Connected);
         let mut heard = Heard::default();
         let mut waiting: Vec<Words> = Vec::new();
@@ -227,6 +234,34 @@ mod tests {
             what: Request::Friend,
             at: SystemTime::UNIX_EPOCH,
         }
+    }
+
+    /// The user turned the platform off and on again while the first one still opened.
+    #[test]
+    fn a_connection_that_comes_too_late_takes_nobodys_place() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
+        let address = listener.local_addr().expect("an address");
+        let adapter = ChilloutVr::for_test(&format!("http://{address}"));
+        let (before, by) = (mica(), mica());
+        thread::scope(|scope| {
+            let late = scope.spawn(|| adapter.listen(&before, &mut |_| {}));
+            let (slow, _) = listener.accept().expect("a connection");
+            before.stop.now();
+            let (say, heard) = mpsc::channel();
+            let listening = scope.spawn(|| {
+                let say = say;
+                adapter.listen(&by, &mut |news| say.send(news).expect("someone waits"))
+            });
+            let (stream, _) = listener.accept().expect("a connection");
+            let _open = tungstenite::accept(stream).expect("a handshake");
+            assert_eq!(heard.recv(), Ok(News::Connected));
+            let _slow = tungstenite::accept(slow).expect("a handshake");
+            assert_eq!(late.join().expect("no panic"), Problem::Stopped);
+            let answered = adapter.answer(&by, &request(), true);
+            by.stop.now();
+            assert_eq!(listening.join().expect("no panic"), Problem::Stopped);
+            assert_eq!(answered, Ok(()));
+        });
     }
 
     #[test]

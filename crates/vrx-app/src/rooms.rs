@@ -72,8 +72,10 @@ struct Reading {
     last: Option<SystemTime>,
     /// Names the file for the history: its own name, and what it begins with.
     log: Option<Arc<str>>,
-    /// Whether it is the user's game. Until the file says who signed in, it is not.
-    is_mine: bool,
+    /// Whether it is the user's game. `None` until the file says who signed in.
+    is_mine: Option<bool>,
+    /// There was a room although the file had not said that yet.
+    is_nobodys: bool,
     world: Option<String>,
     at: Option<InRoom>,
     /// The name of the world the user is in, and who else is there.
@@ -112,7 +114,8 @@ impl Reading {
             began: None,
             last: None,
             log: None,
-            is_mine: false,
+            is_mine: None,
+            is_nobodys: false,
             world: None,
             at: None,
             there: Default::default(),
@@ -173,7 +176,7 @@ impl Reading {
         self.is_closed = what == Logged::Closed;
         match what {
             Logged::User(id) => {
-                let is_mine = id.eq_ignore_ascii_case(me);
+                let is_mine = Some(id.eq_ignore_ascii_case(me));
                 if self.is_mine != is_mine {
                     // What came before was another account.
                     self.leave(at);
@@ -185,14 +188,19 @@ impl Reading {
             Logged::Entered(room) => {
                 self.leave(at);
                 let world = self.world.take();
-                if self.is_mine {
-                    let line = Line {
-                        log,
-                        at: self.line_at,
-                    };
-                    let came = at;
-                    self.at = Some(InRoom { room, came, line });
-                    self.happened(Moved::Entered(world));
+                match self.is_mine {
+                    Some(true) => {
+                        let line = Line {
+                            log,
+                            at: self.line_at,
+                        };
+                        let came = at;
+                        self.at = Some(InRoom { room, came, line });
+                        self.happened(Moved::Entered(world));
+                    }
+                    Some(false) => {}
+                    // The game may say it in another way by now.
+                    None => self.is_nobodys = true,
                 }
             }
             Logged::Came { id, name } => self.happened(Moved::Came { id, name, at }),
@@ -377,6 +385,8 @@ struct Look {
     has_more: bool,
     /// What could be read counts, also when something else could not.
     went: io::Result<()>,
+    /// A file has rooms, and does not say who signed in.
+    is_nobodys: bool,
 }
 
 /// Reads what a game writes down, a little more with every look.
@@ -433,6 +443,7 @@ impl Reader {
             parts: Vec::new(),
             has_more: false,
             went: Ok(()),
+            is_nobodys: false,
         };
         let Some(folder) = self.folders.iter().find(|folder| folder.is_dir()) else {
             self.had_all = true;
@@ -485,6 +496,7 @@ impl Reader {
             parts.extend(reading.tell(goes_on));
         }
         look.parts.extend(parts.into_iter().rev());
+        look.is_nobodys = self.files.values().any(|reading| reading.is_nobodys);
         look
     }
 }
@@ -539,7 +551,7 @@ pub fn read_log(
     let reading = cx
         .background_executor()
         .spawn_dedicated(move |_| async move {
-            let mut has_said = false;
+            let (mut has_said, mut has_said_whose) = (false, false);
             loop {
                 let open = || Some(computer.open_games(&[game])?.len());
                 let look = reader.look(Instant::now(), open);
@@ -562,6 +574,11 @@ pub fn read_log(
                     && !mem::replace(&mut has_said, true)
                 {
                     logbook::write_why("The game's log could not be read", &error);
+                }
+                // Then none of them show, and nobody can tell why. A game may say it in
+                // another way after an update.
+                if look.is_nobodys && !mem::replace(&mut has_said_whose, true) {
+                    logbook::write("The game's log has instances, but does not say who signed in");
                 }
                 if !look.has_more {
                     clock.timer(LOOK_EVERY).await;
@@ -831,6 +848,18 @@ mod tests {
             ["a@3 mica went 6", "a@3 left 7", "b@7 in ", "b@7 left 8"]
         );
         assert!(game.look(1).is_empty());
+    }
+
+    /// None of its rooms show then, and nobody could tell why.
+    #[test]
+    fn it_notices_a_room_in_a_file_that_does_not_say_whose_it_is() {
+        let mut game = Game::new("log-nobody");
+        let is_nobodys = |game: &mut Game| game.reader.look(game.now, || Some(1)).is_nobodys;
+        game.write("log_1", "1 user me\n2 room a\n");
+        game.write("log_2", "1 user somebody else\n2 room b\n");
+        assert!(!is_nobodys(&mut game));
+        game.write("log_3", "3 room c\n4 user me\n5 room d\n");
+        assert!(is_nobodys(&mut game));
     }
 
     #[test]

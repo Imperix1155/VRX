@@ -1,7 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
-use vrx_core::{FavoriteChange, FavoriteGroup, FavoriteKind, FavoriteWorld, Favorites, InGroup};
+use vrx_core::{
+    FavoriteChange, FavoriteGroup, FavoriteKind, FavoriteWorld, FavoriteWorlds, Favorites, InGroup,
+};
 
 use super::{
     VrChat,
@@ -84,28 +86,41 @@ impl adapter::Favorites for VrChat {
         })
     }
 
-    fn favorite_worlds(
-        &self,
-        by: &Caller,
-        groups: &[String],
-    ) -> Result<Vec<FavoriteWorld>, Problem> {
-        let mut worlds: Vec<FavoriteWorld> = Vec::new();
+    fn favorite_worlds(&self, by: &Caller, groups: &[String]) -> Result<FavoriteWorlds, Problem> {
+        let (mut worlds, mut unknown) = (Vec::<FavoriteWorld>::new(), Vec::new());
+        let mut all_say_where = true;
+        // Only a page with room left on it says that nothing comes after it.
+        let mut is_end = false;
         for start in (0..limits::FAVORITE_WORLDS)
             .step_by(PAGE)
             .take(FAVORITE_WORLD_PAGES)
         {
             let path = format!("{FAVORITE_WORLDS}{start}");
             let page: Vec<Value> = self.look(by, path, Pace::Look)?;
-            for one in page.iter().filter_map(|raw| favorite_world(raw, groups)) {
-                if !worlds.iter().any(|other| other.world.id == one.world.id) {
-                    worlds.push(one);
+            for raw in &page {
+                let Some(group) = group_of_world(raw, groups) else {
+                    all_say_where = false;
+                    continue;
+                };
+                let Some(world) = world(raw).or_else(|| nameless(raw)) else {
+                    unknown.push(group);
+                    continue;
+                };
+                if !worlds.iter().any(|other| other.world.id == world.id) {
+                    let groups = vec![group];
+                    worlds.push(FavoriteWorld { world, groups });
                 }
             }
-            if page.len() < PAGE {
+            is_end = page.len() < PAGE;
+            if is_end {
                 break;
             }
         }
-        Ok(worlds)
+        Ok(FavoriteWorlds {
+            worlds,
+            unknown,
+            is_all: is_end && all_say_where,
+        })
     }
 
     fn reads_before_change(&self) -> bool {
@@ -246,17 +261,13 @@ fn friend(raw: &Value) -> Option<(String, InGroup)> {
 }
 
 /// A world only says what its group is called, not of which type that is.
-fn favorite_world(raw: &Value, groups: &[String]) -> Option<FavoriteWorld> {
+fn group_of_world(raw: &Value, groups: &[String]) -> Option<InGroup> {
     let name = raw["favoriteGroup"].as_str().filter(|name| is_name(name))?;
     let is_it = |id: &&String| split(id).is_some_and(|(_, own)| own == name);
     let known = groups.iter().find(is_it).cloned();
-    let group = InGroup {
+    Some(InGroup {
         group: known.unwrap_or_else(|| group_id(favorite::WORLD, name)),
         entry: entry(&raw["favoriteId"]),
-    };
-    Some(FavoriteWorld {
-        world: world(raw).or_else(|| nameless(raw))?,
-        groups: vec![group],
     })
 }
 
@@ -401,6 +412,9 @@ mod tests {
         let platform = Pretend::answering([answer(&json!([harbor, harbor, { "id": SAM }]))]);
         let more = "vrcPlusWorld:more1".to_owned();
         let worlds = at(&platform).favorite_worlds(&caller(), &[more]).unwrap();
+        // The last one says neither where nor what it is.
+        assert!(!worlds.is_all && worlds.unknown.is_empty());
+        let worlds = worlds.worlds;
         assert_eq!(worlds.len(), 1);
         assert_eq!(worlds[0].world.id, HARBOR);
         let expected = [in_group("vrcPlusWorld:more1", Some(ENTRY))];
@@ -493,12 +507,58 @@ mod tests {
     #[test]
     fn a_world_without_a_name_is_a_favorite_all_the_same() {
         let harbor = json!({ "id": HARBOR, "favoriteId": ENTRY, "favoriteGroup": "worlds1" });
-        let platform = Pretend::answering([answer(&json!([harbor, { "name": "No id" }]))]);
+        let platform = Pretend::answering([answer(&json!([harbor]))]);
         let groups = ["world:worlds1".to_owned()];
         let worlds = at(&platform).favorite_worlds(&caller(), &groups).unwrap();
+        assert!(worlds.is_all && worlds.unknown.is_empty());
+        let worlds = worlds.worlds;
         assert_eq!(worlds.len(), 1);
         assert_eq!((&*worlds[0].world.id, &*worlds[0].world.name), (HARBOR, ""));
         let there = [in_group("world:worlds1", Some(ENTRY))];
         assert_eq!(worlds[0].groups, there);
+    }
+
+    /// VRChat does not say which world it was, but it has a place in its group.
+    #[test]
+    fn worlds_that_are_gone_are_counted() {
+        let gone = json!({
+            "id": "???", "name": "???", "favoriteId": ENTRY, "favoriteGroup": "worlds1",
+        });
+        let platform = Pretend::answering([answer(&json!([gone, gone]))]);
+        let groups = ["world:worlds1".to_owned()];
+        let read = at(&platform).favorite_worlds(&caller(), &groups).unwrap();
+        let there = in_group("world:worlds1", Some(ENTRY));
+        let expected = FavoriteWorlds {
+            worlds: Vec::new(),
+            unknown: vec![there.clone(), there],
+            is_all: true,
+        };
+        assert_eq!(read, expected);
+    }
+
+    #[test]
+    fn worlds_that_are_not_read_are_said() {
+        let some = |first: usize, many: usize| {
+            let worlds = (first..first + many).map(|one| {
+                let id = format!("wrld_{one:08x}-0000-4000-8000-000000000001");
+                json!({ "id": id, "name": "World", "favoriteGroup": "worlds1" })
+            });
+            answer(&json!(worlds.collect::<Vec<_>>()))
+        };
+        let most = limits::FAVORITE_WORLDS;
+        let full = || (0..most).step_by(PAGE).map(|start| some(start, PAGE));
+        for (answers, there, is_all) in [
+            (vec![answer(&json!([]))], 0, true),
+            (vec![some(0, PAGE - 1)], PAGE - 1, true),
+            (vec![some(0, PAGE), answer(&json!([]))], PAGE, true),
+            (full().collect(), most, false),
+        ] {
+            let pages = answers.len();
+            let platform = Pretend::answering(answers.into_iter().chain([some(most, 1)]));
+            let groups = ["world:worlds1".to_owned()];
+            let read = at(&platform).favorite_worlds(&caller(), &groups).unwrap();
+            assert_eq!((read.worlds.len(), read.is_all), (there, is_all));
+            assert_eq!(platform.asked().len(), pages);
+        }
     }
 }

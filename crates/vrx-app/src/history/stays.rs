@@ -9,6 +9,7 @@ use std::{
 use gpui::{App, Task};
 use rusqlite::{Connection, OptionalExtension, Transaction, named_params, types::Value};
 use vrx_core::{Platform, folded};
+use vrx_platforms::Few;
 
 use super::{Book, History, Names, Owner, moment, seconds};
 
@@ -133,7 +134,7 @@ pub struct Facts {
 /// The most stays that are kept, whatever else the user wants. The oldest go.
 pub(super) const STAYS_MOST: i64 = 100_000;
 /// The most people a stay lists, and the most earlier names of a friend.
-const PEOPLE_MOST: i64 = 200;
+const PEOPLE_MOST: usize = 200;
 const NAMES_MOST: i64 = 50;
 
 /// When a stay ended, or `NULL` while the user is still there. What nobody saw the end
@@ -200,7 +201,7 @@ fn enter(
              SELECT id FROM stays
              WHERE platform = :platform AND account = :account AND room = :room
                AND log IS NULL AND came BETWEEN :came - 60 AND :came + 60
-             LIMIT 1
+             ORDER BY ABS(came - :came) LIMIT 1
          )",
     )?
     .execute(of)?;
@@ -499,8 +500,8 @@ impl Book {
         Ok(found)
     }
 
-    /// Everyone who was there, once, in the order they came.
-    fn met(&self, owner: &Owner, stay: i64) -> rusqlite::Result<Vec<Met>> {
+    /// The first who were there, each of them once, in the order they came.
+    fn met(&self, owner: &Owner, stay: i64) -> rusqlite::Result<Few<Met>> {
         let mut found = self.connection.prepare_cached(&format!(
             "SELECT person, name, met.came, COALESCE(met.gone, MAX(met.came, {END}))
              FROM met JOIN stays ON stays.id = met.stay
@@ -532,8 +533,12 @@ impl Book {
                 }
             }
         }
-        people.truncate(usize::try_from(PEOPLE_MOST).unwrap_or(usize::MAX));
-        Ok(people)
+        let is_all = people.len() <= PEOPLE_MOST;
+        people.truncate(PEOPLE_MOST);
+        Ok(Few {
+            first: people,
+            is_all,
+        })
     }
 
     fn facts(&self, owner: &Owner, friend: &str) -> rusqlite::Result<Facts> {
@@ -541,23 +546,31 @@ impl Book {
             return Ok(Facts::default());
         }
         let of = (owner.platform.info().acronym, &owner.account, friend);
+        let cleared = self
+            .gone()
+            .filter_map(|gone| gone.clears_since(owner))
+            .max();
         let since = self.connection.query_row(
             "SELECT since, first_seen FROM friends
              WHERE platform = ?1 AND account = ?2 AND id = ?3",
             of,
             |row| {
-                let first_seen = moment(row.get(1)?);
-                let since = row.get::<_, Option<i64>>(0)?.map(moment);
-                Ok(since.map_or(Since::Before(first_seen), Since::On))
+                let first_seen: i64 = row.get(1)?;
+                let since: Option<i64> = row.get(0)?;
+                Ok(match (since, cleared) {
+                    (Some(since), None) => Since::On(moment(since)),
+                    (Some(_), Some(at)) => Since::Before(moment(first_seen.max(at))),
+                    (None, _) => Since::Before(moment(first_seen)),
+                })
             },
         );
         let mut names = self.connection.prepare_cached(
             "SELECT name, until FROM names
-             WHERE platform = ?1 AND account = ?2 AND friend = ?3 ORDER BY until DESC LIMIT ?4",
+             WHERE platform = ?1 AND account = ?2 AND friend = ?3 AND until > ?4
+             ORDER BY until DESC LIMIT ?5",
         )?;
-        let names = names.query_map((of.0, of.1, of.2, NAMES_MOST), |row| {
-            Ok((row.get(0)?, moment(row.get(1)?)))
-        })?;
+        let which = (of.0, of.1, of.2, self.names_wait_to_go(owner), NAMES_MOST);
+        let names = names.query_map(which, |row| Ok((row.get(0)?, moment(row.get(1)?))))?;
         let theirs = "FROM met JOIN stays ON stays.id = met.stay
                  AND stays.platform = met.platform AND stays.account = met.account
              WHERE met.platform = ?1 AND met.account = ?2 AND met.person = ?3 AND stays.came > ?4";
@@ -644,7 +657,7 @@ impl History {
         self.read(cx, move |book| book.stays(&search, most))
     }
 
-    pub fn met(&self, cx: &App, owner: &Owner, stay: i64) -> Task<Option<Vec<Met>>> {
+    pub fn met(&self, cx: &App, owner: &Owner, stay: i64) -> Task<Option<Few<Met>>> {
         let owner = owner.clone();
         self.read(cx, move |book| book.met(&owner, stay))
     }
@@ -797,12 +810,39 @@ mod tests {
             panic!("{stays:?}");
         };
         let met = |of| vrx.get(|history, cx| history.met(cx, &owner(of), stay.id));
-        let met_now: Vec<Met> = met("me").unwrap();
+        let met_now: Few<Met> = met("me").unwrap();
+        assert!(met_now.is_all);
         // The one who came back is there once.
+        let met_now = met_now.first;
         let mica = &met_now[0];
         assert_eq!((met_now.len(), mica.name.as_str()), (2, "MICA"));
         assert_eq!(mica.came, room("", 1).came);
-        assert_eq!(met("other"), Some(Vec::new()));
+        assert!(met("other").unwrap().first.is_empty());
+    }
+
+    /// The row says how many there were, so whoever is not listed must not look forgotten.
+    #[test]
+    fn only_the_first_of_a_crowd_are_listed() {
+        let vrx = Vrx::new();
+        for (at, many) in [(1, PEOPLE_MOST), (2, PEOPLE_MOST + 1)] {
+            let room = room(&at.to_string(), at);
+            let mut moves = vec![(room.clone(), Moved::Entered(Some("Station".into())))];
+            let people = (0..many).map(|one| came(&format!("one-{one:03}"), at));
+            // Whoever comes back is no other one.
+            let people = people.chain([went("one-000", at + 1), came("one-000", at + 2)]);
+            moves.extend(people.map(|moved| (room.clone(), moved)));
+            vrx.history.visited(&owner("me"), moves);
+            let stays = vrx.stays(Search {
+                of: vec![(owner("me"), Vec::new())],
+                ..Search::default()
+            });
+            assert_eq!(stays[0].people as usize, many);
+            let met = vrx.get(|history, cx| history.met(cx, &owner("me"), stays[0].id));
+            let met = met.unwrap();
+            assert_eq!(met.first.len(), PEOPLE_MOST);
+            assert_eq!(met.first[0].id, "one-000");
+            assert_eq!(met.is_all, many == PEOPLE_MOST);
+        }
     }
 
     #[test]

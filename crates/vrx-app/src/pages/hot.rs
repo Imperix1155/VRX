@@ -17,6 +17,7 @@ use super::{
 };
 use crate::{
     data::{HotRoom, Key},
+    link::Places,
     pictures::Shown,
     settings::{HOT_FEWEST, HOT_MOST},
     store::{Details, PageId, Store},
@@ -124,24 +125,30 @@ impl Render for Hot {
             page.explaining = !page.explaining;
             cx.notify();
         }));
+        let now = cx.background_executor().now();
         let content = stack()
             .child(toolbar().at_end(least_friends(ui, store)).at_end(help))
             .children(answer(self.explaining, ui))
             .children(sources.notices(ui))
-            .children(sources::nobody_seen(ui, store));
+            .children(sources::unseen(ui, store, now));
         let content = if !rooms.is_empty() {
             let cards = long_card_grid(rooms, |room, width, cx| {
                 let shown = Shown::on_card(width);
                 card(room, shown, cx.global::<Ui>(), Store::of(cx))
             });
             content.child(cards.sharing())
-        } else if sources.is_all_here() {
-            let detail = fill(ui.say(EMPTY_DETAIL), least);
-            content.child(empty_state(Icon::Hot, ui.say(NOTHING_HOT), detail))
         } else {
-            let across = row_width(window).sharing();
-            let loading = sources.is_loading();
-            content.children(loading.then(|| loading_cards("loading", across).sharing()))
+            match sources.places(store, now) {
+                Places::Known => {
+                    let detail = fill(ui.say(EMPTY_DETAIL), least);
+                    content.child(empty_state(Icon::Hot, ui.say(NOTHING_HOT), detail))
+                }
+                Places::Loading => {
+                    let across = row_width(window).sharing();
+                    content.child(loading_cards("loading", across).sharing())
+                }
+                Places::InPart | Places::Missing => content,
+            }
         };
         page.child(glass_panel().child(content))
     }

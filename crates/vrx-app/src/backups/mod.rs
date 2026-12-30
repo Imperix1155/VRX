@@ -12,7 +12,7 @@ use std::{
     io::Write,
     mem,
     path::{Path, PathBuf},
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 
 use gpui::{App, AsyncApp, Task};
@@ -31,6 +31,8 @@ use crate::{
     link::{Links, away, oldest_kept},
     settings::{AboutFriends, BeganAnew, Known, Settings},
     store::{Popup, Store},
+    undone::{self, Undone},
+    updates::Now,
 };
 
 pub use export::{Counts, NotYet};
@@ -65,7 +67,10 @@ const LOOK_EVERY: Duration = Duration::from_secs(15 * 60);
 pub enum Work {
     /// The user picks a file or a folder.
     Asking,
+    /// They picked a folder, and VRX looks whether it can use that.
+    TakingFolder,
     BackingUp,
+    Exporting,
     Restoring,
     /// Reads what the app with this name kept.
     BringingIn(&'static str),
@@ -85,31 +90,40 @@ pub enum Ended {
     /// closes, and gets them from the history when it starts again.
     HalfRestored,
     NotRestored(Unfit),
-    /// From the app with this name.
-    BroughtIn(&'static str, Brought),
+    /// From the app with this name. When some friends on this platform did not come yet, it
+    /// lacks since when they are.
+    BroughtIn(&'static str, Brought, Option<Platform>),
     NotBroughtIn(&'static str, NotIn),
     Exported(Counts),
     /// The file did not work, or there is nothing to write yet.
     NotExported(Option<NotYet>),
 }
 
+impl Ended {
+    /// Whether all of it is as the user wanted.
+    pub const fn worked(self) -> bool {
+        match self {
+            Self::BackedUp | Self::Restored(_) | Self::BroughtIn(..) | Self::Exported(_) => true,
+            Self::NotBackedUp
+            | Self::NotThere
+            | Self::HalfRestored
+            | Self::NotRestored(_)
+            | Self::NotBroughtIn(..)
+            | Self::NotExported(_) => false,
+        }
+    }
+}
+
 /// What there is to say about a restore that worked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Back {
-    pub before: Before,
+    /// The history from before was damaged. Its file has another name now, and only the notes,
+    /// stars and linked friends are in the copy of what was there.
+    pub was_damaged: bool,
+    /// That copy is in VRX's own folder, because the chosen one cannot be used.
+    pub is_in_own: bool,
     /// Something in the backup is older than the user keeps anything, so it is not back.
     pub lacks_older: bool,
-}
-
-/// Where the user finds what was there before a restore.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Before {
-    InFolder,
-    /// In VRX's own, because the chosen one cannot be used.
-    InOwnFolder,
-    /// The history was damaged. Its file has another name now, and only the notes, stars and
-    /// linked friends are in a copy.
-    Damaged,
 }
 
 /// Why nothing was brought in from another app.
@@ -117,6 +131,8 @@ pub enum Before {
 pub enum NotIn {
     /// Nobody is signed in to the platform it is about.
     SignedOut(Platform),
+    /// VRX does not know yet who the friends are there.
+    NoFriends(Platform),
     Because(NotBrought),
 }
 
@@ -138,9 +154,13 @@ pub struct Backups {
     pub copies: Vec<Backup>,
     pub trouble: Option<Trouble>,
     pub ended: Option<Ended>,
+    /// What did not work while nobody saw VRX. Every page says so until the user saw that.
+    unseen: Option<Ended>,
     busy: Option<Busy>,
     /// Numbers what VRX was busy with.
     began: u64,
+    /// Where restores put what was there, and when, since VRX opened. The newest is last.
+    safeties: Vec<(PathBuf, Instant)>,
     /// Ends the reading of another app's history.
     stop: Option<Stop>,
     looked_at: Option<Instant>,
@@ -180,6 +200,48 @@ impl Backups {
         self.busy.as_ref().map(|busy| busy.work)
     }
 
+    /// Whether a file that the user pressed for is on its way. One that VRX makes by itself
+    /// it makes the next time, too.
+    pub fn is_writing(&self) -> bool {
+        match self.work() {
+            Some(Work::TakingFolder | Work::BackingUp | Work::Exporting | Work::Restoring) => true,
+            Some(Work::Asking | Work::BringingIn(_) | Work::ByItself) | None => false,
+        }
+    }
+
+    pub const fn unseen(&self) -> Option<Ended> {
+        self.unseen
+    }
+
+    /// The copies that restores made of what was there, as far as VRX knows that they are not
+    /// old, whatever this computer's clock says.
+    fn recent_safeties(&self, now: Instant) -> Vec<PathBuf> {
+        let is_recent =
+            |(_, made): &&(PathBuf, Instant)| now.duration_since(*made) < folder::SAFETY_STAYS;
+        let recent = self.safeties.iter().filter(is_recent);
+        recent.map(|(file, _)| file.clone()).collect()
+    }
+
+    /// The user saw what did not work.
+    pub fn saw(cx: &mut App) {
+        Store::change(cx, |store| {
+            store.backups.unseen = None;
+            undone::forget(store, Undone::Backup);
+        });
+    }
+
+    /// As if the user had pressed for a backup, and it took this long to end like that. One
+    /// that VRX makes by itself ends like nothing.
+    #[cfg(test)]
+    pub fn takes(cx: &mut App, long: Duration, ended: Option<Ended>) {
+        let slow = cx.background_executor().timer(long);
+        let work = ended.map_or(Work::ByItself, |_| Work::BackingUp);
+        start(cx, work, async move |_| {
+            slow.await;
+            ended
+        });
+    }
+
     /// Whether the user can press for something now. What VRX does by itself goes on to
     /// its end first. A VRX that keeps nothing, because another one is open, has nothing
     /// to copy, and nothing of its own to replace.
@@ -202,6 +264,7 @@ impl Backups {
         let picked = store
             .computer
             .save_as(&format!("vrx-backup-{today}.db"), cx);
+        let picked = once_picked(cx, picked, Work::BackingUp);
         start(cx, Work::Asking, async move |cx| {
             let to = picked.await?;
             let may_save = cx.update(|cx| may_save(cx, &to, Some(home.clone())));
@@ -209,7 +272,6 @@ impl Backups {
                 return Some(Ended::NotThere);
             }
             let made = cx.update(|cx| {
-                now_is(cx, Work::BackingUp);
                 let what = copying(cx, home, to, true);
                 Store::of(cx).history.back_up(cx, what)
             });
@@ -229,6 +291,7 @@ impl Backups {
             return;
         }
         let picked = Store::of(cx).computer.pick_file(cx);
+        let picked = once_picked(cx, picked, Work::Restoring);
         start(cx, Work::Asking, async move |cx| {
             let from = picked.await?;
             Some(restore(cx, from).await)
@@ -259,8 +322,16 @@ impl Backups {
             backups.ended = Some(Ended::NotBroughtIn(app.name, NotIn::SignedOut(platform)));
             return cx.refresh_windows();
         };
-        let since = oldest_kept(store.settings.keep_for);
-        let history = store.history.clone();
+        if !store.links.knows_friends(platform) {
+            // Since when somebody is a friend is only saved for whom VRX knows as one.
+            let backups = &mut cx.global_mut::<Store>().backups;
+            backups.ended = Some(Ended::NotBroughtIn(app.name, NotIn::NoFriends(platform)));
+            return cx.refresh_windows();
+        }
+        let lacks = store.links.lacks_some(platform).then_some(platform);
+        let (keep, history) = (store.settings.keep_for, store.history.clone());
+        // This computer's clock can be wrong, and then nothing would be new enough.
+        let by = history.time_by(SystemTime::now(), store.time());
         // Signing out ends it, and so does the wish to keep nothing.
         let stop = caller.stop.part();
         cx.global_mut::<Store>().backups.stop = Some(stop.clone());
@@ -269,6 +340,7 @@ impl Backups {
             let Some((from, home)) = from.zip(home) else {
                 return Some(Ended::NotBroughtIn(app.name, failed));
             };
+            let since = by.await.and_then(|by| oldest_kept(keep, by));
             let what = Bringing {
                 from,
                 home,
@@ -278,7 +350,7 @@ impl Backups {
             };
             let brought = cx.update(|cx| history.bring(cx, owner, what));
             Some(match brought.await {
-                Ok(brought) => Ended::BroughtIn(app.name, brought),
+                Ok(brought) => Ended::BroughtIn(app.name, brought, lacks),
                 Err(why) => Ended::NotBroughtIn(app.name, NotIn::Because(why)),
             })
         });
@@ -308,15 +380,16 @@ impl Backups {
         let today = ZonedDateTime::now().date();
         let name = format!("vrx-export-{today}.json");
         let picked = store.computer.save_as(&name, cx);
+        let picked = once_picked(cx, picked, Work::Exporting);
         start(cx, Work::Asking, async move |cx| {
             let to = picked.await?;
             if !cx.update(|cx| may_save(cx, &to, home)).await {
                 return Some(Ended::NotThere);
             }
             // By now somebody may have signed out.
-            let written = cx.update(|cx| match export::write(Store::of(cx), cx.global::<Ui>()) {
-                Ok((written, counts)) => Ok((away(cx, move || put(&to, &written)), counts)),
-                Err(why) => Err(why),
+            let written = cx.update(|cx| {
+                let write = export::write(Store::of(cx), cx.global::<Ui>());
+                write.map(|(written, counts)| (away(cx, move || put(&to, &written)), counts))
             });
             Some(match written {
                 Ok((saved, counts)) => match saved.await {
@@ -336,6 +409,7 @@ impl Backups {
             return;
         }
         let picked = store.computer.pick_folder(cx);
+        let picked = once_picked(cx, picked, Work::TakingFolder);
         start(cx, Work::Asking, async move |cx| {
             let folder = picked.await?;
             let fits = {
@@ -473,7 +547,10 @@ fn start(
         }
         let ended = job(cx).await;
         cx.update(|cx| {
-            let backups = &mut cx.global_mut::<Store>().backups;
+            let store = cx.global_mut::<Store>();
+            // Right before VRX ends, a sentence that nobody pressed away is no answer.
+            let is_seen = store.is_seen() && store.updates.now() != Now::Installing;
+            let backups = &mut store.backups;
             // Something else may wait for the end of this already.
             if backups
                 .busy
@@ -483,6 +560,8 @@ fn start(
                 backups.busy = None;
             }
             backups.ended = ended.or(backups.ended);
+            let is_unseen = |ended: &Ended| !is_seen && !ended.worked();
+            backups.unseen = ended.filter(is_unseen).or(backups.unseen);
             // Another folder, or one more backup in it.
             if !is_by_itself {
                 Backups::look(cx);
@@ -491,18 +570,29 @@ fn start(
             if let Some(ended) = ended
                 && Store::of(cx).popup.is_none()
             {
-                let (_, says) = screens::says(ended, cx.global::<Ui>());
+                let says = screens::says(ended, cx.global::<Ui>());
                 Store::say(cx, says);
             }
             cx.refresh_windows();
         });
     });
-    let backups = &mut cx.global_mut::<Store>().backups;
+    let store = cx.global_mut::<Store>();
     if !is_by_itself {
-        backups.ended = None;
+        (store.backups.ended, store.backups.unseen) = (None, None);
+        undone::forget(store, Undone::Backup);
     }
-    backups.busy = Some(Busy { work, number, task });
+    store.backups.busy = Some(Busy { work, number, task });
     cx.refresh_windows();
+}
+
+/// What the user picks. From then on VRX is busy with this, also while something that it does
+/// by itself still goes on to its end first.
+fn once_picked(cx: &App, picks: Task<Option<PathBuf>>, work: Work) -> Task<Option<PathBuf>> {
+    cx.spawn(async move |cx| {
+        let picked = picks.await?;
+        cx.update(|cx| now_is(cx, work));
+        Some(picked)
+    })
 }
 
 /// Goes on to something else without ending in between.
@@ -531,6 +621,7 @@ fn copying(cx: &App, home: PathBuf, to: PathBuf, replaces: bool) -> Copying {
     Copying {
         home,
         to,
+        or_to: None,
         replaces,
         settings: Store::of(cx).settings.about_friends(),
     }
@@ -596,7 +687,7 @@ async fn look(cx: &mut AsyncApp, folder: PathBuf, is_own: bool) {
                         return Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied));
                     }
                     folder::clear_unfinished(&folder, mark)?;
-                    let next = folder::next(&folder, why, mark);
+                    let next = folder::next(&folder, why, mark, SystemTime::now());
                     Ok((folder::to_pick(&folder, &home)?, next))
                 };
                 // What a restore put in VRX's own folder is there all the same.
@@ -640,12 +731,13 @@ async fn look(cx: &mut AsyncApp, folder: PathBuf, is_own: bool) {
         // before this one.
         let goes = settings.backs_up && settings.backup_mark == mark;
         let keep = goes.then_some(settings.backups_kept as usize);
+        let (recent, now) = (recent_safeties(cx), at_least(cx));
         away(cx, move || {
             let copies = folder::to_pick(&folder, &home)?;
             let Some(keep) = keep else {
                 return Ok(copies);
             };
-            folder::thin_out(&copies, mark, keep);
+            folder::thin_out(&copies, &recent, mark, keep, now);
             folder::to_pick(&folder, &home)
         })
     });
@@ -660,6 +752,23 @@ async fn look(cx: &mut AsyncApp, folder: PathBuf, is_own: bool) {
     });
 }
 
+/// What time it is at least, and at most, by this computer's clock and whoever else says it.
+/// What a restore puts aside goes by the later one, and what is old by the earlier one. So it
+/// does not go too soon, also when the clock was wrong and VRX was closed since.
+fn time(now: SystemTime, told: Option<SystemTime>) -> (SystemTime, SystemTime) {
+    let told = told.unwrap_or(now);
+    (now.min(told), now.max(told))
+}
+
+fn at_least(cx: &App) -> SystemTime {
+    time(SystemTime::now(), Store::of(cx).time()).0
+}
+
+fn recent_safeties(cx: &App) -> Vec<PathBuf> {
+    let now = cx.background_executor().now();
+    Store::of(cx).backups.recent_safeties(now)
+}
+
 /// Puts a backup in the place of everything there is. A copy of that goes to the folder
 /// first, or to VRX's own when the chosen one cannot be used.
 async fn restore(cx: &mut AsyncApp, from: PathBuf) -> Ended {
@@ -667,42 +776,45 @@ async fn restore(cx: &mut AsyncApp, from: PathBuf) -> Ended {
     let started = cx.update(|cx| {
         now_is(cx, Work::Restoring);
         let mark = mark(cx);
-        let home = Store::of(cx).backups.home.clone()?;
-        let chosen = Store::of(cx).settings.backup_folder.clone();
+        let store = Store::of(cx);
+        let home = store.backups.home.clone()?;
+        let chosen = store.settings.backup_folder.clone();
+        let (_, now) = time(SystemTime::now(), store.time());
+        let is_chosen = chosen.is_some();
         let ready = away(cx, move || {
-            let fits = |folder: &PathBuf| may_write(folder, Some(&home));
-            let is_chosen = chosen.is_some();
-            let chosen = chosen.filter(fits);
-            let is_past = is_chosen && chosen.is_none();
-            let folder = chosen.or_else(|| {
-                let own = folder::own(&home);
-                files::make_folder(&own).ok()?;
-                Some(own).filter(fits)
-            })?;
-            Some((folder::next(&folder, Why::Safety, mark), home, is_past))
+            let named = |folder: PathBuf| {
+                let fits = may_write(&folder, Some(&home));
+                fits.then(|| folder::next(&folder, Why::Safety, mark, now))
+            };
+            let own = folder::own(&home);
+            files::make_folder(&own).ok();
+            (chosen.and_then(named), named(own), home)
         });
-        Some((ready, mark))
+        Some((ready, mark, is_chosen))
     });
-    let Some((ready, mark)) = started else {
+    let Some((ready, mark, is_chosen)) = started else {
         return failed;
     };
-    let Some((safety, home, is_past)) = ready.await else {
+    let (in_chosen, in_own, home) = ready.await;
+    let Some(to) = in_chosen.clone().or_else(|| in_own.clone()) else {
         return failed;
     };
     // Exactly what is in the copy is in the file, too. After a crash, whatever is
     // different there is what the user changed since.
     let (safety, is_saved) = cx.update(|cx| {
-        let safety = copying(cx, home.clone(), safety, false);
+        let safety = Copying {
+            or_to: in_own,
+            ..copying(cx, home.clone(), to, false)
+        };
         (safety, Store::save(cx))
     });
     if !is_saved.await {
         return failed;
     }
-    let copy = safety.to.clone();
     let restored = cx.update(|cx| {
         let store = Store::of(cx);
-        let keep = store.settings.keep_for;
-        store.history.restore(cx, from, keep, safety)
+        let (keep, told) = (store.settings.keep_for, store.time());
+        store.history.restore(cx, from, (keep, told), safety)
     });
     match restored.await {
         Ok(Restored {
@@ -711,9 +823,14 @@ async fn restore(cx: &mut AsyncApp, from: PathBuf) -> Ended {
             set_aside,
             has_history,
             has_older,
+            safety,
         }) => {
             let was_damaged = set_aside.is_some();
+            let is_in_own = is_chosen && in_chosen.as_ref() != Some(&safety);
             cx.update(|cx| {
+                let now = cx.background_executor().now();
+                let backups = &mut cx.global_mut::<Store>().backups;
+                backups.safeties.push((safety, now));
                 if was_damaged {
                     Backups::leave_the_old(cx);
                 }
@@ -734,14 +851,16 @@ async fn restore(cx: &mut AsyncApp, from: PathBuf) -> Ended {
             });
             let is_saved = cx.update(Store::save).await;
             if is_saved {
-                let clears = move || folder::clear_safeties(&copy, &home, mark);
-                cx.update(|cx| away(cx, clears)).await;
+                let cleared = cx.update(|cx| {
+                    let (recent, now) = (recent_safeties(cx), at_least(cx));
+                    away(cx, move || {
+                        folder::clear_safeties(&recent, &home, mark, now)
+                    })
+                });
+                cleared.await;
                 Ended::Restored(Back {
-                    before: match (was_damaged, is_past) {
-                        (true, _) => Before::Damaged,
-                        (false, true) => Before::InOwnFolder,
-                        (false, false) => Before::InFolder,
-                    },
+                    was_damaged,
+                    is_in_own,
                     lacks_older: has_older,
                 })
             } else {
@@ -758,6 +877,7 @@ mod tests {
         fs,
         future::{Future as _, poll_fn},
         pin::pin,
+        slice,
         task::Poll,
     };
 
@@ -771,6 +891,35 @@ mod tests {
         settings::{Loaded, Settings, SettingsFile},
         start::{set_up_sample, tests::Vrx},
     };
+
+    /// Two restores, and VRX was closed in between, so it did not see when the first was.
+    #[test]
+    fn a_wrong_clock_makes_no_copy_old_when_somebody_knows_the_time() {
+        const WRONG: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+        let home = std::env::temp_dir().join(format!("vrx-wrong-{}", std::process::id()));
+        let own = folder::own(&home);
+        fs::create_dir_all(&own).unwrap();
+        let right = SystemTime::now();
+        let (behind, ahead) = (right - WRONG, right + WRONG);
+        for (clock, later) in [(behind, right), (right, ahead)] {
+            let copy = |clock| {
+                let (_, now) = time(clock, Some(right));
+                let file = folder::next(&own, Why::Safety, 5, now);
+                let made = rusqlite::Connection::open(&file).unwrap();
+                let ours = "PRAGMA application_id = 0x56525868; CREATE TABLE kept (it)";
+                made.execute_batch(ours).unwrap();
+                file
+            };
+            let (first, second) = (copy(clock), copy(later));
+            let (now, _) = time(later, Some(right));
+            folder::clear_safeties(slice::from_ref(&second), &home, 5, now);
+            assert!(first.exists() && second.exists());
+            for file in [first, second] {
+                fs::remove_file(file).unwrap();
+            }
+        }
+        fs::remove_dir_all(home).unwrap();
+    }
 
     /// VRX cannot tell whether a restore was cut off, and does not know what its own
     /// settings said. Saving them now could empty what the next start can still get.

@@ -474,6 +474,7 @@ struct HeldEdge {
     /// How wide the card was, and where its side was.
     from: Share,
     at: Cell<Pixels>,
+    widen: Widen,
 }
 
 impl HeldEdge {
@@ -482,6 +483,20 @@ impl HeldEdge {
         let moved = (pointer - self.at.get()) / column(window);
         nearest(f32::from(self.from.columns()) + moved)
     }
+}
+
+/// Lets go of what the pointer drags, as if it had never been taken. `false` when that is
+/// nothing.
+pub(super) fn put_back(window: &mut Window, cx: &mut App) -> bool {
+    let Some(held) = cx.stop_drag(window) else {
+        return false;
+    };
+    window.refresh();
+    // A card gets wider while its side is held. Everything else waits until it is let go.
+    if let Some(edge) = held.downcast_ref::<HeldEdge>() {
+        (edge.widen)(edge.from, window, cx);
+    }
+    true
 }
 
 /// The side of a card. Dragging it makes the card wider or narrower.
@@ -496,6 +511,7 @@ fn edge(
         card: card.clone(),
         from: share,
         at: Cell::default(),
+        widen: widen.clone(),
     };
     let by_first = widen.clone();
     let follow = move |event: &DragMoveEvent<HeldEdge>, window: &mut Window, cx: &mut App| {

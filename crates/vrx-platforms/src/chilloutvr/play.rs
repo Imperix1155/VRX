@@ -1,3 +1,5 @@
+use std::time::{Instant, SystemTime};
+
 use vrx_core::Place;
 
 use super::{
@@ -16,6 +18,10 @@ use crate::{
 impl Counts for ChilloutVr {
     fn asked(&self) -> Asked {
         self.connection.asked()
+    }
+
+    fn time(&self) -> Option<(Instant, SystemTime)> {
+        self.connection.time()
     }
 }
 

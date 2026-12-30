@@ -51,6 +51,9 @@ At the top of every page:
   **Needs code**.
 - How many people are playing each platform, under that.
 
+While VRX does not know how many friends are online, or how many are in a game, it shows **…**
+instead of a number.
+
 **Refresh**, on the pages and worlds that have it, asks the platforms again. If VRX asked only just
 now, it says "This is from a moment ago. Try again soon."
 
@@ -115,13 +118,15 @@ offline.
   together) or **Joinable** (the most open instances first).
 - To join, press the pill on the right. It says who may enter. **Private** means that they keep
   to themselves where they are. **2 locations** means that a [linked friend](#linked-friends) is in
-  two places, and opens their details so you can choose.
+  two places, and opens their details so you can choose. When somebody in game has no pill, VRX does
+  not know where they are, for example right after your computer slept. When that takes a while, a
+  line above the list says so, and **Try again** there asks at once.
 - To see more, press the row for their [details](#details-of-a-friend).
 
 The list is live. **Refresh** reads it again in full, if something looks wrong. If a platform could
 not say who all your friends are, a line above the list says that some are missing. ChilloutVR says
-who is online only over the live connection. While that does not work from the start, everybody there
-looks offline, and VRX says so above the list.
+who is online only over the live connection. While that does not work from the start, or says
+nothing, everybody there looks offline, and VRX says so above the list.
 
 ## Hot Instances
 
@@ -152,8 +157,10 @@ press one day in the calendar, or the first and the last one. **Show older** at 
 goes further back.
 
 **Instances** is your own log: which instances you were in, for how long, and with how many people.
-Press one to see who was there and when. For VRChat, VRX reads that from the game's log file, so it
-only knows what you played on this computer. For ChilloutVR it comes over the live connection.
+Press one to see who was there and when, up to 200 people. For VRChat, VRX reads that from the
+game's log file, so it only knows what you played on this computer. The game writes it only while
+**Logging** is on **Full**, under **Debug** in its settings. For ChilloutVR it comes over the live
+connection.
 
 VRX sees friends come, go and move only while it is open. It saves that even when you hide this
 page.
@@ -186,6 +193,10 @@ requests with Accept and Decline](pictures/dark-inbox.jpg)
 An invite without **Join**, and somebody who asks you for one, can only be answered in the game. The
 number in the sidebar is how many you have not seen yet.
 
+What came while VRX was closed, or had no connection, is not here with VRChat. Look for it in the
+game. ChilloutVR tells VRX about it when the connection is back. The Inbox has the newest 100 of each
+platform, and says when there were more.
+
 When something new moves the list right before you press, the button under your pointer belongs to
 somebody else. VRX does nothing then, and says so. Press again.
 
@@ -198,9 +209,9 @@ with a picture, a name, how many people are there, and View rooms](pictures/dark
 
 Pick a list: **Popular now**, **New**, **Recently updated** or **Favorites**. The platforms take
 turns, so both show. **Worlds shown** is how many, from 2 to 12, and starts at 6. VRX fills the last
-row, so it can be a few more in a wide window. **Favorites** shows all of them: the worlds you
-starred in VRX, then those from your game accounts. VRX reads the first 20 groups there, and says so
-when you have more.
+row, so it can be a few more in a wide window. **Favorites** has no such number: it shows the worlds
+you starred in VRX, then those from your game accounts. VRX reads the first 20 groups and the first
+400 worlds there, and says so when some are missing.
 
 Press a world to open it:
 
@@ -221,9 +232,9 @@ Find people and worlds you do not have yet.
 ![The Search page after a search: no people found, and two worlds, one from each
 platform](pictures/dark-found.jpg)
 
-Type at least two letters and press <kbd>Enter</kbd>. VRX asks the platforms only then, not while
-you type. Friends come first, then other people, then worlds, up to ten people and ten worlds from
-each platform. Press somebody to see their profile, with **Add friend** and **Block or unblock**, or
+Type two to 64 letters and press <kbd>Enter</kbd>. VRX asks the platforms only then, not while you
+type. Friends come first, then other people, then worlds, up to ten people and ten worlds from each
+platform. Press somebody to see their profile, with **Add friend** and **Block or unblock**, or
 a world to [open it](#explore).
 
 ## Groups
@@ -345,7 +356,10 @@ alerts still come. Click the icon to open the window again. Right-click it and p
 end it. Some Linux desktops show no such icons. There, closing the window ends VRX. More is in
 [INSTALL.md](INSTALL.md#starting-with-your-computer-and-the-icon-beside-the-clock).
 
-<kbd>Ctrl</kbd>+<kbd>Q</kbd> also quits.
+<kbd>Ctrl</kbd>+<kbd>Q</kbd> also quits. VRX first finishes a backup that you pressed for, and waits a
+moment for what it still has to save, to delete or to sign out of. When something of that does not
+work, the window comes back and says so. Quit once more to end VRX all the same, also while it still
+finishes a backup: that one is not there then. **Restart to update** does the same.
 
 ## Where the platforms differ
 
@@ -436,7 +450,7 @@ glass frost, motion, language and instance labels](pictures/dark-settings.jpg)
 | Setting | Choices | Starts as | What it does |
 | --- | --- | --- | --- |
 | **Do not disturb** | Off, 1 hour, 3 hours, Until off | Off | Mutes alerts, except from friends who may bypass it |
-| **End when a game starts** | On, Off | Off | Turns **Do not disturb** off when you start a game on this computer |
+| **End when a game starts** | On, Off | Off | Turns **Do not disturb** off when you start a game on this computer. One that was open before does not |
 | **Follow my status** | On, Off | Off | Also mutes while your VRChat status is Ask Me or Do Not Disturb. ChilloutVR has no such status |
 | **Who alerts you** | Everyone, Picked friends | Everyone | For **Picked friends**, choose them with the bell in their details |
 | **Friend comes online** | On, Off | Off | |
@@ -483,10 +497,13 @@ Below the platforms is your data:
 | **Backup folder** | **Change folder…** | VRX's folder | |
 
 **Restore…** goes back to a backup. It replaces what is in VRX now, and first keeps a copy of that
-in the backup folder. What is older than the time you keep activity for does not come back. To get
-it too, pick a longer time on [Activity](#activity) first. If your history was damaged once, the
-list says which backups were **Made after your history was damaged**. A backup has your friends'
-names and your notes in it, so keep it to yourself.
+in the backup folder. When that folder cannot be used, the copy goes to VRX's folder, and VRX says
+so. What is older than the time you keep activity for does not come back. To get it too, pick a
+longer time on [Activity](#activity) first. While VRX has never had an answer from a platform or from
+GitHub, it can't be sure what day it is. Then everything comes back, and what is too old goes after
+the first answer. If your history was damaged once, the list says which backups were **Made after
+your history was damaged**. A backup has your friends' names and your notes in it, so keep it to
+yourself.
 
 ### About
 

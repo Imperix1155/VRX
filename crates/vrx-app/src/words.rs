@@ -50,6 +50,14 @@ pub const JUST_TRIED: Words = words(
     "VRX already tried. Try again in a little while.",
     "先ほど試しました。少ししてからもう一度お試しください。",
 );
+/// Of another app whose file VRX wants to read. One that was cut off leaves behind what an
+/// open one has.
+pub const APP_IS_OPEN: Words = words(
+    "{} is open or didn’t close properly. Close it and try again. If it is closed already, open \
+     it once and close it.",
+    "{}が開いているか、正しく終了していません。閉じてからもう一度お試しください。すでに閉じている\
+     場合は、一度開いてから閉じてください。",
+);
 pub const CLEAR: Words = words("Clear", "クリア");
 pub const VIEW_ROOMS: Words = words("View rooms", "ルームを見る");
 pub const PEOPLE_COUNT: Words = words("People: {}", "人数: {}");
@@ -213,6 +221,7 @@ pub fn quiet_for(ui: &Ui, quiet: Quiet) -> String {
     let (hours, rest) = (minutes / 60, minutes % 60);
     match ui.language {
         _ if left.as_secs() < 60 => ui.say(ALMOST_OVER).to_owned(),
+        Language::English if minutes == 1 => "1 minute left.".to_owned(),
         Language::English if hours == 0 => format!("{minutes} minutes left."),
         Language::Japanese if hours == 0 => format!("残り{minutes}分。"),
         Language::English => {
@@ -527,6 +536,11 @@ mod tests {
         ] {
             assert_eq!(quiet_for(&ui, quiet(seconds)), words);
         }
+        let a_minute = Quiet {
+            until: Some(SystemTime::now() + Duration::from_secs(121) / 2),
+            hours: Some(3),
+        };
+        assert_eq!(quiet_for(&ui, a_minute), "1 minute left.");
         ui.language = Language::Japanese;
         assert_eq!(quiet_for(&ui, quiet(150 * 60)), "残り2時間30分。");
     }

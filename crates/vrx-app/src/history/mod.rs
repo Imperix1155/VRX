@@ -4,6 +4,7 @@
 //! One thread does everything with it, in the order it was asked to, so nothing
 //! on screen waits for the disk.
 
+mod clock;
 mod copies;
 mod damaged;
 mod other_app;
@@ -18,7 +19,7 @@ use std::{
         Arc,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use async_channel::{Receiver, Sender};
@@ -193,6 +194,37 @@ impl Gone {
         }
     }
 
+    /// Until when the names go that friends of this account had.
+    fn names_until(&self, owner: &Owner) -> Option<i64> {
+        match self {
+            Self::Until { at } => Some(*at),
+            Self::All { .. } => Some(i64::MAX),
+            Self::Kinds { .. } => self.clears(owner, RENAMED).then_some(i64::MAX),
+            Self::Stays { .. } => None,
+        }
+    }
+
+    /// When the user said that it goes since when this account's friends are friends, in
+    /// seconds.
+    fn clears_since(&self, owner: &Owner) -> Option<i64> {
+        match self {
+            Self::Kinds { last, .. } => self.clears(owner, ADDED).then_some(last / MICROSECONDS),
+            Self::All { at } => Some(*at),
+            Self::Until { .. } | Self::Stays { .. } => None,
+        }
+    }
+
+    /// Whether everything of this kind goes that friends of this account did.
+    fn clears(&self, owner: &Owner, kind: &'static str) -> bool {
+        match self {
+            Self::Kinds {
+                owner: of, kinds, ..
+            } => of == owner && kinds.contains(&kind),
+            Self::All { .. } => true,
+            Self::Until { .. } | Self::Stays { .. } => false,
+        }
+    }
+
     const fn has_friends(&self) -> bool {
         matches!(self, Self::All { .. })
     }
@@ -212,20 +244,19 @@ impl Gone {
                             ":last": last,
                         },
                     )?;
-                    let what_it_told = match *kind {
-                        "renamed" => {
-                            "DELETE FROM names
-                             WHERE platform = ?1 AND account = ?2 AND until <= ?3"
-                        }
-                        "added" => {
-                            "UPDATE friends SET since = NULL, first_seen = MAX(first_seen, ?3)
-                             WHERE platform = ?1 AND account = ?2 AND since <= ?3"
-                        }
-                        _ => continue,
-                    };
-                    let until = last / MICROSECONDS;
-                    let of = (owner.platform.info().acronym, &owner.account, until);
-                    all.execute(what_it_told, of)?;
+                }
+                // What came after that is written after this. So all of it goes, whatever
+                // time the clock said then or says now.
+                let of = (owner.platform.info().acronym, &owner.account);
+                if self.clears(owner, RENAMED) {
+                    all.execute("DELETE FROM names WHERE platform = ?1 AND account = ?2", of)?;
+                }
+                if let Some(at) = self.clears_since(owner) {
+                    all.execute(
+                        "UPDATE friends SET since = NULL, first_seen = MAX(first_seen, ?3)
+                         WHERE platform = ?1 AND account = ?2 AND since IS NOT NULL",
+                        (of.0, of.1, at),
+                    )?;
                 }
             }
             Self::Stays { owner, at } => stays::delete(all, Some(owner), i64::MAX, *at)?,
@@ -287,6 +318,8 @@ struct Health {
     is_newer: Arc<AtomicBool>,
     keeps_deleted: Arc<AtomicBool>,
     has_lost: Arc<AtomicBool>,
+    /// How many times the file worked again after it had not.
+    mended: Arc<AtomicU64>,
     /// The new name of a damaged file that VRX set aside to begin a new one.
     set_aside: (Sender<String>, Receiver<String>),
 }
@@ -299,6 +332,7 @@ impl Default for Health {
             is_newer: Arc::default(),
             keeps_deleted: Arc::default(),
             has_lost: Arc::default(),
+            mended: Arc::default(),
             set_aside: async_channel::unbounded(),
         }
     }
@@ -323,16 +357,20 @@ pub struct History {
 /// The most that waits for the disk to work again. The oldest is let go, but never
 /// something to delete.
 const UNWRITTEN_MOST: usize = 500;
+/// How long VRX waits when another program has the file just now. Not longer, because whoever
+/// quits VRX meanwhile waits, too. After that it tries again now and then.
+const WAITS_FOR: Duration = Duration::from_secs(1);
 
 /// What friends of an account are and were called. Of whoever is no friend anymore, only the
 /// last thing they did says the last name. One look for each of them, however much it was.
 const NAMES: &str = "
     SELECT id, name FROM friends WHERE platform = ?1 AND account = ?2 AND name != ''
-    UNION SELECT friend, name FROM names WHERE platform = ?1 AND account = ?2
+    UNION SELECT friend, name FROM names WHERE platform = ?1 AND account = ?2 AND until > ?3
     UNION SELECT friend, name FROM events WHERE id IN (
         SELECT (SELECT MAX(id) FROM events
                 WHERE platform = ?1 AND account = ?2 AND friend = renamed.friend)
-        FROM (SELECT DISTINCT friend FROM names WHERE platform = ?1 AND account = ?2) AS renamed
+        FROM (SELECT DISTINCT friend FROM names
+              WHERE platform = ?1 AND account = ?2 AND until > ?3) AS renamed
     )";
 
 /// When each friend of an account did the last thing. One look for each of them, however
@@ -355,8 +393,12 @@ struct Book {
     last: i64,
     /// What did not work yet, the oldest first.
     unwritten: VecDeque<Write>,
+    /// How long it waits for another program that has the file.
+    waits_for: Duration,
     /// The file did not open, so all of this ends with VRX.
     is_lost: bool,
+    /// What time it was at least, in seconds, and when VRX knew that. [`clock`] says how.
+    time: Option<(Instant, i64)>,
     health: Health,
 }
 
@@ -384,6 +426,16 @@ impl Book {
 
     /// Tries again what did not work.
     fn catch_up(&mut self) {
+        // Whoever kept the file the last time is not waited for again. Otherwise everything
+        // that comes in until they let go of it would wait, one after the other.
+        let was_failing = self.health.is_failing.load(Ordering::Relaxed);
+        let was_full = self.health.is_full.load(Ordering::Relaxed);
+        let waits_for = if was_failing {
+            Duration::ZERO
+        } else {
+            self.waits_for
+        };
+        self.connection.busy_timeout(waits_for).ok();
         let mut left = VecDeque::new();
         let (mut fails, mut is_full) = (false, false);
         while let Some(next) = self.unwritten.pop_front() {
@@ -395,10 +447,14 @@ impl Book {
             let Err(error) = done else {
                 continue;
             };
-            is_full |= error.sqlite_error_code() == Some(ErrorCode::DiskFull);
-            logbook::write_why("The history could not be written", &error);
-            fails = true;
+            let has_no_room = error.sqlite_error_code() == Some(ErrorCode::DiskFull);
             let waits = passes(&error);
+            // Until it works again, the log says it once.
+            if !waits || !was_failing || has_no_room != was_full {
+                logbook::write_why("The history could not be written", &error);
+            }
+            is_full |= has_no_room;
+            fails = true;
             if waits || matches!(next, Write::Delete(_)) {
                 left.push_back(next);
             } else {
@@ -410,13 +466,16 @@ impl Book {
         }
         left.append(&mut self.unwritten);
         self.unwritten = left;
-        let is_failing = fails || self.is_lost;
-        self.health.is_failing.store(is_failing, Ordering::Relaxed);
+        self.connection.busy_timeout(self.waits_for).ok();
+        let health = &self.health;
+        let is_over = |flag: &AtomicBool, now| flag.swap(now, Ordering::Relaxed) && !now;
+        let mut works_again = is_over(&health.is_failing, fails || self.is_lost);
         if !self.is_lost {
-            self.health.is_full.store(is_full, Ordering::Relaxed);
-            let keeps_deleted = self.gone().next().is_some();
-            let health = &self.health.keeps_deleted;
-            health.store(keeps_deleted, Ordering::Relaxed);
+            health.is_full.store(is_full, Ordering::Relaxed);
+            works_again |= is_over(&health.keeps_deleted, self.gone().next().is_some());
+        }
+        if works_again {
+            health.mended.fetch_add(1, Ordering::Relaxed);
         }
     }
 
@@ -468,6 +527,13 @@ impl Book {
         })
     }
 
+    /// Until when the user deleted the names that friends of an account had, and the file
+    /// still has them.
+    fn names_wait_to_go(&self, owner: &Owner) -> i64 {
+        let untils = self.gone().filter_map(|gone| gone.names_until(owner));
+        untils.max().unwrap_or(i64::MIN)
+    }
+
     /// The friends of an account as they were last listed.
     fn listed(&self, owner: &Owner) -> rusqlite::Result<Vec<Listed>> {
         if self.gone().any(Gone::has_friends) {
@@ -495,7 +561,8 @@ impl Book {
             return Ok(names);
         }
         let mut found = self.connection.prepare_cached(NAMES)?;
-        let mut found = found.query((owner.platform.info().acronym, &owner.account))?;
+        let until = self.names_wait_to_go(owner);
+        let mut found = found.query((owner.platform.info().acronym, &owner.account, until))?;
         while let Some(row) = found.next()? {
             let friend = Key::new(owner.platform, &row.get::<_, String>(0)?);
             names.entry(friend).or_default().insert(row.get(1)?);
@@ -670,7 +737,9 @@ fn open(file: Option<&Path>, health: Health) -> rusqlite::Result<Book> {
         has_begun_anew,
         last,
         unwritten: VecDeque::new(),
+        waits_for: WAITS_FOR,
         is_lost,
+        time: None,
         health,
     };
     // While nobody can write to the file, this waits, and all that is in it is there to read.
@@ -723,13 +792,17 @@ fn seconds(at: SystemTime) -> i64 {
     i64::try_from(since.as_secs()).unwrap_or(i64::MAX)
 }
 
+/// The kinds that also say who a friend is, as [`learn`] keeps it.
+const RENAMED: &str = "renamed";
+const ADDED: &str = "added";
+
 const fn kind(what: &Happening) -> &'static str {
     match what {
         Happening::Online(_) => "online",
         Happening::Offline => "offline",
         Happening::World(_) => "world",
-        Happening::Renamed(_) => "renamed",
-        Happening::Added => "added",
+        Happening::Renamed(_) => RENAMED,
+        Happening::Added => ADDED,
         Happening::Removed => "removed",
     }
 }
@@ -902,10 +975,22 @@ impl History {
         .find_map(|(is_so, trouble)| is_so.then_some(trouble))
     }
 
+    /// How many times that was over. What goes wrong after that is something new.
+    pub fn mended(&self) -> u64 {
+        self.health.mended.load(Ordering::Relaxed)
+    }
+
     /// Says how a damaged file is called now, each time that VRX sets one aside and begins
     /// a new one.
     pub fn set_aside(&self) -> Receiver<String> {
         self.health.set_aside.1.clone()
+    }
+
+    /// A file that somebody else has does not work right away, and not only after a while.
+    #[cfg(test)]
+    pub fn waits_for_nobody(&self) {
+        let job = |book: &mut Book| book.waits_for = Duration::ZERO;
+        self.jobs.try_send(Box::new(job)).unwrap();
     }
 
     /// Whether something waits to be written.
@@ -1139,22 +1224,43 @@ impl History {
         }));
     }
 
+    /// What time tells what is too old, when this computer's clock says `now` and somebody
+    /// else says what it was `told`. `None` while nobody ever did. Then nothing is too old.
+    pub fn time_by(
+        &self,
+        now: SystemTime,
+        told: Option<SystemTime>,
+    ) -> impl Future<Output = Option<SystemTime>> + Send + use<> {
+        let (now, told) = (seconds(now), told.map(seconds));
+        let by = self.answer(move |book| {
+            let by = book.goes_by(now, told);
+            book.remember_time();
+            by
+        });
+        async move { by.await.flatten().map(moment) }
+    }
+
     /// Forgets what is older than the user wants, and worlds that VRX would ask
     /// about again anyway.
     pub fn tidy(&self, keep: KeepFor) {
-        self.tidy_to(keep, EVENTS_MOST);
+        self.tidy_by(keep, Some(SystemTime::now()));
+    }
+
+    /// The same, by another time than the clock's. Without one, nothing is too old.
+    pub fn tidy_by(&self, keep: KeepFor, by: Option<SystemTime>) {
+        self.tidy_to(keep, by, EVENTS_MOST);
     }
 
     /// The same, with at most this many entries.
-    fn tidy_to(&self, keep: KeepFor, most: i64) {
+    fn tidy_to(&self, keep: KeepFor, by: Option<SystemTime>, most: i64) {
         let now = SystemTime::now();
-        if let Some(days) = keep.days() {
-            let at = seconds(now - Duration::from_secs(days * 24 * 60 * 60));
-            self.do_write(Write::Delete(if keep == KeepFor::Session {
-                Gone::All { at }
-            } else {
-                Gone::Until { at }
-            }));
+        if keep == KeepFor::Session {
+            // Whatever time it is. A log that a game wrote until now brings nothing back.
+            let at = seconds(now);
+            self.do_write(Write::Delete(Gone::All { at }));
+        } else if let Some((days, by)) = keep.days().zip(by) {
+            let at = seconds(by - Duration::from_secs(days * 24 * 60 * 60));
+            self.do_write(Write::Delete(Gone::Until { at }));
         }
         let worlds = seconds(now - WORLD_CACHE);
         self.write(move |all| {
@@ -1495,7 +1601,7 @@ mod tests {
         let entries = (1..=5).map(|id| did(id, Happening::Offline, 0));
         history.add(&owner("me"), entries.collect());
         for (most, left) in [(5, 5), (9, 5), (3, 3)] {
-            history.tidy_to(KeepFor::Forever, most);
+            history.tidy_to(KeepFor::Forever, None, most);
             let found = all(&mut cx, &history, "me");
             assert_eq!((found.len(), found[0].id), (left, 5));
         }
@@ -1665,8 +1771,8 @@ mod tests {
             let folder = std::env::temp_dir().join(name);
             fs::create_dir_all(&folder).unwrap();
             let file = folder.join("history.db");
-            let book = open(Some(&file), Health::default()).unwrap();
-            book.connection.busy_timeout(Duration::ZERO).unwrap();
+            let mut book = open(Some(&file), Health::default()).unwrap();
+            book.waits_for = Duration::ZERO;
             let other = Connection::open(&file).unwrap();
             other.execute_batch("BEGIN IMMEDIATE").unwrap();
             Self {
@@ -1928,9 +2034,7 @@ mod tests {
         let does = |job: Job| history.jobs.try_send(job).unwrap();
         let (lock, unlock) = (Connection::open(&file).unwrap(), "COMMIT");
         lock.execute_batch("BEGIN IMMEDIATE").unwrap();
-        does(Box::new(|book| {
-            book.connection.busy_timeout(Duration::ZERO).unwrap();
-        }));
+        history.waits_for_nobody();
         history.clear(&owner("me"), 1, |_| true);
         does(Box::new(move |_| lock.execute_batch(unlock).unwrap()));
         let finished = cx.update(|cx| history.finish(cx));
@@ -1938,6 +2042,28 @@ mod tests {
         assert_eq!(locked.count("events"), 0);
         drop(history);
         cx.run_until_parked();
+    }
+
+    /// Otherwise VRX could need minutes to end, after a lot came in meanwhile.
+    #[test]
+    fn whoever_keeps_the_file_is_waited_for_once() {
+        let mut locked = Locked::new("keeps");
+        let waits = WAITS_FOR / 5;
+        locked.book.waits_for = waits;
+        let mended = |locked: &Locked| locked.book.health.mended.load(Ordering::Relaxed);
+        let began = Instant::now();
+        for id in 0..20 {
+            locked.book.write(add_world(id));
+        }
+        let waited = began.elapsed();
+        assert!(locked.is_failing() && waited >= waits / 2, "{waited:?}");
+        assert!(waited < 10 * waits, "{waited:?}");
+        assert_eq!(mended(&locked), 0);
+        locked.unlock();
+        locked.book.catch_up();
+        locked.book.catch_up();
+        assert!(!locked.is_failing() && locked.count("worlds") == 20);
+        assert_eq!(mended(&locked), 1);
     }
 
     /// Nobody sees it anymore from the moment it is deleted, and it goes however

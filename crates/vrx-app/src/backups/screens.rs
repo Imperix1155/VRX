@@ -12,15 +12,13 @@ use vrx_ui::{
     tokens::ControlSize,
 };
 
-use super::{
-    Back, Backup, Backups, Before, Counts, Ended, Every, NotIn, NotYet, Trouble, Why, Work,
-};
+use super::{Back, Backup, Backups, Counts, Ended, Every, NotIn, NotYet, Trouble, Why, Work};
 use crate::{
     history::{Brought, KeepFor, NotBrought, Unfit},
     popups::{cancel, closing},
     settings::{BACKUPS_FEWEST, BACKUPS_MOST, Settings},
     store::{Popup, Store},
-    words::{ago, day_and_time, number, size},
+    words::{APP_IS_OPEN, ago, day_and_time, number, size},
 };
 
 const EXPORT: Words = words("Export your data", "データを書き出す");
@@ -90,6 +88,12 @@ const LEFT_OUT_OLDER: Words = words(
 const LEFT_OUT_OTHERS: Words = words(
     "Rooms that may belong to another account were left out.",
     "別のアカウントの可能性があるルームは取り込んでいません。",
+);
+const LEFT_OUT_FRIENDS: Words = words(
+    "Some of your {} friends aren’t loaded yet. To get since when you are friends with them, too, \
+     bring it in again later.",
+    "{}のフレンドの一部をまだ読み込めていません。その人たちとフレンドになった日も取り込むには、\
+     あとでもう一度取り込んでください。",
 );
 
 const RESTORE_TITLE: Words = words("Restore a backup?", "バックアップを復元しますか？");
@@ -168,55 +172,54 @@ impl Trouble {
     }
 }
 
-/// What to show about how something ended, and whether it went well.
-pub fn says(ended: Ended, ui: &Ui) -> (bool, String) {
-    let bad = |english, japanese| (false, ui.say(words(english, japanese)).to_owned());
-    let good = |english, japanese| (true, ui.say(words(english, japanese)).to_owned());
+/// What to show about how something ended.
+pub fn says(ended: Ended, ui: &Ui) -> String {
+    let say = |english, japanese| ui.say(words(english, japanese)).to_owned();
     match ended {
-        Ended::BackedUp => good(
+        Ended::BackedUp => say(
             "Backup saved. Keep it private: it holds your friends’ names and your notes.",
             "バックアップを保存しました。フレンドの名前とメモが含まれるため、他の人に渡さないで\
              ください。",
         ),
-        Ended::NotBackedUp => bad(
+        Ended::NotBackedUp => say(
             "The backup couldn’t be saved.",
             "バックアップを保存できませんでした。",
         ),
-        Ended::NotThere => bad(
+        Ended::NotThere => say(
             "VRX can’t save in that folder. Pick another one, outside the folders of games and \
              other apps.",
             "そのフォルダーには保存できません。ゲームやほかのアプリのフォルダー以外を選んでください。",
         ),
-        Ended::Restored(back) => (true, restored(back, ui)),
-        Ended::HalfRestored => bad(
+        Ended::Restored(back) => restored(back, ui),
+        Ended::HalfRestored => say(
             "The backup is back, but your notes and favorites couldn’t be saved yet. Check that the \
              disk isn’t full.",
             "バックアップを復元しましたが、メモとお気に入りはまだ保存できていません。ディスクの空き容量を確認してください。",
         ),
-        Ended::NotRestored(Unfit::NotABackup) => bad(
+        Ended::NotRestored(Unfit::NotABackup) => say(
             "That file isn’t a VRX backup, or it is damaged. Nothing was changed.",
             "そのファイルはVRXのバックアップではないか、壊れています。何も変更されていません。",
         ),
-        Ended::NotRestored(Unfit::Newer) => bad(
+        Ended::NotRestored(Unfit::Newer) => say(
             "That backup was made by a newer VRX. Update VRX first.",
             "そのバックアップは新しいバージョンのVRXで作られています。先にVRXを更新してください。",
         ),
-        Ended::NotRestored(Unfit::Failed) => bad(
+        Ended::NotRestored(Unfit::Failed) => say(
             "The backup couldn’t be restored. Nothing was changed.",
             "バックアップを復元できませんでした。何も変更されていません。",
         ),
-        Ended::BroughtIn(app, brought) => (true, brought_in(app, brought, ui)),
-        Ended::NotBroughtIn(app, why) => (false, not_brought_in(app, why, ui)),
-        Ended::Exported(counts) => (true, exported(counts, ui)),
-        Ended::NotExported(None) => bad(
+        Ended::BroughtIn(app, brought, lacks) => brought_in(app, brought, lacks, ui),
+        Ended::NotBroughtIn(app, why) => not_brought_in(app, why, ui),
+        Ended::Exported(counts) => exported(counts, ui),
+        Ended::NotExported(None) => say(
             "Couldn’t save the file. Try another folder.",
             "ファイルを保存できませんでした。別のフォルダーをお試しください。",
         ),
-        Ended::NotExported(Some(NotYet::SignedOut)) => bad(
+        Ended::NotExported(Some(NotYet::SignedOut)) => say(
             "Sign in to an account first.",
             "先にアカウントにサインインしてください。",
         ),
-        Ended::NotExported(Some(NotYet::Loading)) => bad(
+        Ended::NotExported(Some(NotYet::Loading)) => say(
             "VRX is still loading your friends. Try again in a moment.",
             "フレンドを読み込み中です。少し待ってからもう一度お試しください。",
         ),
@@ -242,28 +245,35 @@ fn together(says: impl IntoIterator<Item = String>, ui: &Ui) -> String {
 
 fn restored(back: Back, ui: &Ui) -> String {
     let done = words("Backup restored.", "バックアップを復元しました。");
-    let before = match back.before {
-        Before::InFolder => None,
-        Before::InOwnFolder => Some(words(
+    let damaged = back.was_damaged.then_some(words(
+        "The history you had was damaged. Its file stays in VRX’s folder, under a name that \
+         begins with “history.damaged”.",
+        "復元する前の履歴は壊れていました。そのファイルは「history.damaged」で始まる名前で\
+         VRXのフォルダーに残ります。",
+    ));
+    let own = if back.was_damaged {
+        words(
+            "The backup folder can’t be used right now, so the copy of the notes, stars and \
+             linked friends you had is in VRX’s folder, too.",
+            "いまはバックアップフォルダーを使えないため、復元する前のメモ、星、リンクしたフレンドも\
+             VRXのフォルダーに残しました。",
+        )
+    } else {
+        words(
             "The backup folder can’t be used right now, so the copy of what you had is in VRX’s \
              folder.",
             "いまはバックアップフォルダーを使えないため、復元する前のデータはVRXのフォルダーに\
              残しました。",
-        )),
-        Before::Damaged => Some(words(
-            "The history you had was damaged. Its file stays in VRX’s folder, under a name that \
-             begins with “history.damaged”.",
-            "復元する前の履歴は壊れていました。そのファイルは「history.damaged」で始まる名前で\
-             VRXのフォルダーに残ります。",
-        )),
+        )
     };
+    let own = back.is_in_own.then_some(own);
     let older = back.lacks_older.then_some(words(
         "What is older than the time you keep was left out. To get it too, pick a longer time and \
          restore again.",
         "保存期間より古いものは戻していません。それも戻すには、期間を長くしてからもう一度復元して\
          ください。",
     ));
-    let all = std::iter::once(done).chain(before).chain(older);
+    let all = std::iter::once(done).chain(damaged).chain(own).chain(older);
     together(all.map(|says| ui.say(says).to_owned()), ui)
 }
 
@@ -277,6 +287,10 @@ fn exported(counts: Counts, ui: &Ui) -> String {
          Favorites, then export again.",
         "ゲームのお気に入りの一部は、まだ読み込まれていないため入っていません。「探索」の\
          「お気に入り」を開いてから、もう一度書き出してください。",
+    );
+    let more_favorites = words(
+        "VRX doesn’t know all of your {} favorites, so some aren’t in it.",
+        "VRXは{}のお気に入りをすべて読み込めていないため、一部は入っていません。",
     );
     let no_friends = words(
         "Your {} friends aren’t in it, because their list isn’t loaded. Try again later.",
@@ -295,11 +309,16 @@ fn exported(counts: Counts, ui: &Ui) -> String {
         let words = if has_some { some_friends } else { no_friends };
         fill(ui.say(words), platform.info().name)
     });
-    let favorites = counts.lacks_favorites.then(|| ui.say(favorites).to_owned());
+    let lacks = counts.lacks_favorites.into_iter().flatten();
+    let (has_more, not_loaded): (Vec<_>, Vec<_>) = lacks.partition(|(_, is_read)| *is_read);
+    let not_loaded = (!not_loaded.is_empty()).then(|| ui.say(favorites).to_owned());
+    let has_more = has_more.into_iter();
+    let has_more = has_more.map(|(one, _)| fill(ui.say(more_favorites), one.info().name));
+    let favorites = not_loaded.into_iter().chain(has_more);
     together(std::iter::once(done).chain(friends).chain(favorites), ui)
 }
 
-fn brought_in(app: &str, brought: Brought, ui: &Ui) -> String {
+fn brought_in(app: &str, brought: Brought, lacks: Option<Platform>, ui: &Ui) -> String {
     let counts = [brought.rooms, brought.friends, brought.names];
     let first = if counts == [0; 3] {
         fill(ui.say(NOTHING_NEW), app)
@@ -310,7 +329,8 @@ fn brought_in(app: &str, brought: Brought, ui: &Ui) -> String {
     let others = brought.has_others.then_some(LEFT_OUT_OTHERS);
     let more = older.into_iter().chain(others);
     let more = more.map(|says| ui.say(says).to_owned());
-    together(std::iter::once(first).chain(more), ui)
+    let friends = lacks.map(|platform| fill(ui.say(LEFT_OUT_FRIENDS), platform.info().name));
+    together(std::iter::once(first).chain(more).chain(friends), ui)
 }
 
 fn not_brought_in(app: &str, why: NotIn, ui: &Ui) -> String {
@@ -319,12 +339,16 @@ fn not_brought_in(app: &str, why: NotIn, ui: &Ui) -> String {
             words("Sign in to {} first.", "先に{}にサインインしてください。"),
             platform.info().name,
         ),
+        NotIn::NoFriends(platform) => (
+            words(
+                "Your {} friends aren’t loaded yet. Try again in a moment.",
+                "{}のフレンドをまだ読み込めていません。少ししてからもう一度お試しください。",
+            ),
+            platform.info().name,
+        ),
         NotIn::Because(why) => {
             let says = match why {
-                NotBrought::IsOpen => words(
-                    "{} is open. Close it and try again.",
-                    "{}が開いています。閉じてからもう一度お試しください。",
-                ),
+                NotBrought::IsOpen => APP_IS_OPEN,
                 NotBrought::NotFound => words(
                     "No {} history was found on this computer.",
                     "このパソコンに{}の履歴は見つかりませんでした。",
@@ -353,23 +377,29 @@ impl Ended {
 
 /// How it goes with what the user pressed for, or how it ended.
 fn progress(backups: &Backups, ui: &Ui, is_export: bool) -> Vec<AnyElement> {
+    let exports = backups.work() == Some(Work::Exporting);
     let work = match backups.work() {
         Some(Work::BackingUp) => Some(words("Saving the backup…", "バックアップを保存中…")),
+        Some(Work::Exporting) => Some(words("Saving the file…", "ファイルを保存中…")),
         Some(Work::Restoring) => Some(words("Restoring…", "復元中…")),
         Some(Work::BringingIn(_)) => Some(READING),
-        Some(Work::Asking | Work::ByItself) | None => None,
+        Some(Work::Asking | Work::TakingFolder | Work::ByItself) | None => None,
     };
     let app = match backups.work() {
         Some(Work::BringingIn(app)) => app,
         Some(_) | None => "",
     };
-    let work = work.filter(|_| !is_export);
+    let work = work.filter(|_| exports == is_export);
     let work = work.map(|work| note(fill(ui.say(work), app)).into_any_element());
     let ended = backups.ended;
     let ended = ended.filter(|ended| ended.is_export() == is_export);
-    let ended = ended.map(|ended| match says(ended, ui) {
-        (true, says) => note(says).into_any_element(),
-        (false, says) => warning(says).into_any_element(),
+    let ended = ended.map(|ended| {
+        let says = says(ended, ui);
+        if ended.worked() {
+            note(says).into_any_element()
+        } else {
+            warning(says).into_any_element()
+        }
     });
     work.into_iter().chain(ended).collect()
 }
@@ -629,6 +659,24 @@ mod tests {
             (Why::Due, 1, false),
         ] {
             assert_eq!(is_new(&settings, why, mark), says, "{why:?} {mark}");
+        }
+    }
+
+    /// A damaged history and a folder that nobody may write to can come together.
+    #[test]
+    fn a_restore_says_where_everything_from_before_is() {
+        let ui = Ui::default();
+        for (was_damaged, is_in_own) in [(false, false), (false, true), (true, false), (true, true)]
+        {
+            let back = Back {
+                was_damaged,
+                is_in_own,
+                lacks_older: false,
+            };
+            let says = restored(back, &ui);
+            assert_eq!(says.contains("history.damaged"), was_damaged, "{says}");
+            let folder = "backup folder can’t be used";
+            assert_eq!(says.contains(folder), is_in_own, "{says}");
         }
     }
 }

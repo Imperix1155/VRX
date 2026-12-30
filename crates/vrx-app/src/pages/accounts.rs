@@ -16,7 +16,7 @@ use crate::{
     accounts::{Accounts, Standing, Trouble},
     backups::{Backups, screens},
     store::{Popup, Store},
-    words::{BACK, SIGN_OUT, not_by},
+    words::{APP_IS_OPEN, BACK, SIGN_OUT, not_by},
 };
 
 const PLATFORM_OFF: Words = words(
@@ -138,10 +138,7 @@ const fn words_for(trouble: Trouble) -> Words {
             "No sign-in from {} was found on this computer. Use your password.",
             "このコンピューターに{}のサインインは見つかりませんでした。パスワードを使ってください。",
         ),
-        Trouble::NotElsewhere(NotFound::IsOpen) => words(
-            "{} is open. Close it and try again.",
-            "{}が開いています。閉じてからもう一度お試しください。",
-        ),
+        Trouble::NotElsewhere(NotFound::IsOpen) => APP_IS_OPEN,
         Trouble::NotElsewhere(NotFound::Several) => words(
             "{} keeps more than one account here, and VRX can’t tell which is yours. Use your \
              password.",
@@ -306,6 +303,9 @@ impl AccountsTab {
             );
             is_on && !(is_said && matches!(trouble, Trouble::With(_)))
         });
+        let is_to_forget =
+            is_on && standing != Some(&Standing::SigningOut) && accounts.is_to_forget(platform);
+        let trouble = trouble.or(is_to_forget.then_some(Trouble::CannotForget));
         let elsewhere = accounts.adapter(platform).and_then(|it| it.elsewhere());
         let trouble = trouble.map(|it| {
             let about = match (it, elsewhere) {

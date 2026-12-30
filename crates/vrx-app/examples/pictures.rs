@@ -23,7 +23,7 @@ use vrx_app::{
     pretend::{self, PretendReleases},
     set_up_sample,
 };
-use vrx_core::{Place, Platform, Presence, Secret, UserStatus};
+use vrx_core::{InboxItem, Place, Platform, Presence, Request, Secret, UserStatus};
 use vrx_platforms::WorldList;
 use vrx_ui::{
     draw_words_as_designed,
@@ -404,6 +404,26 @@ fn scenes() -> Vec<Scene> {
         presses: &["Favorites"],
         ..scene("explore-favorites", |cx| Store::go(cx, PageId::Explore))
     });
+    scenes.push(scene("inbox-full", |cx| {
+        Store::go(cx, PageId::Inbox);
+        Store::change(cx, |store| {
+            for number in 0..=100 {
+                let one = InboxItem {
+                    platform: Platform::ALL[0],
+                    id: format!("request-{number}"),
+                    from_id: format!("stranger-{number}"),
+                    from: format!("Stranger {number}"),
+                    what: Request::Friend,
+                    at: SystemTime::now() - Duration::from_mins(number),
+                };
+                store.data.receive(one);
+            }
+        });
+    }));
+    scenes.push(scene("inbox-empty", |cx| {
+        Store::go(cx, PageId::Inbox);
+        Store::change(cx, |store| store.data.inbox.clear());
+    }));
     scenes.push(scene("empty", |cx| {
         Store::go(cx, PageId::Dashboard);
         Store::change(cx, |store| store.data.inbox.clear());
@@ -808,8 +828,8 @@ fn scenes() -> Vec<Scene> {
             ..scene
         });
     }
-    // Nobody says who is online on the second platform.
-    for one in [PageId::Friends, PageId::Dashboard] {
+    // Nobody says who is online on the second platform, and what the first one said gets old.
+    for one in [PageId::Friends, PageId::Dashboard, PageId::Inbox] {
         let scene = page(one);
         scenes.push(Scene {
             name: format!("deaf-{}", scene.name),
@@ -1069,8 +1089,10 @@ fn main() -> Result<()> {
                 cx.update_window(window.into(), named)?;
             }
             draw(&mut cx, window.into())?;
-            // Some things are only asked for once they were on screen for a moment.
-            cx.advance_clock(Duration::from_secs(2));
+            // Some things are only asked for once they were on screen for a moment, and VRX
+            // does not talk about a short break.
+            let is_deaf = scene.password == Some(pretend::DEAF);
+            cx.advance_clock(Duration::from_secs(if is_deaf { 3 * 60 } else { 2 }));
             draw(&mut cx, window.into())?;
             for name in scene.presses {
                 press(&mut cx, window.into(), name)?;

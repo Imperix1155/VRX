@@ -7,24 +7,13 @@ rest. Nobody builds, uploads or tags anything by hand.
 - Every such merge needs the owner's OK for that version, on that channel. So does replacing a VRX
   that somebody has installed, and deleting a release.
 - What is out stays as it is. Never change the files of a release, and never move its tag.
-- **The first merge of this code into `dev` publishes, too.** That branch has no `Cargo.toml` before
-  it, so the version in there counts as new. The OK for that merge is the OK for that version.
+- **The first merge of this code into `beta` and into `main` publishes, too.** Those branches still
+  have VRX 1 and no `Cargo.toml`, so the version in there counts as new. The OK for that merge is the
+  OK for that version.
 
-### How this code gets there
-
-It has a history of its own, so a plain merge would clash with VRX 1 in every file. One commit does
-it instead: it comes after VRX 1's `dev` and has exactly the files of this code. The history of this
-code stays where it is. In a checkout of this code:
-
-```sh
-git fetch https://github.com/Imperix1155/VRX.git dev
-git commit-tree 'HEAD^{tree}' -p FETCH_HEAD -m 'feat!: VRX 2.0, rewritten in Rust'
-```
-
-That prints the commit. Pushed as a branch, it merges into `dev` like any other. For `beta` and
-`main`, which have commits of VRX 1 that `dev` has not, make one with two parents: the branch itself
-first and then `dev`. The branch `electron` is to keep the last code of VRX 1: push it before the
-first merge.
+`dev` has this code since `2.0.0-dev.1`. It merges into `beta` and `main` like any other branch: what
+is there afterwards are exactly the files of `dev`. The branch `electron` keeps the last code of
+VRX 1.
 
 ## Channels
 
@@ -43,7 +32,9 @@ first merge.
 ## Publish a version
 
 The first VRX after VRX 1 goes to Dev, and then to Beta and Stable together.
-[Decisions](DECISIONS.md#from-vrx-1-to-vrx-2) says why.
+[Decisions](DECISIONS.md#from-vrx-1-to-vrx-2) says why. When a version goes to both, Beta comes
+first: a beta of `2.0.0` cannot come out after `2.0.0` itself. If it is too late for that, leave the
+beta out. People on Beta get `2.0.0`, too.
 
 ### Dev
 
@@ -156,10 +147,13 @@ Nothing brings people back to a lower version, so the way out is a higher one.
    - Beta and Dev: only deleting the release helps. Until the next one is out, looking for updates
      can fail for people there. The tool does not know a deleted version anymore, so make sure
      yourself that the next one is higher.
-3. Whoever's VRX has downloaded the bad one already gets the next one instead, if VRX is open for
-   up to about 4 hours after that is out. Whoever quits VRX before that gets the bad one first.
-   Taking the release away does not change that: a downloaded version goes only when a newer one is
-   there.
+3. Whoever's VRX has downloaded the bad one already does not get it anymore once VRX has downloaded
+   the next one, too. While VRX is open, that takes up to about 4 hours, and longer when the download
+   does not work. With **Automatic updates** off, seeing the next one is enough: VRX offers that one,
+   and the user has to press for it.
+   Whoever quits VRX before that gets the bad one first. With the `.deb`, only whoever presses
+   **Restart to update** does. Taking the release away does not change any of this: a downloaded
+   version goes only when a newer one is there.
 
 How people go back to VRX 1 by themselves is in [Install](INSTALL.md).
 
@@ -209,7 +203,8 @@ The code is in `crates/vrx-updates` and `crates/vrx-app/src/updates.rs`.
    newest releases. A beta with ten newer releases after it reaches nobody anymore: VRX then says
    that there is nothing newer.
 3. **The file**: VRX reads the update list of that release, `dev.yml` for one from Dev. If a release
-   has no list, the one before it counts, for three releases at most.
+   has no list, the one before it counts, for three releases at most. On Stable there is only the
+   latest one.
 4. **Fetching**: with **Automatic updates** on, right away. That is off at first, and then the user
    presses **Update** in the sidebar, or **Update to v…** in the settings. The file waits in the
    folder `newer` in VRX's own folder. Its size and SHA-512 have to fit, and VRX looks at them once
@@ -219,9 +214,10 @@ The code is in `crates/vrx-updates` and `crates/vrx-app/src/updates.rs`.
    `.deb` is installed only with **Restart to update**, because the system asks for the password,
    and nobody expects that from a VRX that is gone.
 
-While a downloaded version waits, VRX goes on looking. It fetches a still newer one right away, also
-for somebody who pressed **Update** themselves. The one that waits stays until all of the newer one is
-here and right. If that fails, only the log says so, and VRX tries again 4 hours later.
+While a downloaded version waits, VRX goes on looking. With **Automatic updates** on, it fetches a
+still newer one right away. The one that waits stays until all of the newer one is here and right. If
+that fails, only the log says so, and VRX tries again 4 hours later. When the setting is off, VRX
+fetches nothing by itself. It offers the newer one in place of the one that waits.
 
 ## How VRX 1 finds this one
 

@@ -120,11 +120,11 @@ impl EditProfile {
         let Some(me) = store.data.me.get(&self.platform).cloned() else {
             return;
         };
-        self.about.set(&me.about, cx);
-        self.pronouns.set(&me.pronouns, cx);
+        self.about.fill(&me.about, cx);
+        self.pronouns.fill(&me.pronouns, cx);
         if let Some(status) = &me.status {
             self.status = status.is;
-            self.says.set(&status.says, cx);
+            self.says.fill(&status.says, cx);
         }
         self.was = Some(me);
         cx.notify();

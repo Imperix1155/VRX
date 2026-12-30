@@ -3,6 +3,7 @@
 use std::{
     cmp::Reverse,
     collections::BTreeSet,
+    io,
     sync::Arc,
     time::{Duration, SystemTime},
 };
@@ -21,7 +22,7 @@ use vrx_ui::{
 };
 
 use crate::{
-    account_notes::AccountNotes,
+    account_notes::{self, AccountNotes},
     accounts::Accounts,
     acts::{Acts, Parting},
     arrange,
@@ -42,6 +43,7 @@ use crate::{
         WindowPlace, WithComputer,
     },
     tray::{Tray, Wish},
+    undone::{self, Undone},
     updates::Updates,
 };
 
@@ -244,6 +246,9 @@ pub struct Store {
     pub computer: Arc<dyn Computer>,
     /// The icon beside the clock, on a computer that has a place for it.
     pub tray: Option<Tray>,
+    /// Runs while the icon is missing and may still come. It ends in what VRX does without
+    /// one.
+    pub misses_icon: Task<()>,
     /// What the icon and a second VRX ask for. Closed once VRX ends.
     pub wishes: Option<Receiver<Wish>>,
     /// VRX goes on without its window while there is an icon.
@@ -252,6 +257,9 @@ pub struct Store {
     pub is_put_away: bool,
     /// The user ends VRX, and what was not saved yet comes first.
     pub leaving: Option<Task<()>>,
+    /// What the user knows is [not done](undone), and whether VRX stays open only for that.
+    pub told: BTreeSet<Undone>,
+    pub stays_for_that: bool,
     pub settings: Settings,
     /// Shows in the place of every page.
     pub setup: Option<SetupStep>,
@@ -363,10 +371,13 @@ impl Store {
             updates,
             computer,
             tray: None,
+            misses_icon: Task::ready(()),
             wishes: None,
             window: None,
             is_put_away: false,
             leaving: None,
+            told: BTreeSet::new(),
+            stays_for_that: false,
             setup: (!settings.is_set_up).then_some(SetupStep::Welcome),
             settings,
             page: PageId::Dashboard,
@@ -1019,17 +1030,40 @@ impl Store {
         Links::follow_rooms_anew(cx, Some(SystemTime::now()));
     }
 
-    /// Forgets what is too old to keep.
+    /// What time it is, as whoever answered VRX last says it: a platform or GitHub.
+    pub fn time(&self) -> Option<SystemTime> {
+        let said = self.accounts.time().into_iter().chain(self.updates.time());
+        let (at, said) = said.max_by_key(|(at, _)| *at)?;
+        said.checked_add(at.elapsed())
+    }
+
+    /// Forgets what is too old to keep. This computer's clock can be wrong without anybody
+    /// knowing, so it has no say in that.
     pub fn tidy(cx: &mut App) {
         let store = Self::of(cx);
+        if store.settings.keep_for == KeepFor::Session {
+            // Everything is too old, whatever time it is.
+            return Self::tidy_by(cx, None);
+        }
+        let by = store.history.time_by(SystemTime::now(), store.time());
+        cx.spawn(async move |cx| {
+            let by = by.await;
+            cx.update(|cx| Self::tidy_by(cx, by));
+        })
+        .detach();
+    }
+
+    fn tidy_by(cx: &mut App, by: Option<SystemTime>) {
+        let store = Self::of(cx);
         let keep = store.settings.keep_for;
-        store.history.tidy(keep);
-        if let Some(oldest) = oldest_kept(keep) {
+        store.history.tidy_by(keep, by);
+        if let Some(oldest) = by.and_then(|by| oldest_kept(keep, by)) {
             let data = &mut cx.global_mut::<Self>().data;
             data.clear(|event| event.at < oldest);
         }
         Pictures::tidy(cx);
         Asks::tidy(cx);
+        cx.refresh_windows();
     }
 
     /// Changes a setting, shows it and saves it.
@@ -1057,6 +1091,7 @@ impl Store {
         if switched {
             Accounts::follow_switches(cx);
         }
+        account_notes::follow_settings(cx);
         Self::show_settings(cx);
         Self::save_soon(cx);
         Asks::look_after(cx);
@@ -1115,19 +1150,28 @@ impl Store {
             return Task::ready(false);
         }
         let (settings, number) = (store.settings.clone(), store.changes);
-        let save = cx.background_spawn(async move { file.save(&settings, number).is_ok() });
+        let save = cx.background_spawn(async move { file.save(&settings, number) });
         cx.spawn(async move |cx| {
             let saved = save.await;
-            cx.update(|cx| {
-                if Self::of(cx).save_failed == saved {
-                    Self::change(cx, |store| store.save_failed = !saved);
-                }
-                if saved {
-                    Self::settle(cx, number);
-                }
-            });
-            saved
+            cx.update(|cx| Self::has_saved(cx, saved, number))
         })
+    }
+
+    /// Goes on after that, and says whether it worked. When it did not, the log says why,
+    /// once until it works again.
+    fn has_saved(cx: &mut App, saved: io::Result<()>, number: u64) -> bool {
+        let has_failed = saved.is_err();
+        if Self::of(cx).save_failed != has_failed {
+            Self::change(cx, |store| store.save_failed = has_failed);
+            if let Err(error) = saved {
+                logbook::write_why("The settings could not be saved", &error);
+            }
+        }
+        if !has_failed {
+            undone::forget(cx.global_mut::<Self>(), Undone::Settings);
+            Self::settle(cx, number);
+        }
+        !has_failed
     }
 
     /// Whether a newer VRX saved the settings. This one keeps its hands off that file.
@@ -1186,12 +1230,8 @@ impl Store {
         }
         let changes = store.changes;
         let save = |file: &SettingsFile| file.save(&store.settings, changes);
-        match store.file.as_ref().map(save) {
-            Some(Ok(())) => Self::settle(cx, changes),
-            Some(Err(error)) => {
-                logbook::write_why("The settings could not be saved", &error);
-            }
-            None => {}
+        if let Some(saved) = store.file.as_ref().map(save) {
+            Self::has_saved(cx, saved, changes);
         }
     }
 }

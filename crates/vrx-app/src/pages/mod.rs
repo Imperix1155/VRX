@@ -33,10 +33,15 @@ pub use setup::Setup;
 pub use sources::say_not_again;
 pub use updates::offer;
 
+use self::sources::Sources;
 use crate::{
     accounts::{Standing, Trouble},
-    backups::{Backups, screens::RESTORE},
+    backups::{
+        Backups,
+        screens::{self, RESTORE},
+    },
     store::{PageId, Store},
+    undone::{self, Undone},
     words::{
         CONNECTING, DOWN, FRIEND_ONLINE, FRIENDS_ONLINE, LIVE, NEEDS_CODE, SIGNED_OUT, number,
         page_name,
@@ -44,14 +49,27 @@ use crate::{
 };
 
 const SAVE_FAILED: Words = words(
-    "Your settings cannot be saved. Is VRX open twice? They last until this one closes.",
-    "設定を保存できません。VRXが2つ開いていませんか？このVRXを閉じるまでは有効です。",
+    "Your settings cannot be saved. Is VRX open twice, or the disk full? They last until this one \
+     closes.",
+    "設定を保存できません。VRXが2つ開いているか、ディスクがいっぱいかもしれません。\
+     このVRXを閉じるまでは有効です。",
 );
 const FROM_A_NEWER: Words = words(
     "A newer VRX saved your settings, so changes made here last only until VRX closes. Update \
      VRX to keep them.",
     "設定は新しいバージョンのVRXで保存されています。ここでの変更はVRXを閉じるまでの間だけ有効です。\
      保持するにはVRXを更新してください。",
+);
+const NOT_SIGNED_OUT: Words = words(
+    "VRX has not signed you out of {} yet. Your sign-in is still on this computer, and VRX would \
+     use it again.",
+    "まだ{}からサインアウトできていません。サインイン情報がこのパソコンに残っているため、VRXは再び\
+     それを使います。",
+);
+/// It comes after the notices that say what is not done.
+const STAYS_OPEN: Words = words(
+    "That is why VRX is still open. Quit or restart again, and it closes all the same.",
+    "そのため、VRXはまだ開いています。もう一度終了または再起動すると、そのまま閉じます。",
 );
 /// `{}` is the name of a file.
 const LOST_SETTINGS: Words = words(
@@ -95,6 +113,15 @@ fn unsaved(ui: &Ui, store: &Store) -> Option<Warning> {
     Some(warning(ui.say(says)))
 }
 
+/// What did not work with a backup while nobody saw VRX, until the user has seen it.
+fn unseen_backup(ui: &Ui, store: &Store) -> Option<Warning> {
+    let ended = store.backups.unseen()?;
+    let seen = button("backup-seen", ui.say(CLOSE))
+        .sized(ControlSize::Small)
+        .on_press(|_, _, cx| Backups::saw(cx));
+    Some(warning(screens::says(ended, ui)).child(seen))
+}
+
 /// That VRX could not read everything it had saved, until the user has seen it.
 fn lost_settings(ui: &Ui, store: &Store) -> Option<Warning> {
     let file = store.lost_settings.as_ref()?;
@@ -125,10 +152,32 @@ fn lost_history(ui: &Ui, store: &Store) -> Option<Warning> {
     Some(says.child(restore).child(seen))
 }
 
-/// What is wrong with the settings. It comes before everything else on a page.
+/// Why VRX is still open, although the user wanted it to end.
+fn not_done(ui: &Ui, store: &Store) -> Vec<Warning> {
+    let left = undone::keeps_open(store);
+    if left.is_empty() {
+        return Vec::new();
+    }
+    let says = left.into_iter().filter_map(|one| match one {
+        Undone::Settings | Undone::Backup => None,
+        Undone::Deletion(_) | Undone::Activity(_) => {
+            let trouble = store.history.trouble()?;
+            Some(ui.say(activity::says(trouble)).to_owned())
+        }
+        Undone::SignOut(platform) => Some(fill(ui.say(NOT_SIGNED_OUT), platform.info().name)),
+    });
+    let stays = ui.say(STAYS_OPEN).to_owned();
+    says.chain([stays]).map(warning).collect()
+}
+
+/// What is wrong with the settings, what did not work with a backup, and why VRX did not end.
+/// It comes before everything else on a page.
 fn settings_trouble(ui: &Ui, store: &Store) -> impl Iterator<Item = Warning> {
-    let notices = [unsaved(ui, store), lost_settings(ui, store)];
-    notices.into_iter().flatten()
+    let notices = unsaved(ui, store).into_iter();
+    let notices = notices.chain(unseen_backup(ui, store));
+    notices
+        .chain(not_done(ui, store))
+        .chain(lost_settings(ui, store))
 }
 
 /// A page with the top every page has: its name, the platform filter, how many
@@ -159,7 +208,10 @@ pub fn page_with_top(page: PageId, cx: &App) -> Page {
         top.header(platform_filter(|only, _, cx| Store::show_only(cx, only)))
     };
     let (worst, words) = connection(ui, store);
-    let count = friends_count(online, ui.say(word)).connection(worst, words);
+    let friends = Sources::friends(sources::FRIENDS, ui, store);
+    let places = friends.places(store, cx.background_executor().now());
+    let count = friends_count(friends.count(online, places), ui.say(word));
+    let count = count.connection(worst, words);
     let notices = settings_trouble(ui, store).chain(lost_history(ui, store));
     top.header(count.players(players))
         .children(notices.map(|notice| glass_card().child(notice)))

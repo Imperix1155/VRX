@@ -1,6 +1,6 @@
 //! The Dashboard: a little of everything, and the way to more of it.
 
-use std::rc::Rc;
+use std::{rc::Rc, time::Instant};
 
 use gpui::{App, Context, IntoElement, ParentElement, Render, SharedString, Window};
 use vrx_core::{Person, Request};
@@ -23,6 +23,7 @@ use crate::{
     arrange::{self, PointedAt, change_block, compact_switch, fill_switch},
     asks::Question,
     data::{HotRoom, Key},
+    link::Places,
     pictures::Shown,
     play::{Destination, Play},
     settings::{DashboardSection, HOT_USUAL},
@@ -60,8 +61,6 @@ const NO_INVITES: Words = words(
     "いま表示できる招待はありません。",
 );
 
-/// Stands for a number that nobody knows yet.
-const NOT_YET: &str = "…";
 /// How many cards a section of wide cards shows.
 const FEW: usize = 2;
 
@@ -93,19 +92,32 @@ fn empty(section: Section, words: Words, ui: &Ui, store: &Store) -> Option<Secti
     is_shown.then(|| section.child(note(ui.say(words))))
 }
 
+/// The same for something that VRX asks for. As long as not everybody has answered, the
+/// section says that and not that there is nothing.
+fn without(
+    section: Section,
+    (id, words): (&'static str, Words),
+    sources: &Sources,
+    ui: &Ui,
+    store: &Store,
+) -> Option<Section> {
+    if sources.is_all_here() {
+        return empty(section, words, ui, store);
+    }
+    let is_shown = !store.settings.hides_empty;
+    is_shown.then(|| {
+        let loading = sources.is_loading().then(|| loading_rows(id, 1));
+        section.children(sources.notices(ui)).children(loading)
+    })
+}
+
 /// How many friends are around. The number of hot instances goes with the section
 /// that lists them, which can be off.
-fn numbers(sources: &Sources, ui: &Ui, store: &Store) -> Columns {
-    let is_known = sources.is_all_here();
-    let number = |count: usize| match is_known {
-        true => count.to_string(),
-        // The others are on their way.
-        false => NOT_YET.to_owned(),
-    };
+fn numbers(sources: &Sources, places: Places, ui: &Ui, store: &Store) -> Columns {
     let people = store.data.people(ui);
     let count = |is_counted: fn(&Person) -> bool| {
         let people = people.iter().filter(|person| is_counted(person));
-        number(people.count())
+        sources.count(people.count(), places)
     };
     let hot = !store
         .settings
@@ -113,7 +125,7 @@ fn numbers(sources: &Sources, ui: &Ui, store: &Store) -> Columns {
         .contains(&DashboardSection::Hot);
     let hot = hot.then(|| {
         let rooms = store.data.hot_rooms(ui, store.settings.hot_least);
-        number_card(number(rooms.len()), ui.say(HOT_NOW))
+        number_card(sources.count(rooms.len(), places), ui.say(HOT_NOW))
     });
     columns()
         .child(number_card(count(Person::is_online), ui.say(ONLINE)))
@@ -144,13 +156,14 @@ fn wearing(ui: &Ui, store: &Store) -> Option<Section> {
     );
     let section = section(ui.say(WEARING_NOW)).action(avatars);
     if cards.is_empty() {
-        return empty(section, NOTHING_WORN, ui, store);
+        let sources = Sources::of(&Question::Worn, sources::AVATARS, ui, store);
+        return without(section, ("loading-worn", NOTHING_WORN), &sources, ui, store);
     }
     Some(section.child(card_row().children(cards)))
 }
 
 /// The newest invite from each platform.
-fn invites(ui: &Ui, store: &Store) -> Option<Section> {
+fn invites(now: Instant, ui: &Ui, store: &Store) -> Option<Section> {
     let is_invite = |item: &&vrx_core::InboxItem| {
         ui.shows(item.platform) && !matches!(item.what, Request::Friend)
     };
@@ -184,7 +197,15 @@ fn invites(ui: &Ui, store: &Store) -> Option<Section> {
     );
     let section = section(ui.say(INVITES));
     if cards.is_empty() {
-        return empty(section, NO_INVITES, ui, store);
+        let sources = Sources::live(sources::INBOX, ui, store, now);
+        // The top of the page says where VRX has heard nothing for a while.
+        let is_gone = !sources::out_of_touch(ui, store, now).is_empty();
+        let nothing = ("loading-invites", NO_INVITES);
+        return if is_gone {
+            None
+        } else {
+            without(section, nothing, &sources, ui, store)
+        };
     }
     Some(section.action(all).child(card_row().children(cards)))
 }
@@ -198,10 +219,11 @@ fn popular<'a>(ui: &'a Ui, store: &'a Store) -> Option<Tile<'a>> {
     if worlds.is_empty() {
         let question = Question::Worlds(WorldList::Popular);
         let sources = Sources::of(&question, sources::WORLDS, ui, store);
+        let loading = "loading-popular";
         return if sources.is_loading() {
-            whole(Some(popular.child(loading_rows("loading-popular", FEW))))
+            whole(Some(popular.child(loading_rows(loading, FEW))))
         } else {
-            whole(empty(popular, NO_WORLDS, ui, store))
+            whole(without(popular, (loading, NO_WORLDS), &sources, ui, store))
         };
     }
     Some(Box::new(move |width| {
@@ -256,7 +278,7 @@ fn some_of<'a, 'b>(rooms: &'b [HotRoom<'a>], count: usize) -> Vec<&'b HotRoom<'a
 fn hot<'a>(
     help: RoundButton,
     is_open: bool,
-    sources: &Sources,
+    places: Places,
     ui: &'a Ui,
     store: &'a Store,
 ) -> Option<Tile<'a>> {
@@ -265,16 +287,15 @@ fn hot<'a>(
         .control(least_friends(ui, store))
         .control(help)
         .children(answer(is_open, ui));
-    if rooms.is_empty() && sources.is_loading() {
-        return whole(Some(section.child(loading_rows("loading-hot", 1))));
-    }
     if rooms.is_empty() {
         // With the usual number there would be some, so the way to change it stays.
         let is_choosy = !store.data.hot_rooms(ui, HOT_USUAL).is_empty();
-        return whole(if is_choosy {
-            Some(section.child(note(ui.say(NOTHING_HOT))))
-        } else {
-            empty(section, NOTHING_HOT, ui, store)
+        return whole(match places {
+            Places::Loading => Some(section.child(loading_rows("loading-hot", 1))),
+            Places::InPart if is_choosy => Some(section),
+            Places::InPart | Places::Missing => None,
+            Places::Known if is_choosy => Some(section.child(note(ui.say(NOTHING_HOT)))),
+            Places::Known => empty(section, NOTHING_HOT, ui, store),
         });
     }
     Some(Box::new(move |width| {
@@ -395,16 +416,19 @@ impl Render for Dashboard {
             let launch = is_shown(&DashboardSection::Launch).then(|| launch(ui, store));
             return page.child(glass_panel().children(launch).child(connect));
         }
+        let now = cx.background_executor().now();
+        let places = sources.places(store, now);
         let blocks = store.settings.dashboard.iter();
         let blocks = blocks.filter(|block| is_shown(&block.section));
         let sections = blocks.filter_map(|block| {
             let tile = match block.section {
                 DashboardSection::Numbers => {
-                    whole(sources.is_here().then(|| numbers(&sources, ui, store)))
+                    let numbers = || numbers(&sources, places, ui, store);
+                    whole(sources.is_here().then(numbers))
                 }
                 DashboardSection::Launch => whole(Some(launch(ui, store))),
                 DashboardSection::Wearing => whole(wearing(ui, store)),
-                DashboardSection::Invites => whole(invites(ui, store)),
+                DashboardSection::Invites => whole(invites(now, ui, store)),
                 DashboardSection::Popular => popular(ui, store),
                 // Before friends are here, nobody knows that nothing is hot.
                 DashboardSection::Hot if !sources.is_here() => None,
@@ -414,7 +438,7 @@ impl Render for Dashboard {
                         page.explaining = !page.explaining;
                         cx.notify();
                     }));
-                    hot(help, self.explaining, &sources, ui, store)
+                    hot(help, self.explaining, places, ui, store)
                 }
             };
             let width = Width {
@@ -430,7 +454,7 @@ impl Render for Dashboard {
             Store::offer_order(cx, at, Some(PointedAt { shown, index }));
         });
         let mut notices = sources.notices(ui);
-        notices.extend(sources::nobody_seen(ui, store));
+        notices.extend(sources::unseen(ui, store, now));
         let notices = (!notices.is_empty()).then(|| stack().children(notices));
         let loading = !sources.is_here() && sources.is_loading();
         let loading = loading.then(|| loading_rows("loading", 2));

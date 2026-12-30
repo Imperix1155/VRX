@@ -46,6 +46,7 @@ use crate::{
     store::{Parts, Store},
     system,
     tray::{Tray, Wish},
+    undone,
     updates::Updates,
 };
 
@@ -136,6 +137,8 @@ fn set_up(cx: &mut App, parts: Parts) -> Result<()> {
     // VRX says itself when it ends.
     cx.set_quit_mode(QuitMode::Explicit);
     cx.on_window_closed(window_closed).detach();
+    // The computer can go to sleep before the first minute is over.
+    Links::look_at_the_clocks(cx);
     cx.on_system_wake(Links::wake).detach();
     end_quiet_when_over(cx);
     Store::watch_history(cx);
@@ -310,22 +313,25 @@ fn follow_icon(cx: &mut App) {
     label_icon(cx);
     // The settings only offer the icon where there is one.
     cx.refresh_windows();
-    let misses = if has_icon(Store::of(cx)) {
-        Task::ready(())
+    if has_icon(Store::of(cx)) {
+        cx.global_mut::<Store>().misses_icon = Task::ready(());
     } else {
-        cx.spawn(async move |cx| {
-            cx.background_executor().timer(ICON_COMES_WITHIN).await;
-            cx.update(|cx| {
-                let store = Store::of(cx);
-                if store.window.is_none() && store.leaving.is_none() {
-                    show_window(cx);
-                }
-            });
-        })
-    };
-    if let Some(tray) = &mut cx.global_mut::<Store>().tray {
-        tray.misses = misses;
+        without_icon(cx, show_window);
     }
+}
+
+/// Does this when nobody can see VRX's icon for a while, and no window either.
+fn without_icon(cx: &mut App, then: fn(&mut App)) {
+    let misses = cx.spawn(async move |cx| {
+        cx.background_executor().timer(ICON_COMES_WITHIN).await;
+        cx.update(|cx| {
+            let store = Store::of(cx);
+            if store.window.is_none() && store.leaving.is_none() {
+                then(cx);
+            }
+        });
+    });
+    cx.global_mut::<Store>().misses_icon = misses;
 }
 
 /// Says in the icon's menu what it does now.
@@ -371,18 +377,26 @@ pub fn end(cx: &mut App) {
     cx.quit();
 }
 
-/// Ends VRX, because the user wants that. First comes what is not saved yet: a newer VRX is
+/// Ends VRX, because the user wants that. First comes what is not done yet: a newer VRX is
 /// installed after that, and once VRX ends, GPUI gives both only a moment. A history that
-/// is just being copied needs longer.
+/// is just being copied needs longer, and so can the credential store.
 fn leave(cx: &mut App) {
+    let ends = |cx: &mut App| {
+        // Otherwise the page says why not. Whoever leaves again after that wants to.
+        if undone::may_end(cx) {
+            end(cx);
+        }
+    };
+    if is_seen(cx) {
+        undone::is_seen(cx.global_mut::<Store>());
+    }
     if Store::of(cx).leaving.is_some() {
         // Whoever presses again does not want to wait.
-        return end(cx);
+        return ends(cx);
     }
-    let finished = Store::finish(cx);
     let leaving = cx.spawn(async move |cx| {
-        finished.await;
-        cx.update(end);
+        undone::wait(cx).await;
+        cx.update(ends);
     });
     cx.global_mut::<Store>().leaving = Some(leaving);
     // It may be busy with what was pressed.
@@ -414,10 +428,11 @@ pub fn show_window(cx: &mut App) {
     store.leaving = None;
     let window = store.window;
     let shown = window.map(|it| {
-        it.update(cx, |_, window, _| {
+        it.update(cx, |_, window, cx| {
             if !window.activate_with_token(&token) {
                 window.activate();
             }
+            cx.global_mut::<Store>().is_put_away = !window.is_visible();
         })
     });
     if !matches!(shown, Some(Ok(()))) && open_window(cx).is_err() {
@@ -586,13 +601,20 @@ fn window_closed(cx: &mut App, window: WindowId) {
     if store.window.is_none_or(|ours| ours.window_id() != window) {
         return;
     }
+    if store.is_seen() {
+        undone::is_seen(store);
+    }
     store.window = None;
     let ends = !has_icon(store) && store.leaving.is_none();
+    let may_come = !store.misses_icon.is_ready();
     Pictures::let_go(cx);
     Background::let_go(cx);
     Asks::look_after(cx);
     label_icon(cx);
-    if ends {
+    if ends && may_come {
+        // The panel can take a moment to show it, as right after VRX opened.
+        without_icon(cx, leave);
+    } else if ends {
         leave(cx);
     }
 }
@@ -600,7 +622,12 @@ fn window_closed(cx: &mut App, window: WindowId) {
 /// What has to happen now and then, with or without a window.
 fn a_minute_passed(cx: &mut App) {
     let is_seen = is_seen(cx);
+    undone::minute(cx);
     end_quiet_when_over(cx);
+    if Store::of(cx).save_failed {
+        // Another program can have had the file for a moment.
+        Store::save(cx).detach();
+    }
     Accounts::try_all_again(cx, is_seen);
     Links::minute(cx, is_seen);
     Backups::minute(cx);
@@ -655,11 +682,20 @@ const fn mode_of(appearance: WindowAppearance) -> Mode {
 
 #[cfg(test)]
 pub mod tests {
-    use std::ops::Deref;
+    use std::{ops::Deref, sync::atomic::Ordering};
 
     use gpui::TestAppContext;
+    use vrx_core::Platform;
+    use vrx_updates::{Channel, Pack};
 
     use super::*;
+    use crate::{
+        accounts::{Standing, Trouble},
+        backups::Ended,
+        events::Kind,
+        undone::{LOOKS, Undone, WITHIN},
+        updates::Now,
+    };
 
     /// VRX in a test, without a window.
     pub struct Vrx(pub TestAppContext);
@@ -819,6 +855,582 @@ pub mod tests {
         cx.update(leave);
         cx.update(leave);
         assert!(cx.read(|cx| Store::of(cx).updates.leaves()));
+    }
+
+    /// Whether VRX ended, and whether its window is there, after this long.
+    fn after(cx: &Vrx, long: Duration) -> (bool, bool) {
+        cx.executor().advance_clock(long);
+        cx.run_until_parked();
+        let state = |store: &Store| (store.updates.leaves(), store.window.is_some());
+        cx.read(|cx| state(Store::of(cx)))
+    }
+
+    /// The computer's credential store may still have it, and gets a while to forget it.
+    #[test]
+    fn vrx_does_not_end_while_a_sign_in_is_half_forgotten() {
+        for is_quick in [true, false] {
+            let cx = sample();
+            let hold = |holds| {
+                cx.update(|cx| {
+                    cx.global_mut::<Store>()
+                        .accounts
+                        .hold(Platform::ALL[0], holds)
+                });
+            };
+            hold(true);
+            cx.update(leave);
+            assert_eq!(after(&cx, WITHIN / 2), (false, false));
+            hold(!is_quick);
+            assert_eq!(after(&cx, WITHIN / LOOKS), (is_quick, false));
+            assert_eq!(after(&cx, WITHIN), (is_quick, !is_quick));
+            if !is_quick {
+                cx.update(leave);
+                assert!(after(&cx, WITHIN).0, "now they know");
+            }
+        }
+    }
+
+    /// Everything that would be lost or come back is told once, whoever pressed for it when.
+    #[test]
+    fn vrx_says_what_is_not_done_before_it_ends() {
+        let folder = std::env::temp_dir().join(format!("vrx-undone-{}", std::process::id()));
+        for undone in [
+            Undone::SignOut(Platform::ALL[0]),
+            Undone::Deletion(0),
+            Undone::Activity(0),
+            Undone::Settings,
+            Undone::Backup,
+        ] {
+            std::fs::remove_dir_all(&folder).ok();
+            std::fs::create_dir_all(&folder).unwrap();
+            let cx = sample();
+            let opens = |cx: &App| History::open(Some(&folder.join("history.db")), cx);
+            let history = cx.read(opens);
+            history.waits_for_nobody();
+            cx.run_until_parked();
+            let other = rusqlite::Connection::open(folder.join("history.db")).unwrap();
+            let file = SettingsFile::open(&folder).unwrap();
+            cx.update(|cx| {
+                cx.global_mut::<Store>().history = history;
+                match undone {
+                    Undone::SignOut(platform) => {
+                        cx.global_mut::<Store>().accounts.lock();
+                        Accounts::sign_out(cx, platform);
+                    }
+                    Undone::Deletion(_) => {
+                        other.execute_batch("BEGIN IMMEDIATE").unwrap();
+                        Store::clear_activity(cx, Kind::All);
+                    }
+                    Undone::Activity(_) => {
+                        other.execute_batch("BEGIN IMMEDIATE").unwrap();
+                        Links::save_friends(cx);
+                    }
+                    Undone::Backup => {
+                        Backups::takes(cx, Duration::ZERO, Some(Ended::NotBackedUp));
+                    }
+                    Undone::Settings => {
+                        std::fs::create_dir(folder.join("settings.new")).unwrap();
+                        cx.global_mut::<Store>().saves_to(Some(file));
+                        Store::change_settings(cx, |settings| settings.theme = Theme::Light);
+                    }
+                }
+            });
+            // VRX knows it already, and nobody was there to see it.
+            after(&cx, WITHIN);
+            assert!(cx.read(|cx| undone::all(Store::of(cx)).contains(&undone)));
+            cx.update(|cx| grant(cx, Wish::Quit));
+            assert_eq!(after(&cx, 2 * WITHIN), (false, true), "{undone:?}");
+            assert!(cx.read(|cx| Store::of(cx).told.contains(&undone)));
+            cx.update(|cx| grant(cx, Wish::Quit));
+            assert!(after(&cx, WITHIN / LOOKS).0, "{undone:?}: now they know");
+            drop(cx);
+        }
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    /// Turning a platform off does not settle a sign-out that did not work, whether VRX knew
+    /// that already or not. Turned on again, the page about accounts still says so.
+    #[test]
+    fn a_failed_sign_out_is_told_when_its_platform_is_off() {
+        let platform = Platform::ALL[0];
+        for knows in [true, false] {
+            let cx = sample();
+            cx.update(|cx| {
+                cx.global_mut::<Store>().accounts.lock();
+                Accounts::sign_out(cx, platform);
+            });
+            if knows {
+                after(&cx, WITHIN);
+            }
+            let is_on = |is_on: bool| {
+                cx.update(|cx| {
+                    Store::change_settings(cx, |settings| {
+                        settings.platforms = Platform::ALL[usize::from(!is_on)..].to_vec();
+                    });
+                });
+            };
+            is_on(false);
+            cx.update(|cx| grant(cx, Wish::Quit));
+            assert_eq!(after(&cx, 2 * WITHIN), (false, true));
+            is_on(true);
+            let trouble = cx.read(|cx| Store::of(cx).accounts.trouble(platform));
+            assert_eq!(trouble, Some(Trouble::CannotForget));
+            cx.update(|cx| grant(cx, Wish::Quit));
+            assert!(after(&cx, WITHIN).0, "now they know");
+        }
+    }
+
+    /// A platform can say about a sign-in whatever it wants: it is still on this computer.
+    #[test]
+    fn a_sign_out_that_did_not_work_stays_that_way() {
+        let platform = Platform::ALL[0];
+        let cx = sample();
+        cx.update(|cx| {
+            cx.global_mut::<Store>().accounts.lock();
+            Accounts::sign_out(cx, platform);
+        });
+        after(&cx, WITHIN);
+        let trouble = || cx.read(|cx| Store::of(cx).accounts.trouble(platform));
+        assert_eq!(trouble(), Some(Trouble::CannotForget));
+        cx.update(|cx| Accounts::doubt(cx, platform));
+        after(&cx, WITHIN);
+        assert!(cx.read(|cx| {
+            let standing = Store::of(cx).accounts.standing(platform);
+            matches!(standing, Some(Standing::SignedIn(_)))
+        }));
+        assert_eq!(trouble(), Some(Trouble::CannotForget));
+        // Also when the platform goes off while VRX asks once more.
+        cx.update(|cx| {
+            Accounts::doubt(cx, platform);
+            Store::change_settings(cx, |settings| {
+                settings.platforms.retain(|one| *one != platform);
+            });
+        });
+        after(&cx, WITHIN);
+        assert_eq!(trouble(), Some(Trouble::CannotForget));
+        cx.update(|cx| grant(cx, Wish::Quit));
+        assert_eq!(after(&cx, 2 * WITHIN), (false, true));
+    }
+
+    /// What was over in between has to be told again, also when that was a moment ago.
+    #[test]
+    fn nobody_knows_what_is_wrong_since_it_worked_again() {
+        let folder = std::env::temp_dir().join(format!("vrx-again-{}", std::process::id()));
+        for undone in [Undone::Settings, Undone::Activity(1)] {
+            std::fs::create_dir_all(&folder).unwrap();
+            let cx = sample();
+            let history = cx.read(|cx| History::open(Some(&folder.join("history.db")), cx));
+            history.waits_for_nobody();
+            cx.run_until_parked();
+            let other = rusqlite::Connection::open(folder.join("history.db")).unwrap();
+            let file = SettingsFile::open(&folder).unwrap();
+            cx.update(|cx| {
+                let store = cx.global_mut::<Store>();
+                store.history = history;
+                store.saves_to(Some(file));
+            });
+            let in_the_way = folder.join("settings.new");
+            let fails = |fails: bool, theme: Theme| {
+                match (undone == Undone::Settings, fails) {
+                    (true, true) => std::fs::create_dir(&in_the_way).unwrap(),
+                    (true, false) => std::fs::remove_dir(&in_the_way).unwrap(),
+                    (false, true) => other.execute_batch("BEGIN IMMEDIATE").unwrap(),
+                    (false, false) => other.execute_batch("COMMIT").unwrap(),
+                }
+                cx.update(|cx| {
+                    Store::change_settings(cx, |settings| settings.theme = theme);
+                    Links::save_friends(cx);
+                    Store::finish(cx).detach();
+                });
+                cx.run_until_parked();
+            };
+            fails(true, Theme::Light);
+            cx.update(leave);
+            assert_eq!(after(&cx, WITHIN), (false, true), "{undone:?}");
+            fails(false, Theme::Light);
+            // Nobody looks at the window now.
+            cx.update(|cx| cx.global_mut::<Store>().is_put_away = true);
+            fails(true, Theme::Dark);
+            assert!(cx.read(|cx| undone::all(Store::of(cx)).contains(&undone)));
+            cx.update(leave);
+            assert!(!after(&cx, WITHIN).0, "{undone:?}");
+            cx.update(leave);
+            assert!(after(&cx, WITHIN).0, "{undone:?}: now they know");
+            drop((cx, other));
+            std::fs::remove_dir_all(&folder).unwrap();
+        }
+    }
+
+    /// What was over in between has to be told again.
+    #[test]
+    fn nobody_knows_what_goes_wrong_once_more() {
+        let cx = sample();
+        let fails = |fails| {
+            cx.update(|cx| cx.global_mut::<Store>().save_failed = fails);
+        };
+        fails(true);
+        cx.update(leave);
+        assert_eq!(after(&cx, WITHIN), (false, true));
+        fails(false);
+        after(&cx, MINUTE);
+        cx.update(|cx| cx.global_mut::<Store>().is_put_away = true);
+        fails(true);
+        cx.update(leave);
+        assert!(!after(&cx, WITHIN).0, "nobody looks at the window");
+        cx.update(leave);
+        assert!(after(&cx, WITHIN).0, "now they know");
+    }
+
+    /// Whoever closes a window that says it knows, also when closing it ends VRX.
+    #[test]
+    fn whoever_saw_it_is_not_told_once_more() {
+        for is_seen in [true, false] {
+            let mut cx = sample();
+            cx.update(|cx| cx.global_mut::<Store>().save_failed = is_seen);
+            let window = cx.0.add_window(Shell::new);
+            cx.update(|cx| cx.global_mut::<Store>().window = Some(window.into()));
+            cx.update(close_window);
+            cx.update(|cx| cx.global_mut::<Store>().save_failed = true);
+            assert_eq!(after(&cx, WITHIN), (is_seen, !is_seen));
+        }
+    }
+
+    /// A file that the user pressed for takes as long as it takes. Whoever does not want to
+    /// wait presses again.
+    #[test]
+    fn vrx_ends_when_a_backup_is_written() {
+        for presses_again in [false, true] {
+            let cx = sample();
+            cx.update(|cx| {
+                Backups::takes(cx, 10 * WITHIN, Some(Ended::BackedUp));
+                leave(cx);
+            });
+            assert_eq!(after(&cx, 9 * WITHIN), (false, false));
+            if presses_again {
+                cx.update(leave);
+            }
+            assert_eq!(after(&cx, WITHIN / 2), (presses_again, false));
+            assert!(after(&cx, WITHIN).0);
+        }
+    }
+
+    /// Whoever leaves while VRX writes a backup hears that it did not work, once.
+    #[test]
+    fn a_backup_that_nobody_saw_fail_is_told() {
+        let cx = sample();
+        let unseen = || cx.read(|cx| Store::of(cx).backups.unseen());
+        cx.update(|cx| {
+            Backups::takes(cx, WITHIN, Some(Ended::NotBackedUp));
+            leave(cx);
+        });
+        assert_eq!(after(&cx, WITHIN / 2), (false, false));
+        assert_eq!(after(&cx, WITHIN), (false, true));
+        assert_eq!(unseen(), Some(Ended::NotBackedUp));
+        // Every page says it until they close that, or press for something else.
+        cx.update(Backups::saw);
+        assert_eq!(unseen(), None);
+        for ended in [Ended::NotBackedUp, Ended::BackedUp] {
+            cx.update(|cx| {
+                cx.global_mut::<Store>().is_put_away = true;
+                Backups::takes(cx, WITHIN, Some(ended));
+            });
+            assert_eq!(unseen(), None);
+            after(&cx, WITHIN);
+            assert_eq!(unseen(), (!ended.worked()).then_some(ended));
+        }
+        cx.update(leave);
+        assert!(after(&cx, WITHIN).0, "it worked in the end");
+    }
+
+    /// Nobody has to wait for the copy that VRX makes by itself before their choice counts.
+    #[test]
+    fn a_backup_that_waits_for_another_one_is_written_before_vrx_ends() {
+        let home = std::env::temp_dir().join(format!("vrx-chosen-{}", std::process::id()));
+        std::fs::create_dir_all(home.join("app")).unwrap();
+        let to = home.join("chosen.db");
+        let cx = TestAppContext::single();
+        let (_, computer) = cx.update(|cx| set_up_sample(cx, true)).unwrap();
+        cx.run_until_parked();
+        let cx = Vrx(cx);
+        *computer.picks.lock().unwrap() = Some(to.clone());
+        cx.update(|cx| {
+            cx.global_mut::<Store>().backups = Backups::new(Some(home.join("app")));
+            Backups::takes(cx, 2 * WITHIN, None);
+            Backups::save_as(cx);
+        });
+        cx.run_until_parked();
+        cx.update(leave);
+        assert_eq!(after(&cx, WITHIN), (false, false));
+        assert!(!to.exists());
+        after(&cx, 2 * WITHIN);
+        assert!(after(&cx, WITHIN).0 && to.is_file());
+        drop(cx);
+        std::fs::remove_dir_all(home).unwrap();
+    }
+
+    /// The three seconds are over then, too, however long another program keeps the file.
+    #[test]
+    fn vrx_does_not_wait_longer_for_a_history_that_somebody_keeps() {
+        let folder = std::env::temp_dir().join(format!("vrx-kept-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("history.db");
+        let cx = sample();
+        let history = cx.read(|cx| History::open(Some(&file), cx));
+        cx.run_until_parked();
+        let other = rusqlite::Connection::open(&file).unwrap();
+        other.execute_batch("BEGIN IMMEDIATE").unwrap();
+        cx.update(|cx| {
+            cx.global_mut::<Store>().history = history;
+            Store::clear_activity(cx, Kind::All);
+            leave(cx);
+        });
+        // Here the clock stands still while VRX looks, so it looks as often as it can. If it
+        // waited for the file each time, that would take half a minute.
+        let began = Instant::now();
+        assert_eq!(after(&cx, WITHIN + WITHIN / LOOKS), (false, true));
+        assert!(began.elapsed() < 4 * WITHIN, "{:?}", began.elapsed());
+        drop((cx, other));
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    /// This newer one waits for the user to restart VRX, and this is the folder it is in.
+    fn waits(cx: &mut App, home: &Path, version: &str) {
+        let release = PretendReleases::release(version).unwrap();
+        std::fs::create_dir_all(home.join("newer")).unwrap();
+        let newer = home.join("newer").join(&release.file.name);
+        std::fs::write(newer, PretendReleases::file(version)).unwrap();
+        let releases = Arc::<PretendReleases>::default();
+        let updates = Updates::new(releases, Some(Pack::Installer), Some(home.to_owned()));
+        cx.global_mut::<Store>().updates = updates;
+        Updates::pretend(cx, Some(release), (Now::Ready, None));
+    }
+
+    /// The user looks at VRX, but it would end in the same moment.
+    #[test]
+    fn a_backup_that_fails_keeps_vrx_from_restarting() {
+        let home = std::env::temp_dir().join(format!("vrx-fails-{}", std::process::id()));
+        let mut cx = sample();
+        let window = cx.0.add_window(Shell::new);
+        cx.update(|cx| {
+            waits(cx, &home, "99.0.0");
+            let store = cx.global_mut::<Store>();
+            let wants = (store.settings.channel, store.settings.updates_itself);
+            store.updates.begin_with(wants.0, wants.1);
+            store.window = Some(window.into());
+            assert!(is_seen(cx));
+            Backups::takes(cx, WITHIN, Some(Ended::NotBackedUp));
+            Updates::go_on(cx);
+        });
+        assert_eq!(after(&cx, 2 * WITHIN), (false, true));
+        let unseen = cx.read(|cx| Store::of(cx).backups.unseen());
+        assert_eq!(unseen, Some(Ended::NotBackedUp));
+        cx.update(Updates::go_on);
+        assert!(after(&cx, 2 * WITHIN).0, "now they know");
+        std::fs::remove_dir_all(home).unwrap();
+    }
+
+    /// Nobody could read in a minimized window why VRX is still open.
+    #[test]
+    fn a_window_that_is_put_away_comes_back_when_restarting_waits() {
+        let home = std::env::temp_dir().join(format!("vrx-comes-back-{}", std::process::id()));
+        let mut cx = sample();
+        let window = cx.0.add_window(Shell::new);
+        cx.update(|cx| {
+            waits(cx, &home, "99.0.0");
+            Updates::go_on(cx);
+            let store = cx.global_mut::<Store>();
+            store.window = Some(window.into());
+            (store.is_put_away, store.save_failed) = (true, true);
+        });
+        assert!(!after(&cx, 2 * WITHIN).0);
+        assert!(cx.read(is_seen));
+        cx.update(leave);
+        assert!(after(&cx, WITHIN).0, "now they know");
+        std::fs::remove_dir_all(home).unwrap();
+    }
+
+    /// Somebody can change their mind while VRX still finishes something.
+    #[test]
+    fn a_newer_one_that_nobody_wants_anymore_is_not_put_in_place() {
+        let home = std::env::temp_dir().join(format!("vrx-unwanted-{}", std::process::id()));
+        for changes_channel in [true, false] {
+            let cx = TestAppContext::single();
+            let (_, computer) = cx.update(|cx| set_up_sample(cx, true)).unwrap();
+            cx.run_until_parked();
+            let cx = Vrx(cx);
+            cx.update(|cx| {
+                waits(cx, &home, "99.0.0");
+                Backups::takes(cx, WITHIN, Some(Ended::BackedUp));
+                Updates::go_on(cx);
+            });
+            after(&cx, WITHIN / 2);
+            let channel = if changes_channel {
+                Channel::Beta
+            } else {
+                Channel::Stable
+            };
+            cx.update(|cx| Store::change_settings(cx, |settings| settings.channel = channel));
+            after(&cx, 3 * WITHIN);
+            let prepared = computer.prepared.load(Ordering::Relaxed);
+            assert_eq!(prepared == 0, changes_channel);
+            drop(cx);
+            std::fs::remove_dir_all(&home).unwrap();
+        }
+    }
+
+    /// That is so at every single moment until VRX ends, also while the computer is at it.
+    #[test]
+    fn another_channel_counts_until_the_last_moment() {
+        let home = std::env::temp_dir().join(format!("vrx-moments-{}", std::process::id()));
+        let mut has_prepared = false;
+        for moments in 0.. {
+            let cx = TestAppContext::single();
+            let (_, computer) = cx.update(|cx| set_up_sample(cx, true)).unwrap();
+            cx.run_until_parked();
+            let cx = Vrx(cx);
+            cx.update(|cx| {
+                waits(cx, &home, "99.0.0");
+                Updates::go_on(cx);
+            });
+            for _ in 0..moments {
+                cx.executor().tick();
+            }
+            let prepared = || computer.prepared.load(Ordering::Relaxed);
+            let before = (prepared(), cx.read(|cx| Store::of(cx).updates.leaves()));
+            cx.update(|cx| {
+                Store::change_settings(cx, |settings| settings.channel = Channel::Beta);
+            });
+            let has_ended = after(&cx, WITHIN).0;
+            assert_eq!((prepared(), has_ended), before, "{moments}");
+            drop(cx);
+            std::fs::remove_dir_all(&home).unwrap();
+            if has_ended {
+                break;
+            }
+            has_prepared |= before.0 > 0;
+        }
+        assert!(has_prepared, "it can be there, and VRX still open");
+    }
+
+    /// The same goes for the button that restarts VRX for a newer one.
+    #[test]
+    fn restarting_waits_like_quitting() {
+        let home = std::env::temp_dir().join(format!("vrx-restarts-{}", std::process::id()));
+        for (fails, signs_out) in [(false, true), (true, false), (false, false)] {
+            let cx = sample();
+            let is_ready = |cx: &Vrx| cx.read(|cx| Store::of(cx).updates.now()) == Now::Ready;
+            cx.update(|cx| {
+                let store = cx.global_mut::<Store>();
+                store.save_failed = fails;
+                store.accounts.hold(Platform::ALL[0], signs_out);
+                waits(cx, &home, "99.0.0");
+                Updates::go_on(cx);
+            });
+            let is_done = !fails && !signs_out;
+            assert_eq!(after(&cx, 2 * WITHIN).0, is_done);
+            assert_eq!(is_ready(&cx), !is_done);
+            if !is_done {
+                cx.update(Updates::go_on);
+                assert!(after(&cx, 2 * WITHIN).0, "now they know");
+            }
+            drop(cx);
+            std::fs::remove_dir_all(&home).unwrap();
+        }
+    }
+
+    /// Whoever wrote a note right before they leave hears that it is not saved. Something
+    /// that is over in a moment does not keep them.
+    #[test]
+    fn vrx_says_that_something_is_not_saved_before_it_ends() {
+        let folder = std::env::temp_dir().join(format!("vrx-leaves-{}", std::process::id()));
+        for is_over in [true, false] {
+            std::fs::create_dir_all(&folder).unwrap();
+            let in_the_way = folder.join("settings.new");
+            std::fs::create_dir(&in_the_way).unwrap();
+            let cx = sample();
+            let file = SettingsFile::open(&folder).unwrap();
+            cx.update(|cx| {
+                cx.global_mut::<Store>().saves_to(Some(file));
+                Store::change_settings(cx, |settings| settings.theme = Theme::Light);
+                leave(cx);
+            });
+            assert_eq!(after(&cx, WITHIN / 2), (false, false));
+            if is_over {
+                std::fs::remove_dir(&in_the_way).unwrap();
+            }
+            assert_eq!(after(&cx, WITHIN), (is_over, !is_over));
+            assert_eq!(cx.read(|cx| Store::of(cx).save_failed), !is_over);
+            if !is_over {
+                cx.update(leave);
+                assert!(after(&cx, WITHIN / LOOKS).0, "now they know");
+            }
+            drop(cx);
+            std::fs::remove_dir_all(&folder).unwrap();
+        }
+    }
+
+    #[test]
+    fn settings_that_could_not_be_saved_are_soon() {
+        let folder = std::env::temp_dir().join(format!("vrx-saves-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let cx = sample();
+        let file = SettingsFile::open(&folder).unwrap();
+        // Something has the name that VRX writes to first.
+        let in_the_way = folder.join("settings.new");
+        std::fs::create_dir(&in_the_way).unwrap();
+        cx.update(|cx| {
+            cx.global_mut::<Store>().saves_to(Some(file));
+            Store::change_settings(cx, |settings| settings.theme = Theme::Light);
+        });
+        let minutes = || {
+            cx.executor().advance_clock(MINUTE);
+            cx.run_until_parked();
+            cx.read(|cx| Store::of(cx).save_failed)
+        };
+        assert!(minutes() && minutes());
+        std::fs::remove_dir(in_the_way).unwrap();
+        assert!(!minutes());
+        let saved = std::fs::read_to_string(folder.join("settings.json")).unwrap();
+        assert!(saved.contains(r#""theme": "Light""#), "{saved}");
+        drop(cx);
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    /// Somebody can close the window before the panel shows VRX's icon.
+    #[test]
+    fn vrx_waits_a_moment_for_its_icon_before_it_ends() {
+        let mut cx = sample();
+        let is_leaving = |cx: &Vrx| cx.read(|cx| Store::of(cx).leaving.is_some());
+        let opens = |cx: &mut Vrx| {
+            let window = cx.0.add_window(Shell::new);
+            cx.update(|cx| cx.global_mut::<Store>().window = Some(window.into()));
+        };
+        let waits = |cx: &Vrx, long: Duration| {
+            cx.executor().advance_clock(long);
+            cx.run_until_parked();
+        };
+        let little = Duration::from_secs(1);
+        // One that never comes.
+        opens(&mut cx);
+        cx.update(follow_icon);
+        cx.update(close_window);
+        waits(&cx, ICON_COMES_WITHIN - little);
+        assert!(!is_leaving(&cx));
+        waits(&cx, little);
+        assert!(is_leaving(&cx));
+        // Whoever opened VRX again in between wants it to stay. From then on it is clear that
+        // there is no icon.
+        let mut cx = sample();
+        opens(&mut cx);
+        cx.update(follow_icon);
+        cx.update(close_window);
+        waits(&cx, little);
+        opens(&mut cx);
+        waits(&cx, ICON_COMES_WITHIN);
+        assert!(!is_leaving(&cx));
+        cx.update(close_window);
+        cx.run_until_parked();
+        assert!(is_leaving(&cx));
     }
 
     #[test]

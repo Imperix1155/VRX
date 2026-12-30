@@ -14,7 +14,7 @@ use ureq::{
 use crate::{
     account::Problem,
     caller::Caller,
-    connection::{agent, asked_pause, problem},
+    connection::{TheirClock, agent, problem},
     gate::Gate,
     limits::LARGEST_PICTURE,
 };
@@ -22,6 +22,7 @@ use crate::{
 pub struct Downloads {
     agent: Agent,
     gate: Arc<Gate>,
+    time: TheirClock,
     hosts: &'static [&'static str],
 }
 
@@ -54,6 +55,7 @@ impl Downloads {
         Self {
             agent: agent(true),
             gate: Arc::new(Gate::open()),
+            time: TheirClock::default(),
             hosts,
         }
     }
@@ -84,27 +86,39 @@ impl Downloads {
             problem(&error)
         })?;
         let status = answer.status();
+        self.time.hears(answer.headers());
+        self.gate
+            .closes(status, self.time.asked_pause(answer.headers()));
         if status == StatusCode::TOO_MANY_REQUESTS {
-            self.gate.close(asked_pause(answer.headers()));
             return Err(Problem::TooManyRequests);
         }
         if status.is_server_error() {
             self.gate.failed();
             return Err(Problem::ServiceDown);
         }
-        self.gate.answered();
-        if !status.is_success() {
-            return Err(Problem::Refused);
+        let picture = if status.is_success() {
+            let body = answer.body_mut().with_config().limit(LARGEST_PICTURE);
+            body.read_to_vec().map_err(|error| problem(&error))
+        } else {
+            Err(Problem::Refused)
+        };
+        if matches!(picture, Err(Problem::Offline)) {
+            // It broke off.
+            self.gate.failed();
+        } else {
+            self.gate.answered();
         }
-        let body = answer.body_mut().with_config().limit(LARGEST_PICTURE);
-        body.read_to_vec().map_err(|error| problem(&error))
+        picture
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pretend::caller;
+    use crate::{
+        limits::FAILURES_IN_A_ROW,
+        pretend::{Pretend, caller, reply},
+    };
 
     #[test]
     fn only_plain_secure_addresses_are_followed() {
@@ -130,6 +144,56 @@ mod tests {
         ] {
             assert!(safe(bad).is_none(), "{bad}");
         }
+    }
+
+    /// Half a picture is none.
+    #[test]
+    fn hosts_that_keep_breaking_off_are_left_alone() {
+        let halves = (0..FAILURES_IN_A_ROW).map(|_| reply(200, "a pic").cut_off());
+        let platform = Pretend::answering(halves.chain([reply(200, "a picture")]));
+        let downloads = Downloads {
+            agent: agent(false),
+            ..Downloads::new(&[])
+        };
+        let load = || downloads.load(&caller(), platform.address.parse().expect("an address"));
+        for _ in 0..FAILURES_IN_A_ROW {
+            assert_eq!(load(), Err(Problem::Offline));
+        }
+        assert_eq!(load(), Err(Problem::ServiceDown));
+    }
+
+    /// Whether there are too many or they are broken.
+    #[test]
+    fn hosts_that_want_a_pause_get_one() {
+        for (status, problem) in [(429, Problem::TooManyRequests), (503, Problem::ServiceDown)] {
+            let wait = reply(status, "").with("Retry-After", "60");
+            let platform = Pretend::answering([wait, reply(200, "a picture")]);
+            let downloads = Downloads {
+                agent: agent(false),
+                ..Downloads::new(&[])
+            };
+            let load = || downloads.load(&caller(), platform.address.parse().expect("an address"));
+            assert_eq!(load(), Err(problem));
+            assert_eq!(load(), Err(Problem::TooManyRequests));
+            assert_eq!(platform.asked().len(), 1);
+        }
+    }
+
+    /// Its clock counts, also when it only said before what time it is there.
+    #[test]
+    fn a_pause_until_a_date_goes_by_the_clock_of_the_host() {
+        let first = reply(200, "a picture").with("Date", "Sat, 01 Jan 2000 00:00:00 GMT");
+        let wait = reply(503, "").with("Retry-After", "Sat, 01 Jan 2000 00:02:00 GMT");
+        let host = Pretend::answering([first, wait, reply(200, "a picture")]);
+        let downloads = Downloads {
+            agent: agent(false),
+            ..Downloads::new(&[])
+        };
+        let load = || downloads.load(&caller(), host.address.parse().expect("an address"));
+        assert!(load().is_ok());
+        assert_eq!(load(), Err(Problem::ServiceDown));
+        assert_eq!(load(), Err(Problem::TooManyRequests));
+        assert_eq!(host.asked().len(), 2);
     }
 
     #[test]

@@ -9,6 +9,7 @@ use tray_icon::{
 };
 
 use super::Wish;
+use crate::start::NAME;
 
 const WINDOW: &str = "window";
 const QUIT: &str = "quit";
@@ -24,13 +25,7 @@ impl Icon {
         let window = MenuItem::with_id(WINDOW, "", true, None);
         let quit = MenuItem::with_id(QUIT, "", true, None);
         let menu = Menu::with_items(&[&window, &PredefinedMenuItem::separator(), &quit]).ok()?;
-        let icon = TrayIconBuilder::new()
-            .with_menu(Box::new(menu))
-            // On Windows a click shows the window, and the other button the menu.
-            .with_menu_on_left_click(cfg!(target_os = "macos"))
-            .with_icon(picture()?)
-            .build()
-            .ok()?;
+        // Whoever listens comes before the icon. After its first news, nobody new can.
         let clicks = say.clone();
         TrayIconEvent::set_event_handler(Some(move |event| {
             if cfg!(windows) && is_a_click(&event) {
@@ -45,6 +40,15 @@ impl Icon {
             };
             say.try_send(wish).ok();
         })));
+        let icon = TrayIconBuilder::new()
+            .with_menu(Box::new(menu))
+            // On Windows a click shows the window, and the other button the menu.
+            .with_menu_on_left_click(cfg!(target_os = "macos"))
+            // When VRX starts before the taskbar is there, this is what the icon comes with.
+            .with_tooltip(NAME)
+            .with_icon(picture()?)
+            .build()
+            .ok()?;
         Some(Self { icon, window, quit })
     }
 

@@ -7,6 +7,7 @@ use std::{
     io::{self, Seek},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
+    sync::{Mutex, PoisonError},
     time::SystemTime,
 };
 
@@ -44,12 +45,13 @@ apt-get install --yes --no-remove -o DPkg::Lock::Timeout=60 "$folder/vrx.deb"
 "#;
 
 /// The VRX that runs, where a newer one can take its place.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub enum Installed {
     /// By the installer.
     Program,
-    /// As one file, which was this one when VRX started.
-    Image { file: PathBuf, was: Seen },
+    /// As one file. `was` is what VRX last knew of it: the one it started from, or a newer one
+    /// that it put there itself.
+    Image { file: PathBuf, was: Mutex<Seen> },
     /// As a package of the system. This is the program in it.
     Package { program: PathBuf },
 }
@@ -94,7 +96,7 @@ impl Installed {
     }
 
     fn image(file: PathBuf) -> Option<Self> {
-        let was = Seen::at(&file).ok()?;
+        let was = Mutex::new(Seen::at(&file).ok()?);
         Some(Self::Image { file, was })
     }
 
@@ -114,21 +116,27 @@ impl Installed {
     /// Does what can be done while this VRX runs, so that it can still say what did not
     /// work. On Linux the newer one takes its place then, for a package after the user gave
     /// the password, and what to open next comes back. The installer is only looked at. The
-    /// rest is up to [`Self::install`].
-    pub fn prepare(&self, file: &Path, packed: &Packed) -> Result<Option<PathBuf>, Trouble> {
+    /// rest is up to [`Self::install`]. All of it takes a while, so `goes_on` says until the
+    /// last moment whether the user still wants this one.
+    pub fn prepare(
+        &self,
+        file: &Path,
+        packed: &Packed,
+        goes_on: &dyn Fn() -> bool,
+    ) -> Result<Option<PathBuf>, Trouble> {
         match self {
             Self::Program => {
                 packed.is_in(&mut hold(file)?)?;
                 Ok(None)
             }
             Self::Image { file: image, was } => {
-                replace(file, packed, image, was)?;
+                replace(file, packed, image, was, goes_on)?;
                 Ok(Some(image.clone()))
             }
             Self::Package { program } => {
                 let [asks, how] = ASKS;
                 let mut asks = Command::new(asks);
-                install_package(asks.args([how, "/bin/sh"]), file, packed)?;
+                install_package(asks.args([how, "/bin/sh"]), file, packed, goes_on)?;
                 Ok(Some(program.clone()))
             }
         }
@@ -143,7 +151,7 @@ impl Installed {
                 run(file, packed, if opens { AND_OPENS } else { AND_STAYS_AWAY })?;
                 Ok(())
             }
-            Self::Image { file: image, was } => replace(file, packed, image, was),
+            Self::Image { file: image, was } => replace(file, packed, image, was, &|| true),
             // Nobody expects to be asked for a password by a VRX that is gone. So it waits
             // until the user presses for it.
             Self::Package { .. } => Ok(()),
@@ -204,7 +212,12 @@ fn run(file: &Path, packed: &Packed, how: [&str; 2]) -> Result<Child, Trouble> {
 }
 
 /// `shell` is one with the rights to install.
-fn install_package(shell: &mut Command, file: &Path, packed: &Packed) -> Result<(), Trouble> {
+fn install_package(
+    shell: &mut Command,
+    file: &Path,
+    packed: &Packed,
+    goes_on: &dyn Fn() -> bool,
+) -> Result<(), Trouble> {
     let mut held = hold(file)?;
     packed.is_in(&mut held)?;
     held.rewind()?;
@@ -215,9 +228,11 @@ fn install_package(shell: &mut Command, file: &Path, packed: &Packed) -> Result<
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()?;
-    // Whoever says no to the password also stops listening here. The end says which it was.
+    // The script takes the file once it has the password. Whoever says no to that also stops
+    // listening here, and the end says which it was. The script installs only all of the file,
+    // so nothing happens when the user wants another one by then.
     if let Some(mut into) = installs.stdin.take() {
-        io::copy(&mut held, &mut into).ok();
+        copy(&mut held, &mut into, packed, &mut |_| goes_on()).ok();
     }
     match installs.wait()?.code() {
         Some(0) => Ok(()),
@@ -227,21 +242,36 @@ fn install_package(shell: &mut Command, file: &Path, packed: &Packed) -> Result<
     }
 }
 
-/// The file that runs stays there for whoever has it open, so this works while it does.
-fn replace(file: &Path, packed: &Packed, image: &Path, was: &Seen) -> Result<(), Trouble> {
+/// The file that runs stays there for whoever has it open, so this works while it does. VRX
+/// may stay open after that, and do it once more.
+fn replace(
+    file: &Path,
+    packed: &Packed,
+    image: &Path,
+    was: &Mutex<Seen>,
+    goes_on: &dyn Fn() -> bool,
+) -> Result<(), Trouble> {
+    let mut was = was.lock().unwrap_or_else(PoisonError::into_inner);
     let mut from = hold(file)?;
     let runs = image.metadata()?.permissions();
     put(image, |into| {
-        copy(&mut from, into, packed, &mut |_| true)?;
+        copy(&mut from, into, packed, &mut |_| goes_on())?;
         into.set_permissions(runs)?;
         into.sync_all()?;
         // All of that takes a while. So this comes last.
+        goes_on().then_some(()).ok_or(Trouble::Stopped)?;
         was.is_still(image)
-    })
+    })?;
+    if let Ok(newer) = Seen::at(image) {
+        *was = newer;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+
     use sha2::{Digest, Sha512};
 
     use super::*;
@@ -275,24 +305,33 @@ mod tests {
         // Whatever else is there belongs to somebody.
         let theirs = folder.join("VRX.AppImage.part");
         fs::write(&theirs, "theirs").unwrap();
-        let runs = Installed::Image {
-            file: image.clone(),
-            was: Seen::at(&image).unwrap(),
-        };
+        let runs = Installed::image(image.clone()).unwrap();
         let install = |what| runs.install(&newer, &packed(what), true);
-        let prepare = |what| runs.prepare(&newer, &packed(what));
+        let prepare = |what| runs.prepare(&newer, &packed(what), &|| true);
         assert_eq!(install("3"), Err(Trouble::Broken));
         assert_eq!(prepare("3"), Err(Trouble::Broken));
+        // At any moment, the user can want another one.
+        for moments in 0_u32..2 {
+            let left = Cell::new(moments);
+            let goes_on = || left.replace(left.get().saturating_sub(1)) > 0;
+            let stopped = runs.prepare(&newer, &packed("2"), &goes_on);
+            assert_eq!(stopped, Err(Trouble::Stopped), "{moments}");
+        }
         assert_eq!(fs::read(&image).unwrap(), b"1");
-        assert_eq!(prepare("2"), Ok(Some(image.clone())));
-        assert_eq!(fs::read(&image).unwrap(), b"2");
-        assert_eq!(image.metadata().unwrap().permissions(), before);
+        // VRX can stay open after that, and then it is the same once more.
+        for _ in 0..2 {
+            assert_eq!(prepare("2"), Ok(Some(image.clone())));
+            assert_eq!(fs::read(&image).unwrap(), b"2");
+            assert_eq!(image.metadata().unwrap().permissions(), before);
+        }
+        assert_eq!(install("2"), Ok(()));
 
-        // That is another one than the one that ran, as if the user had put it there.
+        // The user put another one there.
+        fs::write(&image, "their own").unwrap();
         fs::write(&newer, "4").unwrap();
         assert_eq!(prepare("4"), Err(Trouble::Replaced));
         assert_eq!(install("4"), Err(Trouble::Replaced));
-        assert_eq!(fs::read(&image).unwrap(), b"2");
+        assert_eq!(fs::read(&image).unwrap(), b"their own");
         assert_eq!(fs::read(&theirs).unwrap(), b"theirs");
         assert_eq!(fs::read_dir(&folder).unwrap().count(), 3);
         fs::remove_dir_all(folder).unwrap();
@@ -349,12 +388,32 @@ mod tests {
         fs::write(&newer, "2").unwrap();
         let ends = |how: &str| {
             let mut asks = Command::new("/bin/sh");
-            install_package(asks.args(["-c", how]), &newer, &packed("2"))
+            install_package(asks.args(["-c", how]), &newer, &packed("2"), &|| true)
         };
         assert_eq!(ends("exit 0"), Ok(()));
         assert_eq!(ends("exit 126"), Err(Trouble::NoPassword));
         assert_eq!(ends("exit 127"), Err(Trouble::NotAllowed));
         assert_eq!(ends("exit 100"), Err(Trouble::Refused));
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    /// The window that asks for the password can stay open for as long as the user likes.
+    #[cfg(unix)]
+    #[test]
+    fn a_package_that_nobody_wants_anymore_does_not_come_in_whole() {
+        let folder = folder("unwanted");
+        let (newer, came) = (folder.join("newer"), folder.join("came"));
+        // More than waits for the script to listen.
+        let what = "2".repeat(1024 * 1024);
+        fs::write(&newer, &what).unwrap();
+        for is_wanted in [true, false] {
+            let mut takes = Command::new("/bin/sh");
+            takes.args(["-c", &format!("cat > '{}'", came.display())]);
+            let taken = install_package(&mut takes, &newer, &packed(&what), &|| is_wanted);
+            assert_eq!(taken, Ok(()), "that script takes anything");
+            let is_whole = fs::read_to_string(&came).unwrap() == what;
+            assert_eq!(is_whole, is_wanted);
+        }
         fs::remove_dir_all(folder).unwrap();
     }
 
@@ -380,6 +439,7 @@ mod tests {
                 Command::new("/bin/sh").env("PATH", path),
                 &newer,
                 &packed(what),
+                &|| true,
             )
         };
         assert_eq!(install("2", "3"), Err(Trouble::Broken));

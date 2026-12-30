@@ -43,6 +43,9 @@ Things to know about activity:
 - When the saved history is damaged, VRX begins a new one. It does not read again from VRChat's
   log files what was before that, because it no longer knows what you deleted.
 - VRX saves at most 1,000,000 activity entries and 100,000 instances. After that, the oldest go.
+- Your computer's clock can be wrong. So when VRX deletes what is older than **Kept** says, it goes by
+  the time that VRChat, ChilloutVR and GitHub say. While VRX reaches none of them, some of it stays
+  longer. **Clear** always works.
 - Hiding the **Activity** page does not stop the saving. Only **Until VRX closes** does.
 
 ## See it

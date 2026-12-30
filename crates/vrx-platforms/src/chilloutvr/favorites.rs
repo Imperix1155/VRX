@@ -1,5 +1,7 @@
 use serde_json::{Value, json};
-use vrx_core::{FavoriteChange, FavoriteGroup, FavoriteKind, FavoriteWorld, Favorites, InGroup};
+use vrx_core::{
+    FavoriteChange, FavoriteGroup, FavoriteKind, FavoriteWorld, FavoriteWorlds, Favorites, InGroup,
+};
 
 use super::{
     ChilloutVr,
@@ -47,12 +49,9 @@ impl adapter::Favorites for ChilloutVr {
         Ok(favorites)
     }
 
-    fn favorite_worlds(
-        &self,
-        by: &Caller,
-        groups: &[String],
-    ) -> Result<Vec<FavoriteWorld>, Problem> {
-        let mut worlds: Vec<FavoriteWorld> = Vec::new();
+    fn favorite_worlds(&self, by: &Caller, groups: &[String]) -> Result<FavoriteWorlds, Problem> {
+        let (mut worlds, mut unknown) = (Vec::<FavoriteWorld>::new(), Vec::new());
+        let mut is_all = true;
         let mut pages_left = FAVORITE_WORLD_PAGES;
         let groups = groups.iter();
         for group in groups.filter(|id| is_own(FavoriteKind::World, id)) {
@@ -63,15 +62,22 @@ impl adapter::Favorites for ChilloutVr {
             let (mut page, mut pages) = (0, 1);
             while page < pages.min(FAVORITE_GROUP_PAGES as u32) && pages_left > 0 {
                 if worlds.len() >= FAVORITE_WORLDS {
-                    return Ok(worlds);
+                    return Ok(FavoriteWorlds {
+                        worlds,
+                        unknown,
+                        is_all: false,
+                    });
                 }
                 let path = encoded(group);
                 let path = format!("{WORLDS_IN}{}?page={page}{IN_ORDER}", path.as_str());
                 let raw = read(&self.explore, by, Question::get(path).paced(Pace::Look))?;
                 (page, pages_left) = (page + 1, pages_left - 1);
                 pages = count(&raw["totalPages"]).unwrap_or(1);
-                let any = |raw| world(raw).or_else(|| nameless(raw));
-                for one in list(&raw["entries"])?.iter().filter_map(any) {
+                for raw in list(&raw["entries"])? {
+                    let Some(one) = world(raw).or_else(|| nameless(raw)) else {
+                        unknown.push(in_group.clone());
+                        continue;
+                    };
                     let known = worlds.iter_mut().find(|known| known.world.id == one.id);
                     if let Some(known) = known {
                         if !known.groups.contains(&in_group) {
@@ -82,11 +88,18 @@ impl adapter::Favorites for ChilloutVr {
                             world: one,
                             groups: vec![in_group.clone()],
                         });
+                    } else {
+                        is_all = false;
                     }
                 }
             }
+            is_all &= page >= pages;
         }
-        Ok(worlds)
+        Ok(FavoriteWorlds {
+            worlds,
+            unknown,
+            is_all,
+        })
     }
 
     fn reads_before_change(&self) -> bool {
@@ -309,6 +322,8 @@ mod tests {
         let chilloutvr = ChilloutVr::for_test(&platform.address);
         let groups = ["friends_a1", "worlds_b1", "worlds_b2"].map(str::to_owned);
         let worlds = chilloutvr.favorite_worlds(&mica(), &groups).unwrap();
+        assert!(worlds.is_all && worlds.unknown.is_empty());
+        let worlds = worlds.worlds;
         assert_eq!(worlds.len(), 2);
         assert_eq!(worlds[0].world.id, HARBOR);
         assert_eq!(
@@ -340,8 +355,8 @@ mod tests {
             let platform = Pretend::answering((0..FAVORITE_WORLD_PAGES + 5).map(page));
             let chilloutvr = ChilloutVr::for_test(&platform.address);
             let groups: Vec<_> = (0..groups).map(|one| format!("worlds_{one}")).collect();
-            let worlds = chilloutvr.favorite_worlds(&mica(), &groups);
-            assert_eq!(worlds, Ok(Vec::new()));
+            let worlds = chilloutvr.favorite_worlds(&mica(), &groups).unwrap();
+            assert!(worlds.worlds.is_empty() && !worlds.is_all);
             assert_eq!(platform.asked().len(), pages);
         }
         // And to the worlds.
@@ -357,8 +372,43 @@ mod tests {
         let platform = Pretend::answering(pages);
         let chilloutvr = ChilloutVr::for_test(&platform.address);
         let read = chilloutvr.favorite_worlds(&mica(), &["worlds_b1".to_owned()]);
-        assert_eq!(read.unwrap().len(), FAVORITE_WORLDS);
+        let read = read.unwrap();
+        assert_eq!((read.worlds.len(), read.is_all), (FAVORITE_WORLDS, false));
         assert_eq!(platform.asked().len(), 2);
+    }
+
+    /// Whichever limit ends it. One that does not say which it is has a place all the same.
+    #[test]
+    fn worlds_that_are_not_read_are_said() {
+        let most = FAVORITE_GROUP_PAGES;
+        let last = FAVORITE_WORLD_PAGES - 2 * most;
+        for (groups, is_all) in [
+            (vec![1], true),
+            (vec![most], true),
+            (vec![most + 1], false),
+            (vec![most, most, last], true),
+            (vec![most, most, last + 1], false),
+            (vec![most, most, last, 1], false),
+        ] {
+            let page = |pages: usize| answer(&json!({ "totalPages": pages, "entries": [] }));
+            let pages = groups
+                .iter()
+                .flat_map(|pages| (0..*pages).map(|_| page(*pages)));
+            // A group with more pages than VRX reads leaves some of them over.
+            let platform = Pretend::answering(pages.chain([page(1)]));
+            let chilloutvr = ChilloutVr::for_test(&platform.address);
+            let ids = (0..groups.len()).map(|one| format!("worlds_{one}"));
+            let ids: Vec<_> = ids.collect();
+            let read = chilloutvr.favorite_worlds(&mica(), &ids).unwrap();
+            assert_eq!(read.is_all, is_all, "{groups:?}");
+        }
+        let entries = json!([{ "id": HARBOR, "name": "Harbor" }, { "name": "No id" }]);
+        let platform = Pretend::answering([answer(&json!({ "entries": entries }))]);
+        let chilloutvr = ChilloutVr::for_test(&platform.address);
+        let read = chilloutvr.favorite_worlds(&mica(), &["worlds_b1".to_owned()]);
+        let read = read.unwrap();
+        assert_eq!((read.worlds.len(), read.is_all), (1, true));
+        assert_eq!(read.unknown, [in_group("worlds_b1")]);
     }
 
     fn change_of(kind: FavoriteKind, id: &str, group: &str, goes_in: bool) -> FavoriteChange {

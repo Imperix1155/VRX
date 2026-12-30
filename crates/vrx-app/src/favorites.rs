@@ -51,13 +51,38 @@ const NOT_ALL: Words = words(
     "VRX only shows the first {} groups.",
     "VRX に表示されるのは最初の {} グループだけです。",
 );
+const NOT_KNOWN: Words = words(
+    "VRX doesn’t know all of your {} favorites, so this world may already be in a group.",
+    "VRX は {} のお気に入りをすべて読み込めていないため、このワールドはすでにグループに\
+     入っている可能性があります。",
+);
 
 /// What VRX knows about the favorites on each platform.
 #[derive(Default)]
 pub struct GameFavorites {
     read: BTreeMap<Platform, Favorites>,
-    /// The worlds that are in a group, in the platform's order.
-    worlds: BTreeMap<Platform, Vec<(Key, Vec<InGroup>)>>,
+    worlds: BTreeMap<Platform, GameWorlds>,
+}
+
+/// The worlds that are in a group on one platform.
+pub struct GameWorlds {
+    /// In the platform's order.
+    pub known: Vec<(Key, Vec<InGroup>)>,
+    /// Where others are that the platform does not say more about.
+    pub unknown: Vec<InGroup>,
+    /// Nothing says that there are more than these.
+    pub is_all: bool,
+}
+
+/// Nobody asked yet.
+impl Default for GameWorlds {
+    fn default() -> Self {
+        Self {
+            known: Vec::new(),
+            unknown: Vec::new(),
+            is_all: true,
+        }
+    }
 }
 
 impl GameFavorites {
@@ -68,13 +93,21 @@ impl GameFavorites {
         let after = self.world_groups(platform);
         let is_gone = |one: &InGroup| before.contains(&one.group) && !after.contains(&one.group);
         let worlds = self.worlds.entry(platform).or_default();
-        worlds.retain_mut(|(_, groups)| {
+        worlds.unknown.retain(|one| !is_gone(one));
+        worlds.known.retain_mut(|(_, groups)| {
             groups.retain(|one| !is_gone(one));
             !groups.is_empty()
         });
     }
 
-    pub fn read_worlds(&mut self, platform: Platform, worlds: Vec<(Key, Vec<InGroup>)>) {
+    pub fn read_worlds(&mut self, platform: Platform, mut worlds: GameWorlds) {
+        // A platform cannot always tell whether another one comes. None does when no more
+        // fit in.
+        let groups = self.groups(platform, FavoriteKind::World);
+        let fit: Option<u32> = groups.into_iter().flatten().map(|it| it.holds).sum();
+        let known = worlds.known.iter().map(|(_, groups)| groups.len());
+        let there = known.sum::<usize>() + worlds.unknown.len();
+        worlds.is_all |= fit.is_some_and(|fit| there >= fit as usize);
         self.worlds.insert(platform, worlds);
     }
 
@@ -96,6 +129,28 @@ impl GameFavorites {
     pub fn has_more(&self, platform: Platform, kind: FavoriteKind) -> bool {
         let read = self.read.get(&platform);
         read.is_some_and(|read| read.has_more.contains(&kind))
+    }
+
+    /// Whether more worlds are in the groups than VRX has read, any world at all.
+    fn has_more_worlds(&self, platform: Platform) -> bool {
+        let worlds = self.worlds.get(&platform);
+        worlds.is_some_and(|worlds| !worlds.is_all)
+    }
+
+    /// Whether something is in the groups on the platform that VRX cannot name, because it
+    /// has not read it or because it is gone.
+    pub fn lacks_some(&self, platform: Platform) -> bool {
+        let kinds = [FavoriteKind::Friend, FavoriteKind::World];
+        let has_more_groups = kinds.iter().any(|kind| self.has_more(platform, *kind));
+        has_more_groups || self.lacks_worlds(platform)
+    }
+
+    /// Whether more worlds are in the groups than VRX has read, or some that nobody can
+    /// show.
+    pub fn lacks_worlds(&self, platform: Platform) -> bool {
+        let worlds = self.worlds.get(&platform);
+        let some_are_gone = worlds.is_some_and(|worlds| !worlds.unknown.is_empty());
+        some_are_gone || self.has_more_worlds(platform)
     }
 
     /// The groups that worlds can be in, by their ids.
@@ -133,7 +188,8 @@ pub fn now(data: &Data, kind: FavoriteKind, what: &Key) -> Vec<InGroup> {
             }
         }
         FavoriteKind::World => {
-            let mut worlds = favorites.worlds.get(&platform).into_iter().flatten();
+            let worlds = favorites.worlds.get(&platform);
+            let mut worlds = worlds.into_iter().flat_map(|worlds| &worlds.known);
             let world = worlds.find(|(key, _)| key == what);
             world.map(|(_, groups)| groups.clone()).unwrap_or_default()
         }
@@ -165,7 +221,7 @@ pub fn put(data: &mut Data, kind: FavoriteKind, what: &Key, groups: Vec<InGroup>
         }
         FavoriteKind::World => {
             let worlds = &mut data.favorites_mut().worlds;
-            let worlds = worlds.entry(platform).or_default();
+            let worlds = &mut worlds.entry(platform).or_default().known;
             let place = worlds.iter().position(|(key, _)| key == what);
             match place {
                 Some(place) if groups.is_empty() => {
@@ -203,9 +259,13 @@ fn counts(data: &Data, platform: Platform, kind: FavoriteKind) -> HashMap<String
             friends.for_each(|key| count(now(data, kind, &key)));
         }
         FavoriteKind::World => {
-            let worlds = data.favorites().worlds.get(&platform);
-            let worlds = worlds.into_iter().flatten();
-            worlds.for_each(|(_, groups)| count(groups.clone()));
+            if let Some(worlds) = data.favorites().worlds.get(&platform) {
+                worlds
+                    .known
+                    .iter()
+                    .for_each(|(_, groups)| count(groups.clone()));
+                count(worlds.unknown.clone());
+            }
         }
     }
     counts
@@ -351,7 +411,7 @@ pub fn worlds(platform: Platform, store: &Store) -> Vec<(Key, Named)> {
     }
     let data = &store.data;
     let in_game = data.favorites().worlds.get(&platform);
-    for (key, _) in in_game.into_iter().flatten() {
+    for (key, _) in in_game.into_iter().flat_map(|worlds| &worlds.known) {
         if all.iter().any(|(other, _)| other == key) {
             continue;
         }
@@ -441,36 +501,44 @@ fn game(
     let in_groups = now(data, kind, what);
     let is_busy = store.acts.is_moving(what);
     let counts = counts(data, platform, kind);
+    let is_in_part = kind == FavoriteKind::World && data.favorites().has_more_worlds(platform);
+    let is_settled = read.one_group_each && !in_groups.is_empty();
     let items = read.of(kind).enumerate().map(|(place, group)| {
         let is_in = in_groups.iter().any(|it| it.group == group.id);
         let count = counts.get(&group.id).copied().unwrap_or_default();
         let is_full = group.holds.is_some_and(|holds| count >= holds);
-        let is_elsewhere = read.one_group_each && !in_groups.is_empty();
-        let detail = match group.holds {
-            Some(holds) => format!("{count}/{holds}"),
-            None => count.to_string(),
-        };
         let (what, id) = (what.clone(), group.id.clone());
-        menu_item(
+        let item = menu_item(
             format!("group {what} {id}"),
             group_name(group, place, ui),
             move |_, _, cx| Acts::favorite(cx, kind, what.clone(), id.clone(), !is_in),
-        )
-        .chosen(is_in)
-        .detail(detail)
-        .off(is_busy || !is_in && (is_full || is_elsewhere))
+        );
+        let item = item
+            .chosen(is_in)
+            .off(is_busy || !is_in && (is_full || is_settled));
+        // There can be more in it than VRX counts, unless it is full.
+        if is_in_part && !is_full {
+            return item;
+        }
+        item.detail(match group.holds {
+            Some(holds) => format!("{count}/{holds}"),
+            None => count.to_string(),
+        })
     });
     let items: Vec<_> = items.collect();
     if items.is_empty() {
         return section.child(note(ui.say(NO_GROUPS)));
     }
-    let explains = read.one_group_each && !in_groups.is_empty() && items.len() > 1;
+    let explains = is_settled && items.len() > 1;
     let explains = explains.then(|| note(fill(ui.say(ONE_GROUP), name)));
+    let not_known = is_in_part && !is_settled;
+    let not_known = not_known.then(|| note(fill(ui.say(NOT_KNOWN), name)).spoken());
     let has_more = data.favorites().has_more(platform, kind);
     let not_all = has_more.then(|| note(fill(ui.say(NOT_ALL), items.len())).spoken());
     section
         .child(choice_list(format!("groups {what}")).children(items))
         .children(not_all)
+        .children(not_known)
         .children(explains)
 }
 
@@ -522,14 +590,24 @@ mod tests {
             world("garden", &["quiet", "loud"]),
             world("tower", &["unknown"]),
         ];
-        favorites.read_worlds(PLATFORM, all.clone());
+        let worlds = GameWorlds {
+            known: all.clone(),
+            unknown: vec![in_group("quiet"), in_group("loud")],
+            is_all: true,
+        };
+        favorites.read_worlds(PLATFORM, worlds);
+        let left = |favorites: &GameFavorites| {
+            let worlds = &favorites.worlds[&PLATFORM];
+            (worlds.known.clone(), worlds.unknown.len())
+        };
         favorites.read(PLATFORM, with_groups(&["loud", "quiet"]));
-        assert_eq!(favorites.worlds[&PLATFORM], all);
+        assert_eq!(left(&favorites), (all, 2));
         favorites.read(PLATFORM, with_groups(&["loud"]));
-        let left = [world("garden", &["loud"]), world("tower", &["unknown"])];
-        assert_eq!(favorites.worlds[&PLATFORM], left);
+        let mut some = vec![world("garden", &["loud"]), world("tower", &["unknown"])];
+        assert_eq!(left(&favorites), (some.clone(), 1));
         favorites.read(PLATFORM, with_groups(&[]));
-        assert_eq!(favorites.worlds[&PLATFORM], left[1..]);
+        some.remove(0);
+        assert_eq!(left(&favorites), (some, 0));
     }
 
     /// The list of friends can have gaps, and the group is as full as it is.
@@ -553,5 +631,83 @@ mod tests {
         assert_eq!(everyone(&data, PLATFORM), BTreeSet::from([somebody]));
         let counts = counts(&data, PLATFORM, FavoriteKind::Friend);
         assert_eq!(counts.get("close"), Some(&1));
+    }
+
+    /// A platform that stopped at so many cannot say whether that was all, but full groups
+    /// can. That stays so when the user takes one out.
+    #[test]
+    fn nothing_is_missing_when_no_more_fit_in() {
+        let harbor = (Key::new(PLATFORM, "harbor"), vec![in_group("quiet")]);
+        let tower = (Key::new(PLATFORM, "tower"), vec![in_group("loud")]);
+        for (holds, is_all, lacks) in [
+            (Some(1), false, false),
+            (Some(2), false, true),
+            (None, false, true),
+            (Some(2), true, false),
+            (None, true, false),
+        ] {
+            let mut data = Data::default();
+            let mut groups = with_groups(&["quiet", "loud"]);
+            groups.groups.iter_mut().for_each(|it| it.holds = holds);
+            data.favorites_mut().read(PLATFORM, groups);
+            let worlds = GameWorlds {
+                known: vec![harbor.clone(), tower.clone()],
+                unknown: Vec::new(),
+                is_all,
+            };
+            data.favorites_mut().read_worlds(PLATFORM, worlds);
+            let answers = |data: &Data| {
+                let favorites = data.favorites();
+                [
+                    favorites.lacks_worlds(PLATFORM),
+                    favorites.lacks_some(PLATFORM),
+                ]
+            };
+            assert_eq!(answers(&data), [lacks; 2], "{holds:?} {is_all}");
+            put(&mut data, FavoriteKind::World, &tower.0, Vec::new());
+            assert_eq!(answers(&data), [lacks; 2], "{holds:?} {is_all}");
+            // Whoever signs in next has other ones.
+            data.favorites_mut().forget(PLATFORM);
+            assert_eq!(answers(&data), [false; 2]);
+        }
+    }
+
+    /// It has a place in its group, so the number is right, but nobody can show it.
+    #[test]
+    fn a_world_that_is_gone_is_counted_and_said() {
+        let mut data = Data::default();
+        let mut groups = with_groups(&["quiet"]);
+        groups.groups[0].holds = Some(3);
+        data.favorites_mut().read(PLATFORM, groups);
+        let worlds = GameWorlds {
+            known: vec![(Key::new(PLATFORM, "harbor"), vec![in_group("quiet")])],
+            unknown: vec![in_group("quiet")],
+            is_all: true,
+        };
+        data.favorites_mut().read_worlds(PLATFORM, worlds);
+        let counts = counts(&data, PLATFORM, FavoriteKind::World);
+        assert_eq!(counts.get("quiet"), Some(&2));
+        let favorites = data.favorites();
+        assert!(favorites.lacks_worlds(PLATFORM) && !favorites.has_more_worlds(PLATFORM));
+        assert!(favorites.lacks_some(PLATFORM));
+    }
+
+    /// Whoever wants all the favorites has to know that there are others.
+    #[test]
+    fn groups_that_vrx_does_not_read_are_missing_too() {
+        for (kind, lacks) in [
+            (None, false),
+            (Some(FavoriteKind::Friend), true),
+            (Some(FavoriteKind::World), true),
+        ] {
+            let mut favorites = GameFavorites::default();
+            assert!(!favorites.lacks_some(PLATFORM), "nothing is read yet");
+            let has_more = kind.into_iter().collect();
+            let groups = with_groups(&["quiet"]);
+            let read = Favorites { has_more, ..groups };
+            favorites.read(PLATFORM, read);
+            favorites.read_worlds(PLATFORM, GameWorlds::default());
+            assert_eq!(favorites.lacks_some(PLATFORM), lacks, "{kind:?}");
+        }
     }
 }

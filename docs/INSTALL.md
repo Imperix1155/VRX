@@ -75,7 +75,8 @@ VRX is for 64-bit Windows 10 and 11.
 
 The installer is for your Windows account only. It puts VRX in `%LOCALAPPDATA%\Programs\vrx`,
 with a shortcut on the desktop and in the Start menu. A newer installer can run over it at any
-time: your settings and sign-ins stay.
+time: your settings and sign-ins stay. If VRX is open, the installer asks before it closes it. VRX
+saves what you change within a second, so nothing gets lost.
 
 ### "Windows protected your PC"
 
@@ -140,7 +141,8 @@ Then VRX is in your desktop's menu, and `vrx` starts it in a terminal. The progr
 For an update, your system asks for your password, as for any package. VRX never sees it. So with
 **Automatic updates** on, VRX only downloads the newer one, and installs it when you press
 **Restart to update**. Asking takes `pkexec`, which a desktop has. Without it, this VRX cannot
-update itself: install the newer package with the line above.
+update itself: install the newer package with the line above. If VRX was open while you did that,
+quit it and open it again. Until then, the old one runs on.
 
 ## Coming from VRX 1
 
@@ -224,7 +226,9 @@ Once there is a newer one, the foot of the sidebar has the same button: **Update
 **Automatic updates** is off at first. When it is on, VRX downloads a newer version in the
 background, and installs it when you quit VRX.
 
-When a still newer version comes out before that, VRX downloads it, too, and takes that one instead.
+When a still newer version comes out before that, VRX takes that one instead. With **Automatic
+updates** on, it downloads it, too. When that is off, you get the button to download it again, and
+the older one is not installed anymore.
 
 While your computer shuts down, VRX installs nothing. The deb never installs when you quit,
 because it has to [ask for your password](#deb).
@@ -269,10 +273,12 @@ While the icon is there, closing the window does not end VRX, so alerts still co
 
 - A click on the icon shows the window. On Linux, another click hides it.
 - A right click has **Show VRX** or **Hide VRX**, and **Quit VRX**.
-- **Quit VRX**, or Ctrl+Q in the window, ends VRX. It saves everything first.
+- **Quit VRX**, or Ctrl+Q in the window, ends VRX. It saves everything first. When that does not
+  work, it stays open and [says so](GUIDE.md#closing-and-quitting).
 - Opening VRX while it runs shows the window of the one that is open.
 - On Linux, the icon is only there while a panel shows it. Without one, closing the window ends VRX.
-  When the icon goes while the window is closed, the window opens again after a moment.
+  Right after VRX opened, that can take up to 20 seconds, because the icon may still come. When the
+  icon goes while the window is closed, the window opens again after a moment.
 
 ## Where the files are
 
@@ -343,7 +349,7 @@ Words in quotation marks are what VRX shows.
 
 | You see | Why | What to do |
 | --- | --- | --- |
-| "Your settings cannot be saved. Is VRX open twice? They last until this one closes." | Another VRX has VRX's folder, or the folder cannot be written to. | Quit every VRX, also the icon beside the clock, and open it once. If the words stay, make sure that you may write to [VRX's folder](#where-the-files-are). `logs/vrx.second.log` in there says why. |
+| "Your settings cannot be saved. Is VRX open twice, or the disk full? They last until this one closes." | Another VRX has VRX's folder, the disk is full, or the folder cannot be written to. | Quit every VRX, also the icon beside the clock, and open it once. If the words stay, make room on the disk, and make sure that you may write to [VRX's folder](#where-the-files-are). VRX tries again every minute. `logs/vrx.log` or `logs/vrx.second.log` in there says why. |
 | "VRX already tried. Try again in a little while." | You pressed **Retry** or **Try again** many times within a minute. | Wait a minute. |
 | "No sign-in here. Close the other VRX, then open this one again." | The same. This VRX leaves the sign-ins to the other one. | The same. |
 | "A newer VRX saved your settings, so changes made here last only until VRX closes. Update VRX to keep them." | You went back to an older VRX. It does not write over what the newer one saved. | Update VRX. |
@@ -351,6 +357,16 @@ Words in quotation marks are what VRX shows.
 | "Your saved history is damaged, so VRX began a new one. The damaged file stays in VRX’s folder as history.damaged.db. If you have a backup, you can restore it." | The history file could not be read. VRX kept it under the name it shows. | **Restore…**, if you have a backup. Pick one that does not say **Made after your history was damaged**: those have only what came later. Without a backup, press **Close**. The words stay until you do one of the two, also after VRX was closed. Your notes and stars are not in that file, so they are still there. |
 | "VRX could not open this computer’s credential store. An older sign-in may still be in it." | The credential store did not answer. On Linux, none is running, or it is locked. | Unlock or install a password store, then open VRX again. |
 | "VRX could not save this sign-in on this computer. It lasts until VRX closes." | The same. | The same. Until then you sign in each time. |
+| "That is why VRX is still open. Quit or restart again, and it closes all the same." | You ended VRX, and what the words above that name is not done: your settings or your activity are not saved, something you deleted is still in its file, or you are not signed out. | Wait a minute, because VRX keeps trying. Only signing out it does not try again by itself: the next row says what helps. Or end it again: then what was not saved is lost, and what you deleted comes back. |
+| "VRX has not signed you out of VRChat yet. Your sign-in is still on this computer, and VRX would use it again." | The credential store did not answer, so the sign-in is still in it. | Unlock the password store, then sign out once more under **Settings** → **Accounts**. When you turned the platform off, turn it on again first. |
+
+### The live connection
+
+| You see | Why | What to do |
+| --- | --- | --- |
+| "No live connection to VRChat right now, so this may be out of date. VRX keeps trying." | The internet or the platform is away. Or your network only lets programs out through a proxy: VRX uses the one that the variable ALL_PROXY or HTTPS_PROXY names, but not for its live connection. | Wait, and look at the platform's status page. With a proxy, let VRX out without it, or use a VPN. |
+| "VRX can’t see yet who is online on ChilloutVR. It keeps trying." | The same. ChilloutVR says who is online only over the live connection, so everybody there looks offline. | The same. |
+| "This computer slept, so VRX doesn’t know where your VRChat friends are now. It checks again within the hour." | By itself, VRX asks for your friends only a few times an hour. | Press **Try again**, which asks at once, or wait. |
 
 ### Updates
 

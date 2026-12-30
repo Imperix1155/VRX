@@ -43,6 +43,7 @@ last column. The tests of `vrx-ui` use `vrx-platforms`, too.
 3. **A place that a friend hides is shown nowhere.** `Friend::place` is private, and
    `Friend::whereabouts` alone decides who may see it. Pages, alerts, history and **Join** read
    it there. `place_mut` is for adding what VRX learns about the world, never for showing it.
+   Whoever VRX lost sight of (`Friend::lose`) does not hide: it says nothing about where they are.
 4. **What VRX does not know, it does not guess.** A kind of instance it does not know is
    "unknown", not the closest one.
 5. **A change is sent once.** Nothing sends it again by itself.
@@ -128,7 +129,9 @@ request, and only `vrx-platforms` knows it. The one in `asks.rs` is
    step. It also numbers what goes out, so that an older answer cannot replace a newer one.
 4. It goes out once, over a secure connection. The connection follows no redirects.
 5. Back comes an answer or a `Problem`. When the platform wants a pause, the gate closes for
-   everything. When it fails several times in a row, VRX leaves it alone for a while.
+   everything. When it fails several times in a row, VRX leaves it alone for a while. An answer also
+   says what time it is, which `Counts::time` keeps for
+   [what is too old](DATA.md#how-much-stays).
 
 [REQUESTS.md](REQUESTS.md) has every number. `vrx-platforms/src/account.rs` lists every `Problem`,
 `Problem::passes` says which may be gone in a minute, and `why_not` in `acts.rs` puts them into
@@ -253,17 +256,29 @@ first, and the window draws again.
 
 **How work stops.** GPUI's `Task` stops when it is dropped, but a thread that waits for an answer
 does not notice. `Stop` is for that. Each link has one, and what it asks gets that or a part of
-it. When the link goes, all of it stops. What waits in line or for news looks at it every second,
-and a request that is out already ends by itself. A `Task` that nobody keeps needs `detach()`, or
-it ends right away.
+it. When the link goes, all of it stops. Each seat of an account has one, too, for what it asks about
+a sign-in. What waits in line or for news looks at it every second, and a request that is out already
+ends by itself. A `Task` that nobody keeps needs `detach()`, or it ends right away.
 
 **What happens by itself.** `a_minute_passed` in `start.rs` runs every minute, and `Links::minute`
 does what is due. While nobody sees the window, it does less. Waits between requests are a little
 longer at random (`with_jitter`), so that many copies of VRX do not ask at the same moment. After
-the computer slept, `Links::wake` opens each live connection anew, because an old one can look
-open and never say anything again. On macOS and Linux the clock that VRX waits by stands still in a
+the computer slept, `Links::wake` opens each live connection anew, because an old one can look open
+and never say anything again. On macOS and Linux the clock that VRX waits by stands still in a
 sleep. `Links::slept` moves back whatever VRX remembers the time of, so that it gets old all the
-same. Take the time from `cx.background_executor().now()` where a test should be able to move it.
+same. After 10 minutes or more (`PLACES_LAST` in `link.rs`), VRX also forgets where friends are
+until the next list or connection says it. VRX sees a sleep by itself every minute, too, because a
+system does not always say that it woke up. Take the time from `cx.background_executor().now()` where
+a test should be able to move it.
+
+**What VRX does not know.** Who is online, and where, can be known, on its way or missing. When only a
+part of the friends list came, it is known in part: right for whoever is here. `Links` keeps that for
+each platform (`Links::places`), and `Sources::places` puts it together for a page. Only when all of
+it is known may a page say that there is nothing. `Sources::count` writes "…" where a zero would be a
+guess, and `Sources::notices` and `sources::unseen` say why something is missing.
+
+The Inbox goes only by the live connection (`Sources::live`). A platform that repeats what waits there
+(`repeats_inbox`) does so after each break, so until then VRX does not know whether that is nothing.
 
 ## Accounts
 
@@ -272,7 +287,10 @@ unreachable. After each change, `Links::follow` makes the links match. Nothing e
 a link. When somebody else signs in, it also forgets what belonged to the account before.
 
 - One job per platform at a time, and always to its end. Otherwise a new key could be lost before
-  it is saved. That is why a platform that is turned off keeps its seat until its job is done.
+  it is saved. That is why a platform that is turned off keeps its seat until its job is done, and
+  as long as the computer still has a sign-in that the user wanted to be rid of (`Seat::stays`). What
+  still waits in line then does not go out. So a saved sign-in is left alone until the platform is on
+  again, and so is the key that a code just gave: no code works twice.
 - The sign-in is in the credential store of the computer (`vrx-platforms/src/vault.rs`). A `Secret`
   is never printed and is wiped from memory. The password goes to the platform and nowhere else.
 - When a platform cannot be reached, the user stays signed in and sees what VRX knows.
@@ -287,10 +305,10 @@ a link. When somebody else signs in, it also forgets what belonged to the accoun
   nothing and signs in nowhere.
 - **A file is replaced, never changed halfway.** VRX writes a new one, waits until it is on the
   disk and gives it the name of the old one. `files.rs` does that. The settings do it themselves.
-- **Settings are saved one second after the last change.** Each save has a number, so a slow one
-  cannot replace a newer one. A choice that VRX cannot read goes back to its default and leaves
-  the others alone. For three of them the default could do harm, so they take
-  [a safe value](DATA.md#reading-it).
+- **Settings are saved one second after the last change,** and again every minute while that does
+  not work. Each save has a number, so a slow one cannot replace a newer one. A choice that VRX
+  cannot read goes back to its default and leaves the others alone. For three of them the default
+  could do harm, so they take [a safe value](DATA.md#reading-it).
 - **VRX never writes over the settings of a newer VRX.**
 - **The history file has one thread,** which does everything in the order it was asked to. When
   the file is damaged, VRX [sets it aside and begins a new one](DATA.md#a-damaged-history). When it
@@ -325,13 +343,23 @@ game](#join), on Linux what VRX 1 still wants from its own program after this on
 8. **The tray icon** appears. While it is there, VRX goes on without its window, and alerts still
    come. Without one, the window always opens, and closing it ends VRX. On Linux the icon comes and
    goes with the panel that shows it. When it is gone for 20 seconds and there is no window, the
-   window opens.
+   window opens. Closing the window within these 20 seconds does not end VRX right away: it waits
+   20 more, and when the icon comes by then, VRX stays.
 
 `leave` in `start.rs` ends VRX. It saves everything first, because GPUI gives the code that runs
-at the end only 200 milliseconds. `on_app_quit` saves once more, for when the computer ends VRX.
+at the end only 200 milliseconds. `undone.rs` knows what is not done by then: settings or activity
+that are not saved, something the user deleted that is still in its file, a sign-out that is not
+over, a backup that did not work while nobody saw VRX. `undone::wait` gives what VRX tries again by
+itself three seconds, and a backup that the user pressed for as long as it takes. The history does
+one thing after another, so a backup that is due and has begun is finished first, too. What is left
+after that and was not said before, `undone::may_end` has every page say, and the window comes back.
+Whoever quits again after that wants to. When something works in between and goes wrong once more, VRX
+says it once more. **Restart to update** goes the same way. `on_app_quit` saves once more, for when
+the computer ends VRX.
 A newer VRX that waits is installed after that, as the last thing: its installer ends what is left
 of this one. On Linux, **Restart to update** puts the newer one in its place while VRX still runs,
-so that VRX can say when that did not work. A `.deb` only goes this way.
+so that VRX can say when that did not work. A `.deb` only goes this way. Until all of it has arrived
+there, the user can pick another channel, and then nothing is installed.
 
 A build is a preview unless `VRX_RELEASED` is set. On GitHub only
 [packages.yml](../.github/workflows/packages.yml) does that, and the release workflow runs it. A
@@ -389,6 +417,10 @@ that in the real app.
 | A screen reader presses where a thing is, and not the thing. | Hears the press itself, also for what is out of sight. | `vrx-ui/src/kit/reader.rs` |
 | Tab and screen readers skip a box to type in. | Tells GPUI about each one. | `vrx-ui/src/kit/fields.rs` |
 | There is no box for passwords. | Shows marks, each as long as its letter, because the box counts places in what it shows. Stops undo, copy and cut. | `vrx-ui/src/kit/fields.rs` |
+| The hint in an empty box can be marked like text. Cutting or copying it ends the program. | Stops both while the box is empty. | `vrx-ui/src/kit/fields.rs` |
+| Undo loses count when an input method types, as for Japanese. It leaves half a word, or ends the program. | Remembers the whole text of each step itself. | `vrx-ui/src/kit/undo.rs` |
+| Shift with Home or End only moves the caret, and Ctrl+Y does nothing. | Marks to the start or the end of the line, and does it again. | `vrx-ui/src/kit/keyboard.rs` |
+| What an input method types next takes the place of an unfinished word, however long ago somebody left it. | Makes that word ordinary text when the keyboard leaves the box. | `vrx-ui/src/kit/fields.rs` |
 | A blinking caret draws the whole window. | Lets it stand still while the window is not active. | `vrx-ui/src/kit/fields.rs` |
 | It does not know that the user wants less motion. | Asks the computer whenever the window comes to the front. | `system.rs` |
 | On Windows, the title bar follows the computer's theme only. | Colors it itself, after GPUI did. | `start.rs`, `system.rs` |

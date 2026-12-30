@@ -7,6 +7,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+use ureq::http::StatusCode;
+
 use crate::{
     account::Problem,
     caller::{Stop, Urgency},
@@ -481,6 +483,15 @@ impl Gate {
         times.closed_until = times.closed_until.max(Some(until));
         drop(times);
         self.turn.notify_all();
+    }
+
+    /// Does what an answer with this status asks for. "Too many requests" is always a wish to
+    /// wait. One that says that it is broken is so only when it says for how long.
+    pub fn closes(&self, status: StatusCode, asked: Option<Duration>) {
+        let is_too_many = status == StatusCode::TOO_MANY_REQUESTS;
+        if is_too_many || status.is_server_error() && asked.is_some() {
+            self.close(asked);
+        }
     }
 
     /// Counts what goes out now. Whoever got in with [`Gate::enter`] can still find that

@@ -8,6 +8,7 @@ use std::{
     fs::{self, File},
     io::{self, Read},
     path::{Path, PathBuf},
+    time::SystemTime,
 };
 
 use gpui::{App, Task};
@@ -15,7 +16,7 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension, config::DbConfig, limit
 use serde::{Deserialize, Serialize};
 
 use super::{
-    Book, History, KeepFor, Listed, Owner, seconds, stays,
+    Book, History, KeepFor, Listed, Owner, moment, seconds, stays,
     tables::{self, OURS, TABLES, VERSION},
 };
 use crate::{files, link::oldest_kept, logbook, settings::AboutFriends};
@@ -67,10 +68,13 @@ pub struct Restored {
     /// The name of the file with what was here, when that was damaged. The copy of it then
     /// has no history.
     pub set_aside: Option<String>,
-    /// The history is the one of the backup, and not what was here because that had none.
+    /// The history is the one of the backup. It is what was here when that had none, or
+    /// while the user keeps none.
     pub has_history: bool,
     /// Something in the backup is older than the user keeps anything.
     pub has_older: bool,
+    /// Where the copy of what was here is.
+    pub safety: PathBuf,
 }
 
 /// What the settings kept about friends when a backup was made. The history has it until
@@ -208,25 +212,31 @@ pub fn looks_whole(file: &Path) -> bool {
 }
 
 /// Adds the settings to a copy, looks whether it could be restored, and puts it where it
-/// belongs.
-fn deliver(copy: &Path, what: &Copying) -> Result<(), NotCopied> {
+/// belongs. Gives back where that is.
+fn deliver(copy: &Path, what: &Copying) -> Result<PathBuf, NotCopied> {
     let open = open_carefully(copy)?;
     open.execute("DELETE FROM extra", [])?;
     let settings = [SETTINGS, &what.settings.written()];
     open.execute("INSERT INTO extra VALUES (?1, ?2)", settings)?;
     open.close().map_err(|(_, error)| error)?;
     check(copy).map_err(|_| NotCopied::Broken)?;
-    let mut copy = File::open(copy)?;
-    let fill = |file: &mut File| io::copy(&mut copy, file).map(drop);
-    if what.replaces {
-        files::put(&what.to, fill)?;
-    } else {
-        files::put_new(&what.to, fill)?;
-    }
-    if looks_whole(&what.to) {
-        Ok(())
-    } else {
-        Err(NotCopied::Broken)
+    let put = |to: &PathBuf| {
+        let mut copy = File::open(copy)?;
+        let fill = |file: &mut File| io::copy(&mut copy, file).map(drop);
+        if what.replaces {
+            files::put(to, fill)?;
+        } else {
+            files::put_new(to, fill)?;
+        }
+        if looks_whole(to) {
+            Ok(to.clone())
+        } else {
+            Err(NotCopied::Broken)
+        }
+    };
+    match (put(&what.to), &what.or_to) {
+        (Err(_), Some(or_to)) => put(or_to),
+        (done, _) => done,
     }
 }
 
@@ -329,8 +339,8 @@ fn fits_together(found: &Connection) -> rusqlite::Result<bool> {
 
 /// Puts everything of the other file in the place of what is here, or changes nothing.
 /// Its settings stay here, too, until VRX has them in its own. Gives back the highest number
-/// that an entry has now, whether the backup had a history, and whether something in it is not
-/// `after` that. Without `keeps`, no history comes back.
+/// that an entry has now, whether the history came back, and whether something in the backup
+/// is not `after` that. Without `keeps`, no history comes back.
 fn replace(
     connection: &mut Connection,
     with: &Path,
@@ -346,14 +356,16 @@ fn replace(
         // One that was made while VRX kept no history says nothing about it. Then what is
         // here stays.
         let has_history = "SELECT EXISTS (SELECT 1 FROM backup.friends)
-             OR EXISTS (SELECT 1 FROM backup.events) OR EXISTS (SELECT 1 FROM backup.stays)";
+             OR EXISTS (SELECT 1 FROM backup.events) OR EXISTS (SELECT 1 FROM backup.names)
+             OR EXISTS (SELECT 1 FROM backup.stays)";
         let has_history: bool = all.query_row(has_history, [], |row| row.get(0))?;
+        let comes_back = has_history && keeps;
         // What the user deleted since stays that way, when a game's log is read again.
         all.execute_batch(
             "INSERT INTO backup.forgotten SELECT * FROM main.forgotten WHERE TRUE
              ON CONFLICT DO UPDATE SET at = MAX(at, excluded.at)",
         )?;
-        for table in TABLES.iter().filter(|_| has_history && keeps) {
+        for table in TABLES.iter().filter(|_| comes_back) {
             all.execute(&format!("DELETE FROM main.{table}"), [])?;
             all.execute(
                 &format!("INSERT INTO main.{table} SELECT * FROM backup.{table}"),
@@ -372,7 +384,7 @@ fn replace(
              OR EXISTS (SELECT 1 FROM backup.names WHERE until <= ?1)";
         let has_older = all.query_row(has_older, [after], |row| row.get(0))?;
         all.commit()?;
-        Ok((last, has_history, has_older))
+        Ok((last, comes_back, has_older))
     };
     let put: rusqlite::Result<(i64, bool, bool)> = put();
     connection
@@ -416,7 +428,7 @@ impl Book {
         let made = made.map_err(NotCopied::from);
         let made = made.and_then(|()| deliver(&copy, safety));
         fs::remove_file(copy).ok();
-        made.map_err(|_| Unfit::Failed)?;
+        let safety_at = made.map_err(|_| Unfit::Failed)?;
         let number = files::random() | 1;
         let left = Unsettled {
             number,
@@ -436,6 +448,7 @@ impl Book {
             set_aside: set_aside.clone(),
             has_history,
             has_older,
+            safety: safety_at,
         })
     }
 }
@@ -446,6 +459,8 @@ pub struct Copying {
     /// VRX's own folder.
     pub home: PathBuf,
     pub to: PathBuf,
+    /// Where it goes when that does not work.
+    pub or_to: Option<PathBuf>,
     /// It takes the place of a file that has this name. The user said so.
     pub replaces: bool,
     /// The settings to put in it.
@@ -460,7 +475,7 @@ impl History {
         let made = made.unwrap_or(Err(NotCopied::Failed));
         let made = made.and_then(|()| deliver(&copy, what));
         fs::remove_file(copy).ok();
-        made
+        made.map(drop)
     }
 
     /// Writes everything to a file. One at a time.
@@ -473,12 +488,12 @@ impl History {
     /// Puts a backup in the place of everything there is, after a copy of that went to
     /// `safety`. An answer from before may still have what was there, so ask again. While
     /// the user keeps nothing, no history comes back. What is older than they `keep` it is
-    /// not to stay.
+    /// not to stay, and with that goes the time that somebody else `told`.
     pub fn restore(
         &self,
         cx: &App,
         from: PathBuf,
-        keep: KeepFor,
+        keep: (KeepFor, Option<SystemTime>),
         safety: Copying,
     ) -> Task<Result<Restored, Unfit>> {
         let this = self.clone();
@@ -495,7 +510,7 @@ impl History {
         &self,
         from: &Path,
         private: &Path,
-        keep: KeepFor,
+        (keep, told): (KeepFor, Option<SystemTime>),
         safety: Copying,
     ) -> Result<Restored, Unfit> {
         take_in(from, private)?;
@@ -505,7 +520,10 @@ impl History {
         // what comes back.
         let restored = self.answer(move |book| {
             let mut set_aside = None;
-            let after = oldest_kept(keep).map_or(i64::MIN, seconds);
+            // That is remembered nowhere yet: a damaged file has to stay as it is.
+            let by = book.goes_by(seconds(SystemTime::now()), told.map(seconds));
+            let after = by.and_then(|by| oldest_kept(keep, moment(by)));
+            let after = after.map_or(i64::MIN, seconds);
             let stays = (keep != KeepFor::Session, after);
             let restored = book.restore(&private, settings, stays, &safety, &mut set_aside);
             // Before the answer, so whoever reads from now on knows.
@@ -666,6 +684,7 @@ mod tests {
             Copying {
                 home: self.home.clone(),
                 to: to.to_owned(),
+                or_to: None,
                 replaces: true,
                 settings: AboutFriends::read(&settings(note)).unwrap(),
             }
@@ -678,7 +697,8 @@ mod tests {
 
         fn restore(&self, from: &Path, safety: &Path, note: &str) -> Result<Restored, Unfit> {
             let (from, safety) = (from.to_owned(), self.copying(safety, note));
-            let restored = |cx: &mut App| self.history.restore(cx, from, KeepFor::Forever, safety);
+            let keep = (KeepFor::Forever, None);
+            let restored = |cx: &mut App| self.history.restore(cx, from, keep, safety);
             self.wait(self.cx.update(restored))
         }
     }
@@ -751,6 +771,33 @@ mod tests {
         fs::remove_dir_all(folder).unwrap();
     }
 
+    /// A drive can be full or gone, or nobody may write to it.
+    #[test]
+    fn the_copy_of_what_was_there_has_a_second_place() {
+        let folder = folder("second-place");
+        let home = folder.join("home");
+        let [backup, first, second] =
+            ["backup.db", "drive/first.db", "second.db"].map(|name| folder.join(name));
+        Vrx::new(&home, "mica", 70).back_up(&backup, "").unwrap();
+        for (is_there, place) in [(false, &second), (true, &first)] {
+            if is_there {
+                fs::create_dir(folder.join("drive")).unwrap();
+            }
+            let now = Vrx::new(&home, "iris", 60);
+            let keep = (KeepFor::Forever, None);
+            let mut safety = now.copying(&first, "");
+            safety.or_to = Some(second.clone());
+            let restored = |cx: &mut App| (now.history).restore(cx, backup.clone(), keep, safety);
+            let restored = now.wait(now.cx.update(restored)).unwrap();
+            assert_eq!(&restored.safety, place);
+            assert_eq!(now.friends(), "mica");
+            now.restore(place, &backup.with_extension("old"), "")
+                .unwrap();
+            assert_eq!(now.friends(), "iris");
+        }
+        fs::remove_dir_all(folder).unwrap();
+    }
+
     /// The file opens, and only whoever reads or writes one table finds out.
     #[test]
     fn a_damaged_history_keeps_nobody_from_restoring() {
@@ -798,7 +845,16 @@ mod tests {
         let [backup, safety] = ["backup.db", "safety.db"].map(|name| folder.join(name));
         Vrx::new(&home, "mica", 70).back_up(&backup, "").unwrap();
         let now = Vrx::new(&home, "iris", 60);
-        for (keep, has_older) in [(KeepFor::Forever, false), (KeepFor::Year, true)] {
+        // The computer's clock can be ahead, and a platform then says so. While nobody ever
+        // said what time it is, nobody knows.
+        let (long_ago, today) = (Some(moment(100)), Some(SystemTime::now()));
+        for (keep, has_older) in [
+            ((KeepFor::Year, None), false),
+            ((KeepFor::Year, long_ago), false),
+            ((KeepFor::Year, today), true),
+            ((KeepFor::Year, None), true),
+            ((KeepFor::Forever, today), false),
+        ] {
             let safety = now.copying(&safety, "");
             let restored = |cx: &mut App| now.history.restore(cx, backup.clone(), keep, safety);
             let restored = now.wait(now.cx.update(restored)).unwrap();
@@ -817,13 +873,31 @@ mod tests {
         let now = Vrx::new(&home, "iris", 60);
         now.history.tidy(KeepFor::Session);
         let safety = now.copying(&safety, "");
-        let restored = |cx: &mut App| now.history.restore(cx, backup, KeepFor::Session, safety);
+        let keep = (KeepFor::Session, None);
+        let restored = |cx: &mut App| now.history.restore(cx, backup, keep, safety);
         let restored = now.wait(now.cx.update(restored)).unwrap();
+        assert!(!restored.has_history);
         let notes = AboutFriends::read(&settings("one"));
         assert_eq!(Some(restored.left.settings), notes);
         let all = "SELECT (SELECT COUNT(*) FROM events) || (SELECT COUNT(*) FROM met)
              || (SELECT COUNT(*) FROM stays) || (SELECT COUNT(*) FROM friends)";
         assert_eq!(now.says(all), "0000");
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn earlier_names_alone_are_a_history() {
+        let folder = folder("only-names");
+        let [file, safety] = ["file.db", "safety.db"].map(|name| folder.join(name));
+        let home = folder.join("home");
+        let other = Vrx::new(&home, "mica", 70);
+        other.history.tidy(KeepFor::Session);
+        other.run("INSERT INTO names VALUES ('P', 'me', 'mica', 'Mika', 1234)");
+        other.back_up(&file, "one").unwrap();
+        let now = Vrx::new(&home, "iris", 60);
+        assert!(now.restore(&file, &safety, "two").unwrap().has_history);
+        let all = "SELECT (SELECT name FROM names) || (SELECT COUNT(*) FROM friends)";
+        assert_eq!(now.says(all), "Mika0");
         fs::remove_dir_all(folder).unwrap();
     }
 
@@ -949,7 +1023,7 @@ mod tests {
         let what = now.copying(&safety, "");
         let restored = now.cx.update(|cx| {
             now.history
-                .restore(cx, file.clone(), KeepFor::Forever, what)
+                .restore(cx, file.clone(), (KeepFor::Forever, None), what)
         });
         for id in 0..200 {
             now.run(&format!(

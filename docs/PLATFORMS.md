@@ -169,14 +169,14 @@ the platform wants VRX to wait.
 | `Belongings` | `belongings.rs` | The user's groups and avatars, the avatar they wear, wearing one, the bytes of a picture |
 | `Me` | `me.rs` | What the user says about themselves, and changing it |
 | `Play` | `play.rs` | The game on this computer, its log file, links, and asking for an invite to oneself |
-| `Counts` | `play.rs` | How many requests went out within the last hour |
+| `Counts` | `play.rs` | How many requests went out within the last hour, and what time the platform says it is |
 
 What holds for all of them:
 
 - A `Caller` says whose sign-in it is, how urgent the question is, and how to stop it.
   [ARCHITECTURE.md](ARCHITECTURE.md#one-request) says what `Urgency`, `Stop` and `Sent` do.
-- Everything that takes a `Caller` or a password waits for the platform. Call it away from the
-  window.
+- Everything that takes a `Caller` or a `Stop` waits for the platform. Call it away from the
+  window. `SignIn` has only the `Stop`, because nobody is signed in yet.
 - Nothing is sent twice. Whether to ask again is for the caller to decide.
 - What changes something happens only after the user pressed for it, once.
 - What a platform does not have answers `Problem::Refused`, as ChilloutVR's `rating`, `invite_me`,
@@ -310,8 +310,8 @@ in the user's own list of instances, whatever their status.
 
    | Answer | When |
    | --- | --- |
-   | `Nowhere` | The friend is not in a world. A place left over from before does not count. |
-   | `Private` | The status is Ask Me, Do Not Disturb or one VRX does not know, even when the platform sent the place. Also when no status is known on a platform that has such statuses, and when there is no place. |
+   | `Nowhere` | The friend is not in a world. A place left over from before does not count. Also when they are in one, and VRX lost sight of them: after a long sleep, or without a connection where only that says it. |
+   | `Private` | The status is Ask Me, Do Not Disturb or one VRX does not know, even when the platform sent the place. Also when no status is known on a platform that has such statuses, and when the platform sent no place. |
    | `At(place)` | Everything else |
 
 3. **Join builds on it.** `Friend::joinable_place` is `whereabouts` without the instances nobody can

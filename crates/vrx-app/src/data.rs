@@ -161,8 +161,11 @@ pub struct Data {
     hidden: BTreeMap<Platform, VecDeque<String>>,
     /// What the user answered just now, and when.
     answered: Vec<(Platform, String, Instant)>,
-    /// When the newest came that the user has seen in there.
-    seen_until: BTreeMap<Platform, SystemTime>,
+    /// The ids of what the user has seen in there. It may have waited for longer than what came
+    /// before it, so when it was sent says nothing.
+    seen: BTreeSet<(Platform, String)>,
+    /// Where more waited than fits in there.
+    waits_for_more: BTreeSet<Platform>,
 
     pub worlds: BTreeMap<Key, World>,
     /// What a platform's lists of worlds have in them, in its order.
@@ -621,6 +624,7 @@ impl Data {
         }
         let place = self.inbox.partition_point(|one| one.at > item.at);
         self.inbox.insert(place, item);
+        let before = self.inbox.len();
         let mut room = INBOX_MOST;
         self.inbox.retain(|one| {
             let is_ours = one.platform == platform;
@@ -628,6 +632,9 @@ impl Data {
             room = room.saturating_sub(usize::from(is_ours));
             stays
         });
+        if self.inbox.len() < before {
+            self.waits_for_more.insert(platform);
+        }
         true
     }
 
@@ -681,21 +688,31 @@ impl Data {
         self.inbox.iter().filter(|item| ui.shows(item.platform))
     }
 
+    /// Nothing waits there anymore.
+    pub fn empty_inbox(&mut self, platform: Platform) {
+        self.inbox.retain(|one| one.platform != platform);
+        self.waits_for_more.remove(&platform);
+    }
+
+    /// Whether more waited on a platform than the inbox has. Nobody knows whether it still does.
+    pub fn waits_for_more(&self, platform: Platform) -> bool {
+        self.waits_for_more.contains(&platform)
+    }
+
     /// How many of those the user has not seen yet.
     pub fn new_in_inbox(&self, ui: &Ui) -> usize {
-        let is_new = |item: &&InboxItem| {
-            let seen = self.seen_until.get(&item.platform);
-            seen.is_none_or(|seen| item.at > *seen)
-        };
+        let id = |item: &InboxItem| (item.platform, item.id.clone());
+        let is_new = |item: &&InboxItem| !self.seen.contains(&id(item));
         self.waiting(ui).filter(is_new).count()
     }
 
     /// The user looks at everything that is showing.
     pub fn see_inbox(&mut self, ui: &Ui) {
-        for item in self.inbox.iter().filter(|item| ui.shows(item.platform)) {
-            let seen = self.seen_until.entry(item.platform).or_insert(item.at);
-            *seen = item.at.max(*seen);
-        }
+        let id = |item: &InboxItem| (item.platform, item.id.clone());
+        let there: BTreeSet<_> = self.inbox.iter().map(id).collect();
+        self.seen.retain(|one| there.contains(one));
+        let seen: Vec<_> = self.waiting(ui).map(id).collect();
+        self.seen.extend(seen);
     }
 
     /// Whether VRX has asked about this place already.
@@ -928,10 +945,10 @@ impl Data {
         self.events.retain(|entry| entry.event.platform != platform);
         self.let_go.retain(|who, _| !who.is_on(platform));
         self.goes_on.remove(&platform);
-        self.inbox.retain(|item| item.platform != platform);
+        self.empty_inbox(platform);
         self.hidden.remove(&platform);
         self.answered.retain(|(on, _, _)| *on != platform);
-        self.seen_until.remove(&platform);
+        self.seen.retain(|(on, _)| *on != platform);
         self.worlds.retain(|_, world| world.platform != platform);
         self.lists.retain(|(on, _), _| *on != platform);
         self.rooms.retain(|(world, _), _| !world.is_on(platform));

@@ -49,6 +49,14 @@ enum Last {
     Left,
 }
 
+/// What a friend changed about themselves. Where they are is not in it.
+struct Change {
+    heard: u64,
+    friend: Friend,
+    /// Not every change says the status again. This is the last one that did, and when.
+    status: Option<(u64, UserStatus)>,
+}
+
 pub struct Live {
     platform: Platform,
     looks_up: LooksUp,
@@ -58,9 +66,8 @@ pub struct Live {
     heard: u64,
     /// When each friend was last heard about, and what.
     about: HashMap<String, (u64, Last)>,
-    /// What friends changed about themselves since the last list, and when. Where they
-    /// are is not in it.
-    changed: HashMap<String, (u64, Friend)>,
+    /// What friends changed about themselves since the last list.
+    changed: HashMap<String, Change>,
     /// Friends about whom nobody said how they are since VRX connected, so what VRX has
     /// of them may be old.
     unsure: HashSet<String>,
@@ -71,6 +78,8 @@ pub struct Live {
     regrouped: HashMap<String, u64>,
     /// Everyone who is online, on a platform where only the connection says it.
     online: Option<HashMap<String, Option<Place>>>,
+    /// The connection ended after it said that, so nobody knows anymore where they are.
+    is_cut_off: bool,
     /// What was true already when VRX connected is not news. Only a platform that
     /// says who is online all at once has something to catch up on.
     catching_up: bool,
@@ -128,6 +137,7 @@ impl Live {
             removed: HashMap::new(),
             regrouped: HashMap::new(),
             online: None,
+            is_cut_off: false,
             catching_up: true,
             list_has_presence: None,
             knows_rooms: false,
@@ -184,9 +194,19 @@ impl Live {
             .is_some_and(|has_presence| has_presence || !self.catching_up)
     }
 
+    /// Whether the list says who is online and where. Otherwise only the connection does.
+    pub fn list_says_who_is_online(&self) -> bool {
+        self.list_has_presence == Some(true)
+    }
+
     /// Whether anything said so far who is online. Without that, everybody looks offline.
-    pub const fn saw_who_is_online(&self) -> bool {
-        matches!(self.list_has_presence, Some(true)) || self.online.is_some()
+    pub fn saw_who_is_online(&self) -> bool {
+        self.list_says_who_is_online() || self.online.is_some()
+    }
+
+    /// Whether that is still so, and VRX knows where they are, too.
+    pub fn sees_who_is_online(&self) -> bool {
+        self.list_says_who_is_online() || self.online.is_some() && !self.is_cut_off
     }
 
     /// Whether friends still are where VRX saw them last. While there was no
@@ -257,8 +277,14 @@ impl Live {
             News::CameOnline(friend) => self.is_here(data, friend, Presence::Offline),
             News::Friend(friend) => self.is_here(data, friend, Presence::InGame),
             News::Changed(friend) => {
-                let now = (self.heard, friend.clone());
-                self.changed.insert(friend.id.clone(), now);
+                let before = self.changed.remove(&friend.id);
+                let status = friend.status.map(|status| (self.heard, status));
+                let change = Change {
+                    heard: self.heard,
+                    friend: friend.clone(),
+                    status: status.or_else(|| before?.status),
+                };
+                self.changed.insert(friend.id.clone(), change);
                 if let Some(before) = data.friend(&Key::of(&friend)) {
                     let friend = changed(friend, before);
                     self.rename(&friend, false);
@@ -328,7 +354,7 @@ impl Live {
                 let is_it = |one: &InboxItem| one.platform == self.platform && one.id == id;
                 data.inbox.retain(|one| !is_it(one));
             }
-            News::InboxEmpty => data.inbox.retain(|one| one.platform != self.platform),
+            News::InboxEmpty => data.empty_inbox(self.platform),
             News::Mine(status) => (self.mine, self.mine_heard) = (Some(status), self.heard),
         }
     }
@@ -342,6 +368,7 @@ impl Live {
         for place in online.values_mut() {
             *place = None;
         }
+        self.is_cut_off = true;
         self.forget_places(data);
     }
 
@@ -349,7 +376,7 @@ impl Live {
     pub fn forget_places(&self, data: &mut Data) {
         let friends = data.friends_mut().values_mut();
         for friend in friends.filter(|friend| friend.platform == self.platform) {
-            friend.move_to(None);
+            friend.lose();
         }
     }
 
@@ -412,7 +439,7 @@ impl Live {
         }
         // Everybody else is offline.
         self.unsure.clear();
-        self.online = Some(online);
+        (self.online, self.is_cut_off) = (Some(online), false);
     }
 
     /// Takes in the list of friends. `asked` is what [`Live::now`] said when VRX
@@ -426,7 +453,7 @@ impl Live {
         let is_empty = roster.friends.is_empty();
         // What was heard before is in the list.
         let mut changes = mem::take(&mut self.changed);
-        changes.retain(|_, (heard, _)| *heard > asked);
+        changes.retain(|_, change| change.heard > asked);
         let mut present = HashSet::new();
         for mut friend in roster.friends {
             if self.removed.get(&friend.id).is_some_and(|at| *at > asked) {
@@ -447,6 +474,9 @@ impl Live {
                 Some(_) | None if !roster.has_presence => {
                     let online = self.online.as_ref().and_then(|all| all.get(&friend.id));
                     be(&mut friend, online);
+                    if self.is_cut_off {
+                        friend.lose();
+                    }
                 }
                 Some(live) if since.is_some() => {
                     // The connection never says this, so only the list knows.
@@ -464,10 +494,13 @@ impl Live {
                 }
             }
             let last = self.about.get(&friend.id).map(|(heard, _)| *heard);
-            if let Some((heard, profile)) = changes.get(&friend.id)
-                && last < Some(*heard)
-            {
-                friend = changed(profile.clone(), &friend);
+            let is_newer = |heard: u64| heard > asked && last < Some(heard);
+            let change = changes.get(&friend.id);
+            if let Some(change) = change.filter(|change| is_newer(change.heard)) {
+                friend = changed(change.friend.clone(), &friend);
+                // It can be one that hides where they are.
+                let status = change.status.filter(|(heard, _)| is_newer(*heard));
+                friend.status = status.map(|(_, status)| status).or(friend.status);
             }
             if friend.presence == Presence::Offline {
                 leave(&mut friend);
@@ -494,12 +527,9 @@ impl Live {
             // Whoever nobody named can be anywhere by now.
             for id in &self.unsure {
                 if let Some(friend) = data.friends_mut().get_mut(&self.key(id)) {
-                    friend.move_to(None);
+                    friend.lose();
                 }
             }
-        }
-        if !roster.complete {
-            return;
         }
         // Whoever the platform still names is a friend, although it says nothing else about
         // them. On the next list they would be new otherwise.
@@ -507,7 +537,7 @@ impl Live {
             if self.removed.get(&id).is_some_and(|at| *at > asked) {
                 continue;
             }
-            if is_first {
+            if is_first && roster.complete {
                 self.list_named(data, &id);
             }
             present.insert(id);
@@ -516,6 +546,17 @@ impl Live {
         let about = self.about.iter().filter(|(_, (heard, _))| *heard > asked);
         present.extend(about.map(|(id, _)| id.clone()));
         present.extend(changes.into_keys());
+        // Only lists in a row count, so whoever is still a friend begins anew. One with gaps
+        // can say that, too, but not who is missing.
+        for id in &present {
+            if let Some(listed) = self.listed.get_mut(id).filter(|one| one.missed > 0) {
+                listed.missed = 0;
+                self.to_save.push(listed.clone());
+            }
+        }
+        if !roster.complete {
+            return;
+        }
         // A platform that is not itself can answer with nobody. That nobody is left of
         // several is not believed at all, and of one only if the platform said more.
         let is_believed = !is_empty || self.has_changed.is_some() && self.listed.len() == 1;
@@ -547,7 +588,7 @@ impl Live {
                 return true;
             }
             let stays = self.listed.contains_key(id);
-            friend.move_to(None);
+            friend.lose();
             stays
         });
     }
@@ -743,9 +784,8 @@ fn fill_gaps(friend: &mut Friend, before: &Friend) {
 
 /// A friend who changed something about themselves. Where they are is not in that.
 fn changed(mut friend: Friend, before: &Friend) -> Friend {
-    let mut place = before.clone();
     friend.presence = before.presence;
-    friend.move_to(place.place_mut().cloned());
+    friend.stay_as(before);
     fill_gaps(&mut friend, before);
     friend
 }
@@ -991,6 +1031,41 @@ mod tests {
         live.read(&mut data, lists(), asked);
         let (name, _, world) = look(&data, "iris");
         assert_eq!((name.as_str(), world.as_str()), ("Name of iris", "garden"));
+    }
+
+    /// The last thing heard about them left their status out. The one from before that counts
+    /// if it is newer than the list, also on the first list of all.
+    #[test]
+    fn a_change_without_a_status_shows_nobody_who_hides() {
+        let changes = |name: &str, status| {
+            let mut change = friend("iris", Presence::Offline, None);
+            change.name = name.into();
+            change.status = status;
+            News::Changed(change)
+        };
+        let nobody = Live::new(PLATFORM, LooksUp::Worlds, "me", Vec::new());
+        for (mut live, mut data) in [(nobody, Data::default()), start(LooksUp::Worlds)] {
+            for hides_in_list in [false, true] {
+                live.hear(&mut data, News::Connected);
+                let (shows, hides) = (UserStatus::Online, UserStatus::AskMe);
+                let (said, listed) = if hides_in_list {
+                    (shows, hides)
+                } else {
+                    (hides, shows)
+                };
+                let before = live.now();
+                live.hear(&mut data, changes("Iris", Some(said)));
+                let asked = if hides_in_list { live.now() } else { before };
+                live.hear(&mut data, changes("Iris II", None));
+                let mut iris = friend("iris", Presence::InGame, place("garden", "7"));
+                iris.status = Some(listed);
+                live.read(&mut data, roster(vec![iris]), asked);
+                let iris = data.friend(&Key::new(PLATFORM, "iris")).unwrap();
+                assert_eq!(iris.name, "Iris II");
+                assert_eq!(iris.status, Some(hides), "in the list: {hides_in_list}");
+                assert_eq!(iris.whereabouts(), Whereabouts::Private);
+            }
+        }
     }
 
     /// A list with gaps says nothing about who was a friend before.
@@ -1389,6 +1464,35 @@ mod tests {
         assert_eq!(live.to_forget, ["iris"]);
     }
 
+    /// In between, a list only named her, or VRX heard about her while it was on its way.
+    /// One with gaps can say that as well.
+    #[test]
+    fn only_lists_in_a_row_say_that_someone_is_gone() {
+        for (is_named, complete) in [(true, true), (true, false), (false, true), (false, false)] {
+            let (mut live, mut data) = start(LooksUp::Worlds);
+            let mut read = |live: &mut Live, says_iris: bool| {
+                let mut roster = roster(vec![friend("mica", Presence::Offline, None)]);
+                roster.complete = complete || !says_iris;
+                let asked = live.now();
+                if says_iris && is_named {
+                    roster.only_named.push("iris".into());
+                } else if says_iris {
+                    live.hear(&mut data, News::Offline("iris".into()));
+                }
+                live.read(&mut data, roster, asked);
+            };
+            let is_gone = |live: &mut Live| done(live).contains(&Happening::Removed);
+            for says_iris in [false, true, false] {
+                read(&mut live, says_iris);
+            }
+            assert!(!is_gone(&mut live), "named: {is_named}, whole: {complete}");
+            let missed = live.to_save.iter().map(|one| one.missed);
+            assert!(missed.eq([0, 0, 1, 0, 1]), "it is saved, too");
+            read(&mut live, false);
+            assert!(is_gone(&mut live), "named: {is_named}, whole: {complete}");
+        }
+    }
+
     #[test]
     fn names_and_friends_that_changed_while_vrx_was_closed_are_noted() {
         let listed = |id: &str, name: &str, missed| Listed {
@@ -1511,10 +1615,16 @@ mod tests {
         assert!(can_be_joined(&data));
 
         live.cut_off(&mut data);
+        let hides = |data: &Data| {
+            let mut friends = data.friends().values();
+            friends.any(|friend| friend.whereabouts() == Whereabouts::Private)
+        };
+        assert!(!hides(&data));
         let asked = live.now();
         live.read(&mut data, list.clone(), asked);
         assert_eq!(presence(&data, "iris"), Presence::InGame);
         assert!(!can_be_joined(&data));
+        assert!(!hides(&data), "nobody knows where they are, that is all");
         assert_eq!(done(&mut live), []);
 
         // A new connection that says nothing leaves nobody where they were.
@@ -1522,6 +1632,10 @@ mod tests {
         let asked = live.now();
         live.read(&mut data, list, asked);
         assert_eq!(presence(&data, "iris"), Presence::Offline);
+
+        // One that says who is there without a room says that they hide it.
+        live.hear(&mut data, News::Online(vec![("iris".into(), None)]));
+        assert!(hides(&data));
     }
 
     /// The list that is on its way has everyone's name.

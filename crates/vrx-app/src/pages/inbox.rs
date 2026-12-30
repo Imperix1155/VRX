@@ -3,7 +3,7 @@
 use std::time::{Duration, Instant};
 
 use gpui::{App, Context, IntoElement, ParentElement, Render, WeakEntity, Window};
-use vrx_core::{InboxItem, Request};
+use vrx_core::{InboxItem, Platform, Request};
 use vrx_ui::{
     Ui,
     kit::*,
@@ -38,8 +38,14 @@ const REQUESTED: Words = words(
 );
 const EMPTY: Words = words("Nothing waiting", "届いているものはありません");
 const EMPTY_DETAIL: Words = words(
-    "Invites and friend requests that arrive while VRX is open show up here.",
-    "VRXの起動中に届いた招待とフレンドリクエストがここに表示されます。",
+    "Invites and friend requests that arrive while VRX is connected show up here. Look for \
+     earlier ones in the game.",
+    "VRXが接続している間に届いた招待とフレンドリクエストがここに表示されます。それより前のものは\
+     ゲーム内で確認してください。",
+);
+const MORE: Words = words(
+    "More waited on {} than VRX shows. Look for the older ones in the game.",
+    "{}には、VRXに表示されているより多くのものが届いています。古いものはゲーム内で確認してください。",
 );
 const HELP: Words = words("About the inbox", "受信箱について");
 const HELP_ANSWER: Words = words(
@@ -197,7 +203,8 @@ impl Render for Inbox {
         let ui = cx.global::<Ui>();
         let store = Store::of(cx);
         let page = page_with_top(PageId::Inbox, cx);
-        let sources = Sources::friends(sources::INBOX, ui, store);
+        let now = cx.background_executor().now();
+        let sources = Sources::live(sources::INBOX, ui, store, now);
         if let Some(connect) = sources.connect(Icon::Inbox, ui) {
             return page.child(glass_panel().child(connect));
         }
@@ -205,7 +212,11 @@ impl Render for Inbox {
         let (requests, invites): (Vec<_>, Vec<_>) =
             shown.partition(|item| matches!(item.what, Request::Friend));
         let waiting = requests.len() + invites.len();
-        let notices = sources.notices(ui);
+        let mut notices = sources.notices(ui);
+        notices.extend(sources::out_of_touch(ui, store, now));
+        let there = Platform::ALL.iter().filter(|platform| ui.shows(**platform));
+        let more = there.filter(|platform| store.data.waits_for_more(**platform));
+        notices.extend(more.map(|platform| warning(fill(ui.say(MORE), platform.info().name))));
         let rows = invites.iter().chain(&requests);
         let rows = rows.map(|item| Key::new(item.platform, &item.id));
         self.draws(rows.collect(), notices.len(), cx);
@@ -229,18 +240,23 @@ impl Render for Inbox {
                 cx.notify();
             }));
         let answer = self.explaining.then(|| note(ui.say(HELP_ANSWER)));
-        // Nothing is only nothing once every platform answered.
-        let is_known = sources.is_all_here();
-        let empty = (waiting == 0 && is_known)
-            .then(|| empty_state(Icon::Inbox, ui.say(EMPTY), ui.say(EMPTY_DETAIL)));
-        let loading = (waiting == 0 && !is_known && sources.is_loading())
-            .then(|| loading_rows("loading", ROWS));
+        // Nothing is only nothing once every platform answered, and when nothing may be missing.
+        let is_nothing = waiting == 0 && notices.is_empty();
+        let is_certain = is_nothing && sources.is_all_here();
+        let empty =
+            is_certain.then(|| empty_state(Icon::Inbox, ui.say(EMPTY), ui.say(EMPTY_DETAIL)));
+        let count = if waiting > 0 || is_certain {
+            waiting.to_string()
+        } else {
+            sources::NOT_YET.to_owned()
+        };
+        let loading = (is_nothing && sources.is_loading()).then(|| loading_rows("loading", ROWS));
         page.child(
             glass_panel().child(
                 stack()
                     .child(
                         toolbar()
-                            .child(page_note(fill(ui.say(WAITING), waiting)))
+                            .child(page_note(fill(ui.say(WAITING), count)))
                             .at_end(hide_all)
                             .at_end(help),
                     )

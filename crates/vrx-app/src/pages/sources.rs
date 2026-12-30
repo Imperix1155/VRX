@@ -1,6 +1,8 @@
 //! What a page says about the platforms it needs something from: that nobody is
 //! signed in, that it is on its way, that it did not come.
 
+use std::time::Instant;
+
 use gpui::{App, ParentElement};
 use vrx_core::{FavoriteKind, Platform};
 use vrx_platforms::Problem;
@@ -15,7 +17,7 @@ use crate::{
     accounts::{Accounts, Standing, Trouble},
     asks::{Answer, Asks, Question},
     favorites,
-    link::Links,
+    link::{Links, Places},
     store::{PageId, Store},
     words::{JUST_TRIED, REFRESH, REFRESHING, TRY_AGAIN, UP_TO_DATE},
 };
@@ -30,6 +32,21 @@ const OFFLINE: Words = words("VRX cannot reach {} right now.", "いま{}に接�
 const NOBODY_SEEN: Words = words(
     "VRX can’t see yet who is online on {}. It keeps trying.",
     "{}で誰がオンラインかまだ確認できません。接続を試み続けています。",
+);
+
+const SLEPT: Words = words(
+    "This computer slept, so VRX doesn’t know where your {} friends are now. It checks again \
+     within the hour.",
+    "このコンピューターがスリープしていたため、いま{}のフレンドがどこにいるかわかりません。\
+     1時間以内に自動で確認します。",
+);
+
+/// Stands for a number that nobody knows yet.
+pub const NOT_YET: &str = "…";
+
+const OUT_OF_TOUCH: Words = words(
+    "No live connection to {} right now, so this may be out of date. VRX keeps trying.",
+    "いま{}とのライブ接続が切れているため、最新ではない可能性があります。再接続を続けています。",
 );
 
 /// What something is called on one page. Each has a `{}` for the platform.
@@ -181,7 +198,7 @@ pub struct Sources {
     told: Told,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 enum About {
     Friends,
     One(Question),
@@ -196,6 +213,22 @@ impl Sources {
         let shown = sources.all.iter().map(|(platform, _)| *platform);
         sources.in_part = shown.filter(|one| store.links.lacks_some(*one)).collect();
         sources
+    }
+
+    /// For what only the live connection brings. How it stands with the list of friends does
+    /// not matter for that. VRX opens a connection again by itself, and says so where it has
+    /// been [gone for a while](out_of_touch).
+    pub fn live(told: Told, ui: &Ui, store: &Store, now: Instant) -> Self {
+        let links = &store.links;
+        let answer = |platform| {
+            links.list(platform)?;
+            Some(if links.knows_inbox(platform, now) {
+                Answer::Here(None)
+            } else {
+                Answer::Loading
+            })
+        };
+        Self::new(About::Friends, told, ui, store, answer)
     }
 
     /// For what this computer knows about the user's own accounts.
@@ -245,14 +278,39 @@ impl Sources {
         answers.any(|(_, answer)| matches!(answer, Some(Answer::Here(_))))
     }
 
-    /// Nothing is on its way anymore, so what is not here is not there.
+    /// Everybody answered with all there is, so what is not here is not there.
     pub fn is_all_here(&self) -> bool {
-        self.is_here() && !self.is_loading()
+        let mut answers = self.all.iter().filter_map(|(_, answer)| answer.as_ref());
+        let is_whole = self.is_here() && self.in_part.is_empty();
+        is_whole && answers.all(|answer| matches!(answer, Answer::Here(_)))
     }
 
     pub fn is_loading(&self) -> bool {
         let mut answers = self.all.iter();
         answers.any(|(_, answer)| *answer == Some(Answer::Loading))
+    }
+
+    /// How far VRX is with where friends are, on every platform that is showing.
+    pub fn places(&self, store: &Store, now: Instant) -> Places {
+        let each = self.all.iter().filter_map(|(platform, answer)| {
+            Some(match answer.as_ref()? {
+                Answer::Loading => Places::Loading,
+                Answer::Failed(_) => Places::Missing,
+                Answer::Here(_) => store.links.places(*platform, now),
+            })
+        });
+        // Where nobody is signed in there is nothing to know.
+        each.max().unwrap_or(Places::Known)
+    }
+
+    /// A number of friends or of the places they are at. As long as some are missing, nobody
+    /// knows that it is none, and before the first list nobody knows any number.
+    pub fn count(&self, how_many: usize, places: Places) -> String {
+        if places == Places::Known || how_many > 0 && !self.is_loading() {
+            how_many.to_string()
+        } else {
+            NOT_YET.to_owned()
+        }
     }
 
     /// What the page shows instead, when nobody is signed in on any platform that
@@ -310,26 +368,56 @@ impl Sources {
                 Some(why) => format!("{words} {}", fill(ui.say(why), name)),
                 None => words,
             };
-            let about = self.about.clone();
-            let again = button(
-                format!("again {}", platform.info().acronym),
-                ui.say(TRY_AGAIN),
-            )
-            .sized(ControlSize::Small)
-            .on_press(move |_, _, cx| try_again(cx, platform, &about));
+            // A page can say it about more than one thing.
+            let id = format!("again {:?} {}", self.about, platform.info().acronym);
+            let again = again(id, platform, self.about.clone(), ui);
             Some(warning(words).child(again))
         };
         self.all.iter().filter_map(notice).collect()
     }
 }
 
-/// Says where everybody looks offline because VRX does not know better.
-pub fn nobody_seen(ui: &Ui, store: &Store) -> Vec<Warning> {
+/// Says where everybody looks offline because VRX does not know better, where they may
+/// have gone somewhere else since, and where nobody will say soon where they are.
+pub fn unseen(ui: &Ui, store: &Store, now: Instant) -> Vec<Warning> {
+    let links = &store.links;
     let shown = ui.platforms.iter().filter(|one| ui.shows(*one));
-    let unseen = shown.filter(|one| store.links.lacks_who_is_online(*one));
-    unseen
-        .map(|one| warning(fill(ui.say(NOBODY_SEEN), one.info().name)))
-        .collect()
+    let said = shown.filter_map(|one| {
+        if links.lacks_who_is_online(one, now) {
+            Some(said_of(NOBODY_SEEN, one, ui))
+        } else if links.list(one) != Some(Answer::Here(None)) {
+            // The page says that already.
+            None
+        } else if links.is_out_of_touch(one, now) {
+            Some(said_of(OUT_OF_TOUCH, one, ui))
+        } else {
+            let is_missing = links.places(one, now) == Places::Missing;
+            is_missing.then(|| {
+                let id = format!("look {}", one.info().acronym);
+                said_of(SLEPT, one, ui).child(again(id, one, About::Friends, ui))
+            })
+        }
+    });
+    said.collect()
+}
+
+/// Says from where VRX has heard nothing for a while, for what only the live connection
+/// brings.
+pub fn out_of_touch(ui: &Ui, store: &Store, now: Instant) -> Vec<Warning> {
+    let shown = ui.platforms.iter().filter(|one| ui.shows(*one));
+    let gone = shown.filter(|one| store.links.is_out_of_touch(*one, now));
+    gone.map(|one| said_of(OUT_OF_TOUCH, one, ui)).collect()
+}
+
+/// The button that asks for it once more.
+fn again(id: String, platform: Platform, about: About, ui: &Ui) -> Button {
+    button(id, ui.say(TRY_AGAIN))
+        .sized(ControlSize::Small)
+        .on_press(move |_, _, cx| try_again(cx, platform, &about))
+}
+
+fn said_of(words: Words, platform: Platform, ui: &Ui) -> Warning {
+    warning(fill(ui.say(words), platform.info().name))
 }
 
 /// How it stands before there is a link to an account, or when it broke.
@@ -388,10 +476,7 @@ pub fn say_not_again(cx: &mut App, has_failed: bool) {
 /// Asks for the newest of what is on screen.
 fn refresh_all(cx: &mut App, platforms: &[Platform]) {
     let mut is_anything = Asks::refresh(cx);
-    let shows_friends = matches!(
-        Store::of(cx).page,
-        PageId::Dashboard | PageId::Friends | PageId::Hot
-    );
+    let shows_friends = Store::of(cx).page == PageId::Friends;
     for platform in platforms.iter().filter(|_| shows_friends) {
         is_anything |= Links::refresh(cx, *platform);
     }

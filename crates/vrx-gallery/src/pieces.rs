@@ -30,7 +30,7 @@ pub fn page(ui: &Ui, typed: &TypedIn) -> Page {
         .header(platform_filter(|only, _, cx| {
             Ui::change(cx, |ui| ui.only = only);
         }))
-        .header(friends_count(12, "in-game").players(players(ui)))
+        .header(friends_count("12", "in-game").players(players(ui)))
         .child(columns().child(friends(ui)).child(pills(ui)))
         .child(columns().child(controls(ui, typed)).child(pictures(ui)))
         .child(columns().child(cards(ui)).child(words(ui)))
@@ -384,12 +384,12 @@ fn waiting(ui: &Ui) -> impl IntoElement {
         .child(
             section("How VRX is connected").child(
                 pill_row()
-                    .child(friends_count(12, "live").connection(Connection::Live, "Live"))
+                    .child(friends_count("12", "live").connection(Connection::Live, "Live"))
                     .child(
-                        friends_count(12, "connecting")
+                        friends_count("…", "connecting")
                             .connection(Connection::Connecting, "Connecting"),
                     )
-                    .child(friends_count(0, "down").connection(Connection::Down, "Down")),
+                    .child(friends_count("0", "down").connection(Connection::Down, "Down")),
             ),
         )
         .child(

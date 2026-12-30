@@ -4789,18 +4789,18 @@ Texts: 40
   Made by Manish Goregaokar
 ----------------------------------------
 Part: zbus
-Version: 5.19.1
+Version: 5.19.2
 License: MIT
 In: Linux
-Source: https://crates.io/crates/zbus/5.19.1
+Source: https://crates.io/crates/zbus/5.19.2
 Texts: 1
   Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
 ----------------------------------------
 Part: zbus
-Version: 6.9.0
+Version: 6.10.0
 License: MIT
 In: Linux
-Source: https://crates.io/crates/zbus/6.9.0
+Source: https://crates.io/crates/zbus/6.10.0
 Texts: 1
   Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
 ----------------------------------------
@@ -4830,18 +4830,18 @@ Texts: 3, 1
   Copyright (c) 2016 keyring Developers
 ----------------------------------------
 Part: zbus_macros
-Version: 5.19.1
+Version: 5.19.2
 License: MIT
 In: Linux
-Source: https://crates.io/crates/zbus_macros/5.19.1
+Source: https://crates.io/crates/zbus_macros/5.19.2
 Texts: 1
   Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
 ----------------------------------------
 Part: zbus_macros
-Version: 6.9.0
+Version: 6.10.0
 License: MIT
 In: Linux
-Source: https://crates.io/crates/zbus_macros/6.9.0
+Source: https://crates.io/crates/zbus_macros/6.10.0
 Texts: 1
   Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
 ----------------------------------------
@@ -4854,10 +4854,10 @@ Texts: 1
   Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
 ----------------------------------------
 Part: zbus_utils
-Version: 6.2.0
+Version: 6.2.1
 License: MIT
 In: Linux
-Source: https://crates.io/crates/zbus_utils/6.2.0
+Source: https://crates.io/crates/zbus_utils/6.2.1
 Texts: 1
   Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
 ----------------------------------------
@@ -4999,10 +4999,10 @@ Texts: 1
   Copyright (c) 2026 Zeeshan Ali Khan & zocket contributors
 ----------------------------------------
 Part: zruntime
-Version: 0.2.5
+Version: 0.3.0
 License: MIT
 In: Linux
-Source: https://crates.io/crates/zruntime/0.2.5
+Source: https://crates.io/crates/zruntime/0.3.0
 Texts: 108
   Made by Zeeshan Ali Khan
 ----------------------------------------
@@ -5043,10 +5043,10 @@ Texts: 3, 1, 110
   Copyright (c) 2025.
 ----------------------------------------
 Part: zvariant
-Version: 5.15.1
+Version: 5.15.2
 License: MIT
 In: Linux
-Source: https://crates.io/crates/zvariant/5.15.1
+Source: https://crates.io/crates/zvariant/5.15.2
 Texts: 1
   Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
 ----------------------------------------
@@ -5059,10 +5059,10 @@ Texts: 1
   Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
 ----------------------------------------
 Part: zvariant_utils
-Version: 4.2.0
+Version: 4.2.1
 License: MIT
 In: Linux
-Source: https://crates.io/crates/zvariant_utils/4.2.0
+Source: https://crates.io/crates/zvariant_utils/4.2.1
 Texts: 1
   Made by Zeeshan Ali Khan, turbocooler
 
@@ -12887,9 +12887,10 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-The broadcast channel (`src/broadcast.rs`), its tests (`src/tests/broadcast.rs`) and its
-benchmark (`benches/broadcast.rs`) come from the async-broadcast crate
-(https://github.com/smol-rs/async-broadcast), under the license above and this notice:
+The broadcast channel (`src/broadcast/` and `src/sync/broadcast.rs`), its tests
+(`src/tests/broadcast.rs`) and its benchmark (`benches/broadcast.rs`) come from the
+async-broadcast crate (https://github.com/smol-rs/async-broadcast), under the license above and
+this notice:
 
 Copyright (c) 2020 Yoshua Wuyts, Stjepan Glavina & Zeeshan Ali Khan
 

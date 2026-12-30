@@ -13,7 +13,7 @@ use std::{
 };
 
 use gpui::{App, Task};
-use vrx_core::{Access, FavoriteKind, Feature, Group, Platform, Room, Whereabouts};
+use vrx_core::{Access, FavoriteKind, Feature, Friend, Group, Platform, Room, Whereabouts};
 use vrx_platforms::{
     Adapter, Caller, Few, Problem, Sent, Stop, Urgency, WorldList,
     limits::{
@@ -26,7 +26,7 @@ use vrx_ui::Ui;
 use crate::{
     account_notes,
     data::{Data, Key},
-    favorites,
+    favorites::{self, GameWorlds},
     link::{Links, after_failures, away, moved_back},
     logbook,
     settings::DashboardSection,
@@ -288,10 +288,9 @@ impl Question {
                 Box::new(move |data| data.favorites_mut().read(on, favorites))
             }
             Self::FavoriteWorlds => {
-                let worlds = of.favorite_worlds(by, groups)?;
+                let read = of.favorite_worlds(by, groups)?;
                 Box::new(move |data| {
-                    let worlds = worlds.into_iter();
-                    let worlds = worlds.map(|one| {
+                    let known = read.worlds.into_iter().map(|one| {
                         // One without a name is still a favorite.
                         let key = if one.world.name.is_empty() {
                             Key::new(on, &one.world.id)
@@ -300,7 +299,11 @@ impl Question {
                         };
                         (key, one.groups)
                     });
-                    let worlds = worlds.collect();
+                    let worlds = GameWorlds {
+                        known: known.collect(),
+                        unknown: read.unknown,
+                        is_all: read.is_all,
+                    };
                     data.favorites_mut().read_worlds(on, worlds);
                 })
             }
@@ -783,8 +786,15 @@ impl Asks {
             !is_old || wanted.contains(which)
         });
         let is_asked = |platform, question| asked.contains_key(&(platform, question));
-        data.found
-            .retain(|(platform, words), _| is_asked(*platform, Question::Search(words.clone())));
+        // Somebody can be open whom only an earlier search found.
+        let is_open = |platform, person: &Friend| {
+            let key = Key::new(platform, &person.id);
+            details.as_ref() == Some(&Details::Stranger(key))
+        };
+        data.found.retain(|(platform, words), found| {
+            is_asked(*platform, Question::Search(words.clone()))
+                || found.people.iter().any(|one| is_open(*platform, one))
+        });
         let is_known = |key: &Key, question: fn(String) -> Question| {
             let known = key.split();
             known.is_some_and(|(platform, id)| is_asked(platform, question(id.to_owned())))
@@ -1076,7 +1086,8 @@ fn asks_for_host(store: &Store, world: &Key, room: &str) -> Option<Which> {
 #[cfg(test)]
 mod tests {
     use gpui::{TestAppContext, WindowVisibility};
-    use vrx_core::Secret;
+    use vrx_core::{Presence, Secret};
+    use vrx_platforms::Found;
 
     use super::*;
     use crate::{
@@ -1166,6 +1177,32 @@ mod tests {
             Asks::tidy(cx);
         });
         assert!(!has_it());
+    }
+
+    /// The same for somebody whom a search from before found.
+    #[test]
+    fn an_open_stranger_stays() {
+        let cx = signed_in();
+        let platform = Platform::ALL[0];
+        let who = Key::new(platform, "sol");
+        let is_there = || cx.read(|cx| Store::of(cx).data.stranger(&who).is_some());
+        cx.update(|cx| {
+            let store = cx.global_mut::<Store>();
+            let sol = Friend::new(platform, "sol".into(), "Sol".into(), Presence::Offline);
+            let found = Found {
+                people: vec![sol],
+                worlds: Vec::new(),
+            };
+            store.data.found.insert((platform, "sol".into()), found);
+            store.details = Some(Details::Stranger(who.clone()));
+            Asks::tidy(cx);
+        });
+        assert!(is_there());
+        cx.update(|cx| {
+            cx.global_mut::<Store>().details = None;
+            Asks::tidy(cx);
+        });
+        assert!(!is_there());
     }
 
     /// The answer would still name the avatar from before.

@@ -20,7 +20,10 @@ use zeroize::Zeroizing;
 
 use crate::{
     connection::USER_AGENT,
-    limits::{KEEP_ALIVE, LARGEST_ANSWER, REQUEST_TIMEOUT, STOP_IS_SEEN_AFTER},
+    limits::{
+        KEEP_ALIVE, KEEP_ALIVE_AGAIN_AFTER, KEEP_ALIVE_TRIES, LARGEST_ANSWER, REQUEST_TIMEOUT,
+        STOP_IS_SEEN_AFTER,
+    },
 };
 
 trait Stream: Read + Write + Send {}
@@ -160,8 +163,17 @@ fn connect(host: &str, port: u16) -> io::Result<TcpStream> {
                 stream.set_nodelay(true)?;
                 stream.set_read_timeout(Some(REQUEST_TIMEOUT))?;
                 stream.set_write_timeout(Some(REQUEST_TIMEOUT))?;
-                let keep_alive = TcpKeepalive::new().with_time(KEEP_ALIVE);
-                SockRef::from(&stream).set_tcp_keepalive(&keep_alive)?;
+                let keep_alive = TcpKeepalive::new()
+                    .with_time(KEEP_ALIVE)
+                    .with_interval(KEEP_ALIVE_AGAIN_AFTER)
+                    .with_retries(KEEP_ALIVE_TRIES);
+                // An old Windows 10 does not know how often to try. Then it uses its own number.
+                if SockRef::from(&stream)
+                    .set_tcp_keepalive(&keep_alive)
+                    .is_err()
+                {
+                    log::warn!("The system cannot look after the live connection as VRX wants");
+                }
                 return Ok(stream);
             }
             Err(error) => last = error,
@@ -214,6 +226,25 @@ mod tests {
         assert_eq!(socket.say("hello".into()), Ok(()));
         drop(socket);
         assert_eq!(heard.join().expect("no panic"), ["hello"]);
+    }
+
+    /// Otherwise a line that is dead looks open for minutes.
+    #[cfg(unix)]
+    #[test]
+    fn the_system_looks_whether_the_other_side_is_there() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
+        let port = listener.local_addr().expect("an address").port();
+        let stream = connect("127.0.0.1", port).expect("a connection");
+        let socket = SockRef::from(&stream);
+        assert_eq!(socket.keepalive().ok(), Some(true));
+        assert_eq!(socket.tcp_keepalive_time().ok(), Some(KEEP_ALIVE));
+        assert_eq!(
+            (
+                socket.tcp_keepalive_interval().ok(),
+                socket.tcp_keepalive_retries().ok()
+            ),
+            (Some(KEEP_ALIVE_AGAIN_AFTER), Some(KEEP_ALIVE_TRIES))
+        );
     }
 
     #[test]

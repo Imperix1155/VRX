@@ -1,3 +1,5 @@
+use std::time::{Instant, SystemTime};
+
 use serde_json::json;
 use vrx_core::Place;
 
@@ -19,6 +21,10 @@ use crate::{
 impl Counts for VrChat {
     fn asked(&self) -> Asked {
         self.connection.asked()
+    }
+
+    fn time(&self) -> Option<(Instant, SystemTime)> {
+        self.connection.time()
     }
 }
 

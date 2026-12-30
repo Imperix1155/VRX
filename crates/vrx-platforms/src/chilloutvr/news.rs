@@ -12,8 +12,9 @@ use super::{
 };
 use crate::adapter::News;
 
-/// Most invites and requests VRX reads from one message.
-const MOST_AT_ONCE: usize = 50;
+/// Most invites and requests VRX reads from one message. That is more than it shows, so it knows
+/// when there are more.
+const MOST_AT_ONCE: usize = 200;
 /// The longest id of an instance or an invite.
 const LONGEST_ID: usize = 128;
 
@@ -166,12 +167,16 @@ fn is_item_id(id: &str) -> bool {
 /// `None` when an invite says nothing about where it leads.
 fn invited_to(invite: &Value) -> Option<Place> {
     let of_world = |name| field(field(invite, "World")?, name);
-    let called = of_world("Name").and_then(name);
-    let world = called.or_else(|| field(invite, "InstanceName").and_then(instance_name));
+    let world_id = of_world("Id").and_then(id).unwrap_or_default();
+    let mut world = of_world("Name").and_then(name);
+    if world.is_none() && world_id.is_empty() {
+        // Whoever opened the instance can have called it something else.
+        world = field(invite, "InstanceName").and_then(instance_name);
+    }
     let instance_id = field(invite, "InstanceId").and_then(Value::as_str);
     let instance_id = instance_id.filter(|id| is_instance_id(id));
     let place = Place {
-        world_id: of_world("Id").and_then(id).unwrap_or_default(),
+        world_id,
         world: world.unwrap_or_default(),
         instance_id: instance_id.unwrap_or_default().to_owned(),
         access: Access::Unknown.on(Platform::ChilloutVr),
@@ -426,6 +431,9 @@ mod tests {
         assert_eq!(leads_to(&everything), place(HARBOR, "Harbor", INSTANCE));
         let small = json!({ "world": { "id": HARBOR }, "instanceId": INSTANCE });
         assert_eq!(leads_to(&small), place(HARBOR, "", INSTANCE));
+        let mut nameless = everything.clone();
+        nameless["World"] = json!({ "Id": HARBOR });
+        assert_eq!(leads_to(&nameless), place(HARBOR, "", INSTANCE));
         let no_world = json!({ "InstanceId": INSTANCE, "InstanceName": "Harbor (#1)" });
         assert_eq!(leads_to(&no_world), place("", "Harbor", INSTANCE));
         for bad in [

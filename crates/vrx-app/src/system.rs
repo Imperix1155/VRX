@@ -195,9 +195,14 @@ impl Computer for ThisComputer {
         self.installed.as_ref().map(Installed::pack)
     }
 
-    fn prepare(&self, file: &Path, packed: &Packed) -> Result<Option<PathBuf>, Trouble> {
+    fn prepare(
+        &self,
+        file: &Path,
+        packed: &Packed,
+        goes_on: &dyn Fn() -> bool,
+    ) -> Result<Option<PathBuf>, Trouble> {
         let installed = self.installed.as_ref().ok_or(Trouble::Stopped)?;
-        installed.prepare(file, packed)
+        installed.prepare(file, packed, goes_on)
     }
 
     fn install(&self, file: &Path, packed: &Packed, opens: bool) -> Result<(), Trouble> {
@@ -283,13 +288,15 @@ pub fn hide(command: &mut Command) {
     command.creation_flags(CREATE_NO_WINDOW);
 }
 
+/// What a program of the system answers. What VRX looks for in it is always in plain
+/// letters, so nothing is lost when the rest cannot be read.
 fn run(program: &str, arguments: &[&str]) -> Option<String> {
     let mut command = Command::new(program);
     command.args(arguments);
     #[cfg(windows)]
     hide(&mut command);
     let output = command.output().ok()?;
-    let answer = String::from_utf8(output.stdout).ok()?;
+    let answer = String::from_utf8_lossy(&output.stdout).into_owned();
     output.status.success().then_some(answer)
 }
 
@@ -302,6 +309,22 @@ mod tests {
         let answer = "\"System\",\"4\",\"Services\",\"0\",\"144 K\"\r\n\
                       \"VRChat.exe\",\"812\",\"Console\",\"1\",\"2,104,332 K\"\r\n\r\nINFO: none";
         assert_eq!(listed(answer), ["System", "VRChat.exe"]);
+    }
+
+    /// `tasklist` writes as the console does, which is not the same letters everywhere: the
+    /// byte 0xFF parts the thousands in Polish, 0x8A 0x81 says "KB" in Russian, and any
+    /// program can have a name in Japanese.
+    #[cfg(unix)]
+    #[test]
+    fn reads_the_names_of_programs_on_windows_in_any_language() {
+        for before in [r#""\203Q.exe","4","Console","1","144 K"\r\n"#, ""] {
+            for size in [r"2\377104 K", r"2\377104 \212\201"] {
+                let answer = format!(r#"{before}"VRChat.exe","812","Console","1","{size}"\r\n"#);
+                let answer = run("printf", &[&answer]).unwrap_or_default();
+                let last = listed(&answer).pop();
+                assert_eq!(last.as_deref(), Some("VRChat.exe"), "{answer}");
+            }
+        }
     }
 
     #[test]

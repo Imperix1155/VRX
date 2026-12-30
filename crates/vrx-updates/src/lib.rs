@@ -10,7 +10,11 @@ mod install;
 mod packed;
 mod version;
 
-use std::{io, path::Path};
+use std::{
+    io,
+    path::Path,
+    time::{Instant, SystemTime},
+};
 
 pub use feed::read as read_list;
 pub use github::{GitHub, PAGE};
@@ -84,4 +88,9 @@ pub trait Source: Send + Sync {
         to: &Path,
         goes_on: &mut dyn FnMut(u64) -> bool,
     ) -> Result<(), Trouble>;
+
+    /// What time it was by its clock at its last answer, and when that came.
+    fn time(&self) -> Option<(Instant, SystemTime)> {
+        None
+    }
 }

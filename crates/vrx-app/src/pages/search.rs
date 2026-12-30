@@ -32,6 +32,7 @@ const HINT: Words = words(
     "Enterで人とワールドを名前で検索します。",
 );
 const TOO_SHORT: Words = words("Type at least 2 letters.", "2文字以上入力してください。");
+const TOO_LONG: Words = words("Type at most 64 letters.", "64文字以内で入力してください。");
 const PEOPLE: Words = words("People", "人");
 const WORLDS: Words = words("Worlds", "ワールド");
 const NO_PEOPLE: Words = words("No people found.", "人は見つかりませんでした。");
@@ -39,13 +40,15 @@ const NO_WORLDS: Words = words("No worlds found.", "ワールドは見つかり�
 
 /// The fewest letters a platform is asked to search for.
 const SHORTEST: usize = 2;
+/// The most letters. VRChat's adapter asks for no more.
+const LONGEST: usize = 64;
 /// How many empty rows and cards show while a search is on its way.
 const ROWS: usize = 3;
 
 pub struct Search {
     typed: Typed,
-    /// What was typed last is too little to search for.
-    is_too_short: bool,
+    /// Why no platform was asked for what was typed last.
+    problem: Option<Words>,
     listed: Option<(Asked, Rc<[Somebody]>)>,
 }
 
@@ -54,19 +57,23 @@ impl Search {
         // What is on the page was found by these, when only the window was closed.
         let words = Store::of(cx).searching.clone().unwrap_or_default();
         let typed = Typed::new("", cx);
-        typed.set(&words, cx);
+        typed.fill(&words, cx);
         typed.focus(window, cx);
         Self {
             typed,
-            is_too_short: false,
+            problem: None,
             listed: None,
         }
     }
 
     fn search(&mut self, cx: &mut Context<Self>) {
         let words = self.typed.text(cx).trim().to_owned();
-        self.is_too_short = words.chars().count() < SHORTEST;
-        let words = (!self.is_too_short).then_some(words);
+        self.problem = match words.chars().count() {
+            0..SHORTEST => Some(TOO_SHORT),
+            SHORTEST..=LONGEST => None,
+            _ => Some(TOO_LONG),
+        };
+        let words = self.problem.is_none().then_some(words);
         Store::show(cx, |store| store.searching = words);
         cx.notify();
     }
@@ -118,8 +125,8 @@ fn found<'a>(words: &str, ui: &Ui, store: &'a Store) -> Vec<&'a Found> {
 struct Results<'a> {
     found: Vec<&'a Found>,
     is_loading: bool,
-    /// At least one platform answered, so nothing found is nothing there.
-    is_here: bool,
+    /// Every platform answered, so nothing found is nothing there.
+    is_all_here: bool,
 }
 
 /// Somebody a search found.
@@ -215,9 +222,9 @@ fn worlds(results: &Results<'_>, shown: Shown, ui: &Ui, store: &Store) -> Option
 }
 
 impl Results<'_> {
-    /// A part of the page. `None` when no platform could say what goes there.
+    /// A part of the page. `None` when a platform that could not say it may have something.
     fn section(&self, title: Words, none: Words, is_empty: bool, ui: &Ui) -> Option<Section> {
-        if is_empty && !self.is_loading && !self.is_here {
+        if is_empty && !self.is_loading && !self.is_all_here {
             return None;
         }
         let none = (is_empty && !self.is_loading).then(|| note(ui.say(none)).spoken());
@@ -247,15 +254,15 @@ impl Render for Search {
             .on_press(cx.listener(|page, _, _, cx| page.search(cx)));
         let field = text_field("search", &self.typed, ui.say(FIELD)).on_enter(enter);
         let head = stack().child(field_with_button(field, go));
-        let panel = if self.is_too_short {
-            glass_panel().child(head.child(warning(ui.say(TOO_SHORT))))
+        let panel = if let Some(problem) = self.problem {
+            glass_panel().child(head.child(warning(ui.say(problem))))
         } else if words.is_empty() {
             glass_panel().child(head.child(note(ui.say(HINT))))
         } else {
             let results = Results {
                 found: found(&words, ui, store),
                 is_loading: sources.is_loading(),
-                is_here: sources.is_here(),
+                is_all_here: sources.is_all_here(),
             };
             glass_panel()
                 .child(head.children(sources.notices(ui)))

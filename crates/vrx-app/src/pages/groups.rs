@@ -111,7 +111,7 @@ impl Render for Groups {
                 Some(not_all) => not_all.into_any_element(),
                 None => empty_state(Icon::Groups, ui.say(EMPTY), "").into_any_element(),
             };
-            content.children(sources.is_here().then(nothing))
+            content.children(sources.is_all_here().then(nothing))
         };
         page.child(glass_panel().child(content))
     }

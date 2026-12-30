@@ -10,6 +10,7 @@ use super::{
 use crate::{
     account::{Account, Problem, Session, Step, Waiting, can_be_sent, fits_a_header, is_uuid},
     adapter,
+    caller::Stop,
     connection::{Connection, Question},
     download::Downloads,
     elsewhere::Elsewhere,
@@ -77,13 +78,19 @@ impl ChilloutVr {
     }
 
     /// Every kind of sign-in is the same request. `no` is what a "no" means.
-    fn ask(&self, sign_in: &SignIn<'_>, pace: Option<Pace>, no: Problem) -> Result<Step, Problem> {
+    fn ask(
+        &self,
+        sign_in: &SignIn<'_>,
+        pace: Option<Pace>,
+        no: Problem,
+        stop: &Stop,
+    ) -> Result<Step, Problem> {
         let question = Question::post(SIGN_IN).body(sign_in)?;
         let question = match pace {
             Some(pace) => question.paced(pace),
             None => question,
         };
-        let answer = self.connection.ask_about_sign_in(&question)?;
+        let answer = self.connection.ask_about_sign_in(&question, stop)?;
         if [StatusCode::UNAUTHORIZED, StatusCode::FORBIDDEN].contains(&answer.status) {
             return Err(no);
         }
@@ -114,7 +121,7 @@ impl Default for ChilloutVr {
 }
 
 impl adapter::SignIn for ChilloutVr {
-    fn sign_in(&self, name: &str, password: &Secret) -> Result<Step, Problem> {
+    fn sign_in(&self, name: &str, password: &Secret, stop: &Stop) -> Result<Step, Problem> {
         if !can_be_sent(name) || !can_be_sent(password.reveal()) {
             return Err(Problem::WrongDetails);
         }
@@ -123,24 +130,24 @@ impl adapter::SignIn for ChilloutVr {
             username: name,
             password: password.reveal(),
         };
-        self.ask(&sign_in, Some(Pace::SignIn), Problem::WrongDetails)
+        self.ask(&sign_in, Some(Pace::SignIn), Problem::WrongDetails, stop)
     }
 
-    fn enter_code(&self, _waiting: &Waiting, _code: &str) -> Result<Secret, Problem> {
+    fn enter_code(&self, _: &Waiting, _code: &str, _: &Stop) -> Result<Secret, Problem> {
         Err(Problem::Unexpected)
     }
 
     /// The answer can hold a new key, and then the old one stops working.
-    fn check(&self, saved: &Session) -> Result<Step, Problem> {
-        self.ask(&with_key(saved), None, Problem::Ended)
+    fn check(&self, saved: &Session, stop: &Stop) -> Result<Step, Problem> {
+        self.ask(&with_key(saved), None, Problem::Ended, stop)
     }
 
     fn elsewhere(&self) -> Option<Elsewhere> {
         Some(GAME)
     }
 
-    fn sign_in_with(&self, found: &Session) -> Result<Step, Problem> {
-        self.ask(&with_key(found), Some(Pace::SignIn), Problem::Ended)
+    fn sign_in_with(&self, found: &Session, stop: &Stop) -> Result<Step, Problem> {
+        self.ask(&with_key(found), Some(Pace::SignIn), Problem::Ended, stop)
     }
 }
 
@@ -171,7 +178,8 @@ mod tests {
     #[test]
     fn an_email_and_a_password_are_enough() {
         let platform = Pretend::answering([reply(200, USER)]);
-        let step = at(&platform).sign_in("mica@example.com", &Secret::new("pass"));
+        let step =
+            at(&platform).sign_in("mica@example.com", &Secret::new("pass"), &Stop::default());
         assert_eq!(step, Ok(Step::SignedIn(mica("key-2"))));
         let asked = &platform.asked()[0];
         assert_eq!(asked.line, "POST /users/auth HTTP/1.1");
@@ -195,7 +203,8 @@ mod tests {
             (404, Problem::Unexpected),
         ] {
             let platform = Pretend::answering([reply(status, USER), reply(200, USER)]);
-            let step = at(&platform).sign_in("mica@example.com", &Secret::new("pass"));
+            let step =
+                at(&platform).sign_in("mica@example.com", &Secret::new("pass"), &Stop::default());
             assert_eq!(step, Err(problem), "{status}");
             assert_eq!(platform.asked().len(), 1);
         }
@@ -205,7 +214,7 @@ mod tests {
     fn what_cannot_be_right_is_never_sent() {
         let platform = Pretend::answering([]);
         for (name, password) in [("", "pass"), ("mica", " "), ("mi\rca", "pass")] {
-            let step = at(&platform).sign_in(name, &Secret::new(password));
+            let step = at(&platform).sign_in(name, &Secret::new(password), &Stop::default());
             assert_eq!(step, Err(Problem::WrongDetails));
         }
     }
@@ -221,7 +230,8 @@ mod tests {
         ];
         for body in bodies {
             let platform = Pretend::answering([reply(200, &body)]);
-            let step = at(&platform).sign_in("mica@example.com", &Secret::new("pass"));
+            let step =
+                at(&platform).sign_in("mica@example.com", &Secret::new("pass"), &Stop::default());
             assert_eq!(step, Err(Problem::Unexpected), "{body}");
         }
     }
@@ -229,7 +239,7 @@ mod tests {
     #[test]
     fn a_saved_sign_in_can_get_a_new_key() {
         let platform = Pretend::answering([reply(200, USER)]);
-        let step = at(&platform).check(&mica("key-1"));
+        let step = at(&platform).check(&mica("key-1"), &Stop::default());
         assert_eq!(step, Ok(Step::SignedIn(mica("key-2"))));
         assert_eq!(
             platform.asked()[0].body,
@@ -248,13 +258,16 @@ mod tests {
             },
             key: Secret::new("key-1"),
         };
-        let step = chilloutvr.sign_in_with(&found);
+        let step = chilloutvr.sign_in_with(&found, &Stop::default());
         assert_eq!(step, Ok(Step::SignedIn(mica("key-2"))));
         assert_eq!(
             platform.asked()[0].body,
             json!({ "AuthType": 1, "Username": "Mica", "Password": "key-1" })
         );
-        assert_eq!(chilloutvr.sign_in_with(&found), Err(Problem::Ended));
+        assert_eq!(
+            chilloutvr.sign_in_with(&found, &Stop::default()),
+            Err(Problem::Ended)
+        );
     }
 
     #[test]
@@ -266,7 +279,10 @@ mod tests {
             (502, Problem::ServiceDown),
         ] {
             let platform = Pretend::answering([reply(status, "")]);
-            assert_eq!(at(&platform).check(&mica("key-1")), Err(problem));
+            assert_eq!(
+                at(&platform).check(&mica("key-1"), &Stop::default()),
+                Err(problem)
+            );
         }
     }
 }

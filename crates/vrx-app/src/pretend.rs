@@ -10,7 +10,7 @@ use std::{
         Arc, Mutex, PoisonError,
         atomic::{AtomicU32, Ordering},
     },
-    time::{Duration, SystemTime},
+    time::{Duration, Instant, SystemTime},
 };
 
 use anyhow::{Context as _, Result as Tried, anyhow};
@@ -19,15 +19,15 @@ use image::{ImageFormat, RgbaImage};
 use jiff::{ToSpan, ZonedDateTime};
 use sha2::{Digest, Sha512};
 use vrx_core::{
-    Access, Avatar, Door, Event, FavoriteChange, FavoriteKind, FavoriteWorld, Friend, Group,
-    Happening, InGroup, InboxItem, Mark, MyChanges, MyProfile, MyStatus, Place, Platform, Presence,
-    Profile, Rating, Room, Secret, UserStatus, Visit, World,
+    Access, Avatar, Door, Event, FavoriteChange, FavoriteKind, FavoriteWorld, FavoriteWorlds,
+    Friend, Group, Happening, InGroup, InboxItem, Mark, MyChanges, MyProfile, MyStatus, Place,
+    Platform, Presence, Profile, Rating, Room, Secret, UserStatus, Visit, World,
 };
 use vrx_platforms::{
     Account, Adapter, Asked as Requests, Belongings, Caller, CodeFrom, Counts, Elsewhere,
     Favorites, Few, Folders, Found, Friends, Game, GameLog, Known, LinkTo, LooksUp, Me,
     MemoryVault, News, Notes, OtherApp, People, Play, Problem, Regrouped, Roster, Saved, Session,
-    SignIn, Step, Vault, Waiting, WorldList, Worlds,
+    SignIn, Step, Stop, Vault, Waiting, WorldList, Worlds,
 };
 use vrx_ui::Ui;
 use vrx_updates::{Channel, Pack, Packed, Release, Source, Trouble, Version};
@@ -67,6 +67,8 @@ pub const CHANGED: &str = "changed";
 pub const SILENT: &str = "silent";
 /// Signs in, but no live connection ever comes.
 pub const DEAF: &str = "deaf";
+/// The same, and the list of friends only comes the first time.
+pub const FADES: &str = "fades";
 /// Does what the user wants changed, but never says so.
 pub const VAGUE: &str = "vague";
 /// With this, a person's profile only says a note once the user saved the next one.
@@ -74,12 +76,14 @@ pub const LATE: &str = "late";
 /// Signs in, but the list of friends only comes every second time, and then every
 /// second time without the rest of it.
 pub const MOODY: &str = "moody";
-/// Signs in, but the lists of friends, avatars and groups never come whole, and there are
-/// more groups of favorites.
+/// Signs in, but the lists of friends, avatars, groups and favorite worlds never come
+/// whole, and there are more groups of favorites.
 pub const GAPS: &str = "gaps";
 /// Signs in, but the platform says that it is broken whenever it is asked whether that
 /// still works, or about a world or an instance.
 pub const DOWN: &str = "down";
+/// With this key, one of the user's favorite worlds is gone.
+pub const LOSES: &str = "loses";
 /// Signs in, and the groups of favorites are in another order each time.
 pub const RESTLESS: &str = "restless";
 
@@ -90,20 +94,29 @@ pub const LOST: &str = "lost";
 /// start.
 pub(crate) const SOMEONE: &str = "Mica";
 
-/// What was asked of the platforms, for tests that count it.
+/// What was asked of the platforms, for tests that count it, and what time their clocks say.
 #[derive(Clone, Default)]
-pub struct Asked(Arc<Mutex<Vec<(Platform, &'static str)>>>);
+pub struct Asked {
+    all: Arc<Mutex<Vec<(Platform, &'static str)>>>,
+    time: Arc<Mutex<Option<(Instant, SystemTime)>>>,
+}
 
 impl Asked {
     fn note(&self, platform: Platform, what: &'static str) {
-        let mut asked = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut asked = self.all.lock().unwrap_or_else(PoisonError::into_inner);
         asked.push((platform, what));
+    }
+
+    /// What their answers say from now on about the time.
+    pub fn say_that_it_is(&self, time: Option<SystemTime>) {
+        let said = time.map(|time| (Instant::now(), time));
+        *self.time.lock().unwrap_or_else(PoisonError::into_inner) = said;
     }
 
     /// Everything since the last time, by what it was, and how often on the
     /// platform that got the most.
     pub fn take(&self) -> BTreeMap<&'static str, usize> {
-        let asked = std::mem::take(&mut *self.0.lock().unwrap_or_else(PoisonError::into_inner));
+        let asked = std::mem::take(&mut *self.all.lock().unwrap_or_else(PoisonError::into_inner));
         let mut most = BTreeMap::new();
         for (_, what) in &asked {
             let on = |platform| {
@@ -401,6 +414,34 @@ pub fn times_in_rows(ui: &Ui) -> Vec<String> {
     times.collect()
 }
 
+/// The user was in this world while so many people came by.
+pub fn met_a_crowd(cx: &mut App, platform: Platform, world: &str, many: usize) {
+    let store = Store::of(cx);
+    let Some(owner) = store.links.owner(platform) else {
+        return;
+    };
+    let now = SystemTime::now();
+    let came = now - Duration::from_secs(60 * 60);
+    let room = InRoom {
+        room: world.to_owned(),
+        came,
+        line: Line {
+            log: world.into(),
+            at: 0,
+        },
+    };
+    let people = (0..many).map(|one| Moved::Came {
+        id: format!("passenger-{one}"),
+        name: format!("Passenger {one}"),
+        at: came,
+    });
+    let entered = Moved::Entered(Some(world.to_owned()));
+    let moves = std::iter::once(entered).chain(people);
+    let moves = moves.chain([Moved::Left(now)]);
+    let moves = moves.map(|moved| (room.clone(), moved)).collect();
+    store.history.visited(&owner, moves);
+}
+
 /// Puts a history in the place of VRX's own that says nothing. Gives back the one before.
 pub fn break_history(cx: &mut App) -> History {
     let history = &mut cx.global_mut::<Store>().history;
@@ -500,8 +541,16 @@ impl Pretend {
     }
 }
 
+/// Whether a question still goes out, after it waited in line.
+fn goes_out(stop: &Stop) -> Result<(), Problem> {
+    let is_wanted = !stop.is_stopped();
+    is_wanted.then_some(()).ok_or(Problem::Stopped)
+}
+
 impl SignIn for Pretend {
-    fn sign_in(&self, name: &str, password: &Secret) -> Result<Step, Problem> {
+    fn sign_in(&self, name: &str, password: &Secret, stop: &Stop) -> Result<Step, Problem> {
+        goes_out(stop)?;
+        self.asked.note(self.platform, "sign in");
         self.checks.store(0, Ordering::Relaxed);
         match password.reveal() {
             WRONG | "" => Err(Problem::WrongDetails),
@@ -510,14 +559,16 @@ impl SignIn for Pretend {
         }
     }
 
-    fn enter_code(&self, _waiting: &Waiting, code: &str) -> Result<Secret, Problem> {
+    fn enter_code(&self, _: &Waiting, code: &str, stop: &Stop) -> Result<Secret, Problem> {
+        goes_out(stop)?;
         match code {
             WRONG | "" => Err(Problem::WrongCode),
             code => Ok(Secret::new(code)),
         }
     }
 
-    fn check(&self, saved: &Session) -> Result<Step, Problem> {
+    fn check(&self, saved: &Session, stop: &Stop) -> Result<Step, Problem> {
+        goes_out(stop)?;
         self.asked.note(self.platform, "check");
         let earlier = self.checks.fetch_add(1, Ordering::Relaxed);
         let mut session = if saved.account == Account::default() {
@@ -543,13 +594,13 @@ impl SignIn for Pretend {
         vrx_platforms::adapter(self.platform).elsewhere()
     }
 
-    fn sign_in_with(&self, found: &Session) -> Result<Step, Problem> {
+    fn sign_in_with(&self, found: &Session, stop: &Stop) -> Result<Step, Problem> {
         self.checks.store(0, Ordering::Relaxed);
         let is_from_vrx = |key: &&str| found.key.reveal().contains(*key);
         let key = [NEEDS_CODE, GOES_AWAY, ENDS].into_iter().find(is_from_vrx);
         let key = key.map_or_else(|| found.key.clone(), Secret::new);
         let account = Account::default();
-        self.check(&Session { account, key })
+        self.check(&Session { account, key }, stop)
     }
 }
 
@@ -560,6 +611,10 @@ impl Friends for Pretend {
         let mood = is_moody.then(|| self.checks.fetch_add(1, Ordering::Relaxed) % 4);
         if mood.is_some_and(|mood| mood % 2 == 1) {
             return Err(Problem::ServiceDown);
+        }
+        let fades = by.session.key.reveal() == FADES;
+        if fades && self.checks.fetch_add(1, Ordering::Relaxed) > 0 {
+            return Err(Problem::Offline);
         }
         let friends = self.friends_now().map(|mut friend| {
             if !self.has_lists() {
@@ -589,7 +644,7 @@ impl Friends for Pretend {
         if let Err(problem) = self.answers(by, "listen") {
             return problem;
         }
-        if by.session.key.reveal() == DEAF {
+        if [DEAF, FADES].contains(&by.session.key.reveal()) {
             return Problem::Offline;
         }
         hear(News::Connected);
@@ -785,11 +840,7 @@ impl Favorites for Pretend {
         Ok(favorites)
     }
 
-    fn favorite_worlds(
-        &self,
-        by: &Caller,
-        groups: &[String],
-    ) -> Result<Vec<FavoriteWorld>, Problem> {
+    fn favorite_worlds(&self, by: &Caller, groups: &[String]) -> Result<FavoriteWorlds, Problem> {
         self.answers(by, "favorite_worlds")?;
         let worlds = self.worlds().map(|world| FavoriteWorld {
             groups: self.groups_with(FavoriteKind::World, &world.id),
@@ -799,7 +850,17 @@ impl Favorites for Pretend {
             },
         });
         let is_in = |one: &FavoriteWorld| one.groups.iter().any(|it| groups.contains(&it.group));
-        Ok(worlds.filter(is_in).collect())
+        let Few { first, is_all } = Self::as_far_as_it_goes(by, worlds.filter(is_in).collect());
+        let gone = groups.iter().take(1).map(|group| InGroup {
+            group: group.clone(),
+            entry: None,
+        });
+        let loses = by.session.key.reveal() == LOSES;
+        Ok(FavoriteWorlds {
+            worlds: first,
+            unknown: gone.filter(|_| loses).collect(),
+            is_all,
+        })
     }
 
     fn reads_before_change(&self) -> bool {
@@ -871,6 +932,9 @@ impl Worlds for Pretend {
 
     fn room(&self, by: &Caller, world_id: &str, room_id: &str) -> Result<Room, Problem> {
         self.answers(by, "room")?;
+        if room_id == LOST {
+            return Err(Problem::ServiceDown);
+        }
         let world = self.worlds().find(|world| world.id == world_id);
         let mut rooms = world.ok_or(Problem::Refused)?.rooms.iter();
         let room = rooms.find(|room| room.id == room_id);
@@ -995,6 +1059,14 @@ impl Counts for Pretend {
             in_a_minute: 9,
         }
     }
+
+    fn time(&self) -> Option<(Instant, SystemTime)> {
+        *self
+            .asked
+            .time
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
 impl Play for Pretend {
@@ -1084,6 +1156,8 @@ pub struct PretendComputer {
     pub refuses: std::sync::atomic::AtomicBool,
     /// Nobody gives the password for a newer VRX.
     pub gets_no_password: std::sync::atomic::AtomicBool,
+    /// How many times a newer VRX was to take the place of this one.
+    pub prepared: std::sync::atomic::AtomicU32,
     /// The file or folder somebody picks when they are asked for one.
     pub picks: Mutex<Option<PathBuf>>,
     /// Where other apps keep what they save.
@@ -1303,8 +1377,17 @@ impl Computer for PretendComputer {
         None
     }
 
-    fn prepare(&self, file: &Path, packed: &Packed) -> Result<Option<PathBuf>, Trouble> {
+    fn prepare(
+        &self,
+        file: &Path,
+        packed: &Packed,
+        goes_on: &dyn Fn() -> bool,
+    ) -> Result<Option<PathBuf>, Trouble> {
         packed.is_in(&mut File::open(file)?)?;
+        if !goes_on() {
+            return Err(Trouble::Stopped);
+        }
+        self.prepared.fetch_add(1, Ordering::Relaxed);
         if self.gets_no_password.load(Ordering::Relaxed) {
             return Err(Trouble::NoPassword);
         }
@@ -1314,7 +1397,7 @@ impl Computer for PretendComputer {
     }
 
     fn install(&self, file: &Path, packed: &Packed, opens: bool) -> Result<(), Trouble> {
-        self.prepare(file, packed)?;
+        self.prepare(file, packed, &|| true)?;
         self.note(if opens {
             "the newer VRX"
         } else {

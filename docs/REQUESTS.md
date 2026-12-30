@@ -34,13 +34,17 @@ VRX do not ask in step.
 | What happened | What VRX does |
 | --- | --- |
 | "Too many requests" | Nothing goes to that platform for as long as it asks. Without a time: 1 s, then doubling up to 30 s (`COOLDOWN_FIRST`, `COOLDOWN_LONGEST`) |
-| 3 failures in a row: no answer, or the platform is broken | 60 s of rest (`FAILURES_IN_A_ROW`, `PAUSE_AFTER_FAILURES`). Only signing in, checking a sign-in and the live connection go through |
+| The platform is broken and says for how long | Nothing goes to it for that long, either |
+| 3 failures in a row: no answer, only a part of one, or the platform is broken | 60 s of rest (`FAILURES_IN_A_ROW`, `PAUSE_AFTER_FAILURES`). Only signing in, checking a sign-in and the live connection go through |
 | No answer to something on screen | Asks again after 1, 2, 4, 8 and then every 10 minutes, while it stays on screen (`REFRESH_AGAIN_AFTER`, `RETRY_LONGEST_WAIT`) |
 | The platform is broken, or wants a pause | The same waits, but only when it comes on screen again |
 | An answer VRX cannot read | Asks again after 5 minutes, or 30 s for the user's own profile, but only when it comes on screen again |
 | The platform says no | Not again for 15 minutes, also when the user presses (`REFUSED_AGAIN_AFTER`) |
 | "You are not signed in" | Checks the sign-in, at most once in 5 minutes (`DOUBT_AGAIN_AFTER` in [`link.rs`](../crates/vrx-app/src/link.rs)) |
 | A change without a clear answer | Never sent again. VRX says that it does not know, and looks when that comes on screen the next time |
+
+A platform can also say until when, instead of for how long. That goes by its own clock, as this
+answer or an earlier one gives it, because the computer's may be wrong.
 
 **Refresh** and **Try again** do not wait as long. They ask again
 [after 60 s](#what-vrx-asks-because-it-is-on-screen), except after a no.
@@ -79,8 +83,9 @@ be read, VRX connects again at most twice in a row (`NEW_STARTS` in
 
 - With up to 99 friends online and up to 99 offline, a list on VRChat is 3 requests. Every 100 more
   are one more. VRX stops at 5000 friends (`MAX_FRIENDS`).
-- The 4 an hour hold whatever the reasons are. **Refresh** on **Dashboard**, **Friends** and **Hot
-  Instances** reads the list, too. That counts, so VRX then reads fewer by itself.
+- The 4 an hour hold whatever the reasons are. **Refresh** on **Friends** reads the list, too, and so
+  does **Try again** beside a notice about friends on any page. That counts, so VRX then reads fewer
+  by itself.
 - There is one exception. ChilloutVR only says that the list changed, not how. So after the user
   accepts a friend request, VRX may read the list once more, as if they had pressed **Refresh**, but
   not within a minute of the last one.
@@ -166,6 +171,8 @@ world.
   did not work.
 - A note goes out when the user is done writing, not while they write. One that is the same or too
   long is not sent. Neither is one that would replace a note on the account the user has not seen.
+  One that still waits is called off when the user turns **Save notes to my accounts** off, or
+  links that friend.
 - Joining goes to the game on this computer, not to the platform. The invite is the one exception.
 - Signing out tells the platform nothing.
 
@@ -177,9 +184,10 @@ One that failed waits 60 s, one that does not exist an hour (`AGAIN_AFTER`, `GON
 [`pictures.rs`](../crates/vrx-app/src/pictures.rs)).
 
 Most lie on hosts that only hand out files. They do not go through the platform's queue, and VRX
-never sends the sign-in there. "Too many requests" and failures pause those hosts the same way.
-Pictures at VRChat's own address do go through the queue, one at a time. Their failures do not count
-as failures of the platform, but "too many requests" stops everything.
+never sends the sign-in there. "Too many requests", a pause they ask for and failures pause those
+hosts the same way. Pictures at VRChat's own address do go through the queue, one at a time. Their
+failures do not count as failures of the platform, but "too many requests" or a pause that VRChat
+asks for stops everything.
 
 ## Other limits
 
@@ -202,6 +210,7 @@ notices the end of a connection.
 | `MY_PROFILE_CACHE` | 30 s | The same for the user's own profile, before they change it |
 | `CONNECTION_WORKED_AFTER` | 60 s | A live connection that lasted this long worked, so the waits for the next one start over |
 | `KEEP_ALIVE` | 30 s | How often the system looks whether the other side is still there. The platform does not see it |
+| `KEEP_ALIVE_AGAIN_AFTER`, `KEEP_ALIVE_TRIES` | 10 s, 3 | When it gets no answer to that: how soon it looks again, and how many times in all before the connection is over |
 | `STOP_IS_SEEN_AFTER` | 1 s | How soon work that nobody needs anymore ends |
 
 ## Counted
@@ -287,7 +296,8 @@ Read from the source of each app at these commits:
   answer is clear. CVRX never does. VRX 1 does once on ChilloutVR, and on VRChat only when
   `GET /auth` is refused, too.
 - **Large favorites on VRChat.** VRCX reads 300 a page. VRX reads 100, as VRX 1 does, so many
-  favorites are a few more requests, a second apart.
+  favorites are a few more requests, a second apart. With VRC+ an account can have 800 favorite
+  worlds. VRX reads the first 400 (`FAVORITE_WORLDS`) and says that some are missing.
 
 No decision about these is written down. For each one, the owner decides whether it stays or VRX
 changes.
@@ -319,7 +329,7 @@ GitHub gets no sign-in and nothing about the user, only VRX's name and version. 
 | --- | --- | --- |
 | Is there a newer VRX? | 5 s after opening, then every 4 hours plus up to 10%. When the user presses **Check for updates** or picks another **Update channel** | **Stable**: 1. **Beta** and **Dev**: 1, or 2 when that page has no finished version |
 | Which file is it? | There is a newer one | 1, or up to 3 when a release has no files yet |
-| The file | The user presses **Update to v…**, or **Automatic updates** is on. It is off at first. Also when a still newer one is out while one waits | 1 |
+| The file | The user presses **Update to v…**, or **Automatic updates** is on. It is off at first. When it is on, also when a still newer one is out while one waits | 1 |
 
 - GitHub keeps files elsewhere, so each request for one can lead on up to 3 times. VRX follows only
   to `github.com` and `githubusercontent.com`.

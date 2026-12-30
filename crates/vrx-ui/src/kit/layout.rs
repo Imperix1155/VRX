@@ -1400,9 +1400,12 @@ impl RenderOnce for EmptyState {
 
 /// How many friends are around, at the top of a page: a green dot, a number and
 /// a word.
-pub fn friends_count(count: usize, word: impl Into<SharedString>) -> FriendsCount {
+pub fn friends_count(
+    count: impl Into<SharedString>,
+    word: impl Into<SharedString>,
+) -> FriendsCount {
     FriendsCount {
-        count,
+        count: count.into(),
         word: word.into(),
         connection: (Connection::Live, SharedString::default()),
         players: Vec::new(),
@@ -1421,7 +1424,7 @@ pub enum Connection {
 
 #[derive(IntoElement)]
 pub struct FriendsCount {
-    count: usize,
+    count: SharedString,
     word: SharedString,
     connection: (Connection, SharedString),
     players: Vec<(vrx_core::Platform, SharedString)>,
@@ -1447,7 +1450,7 @@ impl FriendsCount {
 impl RenderOnce for FriendsCount {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let (connection, tip) = self.connection;
-        let count = self.count.to_string();
+        let count = self.count;
         // With one platform on, its name would say nothing.
         let mono = cx.global::<Ui>().platforms.is_mono();
         let friends = format!("{count} {}", self.word);
