@@ -88,8 +88,8 @@ const LONGEST: usize = 2_048;
 const LONGEST_NAME: usize = 256;
 /// A file where anything is longer than this is not what it says.
 const LONGEST_VALUE: i32 = 16 * 1024 * 1024;
-/// The same room again so soon is the same stay. Two apps do not write down the same
-/// moment.
+/// The same room again so soon is the same stay, when VRX has it from somewhere else. Two
+/// apps do not write down the same moment.
 const SAME_WITHIN: i64 = 60;
 /// The same for a name, which one app may notice much later than the other.
 const SAME_NAME_WITHIN: i64 = 24 * 60 * 60;
@@ -302,13 +302,18 @@ fn together(
 struct Done {
     rooms: Vec<Room>,
     count: usize,
+    has_older: bool,
 }
 
 impl Done {
-    /// One room, each time the user was there.
-    fn add(&mut self, times: Vec<Room>) {
+    /// One room, each time the user came there `since` then.
+    fn add(&mut self, times: Vec<Room>, since: i64) {
         self.count += usize::from(!times.is_empty());
+        let all = times.len();
+        let times = times.into_iter().filter(|time| time.came >= since);
+        let before = self.rooms.len();
         self.rooms.extend(times);
+        self.has_older |= self.rooms.len() - before < all;
     }
 
     fn is_much(&self) -> bool {
@@ -434,6 +439,9 @@ impl Reader<'_> {
     /// The rooms, the oldest first, without the people.
     fn rooms(&mut self) -> Result<Vec<Room>, NotBrought> {
         let mut rooms = Vec::new();
+        // The last one that began too long ago. Whoever was a guest there can have come
+        // later than that.
+        let mut before: Option<Room> = None;
         {
             let mut found = self.source.prepare(&format!(
                 "SELECT created_at, location, world_name, time FROM {ROOMS}
@@ -447,21 +455,33 @@ impl Reader<'_> {
                 let (Some(came), Some(name)) = (came, name) else {
                     continue;
                 };
-                if came < self.since {
-                    self.brought.has_older = true;
-                    continue;
-                }
                 let world = text(row, 2, LONGEST_NAME);
                 // In thousandths of a second. Nothing when nobody saw the end.
                 let long = row.get::<_, i64>(3).ok().filter(|long| *long > 0);
-                rooms.push(Room {
+                let room = Room {
                     name,
                     world: world.filter(|world| !world.trim().is_empty()),
                     came,
                     gone: long.map(|long| came.saturating_add(long / 1000)),
                     people: Vec::new(),
-                });
+                };
+                if came >= self.since {
+                    rooms.push(room);
+                    continue;
+                }
+                let is_last = before.as_ref().is_none_or(|before| before.came < came);
+                let older = if is_last {
+                    before.replace(room)
+                } else {
+                    Some(room)
+                };
+                self.brought.has_older |= older.is_some();
             }
+        }
+        match before {
+            Some(room) if room.gone.is_none_or(|gone| gone >= self.since) => rooms.push(room),
+            Some(_) => self.brought.has_older = true,
+            None => {}
         }
         rooms.sort_by_key(|room| room.came);
         // Nobody is in two rooms at once.
@@ -486,6 +506,10 @@ impl Reader<'_> {
             self.brought.has_others = true;
             return Ok(());
         }
+        // Whatever VRX has from this file now has a higher number than all there was.
+        let last = "SELECT COALESCE(MAX(id), 0) FROM stays";
+        let last = self.save(move |all, _| all.query_row(last, [], |row| row.get(0)));
+        let last: i64 = last.await?;
         let from = Timestamp::from_second(first.came).unwrap_or_default();
         // Its times begin with this, so the order of the letters is that of the times.
         let from = from.strftime("%Y-%m-%dT%H:%M:%S").to_string();
@@ -525,10 +549,10 @@ impl Reader<'_> {
             }
             if index != current.0 {
                 let (before, visits) = mem::replace(&mut current, (index, Visits::default()));
-                done.add(visits.of(&rooms[before]));
+                done.add(visits.of(&rooms[before]), self.since);
                 if done.is_much() {
                     let some = mem::take(&mut done.rooms);
-                    let saved = self.save(move |all, owner| save_rooms(all, owner, &some));
+                    let saved = self.save(move |all, owner| save_rooms(all, owner, &some, last));
                     self.brought.rooms += saved.await?;
                 }
             }
@@ -540,10 +564,11 @@ impl Reader<'_> {
                 current.1.came(is_me, id, text(2).unwrap_or_default(), at);
             }
         }
-        let (last, visits) = current;
-        done.add(visits.of(&rooms[last]));
+        let (index, visits) = current;
+        done.add(visits.of(&rooms[index]), self.since);
         self.brought.has_others = done.count < rooms.len();
-        let saved = self.save(move |all, owner| save_rooms(all, owner, &done.rooms));
+        self.brought.has_older |= done.has_older;
+        let saved = self.save(move |all, owner| save_rooms(all, owner, &done.rooms, last));
         self.brought.rooms += saved.await?;
         Ok(())
     }
@@ -574,19 +599,26 @@ impl Reader<'_> {
     }
 }
 
-/// Saves the ones VRX does not have, and says how many that were.
-fn save_rooms(all: &Transaction<'_>, owner: &Owner, rooms: &[Room]) -> rusqlite::Result<usize> {
+/// Saves the ones VRX does not have, and says how many that were. `last` is the highest
+/// number that a stay had before anything of this file came along: two in the same file are
+/// two, however soon the user came back.
+fn save_rooms(
+    all: &Transaction<'_>,
+    owner: &Owner,
+    rooms: &[Room],
+    last: i64,
+) -> rusqlite::Result<usize> {
     let platform = owner.platform.info().acronym;
     let mut saved = 0;
     for room in rooms {
-        let last = room.people.iter().map(|one| one.gone.unwrap_or(one.came));
-        let gone = room.gone.or_else(|| last.max()).unwrap_or(room.came);
+        let seen = room.people.iter().map(|one| one.gone.unwrap_or(one.came));
+        let gone = room.gone.or_else(|| seen.max()).unwrap_or(room.came);
         let is_new = all
             .prepare_cached(
                 "INSERT INTO stays (platform, account, room, world, came, gone, last, is_here)
                  SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?6, FALSE WHERE NOT EXISTS (
                      SELECT 1 FROM stays WHERE platform = ?1 AND account = ?2 AND room = ?3
-                     AND ABS(came - ?5) <= ?7)",
+                     AND ABS(came - ?5) <= ?7 AND (log IS NOT NULL OR id <= ?8))",
             )?
             .execute((
                 platform,
@@ -596,6 +628,7 @@ fn save_rooms(all: &Transaction<'_>, owner: &Owner, rooms: &[Room]) -> rusqlite:
                 room.came,
                 gone,
                 SAME_WITHIN,
+                last,
             ))?;
         if is_new == 0 {
             continue;
@@ -667,7 +700,7 @@ mod tests {
 
     use super::*;
     use crate::{
-        history::{Facts, Search, Since, Stay},
+        history::{Facts, KeepFor, Search, Since, Stay},
         live::Listed,
     };
 
@@ -871,6 +904,58 @@ mod tests {
             met,
             [("Other", guest.came), ("Mica", at("2026-03-02T10:40:00Z"))]
         );
+        fs::remove_dir_all(&here.folder).unwrap();
+    }
+
+    /// Somebody else played on this computer, and this account came there three times: once,
+    /// again within a minute, and much later.
+    const GUEST: &str = "
+        INSERT INTO gamelog_location VALUES
+            (5, '2026-03-02T10:00:00.000Z', 'room:3', '', 'Garden', 7200000, '');
+        INSERT INTO gamelog_join_leave VALUES
+            (10, '2026-03-02T10:00:01.000Z', 'OnPlayerJoined', 'Other', 'room:3', 'other', 0),
+            (11, '2026-03-02T10:30:00.000Z', 'OnPlayerJoined', 'Me', 'room:3', 'usr_1a-2b', 0),
+            (12, '2026-03-02T10:30:10.000Z', 'OnPlayerLeft', 'Me', 'room:3', 'usr_1a-2b', 0),
+            (13, '2026-03-02T10:30:40.000Z', 'OnPlayerJoined', 'Me', 'room:3', 'usr_1a-2b', 0),
+            (14, '2026-03-02T10:35:00.000Z', 'OnPlayerLeft', 'Me', 'room:3', 'usr_1a-2b', 0),
+            (15, '2026-03-02T11:20:00.000Z', 'OnPlayerJoined', 'Me', 'room:3', 'usr_1a-2b', 0);";
+
+    #[test]
+    fn a_guest_who_comes_back_soon_was_there_twice() {
+        let here = Here::new("back-soon", &format!("{THEIRS}{GUEST}"));
+        let came = |here: &Here| {
+            let stays = here.stays().into_iter();
+            let guest = stays.filter(|stay| stay.room == "room:3");
+            guest.map(|stay| stay.came).collect::<Vec<_>>()
+        };
+        assert_eq!(here.bring().unwrap().rooms, 5);
+        let times = ["11:20:00", "10:30:40", "10:30:00"];
+        let times = times.map(|time| at(&format!("2026-03-02T{time}Z")));
+        assert_eq!(came(&here), times);
+        // The same file again has nothing new.
+        assert_eq!(here.bring().unwrap().rooms, 0);
+        assert_eq!(came(&here), times);
+        fs::remove_dir_all(&here.folder).unwrap();
+    }
+
+    #[test]
+    fn a_guest_counts_from_when_they_came_not_from_when_the_room_began() {
+        let mut here = Here::new("came-later", &format!("{THEIRS}{GUEST}"));
+        for (since, came, has_older) in [
+            ("2026-03-02T11:05:00Z", vec!["2026-03-02T11:20:00Z"], true),
+            ("2026-03-02T11:30:00Z", Vec::new(), true),
+            ("2026-03-02T13:00:00Z", Vec::new(), true),
+        ] {
+            here.history.tidy(KeepFor::Session);
+            here.what.since = Some(at(since));
+            let brought = here.bring().unwrap();
+            let said = (brought.rooms, brought.has_older, brought.has_others);
+            assert_eq!(said, (came.len(), has_older, false), "{since}");
+            let stays = here.stays();
+            let stays: Vec<_> = stays.iter().map(|stay| stay.came).collect();
+            let came: Vec<_> = came.into_iter().map(at).collect();
+            assert_eq!(stays, came, "{since}");
+        }
         fs::remove_dir_all(&here.folder).unwrap();
     }
 

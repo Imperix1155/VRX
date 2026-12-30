@@ -356,7 +356,8 @@ fn replace(
         // One that was made while VRX kept no history says nothing about it. Then what is
         // here stays.
         let has_history = "SELECT EXISTS (SELECT 1 FROM backup.friends)
-             OR EXISTS (SELECT 1 FROM backup.events) OR EXISTS (SELECT 1 FROM backup.stays)";
+             OR EXISTS (SELECT 1 FROM backup.events) OR EXISTS (SELECT 1 FROM backup.names)
+             OR EXISTS (SELECT 1 FROM backup.stays)";
         let has_history: bool = all.query_row(has_history, [], |row| row.get(0))?;
         let comes_back = has_history && keeps;
         // What the user deleted since stays that way, when a game's log is read again.
@@ -881,6 +882,22 @@ mod tests {
         let all = "SELECT (SELECT COUNT(*) FROM events) || (SELECT COUNT(*) FROM met)
              || (SELECT COUNT(*) FROM stays) || (SELECT COUNT(*) FROM friends)";
         assert_eq!(now.says(all), "0000");
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn earlier_names_alone_are_a_history() {
+        let folder = folder("only-names");
+        let [file, safety] = ["file.db", "safety.db"].map(|name| folder.join(name));
+        let home = folder.join("home");
+        let other = Vrx::new(&home, "mica", 70);
+        other.history.tidy(KeepFor::Session);
+        other.run("INSERT INTO names VALUES ('P', 'me', 'mica', 'Mika', 1234)");
+        other.back_up(&file, "one").unwrap();
+        let now = Vrx::new(&home, "iris", 60);
+        assert!(now.restore(&file, &safety, "two").unwrap().has_history);
+        let all = "SELECT (SELECT name FROM names) || (SELECT COUNT(*) FROM friends)";
+        assert_eq!(now.says(all), "Mika0");
         fs::remove_dir_all(folder).unwrap();
     }
 

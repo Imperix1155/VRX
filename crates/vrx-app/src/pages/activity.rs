@@ -6,7 +6,7 @@ use std::{cmp::Reverse, collections::BTreeMap, rc::Rc};
 use gpui::{
     AppContext, Context, Div, Entity, IntoElement, ParentElement, Render, Subscription, Window,
 };
-use vrx_core::{Event, Platform};
+use vrx_core::{Event, Happening, Platform};
 use vrx_ui::{
     Ui,
     kit::*,
@@ -293,6 +293,17 @@ fn goes_on(ui: &Ui, store: &Store) -> BTreeMap<Platform, i64> {
     ends.map(|(platform, end)| (*platform, *end)).collect()
 }
 
+/// What there is to say about a file that does not work.
+pub(super) const fn says(trouble: Trouble) -> Words {
+    match trouble {
+        Trouble::Unsaved => UNSAVED,
+        Trouble::Full => FULL,
+        Trouble::Newer => FROM_A_NEWER,
+        Trouble::Undeleted => UNDELETED,
+        Trouble::Lost => LOST,
+    }
+}
+
 /// How long activity is kept, and the way to change that.
 pub(super) fn how_long(ui: &Ui, store: &Store) -> Button {
     let kept = fill(ui.say(KEPT), ui.say(store.settings.keep_for.label()));
@@ -312,13 +323,7 @@ impl Render for Activity {
         }
 
         let typed = self.search.text(cx);
-        let trouble = store.history.trouble().map(|trouble| match trouble {
-            Trouble::Unsaved => UNSAVED,
-            Trouble::Full => FULL,
-            Trouble::Newer => FROM_A_NEWER,
-            Trouble::Undeleted => UNDELETED,
-            Trouble::Lost => LOST,
-        });
+        let trouble = store.history.trouble().map(says);
         let kind = store.settings.activity;
         let (list, nothing_yet) = if kind == Kind::Rooms {
             let accounts = Sources::accounts(sources::INSTANCES, ui, store);
@@ -359,10 +364,13 @@ impl Render for Activity {
         // It takes everything of this kind, so not while a search or dates hide
         // some of it.
         let narrowed = !typed.trim().is_empty() || self.dates != Dates::All;
+        // Since when friends are friends, and what they were called, goes with it. That can
+        // be there without anything on this page.
+        let has_nothing = nothing_yet && !kind.has(&Happening::Added);
         let clear = button("clear", ui.say(CLEAR))
             .sized(ControlSize::Small)
             // What is on its way from the file would come back.
-            .off(nothing_yet || narrowed || store.links.is_remembering())
+            .off(has_nothing || narrowed || store.links.is_remembering())
             .on_press(move |_, _, cx| {
                 // The question says that backups stay as they are.
                 Backups::look(cx);

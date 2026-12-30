@@ -4258,6 +4258,7 @@ fn another_apps_history_comes_along(vrx: &mut Vrx) {
     );
     theirs.execute_batch(&friends).unwrap();
     theirs.close().unwrap();
+    vrx.asked.say_that_it_is(Some(SystemTime::now()));
     vrx.press(&bring);
     assert!(
         ended(vrx).contains("friends: 1, names: 0, has_older: true"),
@@ -4274,6 +4275,23 @@ fn another_apps_history_comes_along(vrx: &mut Vrx) {
         ended(vrx)
     );
     assert!(vrx.asked.take().is_empty());
+
+    // What they were called is not on this page, and Clear takes it along, also when
+    // nothing else is left.
+    vrx.key("escape");
+    vrx.pick("Show", "Friends list");
+    for _ in 0..2 {
+        vrx.press("Clear");
+        vrx.press("Clear");
+        vrx.press("Kept: 90 days");
+        vrx.press(&bring);
+        assert!(ended(vrx).contains("names: 1"), "{}", ended(vrx));
+        vrx.key("escape");
+    }
+    vrx.pick("Show", "Offline");
+    vrx.press("Clear");
+    vrx.press("Clear");
+    assert!(vrx.heard("Clear", Node::is_disabled));
     std::fs::remove_dir_all(all).unwrap();
 }
 
@@ -6320,7 +6338,7 @@ fn a_sign_in_from_another_program_is_enough(vrx: &mut Vrx) {
     let vrcx = open_vrcx(&apps, ENDS);
     let is_open = Trouble::NotElsewhere(NotFound::IsOpen);
     assert_eq!(trouble(vrx), Some(is_open));
-    assert!(vrx.shows("VRCX is open. Close it and try again."));
+    assert!(vrx.shows("VRCX is open or didn’t close properly. Close it and try again."));
     assert!(vrx.asked.take().is_empty());
 
     vrcx.close().unwrap();

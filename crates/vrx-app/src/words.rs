@@ -53,9 +53,10 @@ pub const JUST_TRIED: Words = words(
 /// Of another app whose file VRX wants to read. One that was cut off leaves behind what an
 /// open one has.
 pub const APP_IS_OPEN: Words = words(
-    "{} is open. Close it and try again. If it is closed already, open it once and close it.",
-    "{}が開いています。閉じてからもう一度お試しください。すでに閉じている場合は、一度開いてから\
-     閉じてください。",
+    "{} is open or didn’t close properly. Close it and try again. If it is closed already, open \
+     it once and close it.",
+    "{}が開いているか、正しく終了していません。閉じてからもう一度お試しください。すでに閉じている\
+     場合は、一度開いてから閉じてください。",
 );
 pub const CLEAR: Words = words("Clear", "クリア");
 pub const VIEW_ROOMS: Words = words("View rooms", "ルームを見る");
