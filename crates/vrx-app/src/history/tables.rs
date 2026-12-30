@@ -66,7 +66,7 @@ const FRIENDS: &str = "
 /// read it. `forgotten` says until when the user deleted rooms, so reading a log again
 /// changes nothing and brings nothing back.
 ///
-/// `extra` is empty, and there for a copy of the file to take the settings along.
+/// `extra` has what the clock said, and takes the settings along in a copy of the file.
 const ROOMS: &str = "
     CREATE TABLE names (
         platform TEXT NOT NULL,

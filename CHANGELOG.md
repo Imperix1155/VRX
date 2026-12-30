@@ -20,6 +20,8 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
 - After your computer slept for a while, **Join** no longer leads to where a friend was before.
 - The **Inbox** says **Nothing waiting** only when VRX can know that. When there has been no live
   connection for two minutes, it says so, and so do the pages about friends.
+- When your computer's clock is wrong and far ahead, VRX no longer deletes your whole history as too
+  old. It waits for a day until it goes by such a clock.
 - Restoring a backup works while nobody may write to your backup folder, or its drive is full: the
   copy of what you had goes to VRX's own folder then.
 - The notice about a damaged history stays when a restored backup brought no history back.

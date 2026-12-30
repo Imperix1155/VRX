@@ -4,6 +4,7 @@
 //! One thread does everything with it, in the order it was asked to, so nothing
 //! on screen waits for the disk.
 
+mod clock;
 mod copies;
 mod damaged;
 mod other_app;
@@ -1137,6 +1138,14 @@ impl History {
             owner: owner.clone(),
             at: seconds(SystemTime::now()),
         }));
+    }
+
+    /// Whether the computer's clock, which says `now`, tells what is too old. After a leap
+    /// that takes a day.
+    pub fn goes_by_clock(&self, now: SystemTime) -> impl Future<Output = bool> + Send + use<> {
+        let now = seconds(now);
+        let goes = self.answer(move |book| clock::goes_by(&book.connection, now));
+        async move { matches!(goes.await, Some(Ok(true))) }
     }
 
     /// Forgets what is older than the user wants, and worlds that VRX would ask

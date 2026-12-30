@@ -696,7 +696,7 @@ impl Links {
             look_up_next(cx, platform);
         }
         if tidies {
-            Store::tidy(cx);
+            Store::tidy_by_itself(cx);
         }
         if Store::of(cx).history.is_behind() {
             Store::catch_up(cx);
@@ -1664,6 +1664,43 @@ mod tests {
             cx.run_until_parked();
             assert_eq!(can_be_joined(), all, "the list says it again");
         }
+    }
+
+    /// While the computer's clock is wrong and ahead, everything looks too old.
+    #[test]
+    fn nothing_is_too_old_right_after_the_clock_leapt() {
+        let cx = vrx(false);
+        let day = Duration::from_secs(24 * 60 * 60);
+        let old = Entry {
+            id: 1,
+            event: Event {
+                platform: PLATFORM,
+                friend_id: "mica".into(),
+                name: "Mica".into(),
+                what: Happening::Offline,
+                at: SystemTime::now() - 100 * day,
+            },
+            nameless: None,
+        };
+        cx.update(|cx| cx.global_mut::<Store>().data.note(vec![old]));
+        let clock_said = |at: SystemTime| {
+            let goes = cx.read(|cx| Store::of(cx).history.goes_by_clock(at));
+            cx.run_until_parked();
+            cx.foreground_executor().block_test(goes)
+        };
+        let tidies = || {
+            cx.update(|cx| {
+                cx.global_mut::<Store>().links.tidied = None;
+                Links::minute(cx, true);
+            });
+            cx.run_until_parked();
+            count(&cx) == 0
+        };
+        assert!(clock_said(SystemTime::now() - 100 * day));
+        assert!(!tidies());
+        assert!(!tidies(), "an hour says nothing either");
+        assert!(clock_said(SystemTime::now() + 2 * day));
+        assert!(tidies());
     }
 
     #[test]

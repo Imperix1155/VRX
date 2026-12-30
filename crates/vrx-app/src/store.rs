@@ -1023,6 +1023,17 @@ impl Store {
         Links::follow_rooms_anew(cx, Some(SystemTime::now()));
     }
 
+    /// Forgets what is too old to keep, as long as the computer's clock can tell what that is.
+    pub fn tidy_by_itself(cx: &App) {
+        let goes_by_clock = Self::of(cx).history.goes_by_clock(SystemTime::now());
+        cx.spawn(async move |cx| {
+            if goes_by_clock.await {
+                cx.update(Self::tidy);
+            }
+        })
+        .detach();
+    }
+
     /// Forgets what is too old to keep.
     pub fn tidy(cx: &mut App) {
         let store = Self::of(cx);
