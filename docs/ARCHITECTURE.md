@@ -419,6 +419,7 @@ that in the real app.
 | There is no box for passwords. | Shows marks, each as long as its letter, because the box counts places in what it shows. Stops undo, copy and cut. | `vrx-ui/src/kit/fields.rs` |
 | The hint in an empty box can be marked like text. Cutting or copying it ends the program. | Stops both while the box is empty. | `vrx-ui/src/kit/fields.rs` |
 | Undo loses count when an input method types, as for Japanese. It leaves half a word, or ends the program. | Remembers the whole text of each step itself. | `vrx-ui/src/kit/undo.rs` |
+| Shift with Home or End only moves the caret, and Ctrl+Y does nothing. | Marks to the start or the end of the line, and does it again. | `vrx-ui/src/kit/keyboard.rs` |
 | What an input method types next takes the place of an unfinished word, however long ago somebody left it. | Makes that word ordinary text when the keyboard leaves the box. | `vrx-ui/src/kit/fields.rs` |
 | A blinking caret draws the whole window. | Lets it stand still while the window is not active. | `vrx-ui/src/kit/fields.rs` |
 | It does not know that the user wants less motion. | Asks the computer whenever the window comes to the front. | `system.rs` |

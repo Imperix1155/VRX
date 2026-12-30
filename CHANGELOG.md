@@ -72,6 +72,8 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
   <kbd>Ctrl</kbd>+<kbd>Z</kbd> after typing with an input method, as for Chinese. In Japanese, it
   takes back the whole word, not half of it, and it stops at what VRX filled in, such as your
   **Bio**. And a word that you left in the middle stays when you come back to type more.
+- <kbd>Shift</kbd>+<kbd>Home</kbd> and <kbd>Shift</kbd>+<kbd>End</kbd> mark text where you type,
+  and <kbd>Ctrl</kbd>+<kbd>Y</kbd> does again what <kbd>Ctrl</kbd>+<kbd>Z</kbd> took back.
 - <kbd>Esc</kbd> also puts back the width of a **Dashboard** section while you drag its side.
 - On Linux, closing the window right after VRX opened no longer ends it when its icon beside the
   clock is still on its way.

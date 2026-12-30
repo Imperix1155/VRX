@@ -4,10 +4,10 @@ use std::{collections::BTreeMap, ops::Range, rc::Rc};
 
 use gpui::{
     App, Context, Div, Element, ElementId, Entity, EntityId, FocusHandle, Global,
-    InteractiveElement, IntoElement, KeyContext, Keystroke, RenderOnce, SharedString, Stateful,
-    StatefulInteractiveElement, Subscription, WeakEntity, Window,
+    InteractiveElement, IntoElement, KeyBinding, KeyContext, Keystroke, RenderOnce, SharedString,
+    Stateful, StatefulInteractiveElement, Subscription, WeakEntity, Window,
 };
-use gpui_ce_elements::editable_text::actions::{DEFAULT_INPUT_CONTEXT, default_bindings};
+use gpui_ce_elements::editable_text::actions::{DEFAULT_INPUT_CONTEXT, Redo, default_bindings};
 
 use super::{
     Typed,
@@ -17,10 +17,32 @@ use super::{
     scroll,
 };
 
+gpui::actions!(
+    vrx,
+    [
+        /// Marks from the caret to the start of its line.
+        MarkToStart,
+        /// Marks from the caret to the end of its line.
+        MarkToEnd,
+    ]
+);
+
 /// Makes typing boxes work, Tab go from button to button, and the keys that nothing else
 /// takes scroll. Call once, before the first window opens.
 pub fn load_keys(cx: &mut App) {
-    cx.bind_keys(default_bindings().as_keybindings(Some(DEFAULT_INPUT_CONTEXT)));
+    let typing = Some(DEFAULT_INPUT_CONTEXT);
+    cx.bind_keys(default_bindings().as_keybindings(typing));
+    // GPUI's own only move the caret, unlike in every other program. The last one counts.
+    cx.bind_keys([
+        KeyBinding::new("shift-home", MarkToStart, typing),
+        KeyBinding::new("shift-end", MarkToEnd, typing),
+        KeyBinding::new("ctrl-y", Redo, typing),
+    ]);
+    #[cfg(target_os = "macos")]
+    cx.bind_keys([
+        KeyBinding::new("cmd-shift-left", MarkToStart, typing),
+        KeyBinding::new("cmd-shift-right", MarkToEnd, typing),
+    ]);
     // What the pointer holds goes back before anything closes.
     cx.intercept_keystrokes(|event, window, cx| {
         if event.keystroke.key == "escape" && put_back(window, cx) {

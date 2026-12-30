@@ -4,8 +4,8 @@ use std::{cell::RefCell, ops::Range, rc::Rc, time::Duration};
 
 use gpui::{
     App, AppContext, Context, Div, ElementId, Entity, EntityInputHandler, FocusHandle, Focusable,
-    InteractiveElement, IntoElement, ParentElement, RenderOnce, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, px,
+    InteractiveElement, IntoElement, NavigationDirection, ParentElement, RenderOnce, SharedString,
+    StatefulInteractiveElement, Styled, TextBoundary, Window, div, px,
 };
 use gpui_ce_elements::editable_text::{
     BLINK_INTERVAL_500MS, CaretNotify, EditableTextState, StringStorage, TextChanged,
@@ -24,7 +24,7 @@ use crate::{
 
 use super::{
     Button, Icon,
-    keyboard::{Step, in_sight},
+    keyboard::{MarkToEnd, MarkToStart, Step, in_sight},
     reader::{hears_focus, hears_press, said, spoken},
     round_button,
     undo::{Moment, Past},
@@ -109,6 +109,13 @@ impl Typed {
         self.state.update(cx, |state, cx| {
             state.emplace(&moment.text, cx);
             state.set_selected_text_range(moment.caret, window, cx);
+        });
+    }
+
+    /// Marks from the caret to where its line starts or ends.
+    fn mark_to(&self, end: NavigationDirection, cx: &mut App) {
+        self.state.update(cx, |state, cx| {
+            state.select_linear(end, TextBoundary::HardLine, cx);
         });
     }
 
@@ -444,6 +451,10 @@ impl RenderOnce for TextField {
                 cx.stop_propagation();
                 typed_too.take(Past::redo, window, cx);
             });
+        let (start, end) = (self.typed.clone(), self.typed.clone());
+        let field = field
+            .on_action(move |_: &MarkToStart, _, cx| start.mark_to(NavigationDirection::Back, cx))
+            .on_action(move |_: &MarkToEnd, _, cx| end.mark_to(NavigationDirection::Forward, cx));
         // To GPUI, the hint in an empty box is text that can be marked. It would look for
         // that in what is typed, not find it, and end VRX.
         let (typed, is_password) = (self.typed.clone(), self.kind == FieldKind::Password);
@@ -763,6 +774,34 @@ mod tests {
         for left in ["Rin!", "in!", ""] {
             assert_eq!(cx.update(|_, cx| typed.text(cx)), left);
             cx.simulate_keystrokes("secondary-z");
+        }
+    }
+
+    #[gpui::test]
+    fn shift_marks_to_the_start_and_the_end_of_a_line(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            cx.set_global(Ui::default());
+            crate::kit::load_keys(cx);
+        });
+        let page =
+            |window: &mut Window, cx: &mut Context<Page>| Page::new(FieldKind::Area, window, cx);
+        let (page, cx) = cx.add_window_view(page);
+        let typed = page.read_with(cx, |page, _| page.typed.clone());
+        cx.update(|window, _| window.activate());
+        for (keys, left) in [
+            ("shift-home", "Rin\nxan"),
+            ("shift-end", "Rin\nMicx"),
+            ("left shift-home", "Rin\nxcan"),
+        ] {
+            cx.update(|_, cx| typed.fill("Rin\nMican", cx));
+            cx.simulate_keystrokes("shift-end left left");
+            cx.simulate_keystrokes(keys);
+            cx.simulate_input("x");
+            assert_eq!(cx.update(|_, cx| typed.text(cx)), left, "{keys}");
+            cx.simulate_keystrokes("secondary-z");
+            assert_eq!(cx.update(|_, cx| typed.text(cx)), "Rin\nMican", "{keys}");
+            cx.simulate_keystrokes("ctrl-y");
+            assert_eq!(cx.update(|_, cx| typed.text(cx)), left, "{keys}");
         }
     }
 
