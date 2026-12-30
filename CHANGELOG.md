@@ -29,7 +29,8 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
 - **Quit VRX** waits up to three seconds for something that is not saved yet, or a sign-out that is
   not over. When your settings cannot be saved, the window comes back and says so.
 - **Bring in from VRCX** waits until your friends are loaded. Before that, it left out since when
-  you are friends. When you came to somebody's instance twice, both times are in your history.
+  you are friends. When you came to somebody's instance twice, both times are in your history. And
+  when VRCX was cut off and looks open to VRX, the message says what helps.
 - Restoring a backup works while nobody may write to your backup folder, or its drive is full: the
   copy of what you had goes to VRX's own folder then.
 - The notice about a damaged history stays when a restored backup brought no history back.

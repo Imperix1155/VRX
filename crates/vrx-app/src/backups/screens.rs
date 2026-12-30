@@ -18,7 +18,7 @@ use crate::{
     popups::{cancel, closing},
     settings::{BACKUPS_FEWEST, BACKUPS_MOST, Settings},
     store::{Popup, Store},
-    words::{ago, day_and_time, number, size},
+    words::{APP_IS_OPEN, ago, day_and_time, number, size},
 };
 
 const EXPORT: Words = words("Export your data", "データを書き出す");
@@ -333,10 +333,7 @@ fn not_brought_in(app: &str, why: NotIn, ui: &Ui) -> String {
         ),
         NotIn::Because(why) => {
             let says = match why {
-                NotBrought::IsOpen => words(
-                    "{} is open. Close it and try again.",
-                    "{}が開いています。閉じてからもう一度お試しください。",
-                ),
+                NotBrought::IsOpen => APP_IS_OPEN,
                 NotBrought::NotFound => words(
                     "No {} history was found on this computer.",
                     "このパソコンに{}の履歴は見つかりませんでした。",
