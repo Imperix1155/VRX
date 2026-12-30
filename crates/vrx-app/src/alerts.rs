@@ -523,7 +523,7 @@ impl Watch {
         }
         self.senders.insert(item.from_id.clone(), now);
         let world = match &item.what {
-            Request::Invite(Some(place)) => place.world.as_str(),
+            Request::Invite(Some(place)) => place.world_name().unwrap_or_default(),
             Request::Invite(None) | Request::Friend | Request::AsksForInvite => "",
         };
         let (title, says) = match item.what {
@@ -1052,7 +1052,7 @@ mod tests {
     /// Whoever opened an instance can call it what they want.
     #[test]
     fn what_a_room_is_called_is_in_no_alert() {
-        let vrx = Vrx::with([AlertKind::World, AlertKind::Hot]);
+        let vrx = Vrx::with([AlertKind::World, AlertKind::Hot, AlertKind::Invite]);
         let called = |instance: &str| {
             let mut place = world("", instance);
             place.as_mut().unwrap().world = "Movie night".into();
@@ -1069,6 +1069,8 @@ mod tests {
         said.sort();
         let together = "2 friends are in the same instance — join them?";
         assert_eq!(said, [together, "bo joined a world"]);
+        vrx.hear([item("invite", "cy", Request::Invite(called("a")))]);
+        assert_eq!(vrx.said(), ["cy invited you"]);
     }
 
     /// Two friends at once in a world that VRX has not looked up yet. Their platform knows
@@ -1263,6 +1265,25 @@ mod tests {
         vrx.cx.update(pause);
         vrx.wait(20);
         assert_eq!(vrx.said(), [""; 0]);
+    }
+
+    #[test]
+    fn only_what_is_still_in_the_inbox_alerts() {
+        let vrx = Vrx::with([AlertKind::Invite, AlertKind::FriendRequest]);
+        let invite = |id: &str, world: &str| {
+            let mut place = room(id).unwrap();
+            place.world = world.into();
+            item(id, "ash", Request::Invite(Some(place)))
+        };
+        // The newer one leads to where they are now.
+        vrx.hear([invite("one", "Old Harbor"), invite("two", "Aurora")]);
+        assert_eq!(vrx.said(), ["ash invited you to Aurora"]);
+        let request = item("three", "bo", Request::Friend);
+        vrx.hear([request, News::InboxGone("three".into())]);
+        assert_eq!(vrx.said(), [""; 0]);
+        // It counts for nothing, so the next one alerts.
+        vrx.hear([item("four", "bo", Request::Friend)]);
+        assert_eq!(vrx.said(), ["bo sent you a friend request"]);
     }
 
     #[test]

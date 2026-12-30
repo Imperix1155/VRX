@@ -1122,7 +1122,9 @@ fn settle(cx: &mut App, platform: Platform, fresh: Fresh) {
     let unknown = mem::take(&mut live.unknown);
     let wants_list = live.wants_list;
     let happened = mem::take(&mut live.happened);
-    let inbox = mem::take(&mut live.arrived);
+    let mut inbox = mem::take(&mut live.arrived);
+    // Something newer can have replaced it already, or whoever sent it took it back.
+    inbox.retain(|item| store.data.inbox.contains(item));
     link.look_up(unknown);
     let numbers = &mut store.links.numbers;
     let entries: Vec<Entry> = happened

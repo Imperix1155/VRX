@@ -20,6 +20,8 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
 - After your computer slept for a while, **Join** no longer leads to where a friend was before.
 - The **Inbox** says **Nothing waiting** only when VRX can know that. When there has been no live
   connection for two minutes, it says so, and so do the pages about friends.
+- An alert about an invite names the newest one, as the **Inbox** does, and says nothing about one
+  that was taken back. The name somebody gave an instance no longer stands for the world's.
 - <kbd>Esc</kbd> also puts back the width of a **Dashboard** section while you drag its side.
 - Turning **Save notes to my accounts** off now also stops a note that was still waiting to go out.
 - When answers keep breaking off, VRX now leaves the platform alone for a minute, as it does when
