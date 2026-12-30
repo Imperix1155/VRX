@@ -27,9 +27,11 @@ use super::activity::{NO_MATCH, NO_MATCH_DETAIL, OLDER};
 const EMPTY: Words = words("No instances yet", "まだインスタンスはありません");
 const EMPTY_DETAIL: Words = words(
     "The instances you join, and who was there, show up here. They come from the game’s own log \
-     file on this computer, or from your live connection.",
+     file on this computer, or from your live connection. If the game’s settings have “Logging”, \
+     it has to be on “Full”.",
     "参加したインスタンスと、そこにいた人がここに表示されます。このパソコンにあるゲームの\
-     ログファイル、またはライブ接続から記録します。",
+     ログファイル、またはライブ接続から記録します。ゲームの設定に「Logging」がある場合は、\
+     「Full」（完全）にしてください。",
 );
 const UNSAVED: Words = words(
     "Nothing is saved while activity is kept only until VRX closes. Change “Kept” to start an \

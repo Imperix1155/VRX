@@ -9,6 +9,9 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
 
 ### Fixed
 
+- **Activity** → **Instances** shows your VRChat instances. It stayed empty, because the game says
+  in another way by now who is signed in. **Logging** has to be on **Full** in the game's settings,
+  under **Debug**.
 - Friends who just hid where they are stay hidden, also when a list from a moment before comes in.
 - VRX no longer notes that somebody stopped being your friend when the platform only left them out
   of a list now and then.

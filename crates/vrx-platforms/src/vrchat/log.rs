@@ -44,9 +44,20 @@ fn read(line: &str, zone: &TimeZone) -> Option<LogLine> {
     let (at, or_later) = time(before.get(..log::TIME_LENGTH)?, zone)?;
     let what = match message.strip_prefix(log::BEHAVIOUR) {
         Some(message) => told(message),
-        None => message.starts_with(log::QUIT).then_some(Logged::Closed),
+        None if message.starts_with(log::QUIT) => Some(Logged::Closed),
+        None => signed_in(message),
     };
     Some(LogLine { at, or_later, what })
+}
+
+/// Without this line, nobody knows whose rooms are in the file.
+fn signed_in(message: &str) -> Option<Logged> {
+    let checked = || {
+        let (before, person) = message.split_once(log::CHECKED)?;
+        before.starts_with(log::AUTHENTICATION).then_some(person)
+    };
+    let person = message.strip_prefix(log::SIGNED_IN).or_else(checked)?;
+    Some(Logged::User(somebody(person)?.1))
 }
 
 fn told(message: &str) -> Option<Logged> {
@@ -64,10 +75,10 @@ fn told(message: &str) -> Option<Logged> {
     if let Some(room) = message.strip_prefix(log::ROOM) {
         return Some(Logged::Entered(room_of(room)?));
     }
-    if let Some(person) = message.strip_prefix(log::SIGNED_IN) {
-        return Some(Logged::User(somebody(person)?.1));
+    if message == log::LEFT_ROOM {
+        return Some(Logged::Left);
     }
-    (message == log::LEFT_ROOM).then_some(Logged::Left)
+    signed_in(message)
 }
 
 /// `Name (usr_…)`. A name can have brackets too, so the last ones count.
@@ -154,10 +165,6 @@ mod tests {
                 format!("[Behaviour] Joining {with_code}"),
                 Logged::Entered(room),
             ),
-            (
-                format!("[Behaviour] User Authenticated: Mica ({MICA})"),
-                Logged::User(MICA.into()),
-            ),
             ("[Behaviour] OnLeftRoom".to_owned(), Logged::Left),
             (
                 "VRCApplication: HandleApplicationQuit at 81.2".to_owned(),
@@ -165,6 +172,22 @@ mod tests {
             ),
         ] {
             assert_eq!(says(&message), Some(what), "{message}");
+        }
+    }
+
+    /// VRChat has said it in three ways so far, each year another one.
+    #[test]
+    fn it_reads_who_signed_in() {
+        for name in ["Mica", "Mi (ca)", "] post login checks for"] {
+            for before in [
+                "[Behaviour] User Authenticated:",
+                "User Authenticated:",
+                "[Authentication - ÎÎÍÏÎÏÌ] Preforming post login checks for",
+                "[Authentication] Performing post login checks for",
+            ] {
+                let message = format!("{before} {name} ({MICA})");
+                assert_eq!(says(&message), Some(Logged::User(MICA.into())), "{message}");
+            }
         }
     }
 
@@ -180,6 +203,9 @@ mod tests {
             "[Behaviour] Joining or Creating Room: Harbor",
             "[Behaviour] Joining wrld_:1",
             "[Behaviour] Entering Room: ",
+            "[Behaviour] Authenticated via vrchat",
+            "[Authentication] Beginning authentication. Provider: VRChat",
+            "[Authentication - ÎÏ] Preforming post login checks for Mica",
             "[Video Playback] Attempting to resolve URL",
         ] {
             assert_eq!(says(message), None, "{message}");

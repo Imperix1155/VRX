@@ -241,7 +241,12 @@ pub mod log {
     /// Where the message begins in every line.
     pub const MESSAGE_AT: usize = 34;
     pub const BEHAVIOUR: &str = "[Behaviour] ";
+    /// Since late in 2026, who signed in is on a line that begins with this. Then come some
+    /// other letters each time, and a word that the game does not always spell the same.
+    pub const AUTHENTICATION: &str = "[Authentication";
     /// Somebody's name and id come after these.
+    pub const CHECKED: &str = " post login checks for ";
+    /// The older way to say it, at first with [`BEHAVIOUR`] before it and later without.
     pub const SIGNED_IN: &str = "User Authenticated: ";
     pub const JOINED: &str = "OnPlayerJoined ";
     pub const LEFT: &str = "OnPlayerLeft ";
