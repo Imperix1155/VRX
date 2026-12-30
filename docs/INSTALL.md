@@ -353,6 +353,12 @@ Words in quotation marks are what VRX shows.
 | "VRX could not open this computer’s credential store. An older sign-in may still be in it." | The credential store did not answer. On Linux, none is running, or it is locked. | Unlock or install a password store, then open VRX again. |
 | "VRX could not save this sign-in on this computer. It lasts until VRX closes." | The same. | The same. Until then you sign in each time. |
 
+### The live connection
+
+| You see | Why | What to do |
+| --- | --- | --- |
+| "No live connection to VRChat right now, so this may be out of date. VRX keeps trying." | The internet or the platform is away. Or your network only lets programs out through a proxy: VRX uses the one that the variable `ALL_PROXY` or `HTTPS_PROXY` names, but not for its live connection. | Wait, and look at the platform's status page. With a proxy, let VRX out without it, or use a VPN. |
+
 ### Updates
 
 | You see | Why | What to do |

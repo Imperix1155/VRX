@@ -37,6 +37,9 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
 - When answers keep breaking off, VRX now leaves the platform alone for a minute, as it does when
   there is no answer at all.
 - Friend requests on ChilloutVR work again at once after you turn it off and on.
+- On Linux, VRX notices within a minute that its live connection is dead. It took up to twelve.
+- When your settings could not be saved for a moment, VRX tries again by itself within a minute.
+- Do not disturb says "1 minute left".
 
 ### Security
 

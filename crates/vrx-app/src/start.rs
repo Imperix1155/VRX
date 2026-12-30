@@ -608,6 +608,10 @@ fn window_closed(cx: &mut App, window: WindowId) {
 fn a_minute_passed(cx: &mut App) {
     let is_seen = is_seen(cx);
     end_quiet_when_over(cx);
+    if Store::of(cx).save_failed {
+        // Another program can have had the file for a moment.
+        Store::save(cx).detach();
+    }
     Accounts::try_all_again(cx, is_seen);
     Links::minute(cx, is_seen);
     Backups::minute(cx);
@@ -826,6 +830,33 @@ pub mod tests {
         cx.update(leave);
         cx.update(leave);
         assert!(cx.read(|cx| Store::of(cx).updates.leaves()));
+    }
+
+    #[test]
+    fn settings_that_could_not_be_saved_are_soon() {
+        let folder = std::env::temp_dir().join(format!("vrx-saves-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let cx = sample();
+        let file = SettingsFile::open(&folder).unwrap();
+        // Something has the name that VRX writes to first.
+        let in_the_way = folder.join("settings.new");
+        std::fs::create_dir(&in_the_way).unwrap();
+        cx.update(|cx| {
+            cx.global_mut::<Store>().saves_to(Some(file));
+            Store::change_settings(cx, |settings| settings.theme = Theme::Light);
+        });
+        let minutes = || {
+            cx.executor().advance_clock(MINUTE);
+            cx.run_until_parked();
+            cx.read(|cx| Store::of(cx).save_failed)
+        };
+        assert!(minutes() && minutes());
+        std::fs::remove_dir(in_the_way).unwrap();
+        assert!(!minutes());
+        let saved = std::fs::read_to_string(folder.join("settings.json")).unwrap();
+        assert!(saved.contains(r#""theme": "Light""#), "{saved}");
+        drop(cx);
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     /// Somebody can close the window before the panel shows VRX's icon.

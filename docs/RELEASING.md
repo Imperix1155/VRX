@@ -43,7 +43,9 @@ first merge.
 ## Publish a version
 
 The first VRX after VRX 1 goes to Dev, and then to Beta and Stable together.
-[Decisions](DECISIONS.md#from-vrx-1-to-vrx-2) says why.
+[Decisions](DECISIONS.md#from-vrx-1-to-vrx-2) says why. When a version goes to both, Beta comes
+first: a beta of `2.0.0` cannot come out after `2.0.0` itself. If it is too late for that, leave the
+beta out. People on Beta get `2.0.0`, too.
 
 ### Dev
 
@@ -209,7 +211,8 @@ The code is in `crates/vrx-updates` and `crates/vrx-app/src/updates.rs`.
    newest releases. A beta with ten newer releases after it reaches nobody anymore: VRX then says
    that there is nothing newer.
 3. **The file**: VRX reads the update list of that release, `dev.yml` for one from Dev. If a release
-   has no list, the one before it counts, for three releases at most.
+   has no list, the one before it counts, for three releases at most. On Stable there is only the
+   latest one.
 4. **Fetching**: with **Automatic updates** on, right away. That is off at first, and then the user
    presses **Update** in the sidebar, or **Update to v…** in the settings. The file waits in the
    folder `newer` in VRX's own folder. Its size and SHA-512 have to fit, and VRX looks at them once

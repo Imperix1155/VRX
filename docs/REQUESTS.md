@@ -204,6 +204,7 @@ notices the end of a connection.
 | `MY_PROFILE_CACHE` | 30 s | The same for the user's own profile, before they change it |
 | `CONNECTION_WORKED_AFTER` | 60 s | A live connection that lasted this long worked, so the waits for the next one start over |
 | `KEEP_ALIVE` | 30 s | How often the system looks whether the other side is still there. The platform does not see it |
+| `KEEP_ALIVE_AGAIN_AFTER`, `KEEP_ALIVE_TRIES` | 10 s, 3 | When it gets no answer to that: how soon it looks again, and how many times in all before the connection is over |
 | `STOP_IS_SEEN_AFTER` | 1 s | How soon work that nobody needs anymore ends |
 
 ## Counted

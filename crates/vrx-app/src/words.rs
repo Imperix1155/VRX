@@ -213,6 +213,7 @@ pub fn quiet_for(ui: &Ui, quiet: Quiet) -> String {
     let (hours, rest) = (minutes / 60, minutes % 60);
     match ui.language {
         _ if left.as_secs() < 60 => ui.say(ALMOST_OVER).to_owned(),
+        Language::English if minutes == 1 => "1 minute left.".to_owned(),
         Language::English if hours == 0 => format!("{minutes} minutes left."),
         Language::Japanese if hours == 0 => format!("残り{minutes}分。"),
         Language::English => {
@@ -527,6 +528,11 @@ mod tests {
         ] {
             assert_eq!(quiet_for(&ui, quiet(seconds)), words);
         }
+        let a_minute = Quiet {
+            until: Some(SystemTime::now() + Duration::from_millis(60_900)),
+            hours: Some(3),
+        };
+        assert_eq!(quiet_for(&ui, a_minute), "1 minute left.");
         ui.language = Language::Japanese;
         assert_eq!(quiet_for(&ui, quiet(150 * 60)), "残り2時間30分。");
     }

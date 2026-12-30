@@ -48,6 +48,10 @@ pub const CONNECTION_IS_STEADY_AFTER: Duration = Duration::from_secs(60 * 60);
 /// When nothing comes, the system asks this often whether the other side is still
 /// there. The platform does not see it.
 pub const KEEP_ALIVE: Duration = Duration::from_secs(30);
+/// Without an answer it asks again after this long, and so many times in all. Then the
+/// connection is over. By itself, Linux would go on for eleven minutes.
+pub const KEEP_ALIVE_AGAIN_AFTER: Duration = Duration::from_secs(10);
+pub const KEEP_ALIVE_TRIES: u32 = 3;
 
 /// How often VRX reads the whole list of friends again, in case a live message
 /// got lost. VRCX does it as often.
