@@ -16,7 +16,7 @@ use gpui::App;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use vrx_core::{Feature, MyProfile, Platform, Profile};
-use vrx_platforms::{Adapter, Caller, Problem};
+use vrx_platforms::{Adapter, Caller, Problem, Stop, Urgency};
 
 use crate::{
     acts::Acts,
@@ -141,12 +141,15 @@ pub struct AccountNotes {
     trouble: BTreeMap<Key, Problem>,
     /// What the user wrote while another note was on its way.
     again: BTreeMap<Key, Written>,
+    /// Calls off the one that is on its way.
+    stops: BTreeMap<Key, Stop>,
 }
 
 impl AccountNotes {
     pub fn forget(&mut self, platform: Platform) {
         self.trouble.retain(|who, _| !who.is_on(platform));
         self.again.retain(|who, _| !who.is_on(platform));
+        self.stops.retain(|who, _| !who.is_on(platform));
     }
 }
 
@@ -164,6 +167,25 @@ fn keeper(store: &Store, one: &Account) -> Option<(Platform, Arc<dyn Adapter>)> 
         && store.data.friend(who).is_some();
     let adapter = store.accounts.adapter(platform).filter(|_| has_one)?;
     Some((platform, adapter))
+}
+
+/// Calls off every note that waits, but that the user does not want on their account
+/// anymore.
+pub fn follow_settings(cx: &mut App) {
+    let store = Store::of(cx);
+    let goes_there = |who: &Key| {
+        let one = store.account_of(who);
+        one.is_some_and(|one| keeper(store, &one).is_some())
+    };
+    let waiting = store.account_notes.stops.keys();
+    let called_off: Vec<_> = waiting.filter(|who| !goes_there(who)).cloned().collect();
+    let notes = &mut cx.global_mut::<Store>().account_notes;
+    for who in called_off {
+        notes.again.remove(&who);
+        if let Some(stop) = notes.stops.remove(&who) {
+            stop.now();
+        }
+    }
 }
 
 /// How many letters the platform takes, when this note has more.
@@ -375,6 +397,10 @@ fn send(cx: &mut App, one: &Account, written: Written) {
         });
         return;
     }
+    let Some((_, by)) = store.links.caller(platform, Urgency::Now) else {
+        return;
+    };
+    let stop = by.stop.part();
     let mine = written.mine.clone();
     let what = Save {
         id: id.to_owned(),
@@ -382,11 +408,17 @@ fn send(cx: &mut App, one: &Account, written: Written) {
         agreed,
     };
     let one = one.clone();
-    let job = move |of: &dyn Adapter, by: &Caller| Ok(what.go(of, by));
+    let stops = &mut cx.global_mut::<Store>().account_notes.stops;
+    stops.insert(who.clone(), stop.clone());
+    let job = move |of: &dyn Adapter, by: &Caller| {
+        let by = Caller { stop, ..by.clone() };
+        Ok(what.go(of, &by))
+    };
     Acts::note(cx, who.clone(), job, move |cx, tried| {
         let Tried { read, outcome } = tried.unwrap_or_else(Tried::not);
         let now = cx.background_executor().now();
         let store = cx.global_mut::<Store>();
+        store.account_notes.stops.remove(&who);
         match (read, outcome) {
             (Some(profile), _) => {
                 store.asks.knows(platform, &about, now);
@@ -403,7 +435,7 @@ fn send(cx: &mut App, one: &Account, written: Written) {
                     profile.note = Some(mine);
                 }
             }
-            Ok(false) => {}
+            Ok(false) | Err(Problem::Stopped) => {}
             Err(problem) => {
                 store.account_notes.trouble.insert(who.clone(), problem);
                 if problem == Problem::Unsure {
@@ -790,18 +822,58 @@ mod tests {
         cx.update(|cx| {
             Store::change_settings(cx, |settings| {
                 settings.account_notes = true;
-                // One note for two accounts belongs to neither.
-                let mut other = one.clone();
-                other.mine = Key::new(PLATFORM, "another-me");
-                settings.linked.push(Linked {
-                    accounts: vec![one.clone(), other],
-                    name: None,
-                    both_pictures: false,
-                });
+                settings.linked.push(with_another(&one));
             });
         });
         write(&cx, &one, "coffee");
         assert_eq!((sent(&asked), stands(&cx, &one)), ((0, 0), None));
+    }
+
+    /// One note for two accounts belongs to neither.
+    fn with_another(one: &Account) -> Linked {
+        let mut other = one.clone();
+        other.mine = Key::new(PLATFORM, "another-me");
+        Linked {
+            accounts: vec![one.clone(), other],
+            name: None,
+            both_pictures: false,
+        }
+    }
+
+    /// The user kept it from the account while it was on its way there.
+    #[test]
+    fn a_note_that_still_waits_is_called_off() {
+        for is_linked in [false, true] {
+            let (cx, one, asked) = vrx("key");
+            let keep_from_account = |keeps: bool| {
+                cx.update(|cx| {
+                    Store::change_settings(cx, |settings| {
+                        if is_linked {
+                            let linked = keeps.then(|| with_another(&one));
+                            settings.linked = linked.into_iter().collect();
+                        } else {
+                            settings.account_notes = !keeps;
+                        }
+                    });
+                });
+            };
+            cx.update(|cx| {
+                for note in ["tea", "coffee"] {
+                    Store::keep(cx, &one, |kept| note.clone_into(&mut kept.note));
+                    save(cx, &one, None);
+                }
+                assert_eq!(standing(Store::of(cx), &one), Some(Standing::Saving));
+            });
+            keep_from_account(true);
+            // Nor does it go out after all when that is undone at once.
+            keep_from_account(false);
+            cx.run_until_parked();
+            assert_eq!(sent(&asked), (0, 0), "linked: {is_linked}");
+            assert_eq!(stands(&cx, &one), None, "nothing went wrong");
+            write(&cx, &one, "water");
+            assert_eq!(sent(&asked), (1, 1));
+            assert_eq!(stands(&cx, &one), Some(Standing::Same));
+        }
     }
 
     /// The account still has it, so VRX has to know that it is the older one. But nobody

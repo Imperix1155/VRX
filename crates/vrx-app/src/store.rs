@@ -21,7 +21,7 @@ use vrx_ui::{
 };
 
 use crate::{
-    account_notes::AccountNotes,
+    account_notes::{self, AccountNotes},
     accounts::Accounts,
     acts::{Acts, Parting},
     arrange,
@@ -1057,6 +1057,7 @@ impl Store {
         if switched {
             Accounts::follow_switches(cx);
         }
+        account_notes::follow_settings(cx);
         Self::show_settings(cx);
         Self::save_soon(cx);
         Asks::look_after(cx);

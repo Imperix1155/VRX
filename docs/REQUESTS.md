@@ -166,6 +166,8 @@ world.
   did not work.
 - A note goes out when the user is done writing, not while they write. One that is the same or too
   long is not sent. Neither is one that would replace a note on the account the user has not seen.
+  One that still waits is called off when the user turns **Save notes to my accounts** off, or
+  links that friend.
 - Joining goes to the game on this computer, not to the platform. The invite is the one exception.
 - Signing out tells the platform nothing.
 
