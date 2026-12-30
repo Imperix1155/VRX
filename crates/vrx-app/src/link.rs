@@ -140,6 +140,8 @@ struct Link {
     live: Live,
     watch: Watch,
     is_connected: bool,
+    /// There was a live connection at some time.
+    was_connected: bool,
     /// Since when there is no live connection. `None` while there is one.
     gone_since: Option<Instant>,
     /// How many connections in a row broke off before they were steady.
@@ -386,6 +388,12 @@ impl Links {
         })
     }
 
+    /// Whether VRX knows who the friends are, from this time or from an earlier one.
+    pub fn knows_friends(&self, platform: Platform) -> bool {
+        let link = self.links.get(&platform);
+        link.is_some_and(|link| link.had_all || !link.live.listed().is_empty())
+    }
+
     /// Whether friends are missing, because their list only came in part.
     pub fn lacks_some(&self, platform: Platform) -> bool {
         let link = self.links.get(&platform);
@@ -413,6 +421,12 @@ impl Links {
     pub fn is_connected(&self, platform: Platform) -> bool {
         let link = self.links.get(&platform);
         link.is_some_and(|link| link.is_connected)
+    }
+
+    /// Whether there was a live connection at any time, so that it has said something.
+    pub fn was_connected(&self, platform: Platform) -> bool {
+        let link = self.links.get(&platform);
+        link.is_some_and(|link| link.was_connected)
     }
 
     /// Whether there has been no live connection for so long that a lot can have happened
@@ -828,6 +842,7 @@ fn begin(cx: &mut App, platform: Platform, session: Session, adapter: Arc<dyn Ad
         live,
         watch: Watch::default(),
         is_connected: false,
+        was_connected: false,
         gone_since: Some(cx.background_executor().now()),
         breaks: 0,
         is_back: false,
@@ -1047,7 +1062,8 @@ pub fn hear(cx: &mut App, platform: Platform, news: Vec<News>) {
     for news in news {
         if news == News::Connected {
             logbook::write_why("The live connection is there", &platform);
-            (link.is_connected, link.gone_since) = (true, None);
+            (link.is_connected, link.was_connected) = (true, true);
+            link.gone_since = None;
             // When they keep breaking off, one more says nothing.
             link.is_back = link.trouble == Some(Problem::Offline) && link.breaks <= 1;
             links.refused.remove(&platform);

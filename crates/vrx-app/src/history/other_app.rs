@@ -12,6 +12,7 @@ use std::{
     io::{self, Read, Seek, SeekFrom, Write},
     mem,
     path::{Path, PathBuf},
+    slice,
     time::SystemTime,
 };
 
@@ -237,49 +238,63 @@ impl Visits {
         }
     }
 
-    /// The room as this account saw it, or `None` when it was not there. That app has
-    /// one log for whoever plays on the computer, so it can be somebody else's room, and
-    /// this account a guest there for a while.
-    fn of(self, room: Room) -> Option<Room> {
-        let (first, _) = *self.mine.first()?;
+    /// The room as this account saw it, or nothing when it was not there. That app has one
+    /// log for whoever plays on the computer, so it can be somebody else's room, and this
+    /// account a guest there for a while, or more than once.
+    fn of(self, room: &Room) -> Vec<Room> {
+        let Some((first, _)) = self.mine.first() else {
+            return Vec::new();
+        };
+        let stay = |came, gone, mine: &[(i64, Option<i64>)]| {
+            let people = self.people.iter();
+            let people = people.flat_map(|one| together(one, mine, room.gone));
+            Room {
+                came,
+                gone: earlier(gone, room.gone),
+                people: people.collect(),
+                ..room.clone()
+            }
+        };
         // Everyone who is there already is named when the user comes in, not before.
         let is_guest = |one: &Person| one.came < first - SAME_WITHIN;
-        let came = if self.people.iter().any(is_guest) {
-            first
+        if self.people.iter().any(is_guest) {
+            // Between two times, they were somewhere else.
+            let times = self.mine.iter();
+            times
+                .map(|time| stay(time.0, time.1, slice::from_ref(time)))
+                .collect()
         } else {
-            room.came
-        };
-        let earlier = |one: Option<i64>, other: Option<i64>| match (one, other) {
-            (Some(one), Some(other)) => Some(one.min(other)),
-            (one, other) => one.or(other),
-        };
-        let gone = self.mine.last().and_then(|(_, gone)| *gone);
-        let gone = earlier(gone, room.gone);
-        // Only while both were there. Nobody knows what somebody did after the user
-        // went, or between two times.
-        let together = |one: &Person| {
-            let mine = self.mine.iter();
-            let mine = mine.map(|(from, until)| (*from, earlier(*until, room.gone)));
-            let one = one.clone();
-            mine.filter_map(move |(from, until)| {
-                let (came, gone) = (one.came.max(from), earlier(one.gone, until));
-                let is_moment = one.gone == Some(one.came);
-                let is_there = gone.is_none_or(|gone| came < gone || is_moment && came == gone);
-                is_there.then(|| Person {
-                    came,
-                    gone,
-                    ..one.clone()
-                })
-            })
-        };
-        let people = self.people.iter().flat_map(together);
-        Some(Room {
+            let gone = self.mine.last().and_then(|(_, gone)| *gone);
+            vec![stay(room.came, gone, &self.mine)]
+        }
+    }
+}
+
+fn earlier(one: Option<i64>, other: Option<i64>) -> Option<i64> {
+    match (one, other) {
+        (Some(one), Some(other)) => Some(one.min(other)),
+        (one, other) => one.or(other),
+    }
+}
+
+/// Somebody, each time they and the user were there, until the room is over. Nobody knows
+/// what they did after the user went, or between two times.
+fn together(
+    one: &Person,
+    mine: &[(i64, Option<i64>)],
+    over: Option<i64>,
+) -> impl Iterator<Item = Person> {
+    mine.iter().filter_map(move |(from, until)| {
+        let until = earlier(*until, over);
+        let (came, gone) = (one.came.max(*from), earlier(one.gone, until));
+        let is_moment = one.gone == Some(one.came);
+        let is_there = gone.is_none_or(|gone| came < gone || is_moment && came == gone);
+        is_there.then(|| Person {
             came,
             gone,
-            people: people.collect(),
-            ..room
+            ..one.clone()
         })
-    }
+    })
 }
 
 /// Rooms that are read and wait to be saved, and how many there were.
@@ -290,9 +305,10 @@ struct Done {
 }
 
 impl Done {
-    fn add(&mut self, room: Option<Room>) {
-        self.count += usize::from(room.is_some());
-        self.rooms.extend(room);
+    /// One room, each time the user was there.
+    fn add(&mut self, times: Vec<Room>) {
+        self.count += usize::from(!times.is_empty());
+        self.rooms.extend(times);
     }
 
     fn is_much(&self) -> bool {
@@ -509,7 +525,7 @@ impl Reader<'_> {
             }
             if index != current.0 {
                 let (before, visits) = mem::replace(&mut current, (index, Visits::default()));
-                done.add(visits.of(rooms[before].clone()));
+                done.add(visits.of(&rooms[before]));
                 if done.is_much() {
                     let some = mem::take(&mut done.rooms);
                     let saved = self.save(move |all, owner| save_rooms(all, owner, &some));
@@ -525,7 +541,7 @@ impl Reader<'_> {
             }
         }
         let (last, visits) = current;
-        done.add(visits.of(rooms[last].clone()));
+        done.add(visits.of(&rooms[last]));
         self.brought.has_others = done.count < rooms.len();
         let saved = self.save(move |all, owner| save_rooms(all, owner, &done.rooms));
         self.brought.rooms += saved.await?;
@@ -644,6 +660,8 @@ impl History {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use gpui::TestAppContext;
     use vrx_core::Platform;
 
@@ -821,15 +839,20 @@ mod tests {
                  (13, '2026-03-02T10:30:00.000Z', 'OnPlayerJoined', 'Me', 'room:3', 'usr_1a-2b', 0),
                  (14, '2026-03-02T10:40:00.000Z', 'OnPlayerJoined', 'Mica', 'room:3', 'mica', 0),
                  (15, '2026-03-02T11:00:00.000Z', 'OnPlayerLeft', 'Me', 'room:3', 'usr_1a-2b', 0),
-                 (16, '2026-03-02T11:10:00.000Z', 'OnPlayerJoined', 'Late', 'room:3', 'late', 0);"
+                 (16, '2026-03-02T11:10:00.000Z', 'OnPlayerJoined', 'Late', 'room:3', 'late', 0),
+                 (17, '2026-03-02T11:20:00.000Z', 'OnPlayerJoined', 'Me', 'room:3', 'usr_1a-2b', 0),
+                 (18, '2026-03-02T11:30:00.000Z', 'OnPlayerLeft', 'Me', 'room:3', 'usr_1a-2b', 0);"
         );
         let here = Here::new("others", &theirs);
         let brought = here.bring().unwrap();
-        assert_eq!((brought.rooms, brought.has_others), (2, true));
+        assert_eq!((brought.rooms, brought.has_others), (3, true));
         let stays = here.stays();
-        let [guest, first] = stays.as_slice() else {
+        let [again, guest, first] = stays.as_slice() else {
             panic!("{stays:?}");
         };
+        assert_eq!(again.room, guest.room);
+        assert_eq!(again.came, at("2026-03-02T11:20:00Z"));
+        assert_eq!(again.gone, Some(at("2026-03-02T11:30:00Z")));
         assert_eq!(
             (first.room.as_str(), guest.room.as_str()),
             ("room:1", "room:3")
@@ -859,12 +882,12 @@ mod tests {
             came,
             gone,
         };
-        let visits = Visits {
+        let visits = |is_guest| Visits {
             mine: vec![(1_000, Some(1_100)), (1_200, Some(1_300))],
             people: vec![
-                person("early", 0, Some(500)),
+                person("early", if is_guest { 0 } else { 960 }, Some(970)),
                 person("gone just before", 960, Some(990)),
-                person("stays", 0, None),
+                person("stays", 970, None),
                 person("goes", 1_050, Some(1_200)),
                 person("between", 1_110, Some(1_190)),
                 person("a moment", 1_250, Some(1_250)),
@@ -879,21 +902,33 @@ mod tests {
             gone: Some(1_280),
             people: Vec::new(),
         };
-        let room = visits.of(room).unwrap();
-        assert_eq!((room.came, room.gone), (1_000, Some(1_280)));
-        let people = room.people.iter();
-        let people: Vec<_> = people
-            .map(|one| (one.id.as_str(), one.came, one.gone))
-            .collect();
-        assert_eq!(
-            people,
-            [
-                ("stays", 1_000, Some(1_100)),
-                ("stays", 1_200, Some(1_280)),
-                ("goes", 1_050, Some(1_100)),
-                ("a moment", 1_250, Some(1_250)),
-            ]
-        );
+        let first = [("stays", 1_000, Some(1_100)), ("goes", 1_050, Some(1_100))];
+        let second = [
+            ("stays", 1_200, Some(1_280)),
+            ("a moment", 1_250, Some(1_250)),
+        ];
+        let sees = |is_guest: bool| {
+            let times = visits(is_guest).of(&room);
+            let times = times.iter().map(|room| {
+                let people = room.people.iter();
+                let people = people.map(|one| (one.id.clone(), one.came, one.gone));
+                (room.came, room.gone, people.collect::<BTreeSet<_>>())
+            });
+            times.collect::<Vec<_>>()
+        };
+        let all = |of: &[(&str, i64, Option<i64>)]| {
+            let of = of.iter();
+            of.map(|(id, came, gone)| ((*id).to_owned(), *came, *gone))
+                .collect::<BTreeSet<_>>()
+        };
+        // In somebody else's room, between two times the user was not there at all.
+        let expected = [
+            (1_000, Some(1_100), all(&first)),
+            (1_200, Some(1_280), all(&second)),
+        ];
+        assert_eq!(sees(true), expected);
+        let both = [first, second].concat();
+        assert_eq!(sees(false), [(0, Some(1_280), all(&both))]);
     }
 
     #[test]

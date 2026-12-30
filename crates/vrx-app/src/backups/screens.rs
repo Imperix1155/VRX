@@ -12,9 +12,7 @@ use vrx_ui::{
     tokens::ControlSize,
 };
 
-use super::{
-    Back, Backup, Backups, Before, Counts, Ended, Every, NotIn, NotYet, Trouble, Why, Work,
-};
+use super::{Back, Backup, Backups, Counts, Ended, Every, NotIn, NotYet, Trouble, Why, Work};
 use crate::{
     history::{Brought, KeepFor, NotBrought, Unfit},
     popups::{cancel, closing},
@@ -242,28 +240,35 @@ fn together(says: impl IntoIterator<Item = String>, ui: &Ui) -> String {
 
 fn restored(back: Back, ui: &Ui) -> String {
     let done = words("Backup restored.", "バックアップを復元しました。");
-    let before = match back.before {
-        Before::InFolder => None,
-        Before::InOwnFolder => Some(words(
+    let damaged = back.was_damaged.then_some(words(
+        "The history you had was damaged. Its file stays in VRX’s folder, under a name that \
+         begins with “history.damaged”.",
+        "復元する前の履歴は壊れていました。そのファイルは「history.damaged」で始まる名前で\
+         VRXのフォルダーに残ります。",
+    ));
+    let own = if back.was_damaged {
+        words(
+            "The backup folder can’t be used right now, so the copy of the notes, stars and \
+             linked friends you had is in VRX’s folder, too.",
+            "いまはバックアップフォルダーを使えないため、復元する前のメモ、星、リンクしたフレンドも\
+             VRXのフォルダーに残しました。",
+        )
+    } else {
+        words(
             "The backup folder can’t be used right now, so the copy of what you had is in VRX’s \
              folder.",
             "いまはバックアップフォルダーを使えないため、復元する前のデータはVRXのフォルダーに\
              残しました。",
-        )),
-        Before::Damaged => Some(words(
-            "The history you had was damaged. Its file stays in VRX’s folder, under a name that \
-             begins with “history.damaged”.",
-            "復元する前の履歴は壊れていました。そのファイルは「history.damaged」で始まる名前で\
-             VRXのフォルダーに残ります。",
-        )),
+        )
     };
+    let own = back.is_in_own.then_some(own);
     let older = back.lacks_older.then_some(words(
         "What is older than the time you keep was left out. To get it too, pick a longer time and \
          restore again.",
         "保存期間より古いものは戻していません。それも戻すには、期間を長くしてからもう一度復元して\
          ください。",
     ));
-    let all = std::iter::once(done).chain(before).chain(older);
+    let all = std::iter::once(done).chain(damaged).chain(own).chain(older);
     together(all.map(|says| ui.say(says).to_owned()), ui)
 }
 
@@ -317,6 +322,13 @@ fn not_brought_in(app: &str, why: NotIn, ui: &Ui) -> String {
     let (says, about) = match why {
         NotIn::SignedOut(platform) => (
             words("Sign in to {} first.", "先に{}にサインインしてください。"),
+            platform.info().name,
+        ),
+        NotIn::NoFriends(platform) => (
+            words(
+                "Your {} friends aren’t loaded yet. Try again in a moment.",
+                "{}のフレンドをまだ読み込めていません。少ししてからもう一度お試しください。",
+            ),
             platform.info().name,
         ),
         NotIn::Because(why) => {
@@ -629,6 +641,24 @@ mod tests {
             (Why::Due, 1, false),
         ] {
             assert_eq!(is_new(&settings, why, mark), says, "{why:?} {mark}");
+        }
+    }
+
+    /// A damaged history and a folder that nobody may write to can come together.
+    #[test]
+    fn a_restore_says_where_everything_from_before_is() {
+        let ui = Ui::default();
+        for (was_damaged, is_in_own) in [(false, false), (false, true), (true, false), (true, true)]
+        {
+            let back = Back {
+                was_damaged,
+                is_in_own,
+                lacks_older: false,
+            };
+            let says = restored(back, &ui);
+            assert_eq!(says.contains("history.damaged"), was_damaged, "{says}");
+            let folder = "backup folder can’t be used";
+            assert_eq!(says.contains(folder), is_in_own, "{says}");
         }
     }
 }

@@ -205,13 +205,19 @@ impl Sources {
         sources
     }
 
-    /// For what only the live connection brings. Before the first one, nobody knows.
+    /// For what only the live connection brings. While there is one, it does not matter how
+    /// it stands with the list of friends. Before the first one, nobody knows.
     pub fn live(told: Told, ui: &Ui, store: &Store) -> Self {
+        let links = &store.links;
         let answer = |platform| {
-            let list = store.links.list(platform)?;
-            // Whatever went wrong is still said.
-            let is_silent = list == Answer::Here(None) && store.links.heard(platform) == 0;
-            Some(if is_silent { Answer::Loading } else { list })
+            let list = links.list(platform)?;
+            Some(if links.is_connected(platform) {
+                Answer::Here(None)
+            } else if list == Answer::Here(None) && !links.was_connected(platform) {
+                Answer::Loading
+            } else {
+                list
+            })
         };
         Self::new(About::Friends, told, ui, store, answer)
     }

@@ -25,7 +25,7 @@ use vrx_app::{
     WhoAlerts, WithComputer,
     pretend::{
         self, Asked, BREAKS, CHANGED, CHANGES, DEAF, DOWN, ENDS, FADES, GAPS, GOES_AWAY, HALF,
-        NEEDS_CODE, PretendComputer, PretendReleases, RESTLESS, SILENT, VAGUE, WRONG,
+        MOODY, NEEDS_CODE, PretendComputer, PretendReleases, RESTLESS, SILENT, VAGUE, WRONG,
     },
     set_up_sample, show_window,
 };
@@ -4212,6 +4212,21 @@ fn another_apps_history_comes_along(vrx: &mut Vrx) {
         then(vrx);
         assert_eq!(ended(vrx), "None");
     }
+    // Before VRX knows who the friends are, it cannot save since when.
+    vrx.cx.update(sign_out);
+    vrx.draw();
+    vrx.cx
+        .update(|cx| Accounts::sign_in(cx, FIRST, "Kai".into(), Secret::new(SILENT)));
+    vrx.press("Activity");
+    vrx.press("Kept: 90 days");
+    vrx.press(&bring);
+    assert!(ended(vrx).contains("NoFriends"), "{}", ended(vrx));
+    let not_yet = format!("Your {} friends aren’t loaded yet.", FIRST.info().name);
+    assert!(vrx.shows(&not_yet));
+    vrx.key("escape");
+    vrx.cx.update(sign_out);
+    vrx.draw();
+    signs_in(vrx);
     vrx.asked.take();
 
     vrx.press("Activity");
@@ -6783,6 +6798,31 @@ fn a_page_says_when_it_may_be_out_of_date(vrx: &mut Vrx) {
     assert!(vrx.shows(NOTHING) && !vrx.shows(&is_old));
 }
 
+/// Neither the list of friends says anything about it, nor what the user does in VRX.
+fn the_inbox_is_up_to_the_live_connection_alone(vrx: &mut Vrx) {
+    let signs_in = |vrx: &mut Vrx, key: &str| {
+        vrx.cx.update(|cx| {
+            Accounts::sign_in(cx, FIRST, "Mica".into(), Secret::new(key));
+        });
+        vrx.draw();
+    };
+    signs_in(vrx, MOODY);
+    vrx.wait(65);
+    vrx.press("Friends");
+    vrx.press("Refresh");
+    assert!(vrx.shows("friends could not refresh. Showing what loaded last."));
+    vrx.press("Inbox");
+    assert!(vrx.shows("Sent you a friend request") && !vrx.shows("could not be reached"));
+    vrx.cx.update(|cx| Accounts::sign_out(cx, FIRST));
+    vrx.draw();
+
+    signs_in(vrx, DEAF);
+    vrx.change(|store| store.data.inbox.clear());
+    a_friend_can_be_unfriended(vrx);
+    vrx.press("Inbox");
+    assert!(!vrx.shows("Nothing waiting"), "nobody knows that yet");
+}
+
 /// What a list leaves out is said, or the user looks for something that is not gone.
 fn a_list_that_is_not_whole_says_so(vrx: &mut Vrx) {
     const AVATARS: &str = "Some avatars couldn’t be shown.";
@@ -7416,6 +7456,10 @@ const SIGNED_OUT: &[Check] = &[
     (
         "a page says when it may be out of date",
         a_page_says_when_it_may_be_out_of_date,
+    ),
+    (
+        "the inbox is up to the live connection alone",
+        the_inbox_is_up_to_the_live_connection_alone,
     ),
     (
         "a list that is not whole says so",

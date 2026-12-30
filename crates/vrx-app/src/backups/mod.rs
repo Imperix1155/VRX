@@ -96,20 +96,13 @@ pub enum Ended {
 /// What there is to say about a restore that worked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Back {
-    pub before: Before,
+    /// The history from before was damaged. Its file has another name now, and only the notes,
+    /// stars and linked friends are in the copy of what was there.
+    pub was_damaged: bool,
+    /// That copy is in VRX's own folder, because the chosen one cannot be used.
+    pub is_in_own: bool,
     /// Something in the backup is older than the user keeps anything, so it is not back.
     pub lacks_older: bool,
-}
-
-/// Where the user finds what was there before a restore.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Before {
-    InFolder,
-    /// In VRX's own, because the chosen one cannot be used.
-    InOwnFolder,
-    /// The history was damaged. Its file has another name now, and only the notes, stars and
-    /// linked friends are in a copy.
-    Damaged,
 }
 
 /// Why nothing was brought in from another app.
@@ -117,6 +110,8 @@ pub enum Before {
 pub enum NotIn {
     /// Nobody is signed in to the platform it is about.
     SignedOut(Platform),
+    /// VRX does not know yet who the friends are there.
+    NoFriends(Platform),
     Because(NotBrought),
 }
 
@@ -259,6 +254,12 @@ impl Backups {
             backups.ended = Some(Ended::NotBroughtIn(app.name, NotIn::SignedOut(platform)));
             return cx.refresh_windows();
         };
+        if !store.links.knows_friends(platform) {
+            // Since when somebody is a friend is only saved for whom VRX knows as one.
+            let backups = &mut cx.global_mut::<Store>().backups;
+            backups.ended = Some(Ended::NotBroughtIn(app.name, NotIn::NoFriends(platform)));
+            return cx.refresh_windows();
+        }
         let since = oldest_kept(store.settings.keep_for, SystemTime::now());
         let history = store.history.clone();
         // Signing out ends it, and so does the wish to keep nothing.
@@ -716,7 +717,7 @@ async fn restore(cx: &mut AsyncApp, from: PathBuf) -> Ended {
             safety,
         }) => {
             let was_damaged = set_aside.is_some();
-            let is_past = is_chosen && in_chosen.as_ref() != Some(&safety);
+            let is_in_own = is_chosen && in_chosen.as_ref() != Some(&safety);
             cx.update(|cx| {
                 if was_damaged {
                     Backups::leave_the_old(cx);
@@ -741,11 +742,8 @@ async fn restore(cx: &mut AsyncApp, from: PathBuf) -> Ended {
                 let clears = move || folder::clear_safeties(&safety, &home, mark);
                 cx.update(|cx| away(cx, clears)).await;
                 Ended::Restored(Back {
-                    before: match (was_damaged, is_past) {
-                        (true, _) => Before::Damaged,
-                        (false, true) => Before::InOwnFolder,
-                        (false, false) => Before::InFolder,
-                    },
+                    was_damaged,
+                    is_in_own,
                     lacks_older: has_older,
                 })
             } else {

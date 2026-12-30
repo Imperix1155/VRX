@@ -38,8 +38,10 @@ const REQUESTED: Words = words(
 );
 const EMPTY: Words = words("Nothing waiting", "届いているものはありません");
 const EMPTY_DETAIL: Words = words(
-    "Invites and friend requests that arrive while VRX is open show up here.",
-    "VRXの起動中に届いた招待とフレンドリクエストがここに表示されます。",
+    "Invites and friend requests that arrive while VRX is connected show up here. Look for \
+     earlier ones in the game.",
+    "VRXが接続している間に届いた招待とフレンドリクエストがここに表示されます。それより前のものは\
+     ゲーム内で確認してください。",
 );
 const HELP: Words = words("About the inbox", "受信箱について");
 const HELP_ANSWER: Words = words(
