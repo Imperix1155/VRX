@@ -628,7 +628,7 @@ impl Links {
 
     /// Sees whether the computer slept since the last time, and gives back whether that was
     /// for long. Then nobody knows anymore where friends are.
-    fn look_at_the_clocks(cx: &mut App) -> bool {
+    pub fn look_at_the_clocks(cx: &mut App) -> bool {
         let now = (cx.background_executor().now(), SystemTime::now());
         let Some(before) = cx.global_mut::<Store>().links.clocks.replace(now) else {
             return false;
@@ -1673,6 +1673,8 @@ mod tests {
         let sleeps = |cx: &mut App, slept| {
             let now = cx.background_executor().now();
             let links = &mut cx.global_mut::<Store>().links;
+            // VRX looks when it opens, so the first sleep counts before a minute is over.
+            assert!(links.clocks.is_some());
             links.clocks = Some((now, SystemTime::now() - slept));
             links.woke_at = None;
         };

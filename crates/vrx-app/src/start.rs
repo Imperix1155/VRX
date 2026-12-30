@@ -136,6 +136,8 @@ fn set_up(cx: &mut App, parts: Parts) -> Result<()> {
     // VRX says itself when it ends.
     cx.set_quit_mode(QuitMode::Explicit);
     cx.on_window_closed(window_closed).detach();
+    // The computer can go to sleep before the first minute is over.
+    Links::look_at_the_clocks(cx);
     cx.on_system_wake(Links::wake).detach();
     end_quiet_when_over(cx);
     Store::watch_history(cx);
