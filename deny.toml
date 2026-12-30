@@ -11,12 +11,6 @@ targets = [
 [advisories]
 # A package nobody maintains is only worth stopping for when VRX uses it itself.
 unmaintained = "workspace"
-ignore = [
-  # VRX uses zbus 5.19.1 and 6.9.0 on Linux, and both are corrected. The notice only knows that
-  # of 6.9.0 yet. Take this out when it also names 5.19.1:
-  # https://github.com/rustsec/advisory-db/pull/3841
-  { id = "RUSTSEC-2026-0724", reason = "zbus 5.19.1 is corrected, and the notice does not say so yet" },
-]
 
 [licenses]
 allow = [
