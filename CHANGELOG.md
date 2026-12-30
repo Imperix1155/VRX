@@ -17,6 +17,9 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
 - Friends who just hid where they are stay hidden, also when a list from a moment before comes in.
 - VRX no longer notes that somebody stopped being your friend when the platform only left them out
   of a list now and then.
+- After your computer slept for a while, **Join** no longer leads to where a friend was before.
+- The **Inbox** says **Nothing waiting** only when VRX can know that. When there has been no live
+  connection for two minutes, it says so, and so do the pages about friends.
 - Turning **Save notes to my accounts** off now also stops a note that was still waiting to go out.
 - When answers keep breaking off, VRX now leaves the platform alone for a minute, as it does when
   there is no answer at all.

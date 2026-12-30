@@ -1,6 +1,8 @@
 //! What a page says about the platforms it needs something from: that nobody is
 //! signed in, that it is on its way, that it did not come.
 
+use std::time::Instant;
+
 use gpui::{App, ParentElement};
 use vrx_core::{FavoriteKind, Platform};
 use vrx_platforms::Problem;
@@ -30,6 +32,11 @@ const OFFLINE: Words = words("VRX cannot reach {} right now.", "いま{}に接�
 const NOBODY_SEEN: Words = words(
     "VRX can’t see yet who is online on {}. It keeps trying.",
     "{}で誰がオンラインかまだ確認できません。接続を試み続けています。",
+);
+
+const OUT_OF_TOUCH: Words = words(
+    "No live connection to {} right now, so this may be out of date. VRX keeps trying.",
+    "いま{}とのライブ接続が切れているため、最新ではない可能性があります。再接続を続けています。",
 );
 
 /// What something is called on one page. Each has a `{}` for the platform.
@@ -198,6 +205,15 @@ impl Sources {
         sources
     }
 
+    /// For what only the live connection brings. Before the first one, nobody knows.
+    pub fn live(told: Told, ui: &Ui, store: &Store) -> Self {
+        let answer = |platform| match store.links.list(platform)? {
+            Answer::Here(_) if store.links.heard(platform) == 0 => Some(Answer::Loading),
+            answer => Some(answer),
+        };
+        Self::new(About::Friends, told, ui, store, answer)
+    }
+
     /// For what this computer knows about the user's own accounts.
     pub fn accounts(told: Told, ui: &Ui, store: &Store) -> Self {
         let is_known = |platform| store.links.owner(platform).map(|_| Answer::Here(None));
@@ -323,13 +339,33 @@ impl Sources {
     }
 }
 
-/// Says where everybody looks offline because VRX does not know better.
-pub fn nobody_seen(ui: &Ui, store: &Store) -> Vec<Warning> {
+/// Says where everybody looks offline because VRX does not know better, and where they
+/// may have gone somewhere else since.
+pub fn unseen(ui: &Ui, store: &Store, now: Instant) -> Vec<Warning> {
+    let lacks = |platform: &Platform| store.links.lacks_who_is_online(*platform);
     let shown = ui.platforms.iter().filter(|one| ui.shows(*one));
-    let unseen = shown.filter(|one| store.links.lacks_who_is_online(*one));
-    unseen
-        .map(|one| warning(fill(ui.say(NOBODY_SEEN), one.info().name)))
+    let nobody = shown.filter(lacks).map(|one| said_of(NOBODY_SEEN, one, ui));
+    let old = without_touch(ui, store, now).filter(|one| !lacks(one));
+    let old = old.map(|one| said_of(OUT_OF_TOUCH, one, ui));
+    nobody.chain(old).collect()
+}
+
+/// Says from where VRX has heard nothing for a while, also about what only the live
+/// connection brings.
+pub fn out_of_touch(ui: &Ui, store: &Store, now: Instant) -> Vec<Warning> {
+    let platforms = without_touch(ui, store, now);
+    platforms
+        .map(|one| said_of(OUT_OF_TOUCH, one, ui))
         .collect()
+}
+
+fn without_touch(ui: &Ui, store: &Store, now: Instant) -> impl Iterator<Item = Platform> {
+    let shown = ui.platforms.iter().filter(|one| ui.shows(*one));
+    shown.filter(move |one| store.links.is_out_of_touch(*one, now))
+}
+
+fn said_of(words: Words, platform: Platform, ui: &Ui) -> Warning {
+    warning(fill(ui.say(words), platform.info().name))
 }
 
 /// How it stands before there is a link to an account, or when it broke.

@@ -45,6 +45,11 @@ const DOUBT_AGAIN_AFTER: Duration = Duration::from_secs(5 * 60);
 /// when no answer is clear. It waits twice as long each time. This begins again when the
 /// connection worked in between.
 const DOUBTS_MOST: u32 = 3;
+/// How long there is no live connection before VRX says so on a page. A short break is
+/// common, and the next list brings what it missed.
+const OUT_OF_TOUCH_AFTER: Duration = Duration::from_secs(2 * 60);
+/// When the computer slept for this long, most friends are somewhere else by now.
+const PLACES_LAST: Duration = Duration::from_secs(10 * 60);
 /// The most places that wait to be looked up. The oldest are let go.
 const LOOK_UPS_MOST: usize = 300;
 /// How often VRX asks about one of them that gets no answer. It waits twice as long each
@@ -135,6 +140,8 @@ struct Link {
     live: Live,
     watch: Watch,
     is_connected: bool,
+    /// Since when there is no live connection. `None` while there is one.
+    gone_since: Option<Instant>,
     /// How many connections in a row broke off before they were steady.
     breaks: u32,
     /// The connection has just come back, and VRX has not asked for the list since the last
@@ -406,6 +413,13 @@ impl Links {
         link.is_some_and(|link| link.is_connected)
     }
 
+    /// Whether there has been no live connection for so long that a lot can have happened
+    /// without VRX.
+    pub fn is_out_of_touch(&self, platform: Platform, now: Instant) -> bool {
+        let gone = self.links.get(&platform).and_then(|link| link.gone_since);
+        gone.is_some_and(|gone| now.duration_since(gone) >= OUT_OF_TOUCH_AFTER)
+    }
+
     /// Whether the friends are here, but not who of them is online: only the connection
     /// says it there, and that did not come.
     pub fn lacks_who_is_online(&self, platform: Platform) -> bool {
@@ -613,9 +627,20 @@ impl Links {
     /// Sees whether the computer slept since the last time.
     fn look_at_the_clocks(cx: &mut App) {
         let now = (cx.background_executor().now(), SystemTime::now());
-        let before = cx.global_mut::<Store>().links.clocks.replace(now);
-        if let Some(slept) = before.and_then(|before| slept(before, now)) {
+        let Some(before) = cx.global_mut::<Store>().links.clocks.replace(now) else {
+            return;
+        };
+        if let Some(slept) = slept(before, now) {
             Self::slept(cx, slept);
+        }
+        // While the computer is awake, that is a minute at most.
+        let passed = now.1.duration_since(before.1);
+        if passed.is_ok_and(|passed| passed >= PLACES_LAST) {
+            let Store { links, data, .. } = cx.global_mut::<Store>();
+            for link in links.links.values() {
+                link.live.forget_places(data);
+            }
+            cx.refresh_windows();
         }
     }
 
@@ -695,6 +720,11 @@ impl Links {
         let there: Vec<Platform> = there.map(|(platform, _)| *platform).collect();
         for platform in there {
             begin_anew(cx, platform);
+        }
+        // Each gets a moment to come back before a page says that it is gone.
+        let now = cx.background_executor().now();
+        for link in cx.global_mut::<Store>().links.links.values_mut() {
+            link.gone_since = link.gone_since.map(|_| now);
         }
     }
 
@@ -789,6 +819,7 @@ fn begin(cx: &mut App, platform: Platform, session: Session, adapter: Arc<dyn Ad
         live,
         watch: Watch::default(),
         is_connected: false,
+        gone_since: Some(cx.background_executor().now()),
         breaks: 0,
         is_back: false,
         has_list: false,
@@ -1007,7 +1038,7 @@ pub fn hear(cx: &mut App, platform: Platform, news: Vec<News>) {
     for news in news {
         if news == News::Connected {
             logbook::write_why("The live connection is there", &platform);
-            link.is_connected = true;
+            (link.is_connected, link.gone_since) = (true, None);
             // When they keep breaking off, one more says nothing.
             link.is_back = link.trouble == Some(Problem::Offline) && link.breaks <= 1;
             links.refused.remove(&platform);
@@ -1042,6 +1073,7 @@ pub fn hear(cx: &mut App, platform: Platform, news: Vec<News>) {
 
 /// The connection ended after a while.
 pub fn cut_off(cx: &mut App, platform: Platform, why: Problem, lasted: Duration) {
+    let now = cx.background_executor().now();
     let Store {
         data,
         links,
@@ -1052,6 +1084,7 @@ pub fn cut_off(cx: &mut App, platform: Platform, why: Problem, lasted: Duration)
         return;
     };
     let was_there = mem::take(&mut link.is_connected);
+    link.gone_since.get_or_insert(now);
     link.is_back = false;
     link.live.cut_off(data);
     link.let_go_of_mine();
@@ -1324,7 +1357,7 @@ pub fn oldest_kept(keep: KeepFor) -> Option<SystemTime> {
 #[cfg(test)]
 mod tests {
     use gpui::TestAppContext;
-    use vrx_core::{Event, Happening, Secret};
+    use vrx_core::{Event, Friend, Happening, Secret};
 
     use super::*;
     use crate::{
@@ -1598,6 +1631,37 @@ mod tests {
         // before the first look.
         let lists: usize = looks(6, Duration::ZERO).iter().sum();
         assert_eq!(lists, LISTS_AN_HOUR - 1);
+    }
+
+    /// Nobody may be sent to where a friend was the evening before.
+    #[test]
+    fn a_long_sleep_leaves_nobody_where_they_were() {
+        let cx = TestAppContext::single();
+        cx.update(|cx| set_up_sample(cx, true)).unwrap();
+        cx.run_until_parked();
+        let cx = Vrx(cx);
+        let can_be_joined = || {
+            cx.read(|cx| {
+                let friends = Store::of(cx).data.friends().values();
+                let theirs = friends.filter(|friend| friend.platform == PLATFORM);
+                theirs.filter_map(Friend::joinable_place).count()
+            })
+        };
+        let all = can_be_joined();
+        assert!(all > 0);
+        for (slept, stay) in [(PLACES_LAST / 2, all), (PLACES_LAST, 0)] {
+            cx.update(|cx| {
+                let now = cx.background_executor().now();
+                let links = &mut cx.global_mut::<Store>().links;
+                links.clocks = Some((now, SystemTime::now() - slept));
+                links.woke_at = None;
+                Links::wake(cx);
+            });
+            assert_eq!(can_be_joined(), stay, "{slept:?}");
+            cx.executor().advance_clock(Duration::from_secs(10));
+            cx.run_until_parked();
+            assert_eq!(can_be_joined(), all, "the list says it again");
+        }
     }
 
     #[test]

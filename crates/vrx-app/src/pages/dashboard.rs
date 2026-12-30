@@ -430,7 +430,7 @@ impl Render for Dashboard {
             Store::offer_order(cx, at, Some(PointedAt { shown, index }));
         });
         let mut notices = sources.notices(ui);
-        notices.extend(sources::nobody_seen(ui, store));
+        notices.extend(sources::unseen(ui, store, cx.background_executor().now()));
         let notices = (!notices.is_empty()).then(|| stack().children(notices));
         let loading = !sources.is_here() && sources.is_loading();
         let loading = loading.then(|| loading_rows("loading", 2));

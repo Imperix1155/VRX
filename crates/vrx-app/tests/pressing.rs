@@ -6695,6 +6695,43 @@ fn who_is_online_is_not_made_up(vrx: &mut Vrx) {
     assert!(friends(vrx, FIRST, DEAF) > 0 && !vrx.shows(UNSEEN));
 }
 
+/// Invites, and where friends go, only come over the connection. Without one for a while,
+/// a page cannot say that nothing is there, or that this is how it is.
+fn a_page_says_when_it_may_be_out_of_date(vrx: &mut Vrx) {
+    const NOTHING: &str = "Nothing waiting";
+    let name = FIRST.info().name;
+    let is_old = format!("No live connection to {name} right now, so this may be out of date.");
+    let signs_in = |vrx: &mut Vrx, key: &str| {
+        vrx.cx.update(|cx| {
+            Accounts::sign_in(cx, FIRST, "Mica".into(), Secret::new(key));
+            Store::change(cx, |store| store.data.inbox.clear());
+        });
+        vrx.draw();
+        assert!(is_signed_in(vrx));
+    };
+    signs_in(vrx, DEAF);
+    vrx.press("Inbox");
+    assert!(
+        !vrx.shows(NOTHING) && !vrx.shows(&is_old),
+        "it only just began"
+    );
+    vrx.wait(3 * 60);
+    for page in ["Inbox", "Friends", "Hot Instances", "Dashboard"] {
+        vrx.press(page);
+        assert!(vrx.shows(&is_old) && !vrx.shows(NOTHING), "{page}");
+    }
+    vrx.cx.update(|cx| Accounts::sign_out(cx, FIRST));
+    vrx.draw();
+    signs_in(vrx, "key");
+    vrx.change(|store| store.data.inbox.clear());
+    vrx.press("Inbox");
+    assert!(vrx.shows(NOTHING) && !vrx.shows(&is_old));
+    // A short break is nothing to talk about.
+    vrx.cx.update(Links::wake);
+    vrx.draw();
+    assert!(vrx.shows(NOTHING) && !vrx.shows(&is_old));
+}
+
 /// What a list leaves out is said, or the user looks for something that is not gone.
 fn a_list_that_is_not_whole_says_so(vrx: &mut Vrx) {
     const AVATARS: &str = "Some avatars couldn’t be shown.";
@@ -7325,6 +7362,10 @@ const SIGNED_OUT: &[Check] = &[
         a_sign_in_is_not_checked_without_end,
     ),
     ("who is online is not made up", who_is_online_is_not_made_up),
+    (
+        "a page says when it may be out of date",
+        a_page_says_when_it_may_be_out_of_date,
+    ),
     (
         "a list that is not whole says so",
         a_list_that_is_not_whole_says_so,

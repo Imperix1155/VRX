@@ -511,7 +511,7 @@ impl Render for Friends {
                             .at_end(refresh),
                     )
                     .children(sources.notices(ui))
-                    .children(sources::nobody_seen(ui, store))
+                    .children(sources::unseen(ui, store, cx.background_executor().now()))
                     .child(text_field("search", &self.search, ui.say(SEARCH)))
                     .children(list)
                     .children(loading)

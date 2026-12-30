@@ -263,7 +263,9 @@ longer at random (`with_jitter`), so that many copies of VRX do not ask at the s
 the computer slept, `Links::wake` opens each live connection anew, because an old one can look
 open and never say anything again. On macOS and Linux the clock that VRX waits by stands still in a
 sleep. `Links::slept` moves back whatever VRX remembers the time of, so that it gets old all the
-same. Take the time from `cx.background_executor().now()` where a test should be able to move it.
+same. After 10 minutes or more (`PLACES_LAST` in `link.rs`), VRX also forgets where friends are
+until the next list says it. Take the time from `cx.background_executor().now()` where a test
+should be able to move it.
 
 ## Accounts
 

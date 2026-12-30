@@ -197,7 +197,7 @@ impl Render for Inbox {
         let ui = cx.global::<Ui>();
         let store = Store::of(cx);
         let page = page_with_top(PageId::Inbox, cx);
-        let sources = Sources::friends(sources::INBOX, ui, store);
+        let sources = Sources::live(sources::INBOX, ui, store);
         if let Some(connect) = sources.connect(Icon::Inbox, ui) {
             return page.child(glass_panel().child(connect));
         }
@@ -205,7 +205,10 @@ impl Render for Inbox {
         let (requests, invites): (Vec<_>, Vec<_>) =
             shown.partition(|item| matches!(item.what, Request::Friend));
         let waiting = requests.len() + invites.len();
-        let notices = sources.notices(ui);
+        let mut notices = sources.notices(ui);
+        let silent = sources::out_of_touch(ui, store, cx.background_executor().now());
+        let is_silent = !silent.is_empty();
+        notices.extend(silent);
         let rows = invites.iter().chain(&requests);
         let rows = rows.map(|item| Key::new(item.platform, &item.id));
         self.draws(rows.collect(), notices.len(), cx);
@@ -229,12 +232,11 @@ impl Render for Inbox {
                 cx.notify();
             }));
         let answer = self.explaining.then(|| note(ui.say(HELP_ANSWER)));
-        // Nothing is only nothing once every platform answered.
-        let is_known = sources.is_all_here();
-        let empty = (waiting == 0 && is_known)
+        // Nothing is only nothing once every platform answered, and can still say more.
+        let is_nothing = waiting == 0 && !is_silent;
+        let empty = (is_nothing && sources.is_all_here())
             .then(|| empty_state(Icon::Inbox, ui.say(EMPTY), ui.say(EMPTY_DETAIL)));
-        let loading = (waiting == 0 && !is_known && sources.is_loading())
-            .then(|| loading_rows("loading", ROWS));
+        let loading = (is_nothing && sources.is_loading()).then(|| loading_rows("loading", ROWS));
         page.child(
             glass_panel().child(
                 stack()

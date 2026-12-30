@@ -128,7 +128,7 @@ impl Render for Hot {
             .child(toolbar().at_end(least_friends(ui, store)).at_end(help))
             .children(answer(self.explaining, ui))
             .children(sources.notices(ui))
-            .children(sources::nobody_seen(ui, store));
+            .children(sources::unseen(ui, store, cx.background_executor().now()));
         let content = if !rooms.is_empty() {
             let cards = long_card_grid(rooms, |room, width, cx| {
                 let shown = Shown::on_card(width);
