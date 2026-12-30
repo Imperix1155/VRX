@@ -2929,6 +2929,8 @@ fn the_users_own_profile_can_be_changed(vrx: &mut Vrx) {
     assert_eq!(vrx.popup(), None);
     open(vrx);
     vrx.press("Bio");
+    // It stops at what the platform has.
+    vrx.key("secondary-z");
     vrx.key("escape");
     assert_eq!(vrx.popup(), None, "nothing was typed yet");
     open(vrx);

@@ -68,6 +68,15 @@ impl Typed {
         self.state.update(cx, |state, cx| state.emplace(text, cx));
     }
 
+    /// Puts something in that is no change by the user, such as what a platform has. Undo
+    /// stops there.
+    pub fn fill(&self, text: &str, cx: &mut App) {
+        self.set(text, cx);
+        if let Some(past) = &self.past {
+            past.replace(Past::new(text));
+        }
+    }
+
     /// Keeps what is in the box for Undo. Not while an input method is at work on a word, as
     /// for Japanese, and then this is `false`.
     fn remember(&self, window: &mut Window, cx: &mut App) -> bool {
@@ -726,6 +735,12 @@ mod tests {
         assert_eq!(shown(cx), "");
         cx.simulate_keystrokes("secondary-z");
         assert_eq!(shown(cx), "abx");
+
+        // But not to before what a platform has.
+        cx.update(|_, cx| typed.fill("Rin", cx));
+        cx.run_until_parked();
+        cx.simulate_keystrokes("secondary-z");
+        assert_eq!(shown(cx), "Rin");
     }
 
     /// What a box does: it looks for places in what it shows, and changes them.

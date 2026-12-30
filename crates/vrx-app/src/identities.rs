@@ -289,7 +289,7 @@ impl Identities {
                 if let Some((one, other)) = &pair {
                     Store::change_settings(cx, |settings| settings.link(one, other));
                     // The other one may have had a name already.
-                    this.name.set(&name_of(one, cx), cx);
+                    this.name.fill(&name_of(one, cx), cx);
                 }
                 this.go(Step::Accounts, cx);
             }));
@@ -315,7 +315,7 @@ impl Identities {
                 if let Some((account, shown)) = &pair {
                     Store::change_settings(cx, |settings| settings.unlink_shown(account, shown));
                     // A link that only shows under another account keeps its name.
-                    this.name.set(&name_of(account, cx), cx);
+                    this.name.fill(&name_of(account, cx), cx);
                 }
                 this.go(Step::Accounts, cx);
             }));

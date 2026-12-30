@@ -54,7 +54,7 @@ impl Search {
         // What is on the page was found by these, when only the window was closed.
         let words = Store::of(cx).searching.clone().unwrap_or_default();
         let typed = Typed::new("", cx);
-        typed.set(&words, cx);
+        typed.fill(&words, cx);
         typed.focus(window, cx);
         Self {
             typed,
