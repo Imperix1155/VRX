@@ -41,11 +41,14 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
   within a minute. And when VRCX was cut off and looks open to VRX, the message says what helps.
 - Restoring a backup works while nobody may write to your backup folder, or its drive is full: the
   copy of what you had goes to VRX's own folder then. A backup with nothing but earlier names of your
-  friends brings those back, too.
+  friends brings those back, too. And that copy stays when your computer's clock leaps before you
+  restore another one.
 - **Clear** on **Activity** can be pressed while the list is empty, because it also deletes what does
-  not show there.
+  not show there. It deletes all earlier names of your friends, also when your computer's clock was
+  wrong for a while.
 - With **Automatic updates** off, VRX no longer downloads a still newer version by itself while one
-  waits. It offers it to you.
+  waits. It offers it to you. When you turn them off, only a version that you pressed for stays ready
+  to install.
 - The notice about a damaged history stays when a restored backup brought no history back.
 - One file that VRX cannot delete no longer keeps it from tidying up the pictures it saved. And a
   picture that a platform does not have is not asked for again when the window moves to another

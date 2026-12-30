@@ -321,7 +321,8 @@ The IDs of the user's own accounts are in it.
 - A restore that worked deletes earlier safety copies (`clear_safeties`): those older than 7
   days, and beyond 5 the oldest. So somebody who tries one backup after another can still go back
   to what they had first. Without another restore, one goes with the automatic backups: after 7
-  days, once `backups_kept` newer backups with history are there.
+  days, once `backups_kept` newer backups with history are there. When the computer's clock leaps,
+  VRX still knows how old a copy is that it made since it opened.
 - The list to restore from has the safety copies in VRX's own folder whatever their mark is.
 - A copy is written to `copying.db`, checked like a backup that is to be restored, and only
   then put in place.
@@ -402,9 +403,10 @@ date somebody became a friend only for them. When some of them did not come yet,
 says so, and doing it again later adds the rest. That date is taken however old it is, if VRX has
 none.
 Names and stays older than `keep_for` are left out, by [the same time](#how-much-stays) as
-everywhere. A stay that VRX has already, within 60 seconds, is not added twice. The other app has
-one log for everybody who plays on the computer. When the user was only a guest in somebody else's
-room, each time they came is a stay of its own.
+everywhere. Nobody is in an instance twice at the same time. So a stay is not added when VRX has one
+in the same instance that overlaps with it, or one from the user's own log that began within 60
+seconds of it. The other app has one log for everybody who plays on the computer. When the user was
+only a guest in somebody else's instance, each time they came is a stay of its own.
 
 ## pictures/
 

@@ -158,6 +158,8 @@ pub struct Backups {
     busy: Option<Busy>,
     /// Numbers what VRX was busy with.
     began: u64,
+    /// Where restores put what was there, and when, since VRX opened. The newest is last.
+    safeties: Vec<(PathBuf, Instant)>,
     /// Ends the reading of another app's history.
     stop: Option<Stop>,
     looked_at: Option<Instant>,
@@ -208,6 +210,15 @@ impl Backups {
 
     pub const fn unseen(&self) -> Option<Ended> {
         self.unseen
+    }
+
+    /// The copies that restores made of what was there, as far as VRX knows that they are not
+    /// old, whatever this computer's clock says.
+    fn recent_safeties(&self, now: Instant) -> Vec<PathBuf> {
+        let is_recent =
+            |(_, made): &&(PathBuf, Instant)| now.duration_since(*made) < folder::SAFETY_STAYS;
+        let recent = self.safeties.iter().filter(is_recent);
+        recent.map(|(file, _)| file.clone()).collect()
     }
 
     /// The user saw what did not work.
@@ -718,12 +729,13 @@ async fn look(cx: &mut AsyncApp, folder: PathBuf, is_own: bool) {
         // before this one.
         let goes = settings.backs_up && settings.backup_mark == mark;
         let keep = goes.then_some(settings.backups_kept as usize);
+        let recent = recent_safeties(cx);
         away(cx, move || {
             let copies = folder::to_pick(&folder, &home)?;
             let Some(keep) = keep else {
                 return Ok(copies);
             };
-            folder::thin_out(&copies, mark, keep);
+            folder::thin_out(&copies, &recent, mark, keep);
             folder::to_pick(&folder, &home)
         })
     });
@@ -736,6 +748,11 @@ async fn look(cx: &mut AsyncApp, folder: PathBuf, is_own: bool) {
             backups.trouble = trouble;
         }
     });
+}
+
+fn recent_safeties(cx: &App) -> Vec<PathBuf> {
+    let now = cx.background_executor().now();
+    Store::of(cx).backups.recent_safeties(now)
 }
 
 /// Puts a backup in the place of everything there is. A copy of that goes to the folder
@@ -795,6 +812,9 @@ async fn restore(cx: &mut AsyncApp, from: PathBuf) -> Ended {
             let was_damaged = set_aside.is_some();
             let is_in_own = is_chosen && in_chosen.as_ref() != Some(&safety);
             cx.update(|cx| {
+                let now = cx.background_executor().now();
+                let backups = &mut cx.global_mut::<Store>().backups;
+                backups.safeties.push((safety, now));
                 if was_damaged {
                     Backups::leave_the_old(cx);
                 }
@@ -815,8 +835,11 @@ async fn restore(cx: &mut AsyncApp, from: PathBuf) -> Ended {
             });
             let is_saved = cx.update(Store::save).await;
             if is_saved {
-                let clears = move || folder::clear_safeties(&safety, &home, mark);
-                cx.update(|cx| away(cx, clears)).await;
+                let cleared = cx.update(|cx| {
+                    let recent = recent_safeties(cx);
+                    away(cx, move || folder::clear_safeties(&recent, &home, mark))
+                });
+                cleared.await;
                 Ended::Restored(Back {
                     was_damaged,
                     is_in_own,

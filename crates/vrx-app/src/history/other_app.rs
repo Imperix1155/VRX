@@ -88,9 +88,12 @@ const LONGEST: usize = 2_048;
 const LONGEST_NAME: usize = 256;
 /// A file where anything is longer than this is not what it says.
 const LONGEST_VALUE: i32 = 16 * 1024 * 1024;
-/// The same room again so soon is the same stay, when VRX has it from somewhere else. Two
-/// apps do not write down the same moment.
+/// The same room so soon before or after is the same stay, when VRX has it from a log of the
+/// user's own. Two apps do not write down the same moment.
 const SAME_WITHIN: i64 = 60;
+/// Nobody stays in one room for longer, in seconds. VRX does not look further back for a stay
+/// that it has already.
+const STAYS_WITHIN: i64 = 7 * 24 * 60 * 60;
 /// The same for a name, which one app may notice much later than the other.
 const SAME_NAME_WITHIN: i64 = 24 * 60 * 60;
 
@@ -255,9 +258,10 @@ impl Visits {
                 ..room.clone()
             }
         };
-        // Everyone who is there already is named when the user comes in, not before.
-        let is_guest = |one: &Person| one.came < first - SAME_WITHIN;
-        if self.people.iter().any(is_guest) {
+        // In a log of their own, going ends the room. And everyone who is there already is
+        // named when the user comes in, not before.
+        let was_there = |one: &Person| one.came < first - SAME_WITHIN;
+        if self.mine.len() > 1 || self.people.iter().any(was_there) {
             // Between two times, they were somewhere else.
             let times = self.mine.iter();
             times
@@ -506,10 +510,6 @@ impl Reader<'_> {
             self.brought.has_others = true;
             return Ok(());
         }
-        // Whatever VRX has from this file now has a higher number than all there was.
-        let last = "SELECT COALESCE(MAX(id), 0) FROM stays";
-        let last = self.save(move |all, _| all.query_row(last, [], |row| row.get(0)));
-        let last: i64 = last.await?;
         let from = Timestamp::from_second(first.came).unwrap_or_default();
         // Its times begin with this, so the order of the letters is that of the times.
         let from = from.strftime("%Y-%m-%dT%H:%M:%S").to_string();
@@ -552,7 +552,7 @@ impl Reader<'_> {
                 done.add(visits.of(&rooms[before]), self.since);
                 if done.is_much() {
                     let some = mem::take(&mut done.rooms);
-                    let saved = self.save(move |all, owner| save_rooms(all, owner, &some, last));
+                    let saved = self.save(move |all, owner| save_rooms(all, owner, &some));
                     self.brought.rooms += saved.await?;
                 }
             }
@@ -568,7 +568,7 @@ impl Reader<'_> {
         done.add(visits.of(&rooms[index]), self.since);
         self.brought.has_others = done.count < rooms.len();
         self.brought.has_older |= done.has_older;
-        let saved = self.save(move |all, owner| save_rooms(all, owner, &done.rooms, last));
+        let saved = self.save(move |all, owner| save_rooms(all, owner, &done.rooms));
         self.brought.rooms += saved.await?;
         Ok(())
     }
@@ -599,15 +599,10 @@ impl Reader<'_> {
     }
 }
 
-/// Saves the ones VRX does not have, and says how many that were. `last` is the highest
-/// number that a stay had before anything of this file came along: two in the same file are
-/// two, however soon the user came back.
-fn save_rooms(
-    all: &Transaction<'_>,
-    owner: &Owner,
-    rooms: &[Room],
-    last: i64,
-) -> rusqlite::Result<usize> {
+/// Saves the ones VRX does not have, and says how many that were. Nobody is in a room twice at
+/// the same time, so two whose times overlap are one, wherever VRX has the other one from. Two
+/// that do not are two, however soon the user came back.
+fn save_rooms(all: &Transaction<'_>, owner: &Owner, rooms: &[Room]) -> rusqlite::Result<usize> {
     let platform = owner.platform.info().acronym;
     let mut saved = 0;
     for room in rooms {
@@ -618,7 +613,9 @@ fn save_rooms(
                 "INSERT INTO stays (platform, account, room, world, came, gone, last, is_here)
                  SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?6, FALSE WHERE NOT EXISTS (
                      SELECT 1 FROM stays WHERE platform = ?1 AND account = ?2 AND room = ?3
-                     AND ABS(came - ?5) <= ?7 AND (log IS NOT NULL OR id <= ?8))",
+                     AND came BETWEEN ?5 - ?8 AND ?6 + ?7
+                     AND (came = ?5 OR came < ?6 AND COALESCE(gone, last) > ?5
+                         OR log IS NOT NULL AND ABS(came - ?5) <= ?7))",
             )?
             .execute((
                 platform,
@@ -628,7 +625,7 @@ fn save_rooms(
                 room.came,
                 gone,
                 SAME_WITHIN,
-                last,
+                STAYS_WITHIN,
             ))?;
         if is_new == 0 {
             continue;
@@ -816,6 +813,22 @@ mod tests {
         written.parse::<Timestamp>().unwrap().try_into().unwrap()
     }
 
+    /// The user can have cleared it when this computer's clock was behind.
+    #[test]
+    fn clearing_leaves_nothing_whatever_the_clock_says() {
+        let here = Here::new("clear", &THEIRS.replace("2026-", "2096-"));
+        assert_eq!(here.bring().unwrap().names, 1);
+        let is_known = |facts: Facts| {
+            let is_since = matches!(facts.since, Some(Since::On(_)));
+            (is_since, !facts.names.is_empty())
+        };
+        assert_eq!(is_known(here.facts()), (true, true));
+        let last = super::super::Numbers::default().next();
+        here.history.clear(&here.owner, last, |_| true);
+        assert_eq!(is_known(here.facts()), (false, false));
+        fs::remove_dir_all(&here.folder).unwrap();
+    }
+
     #[test]
     fn it_brings_everything_along_once() {
         let here = Here::new("bring", THEIRS);
@@ -938,6 +951,39 @@ mod tests {
         fs::remove_dir_all(&here.folder).unwrap();
     }
 
+    /// The first time brought only some of it: because that was too old, or not there yet.
+    #[test]
+    fn a_visit_right_before_or_after_a_known_one_comes_along_later() {
+        let mut here = Here::new("before-known", &format!("{THEIRS}{GUEST}"));
+        for (since, rooms) in [("10:30:20", 2), ("10:29:59", 1), ("10:00:00", 0)] {
+            here.what.since = Some(at(&format!("2026-03-02T{since}Z")));
+            assert_eq!(here.bring().unwrap().rooms, rooms, "{since}");
+        }
+        assert_eq!(here.stays().len(), 3);
+        fs::remove_dir_all(&here.folder).unwrap();
+
+        // The user came right after the one whose room it is. That they came back says that
+        // it is not their own.
+        let theirs = format!("{THEIRS}{GUEST}").replace(
+            "T10:00:01.000Z', 'OnPlayerJoined', 'Oth",
+            "T10:29:30.000Z', 'OnPlayerJoined', 'Oth",
+        );
+        let later = "DELETE FROM gamelog_join_leave WHERE id >= 13;";
+        let here = Here::new("after-known", &format!("{theirs}{later}"));
+        let guest = |here: &Here| {
+            let stays = here.stays().into_iter();
+            stays.filter(|stay| stay.room == "room:3").count()
+        };
+        assert_eq!((here.bring().unwrap().rooms, guest(&here)), (3, 1));
+        fs::remove_file(&here.what.from).unwrap();
+        let file = Connection::open(&here.what.from).unwrap();
+        file.execute_batch(&theirs).unwrap();
+        file.close().unwrap();
+        assert_eq!((here.bring().unwrap().rooms, guest(&here)), (2, 3));
+        assert_eq!(here.bring().unwrap().rooms, 0);
+        fs::remove_dir_all(&here.folder).unwrap();
+    }
+
     #[test]
     fn a_guest_counts_from_when_they_came_not_from_when_the_room_began() {
         let mut here = Here::new("came-later", &format!("{THEIRS}{GUEST}"));
@@ -967,8 +1013,9 @@ mod tests {
             came,
             gone,
         };
-        let visits = |is_guest| Visits {
-            mine: vec![(1_000, Some(1_100)), (1_200, Some(1_300))],
+        let mine = [(1_000, Some(1_100)), (1_200, Some(1_300))];
+        let visits = |is_guest, times| Visits {
+            mine: mine[..times].to_vec(),
             people: vec![
                 person("early", if is_guest { 0 } else { 960 }, Some(970)),
                 person("gone just before", 960, Some(990)),
@@ -992,8 +1039,8 @@ mod tests {
             ("stays", 1_200, Some(1_280)),
             ("a moment", 1_250, Some(1_250)),
         ];
-        let sees = |is_guest: bool| {
-            let times = visits(is_guest).of(&room);
+        let sees = |is_guest, times| {
+            let times = visits(is_guest, times).of(&room);
             let times = times.iter().map(|room| {
                 let people = room.people.iter();
                 let people = people.map(|one| (one.id.clone(), one.came, one.gone));
@@ -1006,14 +1053,18 @@ mod tests {
             of.map(|(id, came, gone)| ((*id).to_owned(), *came, *gone))
                 .collect::<BTreeSet<_>>()
         };
-        // In somebody else's room, between two times the user was not there at all.
+        // In somebody else's room, between two times the user was not there at all. In their
+        // own there are no two.
         let expected = [
             (1_000, Some(1_100), all(&first)),
             (1_200, Some(1_280), all(&second)),
         ];
-        assert_eq!(sees(true), expected);
-        let both = [first, second].concat();
-        assert_eq!(sees(false), [(0, Some(1_280), all(&both))]);
+        assert_eq!(
+            (sees(true, 2), sees(false, 2)),
+            (expected.to_vec(), expected.to_vec())
+        );
+        assert_eq!(sees(true, 1), expected[..1]);
+        assert_eq!(sees(false, 1), [(0, Some(1_100), all(&first))]);
     }
 
     #[test]

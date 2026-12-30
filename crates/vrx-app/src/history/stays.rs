@@ -200,7 +200,7 @@ fn enter(
              SELECT id FROM stays
              WHERE platform = :platform AND account = :account AND room = :room
                AND log IS NULL AND came BETWEEN :came - 60 AND :came + 60
-             LIMIT 1
+             ORDER BY ABS(came - :came) LIMIT 1
          )",
     )?
     .execute(of)?;
@@ -541,23 +541,31 @@ impl Book {
             return Ok(Facts::default());
         }
         let of = (owner.platform.info().acronym, &owner.account, friend);
+        let cleared = self
+            .gone()
+            .filter_map(|gone| gone.clears_since(owner))
+            .max();
         let since = self.connection.query_row(
             "SELECT since, first_seen FROM friends
              WHERE platform = ?1 AND account = ?2 AND id = ?3",
             of,
             |row| {
-                let first_seen = moment(row.get(1)?);
-                let since = row.get::<_, Option<i64>>(0)?.map(moment);
-                Ok(since.map_or(Since::Before(first_seen), Since::On))
+                let first_seen: i64 = row.get(1)?;
+                let since: Option<i64> = row.get(0)?;
+                Ok(match (since, cleared) {
+                    (Some(since), None) => Since::On(moment(since)),
+                    (Some(_), Some(at)) => Since::Before(moment(first_seen.max(at))),
+                    (None, _) => Since::Before(moment(first_seen)),
+                })
             },
         );
         let mut names = self.connection.prepare_cached(
             "SELECT name, until FROM names
-             WHERE platform = ?1 AND account = ?2 AND friend = ?3 ORDER BY until DESC LIMIT ?4",
+             WHERE platform = ?1 AND account = ?2 AND friend = ?3 AND until > ?4
+             ORDER BY until DESC LIMIT ?5",
         )?;
-        let names = names.query_map((of.0, of.1, of.2, NAMES_MOST), |row| {
-            Ok((row.get(0)?, moment(row.get(1)?)))
-        })?;
+        let which = (of.0, of.1, of.2, self.names_wait_to_go(owner), NAMES_MOST);
+        let names = names.query_map(which, |row| Ok((row.get(0)?, moment(row.get(1)?))))?;
         let theirs = "FROM met JOIN stays ON stays.id = met.stay
                  AND stays.platform = met.platform AND stays.account = met.account
              WHERE met.platform = ?1 AND met.account = ?2 AND met.person = ?3 AND stays.came > ?4";

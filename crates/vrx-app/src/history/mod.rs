@@ -194,6 +194,37 @@ impl Gone {
         }
     }
 
+    /// Until when the names go that friends of this account had.
+    fn names_until(&self, owner: &Owner) -> Option<i64> {
+        match self {
+            Self::Until { at } => Some(*at),
+            Self::All { .. } => Some(i64::MAX),
+            Self::Kinds { .. } => self.clears(owner, RENAMED).then_some(i64::MAX),
+            Self::Stays { .. } => None,
+        }
+    }
+
+    /// When the user said that it goes since when this account's friends are friends, in
+    /// seconds.
+    fn clears_since(&self, owner: &Owner) -> Option<i64> {
+        match self {
+            Self::Kinds { last, .. } => self.clears(owner, ADDED).then_some(last / MICROSECONDS),
+            Self::All { at } => Some(*at),
+            Self::Until { .. } | Self::Stays { .. } => None,
+        }
+    }
+
+    /// Whether everything of this kind goes that friends of this account did.
+    fn clears(&self, owner: &Owner, kind: &'static str) -> bool {
+        match self {
+            Self::Kinds {
+                owner: of, kinds, ..
+            } => of == owner && kinds.contains(&kind),
+            Self::All { .. } => true,
+            Self::Until { .. } | Self::Stays { .. } => false,
+        }
+    }
+
     const fn has_friends(&self) -> bool {
         matches!(self, Self::All { .. })
     }
@@ -213,20 +244,19 @@ impl Gone {
                             ":last": last,
                         },
                     )?;
-                    let what_it_told = match *kind {
-                        "renamed" => {
-                            "DELETE FROM names
-                             WHERE platform = ?1 AND account = ?2 AND until <= ?3"
-                        }
-                        "added" => {
-                            "UPDATE friends SET since = NULL, first_seen = MAX(first_seen, ?3)
-                             WHERE platform = ?1 AND account = ?2 AND since <= ?3"
-                        }
-                        _ => continue,
-                    };
-                    let until = last / MICROSECONDS;
-                    let of = (owner.platform.info().acronym, &owner.account, until);
-                    all.execute(what_it_told, of)?;
+                }
+                // What came after that is written after this. So all of it goes, whatever
+                // time the clock said then or says now.
+                let of = (owner.platform.info().acronym, &owner.account);
+                if self.clears(owner, RENAMED) {
+                    all.execute("DELETE FROM names WHERE platform = ?1 AND account = ?2", of)?;
+                }
+                if let Some(at) = self.clears_since(owner) {
+                    all.execute(
+                        "UPDATE friends SET since = NULL, first_seen = MAX(first_seen, ?3)
+                         WHERE platform = ?1 AND account = ?2 AND since IS NOT NULL",
+                        (of.0, of.1, at),
+                    )?;
                 }
             }
             Self::Stays { owner, at } => stays::delete(all, Some(owner), i64::MAX, *at)?,
@@ -335,11 +365,12 @@ const WAITS_FOR: Duration = Duration::from_secs(1);
 /// last thing they did says the last name. One look for each of them, however much it was.
 const NAMES: &str = "
     SELECT id, name FROM friends WHERE platform = ?1 AND account = ?2 AND name != ''
-    UNION SELECT friend, name FROM names WHERE platform = ?1 AND account = ?2
+    UNION SELECT friend, name FROM names WHERE platform = ?1 AND account = ?2 AND until > ?3
     UNION SELECT friend, name FROM events WHERE id IN (
         SELECT (SELECT MAX(id) FROM events
                 WHERE platform = ?1 AND account = ?2 AND friend = renamed.friend)
-        FROM (SELECT DISTINCT friend FROM names WHERE platform = ?1 AND account = ?2) AS renamed
+        FROM (SELECT DISTINCT friend FROM names
+              WHERE platform = ?1 AND account = ?2 AND until > ?3) AS renamed
     )";
 
 /// When each friend of an account did the last thing. One look for each of them, however
@@ -491,6 +522,13 @@ impl Book {
         })
     }
 
+    /// Until when the user deleted the names that friends of an account had, and the file
+    /// still has them.
+    fn names_wait_to_go(&self, owner: &Owner) -> i64 {
+        let untils = self.gone().filter_map(|gone| gone.names_until(owner));
+        untils.max().unwrap_or(i64::MIN)
+    }
+
     /// The friends of an account as they were last listed.
     fn listed(&self, owner: &Owner) -> rusqlite::Result<Vec<Listed>> {
         if self.gone().any(Gone::has_friends) {
@@ -518,7 +556,8 @@ impl Book {
             return Ok(names);
         }
         let mut found = self.connection.prepare_cached(NAMES)?;
-        let mut found = found.query((owner.platform.info().acronym, &owner.account))?;
+        let until = self.names_wait_to_go(owner);
+        let mut found = found.query((owner.platform.info().acronym, &owner.account, until))?;
         while let Some(row) = found.next()? {
             let friend = Key::new(owner.platform, &row.get::<_, String>(0)?);
             names.entry(friend).or_default().insert(row.get(1)?);
@@ -748,13 +787,17 @@ fn seconds(at: SystemTime) -> i64 {
     i64::try_from(since.as_secs()).unwrap_or(i64::MAX)
 }
 
+/// The kinds that also say who a friend is, as [`learn`] keeps it.
+const RENAMED: &str = "renamed";
+const ADDED: &str = "added";
+
 const fn kind(what: &Happening) -> &'static str {
     match what {
         Happening::Online(_) => "online",
         Happening::Offline => "offline",
         Happening::World(_) => "world",
-        Happening::Renamed(_) => "renamed",
-        Happening::Added => "added",
+        Happening::Renamed(_) => RENAMED,
+        Happening::Added => ADDED,
         Happening::Removed => "removed",
     }
 }
