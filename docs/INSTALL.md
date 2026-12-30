@@ -141,7 +141,8 @@ Then VRX is in your desktop's menu, and `vrx` starts it in a terminal. The progr
 For an update, your system asks for your password, as for any package. VRX never sees it. So with
 **Automatic updates** on, VRX only downloads the newer one, and installs it when you press
 **Restart to update**. Asking takes `pkexec`, which a desktop has. Without it, this VRX cannot
-update itself: install the newer package with the line above.
+update itself: install the newer package with the line above. If VRX was open while you did that,
+quit it and open it again. Until then, the old one runs on.
 
 ## Coming from VRX 1
 
