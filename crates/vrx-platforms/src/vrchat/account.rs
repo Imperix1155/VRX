@@ -17,6 +17,7 @@ use crate::{
         Account, CodeFrom, Problem, Session, Step, Waiting, can_be_sent, fits_a_header, is_uuid,
     },
     adapter::SignIn,
+    caller::Stop,
     connection::{Answer, Connection, Question, encoded},
     download::Downloads,
     elsewhere::Elsewhere,
@@ -67,13 +68,13 @@ impl VrChat {
     }
 
     /// Asks whom this key belongs to.
-    fn ask_who(&self, key: &Secret, pace: Option<Pace>) -> Result<Step, Problem> {
+    fn ask_who(&self, key: &Secret, pace: Option<Pace>, stop: &Stop) -> Result<Step, Problem> {
         let question = Question::get(CURRENT_USER).header("Cookie", copy(key));
         let question = match pace {
             Some(pace) => question.paced(pace),
             None => question,
         };
-        let answer = self.connection.ask_about_sign_in(&question)?;
+        let answer = self.connection.ask_about_sign_in(&question, stop)?;
         if answer.status == StatusCode::UNAUTHORIZED {
             return Err(Problem::Ended);
         }
@@ -113,7 +114,7 @@ impl Default for VrChat {
 }
 
 impl SignIn for VrChat {
-    fn sign_in(&self, name: &str, password: &Secret) -> Result<Step, Problem> {
+    fn sign_in(&self, name: &str, password: &Secret, stop: &Stop) -> Result<Step, Problem> {
         if !can_be_sent(name) || !can_be_sent(password.reveal()) {
             return Err(Problem::WrongDetails);
         }
@@ -126,7 +127,7 @@ impl SignIn for VrChat {
         let details = Zeroizing::new(format!("Basic {}", details.as_str()));
         let question = Question::get(CURRENT_USER).header("Authorization", details);
         let question = question.paced(Pace::SignIn);
-        let answer = self.connection.ask_about_sign_in(&question)?;
+        let answer = self.connection.ask_about_sign_in(&question, stop)?;
         if answer.status == StatusCode::UNAUTHORIZED {
             return Err(Problem::WrongDetails);
         }
@@ -134,7 +135,7 @@ impl SignIn for VrChat {
         Self::step(&answer, key)
     }
 
-    fn enter_code(&self, waiting: &Waiting, code: &str) -> Result<Secret, Problem> {
+    fn enter_code(&self, waiting: &Waiting, code: &str, stop: &Stop) -> Result<Secret, Problem> {
         let code = typed_code(code);
         if !can_be_sent(&code) {
             return Err(Problem::WrongCode);
@@ -146,7 +147,7 @@ impl SignIn for VrChat {
         let question = Question::post(path).body(&Code { code: &code })?;
         let question = question.header("Cookie", copy(&waiting.key));
         let question = question.paced(Pace::Code);
-        let answer = self.connection.ask_about_sign_in(&question)?;
+        let answer = self.connection.ask_about_sign_in(&question, stop)?;
         if !answer.status.is_success() || !answer.read::<Verified>().is_ok_and(|it| it.verified) {
             return Err(Problem::WrongCode);
         }
@@ -160,16 +161,16 @@ impl SignIn for VrChat {
         })
     }
 
-    fn check(&self, saved: &Session) -> Result<Step, Problem> {
-        self.ask_who(&saved.key, None)
+    fn check(&self, saved: &Session, stop: &Stop) -> Result<Step, Problem> {
+        self.ask_who(&saved.key, None, stop)
     }
 
     fn elsewhere(&self) -> Option<Elsewhere> {
         Some(VRCX)
     }
 
-    fn sign_in_with(&self, found: &Session) -> Result<Step, Problem> {
-        self.ask_who(&found.key, Some(Pace::SignIn))
+    fn sign_in_with(&self, found: &Session, stop: &Stop) -> Result<Step, Problem> {
+        self.ask_who(&found.key, Some(Pace::SignIn), stop)
     }
 }
 
@@ -244,7 +245,7 @@ mod tests {
 
     fn sign_in(replies: impl IntoIterator<Item = Reply>) -> (Result<Step, Problem>, Vec<Asked>) {
         let platform = Pretend::answering(replies);
-        let step = at(&platform).sign_in("mica", &Secret::new("pass"));
+        let step = at(&platform).sign_in("mica", &Secret::new("pass"), &Stop::default());
         (step, platform.asked())
     }
 
@@ -267,12 +268,15 @@ mod tests {
             ("mi\nca", "pass"),
             ("mica", "a\0"),
         ] {
-            let step = vrchat.sign_in(name, &Secret::new(password));
+            let step = vrchat.sign_in(name, &Secret::new(password), &Stop::default());
             assert_eq!(step, Err(Problem::WrongDetails));
         }
         let waiting = waiting(CodeFrom::App, "auth=a");
         for code in ["", "  ", "12\u{0}456"] {
-            assert_eq!(vrchat.enter_code(&waiting, code), Err(Problem::WrongCode));
+            assert_eq!(
+                vrchat.enter_code(&waiting, code, &Stop::default()),
+                Err(Problem::WrongCode)
+            );
         }
     }
 
@@ -326,13 +330,13 @@ mod tests {
         let waiting = waiting(CodeFrom::App, "auth=a; twoFactorAuth=old");
         let vrchat = at(&platform);
         let key = vrchat
-            .enter_code(&waiting, "１２３ー４５６")
+            .enter_code(&waiting, "１２３ー４５６", &Stop::default())
             .expect("a key");
         let nobody_yet = Session {
             account: Account::default(),
             key,
         };
-        let step = vrchat.check(&nobody_yet);
+        let step = vrchat.check(&nobody_yet, &Stop::default());
         let signed_in = Step::SignedIn(mica("auth=a; twoFactorAuth=second"));
         assert_eq!(step, Ok(signed_in));
         let asked = platform.asked();
@@ -370,7 +374,7 @@ mod tests {
     fn a_code_from_an_email_goes_elsewhere() {
         let platform = Pretend::answering([reply(400, "{}")]);
         let waiting = waiting(CodeFrom::Email, "auth=a");
-        let key = at(&platform).enter_code(&waiting, "123456");
+        let key = at(&platform).enter_code(&waiting, "123456", &Stop::default());
         assert_eq!(key, Err(Problem::WrongCode));
         assert!(platform.asked()[0].line.contains("/emailotp/verify"));
     }
@@ -386,7 +390,7 @@ mod tests {
         ] {
             let platform = Pretend::answering([reply]);
             let waiting = waiting(CodeFrom::App, "auth=a");
-            let key = at(&platform).enter_code(&waiting, "123456");
+            let key = at(&platform).enter_code(&waiting, "123456", &Stop::default());
             assert_eq!(key, Err(problem));
         }
     }
@@ -400,12 +404,15 @@ mod tests {
             account: Account::default(),
             key: Secret::new("auth=a; twoFactorAuth=b"),
         };
-        let step = vrchat.sign_in_with(&found);
+        let step = vrchat.sign_in_with(&found, &Stop::default());
         let key = "auth=a; twoFactorAuth=b";
         assert_eq!(step, Ok(Step::SignedIn(mica(key))));
-        let step = vrchat.sign_in_with(&found);
+        let step = vrchat.sign_in_with(&found, &Stop::default());
         assert_eq!(step, Ok(Step::NeedsCode(waiting(CodeFrom::App, key))));
-        assert_eq!(vrchat.sign_in_with(&found), Err(Problem::Ended));
+        assert_eq!(
+            vrchat.sign_in_with(&found, &Stop::default()),
+            Err(Problem::Ended)
+        );
         let asked = &platform.asked()[0];
         assert_eq!(asked.line, "GET /auth/user HTTP/1.1");
         assert_eq!(asked.header("cookie"), Some(key));
@@ -435,7 +442,7 @@ mod tests {
             (reply(200, "<html>"), Err(Problem::Unexpected)),
         ] {
             let platform = Pretend::answering([reply]);
-            assert_eq!(at(&platform).check(&saved), expected);
+            assert_eq!(at(&platform).check(&saved, &Stop::default()), expected);
             assert_eq!(platform.asked()[0].header("cookie"), Some("auth=a"));
         }
     }

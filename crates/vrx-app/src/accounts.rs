@@ -221,9 +221,10 @@ impl Accounts {
             return;
         }
         start(cx, platform, Standing::SigningIn, move |desk| {
-            match desk.adapter.sign_in(&name, &password) {
+            match desk.adapter.sign_in(&name, &password, &desk.stop) {
                 Ok(Step::SignedIn(session)) => desk.keep(session),
                 Ok(Step::NeedsCode(waiting)) => (needs_code(waiting, None), None),
+                Err(Problem::Stopped) => NOT_ASKED,
                 Err(problem) => (Standing::SignedOut, Some(Trouble::With(problem))),
             }
         });
@@ -468,16 +469,17 @@ impl Desk {
             Ok(found) => found,
             Err(why) => return not(Trouble::NotElsewhere(why)),
         };
-        match self.adapter.sign_in_with(&found) {
+        match self.adapter.sign_in_with(&found, &self.stop) {
             Ok(Step::SignedIn(session)) => self.keep(session),
             Ok(Step::NeedsCode(waiting)) => (needs_code(waiting, None), None),
+            Err(Problem::Stopped) => NOT_ASKED,
             Err(Problem::Ended) => not(Trouble::EndedElsewhere),
             Err(problem) => not(Trouble::With(problem)),
         }
     }
 
     fn check(&self, held: Held) -> Outcome {
-        match self.adapter.check(&held.session) {
+        match self.adapter.check(&held.session, &self.stop) {
             Ok(Step::SignedIn(session)) if held.saved && session == held.session => {
                 (Standing::SignedIn(held), None)
             }
@@ -488,6 +490,13 @@ impl Desk {
                 // If it stays, the platform says the same thing next time.
                 self.vault.forget(self.platform).ok();
                 (Standing::SignedOut, Some(Trouble::With(Problem::Ended)))
+            }
+            Err(Problem::Stopped) => {
+                // No code works twice, so the key that came for one waits until then.
+                if !held.saved {
+                    self.save(held.session);
+                }
+                NOT_ASKED
             }
             Err(problem) => {
                 // The next VRX can ask again, if this one closes before.
@@ -512,8 +521,9 @@ impl Desk {
     }
 
     fn enter_code(&self, waiting: Waiting, held: Option<Held>, code: &str) -> Outcome {
-        let key = match self.adapter.enter_code(&waiting, code) {
+        let key = match self.adapter.enter_code(&waiting, code, &self.stop) {
             Ok(key) => key,
+            Err(Problem::Stopped) => return NOT_ASKED,
             Err(problem) => return (needs_code(waiting, held), Some(Trouble::With(problem))),
         };
         // The platform only said that the code was right, not whose it was.
@@ -685,6 +695,25 @@ mod tests {
         let after = desk.confirm(away.clone());
         let why = Some(Trouble::With(Problem::Offline));
         assert_eq!(after, (Standing::SignedIn(away), why));
+    }
+
+    /// The user turned it off while a question about their sign-in waited in line.
+    #[test]
+    fn a_platform_that_is_off_is_not_asked_and_no_sign_in_gets_lost() {
+        let vault = Arc::new(MemoryVault::default());
+        let desk = desk(vault.clone());
+        let held = |saved| Held {
+            session: pretend::session("mica", "key"),
+            saved,
+        };
+        desk.stop.now();
+        assert_eq!(desk.check(held(true)), NOT_ASKED);
+        assert_eq!(desk.confirm(held(true)), NOT_ASKED);
+        assert_eq!(desk.enter_code(waiting(), None, "123456"), NOT_ASKED);
+        assert_eq!(vault.load(desk.platform), Ok(None));
+        // Right after a code was right, its key is nowhere else.
+        assert_eq!(desk.check(held(false)), NOT_ASKED);
+        assert_eq!(vault.load(desk.platform), Ok(Some(held(false).session)));
     }
 
     #[test]

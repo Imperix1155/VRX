@@ -7490,14 +7490,31 @@ fn a_second_vrx_signs_in_nowhere(vrx: &mut Vrx) {
     assert!(!is_signed_in(vrx));
 }
 
-/// What is under way when its platform goes off is finished: signing in, signing
-/// out, and saving a new key that has taken the old one's place.
+/// Goes on until the platform was asked this, and not until VRX has the answer.
+fn until_asked(vrx: &mut Vrx, what: &str) {
+    while !vrx.asked.take().contains_key(what) {
+        assert!(vrx.cx.background_executor.tick(), "nobody asks: {what}");
+    }
+}
+
+/// What a platform was asked before it goes off is finished: signing in, and saving a new key
+/// that has taken the old one's place. So is signing out. What waited in line until then does
+/// not go out anymore, and with the platform on again, VRX begins anew.
 fn turning_a_platform_off_leaves_nothing_half_done(vrx: &mut Vrx) {
     let secret = Secret::new;
-    vrx.cx.update(|cx| {
-        Accounts::sign_in(cx, FIRST, "mica".into(), secret("hunter2"));
-        flick(cx);
-    });
+    let signs_in = |password| {
+        move |cx: &mut gpui::App| Accounts::sign_in(cx, FIRST, "mica".into(), secret(password))
+    };
+    let standing = |vrx: &mut Vrx| vrx.store(|store| store.accounts.standing(FIRST).cloned());
+    vrx.cx.update(signs_in("hunter2"));
+    vrx.cx.update(flick);
+    vrx.draw();
+    assert_eq!(standing(vrx), Some(Standing::SignedOut));
+    assert!(vrx.asked.take().is_empty());
+
+    vrx.cx.update(signs_in("hunter2"));
+    until_asked(vrx, "sign in");
+    vrx.cx.update(flick);
     vrx.draw();
     assert!(is_signed_in(vrx));
 
@@ -7511,21 +7528,14 @@ fn turning_a_platform_off_leaves_nothing_half_done(vrx: &mut Vrx) {
     vrx.draw();
     assert!(!is_signed_in(vrx), "it was forgotten");
 
-    let sign_in = |cx: &mut gpui::App| {
-        Accounts::sign_in(cx, FIRST, "mica".into(), secret(CHANGES));
-    };
-    vrx.cx.update(sign_in);
+    vrx.cx.update(signs_in(CHANGES));
     vrx.draw();
-    vrx.cx.update(|cx| {
-        // VRX asks the platform, and that goes off before the answer.
-        Accounts::doubt(cx, FIRST);
-        turn_off(cx);
-    });
+    vrx.asked.take();
+    vrx.cx.update(|cx| Accounts::doubt(cx, FIRST));
+    until_asked(vrx, "check");
+    vrx.cx.update(turn_off);
     vrx.draw();
-    assert_eq!(
-        vrx.store(|store| store.accounts.standing(FIRST).cloned()),
-        None
-    );
+    assert_eq!(standing(vrx), None);
     vrx.cx.update(flick);
     vrx.draw();
     let key = vrx.store(|store| match store.accounts.standing(FIRST) {

@@ -64,7 +64,8 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
 - When answers keep breaking off, VRX now leaves the platform alone for a minute, as it does when
   there is no answer at all. When a platform says until when to wait, VRX does so, also while your
   computer's clock is wrong, and also when the platform says that it is down.
-- A platform that you turn off right after VRX opened is not asked about your account anymore.
+- A platform that you turn off is not asked about your account anymore, also when VRX was just about
+  to do so.
 - **End when a game starts** no longer takes a game that was open all along for a new one after you
   turned its platform off and on.
 - Friend requests on ChilloutVR work again at once after you turn it off and on.

@@ -10,7 +10,7 @@ use vrx_core::{
 
 use crate::{
     account::{Problem, Session, Step, Waiting},
-    caller::Caller,
+    caller::{Caller, Stop},
     elsewhere::Elsewhere,
     gate::Asked,
     limits::{INSTANCE_CACHE, WORLD_CACHE},
@@ -226,17 +226,20 @@ pub trait Counts: Send + Sync {
     fn time(&self) -> Option<(Instant, SystemTime)>;
 }
 
+/// Whatever still waits in line when `stop` says that nobody needs it anymore does not go out,
+/// and is [`Problem::Stopped`]. What is out already goes on to its end: the answer can have a
+/// new key.
 pub trait SignIn: Send + Sync {
     /// `name` is what the platform's own sign-in asks for: a name or an email.
-    fn sign_in(&self, name: &str, password: &Secret) -> Result<Step, Problem>;
+    fn sign_in(&self, name: &str, password: &Secret, stop: &Stop) -> Result<Step, Problem>;
 
     /// Hands in the code a sign-in waits for. A code works once, so keep the key
     /// it gives, whatever happens next. [`SignIn::check`] says whose it is.
-    fn enter_code(&self, waiting: &Waiting, code: &str) -> Result<Secret, Problem>;
+    fn enter_code(&self, waiting: &Waiting, code: &str, stop: &Stop) -> Result<Secret, Problem>;
 
     /// Asks whether a sign-in still works, and who that is. [`Problem::Ended`] is
     /// the only answer that means it does not.
-    fn check(&self, saved: &Session) -> Result<Step, Problem>;
+    fn check(&self, saved: &Session, stop: &Stop) -> Result<Step, Problem>;
 
     /// Another program on this computer that keeps a sign-in, too. It is only read when
     /// the user presses for it.
@@ -244,7 +247,7 @@ pub trait SignIn: Send + Sync {
 
     /// Signs in with what was found there. Only after the user pressed for it.
     /// [`Problem::Ended`] means that it does not work anymore.
-    fn sign_in_with(&self, found: &Session) -> Result<Step, Problem>;
+    fn sign_in_with(&self, found: &Session, stop: &Stop) -> Result<Step, Problem>;
 }
 
 pub trait Friends: Send + Sync {

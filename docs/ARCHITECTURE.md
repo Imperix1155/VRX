@@ -256,9 +256,9 @@ first, and the window draws again.
 
 **How work stops.** GPUI's `Task` stops when it is dropped, but a thread that waits for an answer
 does not notice. `Stop` is for that. Each link has one, and what it asks gets that or a part of
-it. When the link goes, all of it stops. What waits in line or for news looks at it every second,
-and a request that is out already ends by itself. A `Task` that nobody keeps needs `detach()`, or
-it ends right away.
+it. When the link goes, all of it stops. Each seat of an account has one, too, for what it asks about
+a sign-in. What waits in line or for news looks at it every second, and a request that is out already
+ends by itself. A `Task` that nobody keeps needs `detach()`, or it ends right away.
 
 **What happens by itself.** `a_minute_passed` in `start.rs` runs every minute, and `Links::minute`
 does what is due. While nobody sees the window, it does less. Waits between requests are a little
@@ -288,8 +288,9 @@ a link. When somebody else signs in, it also forgets what belonged to the accoun
 
 - One job per platform at a time, and always to its end. Otherwise a new key could be lost before
   it is saved. That is why a platform that is turned off keeps its seat until its job is done, and
-  as long as the computer still has a sign-in that the user wanted to be rid of (`Seat::stays`). Only
-  a saved sign-in that VRX has not asked about by then is left alone until the platform is on again.
+  as long as the computer still has a sign-in that the user wanted to be rid of (`Seat::stays`). What
+  still waits in line then does not go out. So a saved sign-in is left alone until the platform is on
+  again, and so is the key that a code just gave: no code works twice.
 - The sign-in is in the credential store of the computer (`vrx-platforms/src/vault.rs`). A `Secret`
   is never printed and is wiped from memory. The password goes to the platform and nowhere else.
 - When a platform cannot be reached, the user stays signed in and sees what VRX knows.

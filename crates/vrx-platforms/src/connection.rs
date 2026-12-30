@@ -302,10 +302,10 @@ impl Connection {
 
     /// Asks something about a sign-in, which goes first and through any rest. It
     /// can come back with every status but "too many requests" and "I am broken".
-    pub fn ask_about_sign_in(&self, question: &Question) -> Result<Answer, Problem> {
-        let _turn = self
-            .gate
-            .enter(Urgency::Now, question.pace, &Stop::default(), true)?;
+    /// `stop` only counts until it goes out.
+    pub fn ask_about_sign_in(&self, question: &Question, stop: &Stop) -> Result<Answer, Problem> {
+        let gate = &self.gate;
+        let _turn = gate.enter(Urgency::Now, question.pace, stop, true)?;
         self.answer(question)
     }
 
@@ -629,15 +629,44 @@ mod tests {
 
     use super::*;
     use crate::{
-        limits::FAILURES_IN_A_ROW,
+        limits::{FAILURES_IN_A_ROW, REQUESTS_AT_ONCE},
         pretend::{Pretend, Reply, caller, reply},
     };
 
     const PATH: &str = "/hello";
 
     fn ask(platform: &Pretend) -> Result<Answer, Problem> {
-        let connection = Connection::for_test(&platform.address, &[("Always", "here")]);
-        connection.ask_about_sign_in(&Question::get(PATH))
+        ask_over(&Connection::for_test(
+            &platform.address,
+            &[("Always", "here")],
+        ))
+    }
+
+    fn ask_over(connection: &Connection) -> Result<Answer, Problem> {
+        connection.ask_about_sign_in(&Question::get(PATH), &Stop::default())
+    }
+
+    /// The user can turn a platform off while the question about their sign-in waits.
+    #[test]
+    fn a_question_about_a_sign_in_that_nobody_needs_does_not_go_out() {
+        let platform = Pretend::answering([reply(200, "{}")]);
+        let connection = Connection::for_test(&platform.address, &[]);
+        let enter = |_| {
+            let (gate, stop) = (&connection.gate, Stop::default());
+            gate.enter(Urgency::Now, None, &stop, false)
+        };
+        // All of these wait for their answers, so nothing else can go out.
+        let others: Vec<_> = (0..REQUESTS_AT_ONCE).map(enter).collect();
+        let stop = Stop::default();
+        let asked = thread::scope(|scope| {
+            let asks = scope.spawn(|| connection.ask_about_sign_in(&Question::get(PATH), &stop));
+            stop.now();
+            drop(others);
+            asks.join().expect("an end")
+        });
+        assert_eq!(asked.err(), Some(Problem::Stopped));
+        assert!(platform.asked().is_empty());
+        assert!(ask_over(&connection).is_ok());
     }
 
     #[test]
@@ -684,7 +713,7 @@ mod tests {
             let first = reply(200, "{}").with("Date", "Thu, 01 Jan 2026 00:00:00 GMT");
             let platform = Pretend::answering([first, until(status), until(status)]);
             let connection = Connection::for_test(&platform.address, &[]);
-            let ask = || connection.ask_about_sign_in(&Question::get(PATH));
+            let ask = || ask_over(&connection);
             assert!(ask().is_ok());
             assert!(ask().is_err() && connection.gate.opens_in() > Duration::from_secs(110));
             // While it lasts, nothing goes out.
@@ -706,7 +735,7 @@ mod tests {
             };
             let platform = Pretend::answering([broken()]);
             let connection = Connection::for_test(&platform.address, &[]);
-            let answer = connection.ask_about_sign_in(&Question::get(PATH));
+            let answer = ask_over(&connection);
             assert_eq!(answer.err(), Some(Problem::ServiceDown));
             assert_eq!(connection.is_paused(), is_paused, "{wait:?}");
             // The live connection is asked for in another way.
@@ -736,7 +765,7 @@ mod tests {
         let platform = Pretend::answering([slow_down, reply(200, "{}")]);
         let connection = Connection::for_test(&platform.address, &[]);
         for _ in 0..2 {
-            let answer = connection.ask_about_sign_in(&Question::get(PATH));
+            let answer = ask_over(&connection);
             assert_eq!(answer.err(), Some(Problem::TooManyRequests));
         }
         assert_eq!(platform.asked().len(), 1);
@@ -816,7 +845,7 @@ mod tests {
         let platform = Pretend::answering([slow_down, reply(200, "{}")]);
         let connection = Connection::for_test(&platform.address, &[]);
         for _ in 0..2 {
-            let answer = connection.ask_about_sign_in(&Question::get(PATH));
+            let answer = ask_over(&connection);
             assert_eq!(answer.err(), Some(Problem::TooManyRequests));
         }
         assert_eq!(platform.asked().len(), 1);
@@ -866,7 +895,7 @@ mod tests {
         let platform = Pretend::answering([reply(503, "")]);
         assert_eq!(ask(&platform).err(), Some(Problem::ServiceDown));
         let nobody = Connection::for_test("http://127.0.0.1:1", &[]);
-        let answer = nobody.ask_about_sign_in(&Question::get(PATH));
+        let answer = ask_over(&nobody);
         assert_eq!(answer.err(), Some(Problem::Offline));
     }
 
@@ -874,7 +903,7 @@ mod tests {
     fn only_secure_connections_are_used() {
         let platform = Pretend::answering([reply(200, "{}")]);
         let connection = Connection::new(&platform.address, &[]);
-        assert!(connection.ask_about_sign_in(&Question::get(PATH)).is_err());
+        assert!(ask_over(&connection).is_err());
         assert!(platform.asked().is_empty());
     }
 

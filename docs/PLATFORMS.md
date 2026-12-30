@@ -175,8 +175,8 @@ What holds for all of them:
 
 - A `Caller` says whose sign-in it is, how urgent the question is, and how to stop it.
   [ARCHITECTURE.md](ARCHITECTURE.md#one-request) says what `Urgency`, `Stop` and `Sent` do.
-- Everything that takes a `Caller` or a password waits for the platform. Call it away from the
-  window.
+- Everything that takes a `Caller` or a `Stop` waits for the platform. Call it away from the
+  window. `SignIn` has only the `Stop`, because nobody is signed in yet.
 - Nothing is sent twice. Whether to ask again is for the caller to decide.
 - What changes something happens only after the user pressed for it, once.
 - What a platform does not have answers `Problem::Refused`, as ChilloutVR's `rating`, `invite_me`,

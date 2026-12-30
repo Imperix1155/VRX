@@ -27,7 +27,7 @@ use vrx_platforms::{
     Account, Adapter, Asked as Requests, Belongings, Caller, CodeFrom, Counts, Elsewhere,
     Favorites, Few, Folders, Found, Friends, Game, GameLog, Known, LinkTo, LooksUp, Me,
     MemoryVault, News, Notes, OtherApp, People, Play, Problem, Regrouped, Roster, Saved, Session,
-    SignIn, Step, Vault, Waiting, WorldList, Worlds,
+    SignIn, Step, Stop, Vault, Waiting, WorldList, Worlds,
 };
 use vrx_ui::Ui;
 use vrx_updates::{Channel, Pack, Packed, Release, Source, Trouble, Version};
@@ -511,8 +511,16 @@ impl Pretend {
     }
 }
 
+/// Whether a question still goes out, after it waited in line.
+fn goes_out(stop: &Stop) -> Result<(), Problem> {
+    let is_wanted = !stop.is_stopped();
+    is_wanted.then_some(()).ok_or(Problem::Stopped)
+}
+
 impl SignIn for Pretend {
-    fn sign_in(&self, name: &str, password: &Secret) -> Result<Step, Problem> {
+    fn sign_in(&self, name: &str, password: &Secret, stop: &Stop) -> Result<Step, Problem> {
+        goes_out(stop)?;
+        self.asked.note(self.platform, "sign in");
         self.checks.store(0, Ordering::Relaxed);
         match password.reveal() {
             WRONG | "" => Err(Problem::WrongDetails),
@@ -521,14 +529,16 @@ impl SignIn for Pretend {
         }
     }
 
-    fn enter_code(&self, _waiting: &Waiting, code: &str) -> Result<Secret, Problem> {
+    fn enter_code(&self, _: &Waiting, code: &str, stop: &Stop) -> Result<Secret, Problem> {
+        goes_out(stop)?;
         match code {
             WRONG | "" => Err(Problem::WrongCode),
             code => Ok(Secret::new(code)),
         }
     }
 
-    fn check(&self, saved: &Session) -> Result<Step, Problem> {
+    fn check(&self, saved: &Session, stop: &Stop) -> Result<Step, Problem> {
+        goes_out(stop)?;
         self.asked.note(self.platform, "check");
         let earlier = self.checks.fetch_add(1, Ordering::Relaxed);
         let mut session = if saved.account == Account::default() {
@@ -554,13 +564,13 @@ impl SignIn for Pretend {
         vrx_platforms::adapter(self.platform).elsewhere()
     }
 
-    fn sign_in_with(&self, found: &Session) -> Result<Step, Problem> {
+    fn sign_in_with(&self, found: &Session, stop: &Stop) -> Result<Step, Problem> {
         self.checks.store(0, Ordering::Relaxed);
         let is_from_vrx = |key: &&str| found.key.reveal().contains(*key);
         let key = [NEEDS_CODE, GOES_AWAY, ENDS].into_iter().find(is_from_vrx);
         let key = key.map_or_else(|| found.key.clone(), Secret::new);
         let account = Account::default();
-        self.check(&Session { account, key })
+        self.check(&Session { account, key }, stop)
     }
 }
 
