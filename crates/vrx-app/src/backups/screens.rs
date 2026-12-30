@@ -172,55 +172,54 @@ impl Trouble {
     }
 }
 
-/// What to show about how something ended, and whether it went well.
-pub fn says(ended: Ended, ui: &Ui) -> (bool, String) {
-    let bad = |english, japanese| (false, ui.say(words(english, japanese)).to_owned());
-    let good = |english, japanese| (true, ui.say(words(english, japanese)).to_owned());
+/// What to show about how something ended.
+pub fn says(ended: Ended, ui: &Ui) -> String {
+    let say = |english, japanese| ui.say(words(english, japanese)).to_owned();
     match ended {
-        Ended::BackedUp => good(
+        Ended::BackedUp => say(
             "Backup saved. Keep it private: it holds your friends’ names and your notes.",
             "バックアップを保存しました。フレンドの名前とメモが含まれるため、他の人に渡さないで\
              ください。",
         ),
-        Ended::NotBackedUp => bad(
+        Ended::NotBackedUp => say(
             "The backup couldn’t be saved.",
             "バックアップを保存できませんでした。",
         ),
-        Ended::NotThere => bad(
+        Ended::NotThere => say(
             "VRX can’t save in that folder. Pick another one, outside the folders of games and \
              other apps.",
             "そのフォルダーには保存できません。ゲームやほかのアプリのフォルダー以外を選んでください。",
         ),
-        Ended::Restored(back) => (true, restored(back, ui)),
-        Ended::HalfRestored => bad(
+        Ended::Restored(back) => restored(back, ui),
+        Ended::HalfRestored => say(
             "The backup is back, but your notes and favorites couldn’t be saved yet. Check that the \
              disk isn’t full.",
             "バックアップを復元しましたが、メモとお気に入りはまだ保存できていません。ディスクの空き容量を確認してください。",
         ),
-        Ended::NotRestored(Unfit::NotABackup) => bad(
+        Ended::NotRestored(Unfit::NotABackup) => say(
             "That file isn’t a VRX backup, or it is damaged. Nothing was changed.",
             "そのファイルはVRXのバックアップではないか、壊れています。何も変更されていません。",
         ),
-        Ended::NotRestored(Unfit::Newer) => bad(
+        Ended::NotRestored(Unfit::Newer) => say(
             "That backup was made by a newer VRX. Update VRX first.",
             "そのバックアップは新しいバージョンのVRXで作られています。先にVRXを更新してください。",
         ),
-        Ended::NotRestored(Unfit::Failed) => bad(
+        Ended::NotRestored(Unfit::Failed) => say(
             "The backup couldn’t be restored. Nothing was changed.",
             "バックアップを復元できませんでした。何も変更されていません。",
         ),
-        Ended::BroughtIn(app, brought, lacks) => (true, brought_in(app, brought, lacks, ui)),
-        Ended::NotBroughtIn(app, why) => (false, not_brought_in(app, why, ui)),
-        Ended::Exported(counts) => (true, exported(counts, ui)),
-        Ended::NotExported(None) => bad(
+        Ended::BroughtIn(app, brought, lacks) => brought_in(app, brought, lacks, ui),
+        Ended::NotBroughtIn(app, why) => not_brought_in(app, why, ui),
+        Ended::Exported(counts) => exported(counts, ui),
+        Ended::NotExported(None) => say(
             "Couldn’t save the file. Try another folder.",
             "ファイルを保存できませんでした。別のフォルダーをお試しください。",
         ),
-        Ended::NotExported(Some(NotYet::SignedOut)) => bad(
+        Ended::NotExported(Some(NotYet::SignedOut)) => say(
             "Sign in to an account first.",
             "先にアカウントにサインインしてください。",
         ),
-        Ended::NotExported(Some(NotYet::Loading)) => bad(
+        Ended::NotExported(Some(NotYet::Loading)) => say(
             "VRX is still loading your friends. Try again in a moment.",
             "フレンドを読み込み中です。少し待ってからもう一度お試しください。",
         ),
@@ -375,7 +374,7 @@ fn progress(backups: &Backups, ui: &Ui, is_export: bool) -> Vec<AnyElement> {
         Some(Work::Exporting) => Some(words("Saving the file…", "ファイルを保存中…")),
         Some(Work::Restoring) => Some(words("Restoring…", "復元中…")),
         Some(Work::BringingIn(_)) => Some(READING),
-        Some(Work::Asking | Work::ByItself) | None => None,
+        Some(Work::Asking | Work::TakingFolder | Work::ByItself) | None => None,
     };
     let app = match backups.work() {
         Some(Work::BringingIn(app)) => app,
@@ -385,9 +384,13 @@ fn progress(backups: &Backups, ui: &Ui, is_export: bool) -> Vec<AnyElement> {
     let work = work.map(|work| note(fill(ui.say(work), app)).into_any_element());
     let ended = backups.ended;
     let ended = ended.filter(|ended| ended.is_export() == is_export);
-    let ended = ended.map(|ended| match says(ended, ui) {
-        (true, says) => note(says).into_any_element(),
-        (false, says) => warning(says).into_any_element(),
+    let ended = ended.map(|ended| {
+        let says = says(ended, ui);
+        if ended.worked() {
+            note(says).into_any_element()
+        } else {
+            warning(says).into_any_element()
+        }
     });
     work.into_iter().chain(ended).collect()
 }

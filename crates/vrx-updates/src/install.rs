@@ -7,6 +7,7 @@ use std::{
     io::{self, Seek},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
+    sync::{Mutex, PoisonError},
     time::SystemTime,
 };
 
@@ -44,12 +45,13 @@ apt-get install --yes --no-remove -o DPkg::Lock::Timeout=60 "$folder/vrx.deb"
 "#;
 
 /// The VRX that runs, where a newer one can take its place.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub enum Installed {
     /// By the installer.
     Program,
-    /// As one file, which was this one when VRX started.
-    Image { file: PathBuf, was: Seen },
+    /// As one file. `was` is what VRX last knew of it: the one it started from, or a newer one
+    /// that it put there itself.
+    Image { file: PathBuf, was: Mutex<Seen> },
     /// As a package of the system. This is the program in it.
     Package { program: PathBuf },
 }
@@ -94,7 +96,7 @@ impl Installed {
     }
 
     fn image(file: PathBuf) -> Option<Self> {
-        let was = Seen::at(&file).ok()?;
+        let was = Mutex::new(Seen::at(&file).ok()?);
         Some(Self::Image { file, was })
     }
 
@@ -227,8 +229,10 @@ fn install_package(shell: &mut Command, file: &Path, packed: &Packed) -> Result<
     }
 }
 
-/// The file that runs stays there for whoever has it open, so this works while it does.
-fn replace(file: &Path, packed: &Packed, image: &Path, was: &Seen) -> Result<(), Trouble> {
+/// The file that runs stays there for whoever has it open, so this works while it does. VRX
+/// may stay open after that, and do it once more.
+fn replace(file: &Path, packed: &Packed, image: &Path, was: &Mutex<Seen>) -> Result<(), Trouble> {
+    let mut was = was.lock().unwrap_or_else(PoisonError::into_inner);
     let mut from = hold(file)?;
     let runs = image.metadata()?.permissions();
     put(image, |into| {
@@ -237,7 +241,11 @@ fn replace(file: &Path, packed: &Packed, image: &Path, was: &Seen) -> Result<(),
         into.sync_all()?;
         // All of that takes a while. So this comes last.
         was.is_still(image)
-    })
+    })?;
+    if let Ok(newer) = Seen::at(image) {
+        *was = newer;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -275,24 +283,26 @@ mod tests {
         // Whatever else is there belongs to somebody.
         let theirs = folder.join("VRX.AppImage.part");
         fs::write(&theirs, "theirs").unwrap();
-        let runs = Installed::Image {
-            file: image.clone(),
-            was: Seen::at(&image).unwrap(),
-        };
+        let runs = Installed::image(image.clone()).unwrap();
         let install = |what| runs.install(&newer, &packed(what), true);
         let prepare = |what| runs.prepare(&newer, &packed(what));
         assert_eq!(install("3"), Err(Trouble::Broken));
         assert_eq!(prepare("3"), Err(Trouble::Broken));
         assert_eq!(fs::read(&image).unwrap(), b"1");
-        assert_eq!(prepare("2"), Ok(Some(image.clone())));
-        assert_eq!(fs::read(&image).unwrap(), b"2");
-        assert_eq!(image.metadata().unwrap().permissions(), before);
+        // VRX can stay open after that, and then it is the same once more.
+        for _ in 0..2 {
+            assert_eq!(prepare("2"), Ok(Some(image.clone())));
+            assert_eq!(fs::read(&image).unwrap(), b"2");
+            assert_eq!(image.metadata().unwrap().permissions(), before);
+        }
+        assert_eq!(install("2"), Ok(()));
 
-        // That is another one than the one that ran, as if the user had put it there.
+        // The user put another one there.
+        fs::write(&image, "their own").unwrap();
         fs::write(&newer, "4").unwrap();
         assert_eq!(prepare("4"), Err(Trouble::Replaced));
         assert_eq!(install("4"), Err(Trouble::Replaced));
-        assert_eq!(fs::read(&image).unwrap(), b"2");
+        assert_eq!(fs::read(&image).unwrap(), b"their own");
         assert_eq!(fs::read(&theirs).unwrap(), b"theirs");
         assert_eq!(fs::read_dir(&folder).unwrap().count(), 3);
         fs::remove_dir_all(folder).unwrap();

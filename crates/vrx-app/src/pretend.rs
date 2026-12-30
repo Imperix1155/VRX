@@ -1107,6 +1107,8 @@ pub struct PretendComputer {
     pub refuses: std::sync::atomic::AtomicBool,
     /// Nobody gives the password for a newer VRX.
     pub gets_no_password: std::sync::atomic::AtomicBool,
+    /// How many times a newer VRX was to take the place of this one.
+    pub prepared: std::sync::atomic::AtomicU32,
     /// The file or folder somebody picks when they are asked for one.
     pub picks: Mutex<Option<PathBuf>>,
     /// Where other apps keep what they save.
@@ -1327,6 +1329,7 @@ impl Computer for PretendComputer {
     }
 
     fn prepare(&self, file: &Path, packed: &Packed) -> Result<Option<PathBuf>, Trouble> {
+        self.prepared.fetch_add(1, Ordering::Relaxed);
         packed.is_in(&mut File::open(file)?)?;
         if self.gets_no_password.load(Ordering::Relaxed) {
             return Err(Trouble::NoPassword);

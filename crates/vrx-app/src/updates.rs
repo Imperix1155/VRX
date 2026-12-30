@@ -64,7 +64,7 @@ pub struct Updates {
     is_automatic: bool,
 
     newest: Option<Release>,
-    /// The user pressed for the one that comes, or is here. Otherwise the settings let it.
+    /// The user pressed for this one, which comes or is here. Otherwise the settings let it.
     is_asked_for: bool,
     now: Now,
     /// While one waits, VRX looks for one that is newer still.
@@ -322,7 +322,8 @@ impl Updates {
                 match found {
                     Ok(None) => {}
                     Ok(newer) => {
-                        updates.newest = newer;
+                        // Whoever pressed for the other one did not ask for this one.
+                        (updates.newest, updates.is_asked_for) = (newer, false);
                         cx.background_spawn(async move { fs::remove_file(old).ok() })
                             .detach();
                         if !fetches {
@@ -400,7 +401,8 @@ impl Updates {
             // VRX ends here just as when the user quits it.
             undone::wait(cx).await;
             let prepares = cx.update(|cx| {
-                let may = undone::may_end(cx);
+                // Meanwhile the user may have changed their mind about which one they want.
+                let may = !stop.is_stopped() && undone::may_end(cx);
                 may.then(|| away(cx, move || computer.prepare(&file, &packed)))
             });
             let prepared = match prepares {
@@ -410,7 +412,12 @@ impl Updates {
             // The user may have needed a while for the password.
             undone::wait(cx).await;
             cx.update(|cx| {
-                let may = undone::may_end(cx);
+                let is_in_place = matches!(prepared, Some(Ok(Some(_))));
+                if stop.is_stopped() && !is_in_place {
+                    return Self::begin_again(cx);
+                }
+                // Without a newer one to open, VRX does not end.
+                let may = matches!(prepared, Some(Ok(_))) && undone::may_end(cx);
                 let updates = &mut cx.global_mut::<Store>().updates;
                 match prepared {
                     // It is there already, and only has to open.
@@ -418,13 +425,11 @@ impl Updates {
                         cx.set_restart_path(image);
                         cx.restart();
                     }
-                    None | Some(Ok(None) | Err(_)) if stop.is_stopped() => {
-                        return Self::begin_again(cx);
-                    }
                     Some(Ok(None)) if may => {
                         updates.opens = true;
                         start::end(cx);
                     }
+                    Some(Ok(Some(_))) if stop.is_stopped() => return Self::begin_again(cx),
                     // The page says why VRX stays. The newer one still waits.
                     None | Some(Ok(_)) => updates.now = Now::Ready,
                     Some(Err(Trouble::NoPassword)) => updates.put_off(),

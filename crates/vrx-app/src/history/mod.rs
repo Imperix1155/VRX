@@ -288,6 +288,8 @@ struct Health {
     is_newer: Arc<AtomicBool>,
     keeps_deleted: Arc<AtomicBool>,
     has_lost: Arc<AtomicBool>,
+    /// How many times the file worked again after it had not.
+    mended: Arc<AtomicU64>,
     /// The new name of a damaged file that VRX set aside to begin a new one.
     set_aside: (Sender<String>, Receiver<String>),
 }
@@ -300,6 +302,7 @@ impl Default for Health {
             is_newer: Arc::default(),
             keeps_deleted: Arc::default(),
             has_lost: Arc::default(),
+            mended: Arc::default(),
             set_aside: async_channel::unbounded(),
         }
     }
@@ -324,6 +327,9 @@ pub struct History {
 /// The most that waits for the disk to work again. The oldest is let go, but never
 /// something to delete.
 const UNWRITTEN_MOST: usize = 500;
+/// How long VRX waits when another program has the file just now. Not longer, because whoever
+/// quits VRX meanwhile waits, too. After that it tries again now and then.
+const WAITS_FOR: Duration = Duration::from_secs(1);
 
 /// What friends of an account are and were called. Of whoever is no friend anymore, only the
 /// last thing they did says the last name. One look for each of them, however much it was.
@@ -356,6 +362,8 @@ struct Book {
     last: i64,
     /// What did not work yet, the oldest first.
     unwritten: VecDeque<Write>,
+    /// How long it waits for another program that has the file.
+    waits_for: Duration,
     /// The file did not open, so all of this ends with VRX.
     is_lost: bool,
     /// What time it was at least, in seconds, and when VRX knew that. [`clock`] says how.
@@ -387,6 +395,15 @@ impl Book {
 
     /// Tries again what did not work.
     fn catch_up(&mut self) {
+        // Whoever kept the file the last time is not waited for again. Otherwise everything
+        // that comes in until they let go of it would wait, one after the other.
+        let was_failing = self.health.is_failing.load(Ordering::Relaxed);
+        let waits_for = if was_failing {
+            Duration::ZERO
+        } else {
+            self.waits_for
+        };
+        self.connection.busy_timeout(waits_for).ok();
         let mut left = VecDeque::new();
         let (mut fails, mut is_full) = (false, false);
         while let Some(next) = self.unwritten.pop_front() {
@@ -413,13 +430,16 @@ impl Book {
         }
         left.append(&mut self.unwritten);
         self.unwritten = left;
-        let is_failing = fails || self.is_lost;
-        self.health.is_failing.store(is_failing, Ordering::Relaxed);
+        self.connection.busy_timeout(self.waits_for).ok();
+        let health = &self.health;
+        let is_over = |flag: &AtomicBool, now| flag.swap(now, Ordering::Relaxed) && !now;
+        let mut works_again = is_over(&health.is_failing, fails || self.is_lost);
         if !self.is_lost {
-            self.health.is_full.store(is_full, Ordering::Relaxed);
-            let keeps_deleted = self.gone().next().is_some();
-            let health = &self.health.keeps_deleted;
-            health.store(keeps_deleted, Ordering::Relaxed);
+            health.is_full.store(is_full, Ordering::Relaxed);
+            works_again |= is_over(&health.keeps_deleted, self.gone().next().is_some());
+        }
+        if works_again {
+            health.mended.fetch_add(1, Ordering::Relaxed);
         }
     }
 
@@ -673,6 +693,7 @@ fn open(file: Option<&Path>, health: Health) -> rusqlite::Result<Book> {
         has_begun_anew,
         last,
         unwritten: VecDeque::new(),
+        waits_for: WAITS_FOR,
         is_lost,
         time: None,
         health,
@@ -906,6 +927,11 @@ impl History {
         .find_map(|(is_so, trouble)| is_so.then_some(trouble))
     }
 
+    /// How many times that was over. What goes wrong after that is something new.
+    pub fn mended(&self) -> u64 {
+        self.health.mended.load(Ordering::Relaxed)
+    }
+
     /// Says how a damaged file is called now, each time that VRX sets one aside and begins
     /// a new one.
     pub fn set_aside(&self) -> Receiver<String> {
@@ -915,7 +941,7 @@ impl History {
     /// A file that somebody else has does not work right away, and not only after a while.
     #[cfg(test)]
     pub fn waits_for_nobody(&self) {
-        let job = |book: &mut Book| book.connection.busy_timeout(Duration::ZERO).unwrap();
+        let job = |book: &mut Book| book.waits_for = Duration::ZERO;
         self.jobs.try_send(Box::new(job)).unwrap();
     }
 
@@ -1697,8 +1723,8 @@ mod tests {
             let folder = std::env::temp_dir().join(name);
             fs::create_dir_all(&folder).unwrap();
             let file = folder.join("history.db");
-            let book = open(Some(&file), Health::default()).unwrap();
-            book.connection.busy_timeout(Duration::ZERO).unwrap();
+            let mut book = open(Some(&file), Health::default()).unwrap();
+            book.waits_for = Duration::ZERO;
             let other = Connection::open(&file).unwrap();
             other.execute_batch("BEGIN IMMEDIATE").unwrap();
             Self {
@@ -1960,9 +1986,7 @@ mod tests {
         let does = |job: Job| history.jobs.try_send(job).unwrap();
         let (lock, unlock) = (Connection::open(&file).unwrap(), "COMMIT");
         lock.execute_batch("BEGIN IMMEDIATE").unwrap();
-        does(Box::new(|book| {
-            book.connection.busy_timeout(Duration::ZERO).unwrap();
-        }));
+        history.waits_for_nobody();
         history.clear(&owner("me"), 1, |_| true);
         does(Box::new(move |_| lock.execute_batch(unlock).unwrap()));
         let finished = cx.update(|cx| history.finish(cx));
@@ -1970,6 +1994,28 @@ mod tests {
         assert_eq!(locked.count("events"), 0);
         drop(history);
         cx.run_until_parked();
+    }
+
+    /// Otherwise VRX could need minutes to end, after a lot came in meanwhile.
+    #[test]
+    fn whoever_keeps_the_file_is_waited_for_once() {
+        let mut locked = Locked::new("keeps");
+        let waits = WAITS_FOR / 5;
+        locked.book.waits_for = waits;
+        let mended = |locked: &Locked| locked.book.health.mended.load(Ordering::Relaxed);
+        let began = Instant::now();
+        for id in 0..20 {
+            locked.book.write(add_world(id));
+        }
+        let waited = began.elapsed();
+        assert!(locked.is_failing() && waited >= waits / 2, "{waited:?}");
+        assert!(waited < 10 * waits, "{waited:?}");
+        assert_eq!(mended(&locked), 0);
+        locked.unlock();
+        locked.book.catch_up();
+        locked.book.catch_up();
+        assert!(!locked.is_failing() && locked.count("worlds") == 20);
+        assert_eq!(mended(&locked), 1);
     }
 
     /// Nobody sees it anymore from the moment it is deleted, and it goes however

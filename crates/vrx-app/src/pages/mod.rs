@@ -36,7 +36,10 @@ pub use updates::offer;
 use self::sources::Sources;
 use crate::{
     accounts::{Standing, Trouble},
-    backups::{Backups, screens::RESTORE},
+    backups::{
+        Backups,
+        screens::{self, RESTORE},
+    },
     store::{PageId, Store},
     undone::{self, Undone},
     words::{
@@ -58,8 +61,10 @@ const FROM_A_NEWER: Words = words(
      保持するにはVRXを更新してください。",
 );
 const NOT_SIGNED_OUT: Words = words(
-    "VRX has not signed you out of {} yet, so it would sign you in again the next time it opens.",
-    "まだ{}からサインアウトできていないため、次にVRXを開くと再びサインインします。",
+    "VRX has not signed you out of {} yet. Your sign-in is still on this computer, and VRX would \
+     use it again.",
+    "まだ{}からサインアウトできていません。サインイン情報がこのパソコンに残っているため、VRXは再び\
+     それを使います。",
 );
 /// It comes after the notices that say what is not done.
 const STAYS_OPEN: Words = words(
@@ -108,6 +113,15 @@ fn unsaved(ui: &Ui, store: &Store) -> Option<Warning> {
     Some(warning(ui.say(says)))
 }
 
+/// What did not work with a backup while nobody saw VRX, until the user has seen it.
+fn unseen_backup(ui: &Ui, store: &Store) -> Option<Warning> {
+    let ended = store.backups.unseen()?;
+    let seen = button("backup-seen", ui.say(CLOSE))
+        .sized(ControlSize::Small)
+        .on_press(|_, _, cx| Backups::saw(cx));
+    Some(warning(screens::says(ended, ui)).child(seen))
+}
+
 /// That VRX could not read everything it had saved, until the user has seen it.
 fn lost_settings(ui: &Ui, store: &Store) -> Option<Warning> {
     let file = store.lost_settings.as_ref()?;
@@ -146,9 +160,8 @@ fn not_done(ui: &Ui, store: &Store) -> Vec<Warning> {
         return Vec::new();
     }
     let says = left.into_iter().filter_map(|one| match one {
-        // Every page says that already.
-        Undone::Settings => None,
-        Undone::Deletion | Undone::Activity => {
+        Undone::Settings | Undone::Backup => None,
+        Undone::Deletion(_) | Undone::Activity(_) => {
             let trouble = store.history.trouble()?;
             Some(ui.say(activity::says(trouble)).to_owned())
         }
@@ -158,11 +171,14 @@ fn not_done(ui: &Ui, store: &Store) -> Vec<Warning> {
     says.chain([stays]).map(warning).collect()
 }
 
-/// What is wrong with the settings, or why VRX did not end. It comes before everything else on
-/// a page.
+/// What is wrong with the settings, what did not work with a backup, and why VRX did not end.
+/// It comes before everything else on a page.
 fn settings_trouble(ui: &Ui, store: &Store) -> impl Iterator<Item = Warning> {
-    let notices = unsaved(ui, store).into_iter().chain(not_done(ui, store));
-    notices.chain(lost_settings(ui, store))
+    let notices = unsaved(ui, store).into_iter();
+    let notices = notices.chain(unseen_backup(ui, store));
+    notices
+        .chain(not_done(ui, store))
+        .chain(lost_settings(ui, store))
 }
 
 /// A page with the top every page has: its name, the platform filter, how many

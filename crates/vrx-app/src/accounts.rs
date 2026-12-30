@@ -4,7 +4,8 @@
 //! or for the computer's credential store is a job of its seat. It runs away from
 //! the window, one at a time, and always to its end: a platform may have given a
 //! new key that is not saved yet, or a sign-in may be half forgotten. Turning the
-//! platform off only hides a seat that is busy. It goes when its job is done.
+//! platform off only hides a seat that is busy. It goes when its job is done, but not
+//! while the credential store still has a sign-in the user wanted to be rid of.
 
 use std::{
     collections::BTreeMap,
@@ -25,6 +26,7 @@ use crate::{
     pages::say_not_again,
     pictures::Pictures,
     store::{Popup, Store},
+    undone::{self, Undone},
 };
 
 /// A sign-in VRX holds.
@@ -88,6 +90,14 @@ struct Seat {
     trouble: Option<Trouble>,
     /// Its platform went off while a job is under way.
     stop: Stop,
+}
+
+impl Seat {
+    /// Whether it stays while its platform is off. A sign-out that did not work is not over
+    /// with that: the user has to hear of it, also when they quit.
+    fn stays(&self) -> bool {
+        self.standing.is_busy() || self.trouble == Some(Trouble::CannotForget)
+    }
 }
 
 /// Where a job leads.
@@ -175,8 +185,8 @@ impl Accounts {
         self.seats.insert(platform, seat);
     }
 
-    /// `None` for a platform that is off, unless something is still under way, and
-    /// for all of them in a VRX that signs in [nowhere](Self::nowhere).
+    /// `None` for a platform that is off, unless something is still under way or a sign-out
+    /// did not work, and for all of them in a VRX that signs in [nowhere](Self::nowhere).
     pub fn standing(&self, platform: Platform) -> Option<&Standing> {
         Some(&self.seats.get(&platform)?.standing)
     }
@@ -196,7 +206,7 @@ impl Accounts {
                 seat.stop.now();
             }
         }
-        seats.retain(|platform, seat| on.contains(platform) || seat.standing.is_busy());
+        seats.retain(|platform, seat| on.contains(platform) || seat.stays());
         let mut new = on.clone();
         new.retain(|platform| !seats.contains_key(platform));
         for platform in new {
@@ -336,6 +346,7 @@ impl Accounts {
         // From here on nothing may happen in their name anymore, however long the
         // credential store takes.
         let store = cx.global_mut::<Store>();
+        undone::forget(store, Undone::SignOut(platform));
         store.links.pause(platform);
         store.asks.forget(platform);
         store.play.forget(platform);
@@ -392,13 +403,14 @@ fn start(
         cx.update(|cx| {
             let is_asked = standing != NOT_ASKED.0;
             Store::change(cx, |store| {
+                let seat = Seat {
+                    standing,
+                    trouble,
+                    stop: Stop::default(),
+                };
+                let is_on = store.settings.platforms.contains(&platform);
                 let seats = &mut store.accounts.seats;
-                if is_asked && store.settings.platforms.contains(&platform) {
-                    let seat = Seat {
-                        standing,
-                        trouble,
-                        stop: Stop::default(),
-                    };
+                if is_asked && (is_on || seat.stays()) {
                     seats.insert(platform, seat);
                 } else {
                     seats.remove(&platform);

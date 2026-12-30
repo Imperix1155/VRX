@@ -284,7 +284,8 @@ unreachable. After each change, `Links::follow` makes the links match. Nothing e
 a link. When somebody else signs in, it also forgets what belonged to the account before.
 
 - One job per platform at a time, and always to its end. Otherwise a new key could be lost before
-  it is saved. That is why a platform that is turned off keeps its seat until its job is done. Only
+  it is saved. That is why a platform that is turned off keeps its seat until its job is done, and
+  as long as the computer still has a sign-in that the user wanted to be rid of (`Seat::stays`). Only
   a saved sign-in that VRX has not asked about by then is left alone until the platform is on again.
 - The sign-in is in the credential store of the computer (`vrx-platforms/src/vault.rs`). A `Secret`
   is never printed and is wiped from memory. The password goes to the platform and nowhere else.
@@ -344,10 +345,12 @@ game](#join), on Linux what VRX 1 still wants from its own program after this on
 `leave` in `start.rs` ends VRX. It saves everything first, because GPUI gives the code that runs
 at the end only 200 milliseconds. `undone.rs` knows what is not done by then: settings or activity
 that are not saved, something the user deleted that is still in its file, a sign-out that is not
-over. `undone::wait` gives that three seconds, and a backup that the user pressed for as long as it
-takes. What is left after that and was not said before, `undone::may_end` has every page say, and the
-window comes back. Whoever quits again after that wants to. **Restart to update** goes the same way.
-`on_app_quit` saves once more, for when the computer ends VRX.
+over, a backup that did not work while nobody saw VRX. `undone::wait` gives what VRX tries again by
+itself three seconds, and a backup that the user pressed for as long as it takes. What is left after
+that and was not said before, `undone::may_end` has every page say, and the window comes back.
+Whoever quits again after that wants to. When something works in between and goes wrong once more, VRX
+says it once more. **Restart to update** goes the same way. `on_app_quit` saves once more, for when
+the computer ends VRX.
 A newer VRX that waits is installed after that, as the last thing: its installer ends what is left
 of this one. On Linux, **Restart to update** puts the newer one in its place while VRX still runs,
 so that VRX can say when that did not work. A `.deb` only goes this way.

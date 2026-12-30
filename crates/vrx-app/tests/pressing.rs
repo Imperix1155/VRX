@@ -4837,6 +4837,42 @@ fn trouble_with_the_settings_shows_everywhere(vrx: &mut Vrx) {
     assert!(!vrx.shows(LOST) && vrx.shows(UNSAVED));
 }
 
+/// What did not work with a backup while nobody saw VRX shows everywhere, until they close it.
+fn a_backup_that_failed_unseen_shows_everywhere(vrx: &mut Vrx) {
+    const FAILED: &str = "VRX can’t save in that folder.";
+    let home = std::env::temp_dir().join(format!("vrx-unseen-{}", std::process::id()));
+    std::fs::create_dir_all(&home).unwrap();
+    // Nothing of the user's goes into VRX's own folder.
+    *vrx.computer.picks.lock().unwrap() = Some(home.join("mine.db"));
+    let its_home = home.clone();
+    vrx.change(|store| store.backups = Backups::new(Some(its_home)));
+    let backs_up = |vrx: &mut Vrx, is_seen: bool| {
+        vrx.change(move |store| store.is_put_away = !is_seen);
+        vrx.cx.update(Backups::save_as);
+        vrx.draw();
+        assert!(vrx.said().starts_with(FAILED));
+        vrx.change(|store| store.is_put_away = false);
+        // That goes away by itself.
+        vrx.wait(10);
+    };
+    vrx.press("Friends");
+    backs_up(vrx, true);
+    assert!(!vrx.shows(FAILED));
+    backs_up(vrx, false);
+    for page in ["Inbox", "Settings", "Friends"] {
+        vrx.press(page);
+        assert!(vrx.shows(FAILED), "{page}");
+    }
+    vrx.press("Close");
+    assert!(!vrx.shows(FAILED));
+    // The user sees how the next one ends.
+    backs_up(vrx, false);
+    assert!(vrx.shows(FAILED));
+    backs_up(vrx, true);
+    assert!(!vrx.shows(FAILED));
+    std::fs::remove_dir_all(home).unwrap();
+}
+
 /// Pages and sections go where the user drags them, or moves them with the keys.
 fn things_can_be_put_in_another_order(vrx: &mut Vrx) {
     let pages = |vrx: &mut Vrx| vrx.store(|store| store.settings.pages.clone());
@@ -6790,6 +6826,14 @@ fn a_newer_vrx_is_only_offered_while_one_waits(vrx: &mut Vrx) {
     vrx.draw();
     assert!(vrx.shows("Restart to update") && file("2.1.1").exists());
     assert_eq!(ends(vrx, true), ["the newer VRX, unseen"]);
+
+    // But the one that comes by itself in its place is another one.
+    vrx.pick("Automatic updates", "On");
+    vrx.wait(HOURS);
+    assert!(file("2.1.2").exists() && !file("2.1.1").exists());
+    vrx.pick("Automatic updates", "Off");
+    assert!(vrx.shows("Update to v2.1.2") && !vrx.shows("Restart to update"));
+    assert!(ends(vrx, true).is_empty());
     std::fs::remove_dir_all(home).unwrap();
 }
 
@@ -7789,6 +7833,10 @@ const SIGNED_IN: &[Check] = &[
     (
         "trouble with the settings shows everywhere",
         trouble_with_the_settings_shows_everywhere,
+    ),
+    (
+        "a backup that failed unseen shows everywhere",
+        a_backup_that_failed_unseen_shows_everywhere,
     ),
     ("an hour costs little", an_hour_costs_little),
     ("looking around costs little", looking_around_costs_little),

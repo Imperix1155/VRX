@@ -43,7 +43,7 @@ use crate::{
         WindowPlace, WithComputer,
     },
     tray::{Tray, Wish},
-    undone::Undone,
+    undone::{self, Undone},
     updates::Updates,
 };
 
@@ -1168,6 +1168,7 @@ impl Store {
             }
         }
         if !has_failed {
+            undone::forget(cx.global_mut::<Self>(), Undone::Settings);
             Self::settle(cx, number);
         }
         !has_failed

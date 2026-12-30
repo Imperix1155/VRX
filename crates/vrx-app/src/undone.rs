@@ -9,7 +9,7 @@ use vrx_core::Platform;
 
 use crate::{
     history::{KeepFor, Trouble},
-    logbook,
+    logbook, start,
     store::Store,
 };
 
@@ -22,12 +22,33 @@ pub const LOOKS: u32 = 30;
 pub enum Undone {
     /// The settings are not saved, and neither are the notes and stars in them.
     Settings,
-    /// What the user deleted is still in the history's file.
-    Deletion,
-    /// Something that happened is not in that file.
-    Activity,
+    /// What the user deleted is still in the history's file. The number says how many times
+    /// that file worked again after it had not: whoever knew it before then does not know this.
+    Deletion(u64),
+    /// Something that happened is not in that file, with the same number.
+    Activity(u64),
     /// The computer still has the sign-in that VRX was to forget.
     SignOut(Platform),
+    /// Something the user wanted of their backups did not work, and nobody saw VRX then.
+    Backup,
+}
+
+impl Undone {
+    /// Whether every page says so anyway, also when that is not why VRX is still open.
+    pub const fn is_on_every_page(self) -> bool {
+        match self {
+            Self::Settings | Self::Backup => true,
+            Self::Deletion(_) | Self::Activity(_) | Self::SignOut(_) => false,
+        }
+    }
+
+    /// Whether VRX tries it again by itself. The others are up to the user.
+    const fn may_pass(self) -> bool {
+        match self {
+            Self::Settings | Self::Deletion(_) | Self::Activity(_) => true,
+            Self::SignOut(_) | Self::Backup => false,
+        }
+    }
 }
 
 impl logbook::Harmless for BTreeSet<Undone> {
@@ -41,9 +62,10 @@ pub fn all(store: &Store) -> BTreeSet<Undone> {
     // Nothing goes into the settings of a newer VRX, and every page says so all the time.
     let settings = store.save_failed && !store.has_newer_settings();
     let keeps_any = store.settings.keep_for != KeepFor::Session;
+    let mended = store.history.mended();
     let history = match store.history.trouble() {
-        Some(Trouble::Undeleted) => Some(Undone::Deletion),
-        Some(Trouble::Full | Trouble::Unsaved) => keeps_any.then_some(Undone::Activity),
+        Some(Trouble::Undeleted) => Some(Undone::Deletion(mended)),
+        Some(Trouble::Full | Trouble::Unsaved) => keeps_any.then_some(Undone::Activity(mended)),
         // The same goes for a history of a newer one. What is lost already does not come back.
         Some(Trouble::Newer | Trouble::Lost) | None => None,
     };
@@ -52,6 +74,7 @@ pub fn all(store: &Store) -> BTreeSet<Undone> {
     let mut all: BTreeSet<Undone> = accounts.map(Undone::SignOut).collect();
     all.extend(settings.then_some(Undone::Settings));
     all.extend(history);
+    all.extend(store.backups.unseen().map(|_| Undone::Backup));
     all
 }
 
@@ -67,7 +90,8 @@ pub async fn wait(cx: &mut AsyncApp) {
         cx.update(Store::finish).await;
         let is_over = cx.update(|cx| {
             let store = Store::of(cx);
-            !store.accounts.is_busy() && all(store).is_subset(&store.told)
+            let waits = |one: &Undone| one.may_pass() && !store.told.contains(one);
+            !store.accounts.is_busy() && !all(store).iter().any(waits)
         });
         if is_over || cx.background_executor().now() >= until {
             return;
@@ -76,8 +100,8 @@ pub async fn wait(cx: &mut AsyncApp) {
     }
 }
 
-/// Whether VRX may end: all of it is done, or the user knows what is not. Otherwise the pages
-/// say it from now on.
+/// Whether VRX may end: all of it is done, or the user knows what is not. Otherwise the window
+/// comes back, and the pages say it from now on.
 pub fn may_end(cx: &mut App) -> bool {
     let store = cx.global_mut::<Store>();
     let undone = all(store);
@@ -85,16 +109,23 @@ pub fn may_end(cx: &mut App) -> bool {
     if !is_known {
         logbook::write_why("VRX stays open, because something is not done", &undone);
         (store.told, store.stays_for_that) = (undone, true);
+        start::show_window(cx);
         cx.refresh_windows();
     }
     is_known
 }
 
-/// Every page says that the settings are not saved. Call it while the user sees one.
+/// The user knows what every page says. Call it while they see one.
 pub fn is_seen(store: &mut Store) {
-    if store.save_failed {
-        store.told.insert(Undone::Settings);
-    }
+    let says = all(store).into_iter().filter(|one| one.is_on_every_page());
+    store.told.extend(says);
+}
+
+/// What the user knew about this is over. Should it go wrong once more, they have to hear of
+/// it again.
+pub fn forget(store: &mut Store, one: Undone) {
+    store.told.remove(&one);
+    store.stays_for_that &= !store.told.is_empty();
 }
 
 /// Whatever is done by now would have to be told again.

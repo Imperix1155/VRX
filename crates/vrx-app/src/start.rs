@@ -382,11 +382,9 @@ pub fn end(cx: &mut App) {
 /// is just being copied needs longer, and so can the credential store.
 fn leave(cx: &mut App) {
     let ends = |cx: &mut App| {
+        // Otherwise the page says why not. Whoever leaves again after that wants to.
         if undone::may_end(cx) {
             end(cx);
-        } else {
-            // The page says why. Whoever leaves again after that wants to.
-            show_window(cx);
         }
     };
     if is_seen(cx) {
@@ -430,10 +428,11 @@ pub fn show_window(cx: &mut App) {
     store.leaving = None;
     let window = store.window;
     let shown = window.map(|it| {
-        it.update(cx, |_, window, _| {
+        it.update(cx, |_, window, cx| {
             if !window.activate_with_token(&token) {
                 window.activate();
             }
+            cx.global_mut::<Store>().is_put_away = !window.is_visible();
         })
     });
     if !matches!(shown, Some(Ok(()))) && open_window(cx).is_err() {
@@ -683,14 +682,16 @@ const fn mode_of(appearance: WindowAppearance) -> Mode {
 
 #[cfg(test)]
 pub mod tests {
-    use std::ops::Deref;
+    use std::{ops::Deref, sync::atomic::Ordering};
 
     use gpui::TestAppContext;
     use vrx_core::Platform;
-    use vrx_updates::Pack;
+    use vrx_updates::{Channel, Pack};
 
     use super::*;
     use crate::{
+        accounts::Trouble,
+        backups::Ended,
         events::Kind,
         undone::{LOOKS, Undone, WITHIN},
         updates::Now,
@@ -895,9 +896,10 @@ pub mod tests {
         let folder = std::env::temp_dir().join(format!("vrx-undone-{}", std::process::id()));
         for undone in [
             Undone::SignOut(Platform::ALL[0]),
-            Undone::Deletion,
-            Undone::Activity,
+            Undone::Deletion(0),
+            Undone::Activity(0),
             Undone::Settings,
+            Undone::Backup,
         ] {
             std::fs::remove_dir_all(&folder).ok();
             std::fs::create_dir_all(&folder).unwrap();
@@ -915,13 +917,16 @@ pub mod tests {
                         cx.global_mut::<Store>().accounts.lock();
                         Accounts::sign_out(cx, platform);
                     }
-                    Undone::Deletion => {
+                    Undone::Deletion(_) => {
                         other.execute_batch("BEGIN IMMEDIATE").unwrap();
                         Store::clear_activity(cx, Kind::All);
                     }
-                    Undone::Activity => {
+                    Undone::Activity(_) => {
                         other.execute_batch("BEGIN IMMEDIATE").unwrap();
                         Links::save_friends(cx);
+                    }
+                    Undone::Backup => {
+                        Backups::takes(cx, Duration::ZERO, Some(Ended::NotBackedUp));
                     }
                     Undone::Settings => {
                         std::fs::create_dir(folder.join("settings.new")).unwrap();
@@ -941,6 +946,87 @@ pub mod tests {
             drop(cx);
         }
         std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    /// Turning a platform off does not settle a sign-out that did not work, whether VRX knew
+    /// that already or not. Turned on again, the page about accounts still says so.
+    #[test]
+    fn a_failed_sign_out_is_told_when_its_platform_is_off() {
+        let platform = Platform::ALL[0];
+        for knows in [true, false] {
+            let cx = sample();
+            cx.update(|cx| {
+                cx.global_mut::<Store>().accounts.lock();
+                Accounts::sign_out(cx, platform);
+            });
+            if knows {
+                after(&cx, WITHIN);
+            }
+            let is_on = |is_on: bool| {
+                cx.update(|cx| {
+                    Store::change_settings(cx, |settings| {
+                        settings.platforms = Platform::ALL[usize::from(!is_on)..].to_vec();
+                    });
+                });
+            };
+            is_on(false);
+            cx.update(|cx| grant(cx, Wish::Quit));
+            assert_eq!(after(&cx, 2 * WITHIN), (false, true));
+            is_on(true);
+            let trouble = cx.read(|cx| Store::of(cx).accounts.trouble(platform));
+            assert_eq!(trouble, Some(Trouble::CannotForget));
+            cx.update(|cx| grant(cx, Wish::Quit));
+            assert!(after(&cx, WITHIN).0, "now they know");
+        }
+    }
+
+    /// What was over in between has to be told again, also when that was a moment ago.
+    #[test]
+    fn nobody_knows_what_is_wrong_since_it_worked_again() {
+        let folder = std::env::temp_dir().join(format!("vrx-again-{}", std::process::id()));
+        for undone in [Undone::Settings, Undone::Activity(1)] {
+            std::fs::create_dir_all(&folder).unwrap();
+            let cx = sample();
+            let history = cx.read(|cx| History::open(Some(&folder.join("history.db")), cx));
+            history.waits_for_nobody();
+            cx.run_until_parked();
+            let other = rusqlite::Connection::open(folder.join("history.db")).unwrap();
+            let file = SettingsFile::open(&folder).unwrap();
+            cx.update(|cx| {
+                let store = cx.global_mut::<Store>();
+                store.history = history;
+                store.saves_to(Some(file));
+            });
+            let in_the_way = folder.join("settings.new");
+            let fails = |fails: bool, theme: Theme| {
+                match (undone == Undone::Settings, fails) {
+                    (true, true) => std::fs::create_dir(&in_the_way).unwrap(),
+                    (true, false) => std::fs::remove_dir(&in_the_way).unwrap(),
+                    (false, true) => other.execute_batch("BEGIN IMMEDIATE").unwrap(),
+                    (false, false) => other.execute_batch("COMMIT").unwrap(),
+                }
+                cx.update(|cx| {
+                    Store::change_settings(cx, |settings| settings.theme = theme);
+                    Links::save_friends(cx);
+                    Store::finish(cx).detach();
+                });
+                cx.run_until_parked();
+            };
+            fails(true, Theme::Light);
+            cx.update(leave);
+            assert_eq!(after(&cx, WITHIN), (false, true), "{undone:?}");
+            fails(false, Theme::Light);
+            // Nobody looks at the window now.
+            cx.update(|cx| cx.global_mut::<Store>().is_put_away = true);
+            fails(true, Theme::Dark);
+            assert!(cx.read(|cx| undone::all(Store::of(cx)).contains(&undone)));
+            cx.update(leave);
+            assert!(!after(&cx, WITHIN).0, "{undone:?}");
+            cx.update(leave);
+            assert!(after(&cx, WITHIN).0, "{undone:?}: now they know");
+            drop(cx);
+            std::fs::remove_dir_all(&folder).unwrap();
+        }
     }
 
     /// What was over in between has to be told again.
@@ -984,7 +1070,7 @@ pub mod tests {
         for presses_again in [false, true] {
             let cx = sample();
             cx.update(|cx| {
-                Backups::takes(cx, 10 * WITHIN);
+                Backups::takes(cx, 10 * WITHIN, Some(Ended::BackedUp));
                 leave(cx);
             });
             assert_eq!(after(&cx, 9 * WITHIN), (false, false));
@@ -996,24 +1082,156 @@ pub mod tests {
         }
     }
 
+    /// Whoever leaves while VRX writes a backup hears that it did not work, once.
+    #[test]
+    fn a_backup_that_nobody_saw_fail_is_told() {
+        let cx = sample();
+        let unseen = || cx.read(|cx| Store::of(cx).backups.unseen());
+        cx.update(|cx| {
+            Backups::takes(cx, WITHIN, Some(Ended::NotBackedUp));
+            leave(cx);
+        });
+        assert_eq!(after(&cx, WITHIN / 2), (false, false));
+        assert_eq!(after(&cx, WITHIN), (false, true));
+        assert_eq!(unseen(), Some(Ended::NotBackedUp));
+        // Every page says it until they close that, or press for something else.
+        cx.update(Backups::saw);
+        assert_eq!(unseen(), None);
+        for ended in [Ended::NotBackedUp, Ended::BackedUp] {
+            cx.update(|cx| {
+                cx.global_mut::<Store>().is_put_away = true;
+                Backups::takes(cx, WITHIN, Some(ended));
+            });
+            assert_eq!(unseen(), None);
+            after(&cx, WITHIN);
+            assert_eq!(unseen(), (!ended.worked()).then_some(ended));
+        }
+        cx.update(leave);
+        assert!(after(&cx, WITHIN).0, "it worked in the end");
+    }
+
+    /// Nobody has to wait for the copy that VRX makes by itself before their choice counts.
+    #[test]
+    fn a_backup_that_waits_for_another_one_is_written_before_vrx_ends() {
+        let home = std::env::temp_dir().join(format!("vrx-chosen-{}", std::process::id()));
+        std::fs::create_dir_all(home.join("app")).unwrap();
+        let to = home.join("chosen.db");
+        let cx = TestAppContext::single();
+        let (_, computer) = cx.update(|cx| set_up_sample(cx, true)).unwrap();
+        cx.run_until_parked();
+        let cx = Vrx(cx);
+        *computer.picks.lock().unwrap() = Some(to.clone());
+        cx.update(|cx| {
+            cx.global_mut::<Store>().backups = Backups::new(Some(home.join("app")));
+            Backups::takes(cx, 2 * WITHIN, None);
+            Backups::save_as(cx);
+        });
+        cx.run_until_parked();
+        cx.update(leave);
+        assert_eq!(after(&cx, WITHIN), (false, false));
+        assert!(!to.exists());
+        after(&cx, 2 * WITHIN);
+        assert!(after(&cx, WITHIN).0 && to.is_file());
+        drop(cx);
+        std::fs::remove_dir_all(home).unwrap();
+    }
+
+    /// The three seconds are over then, too, however long another program keeps the file.
+    #[test]
+    fn vrx_does_not_wait_longer_for_a_history_that_somebody_keeps() {
+        let folder = std::env::temp_dir().join(format!("vrx-kept-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("history.db");
+        let cx = sample();
+        let history = cx.read(|cx| History::open(Some(&file), cx));
+        cx.run_until_parked();
+        let other = rusqlite::Connection::open(&file).unwrap();
+        other.execute_batch("BEGIN IMMEDIATE").unwrap();
+        cx.update(|cx| {
+            cx.global_mut::<Store>().history = history;
+            Store::clear_activity(cx, Kind::All);
+            leave(cx);
+        });
+        let began = Instant::now();
+        assert_eq!(after(&cx, WITHIN + WITHIN / LOOKS), (false, true));
+        assert!(began.elapsed() < WITHIN, "{:?}", began.elapsed());
+        drop((cx, other));
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    /// This newer one waits for the user to restart VRX, and this is the folder it is in.
+    fn waits(cx: &mut App, home: &Path, version: &str) {
+        let release = PretendReleases::release(version).unwrap();
+        std::fs::create_dir_all(home.join("newer")).unwrap();
+        let newer = home.join("newer").join(&release.file.name);
+        std::fs::write(newer, PretendReleases::file(version)).unwrap();
+        let releases = Arc::<PretendReleases>::default();
+        let updates = Updates::new(releases, Some(Pack::Installer), Some(home.to_owned()));
+        cx.global_mut::<Store>().updates = updates;
+        Updates::pretend(cx, Some(release), (Now::Ready, None));
+    }
+
+    /// Nobody could read in a minimized window why VRX is still open.
+    #[test]
+    fn a_window_that_is_put_away_comes_back_when_restarting_waits() {
+        let home = std::env::temp_dir().join(format!("vrx-comes-back-{}", std::process::id()));
+        let mut cx = sample();
+        let window = cx.0.add_window(Shell::new);
+        cx.update(|cx| {
+            waits(cx, &home, "99.0.0");
+            Updates::go_on(cx);
+            let store = cx.global_mut::<Store>();
+            store.window = Some(window.into());
+            (store.is_put_away, store.save_failed) = (true, true);
+        });
+        assert!(!after(&cx, 2 * WITHIN).0);
+        assert!(cx.read(is_seen));
+        cx.update(leave);
+        assert!(after(&cx, WITHIN).0, "now they know");
+        std::fs::remove_dir_all(home).unwrap();
+    }
+
+    /// Somebody can change their mind while VRX still finishes something.
+    #[test]
+    fn a_newer_one_that_nobody_wants_anymore_is_not_put_in_place() {
+        let home = std::env::temp_dir().join(format!("vrx-unwanted-{}", std::process::id()));
+        for changes_channel in [true, false] {
+            let cx = TestAppContext::single();
+            let (_, computer) = cx.update(|cx| set_up_sample(cx, true)).unwrap();
+            cx.run_until_parked();
+            let cx = Vrx(cx);
+            cx.update(|cx| {
+                waits(cx, &home, "99.0.0");
+                Backups::takes(cx, WITHIN, Some(Ended::BackedUp));
+                Updates::go_on(cx);
+            });
+            after(&cx, WITHIN / 2);
+            let channel = if changes_channel {
+                Channel::Beta
+            } else {
+                Channel::Stable
+            };
+            cx.update(|cx| Store::change_settings(cx, |settings| settings.channel = channel));
+            after(&cx, 3 * WITHIN);
+            let prepared = computer.prepared.load(Ordering::Relaxed);
+            assert_eq!(prepared == 0, changes_channel);
+            drop(cx);
+            std::fs::remove_dir_all(&home).unwrap();
+        }
+    }
+
     /// The same goes for the button that restarts VRX for a newer one.
     #[test]
     fn restarting_waits_like_quitting() {
         let home = std::env::temp_dir().join(format!("vrx-restarts-{}", std::process::id()));
         for (fails, signs_out) in [(false, true), (true, false), (false, false)] {
-            let release = PretendReleases::release("99.0.0").unwrap();
-            std::fs::create_dir_all(home.join("newer")).unwrap();
-            let newer = home.join("newer").join(&release.file.name);
-            std::fs::write(newer, PretendReleases::file("99.0.0")).unwrap();
             let cx = sample();
             let is_ready = |cx: &Vrx| cx.read(|cx| Store::of(cx).updates.now()) == Now::Ready;
             cx.update(|cx| {
                 let store = cx.global_mut::<Store>();
                 store.save_failed = fails;
                 store.accounts.hold(Platform::ALL[0], signs_out);
-                let releases = Arc::<PretendReleases>::default();
-                store.updates = Updates::new(releases, Some(Pack::Installer), Some(home.clone()));
-                Updates::pretend(cx, Some(release), (Now::Ready, None));
+                waits(cx, &home, "99.0.0");
                 Updates::go_on(cx);
             });
             let is_done = !fails && !signs_out;

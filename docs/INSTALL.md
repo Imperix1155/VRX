@@ -358,7 +358,7 @@ Words in quotation marks are what VRX shows.
 | "VRX could not open this computer’s credential store. An older sign-in may still be in it." | The credential store did not answer. On Linux, none is running, or it is locked. | Unlock or install a password store, then open VRX again. |
 | "VRX could not save this sign-in on this computer. It lasts until VRX closes." | The same. | The same. Until then you sign in each time. |
 | "That is why VRX is still open. Quit or restart again, and it closes all the same." | You ended VRX, and what the words above that name is not done: your settings or your activity are not saved, something you deleted is still in its file, or you are not signed out. | Wait a minute, because VRX keeps trying. Or end it again: then what was not saved is lost, and what you deleted comes back. |
-| "VRX has not signed you out of VRChat yet, so it would sign you in again the next time it opens." | The credential store did not answer, so the sign-in is still in it. | Unlock the password store, then sign out once more under **Settings** → **Accounts**. |
+| "VRX has not signed you out of VRChat yet. Your sign-in is still on this computer, and VRX would use it again." | The credential store did not answer, so the sign-in is still in it. | Unlock the password store, then sign out once more under **Settings** → **Accounts**. When you turned the platform off, turn it on again first. |
 
 ### The live connection
 

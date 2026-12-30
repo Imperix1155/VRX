@@ -31,6 +31,7 @@ use crate::{
     link::{Links, away, oldest_kept},
     settings::{AboutFriends, BeganAnew, Known, Settings},
     store::{Popup, Store},
+    undone::{self, Undone},
 };
 
 pub use export::{Counts, NotYet};
@@ -65,6 +66,8 @@ const LOOK_EVERY: Duration = Duration::from_secs(15 * 60);
 pub enum Work {
     /// The user picks a file or a folder.
     Asking,
+    /// They picked a folder, and VRX looks whether it can use that.
+    TakingFolder,
     BackingUp,
     Exporting,
     Restoring,
@@ -93,6 +96,21 @@ pub enum Ended {
     Exported(Counts),
     /// The file did not work, or there is nothing to write yet.
     NotExported(Option<NotYet>),
+}
+
+impl Ended {
+    /// Whether all of it is as the user wanted.
+    pub const fn worked(self) -> bool {
+        match self {
+            Self::BackedUp | Self::Restored(_) | Self::BroughtIn(..) | Self::Exported(_) => true,
+            Self::NotBackedUp
+            | Self::NotThere
+            | Self::HalfRestored
+            | Self::NotRestored(_)
+            | Self::NotBroughtIn(..)
+            | Self::NotExported(_) => false,
+        }
+    }
 }
 
 /// What there is to say about a restore that worked.
@@ -135,6 +153,8 @@ pub struct Backups {
     pub copies: Vec<Backup>,
     pub trouble: Option<Trouble>,
     pub ended: Option<Ended>,
+    /// What did not work while nobody saw VRX. Every page says so until the user saw that.
+    unseen: Option<Ended>,
     busy: Option<Busy>,
     /// Numbers what VRX was busy with.
     began: u64,
@@ -181,18 +201,32 @@ impl Backups {
     /// it makes the next time, too.
     pub fn is_writing(&self) -> bool {
         match self.work() {
-            Some(Work::BackingUp | Work::Exporting | Work::Restoring) => true,
+            Some(Work::TakingFolder | Work::BackingUp | Work::Exporting | Work::Restoring) => true,
             Some(Work::Asking | Work::BringingIn(_) | Work::ByItself) | None => false,
         }
     }
 
-    /// As if the user had pressed for a backup, and it took this long.
+    pub const fn unseen(&self) -> Option<Ended> {
+        self.unseen
+    }
+
+    /// The user saw what did not work.
+    pub fn saw(cx: &mut App) {
+        Store::change(cx, |store| {
+            store.backups.unseen = None;
+            undone::forget(store, Undone::Backup);
+        });
+    }
+
+    /// As if the user had pressed for a backup, and it took this long to end like that. One
+    /// that VRX makes by itself ends like nothing.
     #[cfg(test)]
-    pub fn takes(cx: &mut App, long: Duration) {
+    pub fn takes(cx: &mut App, long: Duration, ended: Option<Ended>) {
         let slow = cx.background_executor().timer(long);
-        start(cx, Work::BackingUp, async move |_| {
+        let work = ended.map_or(Work::ByItself, |_| Work::BackingUp);
+        start(cx, work, async move |_| {
             slow.await;
-            Some(Ended::BackedUp)
+            ended
         });
     }
 
@@ -218,6 +252,7 @@ impl Backups {
         let picked = store
             .computer
             .save_as(&format!("vrx-backup-{today}.db"), cx);
+        let picked = once_picked(cx, picked, Work::BackingUp);
         start(cx, Work::Asking, async move |cx| {
             let to = picked.await?;
             let may_save = cx.update(|cx| may_save(cx, &to, Some(home.clone())));
@@ -225,7 +260,6 @@ impl Backups {
                 return Some(Ended::NotThere);
             }
             let made = cx.update(|cx| {
-                now_is(cx, Work::BackingUp);
                 let what = copying(cx, home, to, true);
                 Store::of(cx).history.back_up(cx, what)
             });
@@ -245,6 +279,7 @@ impl Backups {
             return;
         }
         let picked = Store::of(cx).computer.pick_file(cx);
+        let picked = once_picked(cx, picked, Work::Restoring);
         start(cx, Work::Asking, async move |cx| {
             let from = picked.await?;
             Some(restore(cx, from).await)
@@ -333,18 +368,16 @@ impl Backups {
         let today = ZonedDateTime::now().date();
         let name = format!("vrx-export-{today}.json");
         let picked = store.computer.save_as(&name, cx);
+        let picked = once_picked(cx, picked, Work::Exporting);
         start(cx, Work::Asking, async move |cx| {
             let to = picked.await?;
             if !cx.update(|cx| may_save(cx, &to, home)).await {
                 return Some(Ended::NotThere);
             }
             // By now somebody may have signed out.
-            let written = cx.update(|cx| match export::write(Store::of(cx), cx.global::<Ui>()) {
-                Ok((written, counts)) => {
-                    now_is(cx, Work::Exporting);
-                    Ok((away(cx, move || put(&to, &written)), counts))
-                }
-                Err(why) => Err(why),
+            let written = cx.update(|cx| {
+                let write = export::write(Store::of(cx), cx.global::<Ui>());
+                write.map(|(written, counts)| (away(cx, move || put(&to, &written)), counts))
             });
             Some(match written {
                 Ok((saved, counts)) => match saved.await {
@@ -364,6 +397,7 @@ impl Backups {
             return;
         }
         let picked = store.computer.pick_folder(cx);
+        let picked = once_picked(cx, picked, Work::TakingFolder);
         start(cx, Work::Asking, async move |cx| {
             let folder = picked.await?;
             let fits = {
@@ -501,7 +535,9 @@ fn start(
         }
         let ended = job(cx).await;
         cx.update(|cx| {
-            let backups = &mut cx.global_mut::<Store>().backups;
+            let store = cx.global_mut::<Store>();
+            let is_seen = store.is_seen();
+            let backups = &mut store.backups;
             // Something else may wait for the end of this already.
             if backups
                 .busy
@@ -511,6 +547,8 @@ fn start(
                 backups.busy = None;
             }
             backups.ended = ended.or(backups.ended);
+            let is_unseen = |ended: &Ended| !is_seen && !ended.worked();
+            backups.unseen = ended.filter(is_unseen).or(backups.unseen);
             // Another folder, or one more backup in it.
             if !is_by_itself {
                 Backups::look(cx);
@@ -519,18 +557,29 @@ fn start(
             if let Some(ended) = ended
                 && Store::of(cx).popup.is_none()
             {
-                let (_, says) = screens::says(ended, cx.global::<Ui>());
+                let says = screens::says(ended, cx.global::<Ui>());
                 Store::say(cx, says);
             }
             cx.refresh_windows();
         });
     });
-    let backups = &mut cx.global_mut::<Store>().backups;
+    let store = cx.global_mut::<Store>();
     if !is_by_itself {
-        backups.ended = None;
+        (store.backups.ended, store.backups.unseen) = (None, None);
+        undone::forget(store, Undone::Backup);
     }
-    backups.busy = Some(Busy { work, number, task });
+    store.backups.busy = Some(Busy { work, number, task });
     cx.refresh_windows();
+}
+
+/// What the user picks. From then on VRX is busy with this, also while something that it does
+/// by itself still goes on to its end first.
+fn once_picked(cx: &App, picks: Task<Option<PathBuf>>, work: Work) -> Task<Option<PathBuf>> {
+    cx.spawn(async move |cx| {
+        let picked = picks.await?;
+        cx.update(|cx| now_is(cx, work));
+        Some(picked)
+    })
 }
 
 /// Goes on to something else without ending in between.

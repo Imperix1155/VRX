@@ -355,8 +355,9 @@ end it. Some Linux desktops show no such icons. There, closing the window ends V
 [INSTALL.md](INSTALL.md#starting-with-your-computer-and-the-icon-beside-the-clock).
 
 <kbd>Ctrl</kbd>+<kbd>Q</kbd> also quits. VRX first finishes a backup that you pressed for, and waits a
-moment for what it still has to save, to delete or to sign out of. When that does not work, the window
-comes back and says so. Quit once more to end VRX all the same. **Restart to update** does the same.
+moment for what it still has to save, to delete or to sign out of. When something of that does not
+work, the window comes back and says so. Quit once more to end VRX all the same. **Restart to update**
+does the same.
 
 ## Where the platforms differ
 
