@@ -67,10 +67,13 @@ pub struct Restored {
     /// The name of the file with what was here, when that was damaged. The copy of it then
     /// has no history.
     pub set_aside: Option<String>,
-    /// The history is the one of the backup, and not what was here because that had none.
+    /// The history is the one of the backup. It is what was here when that had none, or
+    /// while the user keeps none.
     pub has_history: bool,
     /// Something in the backup is older than the user keeps anything.
     pub has_older: bool,
+    /// Where the copy of what was here is.
+    pub safety: PathBuf,
 }
 
 /// What the settings kept about friends when a backup was made. The history has it until
@@ -208,25 +211,31 @@ pub fn looks_whole(file: &Path) -> bool {
 }
 
 /// Adds the settings to a copy, looks whether it could be restored, and puts it where it
-/// belongs.
-fn deliver(copy: &Path, what: &Copying) -> Result<(), NotCopied> {
+/// belongs. Gives back where that is.
+fn deliver(copy: &Path, what: &Copying) -> Result<PathBuf, NotCopied> {
     let open = open_carefully(copy)?;
     open.execute("DELETE FROM extra", [])?;
     let settings = [SETTINGS, &what.settings.written()];
     open.execute("INSERT INTO extra VALUES (?1, ?2)", settings)?;
     open.close().map_err(|(_, error)| error)?;
     check(copy).map_err(|_| NotCopied::Broken)?;
-    let mut copy = File::open(copy)?;
-    let fill = |file: &mut File| io::copy(&mut copy, file).map(drop);
-    if what.replaces {
-        files::put(&what.to, fill)?;
-    } else {
-        files::put_new(&what.to, fill)?;
-    }
-    if looks_whole(&what.to) {
-        Ok(())
-    } else {
-        Err(NotCopied::Broken)
+    let put = |to: &PathBuf| {
+        let mut copy = File::open(copy)?;
+        let fill = |file: &mut File| io::copy(&mut copy, file).map(drop);
+        if what.replaces {
+            files::put(to, fill)?;
+        } else {
+            files::put_new(to, fill)?;
+        }
+        if looks_whole(to) {
+            Ok(to.clone())
+        } else {
+            Err(NotCopied::Broken)
+        }
+    };
+    match (put(&what.to), &what.or_to) {
+        (Err(_), Some(or_to)) => put(or_to),
+        (done, _) => done,
     }
 }
 
@@ -329,8 +338,8 @@ fn fits_together(found: &Connection) -> rusqlite::Result<bool> {
 
 /// Puts everything of the other file in the place of what is here, or changes nothing.
 /// Its settings stay here, too, until VRX has them in its own. Gives back the highest number
-/// that an entry has now, whether the backup had a history, and whether something in it is not
-/// `after` that. Without `keeps`, no history comes back.
+/// that an entry has now, whether the history came back, and whether something in the backup
+/// is not `after` that. Without `keeps`, no history comes back.
 fn replace(
     connection: &mut Connection,
     with: &Path,
@@ -348,12 +357,13 @@ fn replace(
         let has_history = "SELECT EXISTS (SELECT 1 FROM backup.friends)
              OR EXISTS (SELECT 1 FROM backup.events) OR EXISTS (SELECT 1 FROM backup.stays)";
         let has_history: bool = all.query_row(has_history, [], |row| row.get(0))?;
+        let comes_back = has_history && keeps;
         // What the user deleted since stays that way, when a game's log is read again.
         all.execute_batch(
             "INSERT INTO backup.forgotten SELECT * FROM main.forgotten WHERE TRUE
              ON CONFLICT DO UPDATE SET at = MAX(at, excluded.at)",
         )?;
-        for table in TABLES.iter().filter(|_| has_history && keeps) {
+        for table in TABLES.iter().filter(|_| comes_back) {
             all.execute(&format!("DELETE FROM main.{table}"), [])?;
             all.execute(
                 &format!("INSERT INTO main.{table} SELECT * FROM backup.{table}"),
@@ -372,7 +382,7 @@ fn replace(
              OR EXISTS (SELECT 1 FROM backup.names WHERE until <= ?1)";
         let has_older = all.query_row(has_older, [after], |row| row.get(0))?;
         all.commit()?;
-        Ok((last, has_history, has_older))
+        Ok((last, comes_back, has_older))
     };
     let put: rusqlite::Result<(i64, bool, bool)> = put();
     connection
@@ -416,7 +426,7 @@ impl Book {
         let made = made.map_err(NotCopied::from);
         let made = made.and_then(|()| deliver(&copy, safety));
         fs::remove_file(copy).ok();
-        made.map_err(|_| Unfit::Failed)?;
+        let safety_at = made.map_err(|_| Unfit::Failed)?;
         let number = files::random() | 1;
         let left = Unsettled {
             number,
@@ -436,6 +446,7 @@ impl Book {
             set_aside: set_aside.clone(),
             has_history,
             has_older,
+            safety: safety_at,
         })
     }
 }
@@ -446,6 +457,8 @@ pub struct Copying {
     /// VRX's own folder.
     pub home: PathBuf,
     pub to: PathBuf,
+    /// Where it goes when that does not work.
+    pub or_to: Option<PathBuf>,
     /// It takes the place of a file that has this name. The user said so.
     pub replaces: bool,
     /// The settings to put in it.
@@ -460,7 +473,7 @@ impl History {
         let made = made.unwrap_or(Err(NotCopied::Failed));
         let made = made.and_then(|()| deliver(&copy, what));
         fs::remove_file(copy).ok();
-        made
+        made.map(drop)
     }
 
     /// Writes everything to a file. One at a time.
@@ -666,6 +679,7 @@ mod tests {
             Copying {
                 home: self.home.clone(),
                 to: to.to_owned(),
+                or_to: None,
                 replaces: true,
                 settings: AboutFriends::read(&settings(note)).unwrap(),
             }
@@ -751,6 +765,33 @@ mod tests {
         fs::remove_dir_all(folder).unwrap();
     }
 
+    /// A drive can be full or gone, or nobody may write to it.
+    #[test]
+    fn the_copy_of_what_was_there_has_a_second_place() {
+        let folder = folder("second-place");
+        let home = folder.join("home");
+        let [backup, first, second] =
+            ["backup.db", "drive/first.db", "second.db"].map(|name| folder.join(name));
+        Vrx::new(&home, "mica", 70).back_up(&backup, "").unwrap();
+        for (is_there, place) in [(false, &second), (true, &first)] {
+            if is_there {
+                fs::create_dir(folder.join("drive")).unwrap();
+            }
+            let now = Vrx::new(&home, "iris", 60);
+            let mut safety = now.copying(&first, "");
+            safety.or_to = Some(second.clone());
+            let restored =
+                |cx: &mut App| (now.history).restore(cx, backup.clone(), KeepFor::Forever, safety);
+            let restored = now.wait(now.cx.update(restored)).unwrap();
+            assert_eq!(&restored.safety, place);
+            assert_eq!(now.friends(), "mica");
+            now.restore(place, &backup.with_extension("old"), "")
+                .unwrap();
+            assert_eq!(now.friends(), "iris");
+        }
+        fs::remove_dir_all(folder).unwrap();
+    }
+
     /// The file opens, and only whoever reads or writes one table finds out.
     #[test]
     fn a_damaged_history_keeps_nobody_from_restoring() {
@@ -819,6 +860,7 @@ mod tests {
         let safety = now.copying(&safety, "");
         let restored = |cx: &mut App| now.history.restore(cx, backup, KeepFor::Session, safety);
         let restored = now.wait(now.cx.update(restored)).unwrap();
+        assert!(!restored.has_history);
         let notes = AboutFriends::read(&settings("one"));
         assert_eq!(Some(restored.left.settings), notes);
         let all = "SELECT (SELECT COUNT(*) FROM events) || (SELECT COUNT(*) FROM met)

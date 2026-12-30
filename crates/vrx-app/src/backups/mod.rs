@@ -531,6 +531,7 @@ fn copying(cx: &App, home: PathBuf, to: PathBuf, replaces: bool) -> Copying {
     Copying {
         home,
         to,
+        or_to: None,
         replaces,
         settings: Store::of(cx).settings.about_friends(),
     }
@@ -669,36 +670,37 @@ async fn restore(cx: &mut AsyncApp, from: PathBuf) -> Ended {
         let mark = mark(cx);
         let home = Store::of(cx).backups.home.clone()?;
         let chosen = Store::of(cx).settings.backup_folder.clone();
+        let is_chosen = chosen.is_some();
         let ready = away(cx, move || {
-            let fits = |folder: &PathBuf| may_write(folder, Some(&home));
-            let is_chosen = chosen.is_some();
-            let chosen = chosen.filter(fits);
-            let is_past = is_chosen && chosen.is_none();
-            let folder = chosen.or_else(|| {
-                let own = folder::own(&home);
-                files::make_folder(&own).ok()?;
-                Some(own).filter(fits)
-            })?;
-            Some((folder::next(&folder, Why::Safety, mark), home, is_past))
+            let named = |folder: PathBuf| {
+                let fits = may_write(&folder, Some(&home));
+                fits.then(|| folder::next(&folder, Why::Safety, mark))
+            };
+            let own = folder::own(&home);
+            files::make_folder(&own).ok();
+            (chosen.and_then(named), named(own), home)
         });
-        Some((ready, mark))
+        Some((ready, mark, is_chosen))
     });
-    let Some((ready, mark)) = started else {
+    let Some((ready, mark, is_chosen)) = started else {
         return failed;
     };
-    let Some((safety, home, is_past)) = ready.await else {
+    let (in_chosen, in_own, home) = ready.await;
+    let Some(to) = in_chosen.clone().or_else(|| in_own.clone()) else {
         return failed;
     };
     // Exactly what is in the copy is in the file, too. After a crash, whatever is
     // different there is what the user changed since.
     let (safety, is_saved) = cx.update(|cx| {
-        let safety = copying(cx, home.clone(), safety, false);
+        let safety = Copying {
+            or_to: in_own,
+            ..copying(cx, home.clone(), to, false)
+        };
         (safety, Store::save(cx))
     });
     if !is_saved.await {
         return failed;
     }
-    let copy = safety.to.clone();
     let restored = cx.update(|cx| {
         let store = Store::of(cx);
         let keep = store.settings.keep_for;
@@ -711,8 +713,10 @@ async fn restore(cx: &mut AsyncApp, from: PathBuf) -> Ended {
             set_aside,
             has_history,
             has_older,
+            safety,
         }) => {
             let was_damaged = set_aside.is_some();
+            let is_past = is_chosen && in_chosen.as_ref() != Some(&safety);
             cx.update(|cx| {
                 if was_damaged {
                     Backups::leave_the_old(cx);
@@ -734,7 +738,7 @@ async fn restore(cx: &mut AsyncApp, from: PathBuf) -> Ended {
             });
             let is_saved = cx.update(Store::save).await;
             if is_saved {
-                let clears = move || folder::clear_safeties(&copy, &home, mark);
+                let clears = move || folder::clear_safeties(&safety, &home, mark);
                 cx.update(|cx| away(cx, clears)).await;
                 Ended::Restored(Back {
                     before: match (was_damaged, is_past) {

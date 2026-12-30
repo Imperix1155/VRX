@@ -4150,6 +4150,25 @@ fn notes_are_backed_up_without_the_history(vrx: &mut Vrx) {
     // One with the history was missing until now.
     let is_whole = |name: &&String| name.starts_with("vrx-backup-");
     assert_eq!(others.iter().filter(is_whole).count(), 1, "{others:?}");
+    // A drive can be back, and nobody may write to it.
+    if cfg!(unix) {
+        vrx.cx.update(|cx| {
+            let chosen = Some(gone.clone());
+            Store::change_settings(cx, |settings| settings.backup_folder = chosen);
+        });
+        let before = gone.metadata().unwrap().permissions();
+        let mut only_reads = before.clone();
+        only_reads.set_readonly(true);
+        std::fs::set_permissions(&gone, only_reads).unwrap();
+        write(vrx, "something else");
+        restore(vrx);
+        std::fs::set_permissions(&gone, before).unwrap();
+        assert!(
+            vrx.said()
+                .ends_with("so the copy of what you had is in VRX’s folder.")
+        );
+        assert_eq!(note(vrx), "keep this");
+    }
     std::fs::remove_dir_all(all).unwrap();
 }
 

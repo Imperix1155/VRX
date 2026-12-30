@@ -121,7 +121,7 @@ form names accounts, friends and worlds.
 | `account_notes`, `game_favorites`, `reads_friends` | What VRX may send to or read from the accounts |
 | `backs_up`, `backup_every`, `backups_kept`, `backup_folder` | Automatic backups. No folder means `backups/`. |
 | `backup_mark` | A random number that tells this VRX's backups from another's in the same folder. 0 is none yet. |
-| `history_began_anew` | The history was damaged and a new one began: `file`, the name of the damaged one, and `is_seen`, whether the user closed the notice. Empty again once a restore brought a history back. |
+| `history_began_anew` | The history was damaged and a new one began: `file`, the name of the damaged one, and `is_seen`, whether the user closed the notice. Empty again once a restore brought a history back, which it does not while `keep_for` is `Session`. |
 | `restored` | The number of the restore these settings are from. See [Restoring](#restoring). |
 | `is_set_up` | The first-time setup is done |
 | `updates_itself`, `channel`, `with_computer` | Updates, and starting with the computer |
@@ -336,8 +336,8 @@ The IDs of the user's own accounts are in it.
 
 The file is copied to `restoring.db` first and opened so that nothing in it can run. Then:
 
-1. VRX makes a safety copy of what is there now. It goes to `backups/` when the chosen folder
-   cannot be used. When the history is damaged, VRX sets it aside, and the copy has only
+1. VRX makes a safety copy of what is there now. It goes to `backups/` when it cannot be written
+   to the chosen folder. When the history is damaged, VRX sets it aside, and the copy has only
    `AboutFriends`.
 2. `replace` swaps the tables in one transaction. A backup without history leaves the history
    as it is, and so does `keep_for` when it is `Session`. `forgotten` is merged, so a game's log
