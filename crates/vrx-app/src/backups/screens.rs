@@ -288,6 +288,10 @@ fn exported(counts: Counts, ui: &Ui) -> String {
         "ゲームのお気に入りの一部は、まだ読み込まれていないため入っていません。「探索」の\
          「お気に入り」を開いてから、もう一度書き出してください。",
     );
+    let more_favorites = words(
+        "VRX doesn’t know all of your {} favorites, so some aren’t in it.",
+        "VRXは{}のお気に入りをすべて読み込めていないため、一部は入っていません。",
+    );
     let no_friends = words(
         "Your {} friends aren’t in it, because their list isn’t loaded. Try again later.",
         "{}のフレンドは、一覧が読み込まれていないため入っていません。あとでもう一度お試しください。",
@@ -305,7 +309,12 @@ fn exported(counts: Counts, ui: &Ui) -> String {
         let words = if has_some { some_friends } else { no_friends };
         fill(ui.say(words), platform.info().name)
     });
-    let favorites = counts.lacks_favorites.then(|| ui.say(favorites).to_owned());
+    let lacks = counts.lacks_favorites.into_iter().flatten();
+    let (has_more, not_loaded): (Vec<_>, Vec<_>) = lacks.partition(|(_, is_read)| *is_read);
+    let not_loaded = (!not_loaded.is_empty()).then(|| ui.say(favorites).to_owned());
+    let has_more = has_more.into_iter();
+    let has_more = has_more.map(|(one, _)| fill(ui.say(more_favorites), one.info().name));
+    let favorites = not_loaded.into_iter().chain(has_more);
     together(std::iter::once(done).chain(friends).chain(favorites), ui)
 }
 

@@ -2625,29 +2625,44 @@ fn the_export_has_the_favorites_from_the_game(vrx: &mut Vrx) {
         (vrx.said(), written["platforms"][FIRST.info().name].clone())
     };
     let lacks = "Some of your game favorites aren’t in it";
+    let name = FIRST.info().name;
+    let not_all = format!("VRX doesn’t know all of your {name} favorites, so some aren’t in it.");
+    let garden = |written: &serde_json::Value| {
+        let mut worlds = written["favoriteWorlds"].as_array().unwrap().iter();
+        let garden = worlds.find(|one| one["name"] == "The Conservatory After Rain");
+        garden.unwrap().clone()
+    };
     let (said, before) = export(vrx);
     assert!(said.contains(lacks), "{said}");
     assert_eq!(before["gameFavorites"], "unavailable");
     vrx.press("Explore");
     vrx.press("Favorites");
     let (said, written) = export(vrx);
-    assert!(!said.contains(lacks), "{said}");
+    assert!(!said.contains(lacks) && !said.contains(&not_all), "{said}");
     assert_eq!(written["gameFavorites"], "included");
-    let worlds = written["favoriteWorlds"].as_array().unwrap();
-    let garden = worlds.iter();
-    let mut garden = garden.filter(|one| one["name"] == "The Conservatory After Rain");
-    let garden = garden.next().unwrap();
-    assert_eq!(garden["favorite"], false);
-    assert_eq!(
-        garden["favoriteGroups"],
-        serde_json::json!(["Quiet places"])
-    );
+    let whole = garden(&written);
+    assert_eq!(whole["favorite"], false);
+    assert_eq!(whole["favoriteGroups"], serde_json::json!(["Quiet places"]));
+
+    // Where there are more than VRX reads, what it has is in it, and looking once more would
+    // not help.
+    vrx.cx.update(|cx| Accounts::sign_out(cx, FIRST));
+    vrx.draw();
+    vrx.cx.update(|cx| {
+        Accounts::sign_in(cx, FIRST, "Mica".into(), Secret::new(GAPS));
+    });
+    vrx.press("Explore");
+    vrx.press("Favorites");
+    let (said, written) = export(vrx);
+    assert!(!said.contains(lacks) && said.contains(&not_all), "{said}");
+    assert_eq!(written["gameFavorites"], "unavailable");
+    assert_eq!(garden(&written), whole);
 
     vrx.press("Settings");
     vrx.press("Behavior");
     vrx.pick("Use my game favorites", "Off");
     let (said, written) = export(vrx);
-    assert!(!said.contains(lacks), "{said}");
+    assert!(!said.contains(lacks) && !said.contains(&not_all), "{said}");
     assert_eq!(written["gameFavorites"], "off");
     let has_groups = |of: &str| {
         let all = written[of].as_array().unwrap().iter();

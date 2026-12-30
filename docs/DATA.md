@@ -385,12 +385,14 @@ is for other programs, and VRX never reads it back.
 }
 ```
 
-`gameFavorites` is `included`, `off` or `unavailable`. Only accounts that are signed in are in
-it, and nothing says whose accounts they are. `friends` also has people who are not in the
-friends list, but have a note, a star or a place in a favorite group of the game. Their `name` is
-null, and so is that of a world whose name VRX does not know. While the friends list of a platform
-is not loaded, or only a part of it, `friendsListLoaded` is false, and the answer on screen names
-the platform. VRX 1 wrote format 1. Raise `FORMAT` in `export.rs` when the file is put together in another way.
+`gameFavorites` is `included`, `off` or `unavailable`. The last one also stands for a platform on
+which the user has more favorites than VRX reads. What VRX has of them is in the file, and the
+answer on screen says that some are missing. Only accounts that are signed in are in it, and nothing
+says whose accounts they are. `friends` also has people who are not in the friends list, but have a
+note, a star or a place in a favorite group of the game. Their `name` is null, and so is that of a
+world whose name VRX does not know. While the friends list of a platform is not loaded, or only a
+part of it, `friendsListLoaded` is false, and the answer on screen names the platform. VRX 1 wrote
+format 1. Raise `FORMAT` in `export.rs` when the file is put together in another way.
 
 ## Bringing in another app's history
 

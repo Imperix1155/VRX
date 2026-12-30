@@ -86,8 +86,9 @@ pub struct Counts {
     pub friends: usize,
     pub notes: usize,
     pub favorites: usize,
-    /// The user wants the ones in the game in it, and VRX has not got them all.
-    pub lacks_favorites: bool,
+    /// Where the user wants the ones in the game in it, and VRX has not got them all. With
+    /// `true`, it has read them, and there are more than it reads.
+    pub lacks_favorites: [Option<(Platform, bool)>; Platform::ALL.len()],
     /// Where the list of friends is not here, so that nobody is in the file but those with
     /// a note or a star, or only a part of it is, and then `true`.
     pub lacks_friends: [Option<(Platform, bool)>; Platform::ALL.len()],
@@ -104,6 +105,15 @@ pub enum NotYet {
 /// Whether a list of friends is there, maybe not all of it.
 fn has_list(store: &Store, platform: Platform) -> bool {
     matches!(store.links.list(platform), Some(Answer::Here(_)))
+}
+
+/// Whether VRX has read the favorites in the game, maybe not all of them.
+fn has_favorites(store: &Store, platform: Platform) -> bool {
+    let kinds = [FavoriteKind::Friend, FavoriteKind::World];
+    kinds.iter().all(|kind| {
+        let answer = favorites::answer(store, platform, *kind);
+        matches!(answer, Some(Answer::Here(_)))
+    })
 }
 
 fn platform(store: &Store, platform: Platform, mine: &Personal, ui: &Ui) -> OnePlatform {
@@ -144,13 +154,10 @@ fn platform(store: &Store, platform: Platform, mine: &Personal, ui: &Ui) -> OneP
             favorite_groups: favorites::group_names(store, FavoriteKind::World, &key, ui),
         })
     });
-    let is_here = |kind| {
-        let answer = favorites::answer(store, platform, kind);
-        matches!(answer, Some(Answer::Here(_)))
-    };
+    let lacks_some = store.data.favorites().lacks_some(platform);
     let game_favorites = if !store.settings.game_favorites {
         InGame::Off
-    } else if is_here(FavoriteKind::Friend) && is_here(FavoriteKind::World) {
+    } else if has_favorites(store, platform) && !lacks_some {
         InGame::Included
     } else {
         InGame::Unavailable
@@ -191,7 +198,9 @@ pub fn write(store: &Store, ui: &Ui) -> Result<(String, Counts), NotYet> {
         }
     });
     let mut counts = Counts::default();
-    for (platform, lacks_friends) in Platform::ALL.iter().zip(&mut counts.lacks_friends) {
+    let lacks = counts.lacks_friends.iter_mut();
+    let lacks = lacks.zip(&mut counts.lacks_favorites);
+    for (platform, (lacks_friends, lacks_favorites)) in Platform::ALL.iter().zip(lacks) {
         let Some(one) = platforms.get(platform.info().name) else {
             continue;
         };
@@ -206,8 +215,9 @@ pub fn write(store: &Store, ui: &Ui) -> Result<(String, Counts), NotYet> {
             .count();
         counts.favorites += one.friends.iter().filter(is_favorite).count();
         counts.favorites += one.favorite_worlds.len();
-        counts.lacks_favorites |=
+        let lacks_some =
             platform.supports(Feature::Favorites) && one.game_favorites == InGame::Unavailable;
+        *lacks_favorites = lacks_some.then(|| (*platform, has_favorites(store, *platform)));
     }
     let all = Everything {
         app: "VRX",

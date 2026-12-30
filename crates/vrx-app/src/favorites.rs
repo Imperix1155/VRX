@@ -137,7 +137,16 @@ impl GameFavorites {
         worlds.is_some_and(|worlds| !worlds.is_all)
     }
 
-    /// The same, or there are some that nobody can show.
+    /// Whether the groups on the platform have more in them than VRX has read. One that is
+    /// gone does not count, because nobody can say which one it was.
+    pub fn lacks_some(&self, platform: Platform) -> bool {
+        let kinds = [FavoriteKind::Friend, FavoriteKind::World];
+        let has_more_groups = kinds.iter().any(|kind| self.has_more(platform, *kind));
+        has_more_groups || self.has_more_worlds(platform)
+    }
+
+    /// Whether more worlds are in the groups than VRX has read, or some that nobody can
+    /// show.
     pub fn lacks_worlds(&self, platform: Platform) -> bool {
         let worlds = self.worlds.get(&platform);
         let some_are_gone = worlds.is_some_and(|worlds| !worlds.unknown.is_empty());
@@ -647,13 +656,19 @@ mod tests {
                 is_all,
             };
             data.favorites_mut().read_worlds(PLATFORM, worlds);
-            let lacks_worlds = |data: &Data| data.favorites().lacks_worlds(PLATFORM);
-            assert_eq!(lacks_worlds(&data), lacks, "{holds:?} {is_all}");
+            let answers = |data: &Data| {
+                let favorites = data.favorites();
+                [
+                    favorites.lacks_worlds(PLATFORM),
+                    favorites.lacks_some(PLATFORM),
+                ]
+            };
+            assert_eq!(answers(&data), [lacks; 2], "{holds:?} {is_all}");
             put(&mut data, FavoriteKind::World, &tower.0, Vec::new());
-            assert_eq!(lacks_worlds(&data), lacks, "{holds:?} {is_all}");
+            assert_eq!(answers(&data), [lacks; 2], "{holds:?} {is_all}");
             // Whoever signs in next has other ones.
             data.favorites_mut().forget(PLATFORM);
-            assert!(!lacks_worlds(&data));
+            assert_eq!(answers(&data), [false; 2]);
         }
     }
 
@@ -674,5 +689,25 @@ mod tests {
         assert_eq!(counts.get("quiet"), Some(&2));
         let favorites = data.favorites();
         assert!(favorites.lacks_worlds(PLATFORM) && !favorites.has_more_worlds(PLATFORM));
+        assert!(!favorites.lacks_some(PLATFORM));
+    }
+
+    /// Whoever wants all the favorites has to know that there are others.
+    #[test]
+    fn groups_that_vrx_does_not_read_are_missing_too() {
+        for (kind, lacks) in [
+            (None, false),
+            (Some(FavoriteKind::Friend), true),
+            (Some(FavoriteKind::World), true),
+        ] {
+            let mut favorites = GameFavorites::default();
+            assert!(!favorites.lacks_some(PLATFORM), "nothing is read yet");
+            let has_more = kind.into_iter().collect();
+            let groups = with_groups(&["quiet"]);
+            let read = Favorites { has_more, ..groups };
+            favorites.read(PLATFORM, read);
+            favorites.read_worlds(PLATFORM, GameWorlds::default());
+            assert_eq!(favorites.lacks_some(PLATFORM), lacks, "{kind:?}");
+        }
     }
 }
