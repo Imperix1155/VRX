@@ -3,6 +3,7 @@
 use std::{
     cmp::Reverse,
     collections::BTreeSet,
+    io,
     sync::Arc,
     time::{Duration, SystemTime},
 };
@@ -1149,19 +1150,27 @@ impl Store {
             return Task::ready(false);
         }
         let (settings, number) = (store.settings.clone(), store.changes);
-        let save = cx.background_spawn(async move { file.save(&settings, number).is_ok() });
+        let save = cx.background_spawn(async move { file.save(&settings, number) });
         cx.spawn(async move |cx| {
             let saved = save.await;
-            cx.update(|cx| {
-                if Self::of(cx).save_failed == saved {
-                    Self::change(cx, |store| store.save_failed = !saved);
-                }
-                if saved {
-                    Self::settle(cx, number);
-                }
-            });
-            saved
+            cx.update(|cx| Self::has_saved(cx, saved, number))
         })
+    }
+
+    /// Goes on after that, and says whether it worked. When it did not, the log says why,
+    /// once until it works again.
+    fn has_saved(cx: &mut App, saved: io::Result<()>, number: u64) -> bool {
+        let has_failed = saved.is_err();
+        if Self::of(cx).save_failed != has_failed {
+            Self::change(cx, |store| store.save_failed = has_failed);
+            if let Err(error) = saved {
+                logbook::write_why("The settings could not be saved", &error);
+            }
+        }
+        if !has_failed {
+            Self::settle(cx, number);
+        }
+        !has_failed
     }
 
     /// Whether a newer VRX saved the settings. This one keeps its hands off that file.
@@ -1220,16 +1229,8 @@ impl Store {
         }
         let changes = store.changes;
         let save = |file: &SettingsFile| file.save(&store.settings, changes);
-        match store.file.as_ref().map(save) {
-            Some(Ok(())) => {
-                cx.global_mut::<Self>().save_failed = false;
-                Self::settle(cx, changes);
-            }
-            Some(Err(error)) => {
-                logbook::write_why("The settings could not be saved", &error);
-                cx.global_mut::<Self>().save_failed = true;
-            }
-            None => {}
+        if let Some(saved) = store.file.as_ref().map(save) {
+            Self::has_saved(cx, saved, changes);
         }
     }
 }

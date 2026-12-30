@@ -160,7 +160,7 @@ notes would look as if the user had deleted them, and VRX would delete them on t
 | Is no JSON object, or cannot be read | Starts with `Settings::lost()`: defaults, with the three safe values above. Keeps the file as `settings.unread.json`. | The setup, with a notice that names the copy |
 | Has `personal` or `linked` that cannot be read | Reads the rest, starts those empty, and keeps the file as `settings.unread.json` | The same notice |
 | Has a `format` above `FORMAT` | Reads what it knows. Never writes: `save` fails with `Unsupported`. | A notice to update VRX. Changes last until VRX closes. |
-| Cannot be written (read-only, disk full) | Keeps the settings in memory, and tries again every minute and with the next change. At the end it tries for three seconds. When that fails, the log says why, and the window comes back if no page has said so before. | A notice that settings cannot be saved |
+| Cannot be written (read-only, disk full) | Keeps the settings in memory, and tries again every minute and with the next change. The log says why, once. At the end VRX tries for three seconds. When that fails, the window comes back if no page has said so before. | A notice that settings cannot be saved |
 | Belongs to another VRX that does not answer | Runs without the folder, with the defaults | The setup, then the same notice |
 
 An unread copy is a second name for the same file where the disk allows it, and a copy

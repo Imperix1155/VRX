@@ -6752,6 +6752,32 @@ fn a_newer_vrx_is_only_offered_while_one_waits(vrx: &mut Vrx) {
     std::fs::remove_dir_all(home).unwrap();
 }
 
+/// Whoever restarts VRX for a newer one hears what would be lost with that, once.
+fn a_newer_vrx_waits_for_what_is_not_saved(vrx: &mut Vrx) {
+    const STAYS: &str = "That is why VRX is still open.";
+    let (releases, home) = is_installed(vrx, "unsaved");
+    there_is(&releases, "Stable", "2.1.0");
+    vrx.press("Check for updates");
+    vrx.press("Update to v2.1.0");
+    let file = SettingsFile::open(&home).unwrap();
+    // Something has the name that VRX writes to first.
+    std::fs::create_dir(home.join("settings.new")).unwrap();
+    vrx.change(|store| store.saves_to(Some(file)));
+    vrx.cx.update(|cx| {
+        Store::change_settings(cx, |settings| settings.show_players = false);
+    });
+
+    vrx.press("Restart to update");
+    vrx.wait(4);
+    assert!(vrx.shows("Your settings cannot be saved.") && vrx.shows(STAYS));
+    assert!(ends(vrx, false).is_empty());
+    vrx.press("Restart to update");
+    vrx.wait(4);
+    assert_eq!(ends(vrx, false), ["the newer VRX"]);
+    vrx.change(|store| store.saves_to(None));
+    std::fs::remove_dir_all(home).unwrap();
+}
+
 /// Whoever changes their mind gets nothing that they did not press for.
 fn a_newer_vrx_can_be_put_off(vrx: &mut Vrx) {
     let (releases, home) = is_installed(vrx, "put-off");
@@ -7596,6 +7622,10 @@ const SIGNED_IN: &[Check] = &[
     (
         "a newer VRX is only offered while one waits",
         a_newer_vrx_is_only_offered_while_one_waits,
+    ),
+    (
+        "a newer VRX waits for what is not saved",
+        a_newer_vrx_waits_for_what_is_not_saved,
     ),
     ("a newer VRX can be put off", a_newer_vrx_can_be_put_off),
     (
