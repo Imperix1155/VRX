@@ -1,10 +1,18 @@
 //! VRX's releases on GitHub.
 
-use std::{path::Path, sync::Arc, time::Duration};
+use std::{
+    path::Path,
+    sync::{Arc, Mutex, PoisonError},
+    time::{Duration, Instant, SystemTime},
+};
 
+use jiff::fmt::rfc2822;
 use ureq::{
     Agent, Body,
-    http::{Response, StatusCode, Uri, header::LOCATION},
+    http::{
+        Response, StatusCode, Uri,
+        header::{DATE, LOCATION},
+    },
     tls::{RootCerts, TlsConfig},
 };
 
@@ -37,6 +45,8 @@ pub struct GitHub {
     agent: Agent,
     page: String,
     is_theirs: fn(&Uri) -> bool,
+    /// What time it was by its clock at its last answer, and when that came.
+    time: Mutex<Option<(Instant, SystemTime)>>,
 }
 
 impl Default for GitHub {
@@ -45,6 +55,7 @@ impl Default for GitHub {
             agent: agent(true),
             page: PAGE.to_owned(),
             is_theirs,
+            time: Mutex::default(),
         }
     }
 }
@@ -94,7 +105,12 @@ fn read(mut answer: Response<Body>, most: u64) -> Result<String, Trouble> {
 impl GitHub {
     fn ask(&self, address: &str) -> Result<Response<Body>, Trouble> {
         let answer = self.agent.get(address).call();
-        answer.map_err(|_| Trouble::Unreachable)
+        let answer = answer.map_err(|_| Trouble::Unreachable)?;
+        if let Some(date) = date(&answer) {
+            let mut time = self.time.lock().unwrap_or_else(PoisonError::into_inner);
+            *time = Some((Instant::now(), date));
+        }
+        Ok(answer)
     }
 
     /// Goes where GitHub keeps it. `None` when it is not there.
@@ -169,6 +185,13 @@ fn leads_to(answer: &Response<Body>) -> Option<&str> {
     answer.headers().get(LOCATION)?.to_str().ok()
 }
 
+/// What time it is, as an answer says.
+fn date(answer: &Response<Body>) -> Option<SystemTime> {
+    let date = answer.headers().get(DATE)?.to_str().ok()?;
+    let date = rfc2822::parse(date.trim()).ok()?;
+    date.timestamp().try_into().ok()
+}
+
 impl Pack {
     /// The list of files that has this one. Every channel has a list of its own.
     pub fn list(self, version: &Version) -> String {
@@ -232,6 +255,10 @@ impl Source for GitHub {
         packed::put(to, |into| {
             packed::copy(&mut body.reader(), into, file, goes_on)
         })
+    }
+
+    fn time(&self) -> Option<(Instant, SystemTime)> {
+        *self.time.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -308,6 +335,7 @@ mod tests {
                 agent: agent(false),
                 page: format!("{here}{PAGE}"),
                 is_theirs: |address| address.host() == Some("127.0.0.1"),
+                time: Mutex::default(),
             };
             let hears = asked.clone();
             thread::spawn(move || {
@@ -335,7 +363,7 @@ mod tests {
             write!(
                 stream,
                 "HTTP/1.1 {status} OK\r\nLocation: {to}\r\nContent-Length: {}\r\n\
-                 Connection: close\r\n\r\n",
+                 Date: Thu, 01 Jan 2026 00:01:30 GMT\r\nConnection: close\r\n\r\n",
                 what.len()
             )
             .unwrap();
@@ -373,6 +401,17 @@ mod tests {
             assert_eq!(runs.newest(Channel::Stable, running), Ok(None));
             assert_eq!(runs.asked(), ["/latest"], "nothing more to know");
         }
+    }
+
+    #[test]
+    fn every_answer_says_what_time_it_is() {
+        let runs = Pretend::default().run();
+        assert_eq!(runs.github.time(), None);
+        assert_eq!(runs.newest(Channel::Stable, "2.0.0"), Ok(None));
+        let new_year = SystemTime::UNIX_EPOCH + Duration::from_secs(1_767_225_600);
+        let (at, said) = runs.github.time().unwrap();
+        assert_eq!(said, new_year + Duration::from_secs(90));
+        assert!(at.elapsed() < ANSWERS_WITHIN);
     }
 
     #[test]

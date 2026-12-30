@@ -216,7 +216,7 @@ own account, so each account has its own history. Times are seconds since 1970.
 | `met` | Somebody who was in that instance | `stay`, `person`, `name`, `came`, `gone` |
 | `logs` | A game log file VRX has read | `file`, `began`, `until`: how far it is saved |
 | `forgotten` | Until when instances were deleted, by the user or because they were too old or too many | `at`. A row with empty `platform` and `account` is for all accounts. Reading a log again brings nothing back. |
-| `extra` | A named value | In `history.db`: `clock`, which is what the computer's clock said last, and [what time VRX went by](#how-much-stays) and until when, and `restored` during a restore. A backup has the settings here. |
+| `extra` | A named value | In `history.db`: `clock`, which is [what time it was at least](#how-much-stays) when VRX tidied last, and `restored` during a restore. A backup has the settings here. |
 
 In code, an instance is a room and a visit is a stay.
 
@@ -224,11 +224,10 @@ In code, an instance is a room and a visit is a stay.
 
 - `keep_for` decides how old a row in `events`, `names` and `stays` may be. `friends` follows
   the friends list instead.
-- While the computer's clock is wrong and ahead, everything looks too old. So the clock does not
-  decide that alone (`history/clock.rs`). Every answer of a platform says what time it is there, and
-  VRX goes by the earlier one of the two. While no platform answers, and the clock says that more than
-  seven days passed since VRX tidied last, VRX was not open for so long, or the clock is wrong. Then
-  VRX goes for a day by what the clock said before that.
+- While the computer's clock is wrong and ahead, everything looks too old. So somebody else has to
+  say what time it is (`history/clock.rs`): every answer of a platform and of GitHub does. While none
+  comes, VRX goes by the last one there was, and adds how long VRX has been open since. Before the
+  first one ever, nothing is too old. While the clock is behind, VRX goes by the clock.
 - `Session` saves none of these four and deletes what is in them, and in `logs`. `forgotten`
   stays.
 - When a longer time follows, VRX saves what it has in memory, friends and entries. It passes
@@ -236,8 +235,8 @@ In code, an instance is a room and a visit is a stay.
   (`Reading::passes_over` in `rooms.rs`).
 - 1,000,000 events and 100,000 stays at most. The oldest go first (`EVENTS_MOST`,
   `STAYS_MOST`).
-- `Store::tidy` applies both, and the 24 hours for `worlds`. It runs once an hour, and when the user
-  picks a shorter time.
+- `Store::tidy` applies both, and the 24 hours for `worlds`. It runs once an hour, when VRX first
+  hears what time it is, and when the user picks a shorter time.
 - VRX keeps the last 300 events of each account in memory when it starts, and what happens then.
   Of more than 3,000 (`ENTRIES_MOST`) it lets the oldest go, which are on file. Of those, it still
   keeps the last one of each friend (`Data::let_go`).

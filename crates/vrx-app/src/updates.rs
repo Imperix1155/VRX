@@ -5,7 +5,7 @@ use std::{
     fs, io, mem,
     path::{Path, PathBuf},
     sync::Arc,
-    time::Duration,
+    time::{Duration, Instant, SystemTime},
 };
 
 use gpui::{App, AppContext, Task};
@@ -107,6 +107,12 @@ impl Updates {
             stop: Stop::default(),
             work: Task::ready(()),
         }
+    }
+
+    /// What time it was where they come from, at the last answer from there, and when that
+    /// came.
+    pub fn time(&self) -> Option<(Instant, SystemTime)> {
+        self.source.time()
     }
 
     /// Whether this copy can have a newer one in its place.

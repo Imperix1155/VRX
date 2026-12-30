@@ -370,7 +370,8 @@ pub struct Links {
     /// it works again.
     refused: BTreeMap<Platform, u32>,
     numbers: Numbers,
-    tidied: Option<Instant>,
+    /// When VRX tidied last, and whether anybody had said by then what time it is.
+    tidied: Option<(Instant, bool)>,
     woke_at: Option<SystemTime>,
     /// When VRX looked at both clocks the last time.
     clocks: Option<(Instant, SystemTime)>,
@@ -699,13 +700,16 @@ impl Links {
             Self::wake(cx);
         }
         let now = cx.background_executor().now();
+        let knows_time = Store::of(cx).time().is_some();
         let Store {
             links, settings, ..
         } = cx.global_mut::<Store>();
         let is_old = |at: Instant, after| now.duration_since(at) >= after;
-        let tidies = links.tidied.is_none_or(|at| is_old(at, TIDY_AFTER));
+        // Whatever is too old stays while nobody says what time it is.
+        let tidies =
+            (links.tidied).is_none_or(|(at, knew)| is_old(at, TIDY_AFTER) || knows_time && !knew);
         if tidies {
-            links.tidied = Some(now);
+            links.tidied = Some((now, knows_time));
         }
         let mut due = Vec::new();
         for (platform, link) in &mut links.links {
@@ -1772,9 +1776,9 @@ mod tests {
             nameless: None,
         };
         cx.update(|cx| cx.global_mut::<Store>().data.note(vec![old]));
-        // What the clock said the last time.
+        // What a platform said the last time that VRX was open.
         let before = SystemTime::now() - 100 * day;
-        let by = cx.read(|cx| Store::of(cx).history.time_by(before, None));
+        let by = cx.read(|cx| Store::of(cx).history.time_by(before, Some(before)));
         cx.run_until_parked();
         assert!(cx.foreground_executor().block_test(by) <= Some(before));
         let tidies = || {

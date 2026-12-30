@@ -19,7 +19,7 @@ use std::{
         Arc,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use async_channel::{Receiver, Sender};
@@ -358,6 +358,8 @@ struct Book {
     unwritten: VecDeque<Write>,
     /// The file did not open, so all of this ends with VRX.
     is_lost: bool,
+    /// What time it was at least, in seconds, and when VRX knew that. [`clock`] says how.
+    time: Option<(Instant, i64)>,
     health: Health,
 }
 
@@ -672,6 +674,7 @@ fn open(file: Option<&Path>, health: Health) -> rusqlite::Result<Book> {
         last,
         unwritten: VecDeque::new(),
         is_lost,
+        time: None,
         health,
     };
     // While nobody can write to the file, this waits, and all that is in it is there to read.
@@ -1140,43 +1143,42 @@ impl History {
         }));
     }
 
-    /// What time tells what is too old, when the computer's clock says `now` and a platform
-    /// says what it was `told`. `None` when the file could not say it.
+    /// What time tells what is too old, when this computer's clock says `now` and somebody
+    /// else says what it was `told`. `None` while nobody ever did. Then nothing is too old.
     pub fn time_by(
         &self,
         now: SystemTime,
         told: Option<SystemTime>,
     ) -> impl Future<Output = Option<SystemTime>> + Send + use<> {
-        let (clock, told) = (seconds(now), told.map(seconds));
-        let by = self.answer(move |book| clock::goes_by(&book.connection, clock, told));
-        async move {
-            match by.await {
-                Some(by) => by.ok().map(moment),
-                // Without a history, there is nothing to lose.
-                None => Some(now),
-            }
-        }
+        let (now, told) = (seconds(now), told.map(seconds));
+        let by = self.answer(move |book| {
+            let by = book.goes_by(now, told);
+            book.remember_time();
+            by
+        });
+        async move { by.await.flatten().map(moment) }
     }
 
     /// Forgets what is older than the user wants, and worlds that VRX would ask
     /// about again anyway.
     pub fn tidy(&self, keep: KeepFor) {
-        self.tidy_by(keep, SystemTime::now());
+        self.tidy_by(keep, Some(SystemTime::now()));
     }
 
-    /// The same, by another time than the clock's.
-    pub fn tidy_by(&self, keep: KeepFor, now: SystemTime) {
-        self.tidy_to(keep, now, EVENTS_MOST);
+    /// The same, by another time than the clock's. Without one, nothing is too old.
+    pub fn tidy_by(&self, keep: KeepFor, by: Option<SystemTime>) {
+        self.tidy_to(keep, by, EVENTS_MOST);
     }
 
     /// The same, with at most this many entries.
-    fn tidy_to(&self, keep: KeepFor, now: SystemTime, most: i64) {
+    fn tidy_to(&self, keep: KeepFor, by: Option<SystemTime>, most: i64) {
+        let now = SystemTime::now();
         if keep == KeepFor::Session {
             // Whatever time it is. A log that a game wrote until now brings nothing back.
-            let at = seconds(SystemTime::now());
+            let at = seconds(now);
             self.do_write(Write::Delete(Gone::All { at }));
-        } else if let Some(days) = keep.days() {
-            let at = seconds(now - Duration::from_secs(days * 24 * 60 * 60));
+        } else if let Some((days, by)) = keep.days().zip(by) {
+            let at = seconds(by - Duration::from_secs(days * 24 * 60 * 60));
             self.do_write(Write::Delete(Gone::Until { at }));
         }
         let worlds = seconds(now - WORLD_CACHE);
@@ -1518,7 +1520,7 @@ mod tests {
         let entries = (1..=5).map(|id| did(id, Happening::Offline, 0));
         history.add(&owner("me"), entries.collect());
         for (most, left) in [(5, 5), (9, 5), (3, 3)] {
-            history.tidy_to(KeepFor::Forever, SystemTime::now(), most);
+            history.tidy_to(KeepFor::Forever, None, most);
             let found = all(&mut cx, &history, "me");
             assert_eq!((found.len(), found[0].id), (left, 5));
         }

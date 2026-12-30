@@ -3757,6 +3757,8 @@ fn a_history_that_does_not_open_says_why(vrx: &mut Vrx) {
 
 /// What is older than the user keeps anything does not come back, and that is no secret.
 fn a_restore_says_what_stays_away(vrx: &mut Vrx) {
+    // Only a platform's clock makes something too old.
+    vrx.asked.say_that_it_is(Some(SystemTime::now()));
     let all = std::env::temp_dir().join(format!("vrx-older-back-{}", std::process::id()));
     let (home, file) = (all.join("vrx"), all.join("mine.db"));
     std::fs::create_dir_all(&home).unwrap();

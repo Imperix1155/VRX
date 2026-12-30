@@ -1023,29 +1023,34 @@ impl Store {
         Links::follow_rooms_anew(cx, Some(SystemTime::now()));
     }
 
-    /// Forgets what is too old to keep. The computer's clock can be wrong without anybody
-    /// knowing, so that is not up to it alone.
+    /// What time it is, as whoever answered VRX last says it: a platform or GitHub.
+    pub fn time(&self) -> Option<SystemTime> {
+        let said = self.accounts.time().into_iter().chain(self.updates.time());
+        let (at, said) = said.max_by_key(|(at, _)| *at)?;
+        said.checked_add(at.elapsed())
+    }
+
+    /// Forgets what is too old to keep. This computer's clock can be wrong without anybody
+    /// knowing, so it has no say in that.
     pub fn tidy(cx: &mut App) {
         let store = Self::of(cx);
         if store.settings.keep_for == KeepFor::Session {
             // Everything is too old, whatever time it is.
-            return Self::tidy_by(cx, SystemTime::now());
+            return Self::tidy_by(cx, None);
         }
-        let told = store.accounts.time();
-        let by = store.history.time_by(SystemTime::now(), told);
+        let by = store.history.time_by(SystemTime::now(), store.time());
         cx.spawn(async move |cx| {
-            if let Some(by) = by.await {
-                cx.update(|cx| Self::tidy_by(cx, by));
-            }
+            let by = by.await;
+            cx.update(|cx| Self::tidy_by(cx, by));
         })
         .detach();
     }
 
-    fn tidy_by(cx: &mut App, now: SystemTime) {
+    fn tidy_by(cx: &mut App, by: Option<SystemTime>) {
         let store = Self::of(cx);
         let keep = store.settings.keep_for;
-        store.history.tidy_by(keep, now);
-        if let Some(oldest) = oldest_kept(keep, now) {
+        store.history.tidy_by(keep, by);
+        if let Some(oldest) = by.and_then(|by| oldest_kept(keep, by)) {
             let data = &mut cx.global_mut::<Self>().data;
             data.clear(|event| event.at < oldest);
         }

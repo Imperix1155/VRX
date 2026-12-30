@@ -261,21 +261,22 @@ impl Backups {
             return cx.refresh_windows();
         }
         let (keep, history) = (store.settings.keep_for, store.history.clone());
-        // The computer's clock can be wrong, and then nothing would be new enough.
-        let by = history.time_by(SystemTime::now(), store.accounts.time());
+        // This computer's clock can be wrong, and then nothing would be new enough.
+        let by = history.time_by(SystemTime::now(), store.time());
         // Signing out ends it, and so does the wish to keep nothing.
         let stop = caller.stop.part();
         cx.global_mut::<Store>().backups.stop = Some(stop.clone());
         start(cx, Work::BringingIn(app.name), async move |cx| {
             let failed = NotIn::Because(NotBrought::Failed);
-            let Some(((from, home), by)) = from.zip(home).zip(by.await) else {
+            let Some((from, home)) = from.zip(home) else {
                 return Some(Ended::NotBroughtIn(app.name, failed));
             };
+            let since = by.await.and_then(|by| oldest_kept(keep, by));
             let what = Bringing {
                 from,
                 home,
                 room: app.room,
-                since: oldest_kept(keep, by),
+                since,
                 stop,
             };
             let brought = cx.update(|cx| history.bring(cx, owner, what));
@@ -705,7 +706,7 @@ async fn restore(cx: &mut AsyncApp, from: PathBuf) -> Ended {
     }
     let restored = cx.update(|cx| {
         let store = Store::of(cx);
-        let (keep, told) = (store.settings.keep_for, store.accounts.time());
+        let (keep, told) = (store.settings.keep_for, store.time());
         store.history.restore(cx, from, (keep, told), safety)
     });
     match restored.await {

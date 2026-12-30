@@ -16,7 +16,7 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension, config::DbConfig, limit
 use serde::{Deserialize, Serialize};
 
 use super::{
-    Book, History, KeepFor, Listed, Owner, clock, moment, seconds, stays,
+    Book, History, KeepFor, Listed, Owner, moment, seconds, stays,
     tables::{self, OURS, TABLES, VERSION},
 };
 use crate::{files, link::oldest_kept, logbook, settings::AboutFriends};
@@ -487,7 +487,7 @@ impl History {
     /// Puts a backup in the place of everything there is, after a copy of that went to
     /// `safety`. An answer from before may still have what was there, so ask again. While
     /// the user keeps nothing, no history comes back. What is older than they `keep` it is
-    /// not to stay, and with that goes the time that a platform `told`.
+    /// not to stay, and with that goes the time that somebody else `told`.
     pub fn restore(
         &self,
         cx: &App,
@@ -519,9 +519,9 @@ impl History {
         // what comes back.
         let restored = self.answer(move |book| {
             let mut set_aside = None;
-            let now = SystemTime::now();
-            let by = clock::would_go_by(&book.connection, seconds(now), told.map(seconds));
-            let after = oldest_kept(keep, by.map_or(now, moment));
+            // That is remembered nowhere yet: a damaged file has to stay as it is.
+            let by = book.goes_by(seconds(SystemTime::now()), told.map(seconds));
+            let after = by.and_then(|by| oldest_kept(keep, moment(by)));
             let after = after.map_or(i64::MIN, seconds);
             let stays = (keep != KeepFor::Session, after);
             let restored = book.restore(&private, settings, stays, &safety, &mut set_aside);
@@ -844,12 +844,15 @@ mod tests {
         let [backup, safety] = ["backup.db", "safety.db"].map(|name| folder.join(name));
         Vrx::new(&home, "mica", 70).back_up(&backup, "").unwrap();
         let now = Vrx::new(&home, "iris", 60);
-        // The computer's clock can be ahead, and a platform then says so.
-        let long_ago = Some(moment(100));
+        // The computer's clock can be ahead, and a platform then says so. While nobody ever
+        // said what time it is, nobody knows.
+        let (long_ago, today) = (Some(moment(100)), Some(SystemTime::now()));
         for (keep, has_older) in [
-            ((KeepFor::Forever, None), false),
-            ((KeepFor::Year, None), true),
+            ((KeepFor::Year, None), false),
             ((KeepFor::Year, long_ago), false),
+            ((KeepFor::Year, today), true),
+            ((KeepFor::Year, None), true),
+            ((KeepFor::Forever, today), false),
         ] {
             let safety = now.copying(&safety, "");
             let restored = |cx: &mut App| now.history.restore(cx, backup.clone(), keep, safety);

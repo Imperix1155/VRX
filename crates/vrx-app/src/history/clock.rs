@@ -1,129 +1,119 @@
-//! What time VRX goes by when it deletes what is too old. While the computer's clock is
-//! wrong and ahead, everything there is looks too old. The platforms say what time it is, too,
-//! so something is only too old when both say so.
+//! What time VRX goes by when it deletes what is too old. This computer's clock can be wrong
+//! without anybody knowing, and while it is ahead, everything there is looks too old. So
+//! somebody else has to say what time it is: a platform, or GitHub. While nobody does, it is
+//! at least as late as when somebody did the last time, and as much later as VRX has been open
+//! since.
+
+use std::time::Instant;
 
 use rusqlite::{Connection, OptionalExtension};
 
-/// The name in `extra` of what the clock said last, what VRX went by then, and until when
-/// that can be something else.
+use super::Book;
+
+/// The name in `extra` of what time it was at least when VRX tidied last, in seconds.
 const CLOCK: &str = "clock";
-const DAY: i64 = 24 * 60 * 60;
-/// When the clock says that more than this passed, either VRX was not open for so long or
-/// somebody moved the clock. While no platform answers, VRX cannot tell, so for a day it goes
-/// by what the clock said before that.
-const LONG: i64 = 7 * DAY;
 
-/// What time VRX goes by when the clock says `now`, in seconds. `told` is what a platform says.
-/// Remembers what it needs for the next time.
-pub fn goes_by(history: &Connection, now: i64, told: Option<i64>) -> rusqlite::Result<i64> {
-    let [last, by, until] = times(history, now, told)?;
-    // On a full disk it stays as it was, and what is too old goes all the same.
-    let remembers = "INSERT OR REPLACE INTO extra VALUES (?1, ?2)";
-    history
-        .execute(remembers, [CLOCK, &format!("{last} {by} {until}")])
-        .ok();
-    Ok(by)
+impl Book {
+    /// What time VRX goes by when this computer's clock says `now`, in seconds. `told` is what
+    /// somebody else says it is. `None` while nobody ever did. Then nothing is too old.
+    pub(super) fn goes_by(&mut self, now: i64, told: Option<i64>) -> Option<i64> {
+        let at = Instant::now();
+        let before = self
+            .time
+            .or_else(|| Some((at, remembered(&self.connection)?)));
+        let time = told.or_else(|| before.map(|before| later(before, at)));
+        self.time = time.map(|time| (at, time));
+        // What happens while the clock is behind looks old, and is not.
+        Some(time?.min(now))
+    }
+
+    /// Remembers it for the next time that VRX is open.
+    pub(super) fn remember_time(&self) {
+        if let Some((_, time)) = self.time {
+            let remembers = "INSERT OR REPLACE INTO extra VALUES (?1, ?2)";
+            let time = time.to_string();
+            // On a full disk it stays as it was, which is early enough.
+            self.connection.execute(remembers, [CLOCK, &time]).ok();
+        }
+    }
 }
 
-/// The same for a file that may be damaged, and then has to stay as it is.
-pub fn would_go_by(history: &Connection, now: i64, told: Option<i64>) -> rusqlite::Result<i64> {
-    let [_, by, _] = times(history, now, told)?;
-    Ok(by)
-}
-
-/// What the clock says, what VRX goes by, and until when that can be something else.
-fn times(history: &Connection, now: i64, told: Option<i64>) -> rusqlite::Result<[i64; 3]> {
+fn remembered(history: &Connection) -> Option<i64> {
     let said = "SELECT value FROM extra WHERE name = ?1";
     let said = history.query_row(said, [CLOCK], |row| row.get::<_, String>(0));
-    let said = said.optional()?.and_then(|said| read(&said));
-    let is_long_after = |before: i64| now.saturating_sub(before) > LONG;
-    Ok(match (told, said) {
-        (Some(told), _) => [told.min(now); 3],
-        // Another one within that day says all the more that the clock is wrong.
-        (None, Some([last, by, until])) if is_long_after(last) => {
-            let by = if last < until { by } else { last };
-            [now, by, now.saturating_add(DAY)]
-        }
-        // Still the same leap.
-        (None, Some([_, by, until])) if is_long_after(by) && now < until => [now, by, until],
-        // Or there is nothing to compare it with yet.
-        (None, Some(_) | None) => [now; 3],
-    })
+    said.optional().ok()??.parse().ok()
 }
 
-fn read(said: &str) -> Option<[i64; 3]> {
-    let said: Result<Vec<i64>, _> = said.split(' ').map(str::parse).collect();
-    said.ok()?.try_into().ok()
+/// What time it is at least when it was `time` at `then`.
+fn later((then, time): (Instant, i64), now: Instant) -> i64 {
+    let passed = now.saturating_duration_since(then);
+    time.saturating_add_unsigned(passed.as_secs())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{super::tables, *};
+    use std::time::Duration;
+
+    use super::{
+        super::{Health, open},
+        *,
+    };
+
+    const NOW: i64 = 1_800_000_000;
+    const DAY: i64 = 24 * 60 * 60;
+
+    /// The same history, open another time.
+    fn again(book: Book) -> Book {
+        Book { time: None, ..book }
+    }
 
     #[test]
-    fn after_a_leap_it_goes_by_the_time_before_for_a_day() {
-        let (hour, year, week) = (60 * 60, 365 * DAY, LONG + 60 * 60);
-        // How much passes on the clock, how far behind it is what a platform says, if one
-        // does, and how far behind what VRX goes by.
-        let days: [&[(i64, Option<i64>, i64)]; 6] = [
-            &[
-                (0, None, 0),
-                (hour, None, 0),
-                (3 * DAY, None, 0),
-                (LONG, None, 0),
-            ],
-            // Somebody sets it a year ahead, a little back, another year ahead, and right.
-            &[
-                (year, None, year),
-                (2 * hour, None, year + 2 * hour),
-                (-hour, None, year + hour),
-                (year, None, 2 * year + hour),
-                (-2 * year, None, 0),
-            ],
-            // After a year without VRX, what is too old stays for one more day, unless a
-            // platform answers.
-            &[
-                (year, None, year),
-                (DAY - hour, None, year + DAY - hour),
-                (hour, None, 0),
-                (year, None, year),
-                (hour, Some(0), 0),
-                (year, Some(hour), hour),
-            ],
-            // An hour a week alone proves nothing, but an answer or a whole day does.
-            &[
-                (week, None, week + hour),
-                (hour, None, week + 2 * hour),
-                (week, None, 2 * week + 2 * hour),
-                (hour, Some(0), 0),
-                (week, None, week),
-                (DAY, None, 0),
-            ],
-            // Its battery was empty, and then it is right again.
-            &[
-                (-20 * year, None, 0),
-                (20 * year, None, 20 * year),
-                (DAY, None, 0),
-            ],
-            // Platforms know better than a clock that is a year ahead, and VRX remembers what
-            // they said. While the clock is behind, everything looks new.
-            &[
-                (year, Some(year), year),
-                (hour, Some(year), year),
-                (hour, None, year + hour),
-                (week, None, year + week + hour),
-                (-year, Some(-DAY), 0),
-            ],
-        ];
-        let mut history = Connection::open_in_memory().unwrap();
-        tables::bring_up_to_date(&mut history).unwrap();
-        let mut now = 1_800_000_000;
-        for (day, times) in days.into_iter().enumerate() {
-            for (passes, told, behind) in times {
-                now += passes;
-                let by = goes_by(&history, now, told.map(|behind| now - behind)).unwrap();
-                assert_eq!(now - by, *behind, "{day}: {passes} seconds later");
-            }
+    fn the_clock_alone_makes_nothing_too_old() {
+        let mut book = open(None, Health::default()).unwrap();
+        // Nobody ever said what time it is.
+        for leap in [0, 365 * DAY, 367 * DAY] {
+            assert_eq!(book.goes_by(NOW + leap, None), None);
+        }
+        assert_eq!(book.goes_by(NOW, Some(NOW)), Some(NOW));
+        // However often it leaps, and whether VRX was closed or not.
+        for leap in [365 * DAY, 367 * DAY, 9_999 * DAY, 2 * DAY] {
+            assert_eq!(book.goes_by(NOW + leap, None), Some(NOW), "{leap}");
+            book.remember_time();
+            book = again(book);
+            assert_eq!(book.goes_by(NOW + leap, None), Some(NOW), "{leap}");
+        }
+        // Somebody says that it is right after all.
+        let later = NOW + 30 * DAY;
+        assert_eq!(book.goes_by(later, Some(later)), Some(later));
+        // Behind is wrong, too, and then everything is new.
+        for told in [None, Some(later)] {
+            assert_eq!(book.goes_by(NOW, told), Some(NOW));
+        }
+        assert_eq!(book.goes_by(later, None), Some(later));
+    }
+
+    #[test]
+    fn it_is_later_by_how_long_vrx_was_open() {
+        let mut book = open(None, Health::default()).unwrap();
+        let then = Instant::now();
+        assert_eq!(later((then, NOW), then + Duration::from_secs(90)), NOW + 90);
+        assert_eq!(later((then + Duration::from_secs(90), NOW), then), NOW);
+        let long_ago = then.checked_sub(Duration::from_secs(60)).unwrap();
+        book.time = Some((long_ago, NOW));
+        let by = book.goes_by(NOW + 365 * DAY, None).unwrap();
+        assert!((NOW + 60..NOW + 90).contains(&by), "{}", by - NOW);
+        // And it does not count that twice.
+        let by = book.goes_by(NOW + 365 * DAY, None).unwrap();
+        assert!((NOW + 60..NOW + 90).contains(&by), "{}", by - NOW);
+    }
+
+    #[test]
+    fn nonsense_in_the_file_says_nothing() {
+        let mut book = open(None, Health::default()).unwrap();
+        for nonsense in ["", "soon", "1800000000 1800000000 1800000000"] {
+            let says = "INSERT OR REPLACE INTO extra VALUES (?1, ?2)";
+            book.connection.execute(says, [CLOCK, nonsense]).unwrap();
+            assert_eq!(book.goes_by(NOW, None), None, "{nonsense}");
         }
     }
 }
