@@ -6706,6 +6706,28 @@ fn a_password_stays_in_its_box(vrx: &mut Vrx) {
     assert_eq!(key, "hunter2");
 }
 
+/// The credential store takes its time. When the platform is off by then, nobody asks it.
+fn a_platform_that_is_off_by_then_is_not_asked(vrx: &mut Vrx) {
+    let checks = |vrx: &mut Vrx| vrx.asked.take().get("check").copied();
+    sign_in(vrx, "hunter2");
+    checks(vrx);
+    vrx.cx.update(|cx| {
+        flick(cx);
+        turn_off(cx);
+    });
+    vrx.draw();
+    assert!(vrx.asked.take().is_empty());
+    assert!(!is_signed_in(vrx));
+    // It can be on again before VRX notices.
+    vrx.cx.update(|cx| {
+        flick(cx);
+        flick(cx);
+    });
+    vrx.draw();
+    assert_eq!(checks(vrx), Some(1));
+    assert!(is_signed_in(vrx));
+}
+
 /// Turning a platform off keeps its sign-in for later. When the platform cannot
 /// be reached then, VRX does not ask for the password again.
 fn a_sign_in_survives_its_platform_being_off(vrx: &mut Vrx) {
@@ -6795,9 +6817,13 @@ fn lost_settings_sign_in_nowhere(vrx: &mut Vrx) {
     assert_eq!(on, [FIRST]);
 }
 
+fn turn_off(cx: &mut gpui::App) {
+    Store::change_settings(cx, |settings| settings.platforms.retain(|on| *on != FIRST));
+}
+
 /// Turns the first platform off and on without waiting for anything.
 fn flick(cx: &mut gpui::App) {
-    Store::change_settings(cx, |settings| settings.platforms.retain(|on| *on != FIRST));
+    turn_off(cx);
     Store::change_settings(cx, |settings| settings.platforms = Platform::ALL.to_vec());
 }
 
@@ -7097,9 +7123,9 @@ fn turning_a_platform_off_leaves_nothing_half_done(vrx: &mut Vrx) {
     vrx.cx.update(sign_in);
     vrx.draw();
     vrx.cx.update(|cx| {
-        // The check begins, and its platform goes off before the answer.
-        flick(cx);
-        Store::change_settings(cx, |settings| settings.platforms.retain(|on| *on != FIRST));
+        // VRX asks the platform, and that goes off before the answer.
+        Accounts::doubt(cx, FIRST);
+        turn_off(cx);
     });
     vrx.draw();
     assert_eq!(
@@ -7626,6 +7652,10 @@ const SIGNED_OUT: &[Check] = &[
     (
         "a second VRX signs in nowhere",
         a_second_vrx_signs_in_nowhere,
+    ),
+    (
+        "a platform that is off by then is not asked",
+        a_platform_that_is_off_by_then_is_not_asked,
     ),
     (
         "turning a platform off leaves nothing half done",

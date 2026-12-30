@@ -278,7 +278,8 @@ unreachable. After each change, `Links::follow` makes the links match. Nothing e
 a link. When somebody else signs in, it also forgets what belonged to the account before.
 
 - One job per platform at a time, and always to its end. Otherwise a new key could be lost before
-  it is saved. That is why a platform that is turned off keeps its seat until its job is done.
+  it is saved. That is why a platform that is turned off keeps its seat until its job is done. Only
+  a saved sign-in that VRX has not asked about by then is left alone until the platform is on again.
 - The sign-in is in the credential store of the computer (`vrx-platforms/src/vault.rs`). A `Secret`
   is never printed and is wiped from memory. The password goes to the platform and nowhere else.
 - When a platform cannot be reached, the user stays signed in and sees what VRX knows.

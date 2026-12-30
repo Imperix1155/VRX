@@ -15,8 +15,8 @@ use std::{
 use gpui::App;
 use vrx_core::{Platform, Secret};
 use vrx_platforms::{
-    Adapter, Folders, MemoryVault, NotFound, Problem, Session, Step, Vault, VaultClosed, Waiting,
-    limits::SIGN_INS_A_MINUTE,
+    Adapter, Folders, MemoryVault, NotFound, Problem, Session, Step, Stop, Vault, VaultClosed,
+    Waiting, limits::SIGN_INS_A_MINUTE,
 };
 
 use crate::{
@@ -86,10 +86,15 @@ pub enum Trouble {
 struct Seat {
     standing: Standing,
     trouble: Option<Trouble>,
+    /// Its platform went off while a job is under way.
+    stop: Stop,
 }
 
 /// Where a job leads.
 type Outcome = (Standing, Option<Trouble>);
+
+/// The platform went off before it was asked. When it is on again, that begins anew.
+const NOT_ASKED: Outcome = (Standing::Checking, None);
 
 pub struct Accounts {
     adapters: BTreeMap<Platform, Arc<dyn Adapter>>,
@@ -165,6 +170,7 @@ impl Accounts {
                 Standing::SignedOut
             },
             trouble: None,
+            stop: Stop::default(),
         };
         self.seats.insert(platform, seat);
     }
@@ -185,6 +191,11 @@ impl Accounts {
         let store = cx.global_mut::<Store>();
         let on = &store.settings.platforms;
         let seats = &mut store.accounts.seats;
+        for (platform, seat) in seats.iter() {
+            if !on.contains(platform) {
+                seat.stop.now();
+            }
+        }
         seats.retain(|platform, seat| on.contains(platform) || seat.standing.is_busy());
         let mut new = on.clone();
         new.retain(|platform| !seats.contains_key(platform));
@@ -354,15 +365,18 @@ fn start(
     let Some(adapter) = accounts.adapters.get(&platform).cloned() else {
         return;
     };
+    let stop = Stop::default();
     let desk = Desk {
         platform,
         adapter,
         vault: accounts.vault.clone(),
+        stop: stop.clone(),
     };
     let is_leaving = during == Standing::SigningOut;
     let seat = Seat {
         standing: during,
         trouble: None,
+        stop,
     };
     Store::change(cx, |store| {
         store.accounts.seats.insert(platform, seat);
@@ -376,14 +390,23 @@ fn start(
         let is_gone = is_leaving || trouble == Some(Trouble::With(Problem::Ended));
         let is_gone = is_gone && standing == Standing::SignedOut;
         cx.update(|cx| {
+            let is_asked = standing != NOT_ASKED.0;
             Store::change(cx, |store| {
                 let seats = &mut store.accounts.seats;
-                if store.settings.platforms.contains(&platform) {
-                    seats.insert(platform, Seat { standing, trouble });
+                if is_asked && store.settings.platforms.contains(&platform) {
+                    let seat = Seat {
+                        standing,
+                        trouble,
+                        stop: Stop::default(),
+                    };
+                    seats.insert(platform, seat);
                 } else {
                     seats.remove(&platform);
                 }
             });
+            if !is_asked {
+                return Accounts::follow_switches(cx);
+            }
             Links::follow(cx);
             // Also when the platform is off by now. But not when only the credential
             // store does not open: the account may be back in a moment.
@@ -400,11 +423,14 @@ struct Desk {
     platform: Platform,
     adapter: Arc<dyn Adapter>,
     vault: Arc<dyn Vault>,
+    stop: Stop,
 }
 
 impl Desk {
+    /// The credential store can ask the user first, so that takes as long as they do.
     fn restore(&self) -> Outcome {
         match self.vault.load(self.platform) {
+            Ok(Some(_)) if self.stop.is_stopped() => NOT_ASKED,
             Ok(Some(session)) => self.check(Held {
                 session,
                 saved: true,
@@ -426,6 +452,7 @@ impl Desk {
         let elsewhere = self.adapter.elsewhere().zip(folders);
         let found = elsewhere.map_or(Err(NotFound::Nothing), |(it, folders)| (it.find)(&folders));
         let found = match found {
+            Ok(_) if self.stop.is_stopped() => return NOT_ASKED,
             Ok(found) => found,
             Err(why) => return not(Trouble::NotElsewhere(why)),
         };
@@ -561,6 +588,7 @@ mod tests {
                 pretend::Asked::default(),
             )),
             vault,
+            stop: Stop::default(),
         }
     }
 
