@@ -293,10 +293,10 @@ a link. When somebody else signs in, it also forgets what belonged to the accoun
   nothing and signs in nowhere.
 - **A file is replaced, never changed halfway.** VRX writes a new one, waits until it is on the
   disk and gives it the name of the old one. `files.rs` does that. The settings do it themselves.
-- **Settings are saved one second after the last change.** Each save has a number, so a slow one
-  cannot replace a newer one. A choice that VRX cannot read goes back to its default and leaves
-  the others alone. For three of them the default could do harm, so they take
-  [a safe value](DATA.md#reading-it).
+- **Settings are saved one second after the last change,** and again every minute while that does
+  not work. Each save has a number, so a slow one cannot replace a newer one. A choice that VRX
+  cannot read goes back to its default and leaves the others alone. For three of them the default
+  could do harm, so they take [a safe value](DATA.md#reading-it).
 - **VRX never writes over the settings of a newer VRX.**
 - **The history file has one thread,** which does everything in the order it was asked to. When
   the file is damaged, VRX [sets it aside and begins a new one](DATA.md#a-damaged-history). When it
