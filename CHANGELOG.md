@@ -64,6 +64,10 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
   says it as well when some of your favorites are not in the file for that reason.
 - An instance in your log lists the first 200 people who were there. It says so now when there were
   more.
+- <kbd>Ctrl</kbd>+<kbd>X</kbd> in an empty box no longer ends VRX, and neither does
+  <kbd>Ctrl</kbd>+<kbd>Z</kbd> after typing with an input method, as for Chinese. In Japanese, it
+  takes back the whole word, not half of it. And a word that you left in the middle stays when you
+  come back to type more.
 - <kbd>Esc</kbd> also puts back the width of a **Dashboard** section while you drag its side.
 - On Linux, closing the window right after VRX opened no longer ends it when its icon beside the
   clock is still on its way.

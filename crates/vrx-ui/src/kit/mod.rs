@@ -67,6 +67,7 @@ mod rows;
 mod scroll;
 mod steps;
 mod surfaces;
+mod undo;
 mod waiting;
 mod written;
 

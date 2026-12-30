@@ -416,6 +416,9 @@ that in the real app.
 | A screen reader presses where a thing is, and not the thing. | Hears the press itself, also for what is out of sight. | `vrx-ui/src/kit/reader.rs` |
 | Tab and screen readers skip a box to type in. | Tells GPUI about each one. | `vrx-ui/src/kit/fields.rs` |
 | There is no box for passwords. | Shows marks, each as long as its letter, because the box counts places in what it shows. Stops undo, copy and cut. | `vrx-ui/src/kit/fields.rs` |
+| The hint in an empty box can be marked like text. Cutting or copying it ends the program. | Stops both while the box is empty. | `vrx-ui/src/kit/fields.rs` |
+| Undo loses count when an input method types, as for Japanese. It leaves half a word, or ends the program. | Remembers the whole text of each step itself. | `vrx-ui/src/kit/undo.rs` |
+| What an input method types next takes the place of an unfinished word, however long ago somebody left it. | Makes that word ordinary text when the keyboard leaves the box. | `vrx-ui/src/kit/fields.rs` |
 | A blinking caret draws the whole window. | Lets it stand still while the window is not active. | `vrx-ui/src/kit/fields.rs` |
 | It does not know that the user wants less motion. | Asks the computer whenever the window comes to the front. | `system.rs` |
 | On Windows, the title bar follows the computer's theme only. | Colors it itself, after GPUI did. | `start.rs`, `system.rs` |

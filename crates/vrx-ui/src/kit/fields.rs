@@ -3,9 +3,9 @@
 use std::{cell::RefCell, ops::Range, rc::Rc, time::Duration};
 
 use gpui::{
-    App, AppContext, Context, Div, ElementId, Entity, FocusHandle, Focusable, InteractiveElement,
-    IntoElement, ParentElement, RenderOnce, SharedString, StatefulInteractiveElement, Styled,
-    Window, div, px,
+    App, AppContext, Context, Div, ElementId, Entity, EntityInputHandler, FocusHandle, Focusable,
+    InteractiveElement, IntoElement, ParentElement, RenderOnce, SharedString,
+    StatefulInteractiveElement, Styled, Window, div, px,
 };
 use gpui_ce_elements::editable_text::{
     BLINK_INTERVAL_500MS, CaretNotify, EditableTextState, StringStorage, TextChanged,
@@ -27,31 +27,78 @@ use super::{
     keyboard::{Step, in_sight},
     reader::{hears_focus, hears_press, said, spoken},
     round_button,
+    undo::{Past, end_of_change},
 };
 
 /// What is typed in a box. A page keeps one for each of its boxes.
 #[derive(Clone)]
-pub struct Typed(Entity<EditableTextState>);
+pub struct Typed {
+    state: Entity<EditableTextState>,
+    /// Nothing of a password.
+    past: Option<Rc<RefCell<Past>>>,
+}
 
 impl Typed {
     pub fn new(text: &str, cx: &mut App) -> Self {
-        Self::keep(StringStorage::from(text), cx)
+        let past = Rc::new(RefCell::new(Past::new(text)));
+        Self {
+            past: Some(past),
+            ..Self::keep(StringStorage::from(text), cx)
+        }
     }
 
     fn keep(storage: impl UnicodeTextStorage + 'static, cx: &mut App) -> Self {
-        Self(cx.new(|cx| EditableTextState::new(storage, cx)))
+        let state = cx.new(|cx| EditableTextState::new(storage, cx));
+        Self { state, past: None }
     }
 
     pub fn text(&self, cx: &App) -> String {
-        self.0.read(cx).as_str().to_owned()
+        self.state.read(cx).as_str().to_owned()
     }
 
     pub fn is_empty(&self, cx: &App) -> bool {
-        self.0.read(cx).as_str().is_empty()
+        self.state.read(cx).as_str().is_empty()
     }
 
     pub fn set(&self, text: &str, cx: &mut App) {
-        self.0.update(cx, |state, cx| state.emplace(text, cx));
+        // Undo is to bring back all that was typed right before.
+        if let Some(past) = &self.past {
+            past.borrow_mut().ends_step();
+        }
+        self.state.update(cx, |state, cx| state.emplace(text, cx));
+    }
+
+    /// Keeps what is in the box for Undo. Not while an input method is at work on a word, as
+    /// for Japanese, and then this is `false`.
+    fn remember(&self, window: &mut Window, cx: &mut App) -> bool {
+        let is_here = self.is_focused(window, cx);
+        let is_unfinished = self.state.update(cx, |state, cx| {
+            // A word that somebody left in the middle stays. The next one would take its
+            // place, for GPUI.
+            if !is_here {
+                state.unmark_text(window, cx);
+            }
+            state.marked_text_range(window, cx).is_some()
+        });
+        if let Some(past) = self.past.as_ref().filter(|_| !is_unfinished) {
+            let now = cx.background_executor().now();
+            past.borrow_mut().sees(self.state.read(cx).as_str(), now);
+        }
+        !is_unfinished
+    }
+
+    /// Undo or Redo.
+    fn take(&self, step: fn(&mut Past) -> Option<String>, window: &mut Window, cx: &mut App) {
+        let past = self.past.as_ref();
+        let past = past.filter(|_| self.remember(window, cx));
+        let Some(text) = past.and_then(|past| step(&mut past.borrow_mut())) else {
+            return;
+        };
+        self.state.update(cx, |state, cx| {
+            let place = end_of_change(state.as_str(), &text);
+            state.emplace(&text, cx);
+            state.move_to(place, cx);
+        });
     }
 
     /// Puts the keyboard in the box.
@@ -60,11 +107,11 @@ impl Typed {
     }
 
     pub(super) fn handle(&self, cx: &App) -> FocusHandle {
-        self.0.focus_handle(cx)
+        self.state.focus_handle(cx)
     }
 
     pub fn is_focused(&self, window: &Window, cx: &App) -> bool {
-        self.0.focus_handle(cx).is_focused(window)
+        self.state.focus_handle(cx).is_focused(window)
     }
 
     /// How often the caret blinks. Each time draws the whole window, so it stands still while
@@ -74,7 +121,7 @@ impl Typed {
         let was_here = window.use_keyed_state((id, "caret"), cx, |_, _| is_here);
         let before = was_here.update(cx, |was, _| std::mem::replace(was, is_here));
         if is_here && !before && self.is_focused(window, cx) {
-            let typed = self.0.clone();
+            let typed = self.state.clone();
             // GPUI starts it anew only when it hears of something, and after this drawing.
             window.defer(cx, move |_, cx| {
                 typed.update(cx, |_, cx| cx.emit(CaretNotify::PauseBlinking));
@@ -93,7 +140,7 @@ impl Typed {
         cx: &mut App,
         change: impl Fn(&mut App) + 'static,
     ) -> gpui::Subscription {
-        cx.subscribe(&self.0, move |_, _: &TextChanged, cx| change(cx))
+        cx.subscribe(&self.state, move |_, _: &TextChanged, cx| change(cx))
     }
 
     /// Runs when the keyboard leaves the box. Keep what it returns as long as it should
@@ -286,9 +333,10 @@ impl TextField {
 
 impl RenderOnce for TextField {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        self.typed.remember(window, cx);
         let empty = self.typed.is_empty(cx);
         let focused = self.typed.is_focused(window, cx);
-        let focus = self.typed.0.focus_handle(cx);
+        let focus = self.typed.handle(cx);
         let blinks = self.typed.caret_blinks(self.id.clone(), window, cx);
         let ui = cx.global::<Ui>();
         let name = self.label.clone().unwrap_or(self.hint.clone());
@@ -307,7 +355,7 @@ impl RenderOnce for TextField {
                 .overflow_x_scroll()
         };
         let field = field
-            .state(self.typed.0.downgrade())
+            .state(self.typed.state.downgrade())
             // Without this, Tab skips it and a screen reader is not told of it.
             .track_focus(&focus.clone().tab_stop(true))
             .placeholder(self.hint)
@@ -373,17 +421,30 @@ impl RenderOnce for TextField {
                 .control_height(ControlSize::Large)
                 .text_role(TextRole::Sentence)
         };
-        // The box remembers the marks, not what they hide. Bringing them back
-        // would turn the password into marks.
-        let field = if self.kind == FieldKind::Password {
-            field
-                .capture_action(|_: &Undo, _, cx| cx.stop_propagation())
-                .capture_action(|_: &Redo, _, cx| cx.stop_propagation())
-                .capture_action(|_: &Copy, _, cx| cx.stop_propagation())
-                .capture_action(|_: &Cut, _, cx| cx.stop_propagation())
-        } else {
-            field
+        // GPUI never does these two itself: the module `undo` says why. It would also turn a
+        // password into the marks that hide it.
+        let (typed, typed_too) = (self.typed.clone(), self.typed.clone());
+        let field = field
+            .capture_action(move |_: &Undo, window, cx| {
+                cx.stop_propagation();
+                typed.take(Past::undo, window, cx);
+            })
+            .capture_action(move |_: &Redo, window, cx| {
+                cx.stop_propagation();
+                typed_too.take(Past::redo, window, cx);
+            });
+        // To GPUI, the hint in an empty box is text that can be marked. It would look for
+        // that in what is typed, not find it, and end VRX.
+        let (typed, is_password) = (self.typed.clone(), self.kind == FieldKind::Password);
+        let keeps = move |cx: &mut App| {
+            if is_password || typed.is_empty(cx) {
+                cx.stop_propagation();
+            }
         };
+        let keeps_too = keeps.clone();
+        let field = field
+            .capture_action(move |_: &Copy, _, cx| keeps(cx))
+            .capture_action(move |_: &Cut, _, cx| keeps_too(cx));
         let typed = self.typed.clone();
         let field = field.on_click(move |_, window, cx| typed.focus(window, cx));
         let field = in_sight(field, focus, window);
@@ -420,19 +481,43 @@ pub fn field_with_button(field: TextField, button: Button) -> Div {
 
 #[cfg(test)]
 mod tests {
-    use gpui::{Render, TestAppContext, VisualTestContext};
+    use gpui::{
+        ClipboardItem, MouseButton, MouseDownEvent, MouseUpEvent, Render, TestAppContext,
+        VisualTestContext, point,
+    };
+
+    use gpui_ce_elements::editable_text::DEFAULT_GROUP_INTERVAL;
 
     use super::*;
 
     struct Page {
         typed: Typed,
+        kind: FieldKind,
         drawn: usize,
+    }
+
+    impl Page {
+        fn new(kind: FieldKind, window: &mut Window, cx: &mut App) -> Self {
+            let typed = match kind {
+                FieldKind::Line | FieldKind::Area => Typed::new("", cx),
+                FieldKind::Password => TypedSecret::new("", cx).shown,
+            };
+            typed.focus(window, cx);
+            Self {
+                typed,
+                kind,
+                drawn: 0,
+            }
+        }
     }
 
     impl Render for Page {
         fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
             self.drawn += 1;
-            text_field("box", &self.typed, "Search")
+            TextField {
+                kind: self.kind,
+                ..text_field("box", &self.typed, "Search for somebody")
+            }
         }
     }
 
@@ -440,11 +525,9 @@ mod tests {
     #[gpui::test]
     fn the_caret_stands_still_in_the_background(cx: &mut TestAppContext) {
         cx.update(|cx| cx.set_global(Ui::default()));
-        let (page, cx) = cx.add_window_view(|window, cx| {
-            let typed = Typed::new("", cx);
-            typed.focus(window, cx);
-            Page { typed, drawn: 0 }
-        });
+        let page =
+            |window: &mut Window, cx: &mut Context<Page>| Page::new(FieldKind::Line, window, cx);
+        let (page, cx) = cx.add_window_view(page);
         let blinks = |cx: &mut VisualTestContext| {
             cx.run_until_parked();
             let before = page.read_with(cx, |page, _| page.drawn);
@@ -460,6 +543,189 @@ mod tests {
         assert!(blinks(cx) <= 1);
         cx.update(|window, _| window.activate());
         assert!(blinks(cx) > 2, "it goes on");
+    }
+
+    /// Whatever somebody does to mark the hint, there is nothing to take out.
+    #[gpui::test]
+    fn nothing_can_be_cut_or_copied_from_an_empty_box(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            cx.set_global(Ui::default());
+            crate::kit::load_keys(cx);
+        });
+        for kind in [FieldKind::Line, FieldKind::Area, FieldKind::Password] {
+            let page = |window: &mut Window, cx: &mut Context<Page>| Page::new(kind, window, cx);
+            let (page, cx) = cx.add_window_view(page);
+            let typed = page.read_with(cx, |page, _| page.typed.clone());
+            cx.update(|window, _| window.activate());
+            cx.run_until_parked();
+            cx.write_to_clipboard(ClipboardItem::new_string("kept".into()));
+            let clipboard = |cx: &mut VisualTestContext| {
+                let item = cx.read_from_clipboard();
+                item.and_then(|item| item.text()).unwrap_or_default()
+            };
+            for clicks in 1..=3 {
+                let inside = CONTROL_PADDING_X.pixels();
+                let (button, position) = (MouseButton::Left, point(inside * 2.0, inside));
+                cx.simulate_event(MouseDownEvent {
+                    button,
+                    position,
+                    click_count: clicks,
+                    ..Default::default()
+                });
+                cx.simulate_event(MouseUpEvent {
+                    button,
+                    position,
+                    click_count: clicks,
+                    ..Default::default()
+                });
+                for marks in ["", "secondary-a ", "shift-right "] {
+                    cx.simulate_keystrokes(&format!("{marks}secondary-x"));
+                    cx.simulate_keystrokes(&format!("{marks}secondary-c"));
+                }
+                assert_eq!(clipboard(cx), "kept", "{kind:?}, {clicks}");
+            }
+            let (shown, left, taken) = match kind {
+                FieldKind::Line | FieldKind::Area => ("Rin", "", "Rin"),
+                FieldKind::Password => ("***", "***", "kept"),
+            };
+            cx.simulate_input("Rin");
+            assert_eq!(cx.update(|_, cx| typed.text(cx)), shown, "{kind:?}");
+            // Without anything marked, the whole line goes.
+            cx.simulate_keystrokes("secondary-x");
+            assert_eq!(cx.update(|_, cx| typed.text(cx)), left, "{kind:?}");
+            assert_eq!(clipboard(cx), taken, "{kind:?}");
+        }
+    }
+
+    /// Until a word is done, an input method puts something else in its place again and again.
+    #[gpui::test]
+    fn undo_takes_back_a_whole_word_of_an_input_method(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            cx.set_global(Ui::default());
+            crate::kit::load_keys(cx);
+        });
+        let kinds = [FieldKind::Line, FieldKind::Area, FieldKind::Password];
+        let words = [
+            (["n", "ni", "ni'hao"], "你好"),
+            (["ｎ", "にほ", "にほん"], "日本"),
+            (["ｏ", "おｋ", "ok"], "OK"),
+        ];
+        for (kind, (steps, word)) in kinds.into_iter().flat_map(|kind| words.map(|w| (kind, w))) {
+            let page = |window: &mut Window, cx: &mut Context<Page>| Page::new(kind, window, cx);
+            let (page, cx) = cx.add_window_view(page);
+            let typed = page.read_with(cx, |page, _| page.typed.clone());
+            cx.update(|window, _| window.activate());
+            // The next one is another step.
+            let shown = |cx: &mut VisualTestContext| {
+                cx.executor().advance_clock(DEFAULT_GROUP_INTERVAL);
+                cx.update(|_, cx| typed.text(cx))
+            };
+            let key = |cx: &mut VisualTestContext, key: &str| {
+                cx.simulate_keystrokes(key);
+                shown(cx)
+            };
+            cx.simulate_input("a");
+            shown(cx);
+            cx.simulate_keystrokes("left");
+            for step in steps {
+                cx.update(|window, cx| {
+                    typed.state.update(cx, |state, cx| {
+                        state.replace_and_mark_text_in_range(None, step, None, window, cx);
+                    });
+                });
+                let before = shown(cx);
+                assert_eq!(key(cx, "secondary-z"), before, "it is not done yet");
+            }
+            cx.update(|window, cx| {
+                typed.state.update(cx, |state, cx| {
+                    state.replace_text_in_range(None, word, window, cx);
+                });
+            });
+            let all = shown(cx);
+            if kind == FieldKind::Password {
+                assert_eq!(key(cx, "secondary-z"), all, "{word}");
+                assert_eq!(key(cx, "secondary-shift-z"), all, "{word}");
+                continue;
+            }
+            assert_eq!(all, format!("{word}a"));
+            assert_eq!(key(cx, "secondary-z"), "a");
+            assert_eq!(key(cx, "secondary-shift-z"), all);
+            // One types on where that was.
+            assert_eq!(key(cx, "!"), format!("{word}!a"));
+            assert_eq!(key(cx, "secondary-z"), all);
+            assert_eq!(key(cx, "secondary-z"), "a");
+            assert_eq!(key(cx, "secondary-z"), "");
+            assert_eq!(key(cx, "secondary-z"), "");
+            for _ in 0..3 {
+                cx.simulate_keystrokes("secondary-shift-z");
+            }
+            assert_eq!(shown(cx), format!("{word}!a"));
+        }
+    }
+
+    /// As somebody does who picks a friend before the name is done.
+    #[gpui::test]
+    fn a_word_that_was_left_in_the_middle_stays(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.set_global(Ui::default()));
+        let page =
+            |window: &mut Window, cx: &mut Context<Page>| Page::new(FieldKind::Line, window, cx);
+        let (page, cx) = cx.add_window_view(page);
+        let typed = page.read_with(cx, |page, _| page.typed.clone());
+        cx.update(|window, _| window.activate());
+        let compose = |cx: &mut VisualTestContext, step: &str| {
+            cx.update(|window, cx| {
+                typed.state.update(cx, |state, cx| {
+                    state.replace_and_mark_text_in_range(None, step, None, window, cx);
+                });
+            });
+            cx.run_until_parked();
+        };
+        compose(cx, "ｍ");
+        compose(cx, "み");
+        cx.update(|window, cx| Typed::new("", cx).focus(window, cx));
+        cx.run_until_parked();
+        cx.update(|window, cx| typed.focus(window, cx));
+        compose(cx, "ｋ");
+        compose(cx, "か");
+        assert_eq!(cx.update(|_, cx| typed.text(cx)), "みか");
+    }
+
+    /// Some boxes cut what is too long as soon as it is typed. And VRX empties some.
+    #[gpui::test]
+    fn undo_goes_on_past_what_vrx_changed_itself(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            cx.set_global(Ui::default());
+            crate::kit::load_keys(cx);
+        });
+        let page =
+            |window: &mut Window, cx: &mut Context<Page>| Page::new(FieldKind::Line, window, cx);
+        let (page, cx) = cx.add_window_view(page);
+        let typed = page.read_with(cx, |page, _| page.typed.clone());
+        cx.update(|window, _| window.activate());
+        let cut = typed.clone();
+        let _cuts = cx.update(|_, cx| {
+            typed.on_change(cx, move |cx| {
+                let text = cut.text(cx);
+                if text.len() > 3 {
+                    cut.set(&text[..3], cx);
+                }
+            })
+        });
+        let shown = |cx: &mut VisualTestContext| cx.update(|_, cx| typed.text(cx));
+        for letter in ["a", "b", "c", "d", "e"] {
+            cx.executor().advance_clock(DEFAULT_GROUP_INTERVAL);
+            cx.simulate_input(letter);
+        }
+        assert_eq!(shown(cx), "abc");
+        cx.simulate_keystrokes("secondary-z");
+        assert_eq!(shown(cx), "ab");
+        // Quickly, as somebody who sends it with Enter.
+        cx.simulate_input("x");
+        cx.update(|_, cx| typed.set("", cx));
+        cx.run_until_parked();
+        assert_eq!(shown(cx), "");
+        cx.simulate_keystrokes("secondary-z");
+        assert_eq!(shown(cx), "abx");
     }
 
     /// What a box does: it looks for places in what it shows, and changes them.
