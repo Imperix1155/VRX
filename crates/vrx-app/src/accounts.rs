@@ -9,7 +9,7 @@
 use std::{
     collections::BTreeMap,
     sync::Arc,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 
 use gpui::App;
@@ -126,6 +126,33 @@ impl Accounts {
     /// `None` in a VRX that signs in [nowhere](Self::nowhere).
     pub fn adapter(&self, platform: Platform) -> Option<Arc<dyn Adapter>> {
         self.adapters.get(&platform).cloned()
+    }
+
+    /// What time it is, as the platform said that answered last. `None` while none did.
+    pub fn time(&self) -> Option<SystemTime> {
+        let said = self.adapters.values().filter_map(|adapter| adapter.time());
+        let (at, said) = said.max_by_key(|(at, _)| *at)?;
+        said.checked_add(at.elapsed())
+    }
+
+    /// Whether a job is under way. A new key may not be saved yet, or a sign-in only be half
+    /// forgotten.
+    pub fn is_busy(&self) -> bool {
+        self.seats.values().any(|seat| seat.standing.is_busy())
+    }
+
+    /// As if the user were signing out there, until that ends.
+    #[cfg(test)]
+    pub fn hold(&mut self, platform: Platform, holds: bool) {
+        let seat = Seat {
+            standing: if holds {
+                Standing::SigningOut
+            } else {
+                Standing::SignedOut
+            },
+            trouble: None,
+        };
+        self.seats.insert(platform, seat);
     }
 
     /// `None` for a platform that is off, unless something is still under way, and

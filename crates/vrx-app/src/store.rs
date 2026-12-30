@@ -1023,21 +1023,22 @@ impl Store {
         Links::follow_rooms_anew(cx, Some(SystemTime::now()));
     }
 
-    /// Forgets what is too old to keep when the user did not ask for it. The computer's clock
-    /// can be wrong then without anybody knowing.
-    pub fn tidy_by_itself(cx: &App) {
-        let by = Self::of(cx).history.time_by(SystemTime::now());
+    /// Forgets what is too old to keep. The computer's clock can be wrong without anybody
+    /// knowing, so that is not up to it alone.
+    pub fn tidy(cx: &mut App) {
+        let store = Self::of(cx);
+        if store.settings.keep_for == KeepFor::Session {
+            // Everything is too old, whatever time it is.
+            return Self::tidy_by(cx, SystemTime::now());
+        }
+        let told = store.accounts.time();
+        let by = store.history.time_by(SystemTime::now(), told);
         cx.spawn(async move |cx| {
             if let Some(by) = by.await {
                 cx.update(|cx| Self::tidy_by(cx, by));
             }
         })
         .detach();
-    }
-
-    /// Forgets what is too old to keep.
-    pub fn tidy(cx: &mut App) {
-        Self::tidy_by(cx, SystemTime::now());
     }
 
     fn tidy_by(cx: &mut App, now: SystemTime) {
@@ -1050,6 +1051,7 @@ impl Store {
         }
         Pictures::tidy(cx);
         Asks::tidy(cx);
+        cx.refresh_windows();
     }
 
     /// Changes a setting, shows it and saves it.

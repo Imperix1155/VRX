@@ -10,7 +10,7 @@ use std::{
         Arc, Mutex, PoisonError,
         atomic::{AtomicU32, Ordering},
     },
-    time::{Duration, SystemTime},
+    time::{Duration, Instant, SystemTime},
 };
 
 use anyhow::{Context as _, Result as Tried, anyhow};
@@ -92,20 +92,29 @@ pub const LOST: &str = "lost";
 /// start.
 pub(crate) const SOMEONE: &str = "Mica";
 
-/// What was asked of the platforms, for tests that count it.
+/// What was asked of the platforms, for tests that count it, and what time their clocks say.
 #[derive(Clone, Default)]
-pub struct Asked(Arc<Mutex<Vec<(Platform, &'static str)>>>);
+pub struct Asked {
+    all: Arc<Mutex<Vec<(Platform, &'static str)>>>,
+    time: Arc<Mutex<Option<(Instant, SystemTime)>>>,
+}
 
 impl Asked {
     fn note(&self, platform: Platform, what: &'static str) {
-        let mut asked = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut asked = self.all.lock().unwrap_or_else(PoisonError::into_inner);
         asked.push((platform, what));
+    }
+
+    /// What their answers say from now on about the time.
+    pub fn say_that_it_is(&self, time: Option<SystemTime>) {
+        let said = time.map(|time| (Instant::now(), time));
+        *self.time.lock().unwrap_or_else(PoisonError::into_inner) = said;
     }
 
     /// Everything since the last time, by what it was, and how often on the
     /// platform that got the most.
     pub fn take(&self) -> BTreeMap<&'static str, usize> {
-        let asked = std::mem::take(&mut *self.0.lock().unwrap_or_else(PoisonError::into_inner));
+        let asked = std::mem::take(&mut *self.all.lock().unwrap_or_else(PoisonError::into_inner));
         let mut most = BTreeMap::new();
         for (_, what) in &asked {
             let on = |platform| {
@@ -1000,6 +1009,14 @@ impl Counts for Pretend {
             in_all: 34,
             in_a_minute: 9,
         }
+    }
+
+    fn time(&self) -> Option<(Instant, SystemTime)> {
+        *self
+            .asked
+            .time
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 }
 

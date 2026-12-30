@@ -6,8 +6,8 @@ use std::{
     cell::Cell,
     fmt::{Display, Write},
     panic::Location,
-    sync::Arc,
-    time::Duration,
+    sync::{Arc, Mutex, PoisonError},
+    time::{Duration, Instant, SystemTime},
 };
 
 use jiff::{Timestamp, fmt::rfc2822};
@@ -17,7 +17,7 @@ use ureq::{
     config::Config,
     http::{
         HeaderMap, HeaderValue, Method, Request, Response, StatusCode,
-        header::{CONTENT_LENGTH, CONTENT_TYPE, LOCATION, RETRY_AFTER, SET_COOKIE},
+        header::{CONTENT_LENGTH, CONTENT_TYPE, DATE, LOCATION, RETRY_AFTER, SET_COOKIE},
     },
     tls::{RootCerts, TlsConfig},
     unversioned::{
@@ -48,6 +48,8 @@ pub struct Connection {
     /// What every request to this platform carries.
     headers: &'static [(&'static str, &'static str)],
     gate: Arc<Gate>,
+    /// What time it was by the platform's clock at its last answer, and when that came.
+    time: Arc<Mutex<Option<(Instant, SystemTime)>>>,
 }
 
 /// Something to ask. Nothing in it is ever printed.
@@ -257,6 +259,7 @@ impl Connection {
             base: base.to_owned(),
             headers,
             gate: Arc::new(gate),
+            time: Arc::default(),
         }
     }
 
@@ -267,6 +270,7 @@ impl Connection {
             base: base.to_owned(),
             headers: self.headers,
             gate: self.gate.clone(),
+            time: self.time.clone(),
         }
     }
 
@@ -327,6 +331,10 @@ impl Connection {
                 problem(&error)
             }
         })?;
+        if let Some(date) = date(answer.headers()) {
+            let mut time = self.time.lock().unwrap_or_else(PoisonError::into_inner);
+            *time = Some((Instant::now(), date));
+        }
         // What the platform wants counts, even if the rest cannot be read.
         let status = answer.status();
         // This one can mean that only what was asked about is broken.
@@ -350,11 +358,7 @@ impl Connection {
             });
         }
         let body = answer.body_mut().with_config().limit(LARGEST_ANSWER);
-        let body = match body.read_to_vec() {
-            // The status says already how it went.
-            Err(_) if is_change => Ok(Vec::new()),
-            read => read,
-        };
+        let body = body.read_to_vec();
         let has_broken_off = |error: &Error| problem(error) == Problem::Offline;
         if is_picture {
             // It says nothing about how the platform is doing.
@@ -363,10 +367,15 @@ impl Connection {
         } else {
             self.gate.answered();
         }
-        let body = body.map_err(|error| {
-            write_down(question.at, unanswered(&error));
-            problem(&error)
-        })?;
+        let body = match body {
+            // The status says already how it went.
+            Err(_) if is_change => Vec::new(),
+            Err(error) => {
+                write_down(question.at, unanswered(&error));
+                return Err(problem(&error));
+            }
+            Ok(body) => body,
+        };
         Ok(Answer {
             status,
             headers: std::mem::take(answer.headers_mut()),
@@ -420,6 +429,11 @@ impl Connection {
     /// How many requests went out.
     pub fn asked(&self) -> Asked {
         self.gate.asked()
+    }
+
+    /// What time it was by the platform's clock at its last answer, and when that came.
+    pub fn time(&self) -> Option<(Instant, SystemTime)> {
+        *self.time.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Whether the platform asked VRX to wait.
@@ -574,6 +588,16 @@ fn may_have_arrived(error: &Error, is_connecting: bool) -> bool {
             | Error::Http(_)
     );
     !never_left && !is_connecting
+}
+
+/// What time it is, as an answer says.
+fn date(headers: &HeaderMap) -> Option<SystemTime> {
+    let date = headers.get(DATE)?.to_str().ok()?;
+    rfc2822::parse(date.trim())
+        .ok()?
+        .timestamp()
+        .try_into()
+        .ok()
 }
 
 pub fn asked_pause(headers: &HeaderMap) -> Option<Duration> {
@@ -814,18 +838,40 @@ mod tests {
         }
     }
 
-    /// Half an answer is none, whatever its status says.
+    /// Every answer says what time it is, whatever else is in it.
+    #[test]
+    fn the_platform_says_what_time_it_is() {
+        let date = |date: &str| reply(404, "").with("Date", date);
+        let new_year = "Thu, 01 Jan 2026 00:00:00 GMT";
+        let platform = Pretend::answering([reply(200, ""), date(new_year), date("soon")]);
+        let connection = Connection::for_test(&platform.address, &[]);
+        let beside = connection.beside("");
+        let new_year: Timestamp = "2026-01-01T00:00:00Z".parse().expect("a time");
+        let new_year = Some(new_year.try_into().expect("a year this computer knows"));
+        for expected in [None, new_year, new_year] {
+            connection.ask(&caller(), &Question::get(PATH)).ok();
+            assert_eq!(beside.time().map(|(_, date)| date), expected);
+        }
+    }
+
+    /// Half an answer is none, whatever its status says. That of a change says how it went all
+    /// the same.
     #[test]
     fn a_platform_that_keeps_breaking_off_is_left_alone() {
-        let halves = (0..FAILURES_IN_A_ROW).map(|_| reply(200, "{").cut_off());
-        let platform = Pretend::answering(halves.chain([reply(200, "{}")]));
-        let connection = Connection::for_test(&platform.address, &[]);
-        let ask = || connection.ask(&caller(), &Question::get(PATH)).err();
-        for _ in 0..FAILURES_IN_A_ROW {
-            assert_eq!(ask(), Some(Problem::Offline));
+        let read = || Question::get(PATH);
+        let change = || Question::post(PATH).paced(Pace::Note);
+        let asks: [(fn() -> Question, _); 2] = [(read, Some(Problem::Offline)), (change, None)];
+        for (question, expected) in asks {
+            let halves = (0..FAILURES_IN_A_ROW).map(|_| reply(200, "{").cut_off());
+            let platform = Pretend::answering(halves.chain([reply(200, "{}")]));
+            let connection = Connection::for_test(&platform.address, &[]);
+            for _ in 0..FAILURES_IN_A_ROW {
+                assert_eq!(connection.ask(&caller(), &question()).err(), expected);
+            }
+            let answer = connection.ask(&caller(), &read());
+            assert_eq!(answer.err(), Some(Problem::ServiceDown));
+            assert_eq!(platform.asked().len(), FAILURES_IN_A_ROW as usize);
         }
-        assert_eq!(ask(), Some(Problem::ServiceDown));
-        assert_eq!(platform.asked().len(), FAILURES_IN_A_ROW as usize);
     }
 
     #[test]

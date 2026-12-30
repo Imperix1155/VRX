@@ -1,6 +1,6 @@
 //! What VRX can do on a platform.
 
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use jiff::tz::TimeZone;
 use vrx_core::{
@@ -220,6 +220,10 @@ pub trait Counts: Send + Sync {
     /// How many requests went to the platform within the last hour, whatever for. Pictures
     /// count only when the platform hands them out at its own address.
     fn asked(&self) -> Asked;
+
+    /// What time it was by the platform's clock at its last answer, and when that came. The
+    /// clock of the computer can be wrong.
+    fn time(&self) -> Option<(Instant, SystemTime)>;
 }
 
 pub trait SignIn: Send + Sync {

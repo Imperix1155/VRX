@@ -14,7 +14,6 @@ mod tables;
 use std::{
     cmp::Reverse,
     collections::{BTreeSet, HashMap, VecDeque},
-    mem,
     path::{Path, PathBuf},
     sync::{
         Arc,
@@ -359,8 +358,6 @@ struct Book {
     unwritten: VecDeque<Write>,
     /// The file did not open, so all of this ends with VRX.
     is_lost: bool,
-    /// It said already what time VRX goes by.
-    has_told_time: bool,
     health: Health,
 }
 
@@ -675,7 +672,6 @@ fn open(file: Option<&Path>, health: Health) -> rusqlite::Result<Book> {
         last,
         unwritten: VecDeque::new(),
         is_lost,
-        has_told_time: false,
         health,
     };
     // While nobody can write to the file, this waits, and all that is in it is there to read.
@@ -1144,17 +1140,15 @@ impl History {
         }));
     }
 
-    /// What time tells what is too old, when the computer's clock says `now`. After the clock
-    /// leapt, that is the time before. `None` when the file could not say it.
+    /// What time tells what is too old, when the computer's clock says `now` and a platform
+    /// says what it was `told`. `None` when the file could not say it.
     pub fn time_by(
         &self,
         now: SystemTime,
+        told: Option<SystemTime>,
     ) -> impl Future<Output = Option<SystemTime>> + Send + use<> {
-        let clock = seconds(now);
-        let by = self.answer(move |book| {
-            let is_first = !mem::replace(&mut book.has_told_time, true);
-            clock::goes_by(&book.connection, clock, is_first)
-        });
+        let (clock, told) = (seconds(now), told.map(seconds));
+        let by = self.answer(move |book| clock::goes_by(&book.connection, clock, told));
         async move {
             match by.await {
                 Some(by) => by.ok().map(moment),
@@ -1177,13 +1171,13 @@ impl History {
 
     /// The same, with at most this many entries.
     fn tidy_to(&self, keep: KeepFor, now: SystemTime, most: i64) {
-        if let Some(days) = keep.days() {
+        if keep == KeepFor::Session {
+            // Whatever time it is. A log that a game wrote until now brings nothing back.
+            let at = seconds(SystemTime::now());
+            self.do_write(Write::Delete(Gone::All { at }));
+        } else if let Some(days) = keep.days() {
             let at = seconds(now - Duration::from_secs(days * 24 * 60 * 60));
-            self.do_write(Write::Delete(if keep == KeepFor::Session {
-                Gone::All { at }
-            } else {
-                Gone::Until { at }
-            }));
+            self.do_write(Write::Delete(Gone::Until { at }));
         }
         let worlds = seconds(now - WORLD_CACHE);
         self.write(move |all| {

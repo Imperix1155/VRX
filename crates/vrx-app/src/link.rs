@@ -705,7 +705,7 @@ impl Links {
             look_up_next(cx, platform);
         }
         if tidies {
-            Store::tidy_by_itself(cx);
+            Store::tidy(cx);
         }
         if Store::of(cx).history.is_behind() {
             Store::catch_up(cx);
@@ -1712,7 +1712,10 @@ mod tests {
     /// While the computer's clock is wrong and ahead, everything looks too old.
     #[test]
     fn nothing_is_too_old_right_after_the_clock_leapt() {
-        let cx = vrx(false);
+        let cx = TestAppContext::single();
+        let (asked, _) = cx.update(|cx| set_up_sample(cx, false)).unwrap();
+        cx.run_until_parked();
+        let cx = Vrx(cx);
         let day = Duration::from_secs(24 * 60 * 60);
         let old = Entry {
             id: 1,
@@ -1726,13 +1729,11 @@ mod tests {
             nameless: None,
         };
         cx.update(|cx| cx.global_mut::<Store>().data.note(vec![old]));
-        // Whether VRX goes by it, too.
-        let clock_said = |at: SystemTime| {
-            let by = cx.read(|cx| Store::of(cx).history.time_by(at));
-            cx.run_until_parked();
-            let by = cx.foreground_executor().block_test(by).unwrap();
-            at.duration_since(by).unwrap() < Duration::from_secs(1)
-        };
+        // What the clock said the last time.
+        let before = SystemTime::now() - 100 * day;
+        let by = cx.read(|cx| Store::of(cx).history.time_by(before, None));
+        cx.run_until_parked();
+        assert!(cx.foreground_executor().block_test(by) <= Some(before));
         let tidies = || {
             cx.update(|cx| {
                 cx.global_mut::<Store>().links.tidied = None;
@@ -1741,11 +1742,17 @@ mod tests {
             cx.run_until_parked();
             count(&cx) == 0
         };
-        assert!(clock_said(SystemTime::now() - 100 * day));
         assert!(!tidies());
         assert!(!tidies(), "an hour says nothing either");
-        assert!(clock_said(SystemTime::now() + 2 * day));
-        assert!(tidies());
+        cx.update(|cx| Store::keep_for(cx, KeepFor::Month));
+        assert!(!tidies(), "nor does the user know what time it is");
+        asked.say_that_it_is(Some(before));
+        assert!(
+            !tidies(),
+            "a platform does, and says that the clock is wrong"
+        );
+        asked.say_that_it_is(Some(SystemTime::now()));
+        assert!(tidies(), "or that it is right");
     }
 
     #[test]
