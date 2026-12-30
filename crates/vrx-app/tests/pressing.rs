@@ -5693,6 +5693,49 @@ fn nothing_is_only_said_when_everybody_answered(vrx: &mut Vrx) {
     }
 }
 
+/// The same on the Dashboard, for somebody who wants to see empty sections, too.
+fn an_empty_section_says_why(vrx: &mut Vrx) {
+    const NOTHING: [&str; 3] = [
+        "No worlds to show right now.",
+        "No avatar to show right now.",
+        "No invites to show right now.",
+    ];
+    vrx.press("Dashboard");
+    vrx.change(|store| store.settings.hides_empty = false);
+    for (keys, says) in [
+        ([SILENT, "key"], [false; 3]),
+        (["key", "key"], [true; 3]),
+        (["key", DEAF], [true, true, false]),
+    ] {
+        vrx.cx.update(|cx| {
+            for (platform, key) in Platform::ALL.iter().zip(keys) {
+                Accounts::sign_in(cx, *platform, "Mica".into(), Secret::new(key));
+            }
+        });
+        vrx.draw();
+        vrx.wait(12);
+        vrx.change(|store| {
+            store.data.lists.clear();
+            store.data.worn.clear();
+            store.data.inbox.clear();
+        });
+        assert_eq!(NOTHING.map(|words| vrx.shows(words)), says, "{keys:?}");
+        let first = FIRST.info().name;
+        for what in [
+            format!("{first} worlds could not load."),
+            format!("Couldn’t load your {first} avatars."),
+        ] {
+            assert_eq!(vrx.shows(&what), !says[0], "{what} {keys:?}");
+        }
+        vrx.cx.update(|cx| {
+            for platform in Platform::ALL {
+                Accounts::sign_out(cx, *platform);
+            }
+        });
+        vrx.draw();
+    }
+}
+
 /// While one platform's friends are on their way, nothing is said about how many there
 /// are, or that there are none. The Inbox does not need them: the live connection is there.
 fn what_is_on_its_way_is_not_missing(vrx: &mut Vrx) {
@@ -5878,11 +5921,42 @@ fn a_part_of_the_friends_is_not_all(vrx: &mut Vrx) {
         vrx.cx
             .update(|cx| Accounts::sign_in(cx, FIRST, "mica".into(), Secret::new(key)));
         vrx.draw();
-        for page in ["Friends", "Hot Instances"] {
+        // More than are together anywhere, but not with the usual number.
+        vrx.change(|store| store.settings.hot_least = 10);
+        assert!(is_anything_hot(vrx));
+        for page in ["Friends", "Hot Instances", "Dashboard"] {
             vrx.press(page);
             assert_eq!(vrx.shows(&missing), is_missing, "{page}");
             assert_eq!(vrx.shows("Try again"), is_missing, "{page}");
+            let nothing = ["No hot instances right now", "Hot instances: 0"];
+            let nothing = nothing.map(|words| vrx.shows(words));
+            let is_said = !is_missing;
+            let expected = match page {
+                "Hot Instances" => [is_said, false],
+                "Dashboard" => [is_said; 2],
+                _ => [false; 2],
+            };
+            assert_eq!(nothing, expected, "{page}");
         }
+        // The way to change that number stays.
+        assert!(vrx.shows("Min. friends"));
+        // Whoever did not come can be online, so nobody says that nobody is.
+        vrx.change(|store| {
+            let friends = store.data.friends_mut();
+            friends.retain(|_, friend| friend.presence == Presence::Offline);
+        });
+        let none = if is_missing { "…" } else { "0" };
+        for what in ["Friends online", "In game right now", "Hot instances"] {
+            assert!(vrx.shows(&format!("{what}: {none}")), "{what}");
+        }
+        vrx.press("Friends");
+        for section in ["In-Game", "Online"] {
+            assert!(vrx.shows(&format!("{section} ({none})")), "{section}");
+        }
+        assert!(vrx.shows("Offline (") && !vrx.shows("Offline (…)"));
+        vrx.change(|store| store.data.friends_mut().clear());
+        assert_eq!(vrx.shows("No friends yet"), !is_missing);
+        assert_eq!(vrx.shows("0 friends"), !is_missing);
         // Whoever takes the file somewhere else has to know, too.
         *vrx.computer.picks.lock().unwrap() = Some(file.clone());
         vrx.press("Settings");
@@ -7177,13 +7251,21 @@ fn the_inbox_waits_for_what_waited(vrx: &mut Vrx) {
         assert_eq!(vrx.shows("Loading…"), !is_known, "{platform:?}");
         vrx.wait(takes);
         assert_eq!(says_nothing(vrx), (true, true), "{platform:?}");
-        // After a short break it is still so.
-        vrx.cx.update(Links::wake);
-        vrx.draw();
-        assert_eq!(says_nothing(vrx), (true, true), "{platform:?}");
-        vrx.wait(12);
-        vrx.change(|store| store.data.inbox.clear());
-        assert_eq!(says_nothing(vrx), (true, true), "{platform:?}");
+        // After each break it says what came in the meantime, also after a short one.
+        for minutes in [0, 8 * 60] {
+            sleeps(vrx, minutes);
+            // Until it is connected again, and until that has said everything.
+            for second in 0..15 {
+                let expected = (is_known, is_known);
+                assert_eq!(says_nothing(vrx), expected, "{platform:?} {second}");
+                vrx.wait(1);
+                vrx.change(|store| store.data.inbox.clear());
+            }
+            assert_eq!(vrx.shows("Loading…"), !is_known, "{platform:?}");
+            vrx.wait(3);
+            vrx.change(|store| store.data.inbox.clear());
+            assert_eq!(says_nothing(vrx), (true, true), "{platform:?}");
+        }
         vrx.cx.update(|cx| Accounts::sign_out(cx, platform));
         vrx.draw();
     }
@@ -7892,6 +7974,7 @@ const SIGNED_OUT: &[Check] = &[
         "nothing is only said when everybody answered",
         nothing_is_only_said_when_everybody_answered,
     ),
+    ("an empty section says why", an_empty_section_says_why),
     (
         "what is on its way is not missing",
         what_is_on_its_way_is_not_missing,

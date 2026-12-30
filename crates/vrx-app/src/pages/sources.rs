@@ -198,7 +198,7 @@ pub struct Sources {
     told: Told,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 enum About {
     Friends,
     One(Question),
@@ -278,10 +278,11 @@ impl Sources {
         answers.any(|(_, answer)| matches!(answer, Some(Answer::Here(_))))
     }
 
-    /// Everybody answered, so what is not here is not there.
+    /// Everybody answered with all there is, so what is not here is not there.
     pub fn is_all_here(&self) -> bool {
         let mut answers = self.all.iter().filter_map(|(_, answer)| answer.as_ref());
-        self.is_here() && answers.all(|answer| matches!(answer, Answer::Here(_)))
+        let is_whole = self.is_here() && self.in_part.is_empty();
+        is_whole && answers.all(|answer| matches!(answer, Answer::Here(_)))
     }
 
     pub fn is_loading(&self) -> bool {
@@ -367,7 +368,8 @@ impl Sources {
                 Some(why) => format!("{words} {}", fill(ui.say(why), name)),
                 None => words,
             };
-            let id = format!("again {}", platform.info().acronym);
+            // A page can say it about more than one thing.
+            let id = format!("again {:?} {}", self.about, platform.info().acronym);
             let again = again(id, platform, self.about.clone(), ui);
             Some(warning(words).child(again))
         };

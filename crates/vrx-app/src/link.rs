@@ -112,6 +112,8 @@ pub fn moved_back(at: Instant, slept: Duration) -> Instant {
 pub enum Places {
     /// Whatever is not here is not there.
     Known,
+    /// That is so for everybody who is here. Some friends did not come, and a notice says so.
+    InPart,
     /// It did not come, and a notice says so.
     Missing,
     /// It is on its way.
@@ -152,8 +154,8 @@ struct Link {
     live: Live,
     watch: Watch,
     is_connected: bool,
-    /// From when on VRX has heard what waits in the inbox. A platform that repeats that takes
-    /// a moment for it once it is connected, and the page is drawn again then.
+    /// From when on VRX has heard what waits in the inbox. A platform that repeats that does so
+    /// each time it is connected and takes a moment for it. The page is drawn again then.
     inbox_from: Option<Instant>,
     inbox_settles: Option<Task<()>>,
     /// The computer slept for so long that only the next list says where friends are.
@@ -452,7 +454,10 @@ impl Links {
     /// How far VRX is with who is online there and where they are, once their list is here.
     pub fn places(&self, platform: Platform, now: Instant) -> Places {
         match self.links.get(&platform) {
-            Some(link) if link.blind_since.is_none() => Places::Known,
+            Some(link) if link.blind_since.is_none() => match self.lacks_some(platform) {
+                true => Places::InPart,
+                false => Places::Known,
+            },
             Some(link) if !link.is_about_to_see(now) => Places::Missing,
             Some(_) | None => Places::Loading,
         }
@@ -496,8 +501,8 @@ impl Links {
         link.is_some_and(|link| link.is_connected)
     }
 
-    /// Whether VRX has heard what waits in the inbox there. It still has that when the
-    /// connection is gone.
+    /// Whether VRX has heard all it can about what waits in the inbox there. Where the
+    /// platform repeats that after a break, it has not until then.
     pub fn knows_inbox(&self, platform: Platform, now: Instant) -> bool {
         let from = self.links.get(&platform).and_then(|link| link.inbox_from);
         from.is_some_and(|from| from <= now)
@@ -1148,15 +1153,12 @@ pub fn hear(cx: &mut App, platform: Platform, news: Vec<News>) {
         if news == News::Connected {
             logbook::write_why("The live connection is there", &platform);
             let repeats = link.adapter.repeats_inbox();
-            // After a short break, VRX has everything but what is about to come.
-            if link.inbox_from.is_none() || link.is_gone_for_long(now) {
-                let takes = if repeats {
-                    INBOX_SETTLES_FOR
-                } else {
-                    Duration::ZERO
-                };
-                link.inbox_from = Some(now + takes);
-            }
+            let takes = if repeats {
+                INBOX_SETTLES_FOR
+            } else {
+                Duration::ZERO
+            };
+            link.inbox_from = Some(now + takes);
             (link.is_connected, link.gone_since) = (true, None);
             // When they keep breaking off, one more says nothing.
             link.is_back = link.trouble == Some(Problem::Offline) && link.breaks <= 1;
@@ -1215,8 +1217,11 @@ pub fn cut_off(cx: &mut App, platform: Platform, why: Problem, lasted: Duration)
     let was_there = mem::take(&mut link.is_connected);
     link.gone_since.get_or_insert(now);
     link.is_back = false;
-    // It ended before it had said everything.
-    link.inbox_from = link.inbox_from.filter(|from| *from <= now);
+    // It will say what comes from now on, and until then nobody knows whether that is
+    // nothing. From a platform that does not repeat it, VRX has all it can have.
+    if link.adapter.repeats_inbox() {
+        link.inbox_from = None;
+    }
     link.live.cut_off(data);
     link.look(now);
     link.let_go_of_mine();

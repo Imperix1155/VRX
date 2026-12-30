@@ -307,12 +307,12 @@ struct Asked {
     uses_game: bool,
     words: String,
     language: Language,
-    /// Whether every platform that is showing said who is online.
-    is_all_known: bool,
+    /// How far VRX is with who is online on the platforms that are showing.
+    places: Places,
 }
 
 impl Asked {
-    fn new(words: &str, is_all_known: bool, ui: &Ui, store: &Store) -> Self {
+    fn new(words: &str, places: Places, ui: &Ui, store: &Store) -> Self {
         let settings = &store.settings;
         let newest = store.data.events.front().map(|entry| entry.id);
         Self {
@@ -326,7 +326,7 @@ impl Asked {
             uses_game: settings.game_favorites,
             words: words.trim().to_owned(),
             language: ui.language,
-            is_all_known,
+            places,
         }
     }
 
@@ -357,9 +357,14 @@ impl Asked {
             };
             let is_open = |fold: &Fold| is_searching || !self.folded.contains(&fold.key());
             let header = |fold: Fold, name: &str, who: &[&Person], open: bool| {
-                // As long as VRX does not know who is online, that can be anybody who looks
-                // offline. So neither their number nor a zero is right.
-                let is_known = self.is_all_known || !who.is_empty() && !fold.is_offline();
+                let is_known = match self.places {
+                    Places::Known => true,
+                    // Somebody who did not come can be the one.
+                    Places::InPart => !who.is_empty(),
+                    // As long as VRX does not know who is online, that can be anybody who
+                    // looks offline. So neither their number nor a zero is right.
+                    Places::Missing | Places::Loading => !who.is_empty() && !fold.is_offline(),
+                };
                 let how_many = if is_known {
                     who.len().to_string()
                 } else {
@@ -471,8 +476,7 @@ impl Friends {
         let store = Store::of(cx);
         let sources = Sources::friends(sources::FRIENDS, ui, store);
         let places = sources.places(store, cx.background_executor().now());
-        let is_all_known = places == Places::Known;
-        let asked = Asked::new(&self.search.text(cx), is_all_known, ui, store);
+        let asked = Asked::new(&self.search.text(cx), places, ui, store);
         if let Some((_, lines)) = self.listed.as_ref().filter(|(for_, _)| *for_ == asked) {
             return lines.clone();
         }
@@ -651,7 +655,7 @@ mod tests {
             uses_game: true,
             words: String::new(),
             language: ui.language,
-            is_all_known: true,
+            places: Places::Known,
         };
         let count = |asked: &Asked, favorites| {
             let lines = asked.lines(&ui, &data, &LastTimes::new());

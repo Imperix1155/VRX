@@ -1,6 +1,6 @@
 //! The Dashboard: a little of everything, and the way to more of it.
 
-use std::rc::Rc;
+use std::{rc::Rc, time::Instant};
 
 use gpui::{App, Context, IntoElement, ParentElement, Render, SharedString, Window};
 use vrx_core::{Person, Request};
@@ -92,6 +92,25 @@ fn empty(section: Section, words: Words, ui: &Ui, store: &Store) -> Option<Secti
     is_shown.then(|| section.child(note(ui.say(words))))
 }
 
+/// The same for something that VRX asks for. As long as not everybody has answered, the
+/// section says that and not that there is nothing.
+fn without(
+    section: Section,
+    (id, words): (&'static str, Words),
+    sources: &Sources,
+    ui: &Ui,
+    store: &Store,
+) -> Option<Section> {
+    if sources.is_all_here() {
+        return empty(section, words, ui, store);
+    }
+    let is_shown = !store.settings.hides_empty;
+    is_shown.then(|| {
+        let loading = sources.is_loading().then(|| loading_rows(id, 1));
+        section.children(sources.notices(ui)).children(loading)
+    })
+}
+
 /// How many friends are around. The number of hot instances goes with the section
 /// that lists them, which can be off.
 fn numbers(sources: &Sources, places: Places, ui: &Ui, store: &Store) -> Columns {
@@ -137,13 +156,14 @@ fn wearing(ui: &Ui, store: &Store) -> Option<Section> {
     );
     let section = section(ui.say(WEARING_NOW)).action(avatars);
     if cards.is_empty() {
-        return empty(section, NOTHING_WORN, ui, store);
+        let sources = Sources::of(&Question::Worn, sources::AVATARS, ui, store);
+        return without(section, ("loading-worn", NOTHING_WORN), &sources, ui, store);
     }
     Some(section.child(card_row().children(cards)))
 }
 
 /// The newest invite from each platform.
-fn invites(ui: &Ui, store: &Store) -> Option<Section> {
+fn invites(now: Instant, ui: &Ui, store: &Store) -> Option<Section> {
     let is_invite = |item: &&vrx_core::InboxItem| {
         ui.shows(item.platform) && !matches!(item.what, Request::Friend)
     };
@@ -177,7 +197,15 @@ fn invites(ui: &Ui, store: &Store) -> Option<Section> {
     );
     let section = section(ui.say(INVITES));
     if cards.is_empty() {
-        return empty(section, NO_INVITES, ui, store);
+        let sources = Sources::live(sources::INBOX, ui, store, now);
+        // The top of the page says where VRX has heard nothing for a while.
+        let is_gone = !sources::out_of_touch(ui, store, now).is_empty();
+        let nothing = ("loading-invites", NO_INVITES);
+        return if is_gone {
+            None
+        } else {
+            without(section, nothing, &sources, ui, store)
+        };
     }
     Some(section.action(all).child(card_row().children(cards)))
 }
@@ -191,10 +219,11 @@ fn popular<'a>(ui: &'a Ui, store: &'a Store) -> Option<Tile<'a>> {
     if worlds.is_empty() {
         let question = Question::Worlds(WorldList::Popular);
         let sources = Sources::of(&question, sources::WORLDS, ui, store);
+        let loading = "loading-popular";
         return if sources.is_loading() {
-            whole(Some(popular.child(loading_rows("loading-popular", FEW))))
+            whole(Some(popular.child(loading_rows(loading, FEW))))
         } else {
-            whole(empty(popular, NO_WORLDS, ui, store))
+            whole(without(popular, (loading, NO_WORLDS), &sources, ui, store))
         };
     }
     Some(Box::new(move |width| {
@@ -263,7 +292,8 @@ fn hot<'a>(
         let is_choosy = !store.data.hot_rooms(ui, HOT_USUAL).is_empty();
         return whole(match places {
             Places::Loading => Some(section.child(loading_rows("loading-hot", 1))),
-            Places::Missing => None,
+            Places::InPart if is_choosy => Some(section),
+            Places::InPart | Places::Missing => None,
             Places::Known if is_choosy => Some(section.child(note(ui.say(NOTHING_HOT)))),
             Places::Known => empty(section, NOTHING_HOT, ui, store),
         });
@@ -398,7 +428,7 @@ impl Render for Dashboard {
                 }
                 DashboardSection::Launch => whole(Some(launch(ui, store))),
                 DashboardSection::Wearing => whole(wearing(ui, store)),
-                DashboardSection::Invites => whole(invites(ui, store)),
+                DashboardSection::Invites => whole(invites(now, ui, store)),
                 DashboardSection::Popular => popular(ui, store),
                 // Before friends are here, nobody knows that nothing is hot.
                 DashboardSection::Hot if !sources.is_here() => None,

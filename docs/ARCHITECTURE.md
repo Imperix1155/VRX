@@ -271,11 +271,14 @@ until the next list or connection says it. VRX sees a sleep by itself every minu
 system does not always say that it woke up. Take the time from `cx.background_executor().now()` where
 a test should be able to move it.
 
-**What VRX does not know.** Who is online, and where, can be known, on its way or missing. `Links`
-keeps that for each platform (`Links::places`), and `Sources::places` puts it together for a page.
-Only when it is known may a page say that there is nothing. `Sources::count` writes "…" where a zero
-would be a guess, and `sources::unseen` says why something is missing. The Inbox goes only by the live
-connection (`Sources::live`).
+**What VRX does not know.** Who is online, and where, can be known, on its way or missing. When only a
+part of the friends list came, it is known in part: right for whoever is here. `Links` keeps that for
+each platform (`Links::places`), and `Sources::places` puts it together for a page. Only when all of
+it is known may a page say that there is nothing. `Sources::count` writes "…" where a zero would be a
+guess, and `Sources::notices` and `sources::unseen` say why something is missing.
+
+The Inbox goes only by the live connection (`Sources::live`). A platform that repeats what waits there
+(`repeats_inbox`) does so after each break, so until then VRX does not know whether that is nothing.
 
 ## Accounts
 

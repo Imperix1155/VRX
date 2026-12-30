@@ -147,7 +147,7 @@ impl Render for Hot {
                     let across = row_width(window).sharing();
                     content.child(loading_cards("loading", across).sharing())
                 }
-                Places::Missing => content,
+                Places::InPart | Places::Missing => content,
             }
         };
         page.child(glass_panel().child(content))
