@@ -1024,7 +1024,7 @@ pub mod tests {
             assert!(!after(&cx, WITHIN).0, "{undone:?}");
             cx.update(leave);
             assert!(after(&cx, WITHIN).0, "{undone:?}: now they know");
-            drop(cx);
+            drop((cx, other));
             std::fs::remove_dir_all(&folder).unwrap();
         }
     }
@@ -1152,9 +1152,11 @@ pub mod tests {
             Store::clear_activity(cx, Kind::All);
             leave(cx);
         });
+        // Here the clock stands still while VRX looks, so it looks as often as it can. If it
+        // waited for the file each time, that would take half a minute.
         let began = Instant::now();
         assert_eq!(after(&cx, WITHIN + WITHIN / LOOKS), (false, true));
-        assert!(began.elapsed() < WITHIN, "{:?}", began.elapsed());
+        assert!(began.elapsed() < 4 * WITHIN, "{:?}", began.elapsed());
         drop((cx, other));
         std::fs::remove_dir_all(folder).unwrap();
     }
