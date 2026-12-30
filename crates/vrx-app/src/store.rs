@@ -1210,9 +1210,13 @@ impl Store {
         let changes = store.changes;
         let save = |file: &SettingsFile| file.save(&store.settings, changes);
         match store.file.as_ref().map(save) {
-            Some(Ok(())) => Self::settle(cx, changes),
+            Some(Ok(())) => {
+                cx.global_mut::<Self>().save_failed = false;
+                Self::settle(cx, changes);
+            }
             Some(Err(error)) => {
                 logbook::write_why("The settings could not be saved", &error);
+                cx.global_mut::<Self>().save_failed = true;
             }
             None => {}
         }

@@ -79,6 +79,10 @@ const ICON_COMES_WITHIN: Duration = Duration::from_secs(20);
 /// is just opening or ending, and how many times it tries.
 const MEETS_WITHIN: Duration = Duration::from_secs(5);
 const TRIES: u32 = 50;
+/// How long VRX waits before it ends, for what is not over in a moment by itself, and how many
+/// times it looks. That is little enough for whoever turns their computer off next.
+const ENDS_WITHIN: Duration = Duration::from_secs(3);
+const LOOKS: u32 = 30;
 
 /// Whose the folder is that a VRX opens with.
 enum Folder {
@@ -378,16 +382,37 @@ pub fn end(cx: &mut App) {
 
 /// Ends VRX, because the user wants that. First comes what is not saved yet: a newer VRX is
 /// installed after that, and once VRX ends, GPUI gives both only a moment. A history that
-/// is just being copied needs longer.
+/// is just being copied needs longer, and so can the credential store.
 fn leave(cx: &mut App) {
-    if Store::of(cx).leaving.is_some() {
+    let store = Store::of(cx);
+    if store.leaving.is_some() {
         // Whoever presses again does not want to wait.
         return end(cx);
     }
+    let is_known = store.save_failed || store.has_newer_settings();
     let finished = Store::finish(cx);
     let leaving = cx.spawn(async move |cx| {
         finished.await;
-        cx.update(end);
+        for _ in 0..LOOKS {
+            let is_over = cx.update(|cx| {
+                let store = Store::of(cx);
+                !store.accounts.is_busy() && (is_known || !store.save_failed)
+            });
+            if is_over {
+                break;
+            }
+            cx.background_executor().timer(ENDS_WITHIN / LOOKS).await;
+            // Another program can have had the file for a moment.
+            cx.update(Store::save_now);
+        }
+        cx.update(|cx| {
+            if is_known || !Store::of(cx).save_failed {
+                end(cx);
+            } else {
+                // The page says it. Whoever leaves again after that wants to.
+                show_window(cx);
+            }
+        });
     });
     cx.global_mut::<Store>().leaving = Some(leaving);
     // It may be busy with what was pressed.
@@ -671,6 +696,7 @@ pub mod tests {
     use std::ops::Deref;
 
     use gpui::TestAppContext;
+    use vrx_core::Platform;
 
     use super::*;
 
@@ -832,6 +858,69 @@ pub mod tests {
         cx.update(leave);
         cx.update(leave);
         assert!(cx.read(|cx| Store::of(cx).updates.leaves()));
+    }
+
+    /// The computer's credential store may still have it, and gets a while to forget it.
+    #[test]
+    fn vrx_does_not_end_while_a_sign_in_is_half_forgotten() {
+        for is_quick in [true, false] {
+            let cx = sample();
+            let hold = |holds| {
+                cx.update(|cx| {
+                    cx.global_mut::<Store>()
+                        .accounts
+                        .hold(Platform::ALL[0], holds)
+                });
+            };
+            let leaves_after = |long| {
+                cx.executor().advance_clock(long);
+                cx.run_until_parked();
+                cx.read(|cx| Store::of(cx).updates.leaves())
+            };
+            hold(true);
+            cx.update(leave);
+            assert!(!leaves_after(ENDS_WITHIN / 2));
+            hold(!is_quick);
+            assert_eq!(leaves_after(ENDS_WITHIN / LOOKS), is_quick);
+            assert!(leaves_after(ENDS_WITHIN));
+        }
+    }
+
+    /// Whoever wrote a note right before they leave hears that it is not saved. Something
+    /// that is over in a moment does not keep them.
+    #[test]
+    fn vrx_says_that_something_is_not_saved_before_it_ends() {
+        let folder = std::env::temp_dir().join(format!("vrx-leaves-{}", std::process::id()));
+        for is_over in [true, false] {
+            std::fs::create_dir_all(&folder).unwrap();
+            let in_the_way = folder.join("settings.new");
+            std::fs::create_dir(&in_the_way).unwrap();
+            let cx = sample();
+            let file = SettingsFile::open(&folder).unwrap();
+            cx.update(|cx| {
+                cx.global_mut::<Store>().saves_to(Some(file));
+                Store::change_settings(cx, |settings| settings.theme = Theme::Light);
+                leave(cx);
+            });
+            let waits = |long| {
+                cx.executor().advance_clock(long);
+                cx.run_until_parked();
+                let state = |store: &Store| (store.updates.leaves(), store.window.is_some());
+                cx.read(|cx| state(Store::of(cx)))
+            };
+            assert_eq!(waits(ENDS_WITHIN / 2), (false, false));
+            if is_over {
+                std::fs::remove_dir(&in_the_way).unwrap();
+            }
+            assert_eq!(waits(ENDS_WITHIN), (is_over, !is_over));
+            assert_eq!(cx.read(|cx| Store::of(cx).save_failed), !is_over);
+            if !is_over {
+                cx.update(leave);
+                assert!(waits(ENDS_WITHIN / LOOKS).0, "now they know");
+            }
+            drop(cx);
+            std::fs::remove_dir_all(&folder).unwrap();
+        }
     }
 
     #[test]
