@@ -224,9 +224,11 @@ In code, an instance is a room and a visit is a stay.
 
 - `keep_for` decides how old a row in `events`, `names` and `stays` may be. `friends` follows
   the friends list instead.
-- What is too old depends on the computer's clock. When that says that more than seven days passed
-  since VRX tidied last, VRX was not open for so long, or the clock is wrong and everything looks
-  too old. So for a day, VRX goes by what the clock said before that (`history/clock.rs`).
+- While the computer's clock is wrong and ahead, everything looks too old. So the clock does not
+  decide that alone (`history/clock.rs`). Every answer of a platform says what time it is there, and
+  VRX goes by the earlier one of the two. While no platform answers, and the clock says that more than
+  seven days passed since VRX tidied last, VRX was not open for so long, or the clock is wrong. Then
+  VRX goes for a day by what the clock said before that.
 - `Session` saves none of these four and deletes what is in them, and in `logs`. `forgotten`
   stays.
 - When a longer time follows, VRX saves what it has in memory, friends and entries. It passes
@@ -395,9 +397,11 @@ the platform. VRX 1 wrote format 1. Raise `FORMAT` in `export.rs` when the file 
 **Bring in from VRCX** reads the tables `gamelog_location`, `gamelog_join_leave` and the
 account's `_friend_log_history` (`history/other_app.rs`). VRX copies the file to `bringing.db`,
 opens the copy read-only, and deletes it afterwards. It refuses while the other app has unsaved
-changes beside its file. Names and stays older than `keep_for` are left out. The date
-somebody became a friend is taken however old it is, if VRX has none. A stay that VRX has
-already, within 60 seconds, is not added twice.
+changes beside its file, and before VRX knows who the friends are: it saves the date somebody
+became a friend only for them. That date is taken however old it is, if VRX has none. Names and
+stays older than `keep_for` are left out. A stay that VRX has already, within 60 seconds, is not
+added twice. The other app has one log for everybody who plays on the computer. When the user was
+only a guest in somebody else's room, each time they came is a stay of its own.
 
 ## pictures/
 

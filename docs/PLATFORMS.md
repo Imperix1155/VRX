@@ -169,7 +169,7 @@ the platform wants VRX to wait.
 | `Belongings` | `belongings.rs` | The user's groups and avatars, the avatar they wear, wearing one, the bytes of a picture |
 | `Me` | `me.rs` | What the user says about themselves, and changing it |
 | `Play` | `play.rs` | The game on this computer, its log file, links, and asking for an invite to oneself |
-| `Counts` | `play.rs` | How many requests went out within the last hour |
+| `Counts` | `play.rs` | How many requests went out within the last hour, and what time the platform says it is |
 
 What holds for all of them:
 

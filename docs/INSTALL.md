@@ -75,7 +75,8 @@ VRX is for 64-bit Windows 10 and 11.
 
 The installer is for your Windows account only. It puts VRX in `%LOCALAPPDATA%\Programs\vrx`,
 with a shortcut on the desktop and in the Start menu. A newer installer can run over it at any
-time: your settings and sign-ins stay.
+time: your settings and sign-ins stay. If VRX is open, the installer asks before it closes it. VRX
+saves what you change within a second, so nothing gets lost.
 
 ### "Windows protected your PC"
 

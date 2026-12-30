@@ -43,6 +43,7 @@ last column. The tests of `vrx-ui` use `vrx-platforms`, too.
 3. **A place that a friend hides is shown nowhere.** `Friend::place` is private, and
    `Friend::whereabouts` alone decides who may see it. Pages, alerts, history and **Join** read
    it there. `place_mut` is for adding what VRX learns about the world, never for showing it.
+   Whoever VRX lost sight of (`Friend::lose`) does not hide: it says nothing about where they are.
 4. **What VRX does not know, it does not guess.** A kind of instance it does not know is
    "unknown", not the closest one.
 5. **A change is sent once.** Nothing sends it again by itself.
@@ -128,7 +129,9 @@ request, and only `vrx-platforms` knows it. The one in `asks.rs` is
    step. It also numbers what goes out, so that an older answer cannot replace a newer one.
 4. It goes out once, over a secure connection. The connection follows no redirects.
 5. Back comes an answer or a `Problem`. When the platform wants a pause, the gate closes for
-   everything. When it fails several times in a row, VRX leaves it alone for a while.
+   everything. When it fails several times in a row, VRX leaves it alone for a while. An answer also
+   says what time it is, which `Counts::time` keeps for
+   [what is too old](DATA.md#how-much-stays).
 
 [REQUESTS.md](REQUESTS.md) has every number. `vrx-platforms/src/account.rs` lists every `Problem`,
 `Problem::passes` says which may be gone in a minute, and `why_not` in `acts.rs` puts them into
@@ -332,7 +335,10 @@ game](#join), on Linux what VRX 1 still wants from its own program after this on
    20 more, and when the icon comes by then, VRX stays.
 
 `leave` in `start.rs` ends VRX. It saves everything first, because GPUI gives the code that runs
-at the end only 200 milliseconds. `on_app_quit` saves once more, for when the computer ends VRX.
+at the end only 200 milliseconds. Settings that cannot be saved, and a sign-out that is not over,
+get a little longer (`ENDS_WITHIN`). When the settings still cannot be saved and no page has said so
+before, the window comes back and says it. Whoever quits again after that wants to. `on_app_quit`
+saves once more, for when the computer ends VRX.
 A newer VRX that waits is installed after that, as the last thing: its installer ends what is left
 of this one. On Linux, **Restart to update** puts the newer one in its place while VRX still runs,
 so that VRX can say when that did not work. A `.deb` only goes this way.

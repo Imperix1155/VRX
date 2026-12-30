@@ -115,7 +115,8 @@ offline.
   together) or **Joinable** (the most open instances first).
 - To join, press the pill on the right. It says who may enter. **Private** means that they keep
   to themselves where they are. **2 locations** means that a [linked friend](#linked-friends) is in
-  two places, and opens their details so you can choose.
+  two places, and opens their details so you can choose. When somebody in game has no pill, VRX does
+  not know where they are, for example right after your computer slept.
 - To see more, press the row for their [details](#details-of-a-friend).
 
 The list is live. **Refresh** reads it again in full, if something looks wrong. If a platform could
@@ -186,6 +187,9 @@ requests with Accept and Decline](pictures/dark-inbox.jpg)
 
 An invite without **Join**, and somebody who asks you for one, can only be answered in the game. The
 number in the sidebar is how many you have not seen yet.
+
+What came while VRX was closed, or had no connection, is not here with VRChat. Look for it in the
+game. ChilloutVR tells VRX about it when the connection is back.
 
 When something new moves the list right before you press, the button under your pointer belongs to
 somebody else. VRX does nothing then, and says so. Press again.
@@ -346,7 +350,8 @@ alerts still come. Click the icon to open the window again. Right-click it and p
 end it. Some Linux desktops show no such icons. There, closing the window ends VRX. More is in
 [INSTALL.md](INSTALL.md#starting-with-your-computer-and-the-icon-beside-the-clock).
 
-<kbd>Ctrl</kbd>+<kbd>Q</kbd> also quits.
+<kbd>Ctrl</kbd>+<kbd>Q</kbd> also quits. When your settings cannot be saved, the window comes back
+and says so. Quit once more to end VRX all the same.
 
 ## Where the platforms differ
 

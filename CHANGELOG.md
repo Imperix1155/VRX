@@ -17,11 +17,18 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
 - Friends who just hid where they are stay hidden, also when a list from a moment before comes in.
 - VRX no longer notes that somebody stopped being your friend when the platform only left them out
   of a list now and then.
-- After your computer slept for a while, **Join** no longer leads to where a friend was before.
+- After your computer slept for a while, **Join** no longer leads to where a friend was before. And
+  nobody shows as **Private** only because VRX does not know yet where they are now.
 - The **Inbox** says **Nothing waiting** only when VRX can know that. When there has been no live
-  connection for two minutes, it says so, and so do the pages about friends.
+  connection for two minutes, it says so, and so do the pages about friends. It no longer says that
+  something is wrong when only the list of friends did not load.
 - When your computer's clock is wrong and far ahead, VRX no longer deletes your whole history as too
-  old. It waits for a day until it goes by such a clock.
+  old. It goes by the time that VRChat and ChilloutVR say. While neither of them answers, it waits
+  for a day until it goes by such a clock.
+- **Quit VRX** waits up to three seconds for something that is not saved yet, or a sign-out that is
+  not over. When your settings cannot be saved, the window comes back and says so.
+- **Bring in from VRCX** waits until your friends are loaded. Before that, it left out since when
+  you are friends. When you came to somebody's instance twice, both times are in your history.
 - Restoring a backup works while nobody may write to your backup folder, or its drive is full: the
   copy of what you had goes to VRX's own folder then.
 - The notice about a damaged history stays when a restored backup brought no history back.
