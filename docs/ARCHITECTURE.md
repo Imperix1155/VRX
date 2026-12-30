@@ -267,8 +267,8 @@ the computer slept, `Links::wake` opens each live connection anew, because an ol
 and never say anything again. On macOS and Linux the clock that VRX waits by stands still in a
 sleep. `Links::slept` moves back whatever VRX remembers the time of, so that it gets old all the
 same. After 10 minutes or more (`PLACES_LAST` in `link.rs`), VRX also forgets where friends are
-until the next list says it, and pages about places wait for that (`Links::awaits_places`). It sees
-that by itself every minute, too, because a system does not always say that it woke up. Take the
+until the next list says it. What a page then says about them is up to `Sources::places`. VRX sees
+a sleep by itself every minute, too, because a system does not always say that it woke up. Take the
 time from `cx.background_executor().now()` where a test should be able to move it.
 
 ## Accounts

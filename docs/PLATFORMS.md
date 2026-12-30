@@ -310,8 +310,8 @@ in the user's own list of instances, whatever their status.
 
    | Answer | When |
    | --- | --- |
-   | `Nowhere` | The friend is not in a world. A place left over from before does not count. |
-   | `Private` | The status is Ask Me, Do Not Disturb or one VRX does not know, even when the platform sent the place. Also when no status is known on a platform that has such statuses, and when there is no place. |
+   | `Nowhere` | The friend is not in a world. A place left over from before does not count. Also when they are in one, and VRX lost sight of them: after a long sleep, or without a connection where only that says it. |
+   | `Private` | The status is Ask Me, Do Not Disturb or one VRX does not know, even when the platform sent the place. Also when no status is known on a platform that has such statuses, and when the platform sent no place. |
    | `At(place)` | Everything else |
 
 3. **Join builds on it.** `Friend::joinable_place` is `whereabouts` without the instances nobody can

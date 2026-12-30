@@ -17,7 +17,7 @@ use super::{
     in_turns,
     inbox::{request, sender_avatar},
     page_with_top,
-    sources::{self, Sources},
+    sources::{self, Places, Sources},
 };
 use crate::{
     arrange::{self, PointedAt, change_block, compact_switch, fill_switch},
@@ -95,7 +95,7 @@ fn empty(section: Section, words: Words, ui: &Ui, store: &Store) -> Option<Secti
 
 /// How many friends are around. The number of hot instances goes with the section
 /// that lists them, which can be off.
-fn numbers(sources: &Sources, ui: &Ui, store: &Store) -> Columns {
+fn numbers(sources: &Sources, places: Places, ui: &Ui, store: &Store) -> Columns {
     let number = |count: usize, is_known: bool| match is_known {
         true => count.to_string(),
         // The others are on their way.
@@ -113,7 +113,7 @@ fn numbers(sources: &Sources, ui: &Ui, store: &Store) -> Columns {
     let hot = hot.then(|| {
         let rooms = store.data.hot_rooms(ui, store.settings.hot_least);
         number_card(
-            number(rooms.len(), !sources.is_loading_places()),
+            number(rooms.len(), places == Places::Known),
             ui.say(HOT_NOW),
         )
     });
@@ -258,7 +258,7 @@ fn some_of<'a, 'b>(rooms: &'b [HotRoom<'a>], count: usize) -> Vec<&'b HotRoom<'a
 fn hot<'a>(
     help: RoundButton,
     is_open: bool,
-    sources: &Sources,
+    places: Places,
     ui: &'a Ui,
     store: &'a Store,
 ) -> Option<Tile<'a>> {
@@ -267,16 +267,14 @@ fn hot<'a>(
         .control(least_friends(ui, store))
         .control(help)
         .children(answer(is_open, ui));
-    if rooms.is_empty() && sources.is_loading_places() {
-        return whole(Some(section.child(loading_rows("loading-hot", 1))));
-    }
     if rooms.is_empty() {
         // With the usual number there would be some, so the way to change it stays.
         let is_choosy = !store.data.hot_rooms(ui, HOT_USUAL).is_empty();
-        return whole(if is_choosy {
-            Some(section.child(note(ui.say(NOTHING_HOT))))
-        } else {
-            empty(section, NOTHING_HOT, ui, store)
+        return whole(match places {
+            Places::Loading => Some(section.child(loading_rows("loading-hot", 1))),
+            Places::Missing => None,
+            Places::Known if is_choosy => Some(section.child(note(ui.say(NOTHING_HOT)))),
+            Places::Known => empty(section, NOTHING_HOT, ui, store),
         });
     }
     Some(Box::new(move |width| {
@@ -397,12 +395,15 @@ impl Render for Dashboard {
             let launch = is_shown(&DashboardSection::Launch).then(|| launch(ui, store));
             return page.child(glass_panel().children(launch).child(connect));
         }
+        let now = cx.background_executor().now();
+        let places = sources.places(store, now);
         let blocks = store.settings.dashboard.iter();
         let blocks = blocks.filter(|block| is_shown(&block.section));
         let sections = blocks.filter_map(|block| {
             let tile = match block.section {
                 DashboardSection::Numbers => {
-                    whole(sources.is_here().then(|| numbers(&sources, ui, store)))
+                    let numbers = || numbers(&sources, places, ui, store);
+                    whole(sources.is_here().then(numbers))
                 }
                 DashboardSection::Launch => whole(Some(launch(ui, store))),
                 DashboardSection::Wearing => whole(wearing(ui, store)),
@@ -416,7 +417,7 @@ impl Render for Dashboard {
                         page.explaining = !page.explaining;
                         cx.notify();
                     }));
-                    hot(help, self.explaining, &sources, ui, store)
+                    hot(help, self.explaining, places, ui, store)
                 }
             };
             let width = Width {
@@ -432,7 +433,7 @@ impl Render for Dashboard {
             Store::offer_order(cx, at, Some(PointedAt { shown, index }));
         });
         let mut notices = sources.notices(ui);
-        notices.extend(sources::unseen(ui, store, cx.background_executor().now()));
+        notices.extend(sources::unseen(ui, store, now));
         let notices = (!notices.is_empty()).then(|| stack().children(notices));
         let loading = !sources.is_here() && sources.is_loading();
         let loading = loading.then(|| loading_rows("loading", 2));

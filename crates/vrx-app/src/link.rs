@@ -1268,13 +1268,11 @@ fn read_friends(cx: &mut App, platform: Platform) {
             };
             link.reading = None;
             link.read_at = Some(now);
-            let is_from_before = links.long_sleeps != long_sleeps;
-            // When it did not come, the page says that.
-            link.awaits_places &= is_from_before;
             let problem = match roster {
                 Err(Problem::Stopped) => return,
                 Ok(mut roster) => {
-                    if is_from_before {
+                    link.awaits_places = links.long_sleeps != long_sleeps;
+                    if link.awaits_places {
                         // It comes in parts, and some can be from before.
                         for friend in &mut roster.friends {
                             friend.lose();

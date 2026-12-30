@@ -5587,27 +5587,65 @@ fn what_is_on_its_way_is_not_missing(vrx: &mut Vrx) {
     assert_eq!(says_nothing(vrx), [false, false, true]);
 }
 
+/// Whether a page says that nothing is hot.
+fn says_nothing_is_hot(vrx: &mut Vrx) -> bool {
+    vrx.shows("No hot instances right now") || vrx.shows("Hot instances: 0")
+}
+
+fn is_anything_hot(vrx: &mut Vrx) -> bool {
+    vrx.cx.update(|cx| {
+        let ui = cx.global::<Ui>();
+        !Store::of(cx).data.hot_rooms(ui, 2).is_empty()
+    })
+}
+
+fn sleeps(vrx: &mut Vrx, minutes: u64) {
+    vrx.cx.update(|cx| {
+        Links::sleeps(cx, Duration::from_secs(minutes * 60));
+        Links::wake(cx);
+    });
+    vrx.draw();
+}
+
 /// After a long sleep, VRX does not know where anybody is until the next list says it.
 fn nothing_is_called_cold_after_a_long_sleep(vrx: &mut Vrx) {
-    let is_hot = |vrx: &mut Vrx| {
-        vrx.cx.update(|cx| {
-            let ui = cx.global::<Ui>();
-            !Store::of(cx).data.hot_rooms(ui, 2).is_empty()
-        })
-    };
-    let nothing =
-        |vrx: &mut Vrx| vrx.shows("No hot instances right now") || vrx.shows("Hot instances: 0");
     for page in ["Hot Instances", "Dashboard"] {
         vrx.press(page);
-        assert!(is_hot(vrx) && !nothing(vrx), "{page}");
+        assert!(is_anything_hot(vrx) && !says_nothing_is_hot(vrx), "{page}");
+        sleeps(vrx, 60);
+        assert!(!is_anything_hot(vrx) && vrx.shows("Loading…"), "{page}");
+        assert!(!says_nothing_is_hot(vrx), "{page}");
+        vrx.wait(12);
+        assert!(is_anything_hot(vrx) && !vrx.shows("Loading…"), "{page}");
+    }
+}
+
+/// When that list does not come, a page says so. It neither goes on loading nor says that
+/// nothing is hot.
+fn a_list_that_stays_away_after_a_long_sleep_is_told(vrx: &mut Vrx) {
+    for (key, minutes, told) in [
+        // Nothing asks for a list without a connection. And here it is time for one.
+        (DEAF, 20, "No live connection to"),
+        (FADES, 120, "friends could not refresh."),
+    ] {
         vrx.cx.update(|cx| {
-            Links::sleeps(cx, Duration::from_secs(60 * 60));
-            Links::wake(cx);
+            Accounts::sign_in(cx, FIRST, "Mica".into(), Secret::new(key));
         });
         vrx.draw();
-        assert!(!is_hot(vrx) && !nothing(vrx), "{page}");
-        vrx.wait(12);
-        assert!(is_hot(vrx), "{page}");
+        assert!(is_anything_hot(vrx), "{key}");
+        sleeps(vrx, minutes);
+        for page in ["Hot Instances", "Dashboard"] {
+            vrx.press(page);
+            assert!(vrx.shows("Loading…") && !vrx.shows(told), "{key}, {page}");
+        }
+        vrx.wait(3 * 60);
+        for page in ["Hot Instances", "Dashboard"] {
+            vrx.press(page);
+            assert!(vrx.shows(told) && !vrx.shows("Loading…"), "{key}, {page}");
+            assert!(!says_nothing_is_hot(vrx), "{key}, {page}");
+        }
+        vrx.cx.update(|cx| Accounts::sign_out(cx, FIRST));
+        vrx.draw();
     }
 }
 
@@ -7498,6 +7536,10 @@ const SIGNED_OUT: &[Check] = &[
         a_sign_in_is_not_checked_without_end,
     ),
     ("who is online is not made up", who_is_online_is_not_made_up),
+    (
+        "a list that stays away after a long sleep is told",
+        a_list_that_stays_away_after_a_long_sleep_is_told,
+    ),
     (
         "a page says when it may be out of date",
         a_page_says_when_it_may_be_out_of_date,

@@ -183,11 +183,20 @@ pub struct Sources {
     all: Vec<(Platform, Option<Answer>)>,
     /// The ones whose friends only came in part.
     in_part: Vec<Platform>,
-    /// After a long sleep, only the next list says where friends are.
-    awaits_places: bool,
     /// What to ask again when that did not work.
     about: About,
     told: Told,
+}
+
+/// What VRX knows about where friends are.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Places {
+    /// Whatever is not here is not there.
+    Known,
+    /// It is on its way.
+    Loading,
+    /// It did not come, and a notice says so.
+    Missing,
 }
 
 #[derive(Clone)]
@@ -204,8 +213,6 @@ impl Sources {
         let mut sources = Self::new(About::Friends, told, ui, store, answer);
         let shown = sources.all.iter().map(|(platform, _)| *platform);
         sources.in_part = shown.filter(|one| store.links.lacks_some(*one)).collect();
-        let mut shown = sources.all.iter().map(|(platform, _)| *platform);
-        sources.awaits_places = shown.any(|one| store.links.awaits_places(one));
         sources
     }
 
@@ -262,7 +269,6 @@ impl Sources {
         Self {
             all: shown.map(|one| (one, answer(one))).collect(),
             in_part: Vec::new(),
-            awaits_places: false,
             about,
             told,
         }
@@ -284,9 +290,20 @@ impl Sources {
         answers.any(|(_, answer)| *answer == Some(Answer::Loading))
     }
 
-    /// Whether it is on its way where friends are.
-    pub fn is_loading_places(&self) -> bool {
-        self.is_loading() || self.awaits_places
+    /// How far VRX is with where friends are. After a long sleep, only the next list says it.
+    pub fn places(&self, store: &Store, now: Instant) -> Places {
+        let waits = |platform| store.links.awaits_places(platform);
+        let comes = |(platform, answer): &(Platform, Option<Answer>)| {
+            let is_told = store.links.is_out_of_touch(*platform, now);
+            waits(*platform) && *answer == Some(Answer::Here(None)) && !is_told
+        };
+        if self.is_loading() || self.all.iter().any(comes) {
+            Places::Loading
+        } else if !self.is_here() || self.all.iter().any(|(one, _)| waits(*one)) {
+            Places::Missing
+        } else {
+            Places::Known
+        }
     }
 
     /// What the page shows instead, when nobody is signed in on any platform that
