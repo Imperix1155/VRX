@@ -429,6 +429,7 @@ impl Book {
         // Whoever kept the file the last time is not waited for again. Otherwise everything
         // that comes in until they let go of it would wait, one after the other.
         let was_failing = self.health.is_failing.load(Ordering::Relaxed);
+        let was_full = self.health.is_full.load(Ordering::Relaxed);
         let waits_for = if was_failing {
             Duration::ZERO
         } else {
@@ -446,10 +447,14 @@ impl Book {
             let Err(error) = done else {
                 continue;
             };
-            is_full |= error.sqlite_error_code() == Some(ErrorCode::DiskFull);
-            logbook::write_why("The history could not be written", &error);
-            fails = true;
+            let has_no_room = error.sqlite_error_code() == Some(ErrorCode::DiskFull);
             let waits = passes(&error);
+            // Until it works again, the log says it once.
+            if !waits || !was_failing || has_no_room != was_full {
+                logbook::write_why("The history could not be written", &error);
+            }
+            is_full |= has_no_room;
+            fails = true;
             if waits || matches!(next, Write::Delete(_)) {
                 left.push_back(next);
             } else {

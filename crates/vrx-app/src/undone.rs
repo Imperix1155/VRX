@@ -78,6 +78,14 @@ pub fn all(store: &Store) -> BTreeSet<Undone> {
     all
 }
 
+/// What VRX is still open for, although the user ended it.
+pub fn keeps_open(store: &Store) -> Vec<Undone> {
+    if !store.stays_for_that {
+        return Vec::new();
+    }
+    all(store).intersection(&store.told).copied().collect()
+}
+
 /// Waits a while for all of it. A backup that the user pressed for takes as long as it takes.
 pub async fn wait(cx: &mut AsyncApp) {
     let moment = WITHIN / LOOKS;

@@ -28,6 +28,7 @@ use crate::{
     history::Trouble,
     link::Links,
     store::{Details, PageId, Popup, Store},
+    undone::{self, Undone},
     words::{CLEAR, LOADING, clock_in_row},
 };
 
@@ -323,7 +324,12 @@ impl Render for Activity {
         }
 
         let typed = self.search.text(cx);
-        let trouble = store.history.trouble().map(says);
+        // While VRX stays open for that, the top of every page says it.
+        let is_said = undone::keeps_open(store).iter().any(|one| match one {
+            Undone::Deletion(_) | Undone::Activity(_) => true,
+            Undone::Settings | Undone::SignOut(_) | Undone::Backup => false,
+        });
+        let trouble = store.history.trouble().filter(|_| !is_said).map(says);
         let kind = store.settings.activity;
         let (list, nothing_yet) = if kind == Kind::Rooms {
             let accounts = Sources::accounts(sources::INSTANCES, ui, store);

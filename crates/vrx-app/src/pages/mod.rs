@@ -154,9 +154,8 @@ fn lost_history(ui: &Ui, store: &Store) -> Option<Warning> {
 
 /// Why VRX is still open, although the user wanted it to end.
 fn not_done(ui: &Ui, store: &Store) -> Vec<Warning> {
-    let undone = undone::all(store);
-    let left: Vec<Undone> = undone.intersection(&store.told).copied().collect();
-    if left.is_empty() || !store.stays_for_that {
+    let left = undone::keeps_open(store);
+    if left.is_empty() {
         return Vec::new();
     }
     let says = left.into_iter().filter_map(|one| match one {

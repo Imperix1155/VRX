@@ -6937,6 +6937,43 @@ fn a_newer_vrx_waits_for_what_is_not_saved(vrx: &mut Vrx) {
     std::fs::remove_dir_all(home).unwrap();
 }
 
+/// What is wrong with the history stands on a page once, also while VRX stays open for that.
+fn activity_says_once_why_vrx_stays_open(vrx: &mut Vrx) {
+    const STAYS: &str = "That is why VRX is still open.";
+    let (releases, home) = is_installed(vrx, "stays-open");
+    there_is(&releases, "Stable", "2.1.0");
+    vrx.press("Check for updates");
+    vrx.press("Update to v2.1.0");
+    let file = home.join("history.db");
+    vrx.cx.update(|cx| pretend::use_history(cx, &file));
+    vrx.draw();
+    // Another program has the file.
+    let other = rusqlite::Connection::open(&file).unwrap();
+    other.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let says = |vrx: &mut Vrx| {
+        let is_it = |words: &str| words.contains("what you deleted is still in there");
+        let says = vrx.read().iter().filter(|(words, _)| is_it(words)).count();
+        (says, vrx.shows(STAYS))
+    };
+    vrx.press("Activity");
+    vrx.press("Clear");
+    vrx.press("Clear");
+    vrx.wait(1);
+    assert_eq!(says(vrx), (1, false));
+    vrx.press("Restart");
+    vrx.wait(4);
+    assert_eq!(says(vrx), (1, true));
+    vrx.press("Friends");
+    assert_eq!(says(vrx), (1, true));
+    drop(other);
+    vrx.wait(61);
+    for page in ["Friends", "Activity"] {
+        vrx.press(page);
+        assert_eq!(says(vrx), (0, false), "{page}");
+    }
+    std::fs::remove_dir_all(home).ok();
+}
+
 /// Whoever changes their mind gets nothing that they did not press for.
 fn a_newer_vrx_can_be_put_off(vrx: &mut Vrx) {
     let (releases, home) = is_installed(vrx, "put-off");
@@ -7803,6 +7840,10 @@ const SIGNED_IN: &[Check] = &[
     (
         "a newer VRX waits for what is not saved",
         a_newer_vrx_waits_for_what_is_not_saved,
+    ),
+    (
+        "Activity says once why VRX stays open",
+        activity_says_once_why_vrx_stays_open,
     ),
     ("a newer VRX can be put off", a_newer_vrx_can_be_put_off),
     (
