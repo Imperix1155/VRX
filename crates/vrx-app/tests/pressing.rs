@@ -26,7 +26,7 @@ use vrx_app::{
     WhoAlerts, WithComputer,
     pretend::{
         self, Asked, BREAKS, CHANGED, CHANGES, DEAF, DOWN, ENDS, FADES, GAPS, GOES_AWAY, HALF,
-        MOODY, NEEDS_CODE, PretendComputer, PretendReleases, RESTLESS, SILENT, VAGUE, WRONG,
+        LOSES, MOODY, NEEDS_CODE, PretendComputer, PretendReleases, RESTLESS, SILENT, VAGUE, WRONG,
     },
     set_up_sample, show_window,
 };
@@ -2644,19 +2644,21 @@ fn the_export_has_the_favorites_from_the_game(vrx: &mut Vrx) {
     assert_eq!(whole["favorite"], false);
     assert_eq!(whole["favoriteGroups"], serde_json::json!(["Quiet places"]));
 
-    // Where there are more than VRX reads, what it has is in it, and looking once more would
-    // not help.
-    vrx.cx.update(|cx| Accounts::sign_out(cx, FIRST));
-    vrx.draw();
-    vrx.cx.update(|cx| {
-        Accounts::sign_in(cx, FIRST, "Mica".into(), Secret::new(GAPS));
-    });
-    vrx.press("Explore");
-    vrx.press("Favorites");
-    let (said, written) = export(vrx);
-    assert!(!said.contains(lacks) && said.contains(&not_all), "{said}");
-    assert_eq!(written["gameFavorites"], "unavailable");
-    assert_eq!(garden(&written), whole);
+    // Where one is gone, or there are more than VRX reads, what it has is in it, and
+    // looking once more would not help.
+    for key in [LOSES, GAPS] {
+        vrx.cx.update(|cx| Accounts::sign_out(cx, FIRST));
+        vrx.draw();
+        vrx.cx.update(|cx| {
+            Accounts::sign_in(cx, FIRST, "Mica".into(), Secret::new(key));
+        });
+        vrx.press("Explore");
+        vrx.press("Favorites");
+        let (said, written) = export(vrx);
+        assert!(!said.contains(lacks) && said.contains(&not_all), "{said}");
+        assert_eq!(written["gameFavorites"], "unavailable");
+        assert_eq!(garden(&written), whole);
+    }
 
     vrx.press("Settings");
     vrx.press("Behavior");
@@ -7498,6 +7500,38 @@ fn the_inbox_is_up_to_the_live_connection_alone(vrx: &mut Vrx) {
     assert!(!vrx.shows("Nothing waiting"), "nobody knows that yet");
 }
 
+/// Only the platform can say that an instance is gone. While it does not answer, VRX does
+/// not know.
+fn an_instance_is_only_gone_when_the_platform_says_so(vrx: &mut Vrx) {
+    let (gone, unknown) = (
+        "This instance is no longer here.",
+        "Couldn’t load this instance.",
+    );
+    for (room, says, never) in [("77777", gone, unknown), (pretend::LOST, unknown, gone)] {
+        vrx.change(|store| {
+            for friend in store.data.friends_mut().values_mut() {
+                if let Some(place) = friend.place_mut() {
+                    place.world_id = "harbor".into();
+                    place.world = "Harbor".into();
+                    place.instance_id = room.into();
+                }
+            }
+        });
+        vrx.press("Hot Instances");
+        vrx.press("Harbor");
+        vrx.wait(5);
+        vrx.change(|store| {
+            for friend in store.data.friends_mut().values_mut() {
+                if let Some(place) = friend.place_mut() {
+                    place.instance_id = "elsewhere".into();
+                }
+            }
+        });
+        assert!(vrx.shows(says) && !vrx.shows(never), "{room}");
+        vrx.key("escape");
+    }
+}
+
 /// What a list leaves out is said, or the user looks for something that is not gone.
 fn a_list_that_is_not_whole_says_so(vrx: &mut Vrx) {
     const AVATARS: &str = "Some avatars couldn’t be shown.";
@@ -7699,6 +7733,10 @@ const SIGNED_IN: &[Check] = &[
         all_licenses_can_be_read,
     ),
     ("every page opens", every_page_opens),
+    (
+        "an instance is only gone when the platform says so",
+        an_instance_is_only_gone_when_the_platform_says_so,
+    ),
     ("words fit on another screen", words_fit_on_another_screen),
     ("a card alone stays low", a_card_alone_stays_low),
     ("hot places fill their rows", hot_places_fill_their_rows),

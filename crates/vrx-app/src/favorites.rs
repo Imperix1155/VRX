@@ -137,12 +137,12 @@ impl GameFavorites {
         worlds.is_some_and(|worlds| !worlds.is_all)
     }
 
-    /// Whether the groups on the platform have more in them than VRX has read. One that is
-    /// gone does not count, because nobody can say which one it was.
+    /// Whether something is in the groups on the platform that VRX cannot name, because it
+    /// has not read it or because it is gone.
     pub fn lacks_some(&self, platform: Platform) -> bool {
         let kinds = [FavoriteKind::Friend, FavoriteKind::World];
         let has_more_groups = kinds.iter().any(|kind| self.has_more(platform, *kind));
-        has_more_groups || self.has_more_worlds(platform)
+        has_more_groups || self.lacks_worlds(platform)
     }
 
     /// Whether more worlds are in the groups than VRX has read, or some that nobody can
@@ -689,7 +689,7 @@ mod tests {
         assert_eq!(counts.get("quiet"), Some(&2));
         let favorites = data.favorites();
         assert!(favorites.lacks_worlds(PLATFORM) && !favorites.has_more_worlds(PLATFORM));
-        assert!(!favorites.lacks_some(PLATFORM));
+        assert!(favorites.lacks_some(PLATFORM));
     }
 
     /// Whoever wants all the favorites has to know that there are others.

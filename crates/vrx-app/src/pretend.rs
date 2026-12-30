@@ -82,6 +82,8 @@ pub const GAPS: &str = "gaps";
 /// Signs in, but the platform says that it is broken whenever it is asked whether that
 /// still works, or about a world or an instance.
 pub const DOWN: &str = "down";
+/// With this key, one of the user's favorite worlds is gone.
+pub const LOSES: &str = "loses";
 /// Signs in, and the groups of favorites are in another order each time.
 pub const RESTLESS: &str = "restless";
 
@@ -849,9 +851,14 @@ impl Favorites for Pretend {
         });
         let is_in = |one: &FavoriteWorld| one.groups.iter().any(|it| groups.contains(&it.group));
         let Few { first, is_all } = Self::as_far_as_it_goes(by, worlds.filter(is_in).collect());
+        let gone = groups.iter().take(1).map(|group| InGroup {
+            group: group.clone(),
+            entry: None,
+        });
+        let loses = by.session.key.reveal() == LOSES;
         Ok(FavoriteWorlds {
             worlds: first,
-            unknown: Vec::new(),
+            unknown: gone.filter(|_| loses).collect(),
             is_all,
         })
     }
@@ -925,6 +932,9 @@ impl Worlds for Pretend {
 
     fn room(&self, by: &Caller, world_id: &str, room_id: &str) -> Result<Room, Problem> {
         self.answers(by, "room")?;
+        if room_id == LOST {
+            return Err(Problem::ServiceDown);
+        }
         let world = self.worlds().find(|world| world.id == world_id);
         let mut rooms = world.ok_or(Problem::Refused)?.rooms.iter();
         let room = rooms.find(|room| room.id == room_id);

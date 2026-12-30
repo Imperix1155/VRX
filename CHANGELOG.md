@@ -66,6 +66,8 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
   says it as well when some of your favorites are not in the file for that reason.
 - The **Inbox** has the newest 100 of each platform. When more waited, it says so now, and no longer
   that nothing is waiting. The number in the sidebar also counts what reached VRX late.
+- An instance whose platform does not answer is no longer called gone. VRX says that it couldn’t load
+  it.
 - An instance in your log lists the first 200 people who were there. It says so now when there were
   more.
 - <kbd>Ctrl</kbd>+<kbd>X</kbd> in an empty box no longer ends VRX, and neither does

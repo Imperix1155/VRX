@@ -49,7 +49,36 @@ pub struct Connection {
     headers: &'static [(&'static str, &'static str)],
     gate: Arc<Gate>,
     /// What time it was by the platform's clock at its last answer, and when that came.
-    time: Arc<Mutex<Option<(Instant, SystemTime)>>>,
+    time: Arc<TheirClock>,
+}
+
+/// What time it was where the answers come from at the last one that said it, and when that
+/// came. This computer's clock may be far from it.
+#[derive(Default)]
+pub struct TheirClock(Mutex<Option<(Instant, SystemTime)>>);
+
+impl TheirClock {
+    /// Remembers what time it is there, if an answer says it.
+    pub fn hears(&self, headers: &HeaderMap) {
+        if let Some(date) = date(headers).and_then(|date| date.try_into().ok()) {
+            let mut time = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+            *time = Some((Instant::now(), date));
+        }
+    }
+
+    fn time(&self) -> Option<(Instant, SystemTime)> {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// How long an answer asks to wait.
+    pub fn asked_pause(&self, headers: &HeaderMap) -> Option<Duration> {
+        // One that does not say what time it is there may have said it before.
+        let its_time = self.time().and_then(|(at, time)| {
+            let time = time.checked_add(at.elapsed())?;
+            Timestamp::try_from(time).ok()
+        });
+        asked_pause(headers, its_time)
+    }
 }
 
 /// Something to ask. Nothing in it is ever printed.
@@ -331,7 +360,7 @@ impl Connection {
                 problem(&error)
             }
         })?;
-        self.hears_time(answer.headers());
+        self.time.hears(answer.headers());
         // What the platform wants counts, even if the rest cannot be read.
         let status = answer.status();
         self.pauses(status, answer.headers());
@@ -409,7 +438,7 @@ impl Connection {
                 }
                 SocketProblem::Refused(status, headers) => (status, headers),
             };
-            self.hears_time(&headers);
+            self.time.hears(&headers);
             self.pauses(status, &headers);
             write_down(at, format_args!("got {}", status.as_u16()));
             match status {
@@ -421,22 +450,9 @@ impl Connection {
         })
     }
 
-    /// Remembers what time it is there, if an answer says it.
-    fn hears_time(&self, headers: &HeaderMap) {
-        if let Some(date) = date(headers).and_then(|date| date.try_into().ok()) {
-            let mut time = self.time.lock().unwrap_or_else(PoisonError::into_inner);
-            *time = Some((Instant::now(), date));
-        }
-    }
-
     /// Lets nothing more through for as long as the platform wants, if it does.
     fn pauses(&self, status: StatusCode, headers: &HeaderMap) {
-        // One that does not say what time it is there may have said it before.
-        let its_time = self.time().and_then(|(at, time)| {
-            let time = time.checked_add(at.elapsed())?;
-            Timestamp::try_from(time).ok()
-        });
-        self.gate.closes(status, asked_pause(headers, its_time));
+        self.gate.closes(status, self.time.asked_pause(headers));
     }
 
     /// How many requests went out.
@@ -446,7 +462,7 @@ impl Connection {
 
     /// What time it was by the platform's clock at its last answer, and when that came.
     pub fn time(&self) -> Option<(Instant, SystemTime)> {
-        *self.time.lock().unwrap_or_else(PoisonError::into_inner)
+        self.time.time()
     }
 
     /// Whether the platform asked VRX to wait.
@@ -610,7 +626,7 @@ fn date(headers: &HeaderMap) -> Option<Timestamp> {
 }
 
 /// How long an answer asks to wait. `its_time` is what time it is there, as far as VRX knows.
-pub fn asked_pause(headers: &HeaderMap, its_time: Option<Timestamp>) -> Option<Duration> {
+fn asked_pause(headers: &HeaderMap, its_time: Option<Timestamp>) -> Option<Duration> {
     let wait = headers.get(RETRY_AFTER)?;
     // Whoever says until when goes by their own clock. This computer's may be far from it.
     let now = date(headers).or(its_time);

@@ -14,7 +14,7 @@ use ureq::{
 use crate::{
     account::Problem,
     caller::Caller,
-    connection::{agent, asked_pause, problem},
+    connection::{TheirClock, agent, problem},
     gate::Gate,
     limits::LARGEST_PICTURE,
 };
@@ -22,6 +22,7 @@ use crate::{
 pub struct Downloads {
     agent: Agent,
     gate: Arc<Gate>,
+    time: TheirClock,
     hosts: &'static [&'static str],
 }
 
@@ -54,6 +55,7 @@ impl Downloads {
         Self {
             agent: agent(true),
             gate: Arc::new(Gate::open()),
+            time: TheirClock::default(),
             hosts,
         }
     }
@@ -84,8 +86,9 @@ impl Downloads {
             problem(&error)
         })?;
         let status = answer.status();
+        self.time.hears(answer.headers());
         self.gate
-            .closes(status, asked_pause(answer.headers(), None));
+            .closes(status, self.time.asked_pause(answer.headers()));
         if status == StatusCode::TOO_MANY_REQUESTS {
             return Err(Problem::TooManyRequests);
         }
@@ -174,6 +177,23 @@ mod tests {
             assert_eq!(load(), Err(Problem::TooManyRequests));
             assert_eq!(platform.asked().len(), 1);
         }
+    }
+
+    /// Its clock counts, also when it only said before what time it is there.
+    #[test]
+    fn a_pause_until_a_date_goes_by_the_clock_of_the_host() {
+        let first = reply(200, "a picture").with("Date", "Sat, 01 Jan 2000 00:00:00 GMT");
+        let wait = reply(503, "").with("Retry-After", "Sat, 01 Jan 2000 00:02:00 GMT");
+        let host = Pretend::answering([first, wait, reply(200, "a picture")]);
+        let downloads = Downloads {
+            agent: agent(false),
+            ..Downloads::new(&[])
+        };
+        let load = || downloads.load(&caller(), host.address.parse().expect("an address"));
+        assert!(load().is_ok());
+        assert_eq!(load(), Err(Problem::ServiceDown));
+        assert_eq!(load(), Err(Problem::TooManyRequests));
+        assert_eq!(host.asked().len(), 2);
     }
 
     #[test]

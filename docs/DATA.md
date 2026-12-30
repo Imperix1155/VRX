@@ -388,7 +388,7 @@ is for other programs, and VRX never reads it back.
 ```
 
 `gameFavorites` is `included`, `off` or `unavailable`. The last one also stands for a platform on
-which the user has more favorites than VRX reads. What VRX has of them is in the file, and the
+which the user has more favorites than VRX reads, or one that is gone. What VRX has of them is in the file, and the
 answer on screen says that some are missing. Only accounts that are signed in are in it, and nothing
 says whose accounts they are. `friends` also has people who are not in the friends list, but have a
 note, a star or a place in a favorite group of the game. Their `name` is null, and so is that of a
