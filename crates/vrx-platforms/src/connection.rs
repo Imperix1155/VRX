@@ -331,7 +331,8 @@ impl Connection {
                 problem(&error)
             }
         })?;
-        if let Some(date) = date(answer.headers()) {
+        let date = date(answer.headers()).and_then(|date| date.try_into().ok());
+        if let Some(date) = date {
             let mut time = self.time.lock().unwrap_or_else(PoisonError::into_inner);
             *time = Some((Instant::now(), date));
         }
@@ -591,18 +592,17 @@ fn may_have_arrived(error: &Error, is_connecting: bool) -> bool {
 }
 
 /// What time it is, as an answer says.
-fn date(headers: &HeaderMap) -> Option<SystemTime> {
+fn date(headers: &HeaderMap) -> Option<Timestamp> {
     let date = headers.get(DATE)?.to_str().ok()?;
-    rfc2822::parse(date.trim())
-        .ok()?
-        .timestamp()
-        .try_into()
-        .ok()
+    Some(rfc2822::parse(date.trim()).ok()?.timestamp())
 }
 
+/// How long an answer asks to wait.
 pub fn asked_pause(headers: &HeaderMap) -> Option<Duration> {
     let wait = headers.get(RETRY_AFTER)?;
-    pause(wait.to_str().ok()?, Timestamp::now())
+    // Whoever says until when goes by their own clock. This computer's may be far from it.
+    let now = date(headers).unwrap_or_else(Timestamp::now);
+    pause(wait.to_str().ok()?, now)
 }
 
 /// How long `Retry-After` asks to wait: a number of seconds, or until a date.
@@ -612,7 +612,7 @@ fn pause(asked: &str, now: Timestamp) -> Option<Duration> {
         return Some(Duration::from_secs(seconds.into()));
     }
     let until = rfc2822::parse(asked).ok()?.timestamp();
-    // One that is over by this computer's clock says nothing.
+    // One that is over already says nothing.
     Duration::try_from(until.duration_since(now)).ok()
 }
 
@@ -643,6 +643,23 @@ mod tests {
         let is_over = "Wed, 31 Dec 2025 23:00:00 GMT";
         for nonsense in ["", "-1", "soon", "1.5", "99999999999", is_over] {
             assert_eq!(seconds(nonsense), None, "{nonsense}");
+        }
+    }
+
+    #[test]
+    fn a_wait_until_a_date_goes_by_the_clock_of_whoever_asks() {
+        let headers = |date: Option<&'static str>| {
+            let until = "Thu, 01 Jan 2026 00:02:00 GMT";
+            let mut headers = HeaderMap::new();
+            headers.insert(RETRY_AFTER, HeaderValue::from_static(until));
+            headers.extend(date.map(|date| (DATE, HeaderValue::from_static(date))));
+            headers
+        };
+        let asked = asked_pause(&headers(Some("Thu, 01 Jan 2026 00:00:00 GMT")));
+        assert_eq!(asked, Some(Duration::from_secs(120)));
+        // By this computer's clock, that is over.
+        for nothing in [None, Some("soon")] {
+            assert_eq!(asked_pause(&headers(nothing)), None);
         }
     }
 
