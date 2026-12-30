@@ -66,6 +66,7 @@ make a platform misbehave. To use one in the sample:
 | `moody` | The list of friends comes every second time, and then every second time with a part missing |
 | `gaps` | The lists of friends, avatars and groups are never complete, and there are more groups of favorites |
 | `deaf` | The live connection never comes. On the second platform, nothing then says who is online |
+| `fades` | The same, and the list of friends comes only once |
 | `restless` | The groups of favorites are in another order each time |
 
 The code for this is [pretend.rs](../crates/vrx-app/src/pretend.rs). It is behind the feature

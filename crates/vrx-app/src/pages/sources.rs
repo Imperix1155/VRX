@@ -209,7 +209,8 @@ impl Sources {
     pub fn live(told: Told, ui: &Ui, store: &Store) -> Self {
         let answer = |platform| {
             let list = store.links.list(platform)?;
-            let is_silent = matches!(list, Answer::Here(_)) && store.links.heard(platform) == 0;
+            // Whatever went wrong is still said.
+            let is_silent = list == Answer::Here(None) && store.links.heard(platform) == 0;
             Some(if is_silent { Answer::Loading } else { list })
         };
         Self::new(About::Friends, told, ui, store, answer)

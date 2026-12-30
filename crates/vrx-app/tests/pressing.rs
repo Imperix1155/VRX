@@ -24,8 +24,8 @@ use vrx_app::{
     SettingsFile, SettingsTab, SetupStep, Shell, Standing, Store, Theme, Trouble, Updates, Ways,
     WhoAlerts, WithComputer,
     pretend::{
-        self, Asked, BREAKS, CHANGED, CHANGES, DEAF, DOWN, ENDS, GAPS, GOES_AWAY, HALF, NEEDS_CODE,
-        PretendComputer, PretendReleases, RESTLESS, SILENT, VAGUE, WRONG,
+        self, Asked, BREAKS, CHANGED, CHANGES, DEAF, DOWN, ENDS, FADES, GAPS, GOES_AWAY, HALF,
+        NEEDS_CODE, PretendComputer, PretendReleases, RESTLESS, SILENT, VAGUE, WRONG,
     },
     set_up_sample, show_window,
 };
@@ -6753,24 +6753,26 @@ fn a_page_says_when_it_may_be_out_of_date(vrx: &mut Vrx) {
         vrx.draw();
     };
     signs_out(vrx);
-    // Once is enough.
-    signs_in(vrx, SILENT);
-    vrx.wait(3 * 60);
-    for (page, says) in [
+    // Once is enough, whether there never was a list or only an old one.
+    for (key, friends) in [
+        (SILENT, "friends could not load, so they are missing here."),
         (
-            "Inbox",
-            "could not be reached, so invites may be missing here.",
-        ),
-        (
-            "Friends",
-            "friends could not load, so they are missing here.",
+            FADES,
+            "friends could not refresh. Showing what loaded last.",
         ),
     ] {
-        vrx.press(page);
-        assert!(vrx.shows(&format!("{name} {says}")), "{page}");
-        assert!(!vrx.shows(&is_old) && !vrx.shows(NOTHING), "{page}");
+        signs_in(vrx, key);
+        vrx.wait(3 * 60);
+        vrx.press("Friends");
+        vrx.press("Refresh");
+        let inbox = "could not be reached, so invites may be missing here.";
+        for (page, says) in [("Friends", friends), ("Inbox", inbox)] {
+            vrx.press(page);
+            assert!(vrx.shows(&format!("{name} {says}")), "{key}, {page}");
+            assert!(!vrx.shows(&is_old) && !vrx.shows(NOTHING), "{key}, {page}");
+        }
+        signs_out(vrx);
     }
-    signs_out(vrx);
     signs_in(vrx, "key");
     vrx.change(|store| store.data.inbox.clear());
     vrx.press("Inbox");

@@ -67,6 +67,8 @@ pub const CHANGED: &str = "changed";
 pub const SILENT: &str = "silent";
 /// Signs in, but no live connection ever comes.
 pub const DEAF: &str = "deaf";
+/// The same, and the list of friends only comes the first time.
+pub const FADES: &str = "fades";
 /// Does what the user wants changed, but never says so.
 pub const VAGUE: &str = "vague";
 /// With this, a person's profile only says a note once the user saved the next one.
@@ -561,6 +563,10 @@ impl Friends for Pretend {
         if mood.is_some_and(|mood| mood % 2 == 1) {
             return Err(Problem::ServiceDown);
         }
+        let fades = by.session.key.reveal() == FADES;
+        if fades && self.checks.fetch_add(1, Ordering::Relaxed) > 0 {
+            return Err(Problem::Offline);
+        }
         let friends = self.friends_now().map(|mut friend| {
             if !self.has_lists() {
                 friend.presence = Presence::Offline;
@@ -589,7 +595,7 @@ impl Friends for Pretend {
         if let Err(problem) = self.answers(by, "listen") {
             return problem;
         }
-        if by.session.key.reveal() == DEAF {
+        if [DEAF, FADES].contains(&by.session.key.reveal()) {
             return Problem::Offline;
         }
         hear(News::Connected);
