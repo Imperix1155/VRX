@@ -23,7 +23,7 @@ use vrx_app::{
     pretend::{self, PretendReleases},
     set_up_sample,
 };
-use vrx_core::{Place, Platform, Presence, Secret, UserStatus};
+use vrx_core::{InboxItem, Place, Platform, Presence, Request, Secret, UserStatus};
 use vrx_platforms::WorldList;
 use vrx_ui::{
     draw_words_as_designed,
@@ -404,6 +404,22 @@ fn scenes() -> Vec<Scene> {
         presses: &["Favorites"],
         ..scene("explore-favorites", |cx| Store::go(cx, PageId::Explore))
     });
+    scenes.push(scene("inbox-full", |cx| {
+        Store::go(cx, PageId::Inbox);
+        Store::change(cx, |store| {
+            for number in 0..=100 {
+                let one = InboxItem {
+                    platform: Platform::ALL[0],
+                    id: format!("request-{number}"),
+                    from_id: format!("stranger-{number}"),
+                    from: format!("Stranger {number}"),
+                    what: Request::Friend,
+                    at: SystemTime::now() - Duration::from_mins(number),
+                };
+                store.data.receive(one);
+            }
+        });
+    }));
     scenes.push(scene("inbox-empty", |cx| {
         Store::go(cx, PageId::Inbox);
         Store::change(cx, |store| store.data.inbox.clear());
