@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Security hardening for build tooling: `minimatch` 11.0.31 and `tar` 8.2.3.
+  Neither package is part of the installed app.
+
 ## [1.5.2] - 2026-12-01
 
 ### Security
