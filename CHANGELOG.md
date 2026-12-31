@@ -7,6 +7,8 @@ the [page with all releases](https://github.com/Imperix1155/VRX/releases).
 
 ## [Unreleased]
 
+## [2.0.0-dev.4] - 2026-12-30
+
 ### Fixed
 
 - **Activity** → **Instances** shows your VRChat instances. It stayed empty, because the game says
