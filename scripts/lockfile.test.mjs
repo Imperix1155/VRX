@@ -34,9 +34,9 @@ describe('package-lock.json', () => {
   })
 })
 
-const replacedGlob = '>=9.0.0 <=14.0.5'
 const crossSpawnAdvisory = '>=7.0.0 <7.1.0 || <6.0.7'
-const wsAdvisory = '>=8.0.0 <8.23.0'
+const wsAdvisory = '>=8.0.0 <8.23.4'
+const jsYaml4Advisory = '>=4.0.0 <4.3.3'
 const minimatchCompileAdvisory = '>=11.0.0 <=11.0.6'
 const minimatchEscapeAdvisory = '>=7.4.0 <=11.0.7'
 const tarAdvisory = '>=7.5.22 <8.0.0'
@@ -48,12 +48,13 @@ function copies(name) {
 }
 
 describe('advisory resolutions', () => {
-  it('keeps glob 7.2.3 and replaces glob 9.0.0 through 14.0.5', () => {
+  it('keeps glob 7.2.3 and replaces every glob from 9.0.0 onward', () => {
     const installed = copies('glob')
     expect(installed.find((copy) => copy.path === 'node_modules/glob')?.version).toBe('7.2.3')
-    expect(installed.some((copy) => gte(copy.version, '14.0.6'))).toBe(true)
+    expect(installed.some((copy) => gte(copy.version, '15.0.20'))).toBe(true)
     for (const copy of installed) {
-      expect(satisfies(copy.version, replacedGlob), `${copy.path}@${copy.version}`).toBe(false)
+      if (copy.version === '7.2.3') continue
+      expect(gte(copy.version, '15.0.20'), `${copy.path}@${copy.version}`).toBe(true)
     }
 
     const override = Object.entries(manifest.overrides).find(
@@ -62,14 +63,15 @@ describe('advisory resolutions', () => {
     expect(override).toBeDefined()
     const [selector, replacement] = override
     const requested = selector.includes('@') ? selector.slice(selector.indexOf('@') + 1) : '*'
+    expect(requested.includes('<=')).toBe(false)
     expect(satisfies('7.2.3', requested)).toBe(false)
     expect(satisfies('9.0.0', requested)).toBe(true)
     expect(satisfies('13.0.4', requested)).toBe(true)
     expect(satisfies('14.0.5', requested)).toBe(true)
-    expect(satisfies('14.0.6', requested)).toBe(false)
+    expect(satisfies('14.0.6', requested)).toBe(true)
+    expect(satisfies('15.0.13', requested)).toBe(true)
     expect(valid(replacement)).toBe(replacement)
-    expect(gte(replacement, '14.0.6')).toBe(true)
-    expect(satisfies(replacement, replacedGlob)).toBe(false)
+    expect(gte(replacement, '15.0.20')).toBe(true)
   })
 
   it('keeps every cross-spawn outside GHSA-ghv9-86vm-4v8m', () => {
@@ -88,10 +90,33 @@ describe('advisory resolutions', () => {
     expect(installed.find((copy) => copy.path === 'node_modules/ws')?.dev).toBe(false)
     for (const copy of installed) {
       expect(satisfies(copy.version, wsAdvisory), `${copy.path}@${copy.version}`).toBe(false)
-      expect(gte(copy.version, '8.23.0'), `${copy.path}@${copy.version}`).toBe(true)
+      expect(gte(copy.version, '8.23.4'), `${copy.path}@${copy.version}`).toBe(true)
     }
-    expect(satisfies('8.22.2', manifest.dependencies.ws)).toBe(false)
-    expect(satisfies('8.23.0', manifest.dependencies.ws)).toBe(true)
+    expect(satisfies('8.23.3', manifest.dependencies.ws)).toBe(false)
+    expect(satisfies('8.23.4', manifest.dependencies.ws)).toBe(true)
+  })
+
+  it('keeps every js-yaml 4.x copy on 4.3.3 or later', () => {
+    const installed = copies('js-yaml')
+    expect(installed.length).toBeGreaterThan(0)
+    const override = Object.entries(manifest.overrides).find(
+      ([key]) => key === 'js-yaml' || key.startsWith('js-yaml@')
+    )
+    expect(override).toBeDefined()
+    const [selector, replacement] = override
+    const requested = selector.includes('@') ? selector.slice(selector.indexOf('@') + 1) : '*'
+    expect(satisfies('4.3.2', requested)).toBe(true)
+    expect(satisfies('4.3.3', requested)).toBe(true)
+    expect(satisfies('5.5.0', requested)).toBe(false)
+    expect(valid(replacement)).toBe(replacement)
+    expect(gte(replacement, '4.3.3')).toBe(true)
+    expect(satisfies(replacement, jsYaml4Advisory)).toBe(false)
+    for (const copy of installed) {
+      if (gte(copy.version, '5.0.0')) continue
+      expect(satisfies(copy.version, jsYaml4Advisory), `${copy.path}@${copy.version}`).toBe(false)
+      expect(gte(copy.version, '4.3.3'), `${copy.path}@${copy.version}`).toBe(true)
+      expect(copy.version, copy.path).toBe(replacement)
+    }
   })
 
   it('keeps dev minimatch outside GHSA-cf2h-pxjq-68xw and GHSA-c859-jr93-m5j4', () => {
