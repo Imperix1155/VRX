@@ -9,8 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- Security hardening for build tooling: `minimatch` 11.0.31 and `tar` 8.2.3.
-  Neither package is part of the installed app.
+- Security hardening for the live socket library: `ws` 8.23.4. This package
+  is part of the installed app.
+- Security hardening for the update library: `js-yaml` 4.3.3. This package
+  is part of the installed app.
+- Security hardening for build tooling: `minimatch` 11.0.31, `tar` 8.2.3 and
+  `glob` 15.0.20. `glob` 7.2.3 stays. None of these packages is part of the
+  installed app.
 
 ## [1.5.2] - 2026-12-01
 

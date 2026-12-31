@@ -85,12 +85,16 @@ parent package hasn't moved to that release yet. Each pin stays only until
 every parent asks for a fixed release itself; then remove it.
 
 - **`undici`** under `@electron/get` and `node-gyp`.
-- **`minimatch`** everywhere, pinned to `11.0.31`, and **`glob`** for the
-  affected range only (`>=9.0.0 <=14.0.5`, pinned to `14.0.6`). A global
-  `glob` pin would break the callback API that `@electron/asar` 3 and
-  `rimraf` 2 still use, so older `glob` 7.2.3 stays. These are build and lint
-  tools, and the packaging path VRX uses doesn't call the patterns that newer
-  `minimatch` rejects. Check packaging still works when you change them.
+- **`js-yaml`** 4.x, pinned to `4.3.3`. The selector is `>=4.0.0 <5.0.0`, so
+  a later 4.x release cannot slip past the pin. The 5.x copy used by
+  repository scripts stays. The 4.x copy ships with the updater.
+- **`minimatch`** everywhere, pinned to `11.0.31`, and **`glob`** for every
+  request from `9.0.0` onward, pinned to `15.0.20`. The selector has no upper
+  bound, so a newer 9+ release cannot slip past the pin. A global `glob` pin
+  would break the callback API that `@electron/asar` 3 and `rimraf` 2 still
+  use, so older `glob` 7.2.3 stays. These are build and lint tools, and the
+  packaging path VRX uses doesn't call the patterns that newer `minimatch`
+  rejects. Check packaging still works when you change them.
 - **`tar`** everywhere, pinned to `8.2.3`. `app-builder-lib` and `node-gyp`
   still request `tar` 7. `tar` 8 `create({ file })` and `extract({ file })`
   are what `app-builder-lib` calls, and both work. `node-gyp` 12 downloads
